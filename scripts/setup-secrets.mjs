@@ -9,20 +9,37 @@ import { SSMClient, PutParameterCommand } from '@aws-sdk/client-ssm';
 process.env.AWS_PROFILE ||= 'baselattice';
 if (!process.stdin.isTTY) { console.error('Run this in your own Terminal window.'); process.exit(1); }
 
-function ask(question, hidden) {
+/* Reads a line without showing it. Typed or pasted characters are never echoed. */
+function ask(question) {
   return new Promise(resolve => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (hidden) rl._writeToOutput = s => { if (s.includes(question)) process.stdout.write(s); };
-    rl.question(question, v => { rl.close(); if (hidden) process.stdout.write('\n'); resolve(v.trim()); });
+    process.stdout.write(question);
+    const stdin = process.stdin;
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+    let v = '';
+    const onData = chunk => {
+      for (const ch of chunk.replace(/\x1b\[20[01]~/g, '')) {
+        if (ch === '\u0003') { stdin.setRawMode(false); process.stdout.write('\n'); process.exit(1); }
+        if (ch === '\r' || ch === '\n') {
+          stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData);
+          process.stdout.write(v ? ' (received)\n' : '\n');
+          return resolve(v.trim());
+        }
+        if (ch === '\u007f' || ch === '\b') { v = v.slice(0, -1); continue; }
+        v += ch;
+      }
+    };
+    stdin.on('data', onData);
   });
 }
 
 const ssm = new SSMClient({ region: 'us-east-1' });
 const put = (name, value) => ssm.send(new PutParameterCommand({ Name: `/baselattice/${name}`, Value: value, Type: 'SecureString', Overwrite: true }));
 
-const key = await ask('Paste a NEW Anthropic API key for production (hidden): ', true);
+const key = await ask('Paste a NEW Anthropic API key for production (hidden): ');
 if (!key.startsWith('sk-ant-')) { console.error('That does not look like an Anthropic key.'); process.exit(1); }
-let pw = await ask('Admin password, 20+ characters (hidden; leave empty to generate one): ', true);
+let pw = await ask('Admin password, 20+ characters (hidden; leave empty to generate one): ');
 const generated = !pw;
 if (generated) pw = crypto.randomBytes(18).toString('base64url');
 if (pw.length < 20) { console.error('Use at least 20 characters.'); process.exit(1); }
