@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { SSMClient, PutParameterCommand } from '@aws-sdk/client-ssm';
 
+// Uses the AWS profile named "baselattice" (aws configure --profile baselattice) unless AWS_PROFILE says otherwise.
+process.env.AWS_PROFILE ||= 'baselattice';
 if (!process.stdin.isTTY) { console.error('Run this in your own Terminal window.'); process.exit(1); }
 
 function ask(question, hidden) {

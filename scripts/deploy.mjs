@@ -1,6 +1,6 @@
 /* Deploy everything from this computer: npm run deploy
    Builds and deploys the AWS stack with SAM, uploads the website and refreshes CloudFront.
-   Needs AWS credentials on this computer (see deploy/DEPLOY.md) and settings in deploy/settings.env. */
+   Needs the "baselattice" AWS profile on this computer (see deploy/DEPLOY.md) and settings in deploy/settings.env. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,6 +8,8 @@ import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-clo
 import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront';
 
+// Uses the AWS profile named "baselattice" (aws configure --profile baselattice) unless AWS_PROFILE says otherwise.
+process.env.AWS_PROFILE ||= 'baselattice';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const REGION = 'us-east-1', STACK = 'baselattice';
 process.chdir(ROOT);
