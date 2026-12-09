@@ -74,7 +74,7 @@ export async function issuePilotAccess(owner, pilot, site, ms = PILOT_LINK_MS) {
   const token = `${owner.id}.${secret}`;
   const expiresAt = Date.now() + ms;
   await store.putPilotAccess(owner.id, store.sha256(token), expiresAt);
-  const url = `${site}/pilot.html?token=${encodeURIComponent(token)}`;
+  const url = `${site}/pilot?token=${encodeURIComponent(token)}`;
   const contact = await registeredContact(owner);
   let email = { sent: false, reason: 'No email address is registered for this onboarding.' };
   if (contact.email) {
@@ -193,7 +193,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     if (!(await store.consumePilotAccess(id, store.sha256(token)))) return invalid();
     const expiresAt = Date.now() + PILOT_SESSION_MS;
     res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: PILOT_SESSION_MS });
-    res.json({ ok: true, url: '/pilot.html', sessionExpiresAt: new Date(expiresAt).toISOString() });
+    res.json({ ok: true, url: '/pilot', sessionExpiresAt: new Date(expiresAt).toISOString() });
   }));
   app.post('/api/pilot/request-access', wrap(async (req, res) => {
     const response = { ok: true, message: 'If a pilot is registered to that email, a fresh link will arrive shortly.' };

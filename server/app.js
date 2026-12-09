@@ -132,9 +132,9 @@ app.post('/api/invite/redeem', wrap(async (req, res) => {
 app.get('/resume/:token', wrap(async (req, res) => {
   const token = clean(req.params.token, 64);
   const s = token ? await store.getSession(sessionIdFor(token)) : null;
-  if (!s) return res.redirect('/start.html?resume=invalid');
+  if (!s) return res.redirect('/start?resume=invalid');
   res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
-  res.redirect('/onboard.html');
+  res.redirect('/onboard');
 }));
 
 /* ---------- owner onboarding ---------- */
@@ -355,7 +355,7 @@ app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
     expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
     email: to || null, theme,
   });
-  const link = `${baseUrl(req)}/start.html?code=${inv.code}`;
+  const link = `${baseUrl(req)}/start?code=${inv.code}`;
   if (r) await store.updateRequest(requestId, { status: 'invited', invite_code: inv.code });
   let email = { sent: false, reason: 'No email address given.' };
   if (to) {
@@ -398,6 +398,11 @@ app.delete('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
 
 /* ---------- static site ---------- */
 // On AWS the pages come from S3 through CloudFront; this serves them for local runs.
+// Old addresses (/start.html) move to clean ones (/start), the same as CloudFront's edge function.
+app.get(/^\/([a-z0-9-]+)\.html$/, (req, res) => {
+  const q = req.originalUrl.indexOf('?');
+  res.redirect(301, (req.params[0] === 'index' ? '/' : `/${req.params[0]}`) + (q >= 0 ? req.originalUrl.slice(q) : ''));
+});
 // baselattice.com/pilot/<business> is the pilot page (CloudFront's edge function does the same).
 app.get(/^\/pilot\/[a-z0-9-]{3,44}\/?$/, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT, 'public', 'pilot.html')); });
 app.use(express.static(path.join(ROOT, 'public'), {

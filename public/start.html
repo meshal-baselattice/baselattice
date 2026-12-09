@@ -58,7 +58,7 @@
         <div>
           <h3 id="h-priv">Your company's information stays private</h3>
           <p>BaseLattice is a strategy and research company. We use what you share only to build your plan and support your pilot. We never sell it, share it, or use it for any other business purpose, and it is not used to train AI.</p>
-          <a href="privacy.html">Read our privacy notice</a>
+          <a href="/privacy">Read our privacy notice</a>
         </div>
       </aside>
       <form id="req-form" novalidate>
@@ -79,7 +79,7 @@
           <summary>Add a business challenge <span>Optional</span></summary>
           <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: extra work goes unpaid, or final payments take too long."></textarea></div>
         </details>
-        <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="privacy.html">privacy notice</a>.</span></label>
+        <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="/privacy">privacy notice</a>.</span></label>
         <span class="field-error consent-error" id="r-consent-error" hidden></span>
         <div id="req-err" class="msg err" role="alert" hidden></div>
         <button class="btn block" type="submit" data-idle="Request free access" data-busy="Sending your request…">Request free access</button>
@@ -106,7 +106,7 @@
         </form>
       </div>
     </section>
-    <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Private by design. Your data is used only for your plan. <a href="privacy.html">Privacy notice</a></p>
+    <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Private by design. Your data is used only for your plan. <a href="/privacy">Privacy notice</a></p>
   </div>
 </main>
 <footer class="onboarding-footer">© 2026 BaseLattice <span>Strategy &amp; research for growing businesses.</span> <a href="#" data-cookie-settings>Cookie settings</a></footer>
@@ -143,7 +143,7 @@ $('code-form').addEventListener('submit', async e => {
   if (!code) { $('code-err').textContent = 'Enter the invite code from your email.'; $('code-err').hidden = false; $('code').setAttribute('aria-invalid', 'true'); $('code').focus(); return; }
   $('code').setAttribute('aria-invalid', 'false');
   busy(e.target, true);
-  try { await post('/api/invite/redeem', { code }); await window.blTrack?.('code_redeemed'); location.href = '/onboard.html'; }
+  try { await post('/api/invite/redeem', { code }); await window.blTrack?.('code_redeemed'); location.href = '/onboard'; }
   catch (err) { window.blLog?.('code_error', { l: err.message }); $('code-err').textContent = err.message; $('code-err').hidden = false; busy(e.target, false); }
 });
 $('req-form').addEventListener('submit', async e => {

@@ -106,7 +106,7 @@ test('confirmation prepares the real workflow without fabricating project result
   assert.ok(result.body.pilot.measures.every(measure => measure.baseline == null && measure.actual == null));
   assert.equal(result.body.access.email.sent, false, 'disabled email is never reported sent');
   assert.equal(result.body.access.email.to, f.email);
-  assert.equal(new URL(result.body.access.url).pathname, '/pilot.html');
+  assert.equal(new URL(result.body.access.url).pathname, '/pilot');
   assert.ok(Date.parse(result.body.access.expiresAt) - Date.now() <= 300000);
   assert.ok(Date.parse(result.body.access.expiresAt) - Date.now() > 299000);
   const state = (await f.owner('/api/session')).body;
@@ -127,7 +127,7 @@ test('magic links are hashed, one-use, renewed safely, and cannot select an arbi
   const stored = await store.getPilotAccess(f.sessionId);
   assert.ok(!JSON.stringify(stored).includes(token), 'raw bearer token is not persisted');
   assert.ok(JSON.stringify(stored).includes(store.sha256(token.split('.').at(-1))) || JSON.stringify(stored).includes(store.sha256(token)), 'access secret is represented by its hash');
-  assert.equal((await client()(`/pilot.html?token=${encodeURIComponent(token)}`)).status, 200);
+  assert.equal((await client()(`/pilot?token=${encodeURIComponent(token)}`)).status, 200);
   assert.deepEqual(await store.getPilotAccess(f.sessionId), stored, 'email link prefetch GET does not consume access');
 
   const second = (await f.owner('/api/session/pilot-link', {})).body;

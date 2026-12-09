@@ -413,7 +413,7 @@
     const p = S.plan, ms = p.measures || [];
     return lede('Your one-page plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
       <section class="ws-card"><div class="ws-card-head"><h3>${esc(p.workflow?.name || 'Your plan')}</h3>${chip(`Version ${p.planVersion || 1}`)}</div>${p.workflow?.why ? `<p class="ws-muted">${esc(p.workflow.why)}</p>` : ''}
-        <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard.html">Read the full plan</a></div></section>
+        <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard">Read the full plan</a></div></section>
       <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
       ${p.roles?.length ? `<section class="ws-card"><h3>Who does what</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
   };
@@ -436,7 +436,7 @@
         <div class="ws-f"><label for="im-size">Roughly how many records?</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
         <div class="ws-f"><label for="im-det">Anything else we should know?</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
         <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form></section>
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Your workspace is private to your business. You can download everything at any time. To delete everything, use “Delete my data” on your onboarding page.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn ghost" href="/privacy.html">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Your workspace is private to your business. You can download everything at any time. To delete everything, use “Delete my data” on your onboarding page.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
     wireProfileFields(main.querySelector('#ws-profile'), true);

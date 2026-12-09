@@ -80,7 +80,7 @@ function renderConsent() {
       <li>Please leave out names and contact details of customers or staff. Roles are enough.</li>
       <li><b>You stay in control.</b> Download or delete your information whenever you choose.</li>
     </ul>
-    <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+    <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
     <div id="err" class="msg err" role="alert" hidden></div>
     <button class="btn block" id="go" type="button">Let's talk about your business</button>
     <p class="form-reassurance">About 20–30 minutes. Your answers save as you go.</p>
@@ -322,7 +322,7 @@ function currentPilotAccess() {
   if (!access?.url || !Number.isFinite(Date.parse(access.expiresAt))) return null;
   try {
     const url = new URL(access.url, location.origin);
-    if (!['https:', 'http:'].includes(url.protocol) || url.pathname !== '/pilot.html' || url.username || url.password) return null;
+    if (!['https:', 'http:'].includes(url.protocol) || url.pathname !== '/pilot' || url.username || url.password) return null;
     return { ...access, url: url.href, expires: Date.parse(access.expiresAt) };
   } catch { return null; }
 }
@@ -674,7 +674,7 @@ $('save-exit').addEventListener('click', () => {
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>We could not find your onboarding</h2><p>${esc(err.status === 401 ? 'Use your invite code to start, or open your resume link.' : err.message)}</p><a class="btn" href="start.html">Go to the start page</a></div>`;
+  view.innerHTML = `<div class="narrow card"><h2>We could not find your onboarding</h2><p>${esc(err.status === 401 ? 'Use your invite code to start, or open your resume link.' : err.message)}</p><a class="btn" href="/start">Go to the start page</a></div>`;
 });
 }
 

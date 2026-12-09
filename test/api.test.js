@@ -98,7 +98,7 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
   // Resume link restores the session in another browser.
   const other = client();
   const res = await other(new URL(red.body.resumeUrl).pathname);
-  assert.equal(res.location, '/onboard.html');
+  assert.equal(res.location, '/onboard');
   assert.equal((await other('/api/session')).body.framework.version, 2);
 
   s = (await owner('/api/session/confirm', {})).body;
@@ -198,4 +198,15 @@ test('opening question uses the request; skipped questions are not counted as an
   assert.equal(s.answers, 1, 'a skip is not an answer');
   assert.equal(s.messages.at(-2).content, 'I’d rather skip this one.');
   assert.equal((await owner('/api/session/answer', { skip: 'yes', text: '' })).status, 400, 'only a real skip flag skips');
+});
+
+test('clean addresses: old .html links move to the same page without .html, keeping the query', async () => {
+  const v = client();
+  const a = await v('/start.html?code=ABCD-1234');
+  assert.equal(a.status, 301);
+  assert.equal(a.location, '/start?code=ABCD-1234');
+  assert.equal((await v('/index.html')).location, '/');
+  const page = await fetch(`${base}/start`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Request free/);
 });
