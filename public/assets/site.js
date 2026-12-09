@@ -117,7 +117,7 @@ if ('IntersectionObserver' in window) {
     heroVisible = entries[0].isIntersecting;
     updateStickyStart();
   }, { threshold: 0 });
-  heroObserver.observe(document.querySelector('.hero-actions'));
+  heroObserver.observe(document.querySelector('.hero2-actions'));
   const footerObserver = new IntersectionObserver(entries => {
     footerVisible = entries[0].isIntersecting;
     updateStickyStart();

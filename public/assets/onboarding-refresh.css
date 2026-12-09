@@ -419,3 +419,10 @@ body.chat-mode #view{flex:1;min-height:0;display:flex}
   .plan .plan-chips a.now{border-color:#333;background:#101010}
   .plan .part{scroll-margin-top:24px}
 }
+/* Request page: the request form comes first; code entry is its own small card. */
+.req-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.code-jump{font-size:13.5px;color:var(--ink);text-underline-offset:4px;min-height:32px;display:inline-flex;align-items:center}
+.code-card{margin-top:16px}
+.code-card .code-first{margin:0}
+.code-title{font-size:18px;margin:0 0 6px}
+.code-row label{font-weight:400;color:var(--mute);font-size:14px}

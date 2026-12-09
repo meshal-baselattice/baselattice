@@ -159,6 +159,7 @@
   function go() {
     const h = (location.hash || '#home').slice(1).split('?')[0];
     route = TITLES[h] ? h : 'home';
+    window.blLog?.('ws_view', { s: route });
     draw();
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
     window.scrollTo(0, 0);
@@ -490,7 +491,7 @@
       busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
       try {
         const res = await call(rec ? `/api/ws/r/${type}/${rec.id}` : `/api/ws/r/${type}`, body);
-        upsert(res.record); close(); draw(); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
+        upsert(res.record); close(); draw(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
       } catch (x) { if (!x.quiet) { err.textContent = x.message; err.hidden = false; } } finally { busy = false; if (b.isConnected) { b.disabled = false; b.textContent = rec ? 'Save' : 'Add'; } }
     });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {

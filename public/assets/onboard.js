@@ -12,10 +12,17 @@ let dialogTrigger = null;
 let pilotLinkBusy = false;
 let pilotAccessTimer = null;
 
+/* Anonymous step events for our own usage report. Only the step and counts, never what was typed. */
+const STEP_EVENTS = { consent: 'privacy_accepted', answer: 'chat_message', map: 'map_edited', generate: 'plan_requested', revise: 'plan_revised', confirm: 'plan_confirmed', 'pilot-link': 'pilot_link', delete: 'data_deleted' };
+const logStep = (e, o) => window.blLog?.(e, o);
+let lastStatus = null;
 async function api(url, body) {
   const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  const step = url.split('/').pop();
+  if (!r.ok) { logStep('api_error', { l: `${step} ${r.status}` }); const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  if (body !== undefined && STEP_EVENTS[step]) logStep(STEP_EVENTS[step], { n: step === 'answer' ? j.answers : step === 'revise' ? j.framework?.version : undefined });
+  if (j.status && j.status !== lastStatus) { if (lastStatus === 'generating' && j.framework) logStep('plan_ready', { n: j.framework.version }); lastStatus = j.status; }
   return j;
 }
 

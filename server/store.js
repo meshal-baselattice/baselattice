@@ -227,3 +227,18 @@ export async function createImportRequest(r) {
 }
 export const listImportRequests = async (limit = 200) => (await kv.query('IMPORT', { desc: true, limit })).map(strip);
 export const updateImportRequest = (id, set) => kv.update('IMPORT', String(id), { set: { ...set, updated_at: now() } }, [{ exists: true }]);
+
+/* ---------- usage events (anonymous, our own log, kept 90 days) ----------
+   EV#<yyyy-mm-dd> / <time><rand>   one website or app event: page, label, section, number, visit id */
+export async function logEvents(visit, device, events) {
+  const d = day();
+  await Promise.all(events.map(e => kv.put({ pk: `EV#${d}`, sk: seq() + crypto.randomBytes(2).toString('hex'), v: visit, d: device, ...e, ttl: ttlIn(90 * 86400) })));
+}
+export async function listEvents(days) {
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const dd = day(new Date(Date.now() - i * 864e5));
+    for (const it of await kv.query(`EV#${dd}`)) out.push({ ...strip(it), day: dd });
+  }
+  return out;
+}

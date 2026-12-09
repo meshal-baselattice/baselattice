@@ -40,6 +40,7 @@
   /* Record a step. No personal details are ever sent. Resolves after a short pause when
      tags are on, so an event right before leaving the page still goes out. */
   window.blTrack = (event, params = {}) => {
+    window.blLog?.(event, params);
     window.dataLayer.push({ event, ...params });
     if (loaded && window.fbq && META_EVENTS[event]) window.fbq(META_EVENTS[event][0], META_EVENTS[event][1], params);
     return new Promise(r => setTimeout(r, loaded ? 300 : 0));
@@ -63,6 +64,7 @@
       const v = e.target.closest('button')?.dataset.c;
       if (!v) return;
       remember(v);
+      window.blLog?.('cookie_choice', { l: v });
       el.remove();
       if (v === 'yes') load(); else if (loaded) location.reload(); // tags already running stop on reload
     });

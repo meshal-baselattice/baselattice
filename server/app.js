@@ -1,3 +1,4 @@
+import { installAnalyticsRoutes } from './analytics.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
@@ -267,6 +268,7 @@ function isAdmin(req) {
   return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
 }
 const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+installAnalyticsRoutes({ app, wrap, limited, needAdmin });
 
 app.post('/api/admin/login', wrap(async (req, res) => {
   if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });

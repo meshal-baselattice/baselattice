@@ -1,0 +1,37 @@
+/* Public sample plan page. Reads like a document a team could share. */
+.sample-page .site-header{position:sticky;top:0}
+.sp-main{padding:28px 0 60px;max-width:860px !important}
+.sp-intro h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.1;letter-spacing:-.03em;color:#fff;text-wrap:balance}
+.sp-intro>p:not(.hero2-eyebrow){margin:14px 0 0;color:#b4b4b4;font-size:16px;line-height:1.6;max-width:60ch}
+.sp-switch{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 8px}
+.sp-switch a{padding:8px 14px;border:1px solid #333;border-radius:999px;color:#e6e6e6;text-decoration:none;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+.sp-switch a:hover,.sp-switch a:focus-visible{border-color:#fff;outline:none}
+.sp-plan{margin-top:28px;background:#0b0b0b;border:1px solid #2a2a2a;border-radius:18px;padding:20px 18px;scroll-margin-top:96px}
+.sp-head{border-bottom:1px solid #222;padding-bottom:16px}
+.sp-tag{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;padding:4px 10px;border:1px solid #333;border-radius:999px;font:600 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#d9d9d9}
+.sp-tag span{width:7px;height:7px;border-radius:50%;background:#30D158;flex:none}
+.sp-head h2{margin:0;font-size:clamp(22px,3.4vw,30px);line-height:1.2;color:#fff;letter-spacing:-.02em}
+.sp-goal{margin:10px 0 0;color:#c8c8c8;font-size:16px;line-height:1.6}
+.sp-goal b{color:#fff}
+.sp-block{padding:18px 0;border-bottom:1px solid #1c1c1c}
+.sp-block:last-child{border-bottom:0;padding-bottom:4px}
+.sp-block h3{margin:0 0 10px;font:600 12px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#9a9a9a}
+.sp-block>p{margin:0;color:#d6d6d6;font-size:15.5px;line-height:1.65}
+.sp-risks{display:grid;gap:12px}
+.sp-risk{border:1px solid #262626;border-left:3px solid #FF453A;border-radius:12px;padding:14px 16px;background:#080808}
+.sp-risk h4{margin:0 0 8px;font-size:16px;color:#fff;line-height:1.35}
+.sp-risk dl,.sp-measures,.sp-roles{margin:0}
+.sp-risk dl div,.sp-measures div,.sp-roles div{display:grid;grid-template-columns:130px 1fr;gap:12px;padding:7px 0;border-top:1px solid #1a1a1a}
+.sp-risk dt,.sp-measures dt,.sp-roles dt{color:#8f8f8f;font-size:13px}
+.sp-risk dd,.sp-measures dd,.sp-roles dd{margin:0;color:#e8e8e8;font-size:15px;line-height:1.5}
+.sp-measures dt{font-weight:600;color:#30D158}
+.sp-msg{font-style:italic;color:#cfcfcf !important}
+.sp-steps{margin:0;padding-left:22px;display:grid;gap:8px;color:#d6d6d6;font-size:15.5px;line-height:1.55}
+.sp-steps b{color:#fff}
+.sp-cta{margin-top:32px;padding:26px 20px;border:1px solid #2a2a2a;border-radius:18px;text-align:center;display:grid;justify-items:center;gap:12px}
+.sp-cta h2{margin:0;font-size:26px;color:#fff}
+.sp-cta p{margin:0;color:#b4b4b4;max-width:52ch;line-height:1.6}
+.sp-cta .primary-cta{min-height:50px;padding-inline:26px}
+@media (min-width:700px){.sp-plan{padding:28px 30px}.sp-risks{grid-template-columns:1fr 1fr}}
+@media (max-width:480px){.sp-risk dl div,.sp-measures div,.sp-roles div{grid-template-columns:1fr;gap:2px}}
+@media print{.site-header,.sp-switch,.sp-cta,.site-footer{display:none}.sp-plan{break-inside:avoid;border-color:#ccc}}

@@ -15,11 +15,12 @@
 <link rel="stylesheet" href="assets/app.css">
 <link rel="stylesheet" href="assets/onboarding-refresh.css">
 <link rel="stylesheet" href="assets/lattice-background.css">
+<script src="assets/track.js" defer></script>
 <script src="assets/lattice-background.js" defer></script>
 <script src="assets/consent.js" defer></script>
 </head>
 <body class="onboarding-page access-page">
-<a class="skip-link" href="#request">Skip to access request</a>
+<a class="skip-link" href="#request">Skip to the request form</a>
 <header class="nav onboarding-nav">
   <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
   <a class="back-link" href="/">Back to website</a>
@@ -27,7 +28,7 @@
 <main class="access-layout">
   <div class="access-intro">
     <p class="onboarding-eyebrow">Free onboarding</p>
-    <h1>Request your free<br>onboarding</h1>
+    <h1>Request free<br>access</h1>
     <p class="access-lead">Turn the way you work into a clear plan to protect your profit, collect cash and keep your team moving.</p>
     <dl class="access-facts">
       <div><dt>Free</dt><dd>onboarding</dd></div>
@@ -47,21 +48,10 @@
   <div class="access-forms">
     <div id="note" class="msg" role="alert" hidden></div>
     <section class="access-card" id="request" aria-labelledby="h-req">
-      <div class="code-first" id="invite-panel">
-        <form id="code-form" class="code-row" novalidate>
-          <label for="code">Have a code? Start your onboarding now.</label>
-          <div class="code-inline">
-            <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required aria-describedby="code-err">
-            <button class="btn" type="submit" data-idle="Start now" data-busy="Checking…">Start now</button>
-          </div>
-          <div id="code-err" class="msg err" role="alert" hidden></div>
-        </form>
-        <p class="code-or"><span>No code yet? Request one below.</span></p>
-      </div>
       <div class="access-card-heading">
-        <span class="onboarding-eyebrow">Your first step</span>
+        <div class="req-top"><span class="onboarding-eyebrow">Your first step</span><a class="code-jump" href="#have-code">Already have a code?</a></div>
         <h2 id="h-req">Tell us about your business</h2>
-        <p>Request your free onboarding code. We work with a few businesses at a time so yours gets the attention it deserves.</p>
+        <p>We review each request and email you a code to start. We work with a few businesses at a time so yours gets proper attention.</p>
       </div>
       <aside class="privacy-card" aria-labelledby="h-priv">
         <span class="privacy-lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg></span>
@@ -88,15 +78,28 @@
         <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="privacy.html">privacy notice</a>.</span></label>
         <span class="field-error consent-error" id="r-consent-error" hidden></span>
         <div id="req-err" class="msg err" role="alert" hidden></div>
-        <button class="btn block" type="submit" data-idle="Request free onboarding" data-busy="Sending your request…">Request free onboarding</button>
+        <button class="btn block" type="submit" data-idle="Request free access" data-busy="Sending your request…">Request free access</button>
         <p class="form-reassurance">Free to start. No payment details. Nothing to install.</p>
       </form>
       <div id="req-ok" class="request-success" tabindex="-1" role="status" hidden>
         <span class="success-icon" aria-hidden="true">✓</span>
         <h3>Your request is in.</h3>
-        <p>We have your request for <b id="success-business"></b>. We will email your onboarding code to <b id="success-email"></b>. When it arrives, enter it in “Have a code?” above to start.</p>
+        <p>We have your request for <b id="success-business"></b>. We will email your onboarding code to <b id="success-email"></b>. When it arrives, enter it under “Already have a code?” on this page, or use the link in the email.</p>
         <div class="success-next"><b>While you wait</b><p>Think of a recent project or sale: how you won it, what went well and where your team had to chase. That is all you need to begin.</p></div>
         <a class="btn ghost block" href="/">Back to BaseLattice</a>
+      </div>
+    </section>
+    <section class="access-card code-card" id="have-code" aria-labelledby="h-code">
+      <div class="code-first" id="invite-panel">
+        <form id="code-form" class="code-row" novalidate>
+          <h2 id="h-code" class="code-title">Already have a code?</h2>
+          <label for="code">Enter the code from your email to start your onboarding.</label>
+          <div class="code-inline">
+            <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required aria-describedby="code-err">
+            <button class="btn" type="submit" data-idle="Start now" data-busy="Checking…">Start now</button>
+          </div>
+          <div id="code-err" class="msg err" role="alert" hidden></div>
+        </form>
       </div>
     </section>
     <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Private by design. Your data is used only for your plan. <a href="privacy.html">Privacy notice</a></p>
@@ -107,15 +110,13 @@
 {
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-if (params.get('code')) { $('code').value = params.get('code'); $('invite-panel').open = true; }
-if (params.get('invite') === '1') {
-  $('invite-panel').open = true;
-  requestAnimationFrame(() => {
-    $('invite-panel').scrollIntoView({ block: 'center', behavior: 'instant' });
-    $('code').focus({ preventScroll: true });
-  });
-}
-if (params.get('resume') === 'invalid') { $('note').textContent = 'That resume link is no longer valid. Use your invite code below or request a new invite.'; $('note').hidden = false; $('invite-panel').open = true; }
+// Invited visitors see code entry first. Everyone else sees the request form first.
+const codeFirst = () => $('request').before($('have-code'));
+const goToCode = () => requestAnimationFrame(() => { $('have-code').scrollIntoView({ block: 'center', behavior: 'instant' }); $('code').focus({ preventScroll: true }); });
+if (params.get('code')) { $('code').value = params.get('code'); codeFirst(); }
+if (params.get('invite') === '1') { codeFirst(); goToCode(); }
+if (params.get('resume') === 'invalid') { $('note').textContent = 'That resume link is no longer valid. Use your invite code below or request a new invite.'; $('note').hidden = false; codeFirst(); }
+document.querySelector('.code-jump').addEventListener('click', e => { e.preventDefault(); goToCode(); });
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -125,6 +126,7 @@ const post = async (url, body) => {
 const busy = (form, on) => { const b = form.querySelector('button[type=submit]'); b.disabled = on; b.textContent = on ? b.dataset.busy : b.dataset.idle; form.setAttribute('aria-busy', String(on)); };
 const fieldError = (id, message = '') => { $(id).setAttribute('aria-invalid', String(Boolean(message))); $(id + '-error').textContent = message; $(id + '-error').hidden = !message; };
 ['r-name', 'r-business', 'r-email', 'r-sector', 'r-consent'].forEach(id => $(id).addEventListener('input', () => fieldError(id)));
+$('req-form').addEventListener('input', () => window.blLog?.('form_start'), { once: true });
 $('code-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (e.target.getAttribute('aria-busy') === 'true') return;
@@ -134,7 +136,7 @@ $('code-form').addEventListener('submit', async e => {
   $('code').setAttribute('aria-invalid', 'false');
   busy(e.target, true);
   try { await post('/api/invite/redeem', { code }); await window.blTrack?.('code_redeemed'); location.href = '/onboard.html'; }
-  catch (err) { $('code-err').textContent = err.message; $('code-err').hidden = false; busy(e.target, false); }
+  catch (err) { window.blLog?.('code_error', { l: err.message }); $('code-err').textContent = err.message; $('code-err').hidden = false; busy(e.target, false); }
 });
 $('req-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -153,7 +155,7 @@ $('req-form').addEventListener('submit', async e => {
   ];
   errors.forEach(([id, message]) => fieldError(id, message));
   const firstError = errors.find(([, message]) => message);
-  if (firstError) { $(firstError[0]).focus(); return; }
+  if (firstError) { window.blLog?.('form_error', { s: firstError[0] }); $(firstError[0]).focus(); return; }
   busy(f, true);
   try {
     await post('/api/access-request', body);
