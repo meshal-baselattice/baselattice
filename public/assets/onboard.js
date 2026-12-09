@@ -23,6 +23,7 @@ const STEPS = ['Access', 'Privacy', 'Your business', 'Your plan'];
 function stepper(now) {
   $('stepper').innerHTML = STEPS.map((t, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${t}</li>`).join('');
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
+  document.body.classList.toggle('chat-mode', now === 2);
 }
 
 function render() {
@@ -37,6 +38,10 @@ function render() {
 
 /* Plan drafting runs in the background. Check back every few seconds until it is done. */
 let pollTimer = null, shownGenError = null;
+if (window.visualViewport) {
+  const fit = () => document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`);
+  visualViewport.addEventListener('resize', fit); fit();
+}
 function renderGenerating() {
   stepper(3);
   view.setAttribute('aria-busy', 'true');
@@ -137,37 +142,57 @@ const chime = (() => {
   };
 })();
 let shownMsgs = -1;
+let mapPanel = false;   // phone: business map panel open over the chat
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
 
 function renderInterview() {
   stepper(2);
   if (shownMsgs < 0) shownMsgs = S.messages.length;
-  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who"><i class="ai-dot" aria-hidden="true"></i>BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
+  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who vh">BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
+  const left = Math.max(0, 5 - S.answers);
+  const done = S.sections.filter(x => x.status === 'done').length;
+  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? (S.ready ? 'Your map is ready' : 'Ready to draft your plan') : `${left} more answer${left === 1 ? '' : 's'} to your plan`;
   const gen = S.canGenerate ? `<div class="gen">
-      <p><b>${S.ready ? 'Your business map is ready.' : 'Your first plan is ready to draft.'}</b> ${S.ready ? 'Create your plan now, or keep answering to add detail.' : 'More detail helps us make it more specific to your business.'}</p>
-      <button class="btn ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my one-page plan</button>
-    </div>` : `<p class="sub">${Math.max(0, 5 - S.answers)} more answer${5 - S.answers === 1 ? '' : 's'} until you can create your first plan.</p>`;
-  view.innerHTML = `<div class="interview-intro"><h1>Let's map how your business works.</h1><p>One question at a time. Rough numbers are fine. Each answer is saved when you send it.</p></div><div class="iv">
-    <aside class="iv-side">
-      ${mapHtml()}
-      ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
+      <p><b>${S.ready ? 'Your business map is ready.' : 'Your first plan is ready to draft.'}</b> ${S.ready ? 'Create your plan now, or keep answering to add detail.' : 'More detail makes it more specific to your business.'}</p>
+      <button class="btn sm ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my one-page plan</button>
+    </div>` : '';
+  view.innerHTML = `<div class="chat-app${mapPanel ? ' show-map' : ''}" id="chat-app">
+    <aside class="chat-side" id="chat-side" aria-label="Your business map">
+      <header class="side-head">
+        <button class="icon-btn side-back" id="map-close" type="button" aria-label="Back to the conversation"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div><b>Your business map</b><span>${done} of ${S.sections.length} parts complete</span><span class="side-bar" aria-hidden="true"><i style="width:${Math.round((done / S.sections.length) * 100)}%"></i></span></div>
+      </header>
+      <div class="side-body">
+        ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
+        ${mapHtml()}
+      </div>
     </aside>
-    <section class="iv-main" aria-label="Interview">
-      <div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-label="Preparing your next question"><i></i><i></i><i></i></span></div>' : ''}</div>
-      ${gen}
-      <div id="err" class="msg err" role="alert" hidden></div>
-      <form class="composer" id="composer">
-        <label for="answer" class="vh">Your answer</label>
-        <div class="cbar">
-          <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
-          <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
-        </div>
-        <div class="row"><span class="hint" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan above.' : 'Leave out names of customers or staff.'}</span>
-          <button class="sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds">${soundIcon(chime.on())}<span>${chime.on() ? 'Sound on' : 'Sound off'}</span></button></div>
-      </form>
+    <section class="chat-pane" aria-label="Interview">
+      <header class="chat-head">
+        <span class="avatar" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 7.5h14M4 11h14M4 14.5h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        <div class="who-box"><b>BaseLattice AI</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
+        <button class="map-btn" id="map-open" type="button" aria-controls="chat-side"><span class="ring" style="--p:${Math.round((done / S.sections.length) * 100)}" aria-hidden="true"></span>Map ${done}/${S.sections.length}</button>
+        <button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
+      </header>
+      <div class="thread" id="thread" aria-label="Your conversation">
+        <p class="sys"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg> Private to your business. One question at a time, rough numbers are fine, and each answer is saved when you send it. Leave out names of customers or staff.</p>
+        ${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-label="Preparing your next question"><i></i><i></i><i></i></span></div>' : ''}
+      </div>
+      <div class="chat-foot">
+        ${gen}
+        <div id="err" class="msg err" role="alert" hidden></div>
+        <form class="composer" id="composer">
+          <label for="answer" class="vh">Your answer</label>
+          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan.' : 'Leave out names of customers or staff.'}</span>
+          <div class="cbar">
+            <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
+            <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
+          </div>
+        </form>
+      </div>
     </section>
   </div>`;
   bindInterview();
@@ -205,13 +230,22 @@ function bindInterview() {
   $('sound').addEventListener('click', e => {
     const on = chime.toggle(), b = e.currentTarget;
     b.setAttribute('aria-pressed', on);
-    b.innerHTML = `${soundIcon(on)}<span>${on ? 'Sound on' : 'Sound off'}</span>`;
+    b.setAttribute('aria-label', `Chat sounds ${on ? 'on' : 'off'}`);
+    b.innerHTML = soundIcon(on);
     if (on) chime.receive();
   });
+  $('map-open').addEventListener('click', () => {
+    mapPanel = true; mapOpen = true;
+    $('chat-app').classList.add('show-map');
+    const d = $('mapbox'); if (!d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); }
+    $('map-close').focus();
+  });
+  $('map-close').addEventListener('click', () => { mapPanel = false; $('chat-app').classList.remove('show-map'); $('map-open').focus(); });
   $('generate')?.addEventListener('click', generate);
+  $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
-  const last = t.lastElementChild;
-  if (last && document.activeElement !== $('answer')) last.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  t.scrollTop = t.scrollHeight;
+  answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
 }
 
 function showErr(msg) { const el = $('err'); if (el) { el.textContent = msg; el.hidden = false; } }
