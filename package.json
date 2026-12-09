@@ -12,7 +12,8 @@
     "mock": "AI_MODE=mock node server/index.js",
     "smoke": "AI_MODE=live node scripts/smoke.js",
     "deploy": "node scripts/deploy.mjs",
-    "setup:secrets": "node scripts/setup-secrets.mjs"
+    "setup:secrets": "node scripts/setup-secrets.mjs",
+    "email:preview": "node scripts/email-preview.mjs"
   },
   "engines": {
     "node": ">=18.18"

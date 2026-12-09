@@ -100,7 +100,7 @@ app.post('/api/access-request', wrap(async (req, res) => {
   if (b.consent !== true) return res.status(400).json({ error: 'Please agree to the privacy notice.' });
   await store.createRequest(r);
   // On Lambda the function may freeze after the reply, so the emails are sent first.
-  await Promise.all([sendRequestReceived(r), notifyAdminOfRequest(r, baseUrl(req))]);
+  await Promise.all([sendRequestReceived({ to: r.email, name: r.name, business: r.business, site: baseUrl(req) }), notifyAdminOfRequest(r, baseUrl(req))]);
   res.json({ ok: true });
 }));
 

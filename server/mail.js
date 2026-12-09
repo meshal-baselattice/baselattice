@@ -9,16 +9,45 @@ export const mailEnabled = Boolean(m.from && m.region && (process.env.AWS_LAMBDA
 const client = mailEnabled ? new SESv2Client({ region: m.region }) : null;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const SITE = () => config.publicUrl || 'https://baselattice.com';
 
-function wrap(title, bodyHtml) {
-  return `<!doctype html><html><body style="margin:0;background:#f4f4f4;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0a0a0a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border:1px solid #e2e2e2;border-radius:12px" cellpadding="0" cellspacing="0">
-<tr><td style="padding:28px 28px 8px;font-size:15px;font-weight:700;letter-spacing:-.01em">BaseLattice</td></tr>
-<tr><td style="padding:8px 28px 28px;font-size:15px;line-height:1.6">
-<h1 style="font-size:20px;line-height:1.3;margin:0 0 14px">${esc(title)}</h1>${bodyHtml}</td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #eeeeee;font-size:12px;color:#666666">BaseLattice · Strategy and research for growing businesses<br>Your information stays private. We use it only to build your plan.</td></tr>
-</table></td></tr></table></body></html>`;
+/* Brand: black, white type, Geist, one green "ready" signal, a white button. Built with tables
+   and inline styles so it looks the same in Gmail, Outlook and Apple Mail. */
+const FONT = "Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const MONO = "'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+const P = 'margin:0 0 16px;font-size:15px;line-height:1.7;color:#b3b3b3';
+
+function wrap({ title, eyebrow, preheader, body, site = SITE() }) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>:root{color-scheme:dark}body{margin:0!important;padding:0!important;background:#000000}a{color:#ffffff}
+@media (max-width:600px){.pad{padding:28px 22px!important}.h1{font-size:24px!important}.code{font-size:24px!important}}</style></head>
+<body style="margin:0;padding:0;background:#000000;font-family:${FONT}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#000000">${esc(preheader || '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#000000"><tr><td align="center" style="padding:36px 14px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="padding:0 6px 26px"><a href="${esc(site)}" style="text-decoration:none"><img src="${esc(site)}/assets/logo-white.png" width="120" height="30" alt="BaseLattice, strategy &amp; research" style="display:block;border:0;width:120px;height:auto"></a></td></tr>
+<tr><td class="pad" style="background:#0a0a0a;border:1px solid #222222;border-radius:14px;padding:38px 34px">
+${eyebrow ? `<p style="margin:0 0 14px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">${esc(eyebrow)}</p>` : ''}
+<h1 class="h1" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:#ffffff">${esc(title)}</h1>
+${body}
+</td></tr>
+<tr><td style="padding:26px 6px 0;font-size:12px;line-height:1.7;color:#6b6b6b">
+<p style="margin:0 0 6px">&#128274;&nbsp; Your information stays private. We use it only to build your plan. It is never sold and never used to train AI.</p>
+<p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">BASELATTICE · STRATEGY &amp; RESEARCH · <a href="${esc(site)}" style="color:#8a8a8a;text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+function codeBlock(code, link, until) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626;border-radius:12px">
+<tr><td style="padding:20px 22px">
+<p style="margin:0 0 10px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#30d158;margin-right:8px;vertical-align:1px"></span>Your code · ready</p>
+<p class="code" style="margin:0 0 18px;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.12em;font-weight:500;color:#ffffff">${esc(code)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:#ffffff">
+<a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:10px">Start my onboarding &rarr;</a></td></tr></table>
+<p style="margin:16px 0 0;font-family:${MONO};font-size:11px;letter-spacing:.04em;color:#6b6b6b">20–30 MIN · SAVES AS YOU GO · VALID UNTIL ${esc(until.toUpperCase())}</p>
+</td></tr></table>`;
 }
 
 async function send({ to, subject, text, html, replyTo }) {
@@ -41,15 +70,13 @@ async function send({ to, subject, text, html, replyTo }) {
    theme "friends": a personal invite to friends and family supporting us as a startup. */
 export const INVITE_THEMES = ['request', 'friends'];
 
-export function sendInvite({ to, name, business, code, link, expiresAt, theme = 'request' }) {
+export function renderInvite({ name, business, code, link, expiresAt, theme = 'request', site }) {
   const until = new Date(expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const hi = name ? `Hi ${name},` : 'Hello,';
-  const button = `<p style="margin:0 0 6px;font-size:13px;color:#666666">Your code</p>
-<p style="margin:0 0 20px;font:700 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(code)}</p>
-<p style="margin:0 0 22px"><a href="${esc(link)}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">Start my onboarding</a></p>`;
-  const validity = `<p style="margin:0;font-size:13px;color:#666666">The code works once and is valid until ${esc(until)}.</p>`;
+  site ||= (() => { try { return new URL(link).origin; } catch { return SITE(); } })();
 
   if (theme === 'friends') {
+    const title = 'Thank you for being part of our start.';
     const text = `${hi}
 
 Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.
@@ -64,16 +91,17 @@ We look forward to seeing you onboarded soon.
 The code works once and is valid until ${until}.
 
 The BaseLattice team`;
-    const html = wrap('Thank you for being part of our start', `
-<p style="margin:0 0 14px">${esc(hi)}</p>
-<p style="margin:0 0 14px">Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.</p>
-<p style="margin:0 0 18px">Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.</p>
-${button}
-<p style="margin:0 0 14px">We look forward to seeing you onboarded soon.</p>
-${validity}`);
-    return send({ to, subject: 'Your invite to BaseLattice', text, html });
+    const html = wrap({ site, title, eyebrow: 'Friends & family invite', preheader: 'Your onboarding is ready. Thank you for supporting us.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.</p>
+<p style="${P};margin-bottom:8px">Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.</p>
+${codeBlock(code, link, until)}
+<p style="${P};margin:0;color:#ffffff">We look forward to seeing you onboarded soon.</p>
+<p style="margin:6px 0 0;font-size:14px;color:#8a8a8a">The BaseLattice team</p>` });
+    return { subject: 'Your invite to BaseLattice', text, html };
   }
 
+  const title = 'Your onboarding is ready.';
   const text = `${hi}
 
 Your free BaseLattice onboarding for ${business || 'your business'} is ready.
@@ -86,16 +114,17 @@ It takes 20 to 30 minutes and saves as you go, so you can stop and come back. Ha
 The code works once and is valid until ${until}.
 
 BaseLattice`;
-  const html = wrap('Your onboarding is ready', `
-<p style="margin:0 0 14px">${esc(hi)}</p>
-<p style="margin:0 0 18px">Your free BaseLattice onboarding for <b>${esc(business || 'your business')}</b> is ready.</p>
-${button}
-<p style="margin:0 0 14px">It takes 20 to 30 minutes and saves as you go. Have a recent project or sale in mind: how you won it, what you agreed and what changed along the way.</p>
-${validity}`);
-  return send({ to, subject: 'Your BaseLattice onboarding code', text, html });
+  const html = wrap({ site, title, eyebrow: 'Free onboarding', preheader: `Your code for ${business || 'your business'} is inside.`, body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P};margin-bottom:8px">Your free BaseLattice onboarding for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready.</p>
+${codeBlock(code, link, until)}
+<p style="margin:0 0 8px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">Before you start</p>
+<p style="${P};margin:0">Have a recent project or sale in mind: how you won it, what you agreed, and what changed along the way.</p>` });
+  return { subject: 'Your BaseLattice onboarding code', text, html };
 }
+export const sendInvite = ({ to, ...rest }) => send({ to, ...renderInvite(rest) });
 
-export function sendRequestReceived({ to, name, business }) {
+export function renderRequestReceived({ name, business, site = SITE() }) {
   const hi = name ? `Hi ${name},` : 'Hello,';
   const text = `${hi}
 
@@ -104,17 +133,22 @@ Thank you for requesting a free BaseLattice onboarding for ${business}. We revie
 While you wait, think of a recent project or sale: how you won it, what went well and where your team had to chase.
 
 BaseLattice`;
-  const html = wrap('We have your request', `
-<p style="margin:0 0 14px">${esc(hi)}</p>
-<p style="margin:0 0 14px">Thank you for requesting a free BaseLattice onboarding for <b>${esc(business)}</b>. We review each request and will email you a code to start.</p>
-<p style="margin:0">While you wait, think of a recent project or sale: how you won it, what went well and where your team had to chase.</p>`);
-  return send({ to, subject: 'We have your BaseLattice request', text, html });
+  const html = wrap({ site, title: 'We have your request.', eyebrow: 'Request received', preheader: 'We will email you a code to start.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">Thank you for requesting a free BaseLattice onboarding for <b style="color:#ffffff;font-weight:600">${esc(business)}</b>. We review each request and will email you a code to start.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 0;border-top:1px solid #222222"><tr><td style="padding-top:20px">
+<p style="margin:0 0 8px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">While you wait</p>
+<p style="${P};margin:0">Think of a recent project or sale: how you won it, what went well, and where your team had to chase.</p></td></tr></table>` });
+  return { subject: 'We have your BaseLattice request', text, html };
 }
+export const sendRequestReceived = ({ to, ...rest }) => send({ to, ...renderRequestReceived(rest) });
 
-export function notifyAdminOfRequest(r, base = config.publicUrl) {
+export function notifyAdminOfRequest(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Note: ${r.note || '-'}`];
   const text = `New onboarding request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
-  const html = wrap('New onboarding request', `<p style="margin:0 0 14px">${lines.map(esc).join('<br>')}</p><p style="margin:0"><a href="${esc(base)}/admin">Open the admin page</a> to send a code or decline.</p>`);
+  const html = wrap({ site: base, title: `New request: ${r.business}`, eyebrow: 'Admin', preheader: `${r.name} · ${r.sector || ''}`, body: `
+<p style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0"><a href="${esc(base)}/admin" style="color:#ffffff">Open the admin page</a> <span style="color:#8a8a8a">to send a code or decline.</span></p>` });
   return send({ to: m.adminTo, subject: `New request: ${r.business}`, text, html, replyTo: r.email });
 }
