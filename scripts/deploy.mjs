@@ -16,7 +16,7 @@ process.chdir(ROOT);
 
 const settings = Object.fromEntries(fs.readFileSync('deploy/settings.env', 'utf8').split('\n')
   .map(l => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map(m => [m[1], m[2]]));
-const PARAMS = { DomainName: 'DOMAIN_NAME', HostedZoneId: 'HOSTED_ZONE_ID', AiMode: 'AI_MODE', MailFrom: 'MAIL_FROM', MailReplyTo: 'MAIL_REPLY_TO', MailAdminTo: 'MAIL_ADMIN_TO', GtmId: 'GTM_ID', MetaPixelId: 'META_PIXEL_ID', AlarmEmail: 'ALARM_EMAIL' };
+const PARAMS = { DomainName: 'DOMAIN_NAME', HostedZoneId: 'HOSTED_ZONE_ID', AiMode: 'AI_MODE', MailFrom: 'MAIL_FROM', MailReplyTo: 'MAIL_REPLY_TO', MailAdminTo: 'MAIL_ADMIN_TO', GtmId: 'GTM_ID', MetaPixelId: 'META_PIXEL_ID', AlarmEmail: 'ALARM_EMAIL', BudgetMonthlyUsd: 'BUDGET_MONTHLY_USD', BudgetDailyUsd: 'BUDGET_DAILY_USD', BudgetPerOnboardingUsd: 'BUDGET_PER_ONBOARDING_USD' };
 const overrides = Object.entries(PARAMS).filter(([, k]) => settings[k]).map(([p, k]) => `${p}=${settings[k]}`);
 
 const env = { ...process.env, PATH: `${ROOT}/node_modules/.bin:${process.env.HOME}/.local/bin:${process.env.PATH}`, SAM_CLI_TELEMETRY: '0' };

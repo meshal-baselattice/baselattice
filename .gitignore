@@ -5,3 +5,5 @@ baselattice.tar.gz
 godaddy
 .DS_Store
 .aws-sam/
+*accessKeys*.csv
+*credentials*.csv
