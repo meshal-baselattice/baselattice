@@ -34,7 +34,7 @@ ${eyebrow ? `<p style="margin:0 0 14px;font-family:${MONO};font-size:11px;letter
 ${body}
 </td></tr>
 <tr><td style="padding:26px 6px 0;font-size:12px;line-height:1.7;color:#6b6b6b">
-<p style="margin:0 0 6px">&#128274;&nbsp; Your information stays private. We use it only to build your plan. It is never sold and never used to train AI.</p>
+<p style="margin:0 0 6px">&#128274;&nbsp; Your information stays private. We use it to build your plan and support your pilot. It is never sold and never used to train AI.</p>
 <p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">BASELATTICE · STRATEGY &amp; RESEARCH · <a href="${esc(site)}" style="color:#8a8a8a;text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 }
@@ -142,6 +142,38 @@ BaseLattice`;
   return { subject: 'We have your BaseLattice request', text, html };
 }
 export const sendRequestReceived = ({ to, ...rest }) => send({ to, ...renderRequestReceived(rest) });
+
+/* A pilot access link signs the owner in once; expiring it never deletes pilot progress. */
+export function renderPilotAccess({ name, business, link, expiresAt, site = SITE() }) {
+  const hi = name ? `Hi ${name},` : 'Hello,';
+  const expiry = new Date(expiresAt);
+  const until = Number.isFinite(expiry.getTime())
+    ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(expiry) + ' UAE time'
+    : 'five minutes after this link was created';
+  const title = 'Your pilot is ready.';
+  const text = `${hi}
+
+Your BaseLattice pilot for ${business || 'your business'} is ready. Your confirmed workflow, team actions and measures are prepared.
+
+Open your pilot: ${link}
+
+This sign-in link works once and expires at ${until}. Use it within five minutes of issue. Your pilot and saved progress remain available after the link expires; you can create another access link from your confirmed plan.
+
+Add one live project and your starting figures to begin tracking progress. Keep this link private: it gives access to your business's pilot.
+
+The BaseLattice team`;
+  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. This sign-in link works once and expires after five minutes.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">Your BaseLattice pilot for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready. Your confirmed workflow, team actions and measures are prepared.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626;border-radius:12px"><tr><td style="padding:22px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:8px">Open my pilot</a></td></tr></table>
+<p style="margin:16px 0 0;font-family:${MONO};font-size:11px;line-height:1.7;letter-spacing:.04em;color:#a3a3a3">ONE USE · EXPIRES AT ${esc(until.toUpperCase())}</p>
+</td></tr></table>
+<p style="${P}">Use this sign-in link within five minutes of issue. Your pilot and saved progress remain available after it expires. You can create another access link from your confirmed plan.</p>
+<p style="${P};margin-bottom:0">Add one live project and your starting figures to begin tracking progress. Keep the link private: it gives access to your business’s pilot.</p>` });
+  return { subject: 'Your BaseLattice pilot is ready', text, html };
+}
+export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
 
 export function notifyAdminOfRequest(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });

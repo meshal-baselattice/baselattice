@@ -9,13 +9,14 @@ Website, owner onboarding and AI framework generation for baselattice.com, with 
 | `public/index.html` | Website (mobile first) |
 | `public/start.html` | Step 1: enter an invite code or request access |
 | `public/onboard.html` | Steps 2 to 4: privacy consent, AI interview, framework review |
+| `public/pilot.html` | Owner pilot: one project, team actions, due dates, progress and recorded measures |
 | `public/admin.html` | Admin: AI cost, limits, pause switch, invites, requests, onboardings |
 | `public/privacy.html` | Privacy notice (draft, needs legal review) |
 | `public/assets/marketing.css` | Homepage layout, business preview and mobile conversion actions |
 | `public/assets/onboarding-refresh.css` | Access request and owner workspace presentation |
 | `public/assets/lattice-background.css` | Bottom and side gradient grid with pointer reveal styling |
 | `public/assets/lattice-background.js` | Mouse and touch handling for the decorative background |
-| `server/` | Node server: API, SQLite database, Claude calls and budget checks |
+| `server/` | Node API, DynamoDB or local memory storage, Claude calls, pilot access and budget checks |
 | `brand-source/` | Original logo files |
 
 ## Run it
@@ -34,6 +35,14 @@ Customer pages use a black background with white text. A faint square grid rests
 
 To use real AI, set `AI_MODE=live` and `ANTHROPIC_API_KEY` in `.env`, then run `npm run smoke`. It makes one small call (a few cents) and prints its tokens and cost.
 
+## After the plan is confirmed
+
+Confirmation prepares an owner pilot from the approved plan's first workflow, roles, signals and measures. The owner chooses one live project and a start date, assigns roles and due dates, updates action progress, and records starting/current figures. No results are invented and no extra AI call is needed to prepare the pilot.
+
+The sign-in link is valid for five minutes and one use. Opening its page does not consume it: the owner chooses **Open my pilot**. A successful sign-in creates a separate, secure 12-hour pilot session. Link expiry does not remove the pilot. New links invalidate earlier unused links; owners can request a replacement from their confirmed plan or by their registered email. If email is unavailable, the confirmed-plan screen provides an open/copy fallback.
+
+Pilot data is included in the owner's JSON export and removed when the onboarding is deleted. Use `TABLE_NAME` for persistent DynamoDB storage; the default local memory store loses all data when the process restarts. `template.yaml` forwards the pilot context header so an older tab cannot update a different business after a sign-in changes.
+
 ## How AI cost is controlled
 
 - **Invite only.** Nobody can start an AI interview without an invite code. Each code works once by default, and you create codes in the admin page.
@@ -47,4 +56,4 @@ The caps start at $50 a month, $10 a day and $3 per onboarding. You can change t
 
 ## Deploying
 
-The server needs Node 18.18 or later and a persistent disk for `data/baselattice.db`, so a static host is not enough. Set `PUBLIC_URL=https://baselattice.com` so cookies are marked secure, and serve the site over HTTPS. Back up the `data/` folder.
+The server needs Node 18.18 or later. Current application storage is DynamoDB when `TABLE_NAME` is configured, and process-local memory otherwise. Serve the app over HTTPS and set `PUBLIC_URL=https://baselattice.com` for production links and secure cookies. See `deploy/DEPLOY.md` and `template.yaml` for the AWS deployment path. Publish the new pilot page/assets, API code and template together.

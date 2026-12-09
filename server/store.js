@@ -9,6 +9,8 @@ import { LimitError } from './errors.js';
    SESSION / <id>             onboarding sessions (id = part of sha256 of the owner's secret token)
    S#<id> / M#<seq>           interview messages        S#<id> / F#<version>   plan drafts
    S#<id> / C#<time>          AI calls for that session (numbers only)
+   S#<id> / P#STATE, P#ACCESS approved pilot/progress and current hashed 5-minute link
+   PILOT_EMAIL / <email hash> latest pilot for a registered owner email (no bearer secret)
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
    SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
    SETTING / <key>            admin settings
@@ -108,8 +110,49 @@ export async function addFramework(id, version, json) {
 }
 export const updateFramework = (id, version, set) => kv.update(`S#${id}`, `F#${String(version).padStart(4, '0')}`, { set }, [{ exists: true }]);
 export async function deleteSession(id) {
+  const pilot = await getPilot(id);
+  if (pilot?.ownerEmail) await kv.del('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   for (const it of await kv.query(`S#${id}`)) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
+}
+
+/* ---------- owner pilot: approved plan, real project progress and short-lived access ---------- */
+export async function getPilot(id) {
+  const it = await kv.get(`S#${id}`, 'P#STATE', { consistent: true });
+  return it ? JSON.parse(it.json) : null;
+}
+export async function createPilot(id, pilot) {
+  try {
+    await kv.put({ pk: `S#${id}`, sk: 'P#STATE', revision: pilot.revision, json: JSON.stringify(pilot) }, { ifNotExists: true });
+    return { pilot, created: true };
+  } catch (e) {
+    if (!(e instanceof ConditionFailed)) throw e;
+    return { pilot: await getPilot(id), created: false };
+  }
+}
+export async function updatePilot(id, pilot, expectedRevision) {
+  try {
+    await kv.update(`S#${id}`, 'P#STATE', { set: { revision: pilot.revision, json: JSON.stringify(pilot) } }, [{ exists: true }, { attr: 'revision', eq: expectedRevision }]);
+    return pilot;
+  } catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+}
+export const getPilotAccess = async id => { const it = await kv.get(`S#${id}`, 'P#ACCESS', { consistent: true }); return it && strip(it); };
+export const putPilotAccess = (id, hash, expiresAt) => kv.put({ pk: `S#${id}`, sk: 'P#ACCESS', hash, expiresAt, used: false, ttl: Math.ceil(expiresAt / 1000) });
+export async function consumePilotAccess(id, hash, at = Date.now()) {
+  try {
+    return strip(await kv.update(`S#${id}`, 'P#ACCESS', { set: { used: true } }, [
+      { exists: true }, { attr: 'hash', eq: hash }, { attr: 'used', eq: false }, { attr: 'expiresAt', gt: at },
+    ]));
+  } catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+}
+export async function indexPilotEmail(pilot) {
+  if (!pilot.ownerEmail) return;
+  const order = `${pilot.createdAt}#${pilot.id}`;
+  await kv.update('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), { set: { session_id: pilot.id, order } }, [{ attr: 'order', missingOrLte: order }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+}
+export async function pilotForEmail(email) {
+  const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
+  return it?.session_id && await getSession(it.session_id) ? getPilot(it.session_id) : null;
 }
 /* One AI call at a time per session. Returns false if another call holds the lock. */
 export async function lockSession(id, ms) {

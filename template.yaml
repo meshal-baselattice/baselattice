@@ -257,7 +257,7 @@ Resources:
         QueryStringsConfig: { QueryStringBehavior: all }
         HeadersConfig:
           HeaderBehavior: whitelist
-          Headers: [Accept, Content-Type, Origin, Referer, User-Agent, CloudFront-Viewer-Address, x-public-host]
+          Headers: [Accept, Content-Type, Origin, Referer, User-Agent, CloudFront-Viewer-Address, x-public-host, X-Pilot-Id]
 
   Distribution:
     Type: AWS::CloudFront::Distribution

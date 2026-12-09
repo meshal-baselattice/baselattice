@@ -10,6 +10,7 @@ import { interviewTurn, aiEnabled, effectiveLimits, PRICES } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION } from './prompts.js';
+import { ensurePilot, issuePilotAccess, installPilotRoutes, pilotView, PilotError } from './pilot.js';
 
 const problems = checkConfig();
 if (problems.length) throw new Error('Configuration problems:\n- ' + problems.join('\n- '));
@@ -81,6 +82,7 @@ async function sessionState(s) {
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
     generationError: s.gen_error || null,
+    pilot: pilotView(await store.getPilot(s.id)),
   };
 }
 const stateOf = async id => sessionState(await store.getSession(id));
@@ -213,9 +215,14 @@ app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
   const { frameworks } = await store.sessionData(req.s.id);
   const fw = frameworks.at(-1);
   if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
-  await store.updateFramework(req.s.id, fw.version, { confirmed_at: new Date().toISOString() });
+  const confirmedAt = fw.confirmed_at || new Date().toISOString();
+  await store.updateFramework(req.s.id, fw.version, { confirmed_at: confirmedAt });
   await store.updateSession(req.s.id, { status: 'confirmed' });
-  res.json(await stateOf(req.s.id));
+  const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
+  const response = await stateOf(req.s.id);
+  response.pilot = pilotView(pilot);
+  if (created) response.access = await issuePilotAccess(req.s, pilot, baseUrl(req));
+  res.json(response);
 }));
 
 // Back to the interview to add detail (the plan stays as the latest draft).
@@ -228,14 +235,17 @@ app.get('/api/session/export', needSession, wrap(async (req, res) => {
   const st = await sessionState(req.s);
   const { frameworks } = await store.sessionData(req.s.id);
   res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })) });
+  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot });
 }));
 
 app.post('/api/session/delete', needSession, wrap(async (req, res) => {
   await store.deleteSession(req.s.id); // the monthly cost log keeps numbers only
   res.clearCookie(SESSION_COOKIE, cookieOpts);
+  res.clearCookie('bl_p', cookieOpts);
   res.json({ ok: true });
 }));
+
+installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
 
 /* ---------- admin ---------- */
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -362,6 +372,7 @@ app.use(express.static(path.join(ROOT, 'public'), {
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.use((err, req, res, next) => {
+  if (err instanceof PilotError && !res.headersSent) return res.status(err.status).json({ error: err.message });
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: 'Something went wrong. Please try again.' });

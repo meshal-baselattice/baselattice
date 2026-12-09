@@ -7,10 +7,13 @@
 
    Conditions are a list of clauses, all of which must hold:
      { exists: true }               the item exists
+     { attr, eq: value }            exact value (used for single-use links/revisions)
+     { attr, gt: value }            value is greater (used for link expiry)
      { attr, missingOrLte: v }      attr is missing or <= v
      { attr, missingOrLt: v }       attr is missing or <  v
      { attr, ne: v }                attr is missing or != v
-     { attr, ltAttr: other }        attr < other (both present) */
+     { attr, ltAttr: other }        attr < other (both present)
+   del optionally takes the same conditions; get optionally requests a consistent read. */
 
 export class ConditionFailed extends Error {
   constructor(index = 0) { super('Condition failed'); this.index = index; }
@@ -21,6 +24,8 @@ function holds(item, cond = []) {
   return cond.every(c => {
     if (c.exists) return !!item;
     const v = item?.[c.attr];
+    if ('eq' in c) return v === c.eq;
+    if ('gt' in c) return v !== undefined && v > c.gt;
     if ('missingOrLte' in c) return v === undefined || v <= c.missingOrLte;
     if ('missingOrLt' in c) return v === undefined || v < c.missingOrLt;
     if ('ne' in c) return v === undefined || v !== c.ne;
@@ -54,7 +59,10 @@ export function memoryKV() {
       if (limit) items = items.slice(0, limit);
       return items.map(copy);
     },
-    async del(pk, sk) { t.get(pk)?.delete(sk); },
+    async del(pk, sk, cond = []) {
+      if (!holds(t.get(pk)?.get(sk), cond)) throw new ConditionFailed();
+      t.get(pk)?.delete(sk);
+    },
     async update(pk, sk, ops, cond) {
       const cur = t.get(pk)?.get(sk);
       if (!holds(cur, cond)) throw new ConditionFailed();
@@ -87,6 +95,8 @@ export async function dynamoKV(table) {
     const condition = cond.map(c => {
       if (c.exists) return `attribute_exists(${nm('pk')})`;
       const a = nm(c.attr);
+      if ('eq' in c) return `${a} = ${vl(c.eq)}`;
+      if ('gt' in c) return `${a} > ${vl(c.gt)}`;
       if ('missingOrLte' in c) return `(attribute_not_exists(${a}) OR ${a} <= ${vl(c.missingOrLte)})`;
       if ('missingOrLt' in c) return `(attribute_not_exists(${a}) OR ${a} < ${vl(c.missingOrLt)})`;
       if ('ne' in c) return `(attribute_not_exists(${a}) OR ${a} <> ${vl(c.ne)})`;
@@ -103,7 +113,7 @@ export async function dynamoKV(table) {
 
   return {
     kind: 'dynamodb',
-    async get(pk, sk) { return (await doc.send(new D.GetCommand({ TableName: table, Key: { pk, sk } }))).Item || null; },
+    async get(pk, sk, { consistent = false } = {}) { return (await doc.send(new D.GetCommand({ TableName: table, Key: { pk, sk }, ConsistentRead: consistent }))).Item || null; },
     async put(item, { ifNotExists } = {}) {
       try {
         await doc.send(new D.PutCommand({ TableName: table, Item: item, ...(ifNotExists && { ConditionExpression: 'attribute_not_exists(pk)' }) }));
@@ -126,7 +136,10 @@ export async function dynamoKV(table) {
       } while (start && (!limit || out.length < limit));
       return out;
     },
-    async del(pk, sk) { await doc.send(new D.DeleteCommand({ TableName: table, Key: { pk, sk } })); },
+    async del(pk, sk, cond = []) {
+      try { await doc.send(new D.DeleteCommand({ TableName: table, Key: { pk, sk }, ...(cond.length && expr({}, cond)) })); }
+      catch (e) { if (e.name === 'ConditionalCheckFailedException') throw new ConditionFailed(); throw e; }
+    },
     async update(pk, sk, ops, cond) {
       try {
         return (await doc.send(new D.UpdateCommand({ TableName: table, Key: { pk, sk }, ReturnValues: 'ALL_NEW', ...expr(ops, cond) }))).Attributes;

@@ -9,6 +9,8 @@ let sending = false;
 let generating = false;
 let answerDraft = '';
 let dialogTrigger = null;
+let pilotLinkBusy = false;
+let pilotAccessTimer = null;
 
 async function api(url, body) {
   const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -103,9 +105,47 @@ function mapHtml() {
   </details>`;
 }
 
+/* Short, quiet sounds for sending and receiving, made in the browser (no audio files).
+   Off when the owner turns them off; the choice is remembered on this device. */
+const chime = (() => {
+  let ctx = null;
+  const on = () => { try { return localStorage.getItem('bl-sound') !== 'off'; } catch { return true; } };
+  function note(freq, to, start, dur, vol) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + start;
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function play(notes) {
+    if (!on()) return;
+    try {
+      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      notes.forEach(n => note(...n));
+    } catch { /* no audio */ }
+  }
+  return {
+    on,
+    send: () => { play([[520, 880, 0, 0.11, 0.05]]); try { navigator.vibrate?.(8); } catch { /* none */ } },
+    receive: () => play([[660, 660, 0, 0.09, 0.035], [990, 990, 0.08, 0.14, 0.03]]),
+    toggle: () => { try { localStorage.setItem('bl-sound', on() ? 'off' : 'on'); } catch { /* private mode */ } return on(); },
+  };
+})();
+let shownMsgs = -1;
+const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
+
 function renderInterview() {
   stepper(2);
-  const msgs = S.messages.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}"><span class="who">${m.role === 'user' ? 'You' : 'BaseLattice AI'}</span>${esc(m.content)}</div>`).join('');
+  if (shownMsgs < 0) shownMsgs = S.messages.length;
+  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who"><i class="ai-dot" aria-hidden="true"></i>BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
+  shownMsgs = S.messages.length;
+  const canType = !sending && S.turnsLeft !== 0;
   const gen = S.canGenerate ? `<div class="gen">
       <p><b>${S.ready ? 'Your business map is ready.' : 'Your first plan is ready to draft.'}</b> ${S.ready ? 'Create your plan now, or keep answering to add detail.' : 'More detail helps us make it more specific to your business.'}</p>
       <button class="btn ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my one-page plan</button>
@@ -116,13 +156,17 @@ function renderInterview() {
       ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
     </aside>
     <section class="iv-main" aria-label="Interview">
-      <div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? '<div class="say ai" role="status"><span class="typing" aria-label="Preparing your next question"><i></i><i></i><i></i></span></div>' : ''}</div>
+      <div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-label="Preparing your next question"><i></i><i></i><i></i></span></div>' : ''}</div>
       ${gen}
       <div id="err" class="msg err" role="alert" hidden></div>
       <form class="composer" id="composer">
-        <label for="answer" class="sub">Your answer</label>
-        <textarea id="answer" maxlength="3000" placeholder="Tell us in your own words…" aria-describedby="answer-hint" ${sending || S.turnsLeft === 0 ? 'disabled' : ''}>${esc(answerDraft)}</textarea>
-        <div class="row"><span class="hint" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan above.' : 'Leave out names of customers or staff.'}</span><button class="btn sm" type="submit" ${sending || S.turnsLeft === 0 ? 'disabled' : ''}>${sending ? 'Sending…' : 'Send answer'}</button></div>
+        <label for="answer" class="vh">Your answer</label>
+        <div class="cbar">
+          <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
+          <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
+        </div>
+        <div class="row"><span class="hint" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan above.' : 'Leave out names of customers or staff.'}</span>
+          <button class="sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds">${soundIcon(chime.on())}<span>${chime.on() ? 'Sound on' : 'Sound off'}</span></button></div>
       </form>
     </section>
   </div>`;
@@ -144,8 +188,26 @@ function bindInterview() {
     catch (err) { showErr(err.message); }
   });
   $('composer').addEventListener('submit', async e => { e.preventDefault(); send(); });
-  $('answer').addEventListener('input', e => { answerDraft = e.target.value; });
-  $('answer').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
+  const answer = $('answer'), sendBtn = $('composer').querySelector('.send');
+  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
+  grow();
+  answer.addEventListener('input', e => {
+    answerDraft = e.target.value;
+    sendBtn.disabled = sending || S.turnsLeft === 0 || !answerDraft.trim();
+    grow();
+  });
+  // Enter sends on a computer (Shift+Enter for a new line). On a phone Enter adds a line; tap the arrow to send.
+  const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  answer.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if (e.metaKey || e.ctrlKey || (desktop && !e.shiftKey)) { e.preventDefault(); send(); }
+  });
+  $('sound').addEventListener('click', e => {
+    const on = chime.toggle(), b = e.currentTarget;
+    b.setAttribute('aria-pressed', on);
+    b.innerHTML = `${soundIcon(on)}<span>${on ? 'Sound on' : 'Sound off'}</span>`;
+    if (on) chime.receive();
+  });
   $('generate')?.addEventListener('click', generate);
   const t = $('thread');
   const last = t.lastElementChild;
@@ -160,10 +222,12 @@ async function send() {
   sending = true;
   answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
+  chime.send();
   renderInterview();
   try {
     S = { ...S, ...(await api('/api/session/answer', { text })) };
     sending = false;
+    chime.receive();
     renderInterview();
     $('answer').focus();
   } catch (err) {
@@ -184,74 +248,284 @@ async function generate() {
   catch (err) { generating = false; render(); showErr(err.message); }
 }
 
-/* ---------- step 4: framework ---------- */
+/* ---------- step 4: the plan ----------
+   Read as 7 short parts. A bar at the top fills as each part is read; the watch list opens one
+   item at a time; the first workflow is a checklist; each assumption gets a quick yes or no. */
 const KINDS = { profit: 'Profit', cash: 'Cash', customer: 'Customer', team: 'Team' };
+const PARTS = [['glance', 'At a glance'], ['strategy', 'Your strategy'], ['journey', 'Your journey'], ['watch', 'Watch list'], ['numbers', 'Your numbers'], ['start', 'Start here'], ['check', 'Check and confirm']];
+let planObserver = null;
+
+function currentPilotAccess() {
+  const access = S?.access;
+  if (!access?.url || !Number.isFinite(Date.parse(access.expiresAt))) return null;
+  try {
+    const url = new URL(access.url, location.origin);
+    if (!['https:', 'http:'].includes(url.protocol) || url.pathname !== '/pilot.html' || url.username || url.password) return null;
+    return { ...access, url: url.href, expires: Date.parse(access.expiresAt) };
+  } catch { return null; }
+}
+
+function pilotReadyHtml() {
+  const access = currentPilotAccess();
+  const valid = access && access.expires > Date.now();
+  const prepared = !!S.pilot;
+  const active = S.pilot?.status === 'active';
+  const until = valid ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date(access.expires)) + ' UAE time' : '';
+  const delivery = valid && access.email?.sent
+    ? `A sign-in link was sent${access.email.to ? ` to ${esc(access.email.to)}` : ' to your email'}.`
+    : valid ? 'Email could not be sent. Use your private link below.' : '';
+  return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
+    <p class="onboarding-eyebrow">Your pilot</p>
+    <h2 id="pilot-ready-heading">${prepared ? 'Your pilot is ready.' : 'Your plan is confirmed. Prepare your pilot.'}</h2>
+    <p>${active ? 'Your project, team actions and progress are saved in your pilot workspace.' : 'Your confirmed workflow, team roles and measures are the starting point. Open your workspace and add one live project to begin.'}</p>
+    ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
+    ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my pilot</a><button class="btn ghost" id="pilot-copy" type="button">Copy five-minute link</button></div>
+      <p class="pilot-access-note">Sign-in link expires at ${esc(until)} and works once. Your pilot and saved progress stay available after it expires.</p>
+      <button class="linkbtn" id="pilot-new" type="button">Create a new access link</button>`
+      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get my five-minute link' : 'Prepare my pilot'}</button></div>
+      <p class="pilot-access-note">${access ? 'That sign-in link has expired. Create a new one to open your saved pilot.' : 'Create a private sign-in link, valid for five minutes. The pilot stays available after sign-in.'}</p>`}
+    <p class="sub" id="pilot-copy-status" role="status" hidden></p>
+    <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
+  </section>`;
+}
+
+function refreshPilotCard() {
+  const card = document.querySelector('.pilot-ready');
+  if (!card) return;
+  card.outerHTML = pilotReadyHtml();
+  bindPilotAccess();
+}
+
+function bindPilotAccess() {
+  clearTimeout(pilotAccessTimer);
+  const access = currentPilotAccess();
+  if (access && access.expires > Date.now()) {
+    pilotAccessTimer = setTimeout(() => {
+      if (S?.framework?.confirmed) refreshPilotCard();
+    }, access.expires - Date.now() + 50);
+  }
+  $('pilot-new')?.addEventListener('click', async e => {
+    if (pilotLinkBusy) return;
+    pilotLinkBusy = true;
+    const button = e.currentTarget;
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Preparing your secure link…';
+    $('pilot-access-error').hidden = true;
+    document.querySelector('.pilot-ready').setAttribute('aria-busy', 'true');
+    try {
+      S = { ...S, ...(await api('/api/session/pilot-link', {})) };
+      refreshPilotCard();
+      $('pilot-open')?.focus();
+    } catch (err) {
+      $('pilot-access-error').textContent = err.message;
+      $('pilot-access-error').hidden = false;
+      button.disabled = false;
+      button.textContent = original;
+      document.querySelector('.pilot-ready').setAttribute('aria-busy', 'false');
+    } finally { pilotLinkBusy = false; }
+  });
+  $('pilot-copy')?.addEventListener('click', async () => {
+    const current = currentPilotAccess();
+    if (!current || current.expires <= Date.now()) { refreshPilotCard(); return; }
+    try {
+      await navigator.clipboard.writeText(current.url);
+      $('pilot-copy-status').textContent = 'Link copied. Keep it private; it expires five minutes after it was created.';
+      $('pilot-copy-status').hidden = false;
+    } catch {
+      openDialog(`<h2 id="dlg-h">Copy your pilot access link</h2><p>This private link works once and expires five minutes after it was created.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private pilot access link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
+      $('pilot-copy-url').select();
+    }
+  });
+}
+
 function renderFramework() {
+  clearTimeout(pilotAccessTimer);
   stepper(3);
   const f = S.framework?.data;
   if (!f) { S.status = 'interview'; return renderInterview(); }
   const confirmed = S.framework.confirmed;
+  const key = `bl-plan-v${S.framework.version}-${(f.business_name || '').slice(0, 20)}`;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch { /* private mode */ }
+  saved.read ||= []; saved.steps ||= []; saved.checks ||= {};
+  const save = () => { try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* private mode */ } };
+
   const findPlay = (sig, i) => f.playbooks.find(p => p.signal.toLowerCase().trim() === sig.name.toLowerCase().trim()) || f.playbooks[i];
-  const plays = f.signals.map((sig, i) => {
+  const num = i => String(i + 1).padStart(2, '0');
+  const head = (id, i, title, intro) => `<header class="part-h"><span class="part-n">${num(i)}</span><div><h2 id="h-${id}">${title}</h2>${intro ? `<p class="part-intro">${intro}</p>` : ''}</div></header>`;
+
+  const watch = f.signals.map((sig, i) => {
     const p = findPlay(sig, i);
     const hasMsg = p && p.customer_message && !/^no (customer )?message/i.test(p.customer_message.trim());
-    return `<article class="play">
-      <div class="play-h"><p class="k" style="color:inherit;opacity:.75">When this happens</p><p><b>${esc(sig.name)}</b></p></div>
-      <div class="play-b">
-        <div><p class="k">Act when</p><p>${esc(sig.act_when)}</p></div>
-        ${p ? `<div><p class="k">What to do</p><p><b>${esc(p.next_move)}</b></p>
-          <dl class="meta"><div><dt>Who</dt><dd>${esc(p.owner_role)}</dd></div><div><dt>By when</dt><dd>${esc(p.due)}</dd></div></dl></div>
-        ${hasMsg ? `<div><p class="k">Message to the customer (approved by ${esc(p.approved_by)})</p><p class="bubble">${esc(p.customer_message)}</p></div>` : ''}` : ''}
-        <details class="play-more"><summary>More detail</summary>
-          <div><p class="k">Watch for</p><p>${esc(sig.watch_for)}</p></div>
-          <div><p class="k">Why it matters</p><p>${esc(sig.why_it_matters)}</p></div>
-          ${p ? `<div><p class="k">Your limit</p><p class="rule">${esc(p.guardrail)}</p></div>
-          <div><p class="k">Check again</p><p>${esc(p.check_again)}</p></div>
-          <ul class="impact"><li><b>If it works</b><span>${esc(p.if_it_works)}</span></li><li><b>If not</b><span>${esc(p.if_not)}</span></li></ul>` : ''}
-          <p class="sub">Where you will see it: ${esc(sig.where_to_see_it)}</p>
+    return `<details class="watch"${i === 0 ? ' open' : ''}>
+      <summary><span class="watch-dot" aria-hidden="true"></span><span class="watch-t"><b>${esc(sig.name)}</b><span>Act when: ${esc(sig.act_when)}</span></span><span class="watch-x" aria-hidden="true"></span></summary>
+      <div class="watch-b">
+        ${p ? `<div class="do"><p class="k">What to do</p><p class="do-t">${esc(p.next_move)}</p>
+          <p class="chips"><span>Who: <b>${esc(p.owner_role)}</b></span><span>By when: <b>${esc(p.due)}</b></span></p></div>` : ''}
+        ${hasMsg ? `<div><p class="k">Message to send (approved by ${esc(p.approved_by)})</p><p class="bubble">${esc(p.customer_message)}</p>
+          <button class="linkbtn copy" type="button" data-copy="${esc(p.customer_message)}">Copy message</button></div>` : ''}
+        <details class="play-more"><summary>Why it matters and your limits</summary>
+          <ul class="facts">
+            <li><span>Watch for</span>${esc(sig.watch_for)}</li>
+            <li><span>Why it matters</span>${esc(sig.why_it_matters)}</li>
+            ${p ? `<li><span>Your limit</span>${esc(p.guardrail)}</li>
+            <li><span>Check again</span>${esc(p.check_again)}</li>
+            <li class="good"><span>If it works</span>${esc(p.if_it_works)}</li>
+            <li class="bad"><span>If not</span>${esc(p.if_not)}</li>` : ''}
+            <li><span>Where you see it</span>${esc(sig.where_to_see_it)}</li>
+          </ul>
         </details>
-      </div></article>`;
+      </div></details>`;
   }).join('');
-  const measures = Object.keys(KINDS).map(k => {
-    const list = f.measures.filter(m => m.kind === k);
-    return list.length ? `<div class="mcol"><h3>${KINDS[k]}</h3><ul>${list.map(m => `<li><b>${esc(m.name)}</b><br><span class="sub">${esc(m.how_to_measure)}. Starting point: ${esc(m.starting_point)}</span></li>`).join('')}</ul></div>` : '';
+
+  const numbers = Object.keys(KINDS).map(k => {
+    const m = f.measures.find(x => x.kind === k);
+    return m ? `<div class="tile"><p class="k">${KINDS[k]}</p><p class="tile-t">${esc(m.name)}</p><p class="sub">${esc(m.how_to_measure)}</p><p class="tile-s">Starting point: ${esc(m.starting_point)}</p></div>` : '';
   }).join('');
-  view.innerHTML = `<div class="fw">
-    ${confirmed ? `<div class="confirmed" role="status"><p><b>Your plan is confirmed.</b> Your team now has clear next steps. We will be in touch to discuss your pilot.</p></div>` : `<p class="msg">Your one-page plan · Draft ${S.framework.version}. Check the details, request any changes, then confirm when it feels right.${S.status === 'interview' ? ' To include details added since this draft, use Request changes below.' : ''}</p>`}
-    <h1>${esc(f.business_name || S.businessName || 'Your framework')}</h1>
-    <p class="lead">${esc(f.one_line)}</p>
 
-    <section class="fw-sec"><h2>How your business makes money</h2><p>${esc(f.how_it_makes_money)}</p></section>
+  const checks = f.assumptions.map((a, i) => {
+    const v = saved.checks[i];
+    return `<li class="chk ${v || ''}"><p>${esc(a)}</p>${confirmed ? '' : `<div class="chk-b" role="group" aria-label="Is this right?">
+      <button type="button" class="ck ${v === 'ok' ? 'on' : ''}" data-check="${i}" data-v="ok" aria-pressed="${v === 'ok'}">That's right</button>
+      <button type="button" class="ck ${v === 'change' ? 'on' : ''}" data-check="${i}" data-v="change" aria-pressed="${v === 'change'}">Not quite</button></div>`}</li>`;
+  }).join('');
 
-    <section class="fw-sec"><h2>Your strategy</h2>
-      <div class="fwk"><div class="fwk-strat"><p class="k">The risk you take on purpose</p><p><b>${esc(f.strategy.name)}</b></p></div>
-        <div class="fwk-flow wide">
-          <div><p class="k">What you offer</p><p>${esc(f.strategy.what_you_offer)}</p></div>
-          <div><p class="k">Why it wins customers</p><p>${esc(f.strategy.why_it_wins)}</p></div>
-          <div><p class="k">Where it can cost you</p><p>${esc(f.strategy.where_it_can_cost)}</p></div>
-        </div></div></section>
+  view.innerHTML = `<div class="fw plan">
+    <nav class="plan-nav" aria-label="Parts of your plan"><div class="plan-nav-in">
+      <p class="plan-prog"><span id="read-n">0</span> of ${PARTS.length} parts read</p>
+      <div class="plan-bar" aria-hidden="true"><i id="read-bar"></i></div>
+      <ol class="plan-chips">${PARTS.map(([id, t], i) => `<li><a href="#p-${id}" data-part="${id}"><span>${num(i)}</span>${t}</a></li>`).join('')}</ol>
+    </div></nav>
 
-    <section class="fw-sec wide"><h2>Where value and risk sit</h2><p class="sub">The steps of your business. <b>+</b> is the value each step creates, <b>!</b> is the moment to watch.</p>
-      <div class="fwk"><ol class="stages">${f.stages.map(s => `<li><b>${esc(s.name)}</b><p class="sub" style="margin:0 0 6px">${esc(s.what_happens)}</p><div class="vr"><span><i>+</i>${esc(s.value_created)}</span><span class="r"><i>!</i>${esc(s.risk)}</span></div></li>`).join('')}</ol></div></section>
+    ${confirmed ? pilotReadyHtml() : ''}
 
-    <section class="fw-sec"><h2>What to watch and what to do</h2><div class="plays">${plays}</div></section>
+    <section class="part" id="p-glance" aria-labelledby="h-glance">
+      <p class="onboarding-eyebrow">Your one-page plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>
+      <h1 id="h-glance">${esc(f.business_name || S.businessName || 'Your plan')}</h1>
+      <p class="lead">${esc(f.one_line)}</p>
+      <div class="glance">
+        <a class="g-tile" href="#p-strategy"><span class="k">Your edge</span><b>${esc(f.strategy.name)}</b></a>
+        <a class="g-tile warn" href="#p-watch"><span class="k">Watch first</span><b>${esc(f.signals[0]?.name || '')}</b></a>
+        <a class="g-tile go" href="#p-start"><span class="k">Start with</span><b>${esc(f.first_workflow.name)}</b></a>
+      </div>
+      <p class="g-money"><span class="k">How you make money</span>${esc(f.how_it_makes_money)}</p>
+      ${confirmed ? '' : `<p class="sub">About 5 minutes to read. Check each part, then confirm at the end.${S.status === 'interview' ? ' To include details you added since this draft, use Request changes at the end.' : ''}</p>`}
+    </section>
 
-    <section class="fw-sec"><h2>How you will know it is working</h2><p class="sub">Profit and cash are tracked separately: extra unpaid work cuts profit, a late payment ties up cash.</p><div class="mgrid">${measures}</div></section>
+    <section class="part" id="p-strategy" aria-labelledby="h-strategy">
+      ${head('strategy', 1, 'Your strategy', 'The risk you take on purpose to win customers.')}
+      <blockquote class="quote">${esc(f.strategy.name)}</blockquote>
+      <div class="rows">
+        <div class="row"><p class="k">What you offer</p><p>${esc(f.strategy.what_you_offer)}</p></div>
+        <div class="row good"><p class="k">Why it wins</p><p>${esc(f.strategy.why_it_wins)}</p></div>
+        <div class="row bad"><p class="k">Where it can cost you</p><p>${esc(f.strategy.where_it_can_cost)}</p></div>
+      </div>
+    </section>
 
-    <section class="fw-sec"><h2>Who does what</h2><div class="tbl"><table><tbody>${f.roles.map(r => `<tr><th scope="row" style="color:var(--ink)">${esc(r.role)}</th><td>${esc(r.responsibilities)}</td></tr>`).join('')}</tbody></table></div></section>
+    <section class="part" id="p-journey" aria-labelledby="h-journey">
+      ${head('journey', 2, 'Your journey', 'Each step, the value it creates, and the moment to watch.')}
+      <ol class="journey">${f.stages.map((st, i) => `<li><span class="j-n">${i + 1}</span><div><b>${esc(st.name)}</b><p class="sub">${esc(st.what_happens)}</p>
+        <p class="vr good"><i aria-hidden="true"></i><span class="vh">Value: </span>${esc(st.value_created)}</p><p class="vr bad"><i aria-hidden="true"></i><span class="vh">Watch: </span>${esc(st.risk)}</p></div></li>`).join('')}</ol>
+    </section>
 
-    <section class="fw-sec"><h2>Your first workflow to pilot: ${esc(f.first_workflow.name)}</h2><p>${esc(f.first_workflow.why_first)}</p><ol class="steps-list">${f.first_workflow.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></section>
+    <section class="part" id="p-watch" aria-labelledby="h-watch">
+      ${head('watch', 3, 'Watch list', `${f.signals.length} moments that protect your profit, cash and customers. Tap each one to see what to do.`)}
+      <div class="watches">${watch}</div>
+    </section>
 
-    ${f.assumptions.length ? `<section class="fw-sec"><h2>Please check these</h2><p class="sub">We assumed these. Tell us if any are wrong.</p><ul class="ticks">${f.assumptions.map(a => `<li>${esc(a)}</li>`).join('')}</ul></section>` : ''}
+    <section class="part" id="p-numbers" aria-labelledby="h-numbers">
+      ${head('numbers', 4, 'Your numbers', 'Four numbers tell you if the plan is working. Unpaid extra work cuts profit; a late payment ties up cash.')}
+      <div class="tiles">${numbers}</div>
+    </section>
 
-    <div class="actions">
-      ${confirmed ? '' : `<button class="btn" id="confirm" type="button">Confirm my one-page plan</button>`}
-      ${confirmed ? '' : `<button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>`}
-      <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
-    </div>
-    <div id="err" class="msg err" role="alert" hidden style="margin-top:14px"></div>
-    <div class="danger-zone"><a class="linkbtn" href="/api/session/export">Download my data</a><button class="linkbtn" id="del" type="button">Delete my data</button></div>
+    <section class="part" id="p-start" aria-labelledby="h-start">
+      ${head('start', 5, 'Start here', esc(f.first_workflow.why_first))}
+      <p class="start-name">${esc(f.first_workflow.name)}</p>
+      <ol class="todo">${f.first_workflow.steps.map((st, i) => `<li><label><input type="checkbox" data-step="${i}" ${saved.steps.includes(i) ? 'checked' : ''}><span>${esc(st)}</span></label></li>`).join('')}</ol>
+      <h3 class="roles-h">Who does what</h3>
+      <ul class="roles">${f.roles.map(r => `<li><b>${esc(r.role)}</b><span>${esc(r.responsibilities)}</span></li>`).join('')}</ul>
+    </section>
+
+    <section class="part" id="p-check" aria-labelledby="h-check">
+      ${head('check', 6, confirmed ? 'What we assumed' : 'Check and confirm', confirmed ? '' : 'We assumed these. Is each one right?')}
+      ${checks ? `<ul class="checks">${checks}</ul>` : ''}
+      <div class="actions">
+        ${confirmed ? '' : `<p class="ready" id="ready" aria-live="polite"></p>
+        <button class="btn" id="confirm" type="button">Confirm my one-page plan</button>
+        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>`}
+        <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
+      </div>
+      <div id="err" class="msg err" role="alert" hidden style="margin-top:14px"></div>
+      <div class="danger-zone"><a class="linkbtn" href="/api/session/export">Download my data</a><button class="linkbtn" id="del" type="button">Delete my data</button></div>
+    </section>
   </div>`;
+
+  /* reading progress */
+  const ready = () => {
+    const el = $('ready');
+    if (!el) return;
+    const left = PARTS.length - saved.read.length;
+    const open = f.assumptions.length - Object.keys(saved.checks).length;
+    const change = Object.values(saved.checks).filter(v => v === 'change').length;
+    el.textContent = change ? `You marked ${change} item${change === 1 ? '' : 's'} as "Not quite". Use Request changes and we will redraft your plan.`
+      : left > 0 ? `${left} part${left === 1 ? '' : 's'} left to read. You can still confirm now.`
+      : open > 0 ? `${open} item${open === 1 ? '' : 's'} above still to check.` : 'Everything is read and checked. Confirm when it feels right.';
+  };
+  const markRead = id => {
+    if (!saved.read.includes(id)) { saved.read.push(id); save(); }
+    $('read-n').textContent = saved.read.length;
+    $('read-bar').style.width = `${(saved.read.length / PARTS.length) * 100}%`;
+    view.querySelector(`[data-part="${id}"]`)?.classList.add('done');
+    ready();
+  };
+  saved.read.slice().forEach(markRead);
+  markRead('glance');
+  planObserver?.disconnect();
+  planObserver = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) markRead(e.target.dataset.end);
+  }), { rootMargin: '0px 0px -10% 0px' });
+  PARTS.forEach(([id]) => {
+    const end = document.createElement('span');
+    end.className = 'part-end'; end.dataset.end = id;
+    const sec = $(`p-${id}`), actions = sec.querySelector('.actions');
+    if (actions) sec.insertBefore(end, actions); else sec.appendChild(end);
+    planObserver.observe(end);
+  });
+  const chipObserver = new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    view.querySelectorAll('.plan-chips a').forEach(a => a.classList.toggle('now', a.dataset.part === e.target.id.slice(2)));
+    const now = view.querySelector('.plan-chips a.now'), row = view.querySelector('.plan-chips');
+    if (now && row) row.scrollTo({ left: now.parentElement.offsetLeft - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }), { rootMargin: '-30% 0px -60% 0px' });
+  PARTS.forEach(([id]) => chipObserver.observe($(`p-${id}`)));
+
+  /* interactions */
+  view.addEventListener('change', e => {
+    const i = e.target.dataset?.step;
+    if (i === undefined) return;
+    const n = Number(i);
+    saved.steps = e.target.checked ? [...new Set([...saved.steps, n])] : saved.steps.filter(x => x !== n);
+    save();
+  });
+  view.addEventListener('click', async e => {
+    const c = e.target.closest('[data-check]');
+    if (c) {
+      const i = c.dataset.check, v = c.dataset.v;
+      saved.checks[i] = v; save();
+      const li = c.closest('.chk');
+      li.className = `chk ${v}`;
+      li.querySelectorAll(".ck").forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      ready();
+      if (v === 'change' && S.revisionsLeft) reviseDialog(`Not quite right: ${f.assumptions[i]}\nWhat is actually true: `);
+      return;
+    }
+    const cp = e.target.closest('.copy');
+    if (cp) {
+      try { await navigator.clipboard.writeText(cp.dataset.copy); cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy message'; }, 2000); } catch { /* no clipboard */ }
+    }
+  });
+
   $('confirm')?.addEventListener('click', async e => {
     const button = e.currentTarget;
     if (button.disabled) return;
@@ -259,9 +533,10 @@ function renderFramework() {
     try { S = { ...S, ...(await api('/api/session/confirm', {})) }; window.scrollTo(0, 0); render(); }
     catch (err) { showErr(err.message); button.disabled = false; button.textContent = 'Confirm my one-page plan'; }
   });
-  $('revise')?.addEventListener('click', reviseDialog);
+  $('revise')?.addEventListener('click', () => reviseDialog());
   $('print').addEventListener('click', () => window.print());
   $('del').addEventListener('click', deleteDialog);
+  if (confirmed) bindPilotAccess();
 }
 
 /* ---------- dialogs ---------- */
@@ -294,10 +569,10 @@ document.addEventListener('keydown', e => {
   }
 });
 
-function reviseDialog() {
+function reviseDialog(prefill = '') {
   openDialog(`<h2 id="dlg-h">What should we change?</h2>
     <p class="sub">Describe what is wrong or missing. We will redraft your plan. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
-    <label for="fb">Your changes</label><textarea id="fb" maxlength="2000" placeholder="For example: the final payment is due on handover, not 7 days after."></textarea>
+    <label for="fb">Your changes</label><textarea id="fb" maxlength="2000" placeholder="For example: the final payment is due on handover, not 7 days after.">${esc(prefill)}</textarea>
     <div id="dlg-err" class="msg err" role="alert" hidden></div>
     <div class="row"><button class="btn" id="fb-go" type="button">Update my one-page plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
   $('fb-go').addEventListener('click', async () => {
