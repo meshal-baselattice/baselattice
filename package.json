@@ -10,7 +10,9 @@
     "test:dynamodb": "TEST_DYNAMODB_ENDPOINT=http://localhost:8765 node --test test/",
     "dev": "node --watch server/index.js",
     "mock": "AI_MODE=mock node server/index.js",
-    "smoke": "AI_MODE=live node scripts/smoke.js"
+    "smoke": "AI_MODE=live node scripts/smoke.js",
+    "deploy": "node scripts/deploy.mjs",
+    "setup:secrets": "node scripts/setup-secrets.mjs"
   },
   "engines": {
     "node": ">=18.18"
@@ -27,6 +29,9 @@
     "serverless-http": "^4.0.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.967.0",
+    "@aws-sdk/client-cloudfront": "^3.967.0",
+    "@aws-sdk/client-s3": "^3.967.0",
     "esbuild": "^0.28.2"
   }
 }
