@@ -37,9 +37,43 @@ async function send({ to, subject, text, html, replyTo }) {
   }
 }
 
-export function sendInvite({ to, name, business, code, link, expiresAt }) {
+/* Invite emails. theme "request": someone asked for a code and we approved it.
+   theme "friends": a personal invite to friends and family supporting us as a startup. */
+export const INVITE_THEMES = ['request', 'friends'];
+
+export function sendInvite({ to, name, business, code, link, expiresAt, theme = 'request' }) {
   const until = new Date(expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const hi = name ? `Hi ${name},` : 'Hello,';
+  const button = `<p style="margin:0 0 6px;font-size:13px;color:#666666">Your code</p>
+<p style="margin:0 0 20px;font:700 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(code)}</p>
+<p style="margin:0 0 22px"><a href="${esc(link)}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">Start my onboarding</a></p>`;
+  const validity = `<p style="margin:0;font-size:13px;color:#666666">The code works once and is valid until ${esc(until)}.</p>`;
+
+  if (theme === 'friends') {
+    const text = `${hi}
+
+Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.
+
+Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.
+
+Your code: ${code}
+Start here: ${link}
+
+We look forward to seeing you onboarded soon.
+
+The code works once and is valid until ${until}.
+
+The BaseLattice team`;
+    const html = wrap('Thank you for being part of our start', `
+<p style="margin:0 0 14px">${esc(hi)}</p>
+<p style="margin:0 0 14px">Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.</p>
+<p style="margin:0 0 18px">Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.</p>
+${button}
+<p style="margin:0 0 14px">We look forward to seeing you onboarded soon.</p>
+${validity}`);
+    return send({ to, subject: 'Your invite to BaseLattice', text, html });
+  }
+
   const text = `${hi}
 
 Your free BaseLattice onboarding for ${business || 'your business'} is ready.
@@ -55,11 +89,9 @@ BaseLattice`;
   const html = wrap('Your onboarding is ready', `
 <p style="margin:0 0 14px">${esc(hi)}</p>
 <p style="margin:0 0 18px">Your free BaseLattice onboarding for <b>${esc(business || 'your business')}</b> is ready.</p>
-<p style="margin:0 0 6px;font-size:13px;color:#666666">Your code</p>
-<p style="margin:0 0 20px;font:700 22px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(code)}</p>
-<p style="margin:0 0 22px"><a href="${esc(link)}" style="display:inline-block;background:#0a0a0a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">Start my onboarding</a></p>
+${button}
 <p style="margin:0 0 14px">It takes 20 to 30 minutes and saves as you go. Have a recent project or sale in mind: how you won it, what you agreed and what changed along the way.</p>
-<p style="margin:0;font-size:13px;color:#666666">The code works once and is valid until ${esc(until)}.</p>`);
+${validity}`);
   return send({ to, subject: 'Your BaseLattice onboarding code', text, html });
 }
 

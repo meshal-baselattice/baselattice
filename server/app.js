@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { config, checkConfig, ROOT } from './config.js';
-import { mailEnabled, sendInvite, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
+import { mailEnabled, INVITE_THEMES, sendInvite, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import * as store from './store.js';
 import { sha256, randomToken, sessionIdFor } from './store.js';
 import { interviewTurn, aiEnabled, effectiveLimits, PRICES } from './ai.js';
@@ -301,20 +301,23 @@ app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
   const budget = b.budget_usd === '' || b.budget_usd == null ? null : Math.max(0, Number(b.budget_usd));
   const days = Math.min(365, Math.max(1, Number(b.expires_days) || 30));
   const requestId = b.request_id ? clean(b.request_id, 40) : null;
+  const theme = INVITE_THEMES.includes(b.theme) ? b.theme : 'request';
+  let to = clean(b.email, 200), name = clean(b.name, 120), business = label;
+  if (to && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return res.status(400).json({ error: 'That email address does not look right.' });
+  const r = requestId ? await store.getRequest(requestId) : null;
+  if (r) { to = r.email; name = r.name; business = r.business; }
   const inv = await store.createInvite({
     label, budget_usd: Number.isFinite(budget) ? budget : null,
     max_sessions: Math.min(20, Math.max(1, Number(b.max_sessions) || 1)),
     expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
+    email: to || null, theme,
   });
   const link = `${baseUrl(req)}/start.html?code=${inv.code}`;
-  let email = { sent: false, reason: 'No request linked to this code.' };
-  if (requestId) {
-    const r = await store.getRequest(requestId);
-    if (r) {
-      await store.updateRequest(requestId, { status: 'invited', invite_code: inv.code });
-      email = await sendInvite({ to: r.email, name: r.name, business: r.business, code: inv.code, link, expiresAt: inv.expires_at });
-      email.to = r.email;
-    }
+  if (r) await store.updateRequest(requestId, { status: 'invited', invite_code: inv.code });
+  let email = { sent: false, reason: 'No email address given.' };
+  if (to) {
+    email = await sendInvite({ to, name, business, code: inv.code, link, expiresAt: inv.expires_at, theme });
+    email.to = to;
   }
   res.json({ code: inv.code, link, email });
 }));

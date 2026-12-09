@@ -66,10 +66,17 @@ function render() {
 
     <section class="adm-sec"><h2>Create an invite</h2>
       <form id="invite" class="formrow">
-        <div class="field"><label for="i-label">Who is it for</label><input id="i-label" placeholder="Business or person" required></div>
+        <div class="field"><label for="i-theme">Email message</label><select id="i-theme">
+          <option value="request">Approved request</option>
+          <option value="friends">Friends and family</option>
+        </select></div>
+        <div class="field"><label for="i-name">Their name (optional)</label><input id="i-name" placeholder="First name" autocomplete="off"></div>
+        <div class="field"><label for="i-email">Email to send it to (optional)</label><input id="i-email" type="email" placeholder="name@company.com" autocomplete="off"></div>
+        <div class="field"><label for="i-label">Business or label</label><input id="i-label" placeholder="Business or person" required></div>
         <div class="field"><label for="i-budget">AI budget (US$, blank = default)</label><input id="i-budget" type="number" min="0" step="0.5"></div>
         <div class="field"><label for="i-days">Valid for (days)</label><input id="i-days" type="number" min="1" value="30"></div>
         <button class="btn" type="submit">Create invite</button>
+        <p class="sub" style="flex-basis:100%;margin:4px 0 0">With an email address, the code is emailed using the message you chose. Without one, copy the link below and send it yourself.</p>
       </form>
       <div id="invite-out" class="msg" hidden style="margin-top:12px"></div>
     </section>
@@ -105,7 +112,7 @@ function bind() {
     await api('/api/admin/settings', { limits: { monthlyUsd: $('l-m').value, dailyUsd: $('l-d').value, perOnboardingUsd: $('l-o').value, maxInterviewTurns: $('l-t').value, maxFrameworkVersions: $('l-v').value } });
     load();
   });
-  $('invite').addEventListener('submit', async e => { e.preventDefault(); await createInvite({ label: $('i-label').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value }); });
+  $('invite').addEventListener('submit', async e => { e.preventDefault(); try { await createInvite({ label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value }); } catch (err) { alert(err.message); } });
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
     if (!t) return;

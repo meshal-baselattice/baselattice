@@ -142,6 +142,19 @@ test('admin pause stops AI calls and settings apply', async () => {
   assert.equal((await owner('/api/session/answer', { text: 'hello' })).status, 200);
 });
 
+test('admin can invite by email with a chosen message', async () => {
+  const admin = client();
+  await admin('/api/admin/login', { password: 'test-admin-password' });
+  assert.equal((await admin('/api/admin/invites', { label: 'Friend', email: 'not-an-email' })).status, 400);
+  const r = (await admin('/api/admin/invites', { label: 'Friend Co', name: 'Sam', email: 'sam@example.com', theme: 'friends' })).body;
+  assert.equal(r.email.to, 'sam@example.com');
+  assert.equal(r.email.sent, false); // email is off in tests
+  const inv = (await admin('/api/admin/overview')).body.invites.find(i => i.code === r.code);
+  assert.equal(inv.theme, 'friends');
+  assert.equal(inv.email, 'sam@example.com');
+});
+
+
 test('rate limit on admin login', async () => {
   const c = client();
   let last;
