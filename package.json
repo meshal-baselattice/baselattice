@@ -1,0 +1,23 @@
+{
+  "name": "baselattice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "BaseLattice website, owner onboarding and AI framework generation with cost controls",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "mock": "AI_MODE=mock node server/index.js",
+    "smoke": "AI_MODE=live node scripts/smoke.js"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@aws-sdk/client-sesv2": "^3.967.0",
+    "better-sqlite3": "^11.10.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0"
+  }
+}

@@ -1,0 +1,136 @@
+/* App pages: start, onboarding, framework, admin. Mobile first; builds on styles.css. */
+.app-main{padding:20px 16px 40px;max-width:1200px;margin-inline:auto}
+.narrow{max-width:640px;margin-inline:auto}
+.stepper{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stepper li{font-size:12px;color:var(--mute);border-top:3px solid var(--line);padding-top:6px;line-height:1.25}
+.stepper li.done{border-color:var(--ink);color:var(--ink)}
+.stepper li.now{border-color:var(--ink);color:var(--ink);font-weight:600}
+.where{font-size:14px;color:var(--mute);margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card.strong{border-color:var(--ink)}
+.card+.card{margin-top:14px}
+.card h2{font-size:24px;margin-bottom:8px}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:14px;margin:18px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.codebox{display:grid;gap:10px}
+.codebox input{font-family:"Geist Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;font-size:18px}
+
+/* interview */
+.iv{display:grid;gap:14px}
+.iv-side{display:grid;gap:12px}
+.mapbox{border:1px solid var(--ink);border-radius:14px;background:var(--card)}
+.mapbox summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;gap:8px}
+.mapbox summary::-webkit-details-marker{display:none}
+.maphead{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:15px}
+.maphead span:last-child{font-weight:400;color:var(--mute);font-size:14px}
+.bar{height:8px;border:1px solid var(--ink);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);transition:width .4s}
+.secs{list-style:none;margin:0;padding:0 16px 10px}
+.secs li{padding:10px 0;border-top:1px solid var(--line)}
+.sec-t{display:flex;gap:8px;align-items:center;font-size:15px;font-weight:500}
+.st{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink)}
+.st.partial{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+.st.done{background:var(--ink)}
+.secs p{margin:4px 0 0 22px;font-size:14px;color:var(--mute)}
+.secs .edit{margin-left:auto;background:none;border:0;color:var(--mute);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;min-height:32px;padding:0 4px}
+.secs form{margin:8px 0 0 22px}
+.secs textarea{min-height:80px;font-size:15px}
+.secs .row{display:flex;gap:8px;margin-top:8px}
+.insight{border:1px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--soft)}
+.insight p{margin:0}
+.thread{display:grid;gap:10px;padding-bottom:8px}
+.say{max-width:88%;padding:12px 14px;border-radius:14px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.say.ai{background:var(--soft);border-bottom-left-radius:4px}
+.say.me{background:var(--ink);color:var(--bg);justify-self:end;border-bottom-right-radius:4px}
+.say .who{display:block;font-size:12px;opacity:.7;margin-bottom:2px}
+.typing{display:inline-flex;gap:4px;padding:16px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.25}}
+.composer{position:sticky;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 max(10px,env(safe-area-inset-bottom));display:grid;gap:8px}
+.composer textarea{min-height:72px;max-height:40vh}
+.composer .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.composer .hint{font-size:13px;color:var(--mute)}
+.gen{display:grid;gap:8px;border:1px dashed var(--ink);border-radius:14px;padding:14px 16px}
+.gen p{margin:0;font-size:15px}
+
+/* framework */
+.fw h1{font-size:clamp(28px,7vw,44px);margin-bottom:8px}
+.fw-sec{margin-top:26px}
+.fw-sec>h2{font-size:22px;margin-bottom:10px}
+.fw-sec>p.sub{margin:-4px 0 12px}
+.plays{display:grid;gap:12px;align-items:start}
+.play{border:1px solid var(--ink);border-radius:14px;overflow:hidden;background:var(--card)}
+.play-h{padding:12px 16px;background:var(--ink);color:var(--bg)}
+.play-h p{margin:0}
+.play-b{padding:14px 16px;display:grid;gap:12px}
+.play-b p{margin:0}
+.mgrid{display:grid;gap:10px}
+.mcol{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.mcol h3{font-size:15px;margin-bottom:6px}
+.mcol ul{margin:0;padding-left:18px}
+.mcol li{padding:3px 0;font-size:15px}
+.steps-list{margin:0;padding-left:20px}
+.steps-list li{padding:4px 0}
+.actions{display:grid;gap:10px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.confirmed{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.confirmed p{margin:0}
+.linkbtn{background:none;border:0;padding:8px 0;color:var(--mute);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;min-height:44px;text-align:left}
+.danger-zone{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}
+.overlay{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--ink) 45%,transparent);display:grid;place-items:end center;padding:16px}
+.dialog{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:480px;width:100%}
+.dialog h2{font-size:22px;margin-bottom:8px}
+.dialog .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.copyrow{display:flex;gap:8px}
+.copyrow input{font-size:14px;font-family:"Geist Mono",ui-monospace,monospace}
+
+/* admin */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.stat b{display:block;font-size:24px;font-weight:500;letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--mute)}
+.stat .bar{margin-top:8px;height:6px}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--mute);font-size:13px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.adm-sec{margin-top:26px}
+.adm-sec>h2{font-size:22px;margin-bottom:10px}
+.toggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:12px;border:1px solid currentColor;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.formrow{display:grid;gap:10px}
+.formrow .field{margin:0}
+
+@media (min-width:760px){
+  .app-main{padding:32px max(5vw,24px) 56px}
+  .stepper li{font-size:13px}
+  .card{padding:24px}
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .formrow{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+  .mgrid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .actions{display:flex;flex-wrap:wrap}
+  .overlay{place-items:center}
+}
+@media (min-width:980px){
+  .iv{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start;gap:24px}
+  .iv-side{grid-column:2;position:sticky;top:80px;display:grid;gap:14px;max-height:calc(100vh - 100px);overflow:auto}
+  .iv-main{grid-column:1;grid-row:1}
+  .plays{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){.typing i{animation:none}.bar i{transition:none}}
+
+@media print{
+  .nav,.stepper,.where,.actions,.danger-zone,.composer,#save-exit{display:none!important}
+  body{background:#fff;color:#000}
+  .play,.fwk,.mcol{break-inside:avoid}
+}
+
+/* framework: fold the extra detail on each signal card */
+.play-more{border-top:1px solid var(--line);padding-top:10px}
+.play-more summary{cursor:pointer;font-size:14px;font-weight:500;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:32px}
+.play-more summary::-webkit-details-marker{display:none}
+.play-more summary::after{content:"+";font-weight:400}
+.play-more[open] summary::after{content:"–"}
+.play-more>div,.play-more>ul,.play-more>p{margin-top:12px}

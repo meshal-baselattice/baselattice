@@ -1,0 +1,22 @@
+[Unit]
+Description=BaseLattice website and onboarding
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=baselattice
+Group=baselattice
+WorkingDirectory=/opt/baselattice
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+# Hardening: the app can only write to its own data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/baselattice/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#050505">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your onboarding | BaseLattice</title>
+<meta name="description" content="Build your one-page plan with BaseLattice. Answer a few guided questions, review the opportunities and give your team clear next steps.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/onboarding-refresh.css">
+<link rel="stylesheet" href="assets/lattice-background.css">
+<script src="assets/lattice-background.js" defer></script>
+</head>
+<body class="onboarding-page interview-page">
+<a class="skip-link" href="#app">Skip to onboarding</a>
+<header class="nav onboarding-nav">
+  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
+  <button class="btn sm ghost" id="save-exit" type="button" hidden>Continue later</button>
+</header>
+
+<main class="app-main onboarding-app" id="app" tabindex="-1">
+  <p class="where" id="where">Loading your onboarding…</p>
+  <ol class="stepper" id="stepper" aria-label="Onboarding steps"></ol>
+  <div id="view" aria-busy="true"></div>
+  <noscript><p class="msg">Please enable JavaScript to open your saved onboarding and answer the guided questions.</p></noscript>
+</main>
+
+<div class="overlay" id="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-h" id="dialog"></div></div>
+
+<script src="assets/onboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#050505">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Start your free onboarding | BaseLattice</title>
+<meta name="description" content="Get a clearer plan for your business. Request free BaseLattice onboarding to identify what protects your profit, improves cash collection and gives your team clear next steps.">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/onboarding-refresh.css">
+<link rel="stylesheet" href="assets/lattice-background.css">
+<script src="assets/lattice-background.js" defer></script>
+</head>
+<body class="onboarding-page access-page">
+<a class="skip-link" href="#request">Skip to access request</a>
+<header class="nav onboarding-nav">
+  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
+  <a class="back-link" href="/">Back to website</a>
+</header>
+<main class="access-layout">
+  <div class="access-intro">
+    <p class="onboarding-eyebrow">Free onboarding</p>
+    <h1>Request your free<br>onboarding</h1>
+    <p class="access-lead">Turn the way you work into a clear plan to protect your profit, collect cash and keep your team moving.</p>
+    <dl class="access-facts">
+      <div><dt>Free</dt><dd>onboarding</dd></div>
+      <div><dt>20–30 min</dt><dd>guided conversation</dd></div>
+      <div><dt>1 clear plan</dt><dd>built for your business</dd></div>
+    </dl>
+    <div class="access-expectations">
+      <h2>What happens next</h2>
+      <ol>
+        <li><b>Request your code</b><span>We review each request and email you a code to start.</span></li>
+        <li><b>Tell us how you work</b><span>Answer short questions in your own words. Save and return whenever you need.</span></li>
+        <li><b>Review your one-page plan</b><span>See what to watch, who takes action and how to measure progress.</span></li>
+      </ol>
+    </div>
+    <p class="pilot-scope">Construction or interiors business? Ask about our free 3-month pilot when you join.</p>
+  </div>
+  <div class="access-forms">
+    <div id="note" class="msg" role="alert" hidden></div>
+    <section class="access-card" id="request" aria-labelledby="h-req">
+      <div class="code-first" id="invite-panel">
+        <form id="code-form" class="code-row" novalidate>
+          <label for="code">Have a code? Start your onboarding now.</label>
+          <div class="code-inline">
+            <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required aria-describedby="code-err">
+            <button class="btn" type="submit" data-idle="Start now" data-busy="Checking…">Start now</button>
+          </div>
+          <div id="code-err" class="msg err" role="alert" hidden></div>
+        </form>
+        <p class="code-or"><span>No code yet? Request one below.</span></p>
+      </div>
+      <div class="access-card-heading">
+        <span class="onboarding-eyebrow">Your first step</span>
+        <h2 id="h-req">Tell us about your business</h2>
+        <p>Request your free onboarding code. We work with a few businesses at a time so yours gets the attention it deserves.</p>
+      </div>
+      <aside class="privacy-card" aria-labelledby="h-priv">
+        <span class="privacy-lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg></span>
+        <div>
+          <h3 id="h-priv">Your company's information stays private</h3>
+          <p>BaseLattice is a strategy and research company. We use what you share only to build your plan and support your pilot. We never sell it, share it, or use it for any other business purpose, and it is not used to train AI.</p>
+          <a href="privacy.html">Read our privacy notice</a>
+        </div>
+      </aside>
+      <form id="req-form" novalidate>
+        <div class="field-pair">
+          <div class="field"><label for="r-name">Your name</label><input id="r-name" name="name" autocomplete="name" maxlength="120" placeholder="Full name" required aria-describedby="r-name-error"><span class="field-error" id="r-name-error" hidden></span></div>
+          <div class="field"><label for="r-business">Business name</label><input id="r-business" name="business" autocomplete="organization" maxlength="160" placeholder="Your business" required aria-describedby="r-business-error"><span class="field-error" id="r-business-error" hidden></span></div>
+        </div>
+        <div class="field"><label for="r-email">Work email</label><input id="r-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="200" placeholder="you@yourbusiness.com" required aria-describedby="r-email-error"><span class="field-error" id="r-email-error" hidden></span></div>
+        <div class="field"><label for="r-sector">What kind of business do you run?</label>
+          <select id="r-sector" name="sector" required aria-describedby="r-sector-error">
+            <option value="" disabled selected>Select your business type</option><option>Construction or interiors</option><option>Distribution or wholesale</option><option>Retail</option><option>Professional services</option><option>Manufacturing</option><option>Other</option>
+          </select><span class="field-error" id="r-sector-error" hidden></span></div>
+        <details class="optional-details">
+          <summary>Add a business challenge <span>Optional</span></summary>
+          <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: extra work goes unpaid, or final payments take too long."></textarea></div>
+        </details>
+        <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="privacy.html">privacy notice</a>.</span></label>
+        <span class="field-error consent-error" id="r-consent-error" hidden></span>
+        <div id="req-err" class="msg err" role="alert" hidden></div>
+        <button class="btn block" type="submit" data-idle="Request free onboarding" data-busy="Sending your request…">Request free onboarding</button>
+        <p class="form-reassurance">Free to start. No payment details. Nothing to install.</p>
+      </form>
+      <div id="req-ok" class="request-success" tabindex="-1" role="status" hidden>
+        <span class="success-icon" aria-hidden="true">✓</span>
+        <h3>Your request is in.</h3>
+        <p>We have your request for <b id="success-business"></b>. We will email your onboarding code to <b id="success-email"></b>. When it arrives, enter it in “Have a code?” above to start.</p>
+        <div class="success-next"><b>While you wait</b><p>Think of a recent project or sale: how you won it, what went well and where your team had to chase. That is all you need to begin.</p></div>
+        <a class="btn ghost block" href="/">Back to BaseLattice</a>
+      </div>
+    </section>
+    <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Private by design. Your data is used only for your plan. <a href="privacy.html">Privacy notice</a></p>
+  </div>
+</main>
+<footer class="onboarding-footer">© 2026 BaseLattice <span>Strategy &amp; research for growing businesses.</span></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+if (params.get('code')) { $('code').value = params.get('code'); $('invite-panel').open = true; }
+if (params.get('invite') === '1') {
+  $('invite-panel').open = true;
+  requestAnimationFrame(() => {
+    $('invite-panel').scrollIntoView({ block: 'center', behavior: 'instant' });
+    $('code').focus({ preventScroll: true });
+  });
+}
+if (params.get('resume') === 'invalid') { $('note').textContent = 'That resume link is no longer valid. Use your invite code below or request a new invite.'; $('note').hidden = false; $('invite-panel').open = true; }
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'We could not complete that request. Please try again.');
+  return j;
+};
+const busy = (form, on) => { const b = form.querySelector('button[type=submit]'); b.disabled = on; b.textContent = on ? b.dataset.busy : b.dataset.idle; form.setAttribute('aria-busy', String(on)); };
+const fieldError = (id, message = '') => { $(id).setAttribute('aria-invalid', String(Boolean(message))); $(id + '-error').textContent = message; $(id + '-error').hidden = !message; };
+['r-name', 'r-business', 'r-email', 'r-sector', 'r-consent'].forEach(id => $(id).addEventListener('input', () => fieldError(id)));
+$('code-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.getAttribute('aria-busy') === 'true') return;
+  $('code-err').hidden = true;
+  const code = $('code').value.trim().toUpperCase();
+  if (!code) { $('code-err').textContent = 'Enter the invite code from your email.'; $('code-err').hidden = false; $('code').setAttribute('aria-invalid', 'true'); $('code').focus(); return; }
+  $('code').setAttribute('aria-invalid', 'false');
+  busy(e.target, true);
+  try { await post('/api/invite/redeem', { code }); location.href = '/onboard.html'; }
+  catch (err) { $('code-err').textContent = err.message; $('code-err').hidden = false; busy(e.target, false); }
+});
+$('req-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.getAttribute('aria-busy') === 'true') return;
+  $('req-err').hidden = true;
+  const body = Object.fromEntries(new FormData(f));
+  for (const key of ['name', 'business', 'email']) body[key] = (body[key] || '').trim();
+  body.consent = $('r-consent').checked;
+  const errors = [
+    ['r-name', !body.name ? 'Enter your name.' : ''],
+    ['r-business', !body.business ? 'Enter your business name.' : ''],
+    ['r-email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? 'Enter a valid email so we can send your invite.' : ''],
+    ['r-sector', !body.sector ? 'Select your business type.' : ''],
+    ['r-consent', !body.consent ? 'Please agree to the privacy notice to continue.' : '']
+  ];
+  errors.forEach(([id, message]) => fieldError(id, message));
+  const firstError = errors.find(([, message]) => message);
+  if (firstError) { $(firstError[0]).focus(); return; }
+  busy(f, true);
+  try {
+    await post('/api/access-request', body);
+    $('success-business').textContent = body.business;
+    $('success-email').textContent = body.email;
+    f.hidden = true;
+    document.querySelector('.access-card-heading').hidden = true;
+    $('req-ok').hidden = false;
+    $('req-ok').focus();
+  } catch (err) { $('req-err').textContent = err.message; $('req-err').hidden = false; busy(f, false); }
+});
+}
+</script>
+</body>
+</html>

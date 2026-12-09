@@ -1,0 +1,104 @@
+/* A faint bottom and side lattice becomes a local reveal on pointer or touch. */
+body.has-lattice-background {
+  isolation: isolate;
+}
+
+.lattice-background {
+  --lattice-size: 64px;
+  --lattice-radius: 240px;
+  --lattice-idle-height: min(44vh, 360px);
+  --lattice-idle-width: min(48vw, 640px);
+  --lattice-x: -500px;
+  --lattice-y: -500px;
+  --lattice-cell-x: -500px;
+  --lattice-cell-y: -500px;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lattice-background::before,
+.lattice-background::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 16%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 16%) 1px, transparent 1px);
+  background-size: var(--lattice-size) var(--lattice-size);
+  transition: opacity 280ms ease-out;
+}
+
+/* Resting lines fade upward from the bottom and inward from both side edges. */
+.lattice-background::before {
+  opacity: .32;
+  -webkit-mask-image:
+    linear-gradient(to top, #000, transparent var(--lattice-idle-height)),
+    linear-gradient(to left, rgb(0 0 0 / 75%), transparent var(--lattice-idle-width)),
+    linear-gradient(to right, rgb(0 0 0 / 75%), transparent var(--lattice-idle-width));
+  mask-image:
+    linear-gradient(to top, #000, transparent var(--lattice-idle-height)),
+    linear-gradient(to left, rgb(0 0 0 / 75%), transparent var(--lattice-idle-width)),
+    linear-gradient(to right, rgb(0 0 0 / 75%), transparent var(--lattice-idle-width));
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
+}
+
+.lattice-background::after {
+  opacity: 0;
+  -webkit-mask-image: radial-gradient(
+    circle var(--lattice-radius) at var(--lattice-x) var(--lattice-y),
+    #000 0%, rgb(0 0 0 / 80%) 32%, transparent 100%
+  );
+  mask-image: radial-gradient(
+    circle var(--lattice-radius) at var(--lattice-x) var(--lattice-y),
+    #000 0%, rgb(0 0 0 / 80%) 32%, transparent 100%
+  );
+}
+
+.lattice-background[data-active="true"]::after,
+.lattice-background[data-active="true"] .lattice-background__cell {
+  opacity: 1;
+}
+
+.lattice-background__cell {
+  position: absolute;
+  left: var(--lattice-cell-x);
+  top: var(--lattice-cell-y);
+  width: var(--lattice-size);
+  height: var(--lattice-size);
+  border: 1px solid rgb(255 255 255 / 25%);
+  background: rgb(255 255 255 / 3%);
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+
+/* If masking is unavailable, keep this decoration hidden instead of showing a full grid. */
+@supports not ((mask-image: radial-gradient(#000, transparent)) or (-webkit-mask-image: radial-gradient(#000, transparent))) {
+  .lattice-background {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .lattice-background {
+    --lattice-radius: 175px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lattice-background::before,
+  .lattice-background::after,
+  .lattice-background__cell {
+    transition: none;
+  }
+}
+
+@media print {
+  .lattice-background {
+    display: none;
+  }
+}
