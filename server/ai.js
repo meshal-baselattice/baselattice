@@ -37,7 +37,7 @@ const estTokens = s => Math.ceil(String(s).length / 3.5);
 /* Every call: take the session lock, then reserve the worst case (all input uncached and every
    output token used) against the monthly, daily and per-onboarding limits. The reservation is
    atomic, so the limits hold even with many servers. After the call the real cost replaces it. */
-async function callClaude({ session, purpose, system, schema, messages, mock }) {
+async function callClaude({ session, purpose, system, schema, messages, mock, tag = null }) {
   const model = config.models[purpose] || config.models.interview;
   const maxTokens = config.maxTokens[purpose] || 4000;
   const L = await effectiveLimits();
@@ -53,7 +53,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock }) 
   try {
     const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd } }) : null;
     const started = Date.now();
-    const row = { session_id: session?.id ?? null, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
+    const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
     try {
       if (!live) {
         const out = mock();
@@ -116,6 +116,12 @@ export function generateFramework(session, history, map, previous, feedback) {
   let content = `${session?.business_name ? `Business name (from the owner's request; use it for business_name unless the owner gave another): ${session.business_name}\n\n` : ''}Business map (confirmed by the owner):\n${mapText(map)}\n\nInterview transcript:\n${history.map(m => `${m.role === 'user' ? 'Owner' : 'Interviewer'}: ${m.content}`).join('\n')}`;
   if (previous) content += `\n\nPrevious framework draft (JSON):\n${JSON.stringify(previous)}\n\nThe owner asked for these corrections. Apply them and keep everything else that is still right:\n${feedback}`;
   return callClaude({ session, purpose: 'framework', system: FRAMEWORK_SYSTEM, schema: FRAMEWORK_SCHEMA, messages: [{ role: 'user', content }], mock: () => mockFramework(map, feedback) });
+}
+
+/* Pilot workspace assistant. Costs are logged against the pilot's onboarding (tag) for the admin view,
+   but checked only against the monthly and daily limits: the owner's message credits cap each pilot. */
+export function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock }) {
+  return callClaude({ session: null, tag: pilotId, purpose, system, schema, messages, mock });
 }
 
 /* Tiny live check for the smoke test script. */

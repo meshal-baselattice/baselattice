@@ -5,11 +5,11 @@ const usd = n => n == null ? '–' : '$' + Number(n).toFixed(n < 1 ? 4 : 2);
 const price = n => `<span class="price">${usd(n)}</span>`;
 const int = n => Number(n || 0).toLocaleString('en-US');
 const when = s => s ? s.replace('T', ' ').slice(0, 16) : '';
-let D = null, A = null, activityDays = 7;
+let D = null, A = null, P = null, activityDays = 7;
 
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
-  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['activity', 'Activity'],
+  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Pilots'], ['activity', 'Activity'],
   ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'],
 ];
 const tab = () => { const h = location.hash.slice(1); return TABS.some(t => t[0] === h) ? h : 'overview'; };
@@ -39,11 +39,12 @@ const PAGES = {
     const todo = [
       ...newReq.map(r => `<li><a href="#requests"><span class="tag">Access request</span> ${esc(r.business)} · ${esc(r.name)}</a></li>`),
       ...newImp.map(r => `<li><a href="#imports"><span class="tag">Data import</span> ${esc(r.business || '')} · ${esc(r.systems)}</a></li>`),
+      ...(D.creditRequests || []).map(r => `<li><a href="#pilots"><span class="tag">More assistant messages</span> ${esc(r.business || '')} · used ${int(r.used)}</a></li>`),
     ];
     return `<h1 class="adm-h1">Overview</h1>
       <p class="sub">Mode: <b>${D.aiMode === 'live' ? 'Live (real AI calls, real cost)' : 'Mock (test answers, no cost)'}</b> · AI is <b class="${D.aiEnabled ? '' : 'price'}">${D.aiEnabled ? 'on' : 'paused'}</b> · Dates in UTC</p>
       <div class="stats">
-        ${stat('Waiting for you', int(newReq.length + newImp.length), `${newReq.length} access, ${newImp.length} import`)}
+        ${stat('Waiting for you', int(newReq.length + newImp.length + (D.creditRequests || []).length), `${newReq.length} access, ${newImp.length} import, ${(D.creditRequests || []).length} credits`)}
         ${stat('Plans confirmed', int(D.funnel.confirmed), `of ${int(D.funnel.started)} onboardings started`)}
         ${stat('AI spent this month', price(sp.month.usd), `of ${usd(L.monthlyUsd)} cap`, meter(sp.month.usd, L.monthlyUsd))}
         ${stat('Cost per onboarding', price(D.avgPerOnboardingUsd), `${D.onboardingsLeftThisMonth ?? '–'} more fit this month`)}
@@ -56,7 +57,7 @@ const PAGES = {
 
   requests() {
     return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and emails it to them.</p>
-      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', D.requests.map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
+      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', D.requests.map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
         <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No requests yet.', 7)}
       <section class="adm-sec"><h2>Create an invite yourself</h2>
         <form id="invite" class="formrow">
@@ -119,6 +120,20 @@ const PAGES = {
       <p class="fine">Prices used (US$ per million tokens): ${Object.entries(D.prices).map(([m, p]) => `${esc(m)} <span class="price">${p.in} in / ${p.out} out</span>`).join(' · ')}. Check current prices before switching models.</p>`;
   },
 
+  pilots() {
+    const head = `<h1 class="adm-h1">Pilots</h1><p class="sub">Owners with a confirmed plan. Each pilot has its own sign-in address. The owner signs in with their onboarding email and a password they choose in their workspace settings. You never see the password.</p>`;
+    if (!P) return head + '<p class="sub" id="pil-loading">Loading…</p>';
+    const live = P.filter(x => x.login.lastSignInAt || x.status === 'active').length, withPw = P.filter(x => x.login.hasPassword).length;
+    return head + `<div class="stats">${stat('Pilots', int(P.length))}${stat('Active', int(live), 'project started or signed in')}${stat('Password set', int(withPw), `${P.length - withPw} still use email links`)}</div>
+      <div class="pil-list">${P.length ? P.map(x => `<article class="pil">
+        <div class="pil-top"><div><h2>${esc(x.businessName)}</h2><p class="sub">${esc(x.ownerEmail || 'No email on file')}${x.project ? ` · ${esc(x.project)}` : ''}</p></div><span class="tag">${x.status === 'active' ? 'Project running' : 'Not started'}</span></div>
+        <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
+        <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Started</dt><dd>${x.startDate || when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
+        <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. A pilot appears here once an owner confirms their plan.</p>'}</div>
+      <p class="sub">“Get a sign-in link” makes a one-use link that lasts 24 hours and also emails it to the owner. Send it yourself (for example on WhatsApp) if the email does not arrive. Use it the first time, or when an owner forgets their password.</p>`;
+  },
+
   activity() {
     const head = `<h1 class="adm-h1">Activity</h1>
       <p class="sub">Our own anonymous log of what visitors do: pages, clicks, how far they scroll and where they stop. It never records what anyone types. A visit is one browser tab and ends when the tab closes. Kept 90 days. Google Analytics (through Tag Manager) has more detail for visitors who accept cookies.</p>
@@ -154,13 +169,18 @@ async function loadActivity() {
 function render() {
   const t = tab();
   $('dash').hidden = false;
-  const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length };
+  const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
   $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
     <div class="adm-page">${PAGES[t]()}</div>`;
   bind();
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
+  if (t === 'pilots' && !P) loadPilots();
 }
-addEventListener('hashchange', () => { if (D) { render(); scrollTo(0, 0); load(); } });
+addEventListener('hashchange', () => { if (D) { P = null; render(); scrollTo(0, 0); load(); } });
+async function loadPilots() {
+  try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
+  catch (e) { const n = $('pil-loading'); if (n) n.textContent = `Could not load pilots: ${e.message}`; }
+}
 
 let dashBound = false;
 function bind() {
@@ -189,6 +209,21 @@ function bind() {
     if (t.dataset.decline) { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); load(); }
     if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); load(); }
     if (t.dataset.view) viewSession(t.dataset.view);
+    if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = 'Copied'; } catch { prompt('Copy this address', t.dataset.copy); } }
+    if (t.dataset.plink) {
+      const out = $(`pl-${t.dataset.plink}`); t.disabled = true;
+      try {
+        const { access } = await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.plink)}/link`, {});
+        out.hidden = false;
+        out.innerHTML = `<p class="sub">${access.email?.sent ? `Emailed to ${esc(access.email.to)}.` : `Not emailed: ${esc(String(access.email?.reason || 'email is off').replace(/\.$/, ''))}.`} Works once, until ${esc(when(access.expiresAt))} UTC.</p><div class="pil-url"><input class="mono" readonly value="${esc(access.url)}" aria-label="Sign-in link"><button class="linkbtn" type="button" data-copy="${esc(access.url)}">Copy link</button></div>`;
+      } catch (err) { alert(err.message); } finally { t.disabled = false; }
+    }
+    if (t.dataset.credits && confirm(`Add 100 assistant messages for ${t.dataset.label}? That is about ${usd(D.assistantUsd100?.typical)} of AI use (at most ${usd(D.assistantUsd100?.worst)}).`)) {
+      try { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.credits)}/credits`, { add: 100 }); P = null; await load(); } catch (err) { alert(err.message); }
+    }
+    if (t.dataset.preset && confirm(`Reset the password for ${t.dataset.label}? They will need a sign-in link to choose a new one.`)) {
+      try { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; render(); } catch (err) { alert(err.message); }
+    }
   });
 }
 

@@ -7,6 +7,8 @@
   let accessToken = params.get('token') || '';
   // Keep bearer links out of page history/referrers after opening. Only an explicit button redeems them.
   if (location.search) history.replaceState(null, '', location.pathname);
+  const slug = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1] || '';
+  let gateMode = 'password';
   let pilot = null;
   let draftOwnerId = null;
   let saving = false;
@@ -39,6 +41,7 @@
   let legacyMode = false;
   function leaveWorkspace() {
     document.body.classList.remove('ws-mode','ws-locked');
+    window.BLAssistant?.reset();
     view.classList.remove('ws'); delete view.dataset.theme; delete view.dataset.accent;
   }
   function startWorkspace() {
@@ -63,13 +66,16 @@
     view.setAttribute('aria-busy','false');
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
       <p class="onboarding-eyebrow">Private pilot access</p>
-      <h1 id="gate-title">${token ? 'Your next step is ready.' : signedOut ? 'You’re signed out.' : 'Get back to your pilot.'}</h1>
-      <p>${token ? 'Open the workspace prepared from your approved plan. Start with one project, give each action an owner, and track what changes.' : 'Enter the email used for your onboarding. We’ll send a fresh, private sign-in link if it matches a confirmed pilot.'}</p>
+      <h1 id="gate-title">${token ? 'Your next step is ready.' : signedOut ? 'You’re signed out.' : gateMode === 'link' ? 'Email me a sign-in link.' : 'Sign in to your pilot.'}</h1>
+      <p>${token ? 'Open the workspace prepared from your approved plan. Start with one project, give each action an owner, and track what changes.' : gateMode === 'link' ? 'Enter the email used for your onboarding. We’ll send a private sign-in link if it matches a confirmed pilot. Use it the first time, or if you forget your password.' : 'Use the email from your onboarding and the password you chose in your workspace settings.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
-      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my pilot</button><p class="access-facts">This link signs you in once and lasts 5 minutes. Your pilot stays saved after it expires.</p><div class="gate-secondary"><button type="button" id="request-instead">Request a new link</button><button type="button" id="continue-session">Already signed in? Continue</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Your onboarding email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a new link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><a href="onboard.html">Return to my confirmed plan</a><a href="start.html">I haven’t completed onboarding</a></div><p class="access-facts">Each sign-in link works once and lasts 5 minutes. Your pilot stays saved.</p>`}
+      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my pilot</button><p class="access-facts">This link signs you in once. Your pilot stays saved after it expires.</p><div class="gate-secondary"><button type="button" id="request-instead">Request a new link</button><button type="button" id="continue-session">Already signed in? Continue</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">First time, or forgot your password? Email me a sign-in link</button></div><p class="access-facts">You stay signed in for 12 hours on this device. Your pilot is private to your business.</p>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Your onboarding email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a new link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><a href="/onboard.html">Return to my confirmed plan</a><a href="/start.html">I haven’t completed onboarding</a><button type="button" id="use-password">I have a password</button></div><p class="access-facts">Each sign-in link works once and lasts 5 minutes. Your pilot stays saved.</p>`}
     </section>`;
     $('redeem-pilot')?.addEventListener('click', redeem);
-    $('request-instead')?.addEventListener('click', () => { accessToken=''; showGate(); $('pilot-email')?.focus(); });
+    $('pilot-login')?.addEventListener('submit', signIn);
+    $('use-link')?.addEventListener('click', () => { gateMode='link'; const email=$('login-email')?.value; showGate(); if(email) $('pilot-email').value=email; $('pilot-email')?.focus(); });
+    $('use-password')?.addEventListener('click', () => { gateMode='password'; showGate(); $('login-email')?.focus(); });
+    $('request-instead')?.addEventListener('click', () => { accessToken=''; gateMode='link'; showGate(); $('pilot-email')?.focus(); });
     $('continue-session')?.addEventListener('click', () => loadPilot());
     $('retry-pilot')?.addEventListener('click', () => loadPilot());
     $('request-access')?.addEventListener('submit', requestAccess);
@@ -79,6 +85,26 @@
       button.disabled=false;button.textContent='Email me a new link';
       $('request-result').hidden=true;
     });
+  }
+  async function signIn(event) {
+    event.preventDefault();
+    if (saving) return;
+    const email=$('login-email').value.trim(), password=$('login-password').value;
+    const error=$('login-error');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !password) { error.textContent='Enter your email and password.'; error.hidden=false; (email ? $('login-password') : $('login-email')).focus(); return; }
+    error.hidden=true;
+    const button=event.target.querySelector('button');
+    saving=true; button.disabled=true; button.textContent='Signing in…';
+    try {
+      await api('/api/pilot/login', { email, password, ...(slug ? { slug } : {}) });
+      window.blLog?.('pilot_sign_in', { l: 'password' });
+      saving=false;
+      await loadPilot();
+    } catch (err) {
+      saving=false; button.disabled=false; button.textContent='Sign in';
+      window.blLog?.('pilot_sign_in_error', { l: String(err.status || '') });
+      error.textContent=err.message; error.hidden=false; $('login-password').value=''; $('login-password').focus();
+    }
   }
   async function redeem() {
     if (saving || !accessToken) return;
@@ -138,7 +164,7 @@
       <h2 id="project-title">${active?'Keep the pilot focused.':'Put your plan to work.'}</h2>
       <p>${active?'One project gives you a clear starting point and a fair view of what changes. You can update its name or dates without resetting your actions.':'Your workflow is prepared. Choose a real project and a start date to begin the three-month pilot. No figures have been filled in for you.'}</p>
       <form id="project-form" data-kind="project" novalidate>
-        <div class="project-fields"><div class="field"><label for="project-name">Project name</label><input id="project-name" name="projectName" value="${esc(d.projectName)}" maxlength="160" required placeholder="For example: Office fit-out, Al Quoz"></div><div class="field"><label for="project-start">Pilot start date</label><input id="project-start" name="startDate" type="date" value="${esc(d.startDate)}" required></div></div>
+        <div class="project-fields"><div class="field"><label for="project-name">Project name</label><input id="project-name" name="projectName" value="${esc(d.projectName)}" maxlength="160" required placeholder="${esc(pilot.workflow?.name ? `A live job for: ${pilot.workflow.name}` : 'Name of one live project or order')}"></div><div class="field"><label for="project-start">Pilot start date</label><input id="project-start" name="startDate" type="date" value="${esc(d.startDate)}" required></div></div>
         <div class="inline-error" id="project-error" role="alert" hidden></div>
         <div class="project-actions"><button class="btn" id="save-project" type="submit">${active?'Save project details':'Start my pilot'}</button><p>One project for three calendar months. Your team uses the roles and workflow from your approved plan.</p></div>
       </form>

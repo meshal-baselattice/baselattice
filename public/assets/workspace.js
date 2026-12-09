@@ -53,6 +53,11 @@
   let ctx, root, S, route = 'home', busy = false, searchQ = '';
   const ui = { taskView: matchMedia('(min-width: 900px)').matches ? 'board' : 'list', taskFilter: { q: '', project: '', who: '', mine: '' }, pnlPeriod: 'this_month', listQ: {}, invFilter: 'open', billFilter: 'open' };
 
+  /* Placeholders come from the owner's own approved plan, never a made-up company. */
+  const wfName = () => String(ctx?.pilot?.workflow?.name || '').trim();
+  const projectExample = () => wfName() ? `A live job for: ${wfName()}` : 'Name of one live project or order';
+  const projectHint = () => wfName() ? `Pick one real project or order that goes through your first workflow, “${wfName()}”.` : 'Pick one real project or order you are working on now.';
+
   /* ---------- data ---------- */
   async function call(path, body) {
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -143,6 +148,10 @@
     </div>`;
     applyTheme(root, p);
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
+    window.BLAssistant?.attach({
+      app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
+      saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
+    });
   }
   const TITLES = { home: 'Home', tasks: 'Tasks', projects: 'Projects', team: 'Team', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', plan: 'Plan & results', settings: 'Settings', more: 'More' };
   function draw() {
@@ -198,7 +207,9 @@
     ];
     const months = lastMonths(6);
     const hasMoney = months.some(m => m.income || m.costs);
+    const nudge = S.login && !S.login.hasPassword ? `<section class="ws-card ws-nudge"><div><h3>Choose a password</h3><p class="ws-muted">Then you can sign in any time at <b>${esc(S.login.url.replace(/^https?:\/\//, ''))}</b> without waiting for an email link.</p></div><a class="ws-btn primary" href="#settings">Set password</a></section>` : '';
     return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(S.profile.companyName)}` : ''}.</h2>${lede('Everything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.')}</section>
+      ${nudge}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} stuck` : 'None late', late.length ? 'bad' : '', '#tasks')}
         ${tile('Customers owe you', money(sum(invs)), invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
@@ -402,7 +413,7 @@
     const p = S.plan, ms = p.measures || [];
     return lede('Your one-page plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
       <section class="ws-card"><div class="ws-card-head"><h3>${esc(p.workflow?.name || 'Your plan')}</h3>${chip(`Version ${p.planVersion || 1}`)}</div>${p.workflow?.why ? `<p class="ws-muted">${esc(p.workflow.why)}</p>` : ''}
-        <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="onboard.html">Read the full plan</a></div></section>
+        <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard.html">Read the full plan</a></div></section>
       <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
       ${p.roles?.length ? `<section class="ws-card"><h3>Who does what</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
   };
@@ -411,14 +422,21 @@
 
   PAGES.settings = () => {
     const p = S.profile, o = S.options;
-    return `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>
+    const L = S.login;
+    const signin = L ? `<section class="ws-card" id="signin"><h3>Sign-in</h3>
+      <p class="ws-muted">Your pilot address: <b>${esc(L.url.replace(/^https?:\/\//, ''))}</b>. ${L.hasPassword ? 'A password is set. You can change it here.' : 'Choose a password so you can sign in there without an email link.'}</p>
+      <form id="ws-password" class="ws-form"><div class="ws-f"><label for="pw-email">Email</label><input id="pw-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
+      <div class="ws-f"><label for="pw-new">${L.hasPassword ? 'New password' : 'Password'}</label><input id="pw-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pw-hint"><small class="ws-small" id="pw-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
+      <div class="ws-row"><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form></section>` : '';
+    const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + `
       <section class="ws-card" id="import"><h3>Move my existing data in</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you have and our team will move it in for you. Nothing is shared until you send us a file.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Where is your data today?</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">What do you want moved?</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
         <div class="ws-f"><label for="im-size">Roughly how many records?</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
         <div class="ws-f"><label for="im-det">Anything else we should know?</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
         <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form></section>
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Your workspace is private to your business. You can download everything at any time. To delete everything, use “Delete my data” on your onboarding page.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn ghost" href="privacy.html">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Your workspace is private to your business. You can download everything at any time. To delete everything, use “Delete my data” on your onboarding page.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn ghost" href="/privacy.html">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
     wireProfileFields(main.querySelector('#ws-profile'), true);
@@ -436,6 +454,14 @@
       busy = true; const b = e.target.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
       try { await call('/api/ws/import-request', body); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. We will email you within one working day to agree how to send your file.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
       catch (err) { if (!err.quiet) ctx.toast(err.message); b.disabled = false; b.textContent = 'Send request'; } finally { busy = false; }
+    });
+    main.querySelector('#ws-password')?.addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return;
+      const f = e.target, body = { password: f.password.value }; if (!S.login.emailLocked) body.email = f.email.value.trim();
+      if (body.password.length < 10) { ctx.toast('Use a password of at least 10 characters.'); f.password.focus(); return; }
+      busy = true; const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
+      try { S.login = (await call('/api/pilot/password', body)).login; window.blLog?.('pilot_password_set'); ctx.toast('Password saved. Sign in at ' + S.login.url.replace(/^https?:\/\//, '')); busy = false; draw(); }
+      catch (err) { if (!err.quiet) ctx.toast(err.message); } finally { busy = false; if (b.isConnected) { b.disabled = false; b.textContent = S.login.hasPassword ? 'Change password' : 'Save password'; } }
     });
     if (location.hash.includes('import') || ui.jumpImport) { ui.jumpImport = false; main.querySelector('#import').scrollIntoView({ block: 'start' }); }
   };
@@ -595,7 +621,7 @@
       root.innerHTML = `<div class="ws-setup"><form class="ws-setup-card" novalidate>
         <div class="ws-steps" aria-hidden="true">${steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
         <p class="ws-kicker">Step ${i + 1} of ${steps.length}</p><h1>${title}</h1><p class="ws-muted">${sub}</p>
-        <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" value="${esc(p.projectName || pr.name || '')}" placeholder="For example Al Noor catering order" required></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
+        <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
         <p class="ws-err" role="alert" hidden></p>
         <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span><button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
         <p class="ws-small ws-center">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 14)} Only your business can see this workspace.</p>
@@ -635,8 +661,9 @@
     ctx = c;
     root = c.mount;
     root.classList.add('ws');
+    window.BLAssistant?.reset();
     root.innerHTML = '<div class="ws-loading">Opening your workspace…</div>';
-    try { S = await call('/api/ws'); }
+    try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>We could not open your workspace just now.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
     setMoney();
     if (!S.profile?.setupDone) { setup(); return; }

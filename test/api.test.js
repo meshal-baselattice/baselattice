@@ -178,3 +178,24 @@ test('spend reservation never goes over a limit, and settles to the real cost', 
   await store.unlockSession(s.id);
   assert.equal(await store.lockSession(s.id, 60e3), true);
 });
+
+test('opening question uses the request; skipped questions are not counted as answers', async () => {
+  const visitor = client(), owner = client();
+  await visitor('/api/access-request', { name: 'Layla Haddad', email: 'layla@example.com', business: 'Cedar Fitouts', sector: 'Construction or interiors', offer: 'pilot', consent: true });
+  // The admin-login rate limit test above uses up logins from this address, so read the store directly.
+  const store = await import('../server/store.js');
+  const req = (await store.listRequests()).find(r => r.business === 'Cedar Fitouts');
+  assert.equal(req.offer, 'pilot', 'requested offer is stored');
+  const inv = await store.createInvite({ label: 'Cedar Fitouts', request_id: req.id, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
+  await owner('/api/invite/redeem', { code: inv.code });
+  let s = (await owner('/api/session/consent', { agree: true })).body;
+  assert.match(s.messages[0].content, /^Hi Layla, thanks for making the time\./);
+  assert.match(s.messages[0].content, /recent project at Cedar Fitouts/);
+  assert.match(s.messages[0].content, /once work started on site\?$/);
+  assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
+  s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
+  s = (await owner('/api/session/answer', { skip: true })).body;
+  assert.equal(s.answers, 1, 'a skip is not an answer');
+  assert.equal(s.messages.at(-2).content, 'I’d rather skip this one.');
+  assert.equal((await owner('/api/session/answer', { skip: 'yes', text: '' })).status, 400, 'only a real skip flag skips');
+});

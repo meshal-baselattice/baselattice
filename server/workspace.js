@@ -1,7 +1,7 @@
 /* Owner workspace: a small-business admin built around the confirmed plan.
    Records (team, projects, tasks, money in, money out, other income and costs, risks) belong to the
    signed-in pilot and are stored under its onboarding, so export and delete cover them.
-   No AI is used here, so the workspace adds no AI cost. */
+   These routes use no AI. The optional assistant (assistant.js) is capped by message credits. */
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
@@ -87,7 +87,7 @@ function validProfile(body, partial) {
   return out;
 }
 
-const refsOf = records => ({ project: new Set(records.filter(r => r.type === 'project').map(r => r.id)) });
+export const refsOf = records => ({ project: new Set(records.filter(r => r.type === 'project').map(r => r.id)) });
 const stamp = () => new Date().toISOString();
 
 /* First setup: fill the workspace from the confirmed plan, so the owner starts with real work. */

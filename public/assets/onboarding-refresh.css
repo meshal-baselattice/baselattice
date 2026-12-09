@@ -426,3 +426,10 @@ body.chat-mode #view{flex:1;min-height:0;display:flex}
 .code-card .code-first{margin:0}
 .code-title{font-size:18px;margin:0 0 6px}
 .code-row label{font-weight:400;color:var(--mute);font-size:14px}
+.skip-q{justify-self:start;background:none;border:0;padding:6px 2px;color:#a3a3a3;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:32px}
+.skip-q:hover{color:#fff}
+.skip-q:focus-visible{outline:2px solid #30D158;outline-offset:2px;border-radius:4px}
+.offer-pick{border:0;margin:0 0 4px;padding:0;display:grid;gap:8px}
+.offer-pick legend{font-weight:550;margin-bottom:8px;padding:0}
+.offer-pick .check{align-items:flex-start}
+.offer-pick b{font-weight:600}

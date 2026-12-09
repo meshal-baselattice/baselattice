@@ -729,3 +729,50 @@
 .marketing .pilot-support{list-style:none;margin:16px 0 22px;padding:0;display:grid;gap:10px}
 .marketing .pilot-support li{color:#b4b4b4;font-size:15px;line-height:1.6;padding-left:16px;border-left:2px solid #333}
 .marketing .pilot-support b{color:#fff;font-weight:600}
+
+/* ---------- Homepage, round 3: decision-first card, examples, two offers ---------- */
+.marketing .sample-plan .spc-q{margin:0 0 6px;font-size:15px;line-height:1.4;font-weight:500;color:#cfcfcf;letter-spacing:0}
+.marketing .spc-context{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:#9a9a9a}
+.marketing .spc-label{display:block;margin:0 0 4px;font:600 10.5px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#30D158}
+.marketing .spc-decision{padding:12px 0;border-top:1px solid #1f1f1f}
+.marketing .spc-decision p{margin:0;font-size:18px;line-height:1.38;font-weight:600;letter-spacing:-.01em;color:#fff}
+.marketing .spc-track{margin:0;padding:10px 0 8px;border-top:1px solid #1f1f1f;font-size:14px;line-height:1.45;color:#e8e8e8}
+.marketing .spc-track .spc-label{color:#8a8a8a}
+@media (min-width:640px){.marketing .sample-plan .spc-q{font-size:16px}.marketing .spc-decision p{font-size:20px}}
+@media (min-width:1000px){.marketing .spc-decision p{font-size:clamp(18px,.6vw + 1.1vh,22px)}}
+@media (min-width:1000px) and (max-height:760px){.marketing .spc-context{margin-bottom:8px}.marketing .spc-decision{padding:9px 0}.marketing .spc-decision p{font-size:17px}}
+
+.marketing .idea{padding:44px 0 8px}
+.marketing .idea .eyebrow{margin:0 0 10px}
+.marketing .idea-text{margin:0;max-width:30ch;font-size:clamp(24px,3.2vw,38px);line-height:1.22;font-weight:600;letter-spacing:-.02em;color:#fff;text-wrap:balance}
+
+.marketing .ex-grid,.marketing .offer-grid{display:grid;gap:16px;margin-top:28px}
+.marketing .ex-card,.marketing .offer{display:grid;align-content:start;gap:12px;padding:22px;border:1px solid #262626;border-radius:16px;background:#0a0a0a}
+.marketing .ex-tag{margin:0;font:600 11px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#9a9a9a}
+.marketing .ex-card h3,.marketing .offer h3{margin:0;font-size:clamp(19px,2vw,23px);line-height:1.3;color:#fff;letter-spacing:-.01em}
+.marketing .ex-decision{padding:12px 0;border-top:1px solid #1f1f1f}
+.marketing .ex-decision p{margin:0;font-size:16px;line-height:1.5;font-weight:550;color:#f2f2f2}
+.marketing .ex-metric{margin:0;padding-top:10px;border-top:1px solid #1f1f1f;color:#d0d0d0;font-size:15px}
+.marketing .ex-metric .spc-label{color:#8a8a8a}
+.marketing .offer>p:not(.ex-tag){margin:0;color:#b5b5b5;font-size:15.5px;line-height:1.65}
+.marketing .offer .btn{justify-self:start;margin-top:6px}
+.marketing .offer-pilot{border-color:#30D15855}
+.marketing .offer .pilot-small{text-align:left;margin-top:0;color:#999}
+.marketing .offer-more{border-top:1px solid #222;padding-top:10px}
+.marketing .offer-more summary{cursor:pointer;color:#fff;font-weight:550;min-height:40px;display:flex;align-items:center}
+.marketing .offer-more summary:focus-visible{outline:2px solid #30D158;outline-offset:3px;border-radius:6px}
+.marketing .offer-more .pilot-support{margin:10px 0 0}
+.marketing .offer-more .pilot-timeline{margin:20px 0 10px}
+.marketing .offer-more .pilot-timeline h4{margin:0 0 4px;font-size:15px;color:#fff}
+.marketing .offer-more .pilot-timeline p{color:#b5b5b5}
+.marketing .offer-measures{margin:6px 0 0;color:#b5b5b5;font-size:14px}
+.marketing .offer-measures b{color:#fff}
+.marketing .about-ai{margin:24px 0 0;max-width:70ch;color:#b5b5b5;font-size:16px;line-height:1.7}
+.marketing .about-ai b{color:#fff}
+.marketing .closing-pilot{color:#cfcfcf;font-size:14px;text-underline-offset:3px}
+@media (min-width:900px){
+  .marketing .ex-grid,.marketing .offer-grid{grid-template-columns:1fr 1fr;gap:20px}
+  .marketing .ex-card,.marketing .offer{padding:28px}
+  .marketing .idea{padding:72px 0 8px}
+}
+.marketing .offer-grid{align-items:start}

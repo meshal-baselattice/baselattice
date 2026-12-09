@@ -11,6 +11,8 @@ import { LimitError } from './errors.js';
    S#<id> / C#<time>          AI calls for that session (numbers only)
    S#<id> / P#STATE, P#ACCESS approved pilot/progress and current hashed 5-minute link
    PILOT_EMAIL / <email hash> latest pilot for a registered owner email (no bearer secret)
+   S#<id> / P#LOGIN           pilot address slug, sign-in email and scrypt password hash
+   PILOT_SLUG / <slug>        which pilot owns baselattice.com/pilot/<slug>
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
    SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
    SETTING / <key>            admin settings
@@ -112,6 +114,8 @@ export const updateFramework = (id, version, set) => kv.update(`S#${id}`, `F#${S
 export async function deleteSession(id) {
   const pilot = await getPilot(id);
   if (pilot?.ownerEmail) await kv.del('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  const login = await getPilotLogin(id);
+  if (login?.slug) await kv.del('PILOT_SLUG', login.slug, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   for (const it of await kv.query(`S#${id}`)) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
 }
@@ -154,6 +158,50 @@ export async function pilotForEmail(email) {
   const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
   return it?.session_id && await getSession(it.session_id) ? getPilot(it.session_id) : null;
 }
+/* Pilot sign-in: a readable address and an optional owner-chosen password (hash only). */
+export const getPilotLogin = async id => { const it = await kv.get(`S#${id}`, 'P#LOGIN', { consistent: true }); return it && strip(it); };
+export async function claimPilotSlug(slug, id) {
+  try { await kv.put({ pk: 'PILOT_SLUG', sk: slug, session_id: id, created_at: now() }, { ifNotExists: true }); }
+  catch (e) { if (!(e instanceof ConditionFailed)) throw e; const it = await kv.get('PILOT_SLUG', slug, { consistent: true }); return it?.session_id === id; }
+  await kv.update(`S#${id}`, 'P#LOGIN', { set: { slug } }, []);
+  return true;
+}
+export const pilotIdForSlug = async slug => (await kv.get('PILOT_SLUG', slug, { consistent: true }))?.session_id || null;
+export const updatePilotLogin = (id, set, remove = []) => kv.update(`S#${id}`, 'P#LOGIN', { set, remove }, []);
+
+/* Pilot assistant: message credits, the chat thread and workspace alerts. All under S#<id>, so
+   exporting or deleting an onboarding covers them. */
+export async function assistantCredits(id) { const it = await kv.get(`S#${id}`, 'A#CREDITS', { consistent: true }); return it ? strip(it) : null; }
+export async function ensureAssistantCredits(id, n) {
+  try { await kv.put({ pk: `S#${id}`, sk: 'A#CREDITS', left: n, granted: n, used: 0, created_at: now() }, { ifNotExists: true }); }
+  catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
+  return assistantCredits(id);
+}
+export async function takeAssistantCredit(id) {
+  try { return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: -1, used: 1 } }, [{ exists: true }, { attr: 'left', gt: 0 }])); }
+  catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+}
+export const refundAssistantCredit = id => kv.update(`S#${id}`, 'A#CREDITS', { add: { left: 1, used: -1 } }, [{ exists: true }]).catch(() => {});
+export async function grantAssistantCredits(id, n, base) {
+  await ensureAssistantCredits(id, base);
+  return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, granted: n }, remove: ['requested_at'] }, [{ exists: true }]));
+}
+export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
+export async function assistantMessages(id, limit = 60) {
+  const items = await kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit });
+  return items.reverse().map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
+}
+export async function addAssistantMessage(id, m) { const sk = `A#M#${seq()}`; await kv.put({ pk: `S#${id}`, sk, ...m, created_at: now() }); return sk; }
+export async function markAssistantAction(id, key, index, state) {
+  const it = await kv.get(`S#${id}`, key, { consistent: true });
+  if (!it || !Array.isArray(it.actions) || !it.actions[index]) return false;
+  it.actions[index] = { ...it.actions[index], state };
+  await kv.put(it);
+  return true;
+}
+export async function getAlerts(id) { const it = await kv.get(`S#${id}`, 'A#ALERTS', { consistent: true }); return it ? strip(it) : null; }
+export const putAlerts = (id, data) => kv.put({ pk: `S#${id}`, sk: 'A#ALERTS', ...data });
+
 /* One AI call at a time per session. Returns false if another call holds the lock. */
 export async function lockSession(id, ms) {
   try { await kv.update('SESSION', id, { set: { busy_until: Date.now() + ms } }, [{ exists: true }, { attr: 'busy_until', missingOrLt: Date.now() }]); return true; }

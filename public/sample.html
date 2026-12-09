@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="assets/sample.css">
   <script src="assets/track.js" defer></script>
   <script src="assets/consent.js" defer></script>
+  <script src="assets/calc.js" defer></script>
 </head>
 <body class="marketing sample-page">
 <a class="skip-link" href="#main">Skip to the sample plan</a>
@@ -36,7 +37,7 @@
 
   <article class="sp-plan" id="interiors" aria-labelledby="p1-title">
     <header class="sp-head">
-      <p class="sp-tag"><span aria-hidden="true"></span>Sample · Fit-out and interiors company · 12 people</p>
+      <p class="sp-tag"><span aria-hidden="true"></span>Illustrative sample · Fit-out and interiors company · 12 people</p>
       <h2 id="p1-title">Get extra work approved before it starts</h2>
       <p class="sp-goal"><b>Business goal:</b> keep winning projects with a small deposit, without giving away extra work or waiting months for the final payment.</p>
     </header>
@@ -62,6 +63,13 @@
         <li><b>Team</b> does the work once it is approved.</li>
         <li><b>Accounts</b> adds every approved change to the final invoice.</li>
       </ol></section>
+    <section class="sp-block sp-tools" aria-labelledby="p1-tools"><h3 id="p1-tools">In practice: changes, numbers and the client message</h3>
+      <p class="sp-note">Illustrative. The calculator runs only in your browser; nothing typed is saved or sent.</p>
+      <div class="opportunity-grid">
+      <div class="calculator" id="calculator"><div class="card-caption"><span>PUT A NUMBER ON IT</span><span class="sample-label">ILLUSTRATION</span></div><h3>How much extra work is worth agreeing upfront?</h3><p class="calculator-intro">Adjust the figures to reflect a typical project.</p><div class="calc-field"><label for="project-value">Project value</label><div class="currency-input"><span>AED</span><input id="project-value" type="number" min="1000" max="100000000" step="any" value="250000" inputmode="numeric" aria-describedby="project-help"></div><p id="project-help">Use an estimate. Nothing here is saved or sent.</p></div><div class="calc-field"><div class="range-heading"><label for="extra-work">Extra work requested during the project</label><output id="extra-percent" for="extra-work">8%</output></div><input id="extra-work" type="range" min="1" max="20" value="8" aria-valuetext="8 percent"><div class="range-labels" aria-hidden="true"><span>1%</span><span>20%</span></div></div><div class="calc-result" aria-live="polite" aria-atomic="true"><span>Extra work worth agreeing upfront</span><output id="revenue-exposed" for="project-value extra-work"><small>AED</small> 20,000</output><p id="result-context">250,000 × 8% in extra work</p></div><p class="calculation-note">Project value × extra work. This shows the value of work to agree, not a profit or savings forecast.</p></div>
+      <div class="playbook-preview"><div class="playbook-top"><span class="document-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 12h8m-8 4h6" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span>YOUR PLAN IN PRACTICE</span></div><h3>How your team handles<br>a change request</h3><p>Client changes are part of the job. Your plan tells your team who acts, when, and what to say.</p><ol class="playbook-steps"><li><span aria-hidden="true">1</span><div><h4>Spot the change</h4><p>The site lead records what’s outside the agreed scope.</p></div></li><li><span aria-hidden="true">2</span><div><h4>Agree the price and timing</h4><p>The project manager gets client approval before work starts.</p></div></li><li><span aria-hidden="true">3</span><div><h4>Do the work. Invoice the change.</h4><p>Accounts has the approval and amount. Everything is ready to invoice.</p></div></li></ol><div class="client-message"><span class="overline">A MESSAGE YOUR TEAM CAN ADAPT</span><p>“Happy to include this. Here’s the additional cost and timing. Once you approve, we’ll get started.”</p><span>Always reviewed and sent by your team.</span></div></div></div>
+      <noscript><p class="no-script-note">Enable JavaScript to adjust the example. At AED 250,000 and 8% extra work, AED 20,000 of extra work is worth agreeing upfront.</p></noscript>
+    </section>
     <section class="sp-block" aria-labelledby="p1-measure"><h3 id="p1-measure">What to measure</h3>
       <dl class="sp-measures">
         <div><dt>Profit</dt><dd>Extra requests approved before work begins, out of all extra requests.</dd></div>
@@ -75,7 +83,7 @@
 
   <article class="sp-plan" id="retail" aria-labelledby="p2-title">
     <header class="sp-head">
-      <p class="sp-tag"><span aria-hidden="true"></span>Sample · Online shop · 6 people</p>
+      <p class="sp-tag"><span aria-hidden="true"></span>Illustrative sample · Online shop · 6 people</p>
       <h2 id="p2-title">Grow sales without losing profit to delivery and returns</h2>
       <p class="sp-goal"><b>Business goal:</b> keep growing sales, while every order still leaves profit after delivery, returns and ads.</p>
     </header>

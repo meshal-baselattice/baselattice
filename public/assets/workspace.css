@@ -323,3 +323,57 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws .ws-qs select { min-height: 34px; padding: 0 8px; }
 @media (max-width: 699px) { .ws-tiles.three > :last-child { grid-column: 1 / -1; } }
 .ws-top-brand, .ws-top-brand:hover { text-decoration: none; }
+
+/* Choose-a-password reminder on Home */
+.ws .ws-nudge{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-color:var(--ws-accent,#30D158)}
+.ws .ws-nudge h3{margin:0 0 4px}
+.ws .ws-nudge p{margin:0}
+.ws .ws-nudge b{word-break:break-all}
+
+/* ---------- Assistant and alerts ---------- */
+.ws-bell { position: relative; flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); cursor: pointer; }
+.ws-bell.has-bad { color: var(--bad); }
+.ws-bell-n { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.ws-ai-fab { position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 35; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px 0 14px; border-radius: 24px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 650; box-shadow: var(--shadow); cursor: pointer; }
+.ws-ai-panel { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); display: flex; justify-content: flex-end; }
+.ws-ai-panel[hidden] { display: none; }
+.ws-ai-box { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.ws-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); }
+.ws-ai-head h2 { margin: 0; font-size: 17px; }
+.ws-ai-head p { margin: 2px 0 0; color: var(--mute); font-size: 13px; }
+.ws-ai-x { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); cursor: pointer; }
+.ws-ai-thread { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
+.ws-ai-say { max-width: 88%; padding: 10px 13px; border-radius: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.ws-ai-say.ai { align-self: flex-start; background: var(--panel2); border-bottom-left-radius: 5px; }
+.ws-ai-say.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 5px; }
+.ws-ai-say.typing { display: flex; gap: 4px; padding: 14px; }
+.ws-ai-say.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--mute); animation: wsdot 1.2s infinite ease-in-out; }
+.ws-ai-say.typing i:nth-child(2) { animation-delay: .15s; } .ws-ai-say.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes wsdot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ws-ai-say.typing i { animation: none; } }
+.ws-ai-acts { display: grid; gap: 8px; margin-top: 10px; }
+.ws-ai-act { display: grid; gap: 4px; padding: 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line2); color: var(--ink); }
+.ws-ai-act .k { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+.ws-ai-act .b { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.ws-ai-act .s { font-size: 13px; color: var(--mute); }
+.ws-ai-act.done .s { color: var(--good); }
+.ws-ai-act.dismissed { opacity: .6; }
+.ws-ai-foot { border-top: 1px solid var(--line); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+.ws-ai-form { display: flex; align-items: flex-end; gap: 8px; }
+.ws-ai-form textarea { flex: 1; min-width: 0; width: auto; min-height: 44px; max-height: 140px; resize: none; padding: 11px 14px; border-radius: 22px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: inherit; font-size: 16px; }
+.ws-ai-send { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.ws-ai-send:disabled { opacity: .5; }
+.ws-ai-note { margin: 0; font-size: 12px; color: var(--faint); }
+.ws-ai-out { display: grid; gap: 8px; }
+.ws-ai-out p { margin: 0; }
+.ws-ai-empty { color: var(--mute); }
+.ws-ai-alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ws-ai-alerts li { display: grid; gap: 6px; justify-items: start; padding: 14px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); }
+.ws-ai-alerts li.lvl-bad { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.ws-ai-alerts p { margin: 0; color: var(--mute); }
+.ws-ai-alerts .ns span { color: var(--ink); font-weight: 600; }
+.ws-ai-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+@media (min-width: 900px) {
+  .ws-ai-fab { bottom: 24px; right: 24px; }
+  .ws-ai-box { width: 440px; border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+}

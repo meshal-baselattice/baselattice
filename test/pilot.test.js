@@ -262,3 +262,54 @@ test('pilot sign-in has its own twelve-hour limit and logout keeps stored progre
   assert.equal((await second.pilot('/api/pilot')).status, 401);
   assert.ok(await store.getPilot(second.sessionId), 'logout does not delete business progress');
 });
+
+test('pilot address and owner-chosen password: hashed, email-bound, admin can list, link and reset', async () => {
+  const f = await confirmAndOpen();
+  const details = (await f.pilot('/api/pilot/login-details')).body.login;
+  assert.match(details.slug, /^pilot-business-\d+$/);
+  assert.equal(details.url, `http://localhost/pilot/${details.slug}`);
+  assert.equal(details.hasPassword, false);
+  assert.equal(details.email, f.email);
+  assert.equal(details.emailLocked, true);
+  assert.equal((await f.pilot('/api/pilot/login-details')).body.login.slug, details.slug, 'address is stable');
+  assert.equal((await f.pilot('/api/pilot/password', { password: 'short' })).status, 400);
+  assert.equal((await f.pilot('/api/pilot/password', { password: 'aaaaaaaaaaaa' })).status, 400);
+  const set = await f.pilot('/api/pilot/password', { password: 'green tiles on site', email: 'attacker@example.com' });
+  assert.equal(set.status, 200);
+  assert.equal(set.body.login.email, f.email, 'registered email cannot be swapped');
+  const stored = await store.getPilotLogin(f.sessionId);
+  assert.ok(stored.hash.startsWith('s1$') && !stored.hash.includes('green'), 'only a scrypt hash is stored');
+
+  const page = await fetch(`${base}/pilot/${details.slug}`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /pilot\.js/);
+
+  assert.equal((await client()('/api/pilot/login', { slug: details.slug, email: f.email, password: 'wrong password here' })).status, 401);
+  assert.equal((await client()('/api/pilot/login', { slug: details.slug, email: 'someone@example.com', password: 'green tiles on site' })).status, 401, 'password alone is not enough');
+  const other = await confirmAndOpen();
+  assert.equal((await client()('/api/pilot/login', { slug: (await other.pilot('/api/pilot/login-details')).body.login.slug, email: f.email, password: 'green tiles on site' })).status, 401, 'cannot sign in through another business address');
+  const owner = client();
+  const ok = await owner('/api/pilot/login', { slug: details.slug, email: f.email.toUpperCase(), password: 'green tiles on site' });
+  assert.equal(ok.status, 200);
+  assert.equal((await owner('/api/pilot')).body.pilot.id, f.sessionId);
+  const noSlug = client();
+  assert.equal((await noSlug('/api/pilot/login', { email: f.email, password: 'green tiles on site' })).status, 200, 'pilot.html without an address finds the pilot by email');
+
+  const admin = client();
+  assert.equal((await admin('/api/admin/pilots')).status, 401, 'admin only');
+  assert.equal((await admin('/api/admin/login', { password: 'pilot-test-admin-password' })).status, 200);
+  const row = (await admin('/api/admin/pilots')).body.pilots.find(x => x.id === f.sessionId);
+  assert.equal(row.login.url, details.url);
+  assert.equal(row.login.hasPassword, true);
+  assert.ok(row.login.lastSignInAt);
+  assert.equal(JSON.stringify(row).includes('s1$'), false, 'admin never receives the hash');
+  const link = (await admin(`/api/admin/pilots/${f.sessionId}/link`, {})).body.access;
+  assert.ok(new Date(link.expiresAt) - Date.now() > 23 * 3600e3, 'admin link lasts a day');
+  assert.equal((await client()('/api/pilot/access/redeem', { token: accessToken({ access: link }) })).status, 200);
+  assert.equal((await admin(`/api/admin/pilots/${f.sessionId}/reset-password`, {})).status, 200);
+  assert.equal((await client()('/api/pilot/login', { slug: details.slug, email: f.email, password: 'green tiles on site' })).status, 401, 'reset password stops working');
+  assert.equal((await admin('/api/admin/pilots/not-an-id/link', {})).status, 404);
+
+  assert.equal((await f.owner('/api/session/delete', {})).status, 200);
+  assert.equal(await store.pilotIdForSlug(details.slug), null, 'deleting the owner frees the address');
+});

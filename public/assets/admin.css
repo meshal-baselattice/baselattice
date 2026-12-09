@@ -33,3 +33,17 @@
 .adm-grid{display:grid;gap:0 18px}
 @media (min-width:900px){.adm-grid{grid-template-columns:1fr 1fr}}
 @media (max-width:640px){.fr{grid-template-columns:1fr 48px;row-gap:4px}.fr .ft{grid-column:1/-1;grid-row:2}.fr .fd{grid-column:1/-1}.hbar{grid-template-columns:96px 1fr 44px}.adm-h1{font-size:24px}}
+
+/* Pilots */
+.pil-list{display:grid;gap:12px;margin:16px 0}
+.pil{border:1px solid #262626;border-radius:12px;padding:16px;background:#0a0a0a}
+.pil-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.pil h2{font-size:17px;margin:0 0 2px}
+.pil-url{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.pil-url a{color:#30D158;word-break:break-all}
+.pil-url input{flex:1;min-width:0;width:auto;font-size:12px}
+.pil-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin:0 0 12px}
+.pil-facts dt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a8a}
+.pil-facts dd{margin:2px 0 0}
+.pil-act{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.pil-out{margin-top:10px;border-top:1px solid #262626;padding-top:10px}

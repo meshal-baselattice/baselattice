@@ -69,10 +69,10 @@ export async function ensurePilot(owner, approvedFramework) {
   return result;
 }
 
-export async function issuePilotAccess(owner, pilot, site) {
+export async function issuePilotAccess(owner, pilot, site, ms = PILOT_LINK_MS) {
   const secret = store.randomToken(32);
   const token = `${owner.id}.${secret}`;
-  const expiresAt = Date.now() + PILOT_LINK_MS;
+  const expiresAt = Date.now() + ms;
   await store.putPilotAccess(owner.id, store.sha256(token), expiresAt);
   const url = `${site}/pilot.html?token=${encodeURIComponent(token)}`;
   const contact = await registeredContact(owner);
@@ -84,6 +84,38 @@ export async function issuePilotAccess(owner, pilot, site) {
   }
   return { url, expiresAt: new Date(expiresAt).toISOString(), email };
 }
+
+/* ---------- sign-in address and password ---------- */
+const scrypt = (password, salt) => new Promise((ok, no) => crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? no(e) : ok(k))));
+export async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  return `s1$${salt.toString('base64url')}$${(await scrypt(password, salt)).toString('base64url')}`;
+}
+export async function checkPassword(password, stored) {
+  const [kind, salt, hash] = String(stored || '').split('$');
+  if (kind !== 's1' || !salt || !hash) { await scrypt(password || 'x', 'no-password-set'); return false; }
+  const key = await scrypt(password, Buffer.from(salt, 'base64url'));
+  const want = Buffer.from(hash, 'base64url');
+  return want.length === key.length && crypto.timingSafeEqual(key, want);
+}
+export function slugify(name) {
+  const s = String(name || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/\b(llc|ltd|fze|fzco|fz|inc|co|company|est|trading)\b\.?/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return s.length >= 3 ? s : `pilot-${s || 'business'}`.slice(0, 40);
+}
+/* Gives a pilot its readable address the first time it is needed; later calls return the same one. */
+export async function ensurePilotLogin(pilot) {
+  const login = (await store.getPilotLogin(pilot.id)) || {};
+  if (login.slug) return login;
+  const base = slugify(pilot.businessName);
+  for (let i = 1; i <= 50; i++) {
+    const slug = i === 1 ? base : `${base.slice(0, 36)}-${i}`;
+    if (await store.claimPilotSlug(slug, pilot.id)) return { ...login, slug };
+  }
+  fail(500, 'We could not prepare a sign-in address. Please try again.');
+}
+const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
 
 const signature = value => crypto.createHmac('sha256', config.sessionSecret).update(`pilot:${value}`).digest('base64url');
 function signedCookie(id, expiresAt) { const value = `${id}.${expiresAt}`; return `${value}.${signature(value)}`; }
@@ -176,6 +208,39 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     } catch (err) { console.error('Pilot access email could not be prepared:', err.name); }
     res.json(response);
   }));
+  app.post('/api/pilot/login', wrap(async (req, res) => {
+    const wrong = () => fail(401, 'That email and password don’t match. Check them, or email yourself a sign-in link.');
+    if (await limited(req, 'pilot-login', 10, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
+    const email = clip(req.body?.email, 200).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password.slice(0, 200) : '';
+    const slug = typeof req.body?.slug === 'string' && /^[a-z0-9-]{3,44}$/.test(req.body.slug) ? req.body.slug : '';
+    if (!emailPattern.test(email) || !password) return wrong();
+    if (!(await store.rateLimit(`pilot-login:${store.sha256(email)}`, 8, 900e3))) fail(429, 'Too many attempts for this email. Please wait 15 minutes, or email yourself a sign-in link.');
+    const id = slug ? await store.pilotIdForSlug(slug) : (await store.pilotForEmail(email))?.id;
+    const login = id ? await store.getPilotLogin(id) : null;
+    const ok = await checkPassword(password, login?.hash);
+    if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
+    await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
+    const expiresAt = Date.now() + PILOT_SESSION_MS;
+    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: PILOT_SESSION_MS });
+    res.json({ ok: true, sessionExpiresAt: new Date(expiresAt).toISOString() });
+  }));
+  const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail });
+  app.get('/api/pilot/login-details', needPilot, wrap(async (req, res) => {
+    res.json({ login: detailsFor(req, await ensurePilotLogin(req.pilot)) });
+  }));
+  app.post('/api/pilot/password', needPilot, wrap(async (req, res) => {
+    if (await limited(req, `pilot-password:${req.pilot.id}`, 10, 3600e3)) fail(429, 'Too many changes. Please try again later.');
+    const password = req.body?.password;
+    if (typeof password !== 'string' || password.length < 10 || password.length > 200) fail(400, 'Use a password of at least 10 characters.');
+    if (/^(.)\1+$/.test(password) || /^(?:0123456789|1234567890|password\d*|qwertyuiop)$/i.test(password)) fail(400, 'That password is too easy to guess. Try a short phrase you will remember.');
+    const email = (req.pilot.ownerEmail || clip(req.body?.email, 200)).toLowerCase();
+    if (!emailPattern.test(email)) fail(400, 'Enter the email you will sign in with.');
+    const login = await ensurePilotLogin(req.pilot);
+    const set = { email, hash: await hashPassword(password), passwordSetAt: new Date(Date.now()).toISOString() };
+    await store.updatePilotLogin(req.pilot.id, set);
+    res.json({ login: detailsFor(req, { ...login, ...set }) });
+  }));
   app.post('/api/pilot/logout', (req, res) => { res.clearCookie(COOKIE, cookieOpts); res.json({ ok: true }); });
   app.get('/api/pilot', needPilot, (req, res) => res.json({ pilot: pilotView(req.pilot), sessionExpiresAt: new Date(req.pilotExpiry).toISOString() }));
   app.post('/api/pilot/setup', needPilot, wrap(async (req, res) => {
@@ -219,4 +284,46 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     await save(req, res, { ...req.pilot, measures });
   }));
   return { needPilot };
+}
+
+/* Admin: who is running a pilot, their sign-in address, and help when they are locked out. */
+export function installPilotAdminRoutes({ app, wrap, needAdmin, baseUrl }) {
+  const pilotFor = async raw => {
+    const id = String(raw);
+    const owner = /^[a-f0-9]{32}$/.test(id) ? await store.getSession(id) : null;
+    const pilot = owner ? await store.getPilot(id) : null;
+    if (!pilot) fail(404, 'That pilot no longer exists.');
+    return { owner, pilot };
+  };
+  app.get('/api/admin/pilots', needAdmin, wrap(async (req, res) => {
+    const rows = [];
+    for (const s of (await store.listSessions()).filter(x => x.status === 'confirmed')) {
+      const pilot = await store.getPilot(s.id);
+      if (!pilot) continue;
+      const login = await ensurePilotLogin(pilot);
+      rows.push({
+        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status,
+        project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
+        createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
+        credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
+      });
+    }
+    res.json({ pilots: rows });
+  }));
+  app.post('/api/admin/pilots/:id/link', needAdmin, wrap(async (req, res) => {
+    const { owner, pilot } = await pilotFor(req.params.id);
+    res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req), 24 * 3600e3) });
+  }));
+  app.post('/api/admin/pilots/:id/credits', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const n = Number(req.body?.add ?? 100);
+    if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, 'Add between 1 and 1,000 messages.');
+    const c = await store.grantAssistantCredits(pilot.id, n, config.assistantCredits);
+    res.json({ credits: { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: null } });
+  }));
+  app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    await store.updatePilotLogin(pilot.id, {}, ['hash', 'passwordSetAt']);
+    res.json({ ok: true });
+  }));
 }

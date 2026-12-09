@@ -243,6 +243,7 @@ Resources:
             r.headers['x-public-host'] = { value: host };
             return r;
           }
+          if (/^\/pilot\/[a-z0-9-]{3,44}\/?$/.test(u)) { r.uri = '/pilot.html'; return r; }
           if (u.charAt(u.length - 1) === '/') r.uri = u + 'index.html';
           else if (u.split('/').pop().indexOf('.') === -1) r.uri = u + '.html';
           return r;

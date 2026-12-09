@@ -34,15 +34,23 @@ export const config = {
   models: {
     interview: str('AI_MODEL_INTERVIEW', 'claude-opus-5-5'),
     framework: str('AI_MODEL_FRAMEWORK', 'claude-opus-5-5'),
+    assistant: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
+    checkup: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
   },
   effort: {
     interview: str('AI_EFFORT_INTERVIEW', 'low'),
     framework: str('AI_EFFORT_FRAMEWORK', 'medium'),
+    assistant: str('AI_EFFORT_ASSISTANT', 'low'),
+    checkup: str('AI_EFFORT_ASSISTANT', 'low'),
   },
   maxTokens: {
     interview: num('AI_MAX_TOKENS_INTERVIEW', 4000),
     framework: num('AI_MAX_TOKENS_FRAMEWORK', 16000),
+    assistant: num('AI_MAX_TOKENS_ASSISTANT', 3000),
+    checkup: num('AI_MAX_TOKENS_ASSISTANT', 3000),
   },
+  // Messages each pilot owner can send the workspace assistant before asking for more.
+  assistantCredits: num('ASSISTANT_CREDITS', 100),
 
   // Email through Amazon SES. Leave MAIL_FROM empty to turn email off.
   mail: {

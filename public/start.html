@@ -71,6 +71,10 @@
           <select id="r-sector" name="sector" required aria-describedby="r-sector-error">
             <option value="" disabled selected>Select your business type</option><option>Construction or interiors</option><option>Distribution or wholesale</option><option>Retail</option><option>Professional services</option><option>Manufacturing</option><option>Other</option>
           </select><span class="field-error" id="r-sector-error" hidden></span></div>
+        <fieldset class="field offer-pick"><legend>What are you requesting?</legend>
+          <label class="check"><input type="radio" name="offer" value="plan" checked><span><b>Free one-page plan</b> · any industry</span></label>
+          <label class="check"><input type="radio" name="offer" value="pilot"><span><b>Free plan and the 3-month advisor pilot</b> · construction and interiors</span></label>
+        </fieldset>
         <details class="optional-details">
           <summary>Add a business challenge <span>Optional</span></summary>
           <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: extra work goes unpaid, or final payments take too long."></textarea></div>
@@ -113,6 +117,10 @@ const params = new URLSearchParams(location.search);
 // Invited visitors see code entry first. Everyone else sees the request form first.
 const codeFirst = () => $('request').before($('have-code'));
 const goToCode = () => requestAnimationFrame(() => { $('have-code').scrollIntoView({ block: 'center', behavior: 'instant' }); $('code').focus({ preventScroll: true }); });
+if (params.get('offer') === 'pilot') {
+  document.querySelector('input[name=offer][value=pilot]').checked = true;
+  const sec = $('r-sector'); if (sec && !sec.value) sec.value = 'Construction or interiors';
+}
 if (params.get('code')) { $('code').value = params.get('code'); codeFirst(); }
 if (params.get('invite') === '1') { codeFirst(); goToCode(); }
 if (params.get('resume') === 'invalid') { $('note').textContent = 'That resume link is no longer valid. Use your invite code below or request a new invite.'; $('note').hidden = false; codeFirst(); }
@@ -159,7 +167,7 @@ $('req-form').addEventListener('submit', async e => {
   busy(f, true);
   try {
     await post('/api/access-request', body);
-    window.blTrack?.('lead_submitted', { sector: body.sector });
+    window.blTrack?.('lead_submitted', { sector: body.sector, offer: body.offer });
     $('success-business').textContent = body.business;
     $('success-email').textContent = body.email;
     f.hidden = true;

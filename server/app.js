@@ -7,12 +7,13 @@ import { config, checkConfig, ROOT } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import * as store from './store.js';
 import { sha256, randomToken, sessionIdFor } from './store.js';
-import { interviewTurn, aiEnabled, effectiveLimits, PRICES } from './ai.js';
+import { interviewTurn, aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
-import { SECTIONS, SECTION_IDS, FIRST_QUESTION } from './prompts.js';
-import { ensurePilot, issuePilotAccess, installPilotRoutes, pilotView, PilotError } from './pilot.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion } from './prompts.js';
+import { ensurePilot, issuePilotAccess, installPilotRoutes, installPilotAdminRoutes, pilotView, PilotError } from './pilot.js';
 import { installWorkspaceRoutes } from './workspace.js';
+import { installAssistantRoutes } from './assistant.js';
 
 const problems = checkConfig();
 if (problems.length) throw new Error('Configuration problems:\n- ' + problems.join('\n- '));
@@ -72,7 +73,8 @@ async function sessionState(s) {
   const L = await effectiveLimits();
   const { messages, frameworks } = await store.sessionData(s.id);
   const fw = frameworks.at(-1);
-  const answers = messages.filter(m => m.role === 'user').length;
+  // A skipped question is not an answer.
+  const answers = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
   return {
     status: s.status,
     businessName: s.business_name || null,
@@ -102,7 +104,7 @@ app.get('/api/public-config', (req, res) => {
 app.post('/api/access-request', wrap(async (req, res) => {
   if (await limited(req, 'req', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
   const b = req.body || {};
-  const r = { name: clean(b.name, 120), email: clean(b.email, 200), business: clean(b.business, 160), sector: clean(b.sector, 80), note: clean(b.note, 1500) };
+  const r = { name: clean(b.name, 120), email: clean(b.email, 200), business: clean(b.business, 160), sector: clean(b.sector, 80), note: clean(b.note, 1500), offer: b.offer === 'pilot' ? 'pilot' : 'plan' };
   if (!r.name || !r.business || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return res.status(400).json({ error: 'Please add your name, business and a valid email.' });
   if (b.consent !== true) return res.status(400).json({ error: 'Please agree to the privacy notice.' });
   await store.createRequest(r);
@@ -142,7 +144,12 @@ app.post('/api/session/consent', needSession, wrap(async (req, res) => {
   if (req.body?.agree !== true) return res.status(400).json({ error: 'Please agree to continue.' });
   if (req.s.status === 'consent') {
     const moved = await store.updateSession(req.s.id, { status: 'interview', consent_at: new Date().toISOString() }, [{ attr: 'status', ne: 'interview' }]);
-    if (moved) await store.addMessage(req.s.id, 'assistant', FIRST_QUESTION, 'offer');
+    if (moved) {
+      const inv = req.s.invite_code ? await store.getInvite(req.s.invite_code).catch(() => null) : null;
+      const r = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
+      const opener = firstQuestion({ name: r?.name || inv?.name, sector: r?.sector, business: r?.business || req.s.business_name || '' });
+      await store.addMessage(req.s.id, 'assistant', opener || FIRST_QUESTION, 'offer');
+    }
   }
   res.json(await stateOf(req.s.id));
 }));
@@ -151,7 +158,7 @@ app.post('/api/session/answer', needSession, wrap(async (req, res) => {
   const s = req.s;
   const L = await effectiveLimits();
   if (s.status !== 'interview') return res.status(409).json({ error: 'The interview is finished for this onboarding.' });
-  const text = clean(req.body?.text, L.maxAnswerChars);
+  const text = req.body?.skip === true ? SKIP_TEXT : clean(req.body?.text, L.maxAnswerChars);
   if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
   if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
 
@@ -243,8 +250,8 @@ app.get('/api/session/export', needSession, wrap(async (req, res) => {
   const st = await sessionState(req.s);
   const { frameworks } = await store.sessionData(req.s.id);
   res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-  const [wsProfile, wsRecords] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id)]);
-  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null });
+  const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, 1000)]);
+  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], at: m.created_at })) : null });
 }));
 
 app.post('/api/session/delete', needSession, wrap(async (req, res) => {
@@ -256,6 +263,7 @@ app.post('/api/session/delete', needSession, wrap(async (req, res) => {
 
 const { needPilot } = installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
 installWorkspaceRoutes({ app, wrap, needPilot, limited });
+installAssistantRoutes({ app, wrap, needPilot, limited });
 
 /* ---------- admin ---------- */
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -269,6 +277,7 @@ function isAdmin(req) {
 }
 const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
 installAnalyticsRoutes({ app, wrap, limited, needAdmin });
+installPilotAdminRoutes({ app, wrap, needAdmin, baseUrl });
 
 app.post('/api/admin/login', wrap(async (req, res) => {
   if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
@@ -286,6 +295,10 @@ app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(), store.listImportRequests(),
   ]);
   const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
+  const creditRequests = (await Promise.all(sessions.filter(s => s.status === 'confirmed').map(async s => {
+    const c = await store.assistantCredits(s.id);
+    return c?.requested_at ? { id: s.id, business: s.business_name, requested_at: c.requested_at, used: c.used } : null;
+  }))).filter(Boolean);
   const byPurpose = Object.values(calls.filter(c => !c.mock).reduce((acc, c) => {
     const p = acc[c.purpose] ||= { purpose: c.purpose, calls: 0, usd: 0, tin: 0, tcache: 0, twrite: 0, tout: 0, failed: 0 };
     p.calls++; p.usd += c.cost_usd; p.tin += c.input_tokens; p.tcache += c.cache_read_tokens; p.twrite += c.cache_write_tokens; p.tout += c.output_tokens; p.failed += c.ok ? 0 : 1;
@@ -311,7 +324,9 @@ app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     },
     byPurpose, sessions: rows,
     mockCalls: sp.all.mock,
-    invites, requests, imports,
+    invites, requests, imports, creditRequests,
+    // What 100 assistant messages cost: a typical message, and the worst case the limits allow for.
+    assistantUsd100: { typical: 100 * costOf(config.models.assistant, { input_tokens: 8000, output_tokens: 600 }), worst: 100 * costOf(config.models.assistant, { input_tokens: 20000, output_tokens: config.maxTokens.assistant }) },
     recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
   });
 }));
@@ -383,6 +398,8 @@ app.delete('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
 
 /* ---------- static site ---------- */
 // On AWS the pages come from S3 through CloudFront; this serves them for local runs.
+// baselattice.com/pilot/<business> is the pilot page (CloudFront's edge function does the same).
+app.get(/^\/pilot\/[a-z0-9-]{3,44}\/?$/, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT, 'public', 'pilot.html')); });
 app.use(express.static(path.join(ROOT, 'public'), {
   extensions: ['html'],
   setHeaders: (res, file) => res.set('Cache-Control', /\.(png|jpe?g|webp|svg|ico)$/.test(file) ? 'public, max-age=86400' : 'no-cache'),

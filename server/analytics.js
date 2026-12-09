@@ -3,7 +3,7 @@
    They never hold anything typed into a form or the chat, and no names, emails or business details. */
 import * as store from './store.js';
 
-const PAGES = new Set(['home', 'start', 'onboard', 'pilot', 'privacy', 'sample']);
+const PAGES = new Set(['home', 'start', 'onboard', 'pilot', 'privacy', 'sample', 'story']);
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : undefined);
 // Anything that looks like an email or a long number is dropped from labels, in case a page ever shows one.
 const safeLabel = v => { const s = clean(v, 60); return s && !/@|\d{6,}/.test(s) ? s : undefined; };

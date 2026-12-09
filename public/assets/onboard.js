@@ -159,12 +159,11 @@ function renderInterview() {
   const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who vh">BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
-  const left = Math.max(0, 5 - S.answers);
   // Count every part with something captured; the ring also gives half credit to partial parts.
   const done = S.sections.filter(x => x.status === 'done').length;
   const captured = S.sections.filter(x => x.status === 'done' || x.status === 'partial').length;
   const mapPct = Math.round(((done + (captured - done) * 0.5) / S.sections.length) * 100);
-  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Plan ready to create' : `${left} answer${left === 1 ? '' : 's'} to go`;
+  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Plan ready to create' : 'Getting to know your business';
   const gen = S.canGenerate ? `<div class="gen">
       <p><b>${S.ready ? 'Your plan is ready to create.' : 'You can create your plan now.'}</b><span class="gen-more"> ${S.ready ? 'Or keep answering to add detail.' : 'More answers make it more specific.'}</span></p>
       <button class="btn sm ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my one-page plan</button>
@@ -201,6 +200,7 @@ function renderInterview() {
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
           </div>
+          ${canType && S.messages.length > 1 ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip this question, ask me something else'}</button>` : ''}
         </form>
       </div>
     </section>
@@ -223,6 +223,7 @@ function bindInterview() {
     catch (err) { showErr(err.message); }
   });
   $('composer').addEventListener('submit', async e => { e.preventDefault(); send(); });
+  $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
   const answer = $('answer'), sendBtn = $('composer').querySelector('.send');
   const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
   grow();
@@ -274,17 +275,19 @@ function startWaitNotes() {
 
 function showErr(msg) { const el = $('err'); if (el) { el.textContent = msg; el.hidden = false; } }
 
-async function send() {
-  const text = $('answer').value.trim();
+const SKIP_TEXT = 'I’d rather skip this one.';
+async function send(skip = false) {
+  const typed = $('answer').value.trim();
+  const text = skip ? SKIP_TEXT : typed;
   if (!text || sending || generating || S.turnsLeft === 0) return;
   sending = true;
-  answerDraft = '';
+  if (!skip) answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
   chime.send();
   renderInterview();
   startWaitNotes();
   try {
-    S = { ...S, ...(await api('/api/session/answer', { text })) };
+    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true } : { text })) };
     sending = false;
     chime.receive();
     renderInterview();
@@ -292,7 +295,7 @@ async function send() {
   } catch (err) {
     sending = false;
     S.messages = S.messages.slice(0, -1);
-    answerDraft = text;
+    if (!skip) answerDraft = text;
     renderInterview();
     showErr(err.message);
     $('answer').focus();

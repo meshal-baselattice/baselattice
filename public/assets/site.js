@@ -85,28 +85,7 @@ previewTabs.forEach((tab, index) => {
   });
 });
 
-const money = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 });
-const projectValue = $('project-value');
-const extraWork = $('extra-work');
-function calculate() {
-  const value = projectValue.valueAsNumber;
-  const percent = Number(extraWork.value);
-  $('extra-percent').textContent = `${percent}%`;
-  extraWork.setAttribute('aria-valuetext', `${percent} percent`);
-  extraWork.style.setProperty('--range-progress', `${((percent - 1) / 19) * 100}%`);
-  const valid = Number.isFinite(value) && projectValue.validity.valid;
-  projectValue.setAttribute('aria-invalid', String(!valid));
-  if (!valid) {
-    $('revenue-exposed').textContent = '—';
-    $('result-context').textContent = 'Enter a project value between AED 1,000 and AED 100,000,000.';
-    return;
-  }
-  $('revenue-exposed').innerHTML = `<small>AED</small> ${money.format(value * percent / 100)}`;
-  $('result-context').textContent = `${money.format(value)} × ${percent}% in extra work`;
-}
-projectValue.addEventListener('input', calculate);
-extraWork.addEventListener('input', calculate);
-calculate();
+// The extra-work calculator now lives on the sample page (calc.js).
 
 if ('IntersectionObserver' in window) {
   let heroVisible = true;
@@ -117,12 +96,14 @@ if ('IntersectionObserver' in window) {
     heroVisible = entries[0].isIntersecting;
     updateStickyStart();
   }, { threshold: 0 });
-  heroObserver.observe(document.querySelector('.hero2-actions'));
+  const heroActions = document.querySelector('.hero2-actions');
+  if (heroActions) heroObserver.observe(heroActions);
   const footerObserver = new IntersectionObserver(entries => {
     footerVisible = entries[0].isIntersecting;
     updateStickyStart();
   }, { threshold: 0 });
-  footerObserver.observe(document.querySelector('.closing-section'));
+  const closing = document.querySelector('.closing-section');
+  if (closing) footerObserver.observe(closing);
   new MutationObserver(updateStickyStart).observe(mobileNav, { attributes: true, attributeFilter: ['hidden'] });
 }
 

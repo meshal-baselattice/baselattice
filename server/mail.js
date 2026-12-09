@@ -148,8 +148,8 @@ export function renderPilotAccess({ name, business, link, expiresAt, site = SITE
   const hi = name ? `Hi ${name},` : 'Hello,';
   const expiry = new Date(expiresAt);
   const until = Number.isFinite(expiry.getTime())
-    ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(expiry) + ' UAE time'
-    : 'five minutes after this link was created';
+    ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(expiry) + ' UAE time'
+    : 'a short time after this link was created';
   const title = 'Your pilot is ready.';
   const text = `${hi}
 
@@ -157,19 +157,19 @@ Your BaseLattice pilot for ${business || 'your business'} is ready. Your confirm
 
 Open your pilot: ${link}
 
-This link signs you in once and works until ${until}. Your pilot stays saved after that, and you can get a new link from your confirmed plan.
+This link signs you in once and works until ${until}. Your pilot stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.
 
 Add one live project and your starting figures to begin tracking progress. Keep this link private: it gives access to your business's pilot.
 
 The BaseLattice team`;
-  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. The sign-in link works for 5 minutes.', body: `
+  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. The sign-in link works once.', body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Your BaseLattice pilot for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready. Your confirmed workflow, team actions and measures are prepared.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626;border-radius:12px"><tr><td style="padding:22px">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:8px">Open my pilot</a></td></tr></table>
 <p style="margin:16px 0 0;font-family:${MONO};font-size:11px;line-height:1.7;letter-spacing:.04em;color:#a3a3a3">ONE USE · EXPIRES AT ${esc(until.toUpperCase())}</p>
 </td></tr></table>
-<p style="${P}">The link signs you in once and works for 5 minutes. Your pilot stays saved after that, and you can get a new link from your confirmed plan.</p>
+<p style="${P}">The link signs you in once and works until ${esc(until)}. Your pilot stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.</p>
 <p style="${P};margin-bottom:0">Add one live project and your starting figures to begin tracking progress. Keep the link private: it gives access to your business’s pilot.</p>` });
   return { subject: 'Your BaseLattice pilot is ready', text, html };
 }
@@ -186,10 +186,20 @@ export function notifyAdminOfImport(r, base = SITE()) {
 }
 export function notifyAdminOfRequest(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
-  const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Note: ${r.note || '-'}`];
+  const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Requesting: ${r.offer === 'pilot' ? 'free plan and the 3-month pilot' : 'free one-page plan'}`, `Note: ${r.note || '-'}`];
   const text = `New onboarding request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
   const html = wrap({ site: base, title: `New request: ${r.business}`, eyebrow: 'Admin', preheader: `${r.name} · ${r.sector || ''}`, body: `
 <p style="${P}">${lines.map(esc).join('<br>')}</p>
 <p style="margin:0"><a href="${esc(base)}/admin" style="color:#ffffff">Open the admin page</a> <span style="color:#8a8a8a">to send a code or decline.</span></p>` });
   return send({ to: m.adminTo, subject: `New request: ${r.business}`, text, html, replyTo: r.email });
+}
+
+export function notifyAdminOfCredits(r, base = SITE()) {
+  if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
+  const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Assistant messages used: ${r.used ?? '-'}`];
+  const text = `A pilot owner asked for more assistant messages.\n\n${lines.join('\n')}\n\nAdd credits: ${base}/admin#pilots`;
+  const html = wrap({ site: base, title: `More assistant messages: ${r.business || 'a pilot'}`, eyebrow: 'Admin', preheader: 'Credit request', body: `
+<p style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0"><a href="${esc(base)}/admin#pilots" style="color:#ffffff">Open Pilots in admin</a></p>` });
+  return send({ to: m.adminTo, subject: `More assistant messages: ${r.business || 'a pilot'}`, text, html });
 }

@@ -7,7 +7,7 @@
   if (window.blLog || /^\/admin/.test(location.pathname) || (navigator.webdriver && !optIn)) return;
   let vid;
   try { vid = sessionStorage.getItem('bl_v') || Math.random().toString(36).slice(2, 12); sessionStorage.setItem('bl_v', vid); } catch { vid = Math.random().toString(36).slice(2, 12); }
-  const page = (location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/home').replace(/^\//, '') || 'home';
+  const page = (location.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/home').replace(/^\//, '').split('/')[0] || 'home';
   const dev = matchMedia('(min-width: 900px)').matches ? 'd' : 'm';
   const q = [];
   const clip = (s, n = 60) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);

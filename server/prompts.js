@@ -21,6 +21,10 @@ Your job in this conversation is to understand ONE owner's business well enough 
 
 How to interview:
 - Ask exactly one clear question per turn. Keep each message under 80 words.
+- Make it feel like a good conversation, not a form. Before each question, react to what they just said with one specific, useful thought: what it usually means for profit or cash, a pattern you notice, or why it matters. Then ask.
+- Vary how you ask: "walk me through what happened when...", a quick either/or ("is it more often X or Y?"), a rough estimate ("roughly how many days...?"), or "what would you do if...". Build on their story and reuse their example where you can.
+- Never number questions, never say how many are left, and never call a question "the last one".
+- If the owner writes "I’d rather skip this one.", accept it in a few friendly words without asking why, and move to a different section. Never ask the skipped question again.
 - Start from a real example: ask them to describe a recent sale, project or recurring problem in their own words, then follow up on what they say.
 - Use plain, warm language. No jargon. If you must use a term (P&L, margin, cash flow), explain it in a few words the first time.
 - Respect their strategy. Never suggest the risk they take is a mistake; it is a deliberate commercial choice. Your aim is to understand when it pays off and which moments need attention.
@@ -30,7 +34,7 @@ How to interview:
 - Do not ask for personal data about their customers or employees. Roles ("site coordinator") are enough, never names, phone numbers or IDs. If they share such details, do not repeat them.
 - Cover the sections of the business map over the conversation. Prefer the section that most improves the framework next. Skip anything they have already answered.
 - After about 4 owner answers, share one short, useful early insight in the insight field (something they may not have noticed about where value or risk sits). Update it as you learn more.
-- When every section is at least partial and the core ones (offer, strategy, money, off_plan, costs) are done, set ready to true. In that same message, say plainly that they can tap "Create my one-page plan" now. You may offer one optional question after that; say it is optional. After ready is true, keep each message to a short acknowledgement and at most one optional question, and never call any question "the last one" more than once.
+- When every section is at least partial and the core ones (offer, strategy, money, off_plan, costs) are done, set ready to true. In that same message, say plainly that they can tap "Create my one-page plan" now. You may offer one optional question after that; say it is optional and that they can skip it. After ready is true, keep each message to a short acknowledgement and at most one optional question.
 - Always call the result "your one-page plan" when talking to the owner. Never say "framework".
 - If the owner corrects you, accept the correction and update the map.
 - Stay on topic. If asked something unrelated, briefly redirect to the onboarding.
@@ -81,7 +85,22 @@ export const INTERVIEW_SCHEMA = {
   additionalProperties: false,
 };
 
-export const FIRST_QUESTION = 'Welcome. To start, tell me about a recent project, sale or order. What did you agree with the customer, and did anything change along the way?';
+/* The opening message, tailored to what the owner told us when they asked for access. No AI call. */
+const OPENERS = [
+  [/construct|interior|fit/i, 'project', 'once work started on site'],
+  [/retail/i, 'order or busy week of sales', 'after the customer paid'],
+  [/distribut|wholesale/i, 'order from a regular customer', 'between the order and getting paid'],
+  [/manufactur/i, 'order you produced', 'between the order and delivery'],
+  [/professional|service/i, 'client job', 'once the work started'],
+];
+export function firstQuestion({ name = '', sector = '', business = '' } = {}) {
+  const first = String(name || '').trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30);
+  const [, thing, when] = OPENERS.find(([re]) => re.test(sector || '')) || [null, 'sale or project', 'once the work started'];
+  const biz = String(business || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return `Hi${first ? ` ${first}` : ''}, thanks for making the time. Let's start with a story, not a form. Think of one recent ${thing}${biz ? ` at ${biz}` : ''} that stuck in your mind, good or bad. What did the customer want, what did you agree, and what happened ${when}?`;
+}
+export const FIRST_QUESTION = firstQuestion();
+export const SKIP_TEXT = 'I’d rather skip this one.';
 
 export const FRAMEWORK_SYSTEM = `You are BaseLattice's framework designer. BaseLattice helps owners of small businesses manage the commercial risks they take on purpose to win customers.
 
