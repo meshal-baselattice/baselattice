@@ -396,3 +396,15 @@ body.chat-mode #view{flex:1;min-height:0;display:flex}
 .onboarding-page .chat-side .mapbox .secs{padding:0;margin:0;border:0}
 .side-bar{display:block;height:4px;border-radius:4px;background:#252525;margin-top:6px;overflow:hidden;width:160px}
 .side-bar i{display:block;height:100%;background:#30D158}
+
+/* live test fixes: wait notes, compact plan banner, approval line */
+.onboarding-page .typing-say{display:flex;align-items:center;gap:2px;padding:4px 14px 4px 4px}
+.wait-note{font-size:13px;color:var(--mute)}
+.plan .approve{font-size:13px;color:var(--mute);margin-top:8px!important}
+.plan .approve b{color:var(--ink);font-weight:500}
+@media(max-width:899px){
+  .onboarding-page .chat-foot .gen{padding:8px 8px 8px 14px;flex-wrap:nowrap;gap:10px}
+  .onboarding-page .chat-foot .gen p{flex:1 1 auto;font-size:13px;line-height:1.35}
+  .onboarding-page .chat-foot .gen .gen-more{display:none}
+  .onboarding-page .chat-foot .gen .btn{min-height:40px;padding-inline:12px;font-size:13.5px;white-space:nowrap}
+}

@@ -77,7 +77,8 @@ async function sessionState(s) {
     insight: s.insight || '',
     ready: !!s.ready,
     answers,
-    canGenerate: answers >= 5,
+    // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
+    canGenerate: answers >= 5 || (!!s.ready && answers >= 3),
     turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
@@ -115,7 +116,9 @@ app.post('/api/invite/redeem', wrap(async (req, res) => {
   if (!inv || inv.revoked || expired) return bad();
   if (!(await store.useInvite(code))) return bad();
   const token = randomToken();
-  await store.createSession(token, code);
+  // An invite made from an access request carries the business name the owner gave us.
+  const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
+  await store.createSession(token, code, known || null);
   res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
   res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
 }));
@@ -200,7 +203,8 @@ async function startGeneration(req, res, feedback) {
 
 app.post('/api/session/generate', needSession, wrap(async (req, res) => {
   const { messages, frameworks } = await store.sessionData(req.s.id);
-  if (messages.filter(m => m.role === 'user').length < 5) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
+  const answered = messages.filter(m => m.role === 'user').length;
+  if (answered < 5 && !(req.s.ready && answered >= 3)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
   if (frameworks.length) return res.json(await sessionState(req.s));
   return startGeneration(req, res, null);
 }));

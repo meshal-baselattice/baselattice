@@ -27,6 +27,20 @@ async function registeredContact(owner) {
   return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name, 120) };
 }
 
+/* The plan's workflow steps usually start with the role that does them ("Sales lead fills…").
+   Pick the plan role named earliest in the step, so the owner does not have to assign each one. */
+export function guessRole(step, roles) {
+  const text = String(step || '').toLowerCase();
+  let best = '', at = Infinity;
+  for (const r of roles || []) {
+    const name = String(r?.role || '').trim();
+    if (!name) continue;
+    const i = text.indexOf(name.toLowerCase());
+    if (i >= 0 && (i < at || (i === at && name.length > best.length))) { best = name; at = i; }
+  }
+  return best;
+}
+
 export async function ensurePilot(owner, approvedFramework) {
   const existing = await store.getPilot(owner.id);
   if (existing) return { pilot: existing, created: false };
@@ -42,7 +56,7 @@ export async function ensurePilot(owner, approvedFramework) {
     ownerEmail: contact.email || null, status: 'ready', planVersion: framework.version,
     workflow: { name: clip(plan.first_workflow.name, 200), why: clip(plan.first_workflow.why_first, 1200) },
     roles: (plan.roles || []).slice(0, 30).map(role => ({ role: clip(role.role, 120), responsibilities: clip(role.responsibilities, 1500) })),
-    actions: steps.map((step, index) => ({ id: `action-${index + 1}`, title: clip(step, 1200), ownerRole: '', dueDate: null, status: 'pending', notes: '' })),
+    actions: steps.map((step, index) => ({ id: `action-${index + 1}`, title: clip(step, 1200), ownerRole: clip(guessRole(step, plan.roles), 120), dueDate: null, status: 'pending', notes: '' })),
     signals: (plan.signals || []).slice(0, 20).map((signal, index) => ({
       id: `signal-${index + 1}`, ...signal,
       playbook: (plan.playbooks || []).find(play => clip(play.signal, 500).toLowerCase() === clip(signal.name, 500).toLowerCase()) || plan.playbooks?.[index] || null,
@@ -121,7 +135,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     if (auth && displayedPilot !== undefined && displayedPilot !== auth.id) fail(409, 'Your signed-in business changed. Reload your pilot before saving.');
     const owner = auth && await store.getSession(auth.id);
     const pilot = owner && await store.getPilot(auth.id);
-    if (!owner || !pilot) return res.status(401).json({ error: 'Your pilot sign-in has expired. Request a new five-minute access link.' });
+    if (!owner || !pilot) return res.status(401).json({ error: 'Your pilot sign-in has expired. Ask for a new sign-in link.' });
     req.pilot = pilot; req.pilotOwner = owner; req.pilotExpiry = auth.expiresAt;
     next();
   });

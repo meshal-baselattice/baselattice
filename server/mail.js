@@ -157,19 +157,19 @@ Your BaseLattice pilot for ${business || 'your business'} is ready. Your confirm
 
 Open your pilot: ${link}
 
-This sign-in link works once and expires at ${until}. Use it within five minutes of issue. Your pilot and saved progress remain available after the link expires; you can create another access link from your confirmed plan.
+This link signs you in once and works until ${until}. Your pilot stays saved after that, and you can get a new link from your confirmed plan.
 
 Add one live project and your starting figures to begin tracking progress. Keep this link private: it gives access to your business's pilot.
 
 The BaseLattice team`;
-  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. This sign-in link works once and expires after five minutes.', body: `
+  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. The sign-in link works for 5 minutes.', body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Your BaseLattice pilot for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready. Your confirmed workflow, team actions and measures are prepared.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626;border-radius:12px"><tr><td style="padding:22px">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:8px">Open my pilot</a></td></tr></table>
 <p style="margin:16px 0 0;font-family:${MONO};font-size:11px;line-height:1.7;letter-spacing:.04em;color:#a3a3a3">ONE USE · EXPIRES AT ${esc(until.toUpperCase())}</p>
 </td></tr></table>
-<p style="${P}">Use this sign-in link within five minutes of issue. Your pilot and saved progress remain available after it expires. You can create another access link from your confirmed plan.</p>
+<p style="${P}">The link signs you in once and works for 5 minutes. Your pilot stays saved after that, and you can get a new link from your confirmed plan.</p>
 <p style="${P};margin-bottom:0">Add one live project and your starting figures to begin tracking progress. Keep the link private: it gives access to your business’s pilot.</p>` });
   return { subject: 'Your BaseLattice pilot is ready', text, html };
 }

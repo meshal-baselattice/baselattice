@@ -153,17 +153,20 @@ function renderInterview() {
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
   const left = Math.max(0, 5 - S.answers);
+  // Count every part with something captured; the ring also gives half credit to partial parts.
   const done = S.sections.filter(x => x.status === 'done').length;
-  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? (S.ready ? 'Your map is ready' : 'Ready to draft your plan') : `${left} more answer${left === 1 ? '' : 's'} to your plan`;
+  const captured = S.sections.filter(x => x.status === 'done' || x.status === 'partial').length;
+  const mapPct = Math.round(((done + (captured - done) * 0.5) / S.sections.length) * 100);
+  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Plan ready to create' : `${left} answer${left === 1 ? '' : 's'} to go`;
   const gen = S.canGenerate ? `<div class="gen">
-      <p><b>${S.ready ? 'Your business map is ready.' : 'Your first plan is ready to draft.'}</b> ${S.ready ? 'Create your plan now, or keep answering to add detail.' : 'More detail makes it more specific to your business.'}</p>
+      <p><b>${S.ready ? 'Your plan is ready to create.' : 'You can create your plan now.'}</b><span class="gen-more"> ${S.ready ? 'Or keep answering to add detail.' : 'More answers make it more specific.'}</span></p>
       <button class="btn sm ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my one-page plan</button>
     </div>` : '';
   view.innerHTML = `<div class="chat-app${mapPanel ? ' show-map' : ''}" id="chat-app">
     <aside class="chat-side" id="chat-side" aria-label="Your business map">
       <header class="side-head">
         <button class="icon-btn side-back" id="map-close" type="button" aria-label="Back to the conversation"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div><b>Your business map</b><span>${done} of ${S.sections.length} parts complete</span><span class="side-bar" aria-hidden="true"><i style="width:${Math.round((done / S.sections.length) * 100)}%"></i></span></div>
+        <div><b>Your business map</b><span>${captured} of ${S.sections.length} parts captured${captured ? `, ${done} complete` : ''}</span><span class="side-bar" aria-hidden="true"><i style="width:${mapPct}%"></i></span></div>
       </header>
       <div class="side-body">
         ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
@@ -174,12 +177,12 @@ function renderInterview() {
       <header class="chat-head">
         <span class="avatar" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 7.5h14M4 11h14M4 14.5h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
         <div class="who-box"><b>BaseLattice AI</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
-        <button class="map-btn" id="map-open" type="button" aria-controls="chat-side"><span class="ring" style="--p:${Math.round((done / S.sections.length) * 100)}" aria-hidden="true"></span>Map ${done}/${S.sections.length}</button>
+        <button class="map-btn" id="map-open" type="button" aria-controls="chat-side"><span class="ring" style="--p:${mapPct}" aria-hidden="true"></span>Map ${captured}/${S.sections.length}</button>
         <button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
       </header>
       <div class="thread" id="thread" aria-label="Your conversation">
         <p class="sys"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg> Private to your business. One question at a time, rough numbers are fine, and each answer is saved when you send it. Leave out names of customers or staff.</p>
-        ${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-label="Preparing your next question"><i></i><i></i><i></i></span></div>' : ''}
+        ${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note">Reading your answer…</span></div>' : ''}
       </div>
       <div class="chat-foot">
         ${gen}
@@ -248,6 +251,20 @@ function bindInterview() {
   answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
 }
 
+/* While the AI replies (often 10-15 seconds), say what is happening so the wait feels shorter. */
+const WAIT_STEPS = [[0, 'Reading your answer…'], [4000, 'Updating your business map…'], [9000, 'Thinking about your next question…'], [16000, 'Almost there…']];
+let waitTimer = null;
+function startWaitNotes() {
+  clearInterval(waitTimer);
+  const t0 = Date.now();
+  waitTimer = setInterval(() => {
+    const el = $('wait-note');
+    if (!sending || !el) { clearInterval(waitTimer); return; }
+    const text = WAIT_STEPS.filter(([ms]) => Date.now() - t0 >= ms).pop()[1];
+    if (el.textContent !== text) el.textContent = text;
+  }, 500);
+}
+
 function showErr(msg) { const el = $('err'); if (el) { el.textContent = msg; el.hidden = false; } }
 
 async function send() {
@@ -258,6 +275,7 @@ async function send() {
   S.messages = [...S.messages, { role: 'user', content: text }];
   chime.send();
   renderInterview();
+  startWaitNotes();
   try {
     S = { ...S, ...(await api('/api/session/answer', { text })) };
     sending = false;
@@ -313,11 +331,11 @@ function pilotReadyHtml() {
     <h2 id="pilot-ready-heading">${prepared ? 'Your pilot is ready.' : 'Your plan is confirmed. Prepare your pilot.'}</h2>
     <p>${active ? 'Your project, team actions and progress are saved in your pilot workspace.' : 'Your confirmed workflow, team roles and measures are the starting point. Open your workspace and add one live project to begin.'}</p>
     ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
-    ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my pilot</a><button class="btn ghost" id="pilot-copy" type="button">Copy five-minute link</button></div>
-      <p class="pilot-access-note">Sign-in link expires at ${esc(until)} and works once. Your pilot and saved progress stay available after it expires.</p>
-      <button class="linkbtn" id="pilot-new" type="button">Create a new access link</button>`
-      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get my five-minute link' : 'Prepare my pilot'}</button></div>
-      <p class="pilot-access-note">${access ? 'That sign-in link has expired. Create a new one to open your saved pilot.' : 'Create a private sign-in link, valid for five minutes. The pilot stays available after sign-in.'}</p>`}
+    ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my pilot</a><button class="btn ghost" id="pilot-copy" type="button">Copy sign-in link</button></div>
+      <p class="pilot-access-note">The sign-in link works once, until ${esc(until)}. Your pilot stays saved either way.</p>
+      <button class="linkbtn" id="pilot-new" type="button">Get a new sign-in link</button>`
+      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Prepare my pilot'}</button></div>
+      <p class="pilot-access-note">${access ? 'That sign-in link has expired. Get a new one to open your saved pilot.' : 'We will make a private sign-in link for you. Your pilot stays saved.'}</p>`}
     <p class="sub" id="pilot-copy-status" role="status" hidden></p>
     <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
   </section>`;
@@ -364,10 +382,10 @@ function bindPilotAccess() {
     if (!current || current.expires <= Date.now()) { refreshPilotCard(); return; }
     try {
       await navigator.clipboard.writeText(current.url);
-      $('pilot-copy-status').textContent = 'Link copied. Keep it private; it expires five minutes after it was created.';
+      $('pilot-copy-status').textContent = 'Link copied. Keep it private; it lasts 5 minutes.';
       $('pilot-copy-status').hidden = false;
     } catch {
-      openDialog(`<h2 id="dlg-h">Copy your pilot access link</h2><p>This private link works once and expires five minutes after it was created.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private pilot access link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
+      openDialog(`<h2 id="dlg-h">Copy your pilot access link</h2><p>This private link signs you in once and lasts 5 minutes.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private pilot access link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
       $('pilot-copy-url').select();
     }
   });
@@ -397,7 +415,7 @@ function renderFramework() {
       <div class="watch-b">
         ${p ? `<div class="do"><p class="k">What to do</p><p class="do-t">${esc(p.next_move)}</p>
           <p class="chips"><span>Who: <b>${esc(p.owner_role)}</b></span><span>By when: <b>${esc(p.due)}</b></span></p></div>` : ''}
-        ${hasMsg ? `<div><p class="k">Message to send (approved by ${esc(p.approved_by)})</p><p class="bubble">${esc(p.customer_message)}</p>
+        ${hasMsg ? `<div><p class="k">Message to send</p><p class="bubble">${esc(p.customer_message)}</p>${p.approved_by ? `<p class="approve">Approved by: <b>${esc(p.approved_by.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim())}</b></p>` : ''}
           <button class="linkbtn copy" type="button" data-copy="${esc(p.customer_message)}">Copy message</button></div>` : ''}
         <details class="play-more"><summary>Why it matters and your limits</summary>
           <ul class="facts">
@@ -420,9 +438,10 @@ function renderFramework() {
 
   const checks = f.assumptions.map((a, i) => {
     const v = saved.checks[i];
+    const q = /\?\s*$/.test(a);
     return `<li class="chk ${v || ''}"><p>${esc(a)}</p>${confirmed ? '' : `<div class="chk-b" role="group" aria-label="Is this right?">
-      <button type="button" class="ck ${v === 'ok' ? 'on' : ''}" data-check="${i}" data-v="ok" aria-pressed="${v === 'ok'}">That's right</button>
-      <button type="button" class="ck ${v === 'change' ? 'on' : ''}" data-check="${i}" data-v="change" aria-pressed="${v === 'change'}">Not quite</button></div>`}</li>`;
+      <button type="button" class="ck ${v === 'ok' ? 'on' : ''}" data-check="${i}" data-v="ok" aria-pressed="${v === 'ok'}">${q ? 'Yes' : "That's right"}</button>
+      <button type="button" class="ck ${v === 'change' ? 'on' : ''}" data-check="${i}" data-v="change" aria-pressed="${v === 'change'}">${q ? 'No, or not sure' : 'Not quite'}</button></div>`}</li>`;
   }).join('');
 
   view.innerHTML = `<div class="fw plan">
@@ -469,7 +488,7 @@ function renderFramework() {
     </section>
 
     <section class="part" id="p-numbers" aria-labelledby="h-numbers">
-      ${head('numbers', 4, 'Your numbers', 'Four numbers tell you if the plan is working. Unpaid extra work cuts profit; a late payment ties up cash.')}
+      ${head('numbers', 4, 'Your numbers', 'Four numbers tell you if the plan is working: one each for profit, cash, customers and your team.')}
       <div class="tiles">${numbers}</div>
     </section>
 
@@ -551,7 +570,7 @@ function renderFramework() {
       li.className = `chk ${v}`;
       li.querySelectorAll(".ck").forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       ready();
-      if (v === 'change' && S.revisionsLeft) reviseDialog(`Not quite right: ${f.assumptions[i]}\nWhat is actually true: `);
+      if (v === 'change' && S.revisionsLeft) reviseDialog(/\?\s*$/.test(f.assumptions[i]) ? `About: ${f.assumptions[i]}\nThe answer is: ` : `Not quite right: ${f.assumptions[i]}\nWhat is actually true: `);
       return;
     }
     const cp = e.target.closest('.copy');

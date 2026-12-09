@@ -75,10 +75,10 @@ export async function useInvite(code) {
 }
 
 /* ---------- sessions ---------- */
-export async function createSession(token, inviteCode) {
+export async function createSession(token, inviteCode, businessName = null) {
   const id = sessionIdFor(token);
   const t = now();
-  const s = { id, invite_code: inviteCode, status: 'consent', turns: 0, map_json: '{}', ready: false, spent_usd: 0, calls: 0, tin: 0, tout: 0, versions: 0, created_at: t, updated_at: t };
+  const s = { id, invite_code: inviteCode, status: 'consent', turns: 0, map_json: '{}', ready: false, spent_usd: 0, calls: 0, tin: 0, tout: 0, versions: 0, ...(businessName ? { business_name: businessName } : {}), created_at: t, updated_at: t };
   await kv.put({ pk: 'SESSION', sk: id, ...s }, { ifNotExists: true });
   return s;
 }

@@ -107,13 +107,13 @@ export function interviewTurn(session, history, map) {
   const messages = [
     ...history.map(m => ({ role: m.role, content: m.content })),
     // Mid-conversation system message: current map state, appended last so the cached prefix stays intact.
-    { role: 'system', content: `Current business map:\n${mapText(map)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
+    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}Current business map:\n${mapText(map)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
   ];
   return callClaude({ session, purpose: 'interview', system: INTERVIEW_SYSTEM, schema: INTERVIEW_SCHEMA, messages, mock: () => mockInterview(history, map) });
 }
 
 export function generateFramework(session, history, map, previous, feedback) {
-  let content = `Business map (confirmed by the owner):\n${mapText(map)}\n\nInterview transcript:\n${history.map(m => `${m.role === 'user' ? 'Owner' : 'Interviewer'}: ${m.content}`).join('\n')}`;
+  let content = `${session?.business_name ? `Business name (from the owner's request; use it for business_name unless the owner gave another): ${session.business_name}\n\n` : ''}Business map (confirmed by the owner):\n${mapText(map)}\n\nInterview transcript:\n${history.map(m => `${m.role === 'user' ? 'Owner' : 'Interviewer'}: ${m.content}`).join('\n')}`;
   if (previous) content += `\n\nPrevious framework draft (JSON):\n${JSON.stringify(previous)}\n\nThe owner asked for these corrections. Apply them and keep everything else that is still right:\n${feedback}`;
   return callClaude({ session, purpose: 'framework', system: FRAMEWORK_SYSTEM, schema: FRAMEWORK_SCHEMA, messages: [{ role: 'user', content }], mock: () => mockFramework(map, feedback) });
 }
