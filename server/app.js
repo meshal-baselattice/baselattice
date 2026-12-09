@@ -1,0 +1,367 @@
+import path from 'node:path';
+import crypto from 'node:crypto';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { config, checkConfig, ROOT } from './config.js';
+import { mailEnabled, sendInvite, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
+import * as store from './store.js';
+import { sha256, randomToken, sessionIdFor } from './store.js';
+import { interviewTurn, aiEnabled, effectiveLimits, PRICES } from './ai.js';
+import { ownerError } from './errors.js';
+import { dispatchGeneration, clean } from './generate.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION } from './prompts.js';
+
+const problems = checkConfig();
+if (problems.length) throw new Error('Configuration problems:\n- ' + problems.join('\n- '));
+
+export const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', true);
+app.use(express.json({ limit: '64kb' }));
+app.use(cookieParser());
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+});
+
+// Secure cookies everywhere except a plain-http local run.
+const secure = !config.publicUrl.startsWith('http://');
+const cookieOpts = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
+const SESSION_COOKIE = 'bl_s';
+const ADMIN_COOKIE = 'bl_admin';
+const GENERATION_TIMEOUT_MS = 6 * 60e3;
+
+/* ---------- small helpers ---------- */
+// The site's own address: PUBLIC_URL, or the host CloudFront reports (set by the edge function).
+const baseUrl = req => config.publicUrl || `https://${req.get('x-public-host') || req.get('host')}`;
+const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+// Behind CloudFront the visitor's address arrives in CloudFront-Viewer-Address ("ip:port").
+function clientIp(req) {
+  const v = req.get('cloudfront-viewer-address');
+  return v ? v.slice(0, v.lastIndexOf(':')) : req.ip;
+}
+const limited = (req, name, max, windowMs) => store.rateLimit(`${name}:${clientIp(req)}`, max, windowMs).then(ok => !ok);
+
+/* ---------- owner session ---------- */
+async function loadSession(req) {
+  const token = req.cookies[SESSION_COOKIE];
+  if (!token) return null;
+  let s = await store.getSession(sessionIdFor(token));
+  // A plan draft that never finished (for example the server stopped) must not block the owner.
+  if (s?.status === 'generating' && Date.now() - (s.gen_started || 0) > GENERATION_TIMEOUT_MS) {
+    s = await store.updateSession(s.id, { status: s.gen_prev_status || 'interview', gen_error: 'Creating your plan took too long. Please try again.' }, [{ attr: 'status', ne: 'x' }], ['gen_started', 'gen_feedback', 'gen_prev_status']);
+  }
+  return s;
+}
+const needSession = wrap(async (req, res, next) => {
+  const s = await loadSession(req);
+  if (!s) return res.status(401).json({ error: 'No onboarding found. Use your invite code or resume link.' });
+  req.s = s;
+  next();
+});
+const getMap = s => JSON.parse(s.map_json || '{}');
+
+async function sessionState(s) {
+  const map = getMap(s);
+  const L = await effectiveLimits();
+  const { messages, frameworks } = await store.sessionData(s.id);
+  const fw = frameworks.at(-1);
+  const answers = messages.filter(m => m.role === 'user').length;
+  return {
+    status: s.status,
+    businessName: s.business_name || null,
+    sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
+    messages: messages.map(({ role, content, section }) => ({ role, content, section })),
+    insight: s.insight || '',
+    ready: !!s.ready,
+    answers,
+    canGenerate: answers >= 5,
+    turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
+    revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
+    framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
+    generationError: s.gen_error || null,
+  };
+}
+const stateOf = async id => sessionState(await store.getSession(id));
+
+/* ---------- public: access requests and invites ---------- */
+app.get('/api/health', (req, res) => res.json({ ok: true, store: store.storeKind, ai: config.aiMode }));
+app.get('/api/public-config', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(config.analytics);
+});
+
+app.post('/api/access-request', wrap(async (req, res) => {
+  if (await limited(req, 'req', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  const b = req.body || {};
+  const r = { name: clean(b.name, 120), email: clean(b.email, 200), business: clean(b.business, 160), sector: clean(b.sector, 80), note: clean(b.note, 1500) };
+  if (!r.name || !r.business || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return res.status(400).json({ error: 'Please add your name, business and a valid email.' });
+  if (b.consent !== true) return res.status(400).json({ error: 'Please agree to the privacy notice.' });
+  await store.createRequest(r);
+  // On Lambda the function may freeze after the reply, so the emails are sent first.
+  await Promise.all([sendRequestReceived(r), notifyAdminOfRequest(r, baseUrl(req))]);
+  res.json({ ok: true });
+}));
+
+app.post('/api/invite/redeem', wrap(async (req, res) => {
+  if (await limited(req, 'code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+  const code = clean(req.body?.code, 20).toUpperCase();
+  const inv = code ? await store.getInvite(code) : null;
+  const expired = inv?.expires_at && inv.expires_at < new Date().toISOString();
+  const bad = () => res.status(400).json({ error: 'That invite code is not valid or has already been used.' });
+  if (!inv || inv.revoked || expired) return bad();
+  if (!(await store.useInvite(code))) return bad();
+  const token = randomToken();
+  await store.createSession(token, code);
+  res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+  res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+}));
+
+app.get('/resume/:token', wrap(async (req, res) => {
+  const token = clean(req.params.token, 64);
+  const s = token ? await store.getSession(sessionIdFor(token)) : null;
+  if (!s) return res.redirect('/start.html?resume=invalid');
+  res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+  res.redirect('/onboard.html');
+}));
+
+/* ---------- owner onboarding ---------- */
+app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` })));
+
+app.post('/api/session/consent', needSession, wrap(async (req, res) => {
+  if (req.body?.agree !== true) return res.status(400).json({ error: 'Please agree to continue.' });
+  if (req.s.status === 'consent') {
+    const moved = await store.updateSession(req.s.id, { status: 'interview', consent_at: new Date().toISOString() }, [{ attr: 'status', ne: 'interview' }]);
+    if (moved) await store.addMessage(req.s.id, 'assistant', FIRST_QUESTION, 'offer');
+  }
+  res.json(await stateOf(req.s.id));
+}));
+
+app.post('/api/session/answer', needSession, wrap(async (req, res) => {
+  const s = req.s;
+  const L = await effectiveLimits();
+  if (s.status !== 'interview') return res.status(409).json({ error: 'The interview is finished for this onboarding.' });
+  const text = clean(req.body?.text, L.maxAnswerChars);
+  if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
+  if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
+
+  const key = await store.addMessage(s.id, 'user', text);
+  let out;
+  try {
+    const { messages } = await store.sessionData(s.id);
+    out = await interviewTurn(s, messages, getMap(s));
+  } catch (err) {
+    await store.deleteMessage(s.id, key); // keep history alternating; the owner can resend
+    const [code, msg] = ownerError(err);
+    return res.status(code).json({ error: msg, keepText: true });
+  }
+  const map = getMap(s);
+  for (const u of out.updates || []) if (SECTION_IDS.includes(u.section)) map[u.section] = { summary: clean(u.summary, 800), status: u.status === 'done' ? 'done' : 'partial' };
+  await store.addMessage(s.id, 'assistant', clean(out.message, 1200), SECTION_IDS.includes(out.section) ? out.section : null);
+  await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null });
+  res.json(await stateOf(s.id));
+}));
+
+// Owner corrects a map section directly. No AI call, no cost.
+app.post('/api/session/map', needSession, wrap(async (req, res) => {
+  const section = clean(req.body?.section, 20);
+  if (!SECTION_IDS.includes(section)) return res.status(400).json({ error: 'Unknown section.' });
+  const map = getMap(req.s);
+  const summary = clean(req.body?.summary, 800);
+  if (summary) map[section] = { summary, status: 'done' }; else delete map[section];
+  await store.updateSession(req.s.id, { map_json: JSON.stringify(map) });
+  res.json(await stateOf(req.s.id));
+}));
+
+/* Plan drafting takes about a minute, longer than a web request may run on AWS. The request
+   marks the session as "generating" and starts the work in the background; the page checks
+   back every few seconds until the draft is ready. */
+async function startGeneration(req, res, feedback) {
+  const s = req.s;
+  const L = await effectiveLimits();
+  const { frameworks } = await store.sessionData(s.id);
+  if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used all plan revisions. Our team will help with further changes.' });
+  if (feedback && !frameworks.length) return res.status(409).json({ error: 'Create your plan first.' });
+  if (s.status === 'generating') return res.json(await sessionState(s));
+  const started = await store.updateSession(s.id, { status: 'generating', gen_prev_status: s.status, gen_started: Date.now(), gen_feedback: feedback || null }, [{ attr: 'status', ne: 'generating' }], ['gen_error']);
+  if (started) {
+    try { await dispatchGeneration(s.id); }
+    catch (err) {
+      console.error('could not start generation', err);
+      await store.updateSession(s.id, { status: s.status }, [], ['gen_started', 'gen_feedback', 'gen_prev_status']);
+      return res.status(502).json({ error: 'We could not start creating your plan. Please try again.' });
+    }
+  }
+  res.json(await stateOf(s.id));
+}
+
+app.post('/api/session/generate', needSession, wrap(async (req, res) => {
+  const { messages, frameworks } = await store.sessionData(req.s.id);
+  if (messages.filter(m => m.role === 'user').length < 5) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
+  if (frameworks.length) return res.json(await sessionState(req.s));
+  return startGeneration(req, res, null);
+}));
+
+app.post('/api/session/revise', needSession, wrap(async (req, res) => {
+  const feedback = clean(req.body?.feedback, 2000);
+  if (!feedback) return res.status(400).json({ error: 'Tell us what to change.' });
+  return startGeneration(req, res, feedback);
+}));
+
+app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
+  const { frameworks } = await store.sessionData(req.s.id);
+  const fw = frameworks.at(-1);
+  if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
+  await store.updateFramework(req.s.id, fw.version, { confirmed_at: new Date().toISOString() });
+  await store.updateSession(req.s.id, { status: 'confirmed' });
+  res.json(await stateOf(req.s.id));
+}));
+
+// Back to the interview to add detail (the plan stays as the latest draft).
+app.post('/api/session/reopen', needSession, wrap(async (req, res) => {
+  if (req.s.status === 'framework') await store.updateSession(req.s.id, { status: 'interview' });
+  res.json(await stateOf(req.s.id));
+}));
+
+app.get('/api/session/export', needSession, wrap(async (req, res) => {
+  const st = await sessionState(req.s);
+  const { frameworks } = await store.sessionData(req.s.id);
+  res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
+  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })) });
+}));
+
+app.post('/api/session/delete', needSession, wrap(async (req, res) => {
+  await store.deleteSession(req.s.id); // the monthly cost log keeps numbers only
+  res.clearCookie(SESSION_COOKIE, cookieOpts);
+  res.json({ ok: true });
+}));
+
+/* ---------- admin ---------- */
+const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
+function isAdmin(req) {
+  const c = req.cookies[ADMIN_COOKIE];
+  if (!c) return false;
+  const [exp, mac] = c.split('.');
+  if (!exp || !mac || Number(exp) < Date.now()) return false;
+  const good = sign(exp);
+  return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
+}
+const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+
+app.post('/api/admin/login', wrap(async (req, res) => {
+  if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+  const pw = String(req.body?.password || '');
+  const a = Buffer.from(sha256(pw)), b = Buffer.from(sha256(config.adminPassword));
+  if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Wrong password.' });
+  const exp = String(Date.now() + 12 * 3600e3);
+  res.cookie(ADMIN_COOKIE, `${exp}.${sign(exp)}`, { ...cookieOpts, maxAge: 12 * 3600e3 });
+  res.json({ ok: true });
+}));
+app.post('/api/admin/logout', (req, res) => { res.clearCookie(ADMIN_COOKIE, cookieOpts); res.json({ ok: true }); });
+
+app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
+  const [L, sp, sessions, invites, requests, calls, enabled] = await Promise.all([
+    effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(),
+  ]);
+  const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
+  const byPurpose = Object.values(calls.filter(c => !c.mock).reduce((acc, c) => {
+    const p = acc[c.purpose] ||= { purpose: c.purpose, calls: 0, usd: 0, tin: 0, tcache: 0, twrite: 0, tout: 0, failed: 0 };
+    p.calls++; p.usd += c.cost_usd; p.tin += c.input_tokens; p.tcache += c.cache_read_tokens; p.twrite += c.cache_write_tokens; p.tout += c.output_tokens; p.failed += c.ok ? 0 : 1;
+    return acc;
+  }, {})).map(p => ({ ...p, avg_usd: p.usd / p.calls }));
+  const rows = sessions.map(s => ({ ...s, usd: Math.max(0, s.spent_usd || 0) }));
+  const done = rows.filter(x => x.versions > 0);
+  const avgPerOnboarding = done.length ? done.reduce((a, x) => a + x.usd, 0) / done.length : null;
+  const remaining = Math.max(0, L.monthlyUsd - sp.month.usd);
+  res.json({
+    aiMode: config.aiMode, aiEnabled: enabled, models: config.models, effort: config.effort, prices: PRICES, limits: L,
+    store: store.storeKind, email: mailEnabled, analytics: { gtm: !!config.analytics.gtmId, meta: !!config.analytics.metaPixelId },
+    spend: sp, remainingMonthUsd: remaining,
+    avgPerOnboardingUsd: avgPerOnboarding,
+    onboardingsLeftThisMonth: avgPerOnboarding ? Math.floor(remaining / avgPerOnboarding) : null,
+    funnel: {
+      requests: requests.length,
+      invites: invites.length,
+      started: sessions.length,
+      interviewing: sessions.filter(s => s.status !== 'consent').length,
+      plans: sessions.filter(s => s.versions > 0).length,
+      confirmed: sessions.filter(s => s.status === 'confirmed').length,
+    },
+    byPurpose, sessions: rows,
+    mockCalls: sp.all.mock,
+    invites, requests,
+    recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
+  });
+}));
+
+app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
+  const b = req.body || {};
+  const label = clean(b.label, 160) || 'Invite';
+  const budget = b.budget_usd === '' || b.budget_usd == null ? null : Math.max(0, Number(b.budget_usd));
+  const days = Math.min(365, Math.max(1, Number(b.expires_days) || 30));
+  const requestId = b.request_id ? clean(b.request_id, 40) : null;
+  const inv = await store.createInvite({
+    label, budget_usd: Number.isFinite(budget) ? budget : null,
+    max_sessions: Math.min(20, Math.max(1, Number(b.max_sessions) || 1)),
+    expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
+  });
+  const link = `${baseUrl(req)}/start.html?code=${inv.code}`;
+  let email = { sent: false, reason: 'No request linked to this code.' };
+  if (requestId) {
+    const r = await store.getRequest(requestId);
+    if (r) {
+      await store.updateRequest(requestId, { status: 'invited', invite_code: inv.code });
+      email = await sendInvite({ to: r.email, name: r.name, business: r.business, code: inv.code, link, expiresAt: inv.expires_at });
+      email.to = r.email;
+    }
+  }
+  res.json({ code: inv.code, link, email });
+}));
+app.post('/api/admin/invites/:code/revoke', needAdmin, wrap(async (req, res) => {
+  await store.revokeInvite(clean(req.params.code, 20));
+  res.json({ ok: true });
+}));
+app.post('/api/admin/requests/:id/decline', needAdmin, wrap(async (req, res) => {
+  await store.updateRequest(clean(req.params.id, 40), { status: 'declined' });
+  res.json({ ok: true });
+}));
+app.post('/api/admin/settings', needAdmin, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (typeof b.ai_enabled === 'boolean') await store.setSetting('ai_enabled', b.ai_enabled);
+  if (b.limits && typeof b.limits === 'object') {
+    const cur = await store.getSetting('limits', {});
+    for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions']) {
+      const v = Number(b.limits[k]);
+      if (b.limits[k] !== undefined && b.limits[k] !== '' && Number.isFinite(v) && v >= 0) cur[k] = v;
+    }
+    await store.setSetting('limits', cur);
+  }
+  res.json({ ok: true, aiEnabled: await aiEnabled(), limits: await effectiveLimits() });
+}));
+app.get('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
+  const s = await store.getSession(clean(req.params.id, 40));
+  if (!s) return res.status(404).json({ error: 'Not found' });
+  const { calls } = await store.sessionData(s.id);
+  res.json({ ...(await sessionState(s)), id: s.id, invite: s.invite_code, spentUsd: Math.max(0, s.spent_usd || 0), calls });
+}));
+app.delete('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
+  await store.deleteSession(clean(req.params.id, 40));
+  res.json({ ok: true });
+}));
+
+/* ---------- static site ---------- */
+// On AWS the pages come from S3 through CloudFront; this serves them for local runs.
+app.use(express.static(path.join(ROOT, 'public'), {
+  extensions: ['html'],
+  setHeaders: (res, file) => res.set('Cache-Control', /\.(png|jpe?g|webp|svg|ico)$/.test(file) ? 'public, max-age=86400' : 'no-cache'),
+}));
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: 'Something went wrong. Please try again.' });
+});
+
+export const describe = () => `AI mode: ${config.aiMode}, data: ${store.storeKind}, email: ${mailEnabled ? 'on' : 'off'}`;

@@ -1,0 +1,166 @@
+import crypto from 'node:crypto';
+import { config } from './config.js';
+import { memoryKV, dynamoKV, ConditionFailed } from './kv.js';
+import { LimitError } from './errors.js';
+
+/* All BaseLattice data, on top of kv.js. One DynamoDB table, keys:
+   REQ / <id>                 access requests (ids sort by time)
+   INVITE / <code>            invite codes
+   SESSION / <id>             onboarding sessions (id = part of sha256 of the owner's secret token)
+   S#<id> / M#<seq>           interview messages        S#<id> / F#<version>   plan drafts
+   S#<id> / C#<time>          AI calls for that session (numbers only)
+   CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
+   SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
+   SETTING / <key>            admin settings
+   RL#<key> / <window>        rate-limit counters (expire through TTL) */
+
+const kv = config.tableName ? await dynamoKV(config.tableName) : memoryKV();
+export const storeKind = kv.kind;
+
+export const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
+export const randomToken = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');
+export const sessionIdFor = token => sha256(token).slice(0, 32);
+export function inviteCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const b = crypto.randomBytes(8);
+  return Array.from(b, x => abc[x % abc.length]).join('').replace(/^(.{4})/, '$1-');
+}
+const now = () => new Date().toISOString();
+let lastMs = 0;
+const seq = () => { lastMs = Math.max(Date.now(), lastMs + 1); return String(lastMs).padStart(15, '0'); };
+const strip = ({ pk, sk, ...rest }) => rest;
+const day = (d = new Date()) => d.toISOString().slice(0, 10);
+const month = (d = new Date()) => d.toISOString().slice(0, 7);
+const ttlIn = sec => Math.floor(Date.now() / 1000) + sec;
+
+/* ---------- settings ---------- */
+export async function getSetting(key, fallback) {
+  const it = await kv.get('SETTING', key);
+  return it ? it.value : fallback;
+}
+export const setSetting = (key, value) => kv.put({ pk: 'SETTING', sk: key, value });
+
+/* ---------- rate limits (fixed window) ---------- */
+export async function rateLimit(key, max, windowMs) {
+  const w = Math.floor(Date.now() / windowMs);
+  const it = await kv.update(`RL#${key}`, String(w), { add: { n: 1 }, set: { ttl: ttlIn(Math.ceil(windowMs / 1000) + 60) } });
+  return it.n <= max;
+}
+
+/* ---------- access requests ---------- */
+export async function createRequest(r) {
+  const id = seq() + crypto.randomBytes(2).toString('hex');
+  await kv.put({ pk: 'REQ', sk: id, id, ...r, status: 'new', created_at: now() });
+  return id;
+}
+export const getRequest = async id => { const it = await kv.get('REQ', String(id)); return it && strip(it); };
+export const listRequests = async (limit = 200) => (await kv.query('REQ', { desc: true, limit })).map(strip);
+export const updateRequest = (id, set) => kv.update('REQ', String(id), { set }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+
+/* ---------- invites ---------- */
+export async function createInvite(inv) {
+  const it = { code: inviteCode(), used_sessions: 0, revoked: false, created_at: now(), ...inv };
+  await kv.put({ pk: 'INVITE', sk: it.code, ...it }, { ifNotExists: true });
+  return it;
+}
+export const getInvite = async code => { const it = await kv.get('INVITE', code); return it && strip(it); };
+export const listInvites = async () => (await kv.query('INVITE')).map(strip).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 200);
+export const revokeInvite = code => kv.update('INVITE', code, { set: { revoked: true } }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+/* Counts one use if the code still has uses left. Returns false if it has none. */
+export async function useInvite(code) {
+  try { await kv.update('INVITE', code, { add: { used_sessions: 1 } }, [{ exists: true }, { attr: 'used_sessions', ltAttr: 'max_sessions' }]); return true; }
+  catch (e) { if (e instanceof ConditionFailed) return false; throw e; }
+}
+
+/* ---------- sessions ---------- */
+export async function createSession(token, inviteCode) {
+  const id = sessionIdFor(token);
+  const t = now();
+  const s = { id, invite_code: inviteCode, status: 'consent', turns: 0, map_json: '{}', ready: false, spent_usd: 0, calls: 0, tin: 0, tout: 0, versions: 0, created_at: t, updated_at: t };
+  await kv.put({ pk: 'SESSION', sk: id, ...s }, { ifNotExists: true });
+  return s;
+}
+export const getSession = async id => { const it = await kv.get('SESSION', id); return it && strip(it); };
+export const listSessions = async () => (await kv.query('SESSION')).map(strip).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).slice(0, 200);
+/* Updates fields of a session that still exists. extraCond lets a caller require a state. */
+export async function updateSession(id, set, extraCond = [], remove = []) {
+  try { return strip(await kv.update('SESSION', id, { set: { ...set, updated_at: now() }, remove }, [{ exists: true }, ...extraCond])); }
+  catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+}
+/* Messages, plan drafts and call records of one session, in order. */
+export async function sessionData(id) {
+  const items = await kv.query(`S#${id}`);
+  return {
+    messages: items.filter(i => i.sk.startsWith('M#')).map(({ role, content, section, sk }) => ({ key: sk, role, content, section: section ?? null })),
+    frameworks: items.filter(i => i.sk.startsWith('F#')).map(strip),
+    calls: items.filter(i => i.sk.startsWith('C#')).map(strip),
+  };
+}
+export async function addMessage(id, role, content, section = null) {
+  const sk = `M#${seq()}`;
+  await kv.put({ pk: `S#${id}`, sk, role, content, section, created_at: now() });
+  return sk;
+}
+export const deleteMessage = (id, key) => kv.del(`S#${id}`, key);
+export async function addFramework(id, version, json) {
+  await kv.put({ pk: `S#${id}`, sk: `F#${String(version).padStart(4, '0')}`, version, json, created_at: now() }, { ifNotExists: true });
+  await kv.update('SESSION', id, { add: { versions: 1 } }, [{ exists: true }]).catch(() => {});
+}
+export const updateFramework = (id, version, set) => kv.update(`S#${id}`, `F#${String(version).padStart(4, '0')}`, { set }, [{ exists: true }]);
+export async function deleteSession(id) {
+  for (const it of await kv.query(`S#${id}`)) await kv.del(it.pk, it.sk);
+  await kv.del('SESSION', id);
+}
+/* One AI call at a time per session. Returns false if another call holds the lock. */
+export async function lockSession(id, ms) {
+  try { await kv.update('SESSION', id, { set: { busy_until: Date.now() + ms } }, [{ exists: true }, { attr: 'busy_until', missingOrLt: Date.now() }]); return true; }
+  catch (e) { if (e instanceof ConditionFailed) return false; throw e; }
+}
+export const unlockSession = id => kv.update('SESSION', id, { remove: ['busy_until'] }, [{ exists: true }]).catch(() => {});
+
+/* ---------- AI spend ---------- */
+/* Before a call: add its worst-case cost to today's, this month's and the session's spend,
+   but only if none of them would go over its limit. All three change together or not at all,
+   so parallel calls on different servers can never overspend. */
+export async function reserveSpend({ worst, sessionId, limits }) {
+  const r = { worst, day: `D#${day()}`, month: `M#${month()}`, sessionId };
+  const list = [
+    { pk: 'SPEND', sk: r.month, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.monthlyUsd - worst }] },
+    { pk: 'SPEND', sk: r.day, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.dailyUsd - worst }] },
+  ];
+  if (sessionId) list.push({ pk: 'SESSION', sk: sessionId, add: { spent_usd: worst }, cond: [{ exists: true }, { attr: 'spent_usd', missingOrLte: limits.sessionUsd - worst }] });
+  try { await kv.transact(list); }
+  catch (e) {
+    if (!(e instanceof ConditionFailed)) throw e;
+    if (e.index === 0) throw new LimitError('monthly', 'Monthly AI budget reached.');
+    if (e.index === 1) throw new LimitError('daily', 'Daily AI budget reached.');
+    throw new LimitError('onboarding', 'This onboarding has reached its AI budget.');
+  }
+  return r;
+}
+
+/* After a call: record it and swap the reserved worst case for the real cost. */
+export async function logCall(row, reservation) {
+  const t = now();
+  const item = { ...row, created_at: t };
+  const sk = `${t}#${crypto.randomBytes(3).toString('hex')}`;
+  await kv.put({ pk: `CALLS#${t.slice(0, 7)}`, sk, ...item });
+  const fix = row.cost_usd - (reservation?.worst || 0);
+  const counts = { calls: 1, ...(row.mock && { mock_calls: 1 }) };
+  const dayKey = reservation?.day || `D#${day()}`, monthKey = reservation?.month || `M#${month()}`;
+  await Promise.all([
+    kv.update('SPEND', dayKey, { add: { usd: fix, ...counts } }),
+    kv.update('SPEND', monthKey, { add: { usd: fix, ...counts } }),
+    kv.update('SPEND', 'ALL', { add: { usd: row.cost_usd, ...counts } }),
+    row.session_id && kv.put({ pk: `S#${row.session_id}`, sk: `C#${sk}`, ...item }).then(() => kv.update('SESSION', row.session_id, {
+      add: { spent_usd: fix, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens },
+    }, [{ exists: true }])).catch(() => {}),
+  ]);
+}
+
+export async function spend() {
+  const get = async sk => { const it = await kv.get('SPEND', sk); return { usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0, mock: it?.mock_calls || 0 }; };
+  const [today, m, all] = await Promise.all([get(`D#${day()}`), get(`M#${month()}`), get('ALL')]);
+  return { today, month: m, all };
+}
+export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: true, limit }).then(x => x.map(strip));

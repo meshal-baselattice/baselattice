@@ -4,3 +4,4 @@ data/
 baselattice.tar.gz
 godaddy
 .DS_Store
+.aws-sam/

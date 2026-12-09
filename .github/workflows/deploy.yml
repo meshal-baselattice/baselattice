@@ -1,0 +1,98 @@
+# Test on every push and pull request. On main: build with SAM, deploy to AWS, upload the
+# website and refresh CloudFront. AWS access uses a short-lived role (GitHub OIDC), so no AWS
+# keys are stored in GitHub. One-time setup: deploy/DEPLOY.md.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_REGION: us-east-1
+      STACK: baselattice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: aws-actions/setup-sam@v2
+        with: { use-installer: true }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Build
+        run: PATH="$PWD/node_modules/.bin:$PATH" sam build
+
+      - name: Deploy the stack
+        env:
+          DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
+          HOSTED_ZONE_ID: ${{ vars.HOSTED_ZONE_ID }}
+          CERTIFICATE_ARN: ${{ vars.CERTIFICATE_ARN }}
+          AI_MODE: ${{ vars.AI_MODE }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_REPLY_TO: ${{ vars.MAIL_REPLY_TO }}
+          MAIL_ADMIN_TO: ${{ vars.MAIL_ADMIN_TO }}
+          GTM_ID: ${{ vars.GTM_ID }}
+          META_PIXEL_ID: ${{ vars.META_PIXEL_ID }}
+          ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+        run: |
+          P=()
+          add() { if [ -n "$2" ]; then P+=("$1=$2"); fi; }
+          add DomainName "$DOMAIN_NAME"
+          add HostedZoneId "$HOSTED_ZONE_ID"
+          add CertificateArn "$CERTIFICATE_ARN"
+          add AiMode "$AI_MODE"
+          add MailFrom "$MAIL_FROM"
+          add MailReplyTo "$MAIL_REPLY_TO"
+          add MailAdminTo "$MAIL_ADMIN_TO"
+          add GtmId "$GTM_ID"
+          add MetaPixelId "$META_PIXEL_ID"
+          add AlarmEmail "$ALARM_EMAIL"
+          sam deploy --no-confirm-changeset --no-fail-on-empty-changeset ${P[@]:+--parameter-overrides "${P[@]}"}
+
+      - name: Upload the website
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          BUCKET=$(out SiteBucketName)
+          DIST=$(out DistributionId)
+          IMG=(--exclude "*" --include "*.png" --include "*.jpg" --include "*.jpeg" --include "*.webp" --include "*.svg" --include "*.ico")
+          # Pages, styles and scripts: always checked for a newer copy. Images: cached for a day.
+          aws s3 sync public "s3://$BUCKET" --delete --cache-control "no-cache" --exclude "*.png" --exclude "*.jpg" --exclude "*.jpeg" --exclude "*.webp" --exclude "*.svg" --exclude "*.ico"
+          aws s3 sync public "s3://$BUCKET" --cache-control "public, max-age=86400" "${IMG[@]}"
+          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query Invalidation.Id --output text
+          echo "SITE_URL=$(out SiteUrl)" >> "$GITHUB_ENV"
+
+      - name: Check the live site
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$SITE_URL/api/health"; then echo; echo "Live at $SITE_URL"; exit 0; fi
+            sleep 10
+          done
+          echo "Health check failed at $SITE_URL/api/health"; exit 1

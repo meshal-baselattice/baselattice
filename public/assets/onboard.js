@@ -28,8 +28,28 @@ function render() {
   view.setAttribute('aria-busy', 'false');
   $('save-exit').hidden = false;
   if (S.status === 'consent') return renderConsent();
-  if (S.status === 'interview' && !S.framework) return renderInterview();
-  return renderFramework();
+  if (S.status === 'generating') return renderGenerating();
+  if (S.status === 'interview' && !S.framework) renderInterview(); else renderFramework();
+  if (S.generationError && S.generationError !== shownGenError) { shownGenError = S.generationError; showErr(S.generationError); }
+}
+
+/* Plan drafting runs in the background. Check back every few seconds until it is done. */
+let pollTimer = null, shownGenError = null;
+function renderGenerating() {
+  stepper(3);
+  view.setAttribute('aria-busy', 'true');
+  const redraft = !!S.framework;
+  view.innerHTML = `<div class="narrow card strong" style="text-align:left">
+    <p class="onboarding-eyebrow">Turning your answers into action</p><h2>${redraft ? 'Updating' : 'Building'} your one-page plan.</h2>
+    <p class="sub">We are bringing together your priorities, the moments to watch and clear next steps for your team. This takes about a minute. You can keep this page open, or come back later with your resume link.</p>
+    <span class="typing" role="status" aria-label="Creating your one-page plan"><i></i><i></i><i></i></span></div>`;
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try { S = { ...S, ...(await api('/api/session')) }; } catch { /* network blip: try again */ }
+    if (S.status === 'generating') return renderGenerating();
+    window.scrollTo(0, 0);
+    render();
+  }, 4000);
 }
 
 /* ---------- step 2: privacy ---------- */
@@ -159,12 +179,7 @@ async function send() {
 async function generate() {
   if (sending || generating || !S.canGenerate) return;
   generating = true;
-  view.setAttribute('aria-busy', 'true');
-  view.innerHTML = `<div class="narrow card strong" style="text-align:left">
-    <p class="onboarding-eyebrow">Turning your answers into action</p><h2>Building your one-page plan.</h2>
-    <p class="sub">We are bringing together your priorities, the moments to watch and clear next steps for your team. This takes about a minute. Please keep this page open.</p>
-    <span class="typing" role="status" aria-label="Creating your one-page plan"><i></i><i></i><i></i></span></div>`;
-  stepper(3);
+  $('generate').disabled = true;
   try { S = { ...S, ...(await api('/api/session/generate', {})) }; generating = false; window.scrollTo(0, 0); render(); }
   catch (err) { generating = false; render(); showErr(err.message); }
 }
@@ -288,7 +303,7 @@ function reviseDialog() {
   $('fb-go').addEventListener('click', async () => {
     const feedback = $('fb').value.trim();
     if (!feedback) { $('dlg-err').textContent = 'Please describe the change.'; $('dlg-err').hidden = false; return; }
-    $('fb-go').disabled = true; $('fb-go').textContent = 'Redrafting…';
+    $('fb-go').disabled = true; $('fb-go').textContent = 'Starting…';
     try { S = { ...S, ...(await api('/api/session/revise', { feedback })) }; closeDialog(); window.scrollTo(0, 0); render(); }
     catch (e) { $('dlg-err').textContent = e.message; $('dlg-err').hidden = false; $('fb-go').disabled = false; $('fb-go').textContent = 'Update my one-page plan'; }
   });

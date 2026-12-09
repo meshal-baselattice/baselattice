@@ -1,0 +1,225 @@
+{
+  "captured_at_utc": "2026-12-09T11:36:06.444697+00:00",
+  "git_head": "0ea525f8333a96062aefb800b52bb447f96dbd55",
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "5d3d630b02526f3caf732cb5eb31edf3ce4582ed13431929572122f6dbf12d82",
+      "bytes": 1140
+    },
+    {
+      "path": "README.md",
+      "sha256": "c2fa9cbfb869ae59610e01bb73b0b0b8f2d500591b080a84d62169e3549df92c",
+      "bytes": 3602
+    },
+    {
+      "path": "deploy/Caddyfile",
+      "sha256": "40e54b879f69215a3e8898eb78db5905796e1e1d003f22bf09a99214bb4c0cd7",
+      "bytes": 401
+    },
+    {
+      "path": "deploy/DEPLOY.md",
+      "sha256": "c6ba7fc227ae6a14defc5fdbfa2719d4d532d9fc86bbce4561f8defd4a2f6b65",
+      "bytes": 5967
+    },
+    {
+      "path": "deploy/backup.sh",
+      "sha256": "2d68913a6b64ab6291f2a98b0074940f275d35e8c2fe2eefe4a3393ff326a841",
+      "bytes": 658
+    },
+    {
+      "path": "deploy/baselattice.service",
+      "sha256": "2c1be3ed17270d7b343a1178796beea35515d77ec1aeb5aca96db40619f288bf",
+      "bytes": 500
+    },
+    {
+      "path": "deploy/env.production.example",
+      "sha256": "78b248b85e88ae2a790aed15642f3203f9687f6f07a73a9069f5c4c64b2fe92f",
+      "bytes": 712
+    },
+    {
+      "path": "deploy/package.sh",
+      "sha256": "64d4948faa74eb3863564f1d094270989eba8b6dfeabeefe0e0a5618ec2b7759",
+      "bytes": 875
+    },
+    {
+      "path": "deploy/setup.sh",
+      "sha256": "7d63e5f9e9d9201f75b1e76392cc3b33cdc348c4d53bbb48bbc6ac5b837a46d1",
+      "bytes": 2297
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "e411ea72bfcd4a7d4bcfe15847d092e9affe9137def2e6f7778ec2540e4bcdcb",
+      "bytes": 106683
+    },
+    {
+      "path": "package.json",
+      "sha256": "30afb1c1a3adbf1ebd58619a847758d3acb093bfdb47bc893fc4e5b7674512f8",
+      "bytes": 877
+    },
+    {
+      "path": "public/admin.html",
+      "sha256": "8e92dd6a92aeedf366db442a3e16d3b968e8a150cdac204b113d3efde91a21bc",
+      "bytes": 1803
+    },
+    {
+      "path": "public/assets/admin.js",
+      "sha256": "8d47fe5ca570012947477ab821b630c630361cad9c9885e6743627c2d6b95493",
+      "bytes": 14165
+    },
+    {
+      "path": "public/assets/app.css",
+      "sha256": "0e82c2b0417866c9df8051c998ea19faffaba17a24877f91cecd2322f8cb01fa",
+      "bytes": 8099
+    },
+    {
+      "path": "public/assets/apple-touch-icon.png",
+      "sha256": "63d6bd244fc7f17b7f9dfb8f54ed512aa9e05a7ff79f8e59da5affd1937c9cdc",
+      "bytes": 8851
+    },
+    {
+      "path": "public/assets/consent.js",
+      "sha256": "661aa8fbbf9207a885c600eb84244f0e9646523516d9150b24fac6f5b1475e50",
+      "bytes": 4633
+    },
+    {
+      "path": "public/assets/favicon-32.png",
+      "sha256": "9003e3cc5087af90c540adb749c14099f23fb721411a48a5e65ab2c312cfe952",
+      "bytes": 1291
+    },
+    {
+      "path": "public/assets/favicon-48.png",
+      "sha256": "0b18b00306f066ae143498eec2634dd3aab0dabadcfd1231ca8cabb914866b0e",
+      "bytes": 1673
+    },
+    {
+      "path": "public/assets/lattice-background.css",
+      "sha256": "1246951e6ca5915988d640dd7516b7925804d94f13bf442ef2638925f7c3f896",
+      "bytes": 3016
+    },
+    {
+      "path": "public/assets/lattice-background.js",
+      "sha256": "df552957433619b51368bc794d0de0ca2787c31b1ca6f2631660ae11411b44f6",
+      "bytes": 2457
+    },
+    {
+      "path": "public/assets/logo-lockup.png",
+      "sha256": "3feeb54e093ada27e6aed15508e65a57056fa3d1ca256be027c3203e40526ed3",
+      "bytes": 63931
+    },
+    {
+      "path": "public/assets/marketing.css",
+      "sha256": "48fca0426c4415aecb2fe8daf52b7813883bb4b0cc566ebb6b53cc135659cbac",
+      "bytes": 66274
+    },
+    {
+      "path": "public/assets/onboard.js",
+      "sha256": "a2296e54ab24bd3ea2cb0769373f9342c747be01e3b08efaa985f49b73ab9135",
+      "bytes": 22868
+    },
+    {
+      "path": "public/assets/onboarding-refresh.css",
+      "sha256": "4bdd3f4ba972a21662fe4d2b18c91241f56d7441f6d38ed9bbd207e6da674a21",
+      "bytes": 15517
+    },
+    {
+      "path": "public/assets/site.js",
+      "sha256": "abf30fab8da75396702498c66bdb3137bac30209afb0205637aa9140e73f8147",
+      "bytes": 8298
+    },
+    {
+      "path": "public/assets/styles.css",
+      "sha256": "53ee7188ca09fda31307e112b493a0fdf94848b2da2296571e9b83f5bb1ca6e2",
+      "bytes": 20716
+    },
+    {
+      "path": "public/index.html",
+      "sha256": "7dbc34acf0a1117bfef2ba32a545598c30b111d73fe6c44c0053b830a8d81960",
+      "bytes": 23330
+    },
+    {
+      "path": "public/onboard.html",
+      "sha256": "7c955662b36a741aebf6fd6641aacfb980c52677ca42739b1c655da07a015f59",
+      "bytes": 1993
+    },
+    {
+      "path": "public/privacy.html",
+      "sha256": "c7dbabdf24847b833627a56a8df30536229122c4b27cf1ee72790872ee30871f",
+      "bytes": 4613
+    },
+    {
+      "path": "public/start.html",
+      "sha256": "2bc39ae4510a8a2e60ed958acee7d5170108b67285c3abe40367151d035eb252",
+      "bytes": 12179
+    },
+    {
+      "path": "scripts/smoke.js",
+      "sha256": "e34e28ddc4ee45458f8c1ecbd91a61e53be88519207101741bef106fec57d93b",
+      "bytes": 809
+    },
+    {
+      "path": "server/ai.js",
+      "sha256": "e606575a608f6e0988f64c1f366fd14cc9b4754bc2ae7f2ebeeec866d1682f16",
+      "bytes": 13229
+    },
+    {
+      "path": "server/app.js",
+      "sha256": "6777c1907b46236510153be936217d5499f057fab9e2cb53cec8049a94e9d941",
+      "bytes": 19503
+    },
+    {
+      "path": "server/config.js",
+      "sha256": "1e5266a3d4ccc59b7c719ba02484aafb2f5c7b50413df203027dfa303bed4429",
+      "bytes": 3359
+    },
+    {
+      "path": "server/errors.js",
+      "sha256": "d30cd9467b4cf5985864d59f1b53b2b7993a751627bdae3d48ce12e4c8704b5a",
+      "bytes": 668
+    },
+    {
+      "path": "server/generate.js",
+      "sha256": "1c59d89fc72d21d7f6dba3b2aa605c9c1adb26890af7452653e3df168e81a554",
+      "bytes": 1950
+    },
+    {
+      "path": "server/index.js",
+      "sha256": "355b71b1693716da7c6ab1d5a249dfbd72cff1c40f955192d42b2a24715228cb",
+      "bytes": 429
+    },
+    {
+      "path": "server/kv.js",
+      "sha256": "aa803a469c6d196b62ad84f7ae9e0859bae3d6d86789b63b361798ba03ac2391",
+      "bytes": 6926
+    },
+    {
+      "path": "server/lambda.js",
+      "sha256": "195d0a5c387e958a964371e9083221e779a0d7745706b9c1504dc08291b20212",
+      "bytes": 1503
+    },
+    {
+      "path": "server/mail.js",
+      "sha256": "ff8665673b838ce102db0a5bd42a1e5cbd5425ff62da036cc8411c12317b446c",
+      "bytes": 5539
+    },
+    {
+      "path": "server/prompts.js",
+      "sha256": "b42c77be9f70ab01dd10b2b28739f40822f73e13557bc31afb6e43178151dd00",
+      "bytes": 10696
+    },
+    {
+      "path": "server/store.js",
+      "sha256": "7ae854a684ff963d7229f887171ee5227c6b208fb0bf56dcf6ce04727f1fb57d",
+      "bytes": 9735
+    },
+    {
+      "path": "test/api.test.js",
+      "sha256": "e2fc68da98df4be4d28c4e3aa74d0fc2e4a2a14bd1a50c9a1fcdf360ffbc24de",
+      "bytes": 8316
+    }
+  ],
+  "excluded": "Secrets, .env, godaddy, .aws, runtime data, Git metadata; node_modules is a read-only-use dependency symlink.",
+  "documentation_version": "1.0",
+  "application_version": "0.1.0",
+  "captured_at_asia_dubai": "2026-12-09 15:36:06 +04:00"
+}

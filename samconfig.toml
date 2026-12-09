@@ -1,0 +1,17 @@
+# Settings for `sam build` and `sam deploy`. The GitHub pipeline uses these too.
+version = 0.1
+
+[default.global.parameters]
+stack_name = "baselattice"
+region = "us-east-1"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+s3_prefix = "baselattice"
+confirm_changeset = true
+fail_on_empty_changeset = false

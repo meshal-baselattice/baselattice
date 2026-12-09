@@ -6,7 +6,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 // Minimal .env loader (Node 18 has no --env-file). Real environment variables win.
 const envFile = path.join(ROOT, '.env');
-if (fs.existsSync(envFile)) {
+if (!process.env.AWS_LAMBDA_FUNCTION_NAME && fs.existsSync(envFile)) {
   for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
@@ -18,8 +18,14 @@ const str = (k, d) => process.env[k] || d;
 
 export const config = {
   port: num('PORT', 3000),
-  publicUrl: str('PUBLIC_URL', 'http://localhost:3000'),
-  dbFile: str('DB_FILE', path.join(ROOT, 'data', 'baselattice.db')),
+  // Empty on AWS until a domain is attached: links then use the address the visitor came in on.
+  publicUrl: str('PUBLIC_URL', process.env.AWS_LAMBDA_FUNCTION_NAME ? '' : 'http://localhost:3000'),
+  // DynamoDB table on AWS. Empty = keep data in memory (local runs and tests only; lost on restart).
+  tableName: str('TABLE_NAME', ''),
+  // On AWS, plan drafting runs in this second function so it is not cut off by the 30-second API limit.
+  workerFunction: str('WORKER_FUNCTION', ''),
+  // Marketing tags, loaded on the public pages only after the visitor accepts cookies.
+  analytics: { gtmId: str('GTM_ID', ''), metaPixelId: str('META_PIXEL_ID', '') },
   adminPassword: str('ADMIN_PASSWORD', ''),
   sessionSecret: str('SESSION_SECRET', ''),
 

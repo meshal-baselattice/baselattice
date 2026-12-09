@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
-import { db, spend, sessionSpend, getSetting } from './db.js';
+import * as store from './store.js';
+import { LimitError } from './errors.js';
 import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS } from './prompts.js';
 
 /* US$ per million tokens (Anthropic first-party API). Cache writes (5-minute TTL) bill at 1.25x input.
@@ -23,95 +24,79 @@ export function costOf(model, u) {
     + (u.output_tokens || 0) * p.out) / 1e6;
 }
 
-export class LimitError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
+export { LimitError };
 
 const client = config.aiMode === 'live' ? new Anthropic() : null;
-let inFlight = 0;
-const sessionLocks = new Set();
 
-export const aiEnabled = () => getSetting('ai_enabled', true);
-export const effectiveLimits = () => ({ ...config.limits, ...getSetting('limits', {}) });
+export const aiEnabled = () => store.getSetting('ai_enabled', true);
+export const effectiveLimits = async () => ({ ...config.limits, ...(await store.getSetting('limits', {})) });
 
 // Rough token estimate (about 3.5 characters per token) used only for the worst-case check.
 const estTokens = s => Math.ceil(String(s).length / 3.5);
 
-/* Refuse the call if its worst case (all input uncached + every output token used)
-   would push any limit over. Called before every request. */
-function guard({ session, purpose, model, inputChars, maxTokens, perOnboardingUsd }) {
-  const L = effectiveLimits();
-  if (!aiEnabled()) throw new LimitError('paused', 'AI is paused by the administrator.');
-  if (inFlight >= L.maxConcurrentCalls) throw new LimitError('busy', 'Too many requests at once. Please try again in a moment.');
-  if (session && sessionLocks.has(session.id)) throw new LimitError('busy', 'Still working on your last answer.');
-  if (config.aiMode !== 'live') return 0;
-  const worst = costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens });
-  const s = spend();
-  if (s.month.usd + worst > L.monthlyUsd) throw new LimitError('monthly', 'Monthly AI budget reached.');
-  if (s.today.usd + worst > L.dailyUsd) throw new LimitError('daily', 'Daily AI budget reached.');
-  if (session) {
-    const cap = perOnboardingUsd ?? L.perOnboardingUsd;
-    if (sessionSpend(session.id) + worst > cap) throw new LimitError('onboarding', 'This onboarding has reached its AI budget.');
-  }
-  return worst;
-}
-
-const logCall = db.prepare(`INSERT INTO ai_calls (session_id, invite_code, purpose, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_usd, stop_reason, ok, error, ms, mock)
-  VALUES (@session_id, @invite_code, @purpose, @model, @input_tokens, @output_tokens, @cache_write_tokens, @cache_read_tokens, @cost_usd, @stop_reason, @ok, @error, @ms, @mock)`);
-
+/* Every call: take the session lock, then reserve the worst case (all input uncached and every
+   output token used) against the monthly, daily and per-onboarding limits. The reservation is
+   atomic, so the limits hold even with many servers. After the call the real cost replaces it. */
 async function callClaude({ session, purpose, system, schema, messages, mock }) {
   const model = config.models[purpose] || config.models.interview;
   const maxTokens = config.maxTokens[purpose] || 4000;
-  const invite = session ? db.prepare('SELECT budget_usd FROM invites WHERE code = ?').get(session.invite_code) : null;
+  const L = await effectiveLimits();
+  if (!(await aiEnabled())) throw new LimitError('paused', 'AI is paused by the administrator.');
+  const live = config.aiMode === 'live';
+  const invite = session ? await store.getInvite(session.invite_code) : null;
   const inputChars = system.length + JSON.stringify(messages).length + JSON.stringify(schema).length;
-  guard({ session, purpose, model, inputChars, maxTokens, perOnboardingUsd: invite?.budget_usd ?? undefined });
+  const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) : 0;
+  const sessionUsd = invite?.budget_usd ?? L.perOnboardingUsd;
+  if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : 'daily', 'AI budget reached.');
 
-  inFlight++;
-  if (session) sessionLocks.add(session.id);
-  const started = Date.now();
-  const row = { session_id: session?.id ?? null, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
+  if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
   try {
-    if (config.aiMode !== 'live') {
-      const out = mock();
-      Object.assign(row, { mock: 1, model: 'mock', input_tokens: estTokens(inputChars), output_tokens: estTokens(JSON.stringify(out)), stop_reason: 'end_turn' });
-      return out;
+    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd } }) : null;
+    const started = Date.now();
+    const row = { session_id: session?.id ?? null, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
+    try {
+      if (!live) {
+        const out = mock();
+        Object.assign(row, { mock: 1, model: 'mock', input_tokens: estTokens(inputChars), output_tokens: estTokens(JSON.stringify(out)), stop_reason: 'end_turn' });
+        return out;
+      }
+      const res = await client.beta.messages.create({
+        model,
+        max_tokens: maxTokens,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default', // on a safety decline, the API retries on a fallback model inside the same call
+        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+        cache_control: { type: 'ephemeral' }, // also cache the conversation so far
+        output_config: { effort: config.effort[purpose] || 'medium', format: { type: 'json_schema', schema } },
+        messages,
+      });
+      const u = res.usage || {};
+      // Bill at the dearer of the requested and the serving model, in case a fallback served it.
+      const billModel = price(res.model).out > price(model).out ? res.model : model;
+      Object.assign(row, {
+        model: res.model || model,
+        input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0,
+        cache_write_tokens: u.cache_creation_input_tokens || 0, cache_read_tokens: u.cache_read_input_tokens || 0,
+        cost_usd: costOf(billModel, u), stop_reason: res.stop_reason,
+      });
+      if (res.stop_reason === 'refusal') throw new Error('The AI declined this request.');
+      if (res.stop_reason === 'max_tokens') throw new Error('The AI response was cut off. Please try again.');
+      const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
+    } catch (err) {
+      row.ok = 0;
+      row.error = String(err?.message || err).slice(0, 500);
+      if (err instanceof Anthropic.RateLimitError) throw new LimitError('busy', 'The AI service is busy. Please try again in a minute.');
+      if (err instanceof Anthropic.AuthenticationError) throw new Error('AI is not configured correctly (authentication failed).');
+      if (err instanceof Anthropic.APIConnectionError) throw new Error('Could not reach the AI service. Please try again.');
+      if (err instanceof Anthropic.APIError) throw new Error(`AI service error (${err.status}). Please try again.`);
+      throw err;
+    } finally {
+      row.ms = Date.now() - started;
+      await store.logCall(row, reservation).catch(e => console.error('logCall failed', e));
     }
-    const res = await client.beta.messages.create({
-      model,
-      max_tokens: maxTokens,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default', // on a safety decline, the API retries on a fallback model inside the same call
-      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-      cache_control: { type: 'ephemeral' }, // also cache the conversation so far
-      output_config: { effort: config.effort[purpose] || 'medium', format: { type: 'json_schema', schema } },
-      messages,
-    });
-    const u = res.usage || {};
-    // Bill at the dearer of the requested and the serving model, in case a fallback served it.
-    const billModel = price(res.model).out > price(model).out ? res.model : model;
-    Object.assign(row, {
-      model: res.model || model,
-      input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0,
-      cache_write_tokens: u.cache_creation_input_tokens || 0, cache_read_tokens: u.cache_read_input_tokens || 0,
-      cost_usd: costOf(billModel, u), stop_reason: res.stop_reason,
-    });
-    if (res.stop_reason === 'refusal') throw new Error('The AI declined this request.');
-    if (res.stop_reason === 'max_tokens') throw new Error('The AI response was cut off. Please try again.');
-    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
-  } catch (err) {
-    row.ok = 0;
-    row.error = String(err?.message || err).slice(0, 500);
-    if (err instanceof Anthropic.RateLimitError) throw new LimitError('busy', 'The AI service is busy. Please try again in a minute.');
-    if (err instanceof Anthropic.AuthenticationError) throw new Error('AI is not configured correctly (authentication failed).');
-    if (err instanceof Anthropic.APIConnectionError) throw new Error('Could not reach the AI service. Please try again.');
-    if (err instanceof Anthropic.APIError) throw new Error(`AI service error (${err.status}). Please try again.`);
-    throw err;
   } finally {
-    row.ms = Date.now() - started;
-    logCall.run(row);
-    inFlight--;
-    if (session) sessionLocks.delete(session.id);
+    if (session) await store.unlockSession(session.id);
   }
 }
 

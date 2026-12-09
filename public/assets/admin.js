@@ -29,6 +29,14 @@ function render() {
     <h1 style="font-size:32px;margin-bottom:6px">AI cost and onboarding</h1>
     <p class="sub">Mode: <b>${live ? 'Live (real AI calls, real cost)' : 'Mock (test answers, no cost)'}</b> · Interview model ${esc(D.models.interview)} (${esc(D.effort.interview)} effort) · Framework model ${esc(D.models.framework)} (${esc(D.effort.framework)} effort) · Dates in UTC</p>
 
+    <h2 style="font-size:20px;margin:18px 0 8px">Funnel</h2>
+    <div class="stats">
+      ${[['Code requests', D.funnel.requests], ['Codes created', D.funnel.invites], ['Codes used', D.funnel.started], ['Started interview', D.funnel.interviewing], ['Plans created', D.funnel.plans], ['Plans confirmed', D.funnel.confirmed]]
+        .map(([k, v]) => `<div class="stat"><span>${k}</span><b class="mono">${int(v)}</b></div>`).join('')}
+    </div>
+    <p class="sub" style="margin-top:8px">System: data ${esc(D.store === 'dynamodb' ? 'DynamoDB (backed up)' : 'in memory (test only, lost on restart)')} · Email ${D.email ? 'on' : '<b>off</b>'} · Google Tag Manager ${D.analytics.gtm ? 'on' : 'off'} · Meta Pixel ${D.analytics.meta ? 'on' : 'off'}. Page visits and ad results are in Google Analytics and Meta Events Manager.</p>
+
+    <h2 style="font-size:20px;margin:18px 0 8px">AI spend</h2>
     <div class="stats">
       <div class="stat"><span>Spent today</span><b class="mono">${usd(sp.today.usd)}</b><span>of ${usd(L.dailyUsd)} daily cap</span>${meter(sp.today.usd, L.dailyUsd)}</div>
       <div class="stat"><span>Spent this month</span><b class="mono">${usd(sp.month.usd)}</b><span>of ${usd(L.monthlyUsd)} monthly cap</span>${meter(sp.month.usd, L.monthlyUsd)}</div>

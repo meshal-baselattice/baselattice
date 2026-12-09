@@ -4,7 +4,8 @@ import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { config } from './config.js';
 
 const m = config.mail;
-export const mailEnabled = Boolean(m.from && m.region && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY);
+// On Lambda the function's own role sends mail; elsewhere AWS keys are needed.
+export const mailEnabled = Boolean(m.from && m.region && (process.env.AWS_LAMBDA_FUNCTION_NAME || (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY)));
 const client = mailEnabled ? new SESv2Client({ region: m.region }) : null;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -78,10 +79,10 @@ BaseLattice`;
   return send({ to, subject: 'We have your BaseLattice request', text, html });
 }
 
-export function notifyAdminOfRequest(r) {
+export function notifyAdminOfRequest(r, base = config.publicUrl) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Note: ${r.note || '-'}`];
-  const text = `New onboarding request.\n\n${lines.join('\n')}\n\nReview it: ${config.publicUrl}/admin`;
-  const html = wrap('New onboarding request', `<p style="margin:0 0 14px">${lines.map(esc).join('<br>')}</p><p style="margin:0"><a href="${esc(config.publicUrl)}/admin">Open the admin page</a> to send a code or decline.</p>`);
+  const text = `New onboarding request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
+  const html = wrap('New onboarding request', `<p style="margin:0 0 14px">${lines.map(esc).join('<br>')}</p><p style="margin:0"><a href="${esc(base)}/admin">Open the admin page</a> to send a code or decline.</p>`);
   return send({ to: m.adminTo, subject: `New request: ${r.business}`, text, html, replyTo: r.email });
 }
