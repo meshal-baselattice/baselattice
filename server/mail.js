@@ -175,6 +175,15 @@ The BaseLattice team`;
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
 
+export function notifyAdminOfImport(r, base = SITE()) {
+  if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
+  const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Data is in: ${r.systems || '-'}`, `What to move: ${r.what || '-'}`, `Size: ${r.size || '-'}`, `Details: ${r.details || '-'}`];
+  const text = `New data import request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
+  const html = wrap({ site: base, title: `Import request: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: r.systems || 'Data import', body: `
+<p style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0"><a href="${esc(base)}/admin" style="color:#ffffff">Open the admin page</a></p>` });
+  return send({ to: m.adminTo, subject: `Import request: ${r.business || 'a workspace'}`, text, html, ...(r.email ? { replyTo: r.email } : {}) });
+}
 export function notifyAdminOfRequest(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Note: ${r.note || '-'}`];

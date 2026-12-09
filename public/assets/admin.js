@@ -87,6 +87,13 @@ function render() {
         <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="sub">No requests yet.</td></tr>'}
       </tbody></table></div></section>
 
+    <section class="adm-sec"><h2>Data import requests</h2>
+      <p class="sub">Owners ask us to move their existing data (Excel, Zoho, QuickBooks…) into their workspace. Reply by email to agree how they send the file.</p>
+      <div class="tbl"><table><thead><tr><th>Received</th><th>Business</th><th>Where the data is</th><th>What to move</th><th>Size</th><th style="min-width:200px">Details</th><th>Status</th></tr></thead><tbody>
+      ${(D.imports || []).length ? D.imports.map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.business || '')}<br><span class="sub">${esc(r.email || '')}</span></td><td>${esc(r.systems)}</td><td>${esc(r.what)}</td><td>${esc(r.size)}</td><td>${esc(r.details)}${r.admin_note ? `<br><span class="sub">Note: ${esc(r.admin_note)}</span>` : ''}</td>
+        <td><select data-import="${esc(r.id)}" aria-label="Status">${[['new', 'New'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('') : '<tr><td colspan="7" class="sub">No import requests yet.</td></tr>'}
+      </tbody></table></div></section>
+
     <section class="adm-sec"><h2>Onboardings</h2>
       <div class="tbl"><table><thead><tr><th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Tokens in</th><th class="n">Tokens out</th><th class="n">Cost</th><th></th></tr></thead><tbody>
       ${D.sessions.length ? D.sessions.map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${int(s.tin)}</td><td class="n">${int(s.tout)}</td><td class="n">${usd(s.usd)}</td><td><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button></td></tr>`).join('') : '<tr><td colspan="10" class="sub">No onboardings yet.</td></tr>'}
@@ -105,6 +112,7 @@ function render() {
   bind();
 }
 
+let dashBound = false;
 function bind() {
   $('toggle-ai').addEventListener('click', async () => { await api('/api/admin/settings', { ai_enabled: !D.aiEnabled }); load(); });
   $('limits').addEventListener('submit', async e => {
@@ -113,6 +121,16 @@ function bind() {
     load();
   });
   $('invite').addEventListener('submit', async e => { e.preventDefault(); try { await createInvite({ label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value }); } catch (err) { alert(err.message); } });
+  // #dash stays in the page between renders, so its listeners are attached once only.
+  if (dashBound) return;
+  dashBound = true;
+  $('dash').addEventListener('change', async e => {
+    const s = e.target.closest('select[data-import]');
+    if (!s) return;
+    const note = s.value === 'declined' || s.value === 'done' ? (prompt('Optional note for this request') || '') : '';
+    try { await api(`/api/admin/imports/${encodeURIComponent(s.dataset.import)}`, { status: s.value, note }); } catch (err) { alert(err.message); }
+    load();
+  });
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
     if (!t) return;

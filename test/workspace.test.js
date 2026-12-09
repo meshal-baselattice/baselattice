@@ -1,0 +1,168 @@
+/* Workspace checks: setup, records, isolation, import requests, export and delete. In-memory, no AI. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+Object.assign(process.env, {
+  AWS_LAMBDA_FUNCTION_NAME: 'baselattice-ws-test',
+  AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
+  ADMIN_PASSWORD: 'ws-test-admin-password', SESSION_SECRET: 'p'.repeat(40),
+  PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
+});
+const { app } = await import('../server/app.js');
+const store = await import('../server/store.js');
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+test.after(() => server.close());
+
+let sequence = 0;
+function client(cookies = {}) {
+  const jar = { ...cookies };
+  const ip = `198.51.100.${++sequence}`;
+  const request = async (path, body, method, extraHeaders = {}) => {
+    const response = await fetch(base + path, {
+      method: method || (body === undefined ? 'GET' : 'POST'), redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/json', 'CloudFront-Viewer-Address': `${ip}:1234`,
+        Cookie: Object.entries(jar).map(([key, value]) => `${key}=${value}`).join('; '),
+        ...extraHeaders,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const setCookies = response.headers.getSetCookie();
+    for (const cookie of setCookies) {
+      const first = cookie.split(';')[0];
+      const equal = first.indexOf('=');
+      jar[first.slice(0, equal)] = first.slice(equal + 1);
+    }
+    return {
+      status: response.status, body: await response.json().catch(() => null),
+      headers: response.headers, cookies: setCookies,
+    };
+  };
+  request.jar = jar;
+  return request;
+}
+
+const plan = name => ({
+  business_name: name,
+  one_line: 'Agree client changes before beginning extra work.',
+  how_it_makes_money: 'Project fees and agreed additions.',
+  strategy: { name: 'Low deposit', what_you_offer: 'Ten percent upfront.', why_it_wins: 'Easy commitment.', where_it_can_cost: 'Changes need agreement.' },
+  stages: [{ name: 'Deliver', what_happens: 'Complete the project.', value_created: 'Finished work.', risk: 'Unpriced additions.' }],
+  signals: [{ name: 'Client change', watch_for: 'Extra scope.', act_when: 'Before work.', why_it_matters: 'Paid additions.', where_to_see_it: 'Project messages.' }],
+  playbooks: [{ signal: 'Client change', next_move: 'Price the addition.', owner_role: 'Project manager', due: 'Before work starts', customer_message: 'Please approve this addition.', approved_by: 'Owner', guardrail: 'No unapproved extra work.', check_again: 'On approval.', if_it_works: 'Schedule the change.', if_not: 'Keep original scope.' }],
+  measures: [
+    { name: 'Changes agreed before work', kind: 'profit', how_to_measure: 'Agreed changes divided by all changes.', starting_point: 'Owner must enter baseline.' },
+    { name: 'Days to final payment', kind: 'cash', how_to_measure: 'Payment date minus handover date.', starting_point: 'Owner must enter baseline.' },
+  ],
+  roles: [{ role: 'Project manager', responsibilities: 'Agree changes.' }, { role: 'Owner', responsibilities: 'Approve limits.' }],
+  first_workflow: { name: 'Client changes', why_first: 'Protect project revenue.', steps: ['Record the change.', 'Agree the price before work.'] },
+  assumptions: ['Owner confirms project dates and starting measures.'],
+});
+
+async function fixture({ confirmed = false, withPlan = true, email = true } = {}) {
+  const unique = ++sequence;
+  const name = `Pilot Business ${unique}`;
+  const address = `owner${unique}@example.com`;
+  const invite = await store.createInvite({
+    label: name, max_sessions: 1, budget_usd: null,
+    expires_at: new Date(Date.now() + 864e5).toISOString(),
+    ...(email && { email: address, name: 'Pilot Owner' }),
+  });
+  const token = store.randomToken();
+  const session = await store.createSession(token, invite.code);
+  if (withPlan) {
+    await store.addFramework(session.id, 1, JSON.stringify(plan(name)));
+    if (confirmed) await store.updateFramework(session.id, 1, { confirmed_at: new Date().toISOString() });
+  }
+  await store.updateSession(session.id, { status: confirmed ? 'confirmed' : withPlan ? 'framework' : 'interview', business_name: name });
+  return { owner: client({ bl_s: token }), sessionId: session.id, name, email: address, token };
+}
+
+const accessToken = result => new URL(result.access.url).searchParams.get('token');
+async function confirmAndOpen(f) {
+  f ||= await fixture();
+  const result = await f.owner('/api/session/confirm', {});
+  assert.equal(result.status, 200);
+  const pilot = client();
+  const redemption = await pilot('/api/pilot/access/redeem', { token: accessToken(result.body) });
+  assert.equal(redemption.status, 200);
+  assert.ok(redemption.cookies.some(cookie => cookie.startsWith('bl_p=') && /HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie)), 'pilot authentication uses an HttpOnly SameSite cookie');
+  return { ...f, pilot, access: result.body.access, confirmation: result.body, redemption };
+}
+
+
+const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+test('setup fills the workspace from the confirmed plan', async () => {
+  const f = await confirmAndOpen();
+  const first = await f.pilot('/api/ws');
+  assert.equal(first.status, 200);
+  assert.equal(first.body.profile, null, 'no profile before setup');
+  assert.equal((await f.pilot('/api/ws/setup', { teamSize: '2-5' })).status, 400, 'company name is required');
+  assert.equal((await f.pilot('/api/ws/setup', { companyName: 'Acme', logo: 'data:text/html;base64,PGI+' })).status, 400, 'only images are accepted as logo');
+  const setup = await f.pilot('/api/ws/setup', { companyName: 'Acme Interiors', logo: LOGO, teamSize: '6-10', currency: 'AED', theme: 'light', accent: 'blue' });
+  assert.equal(setup.status, 200);
+  assert.equal(setup.body.profile.companyName, 'Acme Interiors');
+  assert.equal(setup.body.profile.theme, 'light');
+  const count = t => setup.body.records.filter(r => r.type === t).length;
+  assert.equal(count('member'), 2, 'one team member per plan role');
+  assert.equal(count('task'), 2, 'one task per workflow step');
+  assert.equal(count('risk'), 1, 'one risk per plan signal');
+  assert.ok(setup.body.records.filter(r => r.type === 'task').every(t => t.source === 'plan'));
+  const again = await f.pilot('/api/ws/setup', { companyName: 'Acme Interiors' });
+  assert.equal(again.body.records.length, setup.body.records.length, 'setting up again does not duplicate records');
+});
+
+test('records validate fields and project links, and stay private to each business', async () => {
+  const f = await confirmAndOpen();
+  await f.pilot('/api/ws/setup', { companyName: 'Biz One' });
+  const project = await f.pilot('/api/ws/r/project', { name: 'Villa, Jumeirah', value: '250,000', status: 'active' });
+  assert.equal(project.status, 200);
+  assert.equal(project.body.record.value, 250000, 'numbers accept thousands separators');
+  assert.equal((await f.pilot('/api/ws/r/task', { title: 'Price the change', project: 'nope' })).status, 400, 'unknown project is refused');
+  assert.equal((await f.pilot('/api/ws/r/task', { title: 'x', status: 'later' })).status, 400, 'unknown status is refused');
+  assert.equal((await f.pilot('/api/ws/r/invoice', { customer: 'Client A' })).status, 400, 'invoice needs an amount');
+  assert.equal((await f.pilot('/api/ws/r/secret', { a: 1 })).status, 404);
+  const task = await f.pilot('/api/ws/r/task', { title: 'Price the change', project: project.body.record.id, due: '2026-12-20', priority: 'high' });
+  assert.equal(task.status, 200);
+  assert.equal(task.body.record.status, 'todo', 'default status');
+  const moved = await f.pilot(`/api/ws/r/task/${task.body.record.id}`, { status: 'stuck' });
+  assert.equal(moved.body.record.status, 'stuck');
+  assert.equal(moved.body.record.title, 'Price the change', 'partial update keeps other fields');
+  const inv = await f.pilot('/api/ws/r/invoice', { customer: 'Client A', amount: 25000, issued: '2026-12-01', due: '2026-12-31', project: project.body.record.id });
+  assert.equal(inv.status, 200);
+
+  const other = await confirmAndOpen();
+  await other.pilot('/api/ws/setup', { companyName: 'Biz Two' });
+  const theirs = await other.pilot('/api/ws');
+  assert.ok(!theirs.body.records.some(r => r.id === task.body.record.id), 'another business cannot see these records');
+  assert.equal((await other.pilot(`/api/ws/r/task/${task.body.record.id}`, { status: 'done' })).status, 404, 'another business cannot edit these records');
+  assert.equal((await client()('/api/ws')).status, 401, 'signed-out request is refused');
+
+  assert.equal((await f.pilot(`/api/ws/r/project/${project.body.record.id}/delete`, {})).status, 200);
+  const after = await f.pilot('/api/ws');
+  assert.equal(after.body.records.find(r => r.id === task.body.record.id).project, null, 'deleting a project unlinks its tasks');
+});
+
+test('import requests reach the admin, and export and delete cover the workspace', async () => {
+  const f = await confirmAndOpen();
+  await f.pilot('/api/ws/setup', { companyName: 'Import Co' });
+  assert.equal((await f.pilot('/api/ws/import-request', {})).status, 400);
+  const sent = await f.pilot('/api/ws/import-request', { systems: 'Excel and Zoho Books', what: 'Invoices, customers', size: 'About 300 rows', details: 'Last 12 months' });
+  assert.equal(sent.status, 200);
+  const admin = client();
+  assert.equal((await admin('/api/admin/login', { password: 'ws-test-admin-password' })).status, 200);
+  const ov = await admin('/api/admin/overview');
+  const req = ov.body.imports.find(x => x.id === sent.body.id);
+  assert.ok(req, 'admin sees the import request');
+  assert.equal(req.systems, 'Excel and Zoho Books');
+  assert.equal((await admin(`/api/admin/imports/${sent.body.id}`, { status: 'in_progress' })).status, 200);
+
+  await f.pilot('/api/ws/r/bill', { supplier: 'Timber LLC', amount: 4000, date: '2026-12-02', due: '2026-12-16' });
+  const exp = await f.owner('/api/session/export');
+  assert.ok(exp.body.workspace.records.some(r => r.type === 'bill'), 'onboarding export includes the workspace');
+  assert.equal((await f.owner('/api/session/delete', {})).status, 200);
+  assert.equal((await store.wsList(f.sessionId)).length, 0, 'deleting the onboarding removes workspace records');
+  assert.equal(await store.wsProfile(f.sessionId), null, 'and the workspace profile');
+});

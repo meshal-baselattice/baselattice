@@ -36,8 +36,29 @@
     $('pilot-toast').hidden = false;
     toastTimer = setTimeout(() => { $('pilot-toast').hidden=true; }, 3500);
   }
+  let legacyMode = false;
+  function leaveWorkspace() {
+    document.body.classList.remove('ws-mode','ws-locked');
+    view.classList.remove('ws'); delete view.dataset.theme; delete view.dataset.accent;
+  }
+  function startWorkspace() {
+    legacyMode=false;
+    document.body.classList.add('ws-mode');
+    $('pilot-logout').hidden=true; $('pilot-ws-back').hidden=true;
+    view.setAttribute('aria-busy','false');
+    window.BLWorkspace.start({
+      pilot, mount: view, toast,
+      adopt: next => { adoptPilot(next); },
+      reload: () => loadPilot(),
+      signedOut: () => { leaveWorkspace(); showGate({error:'Your sign-in session has ended. Ask for a new sign-in link to return to your workspace.'}); },
+      signOut: () => signOut(),
+      openLegacy: () => { legacyMode=true; leaveWorkspace(); render(); $('pilot-logout').hidden=false; $('pilot-ws-back').hidden=false; window.scrollTo(0,0); },
+    });
+  }
   function showGate({ error = '', token = accessToken, signedOut = false, retry = false } = {}) {
     pilot = null;
+    leaveWorkspace();
+    $('pilot-ws-back').hidden = true;
     $('pilot-logout').hidden = true;
     view.setAttribute('aria-busy','false');
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
@@ -101,8 +122,10 @@
     try {
       const data=await api('/api/pilot');
       adoptPilot(data.pilot);
+      if(window.BLWorkspace && !legacyMode){ startWorkspace(); return; }
       render();
       $('pilot-logout').hidden=false;
+      $('pilot-ws-back').hidden=!window.BLWorkspace;
     } catch (err) {
       showGate({error:err.status===401 ? '' : 'We couldn’t open your pilot just now. Your saved progress is kept. Please try again.',retry:err.status!==401});
     }
@@ -261,12 +284,19 @@
       if(form.isConnected){controls.forEach(({node,disabled})=>{node.disabled=disabled;});button.textContent=label;form.setAttribute('aria-busy','false');}
     }
   });
-  $('pilot-logout').addEventListener('click',async()=>{
+  $('pilot-ws-back').addEventListener('click',()=>{
+    const hasDraft=!!drafts.project||Object.keys(drafts.actions).length||Object.keys(drafts.measures).length;
+    if(hasDraft && !confirm('You have unsaved changes. Leave without saving them?'))return;
+    drafts.project=null;drafts.actions={};drafts.measures={};
+    legacyMode=false; loadPilot();
+  });
+  async function signOut(){
     if(saving)return;
     const hasDraft=!!drafts.project||Object.keys(drafts.actions).length||Object.keys(drafts.measures).length;
     if(hasDraft && !confirm('You have unsaved changes. Sign out without saving them?'))return;
     try{await api('/api/pilot/logout',{});drafts.project=null;drafts.actions={};drafts.measures={};draftOwnerId=null;showGate({signedOut:true});}catch{toast('We couldn’t sign you out just now. Please try again.');}
-  });
+  }
+  $('pilot-logout').addEventListener('click',signOut);
   window.addEventListener('beforeunload',event=>{
     if(!drafts.project&&!Object.keys(drafts.actions).length&&!Object.keys(drafts.measures).length)return;
     event.preventDefault();event.returnValue='';

@@ -207,3 +207,23 @@ export async function spend() {
   return { today, month: m, all };
 }
 export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: true, limit }).then(x => x.map(strip));
+
+/* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
+   Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
+   details and the logo; W#R#<type>#<id> holds one record each. */
+export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE'); return it && strip(it); };
+export const wsSaveProfile = (id, profile) => kv.put({ pk: `S#${id}`, sk: 'W#PROFILE', ...profile, updated_at: now() });
+export const wsList = async id => (await kv.query(`S#${id}`, { begins: 'W#R#' })).map(strip);
+export const wsGet = async (id, type, rid) => { const it = await kv.get(`S#${id}`, `W#R#${type}#${rid}`); return it && strip(it); };
+export async function wsPut(id, rec) { await kv.put({ pk: `S#${id}`, sk: `W#R#${rec.type}#${rec.id}`, ...rec }); return rec; }
+export const wsDel = (id, type, rid) => kv.del(`S#${id}`, `W#R#${type}#${rid}`);
+export const wsNewId = () => seq().slice(-10) + crypto.randomBytes(3).toString('hex');
+
+/* ---------- data import requests from workspace owners ---------- */
+export async function createImportRequest(r) {
+  const id = seq() + crypto.randomBytes(2).toString('hex');
+  await kv.put({ pk: 'IMPORT', sk: id, id, ...r, status: 'new', created_at: now() });
+  return id;
+}
+export const listImportRequests = async (limit = 200) => (await kv.query('IMPORT', { desc: true, limit })).map(strip);
+export const updateImportRequest = (id, set) => kv.update('IMPORT', String(id), { set: { ...set, updated_at: now() } }, [{ exists: true }]);

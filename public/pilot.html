@@ -13,8 +13,10 @@
   <link rel="stylesheet" href="assets/app.css">
   <link rel="stylesheet" href="assets/onboarding-refresh.css">
   <link rel="stylesheet" href="assets/pilot.css">
+  <link rel="stylesheet" href="assets/workspace.css">
   <link rel="stylesheet" href="assets/lattice-background.css">
   <script src="assets/lattice-background.js" defer></script>
+  <script src="assets/workspace.js" defer></script>
   <script src="assets/pilot.js" defer></script>
 </head>
 <body class="onboarding-page pilot-page">
@@ -22,6 +24,7 @@
   <header class="nav onboarding-nav pilot-nav">
     <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
     <span class="pilot-nav-label">Your pilot workspace</span>
+    <button class="linkbtn" id="pilot-ws-back" type="button" hidden>Back to workspace</button>
     <button class="linkbtn" id="pilot-logout" type="button" hidden>Sign out</button>
   </header>
   <main class="pilot-main" id="pilot-main" tabindex="-1">

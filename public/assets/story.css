@@ -1,0 +1,45 @@
+/* Landing page: "BaseLattice in one minute" story and the plain three-step explainer */
+.story-section{padding:56px 0 24px}
+.story-wrap{display:grid;gap:28px;align-items:center}
+.story-intro .eyebrow{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#a3a3a3;margin:0 0 12px}
+.story-intro h2{font-size:clamp(28px,6vw,44px);line-height:1.1;letter-spacing:-.03em;margin:0 0 14px}
+.story-intro p{color:#bdbdbd;font-size:17px;line-height:1.65;margin:0 0 10px;max-width:44ch}
+.story{background:#0b0b0b;border:1px solid #262626;border-radius:18px;padding:14px 14px 10px;color:#f5f5f5}
+.story-bars{display:flex;gap:4px;margin-bottom:12px}
+.story-bars span{flex:1;height:3px;border-radius:3px;background:#2a2a2a;overflow:hidden}
+.story-bars i{display:block;height:100%;width:0;background:#f5f5f5}
+.story-stage{aspect-ratio:16/9;border-radius:12px;background:radial-gradient(circle at 1px 1px,#1a1a1a 1px,transparent 0) 0 0/18px 18px,#070707;display:grid;place-items:center;cursor:pointer;overflow:hidden}
+.story-stage svg{width:100%;height:100%;font-family:Geist,system-ui,sans-serif}
+.story-cap{min-height:118px;padding:14px 4px 6px}
+.story-tag{font-family:"Geist Mono",ui-monospace,monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#30D158;margin:0 0 6px}
+.story-cap p:last-child{font-size:17px;line-height:1.55;margin:0}
+.story-ctrl{display:flex;align-items:center;gap:8px;border-top:1px solid #1f1f1f;padding-top:8px}
+.story-btn{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid #333;background:transparent;color:#f5f5f5;cursor:pointer}
+.story-btn.play{width:48px;height:48px;background:#f5f5f5;color:#0a0a0a;border-color:#f5f5f5}
+.story-btn:disabled{opacity:.35;cursor:default}
+.story-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.story-count{margin-left:auto;font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;color:#8a8a8a}
+/* scene motion */
+.story-stage .go .s-in{opacity:0;transform:translateY(8px);animation:story-in .6s ease-out forwards}
+.story-stage .go .d1{animation-delay:.1s}.story-stage .go .d2{animation-delay:.9s}.story-stage .go .d3{animation-delay:1.8s}
+.story-stage .go .grow{transform-box:fill-box;transform-origin:bottom;animation:story-grow .9s ease-out both}
+.story-stage .go .drips circle{animation:story-drip 1.6s ease-in infinite}
+.story-stage .go .drips circle:nth-child(2){animation-delay:.5s}.story-stage .go .drips circle:nth-child(3){animation-delay:1s}
+.story-stage .go .fill-up{transform-box:fill-box;transform-origin:bottom;animation:story-grow 2.4s ease-out both}
+.story-stage .go .s-draw{stroke-dashoffset:200;animation:story-draw 1.4s 1.8s ease-out forwards}
+@keyframes story-in{to{opacity:1;transform:none}}
+@keyframes story-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes story-drip{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(18px);opacity:0}}
+@keyframes story-draw{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.story-stage .go *{animation:none!important;opacity:1!important;transform:none!important}}
+/* three plain steps */
+.simple-steps{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:10px}
+.simple-steps li{display:grid;grid-template-columns:40px 1fr;gap:14px;align-items:start;background:#0b0b0b;border:1px solid #262626;border-radius:14px;padding:16px}
+.simple-steps .n{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#f5f5f5;color:#0a0a0a;font-weight:600}
+.simple-steps b{display:block;font-size:17px;font-weight:600;margin-bottom:4px}
+.simple-steps span{color:#bdbdbd;font-size:15px;line-height:1.6}
+.simple-steps em{display:block;font-style:normal;font-family:"Geist Mono",ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;margin-top:8px}
+@media(min-width:900px){
+  .story-wrap{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px}
+  .simple-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

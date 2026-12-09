@@ -218,4 +218,5 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const measures = [...req.pilot.measures]; measures[index] = next;
     await save(req, res, { ...req.pilot, measures });
   }));
+  return { needPilot };
 }

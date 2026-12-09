@@ -11,6 +11,7 @@ import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION } from './prompts.js';
 import { ensurePilot, issuePilotAccess, installPilotRoutes, pilotView, PilotError } from './pilot.js';
+import { installWorkspaceRoutes } from './workspace.js';
 
 const problems = checkConfig();
 if (problems.length) throw new Error('Configuration problems:\n- ' + problems.join('\n- '));
@@ -18,7 +19,9 @@ if (problems.length) throw new Error('Configuration problems:\n- ' + problems.jo
 export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', true);
-app.use(express.json({ limit: '64kb' }));
+// Workspace setup and profile carry a small logo image; every other request stays small.
+const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' });
+app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) ? jsonLogo : jsonSmall)(req, res, next));
 app.use(cookieParser());
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
@@ -239,7 +242,8 @@ app.get('/api/session/export', needSession, wrap(async (req, res) => {
   const st = await sessionState(req.s);
   const { frameworks } = await store.sessionData(req.s.id);
   res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot });
+  const [wsProfile, wsRecords] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id)]);
+  res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null });
 }));
 
 app.post('/api/session/delete', needSession, wrap(async (req, res) => {
@@ -249,7 +253,8 @@ app.post('/api/session/delete', needSession, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
+const { needPilot } = installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
+installWorkspaceRoutes({ app, wrap, needPilot, limited });
 
 /* ---------- admin ---------- */
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -275,8 +280,8 @@ app.post('/api/admin/login', wrap(async (req, res) => {
 app.post('/api/admin/logout', (req, res) => { res.clearCookie(ADMIN_COOKIE, cookieOpts); res.json({ ok: true }); });
 
 app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
-  const [L, sp, sessions, invites, requests, calls, enabled] = await Promise.all([
-    effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(),
+  const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
+    effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(), store.listImportRequests(),
   ]);
   const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
   const byPurpose = Object.values(calls.filter(c => !c.mock).reduce((acc, c) => {
@@ -304,9 +309,16 @@ app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     },
     byPurpose, sessions: rows,
     mockCalls: sp.all.mock,
-    invites, requests,
+    invites, requests, imports,
     recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
   });
+}));
+
+app.post('/api/admin/imports/:id', needAdmin, wrap(async (req, res) => {
+  const status = clean(req.body?.status, 20);
+  if (!['new', 'in_progress', 'done', 'declined'].includes(status)) return res.status(400).json({ error: 'Choose a valid status.' });
+  await store.updateImportRequest(clean(req.params.id, 40), { status, admin_note: clean(req.body?.note, 500) || null });
+  res.json({ ok: true });
 }));
 
 app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
