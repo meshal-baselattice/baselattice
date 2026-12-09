@@ -639,3 +639,11 @@
 @media (max-width:520px){.tracker-stats div{border-left:0!important;border-top:1px solid #1a1a1a!important}.tracker-stats div:first-child{border-top:0!important}}
 .tk-chip{left:66%;top:70%}
 @media (max-width:600px){.tk-chip{left:65%;top:74%}}
+
+/* About us */
+.marketing .about-label{margin:0 0 10px}
+.marketing .about-belief{display:grid;gap:28px;margin-top:44px;padding-top:36px;border-top:1px solid #222}
+.marketing .about-quote{font-size:clamp(21px,4.6vw,27px);line-height:1.45;letter-spacing:-.02em;color:#f2f2f2;margin:0;max-width:34ch}
+.marketing .about-more p{font-size:16px;line-height:1.8;color:#999;margin:0 0 16px;max-width:52ch}
+.marketing .about-more b{color:#f2f2f2;font-weight:600}
+@media (min-width:1024px){.marketing .about-belief{grid-template-columns:1.1fr 1fr;gap:70px;align-items:start}}
