@@ -262,7 +262,7 @@ function renderInterview() {
     if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
     const who = `<span class="who vh">${Voice.NAME}</span>`;
     return i === lastAi && !sending
-      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle', 'analyst')}<p>${who}${esc(m.content)}</p></div>`
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
       : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
   }).join('');
   shownMsgs = S.messages.length;
@@ -270,7 +270,7 @@ function renderInterview() {
   const done = S.sections.filter(x => x.status === 'done').length;
   const started = S.sections.filter(x => x.status === 'partial').length;
   const gen = S.canGenerate ? `<div class="gen gen-ai">
-      ${Voice.avatar(54, 'idle', 'analyst')}
+      ${Voice.avatar(54, 'idle')}
       <p><b>${S.ready || S.turnsLeft === 0 ? 'Your answers are ready for a draft.' : 'You can create your first draft now.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'Review it and make it yours.' : 'Add more detail, or review a draft first.'}</span></p>
       <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
     </div>` : '';
@@ -298,7 +298,7 @@ function renderInterview() {
 
   view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? hello : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking', 'analyst')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
+      ${welcome ? hello : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         <div id="err" class="msg err" role="alert" hidden></div>
@@ -473,7 +473,7 @@ function startTalk() {
   window.blLog?.('voice_talk');
   const lastAi = () => [...S.messages].reverse().find(m => m.role === 'assistant')?.content || '';
   Voice.conversation({
-    role: 'analyst', title: Voice.getRoleMeta('analyst').fullLabel,
+    role: 'assistant', title: Voice.NAME,
     intro: lastAi,
     send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Create my plan.`; return lastAi(); },
     onClose: ({ draft }) => { if (draft) answerDraft = draft; renderInterview(); $('answer')?.focus(); },
