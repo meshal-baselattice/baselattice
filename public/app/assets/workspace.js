@@ -409,6 +409,7 @@
     const remCard = rems.length ? `<section class="ws-card"><div class="ws-card-head"><h3>Reminders</h3><a class="ws-link" href="#reminders">All</a></div><ul class="ws-rems">${rems.map(r => `<li class="ws-rem ${r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="Mark “${esc(r.title)}” done"></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.at < nowLocal() ? ' · due' : ''}</span></button></li>`).join('')}</ul></section>` : '';
     return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(String(S.profile.companyName).replace(/[.\s]+$/, ''))}` : ''}.</h2>${lede('Keep today’s priorities in view.')}</section>
       ${ask}
+      ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
       ${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}
       ${window.BLFacts ? BLFacts.today(decisionApi()) : ''}
       ${remCard}

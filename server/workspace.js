@@ -10,6 +10,7 @@ import { assistantCall, aiEnabled } from './ai.js';
 import { installDecisionRoutes } from './decisions.js';
 import { installFactRoutes, syncInterviewFacts } from './facts.js';
 import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
+import { installBriefRoutes, noteVisit } from './brief.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -213,6 +214,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
   installFactRoutes({ app, wrap, needPilot, TYPES, validate });
   installAiPrivacyRoutes({ app, wrap, needPilot, TYPES });
+  installBriefRoutes({ app, wrap, needPilot });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
@@ -224,6 +226,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
       try { if (await syncInterviewFacts(req.pilot.id)) records = await store.wsList(req.pilot.id); profile = await store.wsProfile(req.pilot.id); }
       catch (err) { console.error('interview facts sync failed', err?.message); }
     }
+    try { profile = await noteVisit(req.pilot.id, profile); } catch (err) { console.error('visit note failed', err?.message); }
     const imports = requests.filter(r => r.session_id === req.pilot.id).map(({ id, systems, what, status, created_at, updated_at }) => ({ id, systems, what, status, created_at, updated_at }));
     res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, accents: ACCENTS, modules: MODULES } });
   }));

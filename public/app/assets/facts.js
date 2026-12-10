@@ -35,6 +35,9 @@
   const stateChip = f => `<span class="fx-state s-${esc(f.state)}">${STATE[f.state] || f.state}</span>`;
   const about = f => f.subject_type ? `${esc(f.subject_title || f.subject_type)}${f.field ? ` · ${esc(LINKS[f.subject_type]?.fields[f.field] || f.field)}: <b>${esc(fieldValue(f))}</b>` : ''}` : '';
   const fieldValue = f => (['amount', 'value'].includes(f.field) && f.value !== null && f.value !== '' && !Number.isNaN(Number(String(f.value).replace(/,/g, '')))) ? A.money(Number(String(f.value).replace(/,/g, ''))) : (['due', 'end', 'renew_by', 'paid_on'].includes(f.field) ? fmtDate(f.value) : f.value);
+  /* Freshness: when the owner last confirmed it, kept apart from when it was added or changed. */
+  const freshness = f => [f.confirmed_at ? `Last confirmed ${esc(fmtDate(f.confirmed_at))}` : 'Not confirmed yet',
+    f.check_by ? (stale(f) ? `<b class="fx-old">Out of date since ${esc(fmtDate(f.check_by))}</b>` : `Current until ${esc(fmtDate(f.check_by))}`) : ''].filter(Boolean).join(' · ');
   const sourceLine = f => [SOURCE[f.source_kind] && f.source_ref ? f.source_ref : SOURCE[f.source_kind] || f.source_ref, f.event_on && `happened ${fmtDate(f.event_on)}`, f.received_at && `added ${fmtDate(f.received_at)}`, f.confirmed_at && `${f.state === 'confirmed' ? 'checked' : 'kept'} ${fmtDate(f.confirmed_at)}`].filter(Boolean).map(esc).join(' · ');
   function reason(f) {
     const other = (f.conflicts || []).map(byId).find(Boolean);
@@ -70,11 +73,12 @@
     const open = ui.open === f.id, history = (f.history || []).filter(h => h.action !== 'conflict');
     const undoable = (f.history || []).some(h => h.prev && !h.undone);
     return `<article class="ws-card fx-card ${review ? 'review' : ''}" id="fx-${esc(f.id)}">
-      <div class="fx-top">${stateChip(f)}${f.kind !== 'statement' ? chip(KIND[f.kind] || f.kind) : ''}${stale(f) ? chip('Check again', 'warn') : ''}${deferred(f) ? chip(`Later: ${fmtDate(f.defer_until)}`) : ''}</div>
+      <div class="fx-top">${stateChip(f)}${f.kind !== 'statement' ? chip(KIND[f.kind] || f.kind) : ''}${stale(f) ? chip('Out of date', 'warn') : ''}${deferred(f) ? chip(`Later: ${fmtDate(f.defer_until)}`) : ''}</div>
       <p class="fx-text">${esc(f.text)}</p>
       ${about(f) ? `<p class="fx-about">${about(f)}</p>` : ''}
       ${f.excerpt ? `<blockquote class="fx-quote">${esc(f.excerpt)}</blockquote>` : ''}
       <p class="ws-small fx-src">${sourceLine(f)}</p>
+      ${ACTIVE(f) ? `<p class="ws-small fx-fresh">${freshness(f)}</p>` : ''}
       ${review && reason(f) ? `<p class="fx-why">${reason(f)}</p>` : ''}
       ${ui.correcting === f.id ? correctForm(f) : review ? actions(f) : ''}
       <div class="fx-foot"><button type="button" class="ws-link" data-fx="details" data-id="${esc(f.id)}" aria-expanded="${open}">${open ? 'Hide details' : 'Details'}</button>${!review && ACTIVE(f) && ui.correcting !== f.id ? `<button type="button" class="ws-link" data-fx="correct" data-id="${esc(f.id)}">Correct it</button>` : ''}${undoable ? `<button type="button" class="ws-link" data-fx="undo" data-id="${esc(f.id)}">Undo last change</button>` : ''}</div>

@@ -36,3 +36,5 @@
 .fx-add h3 { margin: 0; font-size: 17px; }
 .fx-today .fx-text { font-size: 15px; }
 .fx-today .ws-btn { align-self: flex-start; }
+.fx-fresh { margin: 2px 0 0; }
+.fx-fresh .fx-old { color: var(--warn, #c98a1b); font-weight: 500; }
