@@ -3,3 +3,127 @@
 .access-page>.onboarding-nav{flex:0 0 auto;width:100%}
 .access-page>.access-layout{flex:1 0 auto;align-content:center;align-items:center;width:100%}
 .access-page>.onboarding-footer{flex:0 0 auto;margin-top:0;width:100%}
+
+/* Invitation welcome: one calm column, Rodo, a headline and one button. */
+.invite-mode .onboarding-nav .back-link{color:var(--mute);font-size:14px}
+.hello{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;max-width:520px;margin:0 auto;padding:8px 24px 40px;box-sizing:border-box}
+.hello[hidden]{display:none}
+.hello:focus{outline:none}
+.hr-body{clip-path:inset(51% 0 0 0)}
+.hello-hi{margin:0 0 6px;font-size:17px;color:#bdbdbd;animation:hello-in .8s .05s both}
+.hello-hi[hidden]{display:none}
+.hello h1{margin:0;font-size:clamp(34px,9.4vw,54px);line-height:1.06;font-weight:600;letter-spacing:-.025em;text-wrap:balance;animation:hello-in .8s .1s both}
+.hello-lead{margin:16px 0 0;max-width:30ch;font-size:clamp(17px,4.6vw,19px);line-height:1.5;color:#b9b9b9;text-wrap:pretty;animation:hello-in .8s .18s both}
+.hello-problem{margin:22px 0 0;max-width:34ch}
+.hello-problem[hidden]{display:none}
+.hp-title{margin:0;font-size:18px;font-weight:600;color:#f4f4f4}
+.hp-text{margin:6px 0 0;color:#b9b9b9;line-height:1.5}
+.hello-form{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;max-width:340px;margin:30px 0 0;animation:hello-in .8s .26s both}
+.hello-form[hidden],.hello-code[hidden],.hello-go[hidden]{display:none}
+.hello-code{display:flex;flex-direction:column;gap:8px;text-align:left}
+.hello-code label{font-size:14px;color:var(--mute)}
+.hello-code input{height:54px;margin:0;padding:0 18px;border:1px solid #333;border-radius:16px;background:#0d0d0d;color:var(--ink);font:500 19px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.12em;text-align:center;text-transform:uppercase;box-shadow:none}
+.hello-code input::placeholder{color:#555;letter-spacing:.12em}
+.hello-code input:focus{outline:none;border-color:#666}
+.hello-code input[aria-invalid=true]{border-color:#e0a39a}
+.hello-go{min-height:56px;font-size:17px;font-weight:600;border-radius:999px;transition:transform .2s ease,opacity .2s}
+.hello-go:active{transform:scale(.98)}
+.hello-err{margin:0;color:#f0b8b0;font-size:15px}
+.hello-err[hidden]{display:none}
+.hello-alt{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:22px 0 0}
+.hello-alt[hidden]{display:none}
+.hello-alt a{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:999px;background:#161616;color:var(--ink);text-decoration:none;font-weight:500}
+.hello-alt a:first-child{background:var(--ink);color:var(--bg)}
+.hello-form:not([hidden])~.hello-alt a:first-child{background:#161616;color:var(--ink)}
+.hello-alt a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.hello-note{margin:16px 0 0;font-size:14px;color:#8d8d8d}
+.hello-note[hidden]{display:none}
+.hello-privacy{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin:36px 0 0;font-size:13px;color:#8d8d8d}
+.hello-privacy a{color:#c9c9c9}
+.hello-more{width:100%;margin:22px 0 0;text-align:left}
+.hello-more>summary{list-style:none;cursor:pointer;text-align:center;font-size:14px;color:var(--mute);min-height:44px;display:flex;align-items:center;justify-content:center;text-decoration:underline;text-underline-offset:3px}
+.hello-more>summary::-webkit-details-marker{display:none}
+.hello-more>summary:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:8px}
+.hello-more .access-card{margin-top:12px;border:0;background:transparent;padding:0;box-shadow:none}
+.invite-mode .onboarding-footer{text-align:center}
+@keyframes hello-in{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.hello *,.hello{animation:none!important}}
+.hello.has-new .hello-more:not([open])>summary{display:none}
+
+/* Rodo, alive: hops in and waves, breathes, looks around, follows the pointer, and gets excited
+   when you reach for "Let's talk". Layers: .hello-rodo (entry and hops) > .hr (breathing) > head. */
+@property --nod{syntax:'<angle>';inherits:false;initial-value:0deg}
+@property --look{syntax:'<angle>';inherits:true;initial-value:0deg}
+.hello-rodo{--rh:160px;margin:0 0 18px;height:var(--rh);transform-origin:50% 100%;animation:rodo-enter 1.1s cubic-bezier(.2,.8,.25,1) both,rodo-hop 9s ease-in-out 2.4s infinite}
+.hr{display:inline-grid;height:var(--rh);transform-origin:50% 100%;animation:rodo-breathe 3.6s ease-in-out 1.1s infinite}
+.hr img{grid-area:1/1;height:var(--rh);width:auto;display:block;-webkit-user-drag:none;user-select:none}
+.hr-head{clip-path:inset(0 0 46% 0);transform-origin:50% 52%;transform:rotate(calc(var(--nod) + var(--look)));transition:--look .6s cubic-bezier(.2,.8,.25,1);animation:rodo-look 8s ease-in-out 1.2s infinite}
+.hello-rodo.is-excited{animation:rodo-bounce .7s cubic-bezier(.3,1.6,.5,1) infinite}
+.hello-rodo.is-excited .hr-head{animation:rodo-happy .7s ease-in-out infinite}
+.hello-rodo.is-going{animation:rodo-go .9s cubic-bezier(.5,-.4,.6,1) forwards}
+@keyframes rodo-enter{0%{opacity:0;transform:translateY(46px) scale(.82)}55%{opacity:1;transform:translateY(-10px) scale(1.03,.98)}75%{transform:translateY(0) scale(1.04,.95)}88%{transform:translateY(-3px) scale(.99,1.02)}100%{transform:none}}
+@keyframes rodo-hop{0%,84%,100%{transform:none}87%{transform:scale(1.04,.94)}91%{transform:translateY(-14px) scale(.97,1.04)}95%{transform:translateY(0) scale(1.05,.94)}98%{transform:scale(.99,1.01)}}
+@keyframes rodo-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.022)}}
+@keyframes rodo-look{0%,100%{--nod:0deg}14%{--nod:-5deg}26%{--nod:-5deg}36%{--nod:2deg}48%{--nod:6deg}58%{--nod:6deg}68%{--nod:-1.5deg}74%{--nod:2deg}80%{--nod:0deg}}
+@keyframes rodo-bounce{0%,100%{transform:none}35%{transform:translateY(-9px) scale(.98,1.03)}65%{transform:translateY(0) scale(1.03,.96)}}
+@keyframes rodo-happy{0%,100%{--nod:-5deg}50%{--nod:5deg}}
+@keyframes rodo-go{0%{transform:none}25%{transform:scale(1.06,.9)}100%{transform:translateY(-60px) scale(.9);opacity:0}}
+@media (min-width:700px){.hello-rodo{--rh:200px}.hello{padding-bottom:64px}}
+@media (max-height:700px){.hello-rodo{--rh:124px;margin-bottom:10px}.hello-form{margin-top:22px}}
+@media (prefers-reduced-motion:reduce){.hello-rodo,.hello-rodo *{animation:none!important;transition:none!important}}
+
+/* A smaller Rodo on the request page. */
+.hello-rodo-sm{--rh:92px;margin:0 0 14px;display:inline-block}
+@media (min-width:700px){.hello-rodo-sm{--rh:110px}}
+
+/* Rodo's face: soft lids that blink, happy eyes and a light blush when excited. Follows the head. */
+.hr-lids{grid-area:1/1;height:var(--rh);width:auto;overflow:visible;pointer-events:none;clip-path:inset(0 0 46% 0);transform-origin:50% 52%}
+.hr-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0;animation:rodo-blink 11s linear 1.8s infinite}
+.hr-lids .lo{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.2,.8,.25,1)}
+.hr-lids .blush{opacity:0;transition:opacity .5s}
+.is-excited .hr-lids .lo{transform:scaleY(1)}
+.is-excited .hr-lids .lid{animation:none;transform:scaleY(0)}
+.is-excited .hr-lids .blush{opacity:.6}
+@keyframes rodo-blink{0%,44%{transform:scaleY(0)}45.4%{transform:scaleY(1)}46.8%,92%{transform:scaleY(0)}93.2%{transform:scaleY(1)}94.4%{transform:scaleY(0)}95.6%{transform:scaleY(1)}96.8%,100%{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){.hr-lids .lid{animation:none!important}}
+
+.hello-rodo .hr-lids{transform:rotate(calc(var(--nod) + var(--look)));animation:rodo-look 8s ease-in-out 1.2s infinite}
+.hello-rodo.is-excited .hr-lids{animation:rodo-happy .7s ease-in-out infinite}
+
+/* How we help: three small steps between the promise and the button. */
+.hello-how{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:400px;margin:26px 0 0;padding:0;position:relative;counter-reset:none}
+.hello-how::before{content:"";position:absolute;top:19px;left:16.6%;right:16.6%;height:1px;background:linear-gradient(90deg,#333,#555,#333);transform-origin:0 50%;animation:hh-line 1s .7s cubic-bezier(.2,.8,.25,1) both}
+.hello-how li{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;animation:hello-in .7s both}
+.hello-how li:nth-child(1){animation-delay:.35s}.hello-how li:nth-child(2){animation-delay:.6s}.hello-how li:nth-child(3){animation-delay:.85s}
+.hh-ic{display:grid;place-items:center;width:38px;height:38px;margin-bottom:6px;border-radius:50%;background:#0d0d0d;border:1px solid #333;color:#e9e9e9}
+.hello-how li:last-child .hh-ic{background:#f4f4f4;color:#0a0a0a;border-color:#f4f4f4}
+.hello-how b{font-size:14px;font-weight:600;color:#f2f2f2}
+.hello-how span:not(.hh-ic){font-size:12.5px;line-height:1.35;color:#8f8f8f;max-width:13ch}
+.hello-how[hidden]{display:none}
+.hello .hello-form{margin-top:28px}
+@keyframes hh-line{from{transform:scaleX(0)}}
+@media (max-height:700px){.hello-how{margin-top:16px}.hh-ic{width:32px;height:32px;margin-bottom:3px}.hello-how::before{top:16px}.hello .hello-form{margin-top:20px}}
+@media (prefers-reduced-motion:reduce){.hello-how::before,.hello-how li{animation:none!important}}
+
+/* Phones: the lattice is part of the first impression. Clearer lines, higher reach, and a slow drifting glow. */
+@media (max-width:639px){
+  body.has-lattice-background .lattice-background{--lattice-size:56px;--lattice-idle-height:78vh;--lattice-idle-width:70vw}
+  body.has-lattice-background .lattice-background::before{opacity:.62}
+  body.has-lattice-background .lattice-background:not([data-active="true"])::after{opacity:.75;-webkit-mask-image:radial-gradient(circle 190px at var(--glow-x,30%) var(--glow-y,70%),#000 0%,rgb(0 0 0 / 55%) 40%,transparent 100%);mask-image:radial-gradient(circle 190px at var(--glow-x,30%) var(--glow-y,70%),#000 0%,rgb(0 0 0 / 55%) 40%,transparent 100%);animation:lattice-drift 16s ease-in-out infinite alternate}
+}
+@property --glow-x{syntax:"<percentage>";inherits:false;initial-value:30%}
+@property --glow-y{syntax:"<percentage>";inherits:false;initial-value:70%}
+@keyframes lattice-drift{0%{--glow-x:22%;--glow-y:78%}35%{--glow-x:70%;--glow-y:62%}70%{--glow-x:58%;--glow-y:88%}100%{--glow-x:30%;--glow-y:55%}}
+@media (prefers-reduced-motion:reduce){body.has-lattice-background .lattice-background::after{animation:none!important}}
+
+/* Small moods on their own: a thoughtful glance now and then, and a warm smile with rosy cheeks. */
+.hr-lids .look{opacity:0;animation:rodo-glance 13s ease-in-out 4s infinite}
+.hr-lids .lo{animation:rodo-smile 19s ease-in-out 7s infinite}
+.hr-lids .blush{animation:rodo-rosy 19s ease-in-out 7s infinite}
+.is-thinking .hr-lids .look{animation:none;opacity:1}
+.is-thinking .hr-lids .lo,.is-thinking .hr-lids .blush{animation:none}
+.is-excited .hr-lids .lo,.is-excited .hr-lids .blush{animation:none}
+@keyframes rodo-glance{0%,58%{opacity:0}60%,74%{opacity:1}76%,100%{opacity:0}}
+@keyframes rodo-smile{0%,40%{transform:scaleY(0)}43%,55%{transform:scaleY(1)}58%,100%{transform:scaleY(0)}}
+@keyframes rodo-rosy{0%,40%{opacity:0}44%,56%{opacity:.55}60%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.hr-lids .look,.hr-lids .lo,.hr-lids .blush{animation:none!important}}
