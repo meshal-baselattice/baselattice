@@ -80,6 +80,7 @@
       <div class="fx-foot"><button type="button" class="ws-link" data-fx="details" data-id="${esc(f.id)}" aria-expanded="${open}">${open ? 'Hide details' : 'Details'}</button>${!review && ACTIVE(f) && ui.correcting !== f.id ? `<button type="button" class="ws-link" data-fx="correct" data-id="${esc(f.id)}">Correct it</button>` : ''}${undoable ? `<button type="button" class="ws-link" data-fx="undo" data-id="${esc(f.id)}">Undo last change</button>` : ''}</div>
       ${open ? `<div class="fx-details"><dl><div><dt>Check again by</dt><dd>${esc(fmtDate(f.check_by)) || '–'}</dd></div>${f.supersedes ? `<div><dt>Replaces</dt><dd>${esc(byId(f.supersedes)?.text || 'an older fact')}</dd></div>` : ''}${f.superseded_by ? `<div><dt>Replaced by</dt><dd>${esc(byId(f.superseded_by)?.text || 'a newer fact')}</dd></div>` : ''}${f.applied ? `<div><dt>Applied to</dt><dd>${esc(f.subject_title || f.applied.type)} on ${esc(fmtDate(f.applied.at))}</dd></div>` : ''}</dl>
         <ol class="fx-history">${history.map(h => `<li>${esc(fmtDate(h.at))} · ${esc({ added: 'Added', confirmed: 'Checked', kept: 'Kept from memory', corrected: 'Added as a correction', superseded: 'Replaced', deferred: `Moved to later (${fmtDate(h.until)})`, rejected: 'Marked not right', disputed: 'Marked conflicting', undo: 'Undone' }[h.action] || h.action)}${h.undone ? ' (undone)' : ''}</li>`).join('')}</ol>
+        <p class="ws-small fx-priv">${f.ai_private === true ? 'Private from AI: Rodo does not see this fact.' : 'Rodo can use this fact.'} <button type="button" class="ws-link" data-fx="ai-private" data-id="${esc(f.id)}">${f.ai_private === true ? 'Allow AI' : 'Keep private from Rodo'}</button></p>
         <button type="button" class="ws-btn ghost danger small" data-fx="delete" data-id="${esc(f.id)}">Delete this fact</button></div>` : ''}
     </article>`;
   }
@@ -146,6 +147,11 @@
     } else if (act === 'later') { const out = await send(`${base}/defer`, { days: 7 }, f); A.toast(out ? 'Rodo will ask again in a week.' : ui.err); }
     else if (act === 'reject') { const out = await send(`${base}/reject`, {}, f); A.toast(out ? 'Marked not right. You can undo this.' : ui.err); }
     else if (act === 'undo') { const out = await send(`${base}/undo`, {}, f); A.toast(out ? out.note || 'Undone.' : ui.err); }
+    else if (act === 'ai-private') {
+      const on = f.ai_private !== true;
+      const out = await send('/api/ws/ai-private', { type: 'fact', id: f.id, private: on }, f);
+      A.toast(out ? (on ? 'Kept private from Rodo.' : 'AI can use this fact again.') : ui.err);
+    }
     else if (act === 'delete') {
       if (!confirm('Delete this fact for good? To keep its history, use “Not right” instead.')) return;
       const out = await send(`${base}/delete`, {}, f); if (out) { ui.open = null; A.toast('Fact deleted.'); } else A.toast(ui.err);

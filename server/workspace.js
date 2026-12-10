@@ -9,6 +9,7 @@ import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
 import { installDecisionRoutes } from './decisions.js';
 import { installFactRoutes, syncInterviewFacts } from './facts.js';
+import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -211,6 +212,7 @@ const planSummary = pilot => ({
 export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
   installFactRoutes({ app, wrap, needPilot, TYPES, validate });
+  installAiPrivacyRoutes({ app, wrap, needPilot, TYPES });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
@@ -267,8 +269,10 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     if (!TYPES[type]) fail(404, 'That kind of record does not exist.');
     const records = await store.wsList(req.pilot.id);
     if (records.filter(r => r.type === type).length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} ${type} records. Ask us about moving to a larger plan.`);
-    let data = validate(type, req.body, { refs: refsOf(records) });
+    const { ai_private: aiPrivate, ...fields } = req.body || {};
+    let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);
+    if (aiPrivate === true) Object.assign(data, privacyFields(true));
     const rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
   }));
@@ -278,9 +282,11 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     const current = await store.wsGet(req.pilot.id, type, String(rid).slice(0, 40));
     if (!current) fail(404, 'That record was not found. It may have been deleted in another window.');
     const records = await store.wsList(req.pilot.id);
-    const { revision, ...body } = req.body || {};
-    let data = validate(type, body, { partial: true, refs: refsOf(records) });
-    if (type === 'task') data = resolveAssignee(data, records, current);
+    const { revision, ai_private: aiPrivate, ...body } = req.body || {};
+    let data = Object.keys(body).length ? validate(type, body, { partial: true, refs: refsOf(records) }) : {};
+    if (type === 'task' && Object.keys(body).length) data = resolveAssignee(data, records, current);
+    // Only the owner's form sends this; AI suggestions go through validate() and cannot.
+    if (typeof aiPrivate === 'boolean' && aiPrivate !== (current.ai_private === true)) Object.assign(data, privacyFields(aiPrivate));
     if (!Object.keys(data).length) fail(400, 'Nothing to update.');
     const rec = await write(store.wsUpdate(req.pilot.id, type, current.id, data, revision));
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });

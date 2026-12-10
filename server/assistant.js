@@ -13,6 +13,7 @@ import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { needSession } from './onboarding.js';
 import { createRodoTools } from './rodo-tools.js';
+import { aiRecords, aiHistory } from './ai-privacy.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -161,7 +162,8 @@ export function ruleAlerts(records, profile, today = todayIso()) {
 }
 
 /* Compact, capped view of the workspace for the AI. Logos and empty fields are left out. */
-function contextText(pilot, profile, records, today) {
+export function contextText(pilot, profile, allRecords, today) {
+  const records = aiRecords(allRecords); // never items kept private from AI
   const keep = r => Object.fromEntries(Object.entries(r).filter(([k, v]) => v !== null && v !== '' && !['created_at', 'updated_at', 'source'].includes(k)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 240) : v]));
   const types = Object.keys(TYPES);
   const rows = types.map(t => {
@@ -281,7 +283,7 @@ async function rodoReply(pilot, text, file, now) {
   const attention = await attentionFor(pilot, { context: data });
   const tools = createRodoTools({ ...data, attention });
   const summary = await tools.execute('get_workspace_summary', {});
-  const history = data.history.filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
+  const history = aiHistory(data.history, data.records).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
     { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },

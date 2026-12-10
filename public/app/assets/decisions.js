@@ -85,6 +85,7 @@
     const list = s?.options?.filter(o => !have.has(o.title.toLowerCase())) || [];
     return `<div class="dc-suggest">${s?.loading ? '<p class="ws-small" role="status">Rodo is thinking…</p>'
       : s ? `${list.length ? `<p class="ws-small">Rodo’s suggestions. Add the ones that fit.</p><ul class="dc-items">${list.map((o, i) => `<li>${optionLine(o)}<button type="button" class="ws-btn small" data-dc-add-suggest="${i}">Add</button></li>`).join('')}</ul>` : '<p class="ws-small">You have added all of Rodo’s suggestions.</p>'}${s.unknowns?.length ? `<p class="ws-small">Worth finding out: ${s.unknowns.map(esc).join(' · ')}</p>` : ''}`
+      : d.ai_private === true ? '<p class="ws-small">This decision is private from AI, so Rodo cannot suggest options. You can still add your own.</p>'
       : `<button type="button" class="ws-btn ghost small" data-dc-suggest>Ask Rodo for options</button><small class="ws-small"> Uses 1 credit. Nothing is saved until you add it.</small>`}</div>`;
   }
 
@@ -128,7 +129,8 @@
   function detail(d) {
     const ev = d.evidence || [], ops = d.options || [], rk = d.accepted_risks || [];
     return `<a class="ws-link dc-back" href="#decisions">← All decisions</a>
-      <header class="dc-head"><h2>${esc(d.title)}</h2><div class="ws-row">${chip(KIND_SHORT[d.kind] || 'Change')}${statusChip(d)}${d.decide_by && d.status === 'open' ? `<span class="ws-small ${daysTo(d.decide_by) < 0 ? 'bad' : ''}">Decide by ${esc(when(d.decide_by))}</span>` : ''}</div></header>
+      <header class="dc-head"><h2>${esc(d.title)}</h2><div class="ws-row">${chip(KIND_SHORT[d.kind] || 'Change')}${statusChip(d)}${d.decide_by && d.status === 'open' ? `<span class="ws-small ${daysTo(d.decide_by) < 0 ? 'bad' : ''}">Decide by ${esc(when(d.decide_by))}</span>` : ''}</div>
+        <p class="ws-small dc-priv">${d.ai_private === true ? 'Private from AI: Rodo does not see this decision.' : 'Rodo can use this decision.'} <button type="button" class="ws-link" data-dc-private="${d.ai_private === true ? 'off' : 'on'}">${d.ai_private === true ? 'Allow AI' : 'Keep private from Rodo'}</button></p></header>
       ${nowCard(d)}${stepCard(d)}
       <details class="dc-all" ${ui.openAll ? 'open' : ''}><summary>Everything in this decision</summary>
         ${section('What changed', 'changed', d.changed ? `<p>${esc(d.changed)}</p><p class="ws-small">${d.changed_on ? `On ${esc(fmtDate(d.changed_on))}` : ''}${d.decide_by ? ` · decide by ${esc(fmtDate(d.decide_by))}` : ''}</p>` : '<p class="ws-muted">Not added</p>')}
@@ -235,6 +237,11 @@
       const k = ds.dcRemove, items = (d[k] || []).filter(x => x.id !== ds.id);
       if (k === 'options' && d.chosen?.option === ds.id) { A.toast('That is your chosen action. Choose another option first.'); return; }
       await send(base, { [k]: items }, d); if (ui.err) A.toast(ui.err); A.draw();
+    }
+    else if ('dcPrivate' in ds) {
+      const on = ds.dcPrivate === 'on';
+      const out = await send('/api/ws/ai-private', { type: 'decision', id: d.id, private: on }, d);
+      A.toast(out ? (on ? 'Kept private from Rodo.' : 'Rodo can suggest options again.') : ui.err); A.draw();
     }
     else if ('dcSuggest' in ds) {
       ui.suggest = { id: d.id, loading: true }; A.draw();

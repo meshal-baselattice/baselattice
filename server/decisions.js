@@ -230,6 +230,7 @@ export function installDecisionRoutes({ app, wrap, needPilot, limited, validate,
   app.post('/api/ws/decisions/:id/suggest', needPilot, wrap(async (req, res) => {
     const d = await get(req);
     if (!d.changed && !d.title) fail(400, 'Say what changed first.');
+    if (d.ai_private === true) fail(409, 'This decision is private from AI, so Rodo cannot suggest options. You can add your own, or allow AI for it.');
     if (await limited(req, 'decision-suggest', 20, 3600e3)) fail(429, 'You have asked for options several times this hour. Please try again later.');
     await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
     if (!(await store.takeAssistantCredit(req.pilot.id, 1))) fail(402, 'You have used all your credits. You can still add your own options.');

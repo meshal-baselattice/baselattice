@@ -2,6 +2,7 @@
    never choose a tenant or a database partition. Counts cover all supplied records. */
 import { TYPES } from './workspace.js';
 import { needsReview, isStale } from './facts.js';
+import { aiRecords, aiAlerts, aiHistory } from './ai-privacy.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -54,7 +55,9 @@ export const RODO_TOOL_DEFINITIONS = [
   { name: 'get_business_attention', description: 'Read the current in-app business attention items supplied by the monitoring service. Use the evidence, next step and responsible role to explain what needs action. These alerts cover recorded data, not external bank accounts, inboxes or events that have not been recorded. Never present a proposed follow-up as already completed.', input_schema: schema({}) },
 ];
 
-export function createRodoTools({ pilot = {}, profile = {}, records = [], framework = null, history = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention = [] } = {}) {
+export function createRodoTools({ pilot = {}, profile = {}, records: allRecords = [], framework = null, history: allHistory = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention: allAttention = [] } = {}) {
+  // Items the owner keeps private from AI never reach these tools (ai-privacy.js).
+  const records = aiRecords(allRecords), attention = aiAlerts(allAttention, allRecords), history = aiHistory(allHistory, allRecords);
   // Defense in depth when a caller accidentally includes records bearing another partition.
   const sameTenant = r => !['tenantId', 'pilotId', 'session_id'].some(k => r[k] && r[k] !== pilot.id) && (!r.pk || r.pk === `S#${pilot.id}`);
   const rows = records.filter(r => knownType(r.type) && typeof r.id === 'string' && !r.deleting && sameTenant(r));

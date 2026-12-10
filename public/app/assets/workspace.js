@@ -649,7 +649,12 @@
     const modules = `<section class="ws-card" id="modules"><h3>Keep your workspace focused</h3><p class="ws-muted">${window.Voice ? Voice.NAME : 'We'} suggested these from your plan. Tasks, projects, people, invoices, bills, revenue and costs, risks and reminders stay available. Hiding a module does not delete its records.</p>
       <form id="ws-modules" class="ws-form">${Object.entries(o.modules || {}).map(([k, label]) => `<label class="ws-row ws-check"><input type="checkbox" name="m" value="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
       <div class="ws-row"><button class="ws-btn" type="submit">Save</button></div><p class="ws-small" role="status" id="modules-status"></p></form></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + `
+    const privateRows = S.records.filter(r => r.ai_private === true);
+    const privLabel = r => r.title || r.name || r.text || r.customer || r.supplier || r.number || r.category || NAMES[r.type] || r.type;
+    const privacy = `<section class="ws-card" id="ai-private"><h3>Private from AI</h3><p class="ws-muted">Items you mark private stay in your workspace but are not sent to our AI provider: Rodo’s answers, the weekly review, the daily review and decision suggestions leave them out. So do facts about them, tasks in a private project, and alerts or earlier messages that name them. Rodo’s advice may be less complete. Checks for overdue work and payments still include them, because they do not use AI.</p>
+      ${privateRows.length ? `<ul class="ws-priv-list">${privateRows.map(r => `<li><span><b>${esc(privLabel(r))}</b><small>${esc(r.type === 'fact' ? 'fact' : r.type === 'decision' ? 'decision' : NAMES[r.type] || r.type)}</small></span><button class="ws-btn small ghost" type="button" data-ai-allow="${esc(r.type)}" data-id="${esc(r.id)}">Allow AI</button></li>`).join('')}</ul>` : '<p class="ws-small">Nothing is private from AI yet. Open any record, fact or decision and choose “Keep private from Rodo”.</p>'}
+      <p class="ws-small">Messages you type to Rodo are sent as written, so leave out anything you want to keep private.</p></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + privacy + `
       <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
@@ -660,6 +665,11 @@
       <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your workspace profile and business records here. Your onboarding page also exports your conversation, action plans and assistant history. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn" href="/onboard">Plan and data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
+    main.querySelectorAll('[data-ai-allow]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { const res = await call('/api/ws/ai-private', { type: b.dataset.aiAllow, id: b.dataset.id, private: false }); S.records = res.records; draw(); ctx.toast('AI can use this item again.'); }
+      catch (x) { b.disabled = false; if (!x.quiet) ctx.toast(x.message); }
+    }));
     main.querySelector('[data-password-toggle]')?.addEventListener('click', e => {
       const input = main.querySelector('#pw-new'), show = input.type === 'password';
       input.type = show ? 'text' : 'password'; e.currentTarget.textContent = show ? 'Hide password' : 'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show));
@@ -932,7 +942,9 @@
     const data = rec || { ...preset };
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-sheet-title" novalidate>
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
-      <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}<p class="ws-err" role="alert" hidden></p></div>
+      <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}
+        <div class="ws-f wide ws-priv"><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
+        <p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       ${[['customers', partyNames('customer')], ['suppliers', partyNames('supplier')], ['partys', [...partyNames('customer'), ...partyNames('supplier')]]].map(([k, list]) => `<datalist id="ws-${k}">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
       <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
@@ -983,6 +995,8 @@
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
       const body = Object.fromEntries(new FormData(form));
+      body.ai_private = form.elements.ai_private.checked;
+      if (!rec && !body.ai_private) delete body.ai_private;
       if (type === 'task') {
         const matches = all('member').filter(m => [m.name, m.role].some(v => v && v.toLowerCase() === String(body.assignee || '').trim().toLowerCase()));
         const linked = matches.find(m => m.id === rec?.assigneeId);

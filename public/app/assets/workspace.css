@@ -697,3 +697,15 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 
 /* Gentle Rodo: keep the hero body still while the head moves slowly. */
 .rd-live, .rd-enter .rd-live, .rd-home:has(.ws-ai-form.has-text) .rd-live { animation: none; }
+
+/* Private from AI (roundtable step 2). */
+.ws-priv { border-top: 1px solid var(--line, #e5e5e5); padding-top: 12px; margin-top: 4px; }
+.ws-priv small { display: block; margin-top: 4px; }
+.ws-priv-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.ws-priv-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #e5e5e5); border-radius: 10px; }
+.ws-priv-list li span { display: grid; gap: 2px; min-width: 0; }
+.ws-priv-list li b { overflow-wrap: anywhere; font-weight: 500; }
+.ws-priv-list li small { color: var(--mute); text-transform: capitalize; }
+.ws-priv .ws-check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.ws-priv input[type=checkbox] { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--ink); }
+.dc-priv { margin: 8px 0 0; }
