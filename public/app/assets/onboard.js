@@ -113,7 +113,7 @@ function renderGenerating() {
   const startedAt = Date.parse(S.generation?.startedAt);
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
   view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
-    ${Voice.avatar(120, 'idle', 'researcher')}
+    ${Voice.avatar(120, 'idle')}
     <p class="onboarding-eyebrow">Rodo · draft requested</p>
     <h1 id="gen-h">${redraft ? 'Your updated plan is requested' : 'Your first plan is requested'}</h1>
     <p class="lead" id="gen-status" role="status" aria-live="polite">Request accepted. Your draft is not ready yet.</p>
@@ -135,7 +135,6 @@ function renderConsent() {
     <p class="onboarding-eyebrow">Your business. Your control.</p>
     <h1 id="consent-title">Before we get started.</h1>
     <p class="lead">Start with a change or decision in your business. Rodo learns the wider picture as you talk. Read how your information is used before you begin.</p>
-    ${window.RodoTeam?.html({ compact: true, selected: 'analyst' }) || ''}
     <ul class="ticks">
       <li><b>How your information is used.</b> The privacy notice explains access by the BaseLattice operator and service providers.</li>
       <li><b>Rodo drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
@@ -183,37 +182,7 @@ function mapHtml() {
   </details>`;
 }
 
-/* Short, quiet sounds for sending and receiving, made in the browser (no audio files).
-   Off when the owner turns them off; the choice is remembered on this device. */
-const chime = (() => {
-  let ctx = null;
-  const on = () => { try { return localStorage.getItem('bl-sound') === 'on'; } catch { return false; } };
-  function note(freq, to, start, dur, vol) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + start;
-    o.type = 'sine';
-    o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ctx.destination);
-    o.start(t); o.stop(t + dur + 0.02);
-  }
-  function play(notes) {
-    if (!on()) return;
-    try {
-      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume();
-      notes.forEach(n => note(...n));
-    } catch { /* no audio */ }
-  }
-  return {
-    on,
-    send: () => { play([[520, 880, 0, 0.11, 0.05]]); try { navigator.vibrate?.(8); } catch { /* none */ } },
-    receive: () => play([[660, 660, 0, 0.09, 0.035], [990, 990, 0.08, 0.14, 0.03]]),
-    toggle: () => { try { localStorage.setItem('bl-sound', on() ? 'off' : 'on'); } catch { /* private mode */ } return on(); },
-  };
-})();
+// No chat sounds: sending, replies and every other event are silent; their result is shown as text.
 let shownMsgs = -1;
 let mapPanel = false;   // phone: business map panel open over the chat
 // Business notes sit beside the conversation from 1200px wide; below that they open as a drawer
@@ -258,7 +227,6 @@ function syncMapFocus(focus = true) {
 mobileMap.addEventListener('change', () => syncMapFocus(false));
 const SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
 
 /* Business notes: what Rodo has understood, grouped, and marked by where each point comes from. */
 const NOTE_GROUPS = [['understanding', 'Business understanding'], ['advantage', 'Why customers choose you'], ['decision', 'Commercial decisions'], ['figure', 'Figures'], ['risk', 'Potential risks'], ['operations', 'How the work gets done'], ['opportunity', 'Opportunities']];
@@ -320,7 +288,7 @@ function renderInterview() {
     if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
     const who = `<span class="who vh">${Voice.NAME}</span>`;
     return i === lastAi && !sending
-      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.portrait()}<p>${who}${esc(m.content)}</p></div>`
       : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
   }).join('');
   shownMsgs = S.messages.length;
@@ -345,16 +313,15 @@ function renderInterview() {
   const left = `<div class="discovery-choices">${welcome ? `<button class="iv-help" id="help-start" type="button" ${canType ? '' : 'disabled'}>${SPARK}Help me start</button>` : ''}${canType ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
 
-  // One header: the logo on the left; notes, sound and "Continue later" on the right.
+  // One header: the logo on the left; notes and "Continue later" on the right.
   let tools = $('nav-tools');
   if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
   tools.hidden = false;
-  tools.innerHTML = `<button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
-    <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
+  tools.innerHTML = `<button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
 
   view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
+      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status"><span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
@@ -428,13 +395,6 @@ function bindInterview() {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (e.metaKey || e.ctrlKey || (desktop && !e.shiftKey)) { e.preventDefault(); send(); }
   });
-  $('sound').addEventListener('click', e => {
-    const on = chime.toggle(), b = e.currentTarget;
-    b.setAttribute('aria-pressed', on);
-    b.setAttribute('aria-label', `Chat sounds ${on ? 'on' : 'off'}`);
-    b.innerHTML = soundIcon(on);
-    if (on) chime.receive();
-  });
   $('map-open').addEventListener('click', () => {
     if (mapPanel) { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(false); renderInterview(); return; }
     mapPanel = true; mapOpen = true; freshSeen = true;
@@ -507,7 +467,7 @@ function startWaitNotes() {
   waitTimer = setInterval(() => {
     const el = $('wait-note');
     if (!sending || !el) { clearInterval(waitTimer); return; }
-    const text = Date.now() - t0 >= 16000 ? 'Still waiting for a reply. Your question has not changed.' : 'Waiting for a reply…';
+    const text = Date.now() - t0 >= 4000 ? 'Still waiting for a reply.' : 'Waiting for a reply…';
     if (el.textContent !== text) el.textContent = text;
   }, 500);
 }
@@ -587,7 +547,6 @@ async function send(skip = false, spoken = null) {
   sending = true;
   if (!skip) answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
-  chime.send();
   renderInterview();
   startWaitNotes();
   try {
@@ -598,7 +557,6 @@ async function send(skip = false, spoken = null) {
     savedAt = Date.now();
     if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }
     if (!mobileMap.matches && !notesClosedByOwner && (S.notes || []).length) mapPanel = true;
-    chime.receive();
     renderInterview();
     $('answer').focus();
     setTimeout(() => { const el = $('iv-status'); if (el && Date.now() - savedAt >= 3400) el.outerHTML = savedHtml(); }, 3600);
@@ -791,7 +749,7 @@ function renderFramework() {
       <li class="${confirmed ? 'now' : ''}"${confirmed ? ' aria-current="step"' : ''}><span>3</span>Your workspace</li>
     </ol>
 
-    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave', 'researcher')}<p><b>${Voice.getRoleMeta('researcher').fullLabel}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
+    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.portrait(52)}<p><b>${Voice.NAME}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
 
     <section class="part" id="p-glance" aria-labelledby="h-glance">
       <p class="onboarding-eyebrow">Your business action plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>

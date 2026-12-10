@@ -431,6 +431,8 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-ai-say.typing { align-items: center; gap: 8px; padding: 4px 0; min-height: 28px; }
 .ws-ai-listen { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-top: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; }
 .ws-ai-listen:hover { background: var(--panel2); color: var(--ink); }
+.ws-ai-listen.on { width: auto; min-height: 44px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 999px; color: var(--ink); font: inherit; font-size: 14px; font-weight: 550; }
+@media (pointer: coarse) { .ws .ws-ai-listen { width: 44px; height: 44px; } .ws .ws-ai-listen.on { width: auto; } }
 .ws-ai-all { margin: 8px 0 0; }
 .ws-ai-file { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 4px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line2); font-size: 13px; }
 .ws-ai-file::before { content: ""; width: 12px; height: 14px; border: 1.5px solid currentColor; border-radius: 2px; opacity: .7; }
@@ -779,10 +781,11 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 /* Rodo home, minimal: one hero, one ask box, a row of quick questions, then what matters. */
 .rd-home { gap: 22px; padding: 4px 0 28px; max-width: 640px; margin: 0 auto; }
 .rd-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 6px; }
-.rd-live { height: 150px; margin-bottom: 14px; transform-origin: 50% 100%; animation: rdl-hop 9s ease-in-out 2.4s infinite; }
-.rd-live .rodo.rodo-split { animation: rdl-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
-.rd-home:has(.rz:focus-within) .rd-live .rodo:not(.rodo-gentle) .rd-head { animation: rd-listen 3.2s ease-in-out infinite; }
-.rd-home:has(.ws-ai-form.has-text) .rd-live { animation: rdl-nod 1.4s ease-in-out infinite; }
+/* Full-body welcome on a first visit: 128px phone, 144px desktop, still. Return visits use the portrait. */
+.rd-live { height: 128px; margin-bottom: 14px; }
+@media (min-width: 900px) { .rd-live { height: 144px; } }
+.rd-hero-return { flex-direction: row; justify-content: center; gap: 12px; text-align: left; }
+.rd-hero-return .rd-date { margin: 0; }
 .rd-date { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .rd-home .rd-hi { font-size: clamp(30px, 7.6vw, 44px); line-height: 1.08; letter-spacing: -.03em; font-weight: 650; max-width: 16ch; text-wrap: balance; }
 .rd-home .rd-sub { margin: 12px 0 0; font-size: 15px; color: var(--mute); }
@@ -810,16 +813,9 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-loading > * { visibility: hidden; }
 .rd-enter > * { animation: rdl-in .7s cubic-bezier(.2,.8,.25,1) both; }
 .rd-enter > :nth-child(2) { animation-delay: .12s; } .rd-enter > :nth-child(3) { animation-delay: .2s; } .rd-enter > :nth-child(n+4) { animation-delay: .28s; }
-.rd-enter .rd-live { animation: rdl-pop 1s cubic-bezier(.2,.8,.25,1) both, rdl-hop 9s ease-in-out 2.4s infinite; }
 @keyframes rdl-in { from { opacity: 0; transform: translateY(14px); } }
-@keyframes rdl-pop { 0% { opacity: 0; transform: translateY(40px) scale(.82); } 55% { opacity: 1; transform: translateY(-8px) scale(1.03,.98); } 75% { transform: scale(1.04,.95); } 100% { transform: none; } }
-@keyframes rdl-hop { 0%,84%,100% { transform: none; } 87% { transform: scale(1.04,.94); } 91% { transform: translateY(-12px) scale(.97,1.04); } 95% { transform: scale(1.05,.94); } 98% { transform: scale(.99,1.01); } }
-@keyframes rdl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.012,1.022); } }
-@keyframes rdl-nod { 0%,100% { transform: none; } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .rd-home *, .rd-live { animation: none !important; } }
 
-/* Gentle Rodo: keep the hero body still while the head moves slowly. */
-.rd-live, .rd-enter .rd-live, .rd-home:has(.ws-ai-form.has-text) .rd-live { animation: none; }
 
 /* Private from AI (roundtable step 2). */
 .ws-priv { border-top: 1px solid var(--line, #e5e5e5); padding-top: 12px; margin-top: 4px; }
@@ -869,3 +865,9 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
   .ws .ws-qs select { height: var(--target-touch); }
   .ws .rz { gap: 8px; }
 }
+
+/* Conversation header: Rodo's portrait beside his name and a plain status, aligned to the text column. */
+.rd-head { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; }
+.rd-head > div { display: grid; gap: 1px; min-width: 0; }
+.rd-head b { font-size: 15px; }
+.ws-ai-out .rodo-portrait { margin-bottom: 8px; }

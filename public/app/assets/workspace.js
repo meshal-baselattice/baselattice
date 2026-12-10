@@ -1046,7 +1046,7 @@
     try { if (Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
     const addr = esc(L.url.replace(/^https?:\/\//, ''));
     sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move ws-pw" role="dialog" aria-modal="true" aria-labelledby="ws-pw-h" novalidate>
-      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'idle') : ''}
+      <div class="ws-sheet-body ws-move-body">
         <h2 id="ws-pw-h">Choose a password</h2>
         <p class="ws-muted">Sign in any time without waiting for an email link. Your workspace address:</p><p class="ws-addr">${addr}</p>
         <div class="ws-f"><label for="pwm-email">Email</label><input id="pwm-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
@@ -1089,7 +1089,7 @@
     const sheet = root.querySelector('#ws-sheet');
     if (!sheet || !sheet.hidden) return;
     sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move" role="dialog" aria-modal="true" aria-labelledby="ws-move-h" novalidate>
-      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'wave') : ''}
+      <div class="ws-sheet-body ws-move-body">
         <h2 id="ws-move-h">Your workspace is ready</h2>
         <p class="ws-muted">Bring your existing work with you. Tell us where your records are to request import help. Or attach a spreadsheet or photo to ${window.Voice ? Voice.NAME : 'the assistant'} and review the records it suggests.</p>
         <div class="ws-f"><label for="mv-sys">Where are they now?</label><input id="mv-sys" name="systems" maxlength="300" placeholder="For example Excel, Trello, WhatsApp or paper"></div>

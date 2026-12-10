@@ -4,69 +4,39 @@
 .rodo{position:relative;display:inline-flex;align-items:flex-end;justify-content:center;flex:0 0 auto;height:var(--s);vertical-align:middle}
 .rodo img{display:block;height:100%;width:auto}
 .rodo::after{content:"";position:absolute;left:50%;bottom:-2px;width:70%;height:10%;transform:translateX(-50%);border-radius:50%;background:none;opacity:0;pointer-events:none}
-.rodo[data-state=idle]{animation:rd-bob 3.4s ease-in-out infinite}
-.rodo[data-state=wave]{animation:rd-sway 2.4s ease-in-out infinite;transform-origin:50% 100%}
-.rodo[data-state=listening]::after{animation:rd-glow 1.3s ease-in-out infinite}
-.rodo[data-state=listening]{animation:rd-bob 1.6s ease-in-out infinite}
-.rodo[data-state=thinking]{animation:rd-tilt 2.2s ease-in-out infinite;transform-origin:50% 100%}
-.rodo[data-state=speaking]{animation:rd-talk .42s ease-in-out infinite alternate;transform-origin:50% 100%}
-@keyframes rd-bob{50%{transform:translateY(-3px)}}
-@keyframes rd-sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
-@keyframes rd-glow{50%{opacity:1}}
-@keyframes rd-tilt{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
-@keyframes rd-talk{from{transform:scale(1)}to{transform:scale(1.03) translateY(-2px)}}
+/* Stillness is the default. Rodo reacts once to a real event (listening started, a reply is
+   being prepared, Rodo is speaking) and then holds still until the next event. Nothing loops,
+   nothing follows the pointer, and the art never moves while the owner is reading or typing.
+   Timing: the head begins 100ms after the event, turns 2-3deg over 180ms, then holds. */
 .rodo-split{display:inline-grid}
 .rodo-split img{grid-area:1/1;height:var(--s);width:auto}
 .rodo-split .rd-body{clip-path:inset(51% 0 0 0)}
-.rodo-split .rd-head{clip-path:inset(0 0 46% 0);transform-origin:50% 52%;animation:rd-look 7s ease-in-out infinite}
-.rodo-split[data-state],.rodo-split[data-state]::after{animation:none}
-.rodo-split[data-state=listening] .rd-head{animation:rd-listen 3.2s ease-in-out infinite}
-.rodo-split[data-state=speaking] .rd-head{animation:rd-speak 1.6s ease-in-out infinite}
-.rodo-split[data-state=thinking] .rd-head{animation:rd-think 4s ease-in-out infinite}
-@keyframes rd-look{0%,100%{transform:rotate(0)}25%{transform:rotate(-2.5deg)}70%{transform:rotate(2.5deg)}}
-@keyframes rd-listen{0%,100%{transform:rotate(3.5deg)}50%{transform:rotate(5deg) translateY(1px)}}
-@keyframes rd-speak{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1.2deg) translateY(-1px)}}
-@keyframes rd-think{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(-3.5deg)}}
-@media (prefers-reduced-motion:reduce){.rodo,.rodo::after,.rodo .rd-head{animation:none!important}}
+.rodo-split .rd-head{clip-path:inset(0 0 46% 0);transform-origin:50% 52%}
+.rodo-split[data-state=listening] .rd-head{animation:rd-attend-listen 180ms cubic-bezier(.2,0,0,1) 100ms both}
+.rodo-split[data-state=thinking] .rd-head{animation:rd-attend-think 180ms cubic-bezier(.2,0,0,1) 100ms both}
+@keyframes rd-attend-listen{from{transform:none}to{transform:rotate(2.5deg)}}
+@keyframes rd-attend-think{from{transform:none}to{transform:rotate(-2deg)}}
 
-/* New Rodo companions. Background positioning selects whole, aligned frames;
-   steps(1,end) prevents any neighbouring frame from sliding through the crop. */
+/* The companion sprites stay as reference art: a still frame per state, no loops. */
 .rodo-role{width:calc(var(--s) * var(--role-ratio,1));overflow:visible;isolation:isolate}
 .rodo-role .rd-role-frame{display:block;position:relative;z-index:1;width:100%;height:100%;background-image:var(--rodo-sheet);background-repeat:no-repeat;background-size:300% 200%;background-position:0 0;transform-origin:50% 100%}
-.rodo-role[data-state=idle]{animation:rd-role-breathe 4.8s ease-in-out infinite}
-.rodo-role[data-state=idle] .rd-role-frame{animation:rd-role-blink 6.8s steps(1,end) infinite}
-.rodo-role[data-state=blink]{animation:none}
 .rodo-role[data-state=blink] .rd-role-frame{background-position:50% 0}
-.rodo-role[data-state=listening]{animation:rd-role-listen 3.6s ease-in-out infinite;transform-origin:50% 100%}
-.rodo-role[data-state=listening] .rd-role-frame{animation:rd-role-blink 8.2s steps(1,end) infinite}
-.rodo-role[data-state=wave]{animation:rd-role-wave 2.5s ease-in-out infinite;transform-origin:50% 100%}
-.rodo-role[data-state=wave] .rd-role-frame{background-position:100% 0;animation:rd-role-wave-frames .85s steps(1,end) infinite}
-.rodo-role[data-state=thinking]{animation:rd-role-think 4.6s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=wave] .rd-role-frame{background-position:100% 0}
 .rodo-role[data-state=thinking] .rd-role-frame{background-position:50% 100%}
-.rodo-role[data-state=speaking]{animation:rd-role-breathe 2.2s ease-in-out infinite}
-.rodo-role[data-state=speaking] .rd-role-frame{background-position:100% 100%;animation:rd-role-speak-frames .76s steps(1,end) infinite}
-@keyframes rd-role-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
-@keyframes rd-role-blink{0%,45%,48%,100%{background-position:0 0}46%,47%{background-position:50% 0}}
-@keyframes rd-role-listen{0%,100%{transform:rotate(1deg)}50%{transform:rotate(1.8deg) translateY(-1px)}}
-@keyframes rd-role-wave{0%,100%{transform:rotate(-.7deg)}50%{transform:rotate(.7deg)}}
-@keyframes rd-role-wave-frames{0%,49.99%{background-position:100% 0}50%,100%{background-position:0 100%}}
-@keyframes rd-role-think{0%,100%{transform:rotate(-.5deg)}50%{transform:rotate(-1.2deg) translateY(-1px)}}
-@keyframes rd-role-speak-frames{0%,49.99%{background-position:100% 100%}50%,100%{background-position:0 0}}
-@media (prefers-reduced-motion:reduce){.rodo-role,.rodo-role::after,.rodo-role .rd-role-frame{animation:none!important;transition:none!important}}
-
-/* Opt-in quiet companions: the body stays still while the head looks around.
-   The same sprite position runs on both layers, so blinks and greeting poses align. */
-.rodo.rodo-gentle[data-state],.rodo.rodo-gentle[data-state]::after{animation:none;transform:none}
 .rodo.rodo-gentle.rodo-role{--rd-neck:54%;display:inline-grid}
 .rodo.rodo-gentle[data-role=analyst]{--rd-neck:60%}
 .rodo-gentle.rodo-role>.rd-role-body{position:absolute;inset:0;clip-path:inset(calc(var(--rd-neck) - 2%) 0 0 0)}
 .rodo-gentle.rodo-role>.rd-role-head{display:block;position:absolute;inset:0;z-index:2;clip-path:inset(0 0 calc(98% - var(--rd-neck)) 0);transform-origin:50% var(--rd-neck)}
 .rodo-gentle.rodo-role>.rd-role-head>.rd-role-frame{width:100%;height:100%}
-.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head{animation:rd-gentle-look 9.6s ease-in-out infinite}
-.rodo.rodo-gentle[data-role=analyst] .rd-role-head{animation-duration:10.8s}
-.rodo.rodo-gentle[data-role=researcher] .rd-role-head{animation-duration:11.6s;animation-direction:reverse}
-@keyframes rd-gentle-look{0%,100%{transform:rotate(0)}28%{transform:rotate(-1.4deg)}72%{transform:rotate(1.4deg)}}
-@media(prefers-reduced-motion:reduce){.rodo.rodo-gentle,.rodo.rodo-gentle::after,.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head,.rodo.rodo-gentle .rd-role-frame{animation:none!important;transition:none!important}}
+
+/* Conversation portrait: Rodo's head and shoulders in a padded rounded square, so the
+   glasses rims, headset boom and chin are never cut. Decorative; the name and status are text. */
+.rodo-portrait{position:relative;display:inline-block;flex:0 0 auto;width:var(--p,56px);height:var(--p,56px);border-radius:calc(var(--p,56px) * .26);overflow:hidden;background:rgba(158,216,204,.12);vertical-align:middle}
+.rodo-portrait img{position:absolute;left:calc(var(--p,56px) * .07);top:calc(var(--p,56px) * .12);width:calc(var(--p,56px) * .86);height:auto;max-width:none;transform-origin:50% 30%}
+.rodo-portrait[data-state=listening] img{animation:rd-attend-listen 180ms cubic-bezier(.2,0,0,1) 100ms both}
+.rodo-portrait[data-state=thinking] img{animation:rd-attend-think 180ms cubic-bezier(.2,0,0,1) 100ms both}
+
+@media (prefers-reduced-motion:reduce){.rodo,.rodo::after,.rodo .rd-head,.rodo-role .rd-role-frame,.rodo-portrait img{animation:none!important;transition:none!important}}
 
 /* The glowing "Ask Rodo" pill */
 .rodo-pill{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--rodo-2);border-radius:999px;background:#141414;color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 0 18px var(--rodo-glow),inset 0 0 12px rgba(255,255,255,.06);transition:box-shadow .2s,transform .2s}
@@ -115,7 +85,7 @@ body.voice-on{overflow:hidden}
 .rz-btn:hover{background:#222;color:#fff}
 .rz-btn:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .rz-btn:disabled{opacity:.4;cursor:default;background:transparent}
-.rz-btn.on{background:#3a1d18;color:#ff9d8a;animation:rz-pulse 1.2s ease-in-out infinite}
+.rz-btn.on{background:#3a1d18;color:#ff9d8a;box-shadow:0 0 0 3px rgba(255,157,138,.18)}
 @keyframes rz-pulse{50%{box-shadow:0 0 0 6px rgba(255,157,138,.12)}}
 .rz-go{background:#f2f2f2;color:#0a0a0a}.rz-go:hover{background:#fff;color:#000}
 .rz-go:disabled{background:#2a2a2a;color:#777;opacity:1}
@@ -140,3 +110,14 @@ body.voice-on{overflow:hidden}
 
 /* Touch screens: composer tools are 44px targets with 8px between them. */
 @media (pointer:coarse){.rz{gap:8px}.rz-btn{width:44px;height:44px}}
+/* Stop speaking: visible while Rodo is speaking, reachable by touch and keyboard. Stops the voice, keeps the text. */
+.rv-stop{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin:10px auto 0;padding:0 18px;border:1px solid #4a4a4a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:15px;font-weight:550;cursor:pointer}
+.rv-stop[hidden]{display:none}
+.rv-stop:hover{background:#242424}
+.rv-stop:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.voice-layer.rv-tight .rv-orb{display:none}
+.voice-layer.rv-tight{bottom:auto;justify-content:flex-end}
+.voice-layer.rv-tight .rv-note{display:none}
+:root{--rodo-portrait:56px}
+@media (min-width:900px){:root{--rodo-portrait:64px}}
+html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .rd-head .rodo-portrait,html.kb-open .gate-rodo{display:none}
