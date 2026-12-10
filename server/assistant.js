@@ -37,11 +37,11 @@ async function synthesize(text) {
   const key = process.env.GOOGLE_TTS_KEY;
   if (!key) return null;
   const languageCode = TTS_LANGS[speechLang(text)];
-  const name = `${languageCode}-Chirp3-HD-${process.env.GOOGLE_TTS_VOICE || 'Achird'}`;
+  const name = `${languageCode}-Chirp3-HD-${process.env.GOOGLE_TTS_VOICE || 'Puck'}`;
   const call = voice => fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
     method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ input: { text }, voice, audioConfig: { audioEncoding: 'MP3', speakingRate: 1.0 } }),
+    body: JSON.stringify({ input: { text }, voice, audioConfig: { audioEncoding: 'MP3', speakingRate: 0.95 } }),
   });
   // Prefer the most natural (Chirp 3 HD) voice; if a language has none, let Google pick its default.
   let r = noVoice.has(languageCode) ? null : await call({ languageCode, name });
