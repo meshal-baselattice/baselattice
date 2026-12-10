@@ -1,0 +1,125 @@
+{
+  "methodology": {
+    "productionViews": 45,
+    "productionWidths": [
+      320,
+      375,
+      430,
+      768,
+      1366,
+      1920,
+      2560
+    ],
+    "localViews": 81,
+    "productionPageErrors": 0,
+    "localPageErrors": 0,
+    "productionWritesTriggered": 0,
+    "testedInteractions": [
+      "Public mouse/emulated-touch navigation",
+      "Public keyboard skip/menu/empty validation",
+      "Local synthetic text onboarding",
+      "Sent answer reload continuity",
+      "Assumption approval gate",
+      "Mock Rodo task approval",
+      "Task dialog Escape focus restoration",
+      "Assistant network-failure retained draft"
+    ],
+    "notClaimed": [
+      "Physical devices",
+      "Real assistive technology",
+      "Live-model comprehension",
+      "Production private behavior",
+      "Core Web Vitals field measurements",
+      "Real-time external research"
+    ],
+    "localSupplementViews": 9,
+    "screenStates": 46
+  },
+  "defects": [
+    {
+      "id": "AUD-L01",
+      "scope": "LOCAL_MOCK_OBSERVED",
+      "priority": "P1",
+      "finding": "Currency profile change reinterprets stored monetary amounts",
+      "evidence": "local-observations.json LOCAL-CURRENCY",
+      "productionStatus": "UNVERIFIED"
+    },
+    {
+      "id": "AUD-L02",
+      "scope": "LOCAL_MOCK_OBSERVED",
+      "priority": "P1",
+      "finding": "Undated invoice falsely classified in aging and omitted from matching late filter",
+      "evidence": "local-observations.json LOCAL-NO-DUE",
+      "productionStatus": "UNVERIFIED"
+    },
+    {
+      "id": "AUD-L03",
+      "scope": "LOCAL_SOURCE_INSPECTION + local UI",
+      "priority": "P1",
+      "finding": "Named generation progress stages advance by wall-clock timer, not backend events",
+      "evidence": "public/app/assets/onboard.js:57-74; local-generation-375.png",
+      "productionStatus": "UNVERIFIED"
+    },
+    {
+      "id": "AUD-L04",
+      "scope": "LOCAL_MOCK_OBSERVED",
+      "priority": "P2",
+      "finding": "Assistant network error exposes Failed to fetch despite retaining draft",
+      "evidence": "local-network-error-375.png",
+      "productionStatus": "UNVERIFIED"
+    },
+    {
+      "id": "AUD-P01",
+      "scope": "PRODUCTION_OBSERVED",
+      "priority": "P1 UX trust",
+      "finding": "Mobile hero CTA omits manual access qualification visible downstream",
+      "evidence": "production-home-375.png; production-start-375.html"
+    },
+    {
+      "id": "AUD-P02",
+      "scope": "PRODUCTION_OBSERVED",
+      "priority": "P1 UX writing",
+      "finding": "Invitation Private to you reassurance is broader than processor/operator access disclosure",
+      "evidence": "production-observations.json; production-privacy-375.html"
+    },
+    {
+      "id": "AUD-L05",
+      "scope": "LOCAL_MOCK_OBSERVED",
+      "priority": "P1 accessibility",
+      "finding": "Rendered light-green Add task text #fff on #1a8f40 at 14px/550 is 4.16:1; below 4.5:1 normal text minimum",
+      "evidence": "local-supplement-observations.json LOCAL-LIGHT-CONTRAST; local-light-green-tasks-375.png",
+      "productionStatus": "UNVERIFIED"
+    }
+  ],
+  "limitations": [
+    "No approved live test account or invite; no live AI response, authenticated app behavior or production data correctness verified.",
+    "Public capture blocks non-GET/HEAD and cross-origin resources; synthetic navigation timing is not representative field performance.",
+    "One network abort probe; no complete offline, slow network, reconnect reconciliation or mobile low-end performance study.",
+    "OS dark preference and forced dir=rtl probed in local app; complete light/accent matrix, translated Arabic, text zoom and bidirectional interaction remain untested.",
+    "Reduced-motion preference set, but complete motion/contrast/name-role/target exception/AT audit not performed.",
+    "No physical keyboard viewport, safe area, microphone, notification, camera or screen-reader testing.",
+    "No actual 1-day/7-day/30-day inactivity run.",
+    "No destructive account closure, real communications, billing or external integration execution."
+  ],
+  "prioritization": "Production UX issues and locally reproduced data defects are separate queues. Reproduce local defects in approved deployment QA before claiming production defect prevalence. No production backend defect confirmed.",
+  "screenInventory": "screen_inventory.json",
+  "metrics": {
+    "homeDomReadyMs": [
+      1414,
+      880,
+      49,
+      871,
+      652,
+      1276,
+      54
+    ],
+    "timingScope": "Seven single-session mixed cache Chromium navigations; no throttle or statistical benchmark; not field CWV."
+  },
+  "fileRows": {
+    "03_production_ux_audit.csv": 40,
+    "05_mobile_first_audit.csv": 28,
+    "10_content_and_ux_writing.csv": 28,
+    "11_accessibility_audit.csv": 25
+  },
+  "supplement": "local-supplement-observations.json: nine optional-module/summary/theme views, no runtime errors. Light+green computed pair verified. Full theme/accent matrix not verified."
+}

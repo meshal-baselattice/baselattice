@@ -17,6 +17,14 @@ export function installSiteRoutes({ app }) {
     res.json(config.analytics);
   });
 
+  // Keep wording published from Admin available to every public page.
+  app.get('/api/text', wrap(async (req, res) => {
+    const text = await store.getSetting('page_text', null);
+    const token = typeof req.query.preview === 'string' ? req.query.preview.slice(0, 80) : '';
+    if (token && text?.draft?.token && token === text.draft.token) return res.json({ v: `draft-${text.draft.at}`, map: text.draft.map || {}, preview: true });
+    res.json({ v: text?.live?.v || 0, map: text?.live?.map || {} });
+  }));
+
   app.post('/api/access-request', wrap(async (req, res) => {
     if (await limited(req, 'req', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
     const b = req.body || {};

@@ -1,5 +1,6 @@
 /* Page text: the admin uploads new wording as a draft, previews, publishes, and can go back to any
-   kept version. Run: npm test */
+   kept version; pages read the published wording from /api/text, and a preview token shows the draft.
+   Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -8,6 +9,7 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'page-text-admin-password', SESSION_SECRET: 'p'.repeat(40), PUBLIC_URL: 'http://localhost',
 });
 const { app } = await import('../server/app.js');
+const store = await import('../server/store.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -57,4 +59,14 @@ test('page text: draft, publish, keep four earlier versions, restore', async () 
   t = (await admin('/api/admin/text/discard', {})).body;
   assert.equal(t.draft, null);
   assert.equal((await admin('/api/admin/text/draft', { map: { x: 'y'.repeat(2001) } })).status, 400, 'very long text refused');
+});
+
+const get = async path => (await fetch(base + path)).json();
+
+test('page text: published wording, and the draft only with its preview token', async () => {
+  assert.deepEqual((await get('/api/text')).map, {}, 'back to the original wording');
+  await store.setSetting('page_text', { live: { v: 2, at: 'x', map: { 'Get my free plan': 'Start free' } }, draft: { token: 'secret-token-123', at: 'y', map: { 'Get my free plan': 'Begin' } }, history: [], next: 3 });
+  assert.deepEqual(await get('/api/text'), { v: 2, map: { 'Get my free plan': 'Start free' } });
+  assert.deepEqual(await get('/api/text?preview=secret-token-123'), { v: 'draft-y', map: { 'Get my free plan': 'Begin' }, preview: true });
+  assert.deepEqual(await get('/api/text?preview=wrong'), { v: 2, map: { 'Get my free plan': 'Start free' } }, 'a wrong token gets the live wording');
 });

@@ -7,6 +7,12 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
+import { businessMemory } from './business-memory.js';
+import { installDecisionRoutes } from './decisions.js';
+import { installFactRoutes, syncInterviewFacts } from './facts.js';
+import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
+import { installBriefRoutes, noteVisit } from './brief.js';
+import { installMoneyRoutes } from './money.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -43,7 +49,7 @@ const ACCENTS = ['green', 'blue', 'orange', 'purple', 'mono'];
 export const MODULES = {
   sales: 'Customers, sales orders and payments received',
   purchasing: 'Suppliers and purchase orders',
-  catalog: 'Products, prices and stock',
+  catalog: 'Product prices and recorded stock',
   contracts: 'Contracts with customers and suppliers',
 };
 export const MODULE_TYPES = { sales: ['customer', 'sales_order', 'receipt'], purchasing: ['supplier', 'purchase_order'], catalog: ['product'], contracts: ['contract'] };
@@ -62,7 +68,7 @@ export function validDateTime(v) {
 
 /* Check one record against its type. Partial updates only check the fields sent. */
 export function validate(type, body, { partial = false, refs = {} } = {}) {
-  const schema = TYPES[type];
+  const schema = Object.hasOwn(TYPES, type) ? TYPES[type] : null;
   if (!schema) fail(404, 'That kind of record does not exist.');
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send the record details.');
   const unknown = Object.keys(body).filter(k => !(k in schema));
@@ -110,8 +116,15 @@ function validProfile(body, partial) {
   if (has('accent')) { if (!ACCENTS.includes(body.accent)) fail(400, 'Choose a colour.'); out.accent = body.accent; }
   if (has('modules')) { if (!Array.isArray(body.modules) || body.modules.some(m => !MODULES[m]) || new Set(body.modules).size !== body.modules.length) fail(400, 'Choose modules from the list.'); out.modules = body.modules; }
   if (has('moveOffered')) { if (body.moveOffered !== true) fail(400, 'Check the request.'); out.moveOffered = true; }
-  if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI check-ups.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
-  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'modules', 'moveOffered'].includes(k));
+  if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI review.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
+  if (has('rodoWatchEnabled')) { if (typeof body.rodoWatchEnabled !== 'boolean') fail(400, 'Choose whether to enable Rodo watch.'); out.rodoWatchEnabled = body.rodoWatchEnabled; }
+  if (has('watchCadence')) { if (!['daily', 'weekly'].includes(body.watchCadence)) fail(400, 'Choose a daily or weekly review.'); out.watchCadence = body.watchCadence; }
+  if (has('watchTimeZone')) {
+    if (typeof body.watchTimeZone !== 'string' || body.watchTimeZone.length > 80) fail(400, 'Choose a valid time zone.');
+    try { new Intl.DateTimeFormat('en', { timeZone: body.watchTimeZone }).format(); } catch { fail(400, 'Choose a valid time zone.'); }
+    out.watchTimeZone = body.watchTimeZone;
+  }
+  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered'].includes(k));
   if (extra.length) fail(400, `Unknown field: ${extra[0]}.`);
   return out;
 }
@@ -124,7 +137,7 @@ export function resolveAssignee(data, records, current = null) {
   if (data.assigneeId) return { ...data, assignee: records.find(r => r.type === 'member' && r.id === data.assigneeId)?.name || data.assignee || null };
   if (Object.hasOwn(data, 'assigneeId')) return { ...data, assignee: data.assignee || null };
   if (!Object.hasOwn(data, 'assignee')) return data;
-  if (current?.assigneeId && data.assignee !== current.assignee) fail(409, 'The team list changed. Reload and choose the assignee again.');
+  if (current?.assigneeId && data.assignee !== current.assignee) fail(409, 'The people list changed. Reload and choose the assignee again.');
   const matches = records.filter(r => r.type === 'member' && !r.deleting && (r.name === data.assignee || r.role === data.assignee));
   return { ...data, assigneeId: matches.length === 1 ? matches[0].id : current?.assigneeId || null };
 }
@@ -163,7 +176,7 @@ export function seedFromPilot(pilot, existing = []) {
 
 /* Which optional modules suit this business. One small AI call reads the confirmed plan; plain keyword
    rules decide when AI is off or the call fails. The owner can change the choice in Settings. */
-const MODULES_SYSTEM = `You set up a small-business workspace. From the owner's approved business action plan, choose which optional modules they need. The core (tasks, projects, team, invoices and bills, profit and loss, risks, reminders) is always included.
+const MODULES_SYSTEM = `You set up a small-business workspace. From the owner's approved business action plan, choose which optional modules they need. The core (tasks, projects, people and roles, invoices and bills, revenue and costs, risks, reminders) is always included.
 
 Modules:
 ${Object.entries(MODULES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
@@ -201,6 +214,29 @@ const planSummary = pilot => ({
 });
 
 export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
+  app.get('/api/ws/memory', needPilot, wrap(async (req, res) => {
+    const query = req.query.q ?? '', cursor = req.query.cursor ?? '0', limit = req.query.limit ?? '30';
+    if (typeof query !== 'string' || query.length > 200 || typeof cursor !== 'string' || !/^\d{1,6}$/.test(cursor) || typeof limit !== 'string' || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) fail(400, 'Use a short search and a page size from 1 to 100.');
+    const [events, records, messages] = await Promise.all([store.wsMemoryList(req.pilot.id), store.wsList(req.pilot.id), store.assistantMessages(req.pilot.id, 300)]);
+    res.json(businessMemory({ events, records, messages, query, cursor: Number(cursor), limit: Number(limit) }));
+  }));
+
+  app.post('/api/ws/memory', needPilot, wrap(async (req, res) => {
+    if (await limited(req, 'memory-capture', 120, 3600e3)) fail(429, 'You have saved many updates recently. Try again in a little while.');
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !['text', 'operationId'].includes(k))) fail(400, 'Send your update text and request identifier.');
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.trim().length > 4000) fail(400, 'Share an update of 1 to 4,000 characters.');
+    if (typeof body.operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(body.operationId)) fail(400, 'This update needs a valid request identifier. Reload and try again.');
+    const result = await store.wsCaptureMemory(req.pilot.id, body.text, body.operationId);
+    const { fingerprint, ...item } = result.item;
+    res.json({ item, existing: result.existing, receipt: { id: item.id, status: 'saved', message: 'Original note saved. No business records changed.' } });
+  }));
+
+  installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
+  installFactRoutes({ app, wrap, needPilot, TYPES, validate });
+  installAiPrivacyRoutes({ app, wrap, needPilot, TYPES });
+  installBriefRoutes({ app, wrap, needPilot });
+  installMoneyRoutes({ app, wrap, needPilot });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
@@ -208,6 +244,11 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
       await store.wsSaveProfile(req.pilot.id, { modules: await chooseModules(req.pilot) });
       profile = await store.wsProfile(req.pilot.id);
     }
+    if (profile?.setupDone && !profile.factsFromInterviewAt) {
+      try { if (await syncInterviewFacts(req.pilot.id)) records = await store.wsList(req.pilot.id); profile = await store.wsProfile(req.pilot.id); }
+      catch (err) { console.error('interview facts sync failed', err?.message); }
+    }
+    try { profile = await noteVisit(req.pilot.id, profile); } catch (err) { console.error('visit note failed', err?.message); }
     const imports = requests.filter(r => r.session_id === req.pilot.id).map(({ id, systems, what, status, created_at, updated_at }) => ({ id, systems, what, status, created_at, updated_at }));
     res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, accents: ACCENTS, modules: MODULES } });
   }));
@@ -247,14 +288,23 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     await store.wsSaveProfile(req.pilot.id, validProfile(req.body || {}, true));
     res.json({ profile: await store.wsProfile(req.pilot.id) });
   }));
+  app.get('/api/ws/memory/event/:eventId', needPilot, wrap(async (req, res) => {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(req.params.eventId)) fail(400, 'Choose a saved memory entry.');
+    const item = (await store.wsMemoryList(req.pilot.id)).find(event => event.id === req.params.eventId);
+    if (!item) fail(404, 'This original memory entry was not found in your business.');
+    const { fingerprint, ...view } = item;
+    res.json({ item: view, basis: 'Original saved evidence in this owner workspace. Capture time is not independent confirmation of a business event.' });
+  }));
 
   app.post('/api/ws/r/:type', needPilot, wrap(async (req, res) => {
     const { type } = req.params;
-    if (!TYPES[type]) fail(404, 'That kind of record does not exist.');
+    if (!Object.hasOwn(TYPES, type)) fail(404, 'That kind of record does not exist.');
     const records = await store.wsList(req.pilot.id);
     if (records.filter(r => r.type === type).length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} ${type} records. Ask us about moving to a larger plan.`);
-    let data = validate(type, req.body, { refs: refsOf(records) });
+    const { ai_private: aiPrivate, ...fields } = req.body || {};
+    let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);
+    if (aiPrivate === true) Object.assign(data, privacyFields(true));
     const rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
   }));
@@ -264,9 +314,11 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     const current = await store.wsGet(req.pilot.id, type, String(rid).slice(0, 40));
     if (!current) fail(404, 'That record was not found. It may have been deleted in another window.');
     const records = await store.wsList(req.pilot.id);
-    const { revision, ...body } = req.body || {};
-    let data = validate(type, body, { partial: true, refs: refsOf(records) });
-    if (type === 'task') data = resolveAssignee(data, records, current);
+    const { revision, ai_private: aiPrivate, ...body } = req.body || {};
+    let data = Object.keys(body).length ? validate(type, body, { partial: true, refs: refsOf(records) }) : {};
+    if (type === 'task' && Object.keys(body).length) data = resolveAssignee(data, records, current);
+    // Only the owner's form sends this; AI suggestions go through validate() and cannot.
+    if (typeof aiPrivate === 'boolean' && aiPrivate !== (current.ai_private === true)) Object.assign(data, privacyFields(aiPrivate));
     if (!Object.keys(data).length) fail(400, 'Nothing to update.');
     const rec = await write(store.wsUpdate(req.pilot.id, type, current.id, data, revision));
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
@@ -274,19 +326,19 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
 
   app.post('/api/ws/r/:type/:rid/delete', needPilot, wrap(async (req, res) => {
     const { type, rid } = req.params;
-    if (!TYPES[type]) fail(404, 'That kind of record does not exist.');
+    if (!Object.hasOwn(TYPES, type)) fail(404, 'That kind of record does not exist.');
     await write(store.wsDelete(req.pilot.id, type, String(rid).slice(0, 40), req.body?.revision));
     res.json({ ok: true, pilot: await store.getPilot(req.pilot.id) });
   }));
 
   app.get('/api/ws/export', needPilot, wrap(async (req, res) => {
-    const [profile, records] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id)]);
+    const [profile, records, memory, messages, session] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsMemoryList(req.pilot.id), store.assistantMessages(req.pilot.id, null), store.sessionData(req.pilot.id)]);
     res.setHeader('Content-Disposition', 'attachment; filename="baselattice-workspace.json"');
-    res.json({ exported_at: stamp(), profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records });
+    res.json({ exported_at: stamp(), business: req.pilot.businessName, profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records, pilot: req.pilot, memory: memory.map(({ fingerprint, ...item }) => item), conversation: session.messages, frameworks: session.frameworks.map(f => ({ version: f.version, plan: JSON.parse(f.json), created_at: f.created_at, confirmed_at: f.confirmed_at || null })), assistant: messages.map(({ role, content, created_at, actions = [], sources = [] }) => ({ role, content, at: created_at, actions, sources })) });
   }));
 
   app.post('/api/ws/import-request', needPilot, wrap(async (req, res) => {
-    if (await limited(req, 'import', 5, 24 * 3600e3)) fail(429, 'You have sent several requests today. We will be in touch soon.');
+    if (await limited(req, 'import', 5, 24 * 3600e3)) fail(429, 'You’ve reached today’s request limit. Try again tomorrow or email hello@baselattice.com.');
     const b = req.body || {};
     const pick = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const r = { session_id: req.pilot.id, business: req.pilot.businessName, email: req.pilot.ownerEmail || null, systems: pick(b.systems, 300), what: pick(b.what, 300), size: pick(b.size, 80), details: pick(b.details, 2000) };

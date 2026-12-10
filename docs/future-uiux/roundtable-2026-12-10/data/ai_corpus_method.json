@@ -1,0 +1,17 @@
+{
+  "status": "Prepared acceptance corpus, not completed AI testing",
+  "cases": 38,
+  "date_context": "2026-12-10 Asia/Dubai",
+  "required_runtime_record": [
+    "environment",
+    "model/version",
+    "prompt/context",
+    "actual output",
+    "tool events",
+    "source links",
+    "latency",
+    "pass/fail",
+    "reviewer"
+  ],
+  "note": "Source inspection suggests voice, image/spreadsheet import and approval proposals exist locally, but this corpus makes no production availability or quality claim. Independent production/local audit may attach executed cases separately."
+}

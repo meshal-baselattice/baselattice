@@ -1,0 +1,76 @@
+{
+  "scope": "Synthetic local app and controlled pending-response probe. Mock AI only; no production, physical-device or assistive-tech claim.",
+  "checks": {
+    "incidentOpening": true,
+    "unknownAndSkipFirstQuestion": true,
+    "soundDefaultsOff": true,
+    "unsentRetentionExplained": true,
+    "unknownSaved": true,
+    "networkDraftRetained": true,
+    "networkCopyPlain": true,
+    "statusCheckDoesNotResubmit": true,
+    "manualRetrySaved": true,
+    "actualPendingStatus": true,
+    "noTimedPhases": true,
+    "elapsedDoesNotInventStage": true,
+    "failedStatusCheckHonest": true,
+    "pendingCanContinueLater": true,
+    "assumptionsStillGate": true,
+    "creationReceipt": true,
+    "noArtificialBuildChecklist": true
+  },
+  "errors": [],
+  "screens": [
+    {
+      "id": "conversation",
+      "width": 320,
+      "overflow": false
+    },
+    {
+      "id": "conversation",
+      "width": 375,
+      "overflow": false
+    },
+    {
+      "id": "conversation",
+      "width": 1366,
+      "overflow": false
+    },
+    {
+      "id": "network-recovered",
+      "width": 375,
+      "overflow": false
+    },
+    {
+      "id": "pending-status",
+      "width": 320,
+      "overflow": false
+    },
+    {
+      "id": "pending-status",
+      "width": 375,
+      "overflow": false
+    },
+    {
+      "id": "pending-status",
+      "width": 1366,
+      "overflow": false
+    },
+    {
+      "id": "creation-receipt",
+      "width": 320,
+      "overflow": false
+    },
+    {
+      "id": "creation-receipt",
+      "width": 375,
+      "overflow": false
+    },
+    {
+      "id": "creation-receipt",
+      "width": 1366,
+      "overflow": false
+    }
+  ],
+  "passed": true
+}

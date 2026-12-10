@@ -1,5 +1,5 @@
 /* Rodo, the workspace assistant. Chat history is stored. Suggested record changes require owner
-   confirmation through the server's atomic action endpoint. Weekly AI checks are opt-in.
+   confirmation through the server's atomic action endpoint. Scheduled AI reviews are opt-in.
    Owners can type, dictate, talk (voice conversation) or attach a spreadsheet or picture.
    Spreadsheets are turned into CSV text in the browser; pictures are shrunk before sending. */
 (() => {
@@ -11,39 +11,63 @@
     send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
-  const TYPE_LABEL = { member: 'Team member', project: 'Project', task: 'Task', invoice: 'Money in', bill: 'Money out', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
+  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
   const NAME = R?.NAME || 'Assistant';
   const SPEAKER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 
   let api = null;          // { app, call, records, saved, toast, pilotId }
-  let st = { messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0 };
+  const initialState = () => ({ messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], attention: null, legacyAlerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0, alertFilter: 'open' });
+  let st = initialState();
+  let attentionTimer = null, sessionEpoch = 0;
   let checkupAsked = false;
   let focusScope = null;
-  const pending = () => st.sending || st.pendingAction || st.requestingCredits || st.reading;
+  const pending = () => st.sending || st.pendingAction || st.pendingAttention || st.reviewing || st.requestingCredits || st.reading;
   let file = null;          // { name, kind: 'table'|'image', text?, mediaType?, data?, label }
   let dictating = false, talk = null;
   // Rodo lives in the main area on the Rodo page ("docked"). The pop-up panel is only used for alerts.
   let dockEl = null;
+  let rodoTeamPreview = null;
+  let rodoCorner = null;
   const docked = () => Boolean(dockEl?.isConnected);
   const host = () => (docked() ? dockEl : panel());
   const CHIPS = [
-    ['brief', 'Brief me on today', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
-    ['cash', 'How’s my cash flow?', 'M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 7l11-4v4M17 14h.01'],
-    ['projects', 'What’s happening with projects?', 'M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
-    ['track', 'Are we on track?', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+    ['brief', 'Show today’s priorities', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
+    ['cash', 'Review invoices and costs', 'M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 7l11-4v4M17 14h.01'],
+    ['projects', 'Review my projects', 'M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
+    ['track', 'Review plan progress', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ];
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
   const guessKind = q => /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
+  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
+  const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
+  const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
+  const partialAttention = () => Number(st.attention?.counts?.total ?? st.attention?.total ?? 0) > (st.attention?.alerts || []).length;
+  const coverageText = () => { const shown = (st.attention?.alerts || []).length; return `Showing ${shown} highest-priority alert${shown === 1 ? '' : 's'} of ${Number(st.attention?.counts?.total ?? st.attention?.total ?? 0)}. Your record pages show all saved records.`; };
+  const timeLabel = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : ''; };
+  const notifyAttention = () => api?.app?.dispatchEvent(new CustomEvent('bl-attention'));
+  function sourcesHtml(sources, { closePanel = false } = {}) {
+    const rows = (Array.isArray(sources) ? sources : []).slice(0, 20).flatMap(s => {
+      if (!s || typeof s !== 'object') return [];
+      let href = safeHref(s.href || sourceRoute[s.type]); if (!href) return [];
+      if (sourceRoute[s.type]) href = sourceRoute[s.type] + (s.type !== 'plan' && safeRecordId(s.id) ? `?record=${encodeURIComponent(s.id)}` : '');
+      const at = timeLabel(s.updatedAt);
+      return [`<li><a href="${esc(href)}"${closePanel ? ' data-ai="go"' : ''}>${esc(s.title || s.label || TYPE_LABEL[s.type] || 'Open record')}</a>${at ? `<small>Record updated ${esc(at)}</small>` : ''}</li>`];
+    });
+    return rows.length ? `<div class="ws-ai-sources"><span>Based on your records</span><ul>${rows.join('')}</ul></div>` : '';
+  }
 
   function attach(a) {
     api = a;
     const app = a.app;
     if (!app) return;
+    rodoCorner?.destroy(); rodoCorner = null;
+    app.querySelector('[data-rodo-corner]')?.remove();
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
-    app.insertAdjacentHTML('beforeend', `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Hi, I’m ${NAME}. I can add tasks, set reminders and answer your questions.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>
+    app.insertAdjacentHTML('beforeend', `${window.RodoTeam?.html({ floating: true, selected: 'assistant' }) || `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>`}
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>`);
+    rodoCorner = window.RodoTeam?.bind(app, { onAsk: () => open('chat') }) || null;
     // On a first visit Rodo says what he can do for a few seconds, then the bubble settles to "Ask Rodo".
     const fab = app.querySelector('.rodo-fab');
     if (fab) {
@@ -59,38 +83,127 @@
     }
     paintBadge();
     loadAlerts();
+    loadChat();
+    clearInterval(attentionTimer);
+    attentionTimer = setInterval(() => { if (!document.hidden && st.open !== 'alerts' && api?.app?.isConnected) loadAlerts(); }, 60000);
     if (st.open) paint();
     // The ask bar on Home introduces the assistant; no separate welcome message.
   }
 
   async function loadAlerts() {
-    if (st.loadingAlerts || !api) return;
+    if (!api?.app?.isConnected) return;
+    if (st.loadingAlerts) { st.alertRefreshQueued = true; return; }
+    const epoch = sessionEpoch, activeApi = api;
     st.loadingAlerts = true;
     try {
-      const r = await api.call('/api/assistant/alerts');
-      st.alerts = r.alerts || []; st.checkedAt = r.checkedAt; st.checkupEnabled = r.checkupEnabled === true;
-      paintBadge(); paint();
-      if (r.checkupEnabled === true && r.checkupDue && !checkupAsked) {
-        checkupAsked = true;
-        api.call('/api/assistant/checkup', {}).then(c => { if (c.ran) { st.alerts = c.alerts || st.alerts; st.checkedAt = new Date().toISOString(); paintBadge(); if (st.open === 'alerts') paint(); } }).catch(() => {});
+      const [attention, legacy] = await Promise.allSettled([activeApi.call('/api/assistant/attention'), activeApi.call('/api/assistant/alerts')]);
+      if (epoch !== sessionEpoch) return;
+      st.attentionError = attention.status === 'rejected';
+      if (attention.status === 'fulfilled') st.attention = attention.value;
+      if (legacy.status === 'fulfilled') {
+        const r = legacy.value;
+        st.legacyAlerts = r.alerts || []; st.checkedAt = r.checkedAt; st.checkupEnabled = r.checkupEnabled === true;
       }
-    } catch { /* alerts are optional */ } finally { st.loadingAlerts = false; }
+      syncAlerts();
+      paintBadge(); paint(); notifyAttention();
+      const r = legacy.status === 'fulfilled' ? legacy.value : null;
+      if (r?.checkupEnabled === true && r.checkupDue && !checkupAsked) {
+        checkupAsked = true;
+        activeApi.call('/api/assistant/checkup', {}).then(c => { if (epoch === sessionEpoch && c.ran) { st.legacyAlerts = c.alerts || st.legacyAlerts; st.checkedAt = new Date().toISOString(); syncAlerts(); paintBadge(); paint(); } }).catch(() => {});
+      }
+    } finally {
+      if (epoch === sessionEpoch) { st.loadingAlerts = false; if (st.alertRefreshQueued) { st.alertRefreshQueued = false; loadAlerts(); } }
+    }
+  }
+  async function loadMoreAlerts() {
+    const offset = st.attention?.nextOffset;
+    if (offset === null || offset === undefined || st.loadingMoreAlerts || st.loadingAlerts) return;
+    const epoch = sessionEpoch, activeApi = api, version = st.attention.queueVersion;
+    st.loadingMoreAlerts = true; paint();
+    try {
+      const page = await activeApi.call(`/api/assistant/attention?offset=${offset}&limit=100`);
+      if (epoch !== sessionEpoch) return;
+      if (version && page.queueVersion !== version) {
+        st.reviewNotice = 'The queue changed while you were reading it. Showing the latest first page; load more again to continue.';
+        await loadAlerts(); return;
+      }
+      const seen = new Set((st.attention.alerts || []).map(a => a.id));
+      const alerts = [...(st.attention.alerts || []), ...(page.alerts || []).filter(a => !seen.has(a.id))];
+      st.attention = { ...page, alerts, counts: { ...page.counts, shown: alerts.length, omitted: Math.max(0, page.counts.total - alerts.length) } };
+      syncAlerts(); paintBadge(); notifyAttention();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) st.reviewNotice = 'More checks could not load. Your loaded checks are still available; try again when connected.'; }
+    finally { if (epoch === sessionEpoch) { st.loadingMoreAlerts = false; paint(); } }
+  }
+  async function checkConversation() {
+    if (st.checkingConversation) return;
+    const epoch = sessionEpoch, activeApi = api;
+    st.checkingConversation = true;
+    try {
+      const result = await activeApi.call(st.retryOperationId ? `/api/assistant/requests/${encodeURIComponent(st.retryOperationId)}` : '/api/assistant');
+      if (epoch !== sessionEpoch) return;
+      st.messages = result.messages || []; st.credits = result.credits; st.enabled = result.enabled;
+      if (result.job?.status === 'failed') { st.retryOperationId = null; st.retryText = null; }
+      const saved = result.job?.status === 'done';
+      const activeJob = result.activeJob || (['queued','running'].includes(result.job?.status) ? result.job : null);
+      if (saved) { st.draft = ''; st.retryOperationId = null; st.retryText = null; }
+      st.jobError = result.job?.status === 'failed' ? result.job.error || 'The earlier request failed. Your credit was returned; you can send a new request.' : activeJob ? 'Your earlier request is still active. Waiting for its saved result.' : saved ? 'Your earlier message was saved. Review the conversation before sending another update.' : 'Saved conversation checked. Your draft is still available; you can retry when connected.';
+      if (activeJob) resumeJob(activeJob, activeApi, epoch);
+      st.thread = true; st.showAll = true; st.from = 0; notifyAttention();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) st.jobError = 'The saved conversation could not be checked. Your draft is retained in this tab. Try checking again when connected.'; }
+    finally { if (epoch === sessionEpoch) { st.checkingConversation = false; paint(); } }
+  }
+  function syncAlerts() {
+    const managed = (st.attention?.alerts || []).map(a => ({ ...a, managed: true }));
+    const legacy = (st.legacyAlerts || []).filter(a => !st.attention || a.source === 'ai').map(a => ({ ...a, state: 'open' }));
+    st.alerts = [...managed, ...legacy];
   }
   function paintBadge() {
     const n = api?.app?.querySelector('.ws-bell-n');
     if (!n) return;
-    const count = st.alerts.length;
+    const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length;
     n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
     n.closest('.ws-bell').setAttribute('aria-label', count ? `Alerts: ${count}` : 'Alerts: none');
-    n.closest('.ws-bell').classList.toggle('has-bad', st.alerts.some(a => a.level === 'bad'));
+    n.closest('.ws-bell').classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
   }
 
   async function loadChat() {
     if (st.messages || st.loadingChat) return;
+    const epoch = sessionEpoch, activeApi = api;
     st.loadingChat = true; st.loadError = false;
-    try { const r = await api.call('/api/assistant'); st.messages = r.messages; st.credits = r.credits; st.enabled = r.enabled; }
-    catch (e) { st.loadError = true; if (!e.quiet) api.toast(e.message); }
-    finally { st.loadingChat = false; paint(); }
+    try {
+      const r = await activeApi.call('/api/assistant');
+      if (epoch !== sessionEpoch) return;
+      st.messages = r.messages || []; st.credits = r.credits; st.enabled = r.enabled;
+      if (r.activeJob?.id) resumeJob(r.activeJob, activeApi, epoch);
+    }
+    catch (e) { if (epoch === sessionEpoch) { st.loadError = true; if (!e.quiet) activeApi.toast(e.message); } }
+    finally { if (epoch === sessionEpoch) { st.loadingChat = false; paint(); notifyAttention(); } }
+  }
+  async function waitForJob(job, activeApi, epoch) {
+    if (!job?.id || !/^[a-zA-Z0-9_-]{1,100}$/.test(job.id)) throw new Error('Rodo couldn’t start this review. Try again.');
+    st.jobId = job.id;
+    paint();
+    for (let attempt = 0; attempt < 180; attempt++) {
+      if (epoch !== sessionEpoch) throw Object.assign(new Error('Sign-in changed.'), { quiet: true });
+      const result = await activeApi.call(`/api/assistant/jobs/${encodeURIComponent(job.id)}`);
+      if (epoch !== sessionEpoch) throw Object.assign(new Error('Sign-in changed.'), { quiet: true });
+      if (result.job?.status === 'done') return result;
+      if (result.job?.status === 'failed') throw Object.assign(new Error(result.error || result.job.error || 'Rodo couldn’t finish that request. Please try again.'), { status: 502 });
+      if (!['queued', 'running'].includes(result.job?.status)) throw new Error('Rodo couldn’t confirm this request. Reload to check the latest conversation.');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    throw new Error('Rodo is still working. Reload to return to this request.');
+  }
+  async function resumeJob(job, activeApi, epoch) {
+    if (st.jobId === job.id) return;
+    st.sending = true; st.thread = true; st.from = Math.max(0, (st.messages || []).length - 1);
+    try {
+      const result = await waitForJob(job, activeApi, epoch);
+      if (epoch !== sessionEpoch) return;
+      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo’s saved reply is available below. Review any suggested changes before saving.'; notifyAttention();
+      loadAlerts();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
+    finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
   }
   function dock(el) {
     dockEl = el;
@@ -125,8 +238,12 @@
 
   // Re-render a container, keeping focus, caret and scroll where the owner left them.
   function render(el, html) {
+    const oldTeam = el.querySelector('[data-rodo-team]');
+    const teamState = oldTeam ? { open: oldTeam.open, selected: oldTeam.dataset.selectedRole } : null;
+    if (el === dockEl) { rodoTeamPreview?.destroy(); rodoTeamPreview = null; }
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const identity = active ? { id: active.id, action: active.dataset.ai, key: active.dataset.k, index: active.dataset.i,
+      rodoRole: active.dataset.rodoRole, rodoSummary: active.matches('.rodo-team > summary'),
       statusKey: active.closest('[data-action-key]')?.dataset.actionKey, statusIndex: active.closest('[data-action-key]')?.dataset.actionIndex,
       start: active.selectionStart, end: active.selectionEnd } : null;
     const oldThread = el.querySelector('.ws-ai-thread');
@@ -136,8 +253,19 @@
     const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = atBottom ? th.scrollHeight : scroll;
     const ta = el.querySelector('#ws-ai-text'); if (ta) { ta.value = st.draft; grow(ta); }
     el.querySelectorAll('.rc-body').forEach(b => window.BLWorkspace?.wireChart?.(b));
+    if (el === dockEl && el.querySelector('[data-rodo-team]')) {
+      const team = el.querySelector('[data-rodo-team]');
+      rodoTeamPreview = window.RodoTeam?.bind(el) || null;
+      if (teamState) {
+        team.open = teamState.open;
+        rodoTeamPreview?.select(teamState.selected);
+        rodoTeamPreview?.setState('idle');
+      }
+    }
     if (identity) {
       let target = identity.id ? el.querySelector(`#${CSS.escape(identity.id)}`) : null;
+      if (!target && identity.rodoRole) target = el.querySelector(`[data-rodo-role="${CSS.escape(identity.rodoRole)}"]`);
+      if (!target && identity.rodoSummary) target = el.querySelector('.rodo-team > summary');
       if (!target && identity.action) target = [...el.querySelectorAll('[data-ai]')].find(x => x.dataset.ai === identity.action && x.dataset.k === identity.key && x.dataset.i === identity.index);
       if (!target && identity.statusKey) target = [...el.querySelectorAll('[data-action-key]')].find(x => x.dataset.actionKey === identity.statusKey && x.dataset.actionIndex === identity.statusIndex)?.querySelector('.s');
       if (!target || target.disabled) target = el.querySelector('#ws-ai-title') || el.querySelector('#ws-ai-text');
@@ -154,96 +282,120 @@
   }
 
   function alertsView() {
-    const list = st.alerts;
+    const filter = st.alertFilter || 'open';
+    const list = st.alerts.map((a, i) => [a, i]).filter(([a]) => (a.managed ? a.state || 'open' : 'open') === filter);
+    const counts = name => Number(st.attention?.counts?.[name] ?? st.alerts.filter(a => a.managed && (a.state || 'open') === name).length) + st.alerts.filter(a => !a.managed && name === 'open').length;
+    const checked = timeLabel(st.attention?.checkedAt);
+    const watch = st.attention?.watch;
     return `<div class="ws-ai-box">
-      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Alerts</h2><p>${st.checkupEnabled ? st.checkedAt ? `Weekly AI check-up: ${esc(new Date(st.checkedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}` : 'Weekly AI check-ups enabled' : 'Rule checks only · weekly AI check-ups are off'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
-      <div class="ws-ai-thread"><p class="ws-ai-note">Rule checks use your recorded dates and statuses without AI. <a href="#settings" data-ai="go">Manage optional AI check-ups in Settings</a>.</p>${list.length ? `<ul class="ws-ai-alerts">${list.map((a, i) => `<li class="lvl-${a.level}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI check-up' : a.level === 'bad' ? 'Act now' : 'Watch'}</span>
+      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Your next actions</h2><p>${checked ? `Records checked ${esc(checked)}` : st.loadingAlerts ? 'Checking your records…' : 'From your saved business records'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
+      <div class="ws-ai-thread">
+        <div class="ws-ai-watch"><p class="ws-ai-note">${watch?.enabled ? `Scheduled reviews are on${watch.lastRunAt ? `. Last review ${esc(timeLabel(watch.lastRunAt))}` : '. Your first scheduled review is pending'}.` : 'Scheduled reviews are off. Your saved dates and statuses are checked when you use the app.'} <a href="#settings" data-ai="go">Review settings</a>.</p><button type="button" class="ws-btn ghost small" data-ai="review-now" ${pending() ? 'disabled' : ''}>${st.reviewing ? 'Reviewing…' : 'Review now'}</button></div>
+        <p class="ws-ai-note">Review now sends your plan and relevant records for an AI review. Suggested changes still need your approval.</p>
+        ${st.reviewNotice ? `<p class="ws-small" role="status">${esc(st.reviewNotice)}</p>` : ''}
+        ${watch?.reviewUnavailable ? '<p class="ws-ai-error" role="status">The latest AI review couldn’t finish. Recorded-date and status checks remain available.</p>' : ''}
+        ${st.attentionError ? `<p class="ws-ai-error" role="alert">The latest action checks couldn’t load.${st.attention ? ' Showing the last available checks.' : ''} <button type="button" class="ws-link" data-ai="refresh-alerts">Try again</button></p>` : ''}
+        ${partialAttention() ? `<p class="ws-small">${esc(coverageText())}</p><button type="button" class="ws-btn" data-ai="load-more-alerts" ${st.loadingMoreAlerts ? 'disabled' : ''}>${st.loadingMoreAlerts ? 'Loading…' : 'Load more from the complete queue'}</button>` : ''}
+        <div class="ws-ai-filters" role="group" aria-label="Filter alerts">${[['open', 'Open'], ['snoozed', 'Snoozed'], ['dismissed', 'Dismissed']].map(([key, label]) => `<button type="button" class="ws-btn ghost small" data-ai="alert-filter" data-k="${key}" aria-pressed="${filter === key}" ${pending() ? 'disabled' : ''}>${label} (${counts(key)})</button>`).join('')}</div>
+        ${list.length ? `<ul class="ws-ai-alerts">${list.map(([a, i]) => `<li class="lvl-${a.level === 'bad' ? 'bad' : 'warn'}" data-alert-id="${esc(a.id)}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI review' : a.level === 'bad' ? 'Act now' : 'To review'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
-          <div class="ws-ai-row">${a.link ? `<a class="ws-btn ghost small" href="${esc(a.link)}" data-ai="go">Open</a>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}">Ask about this</button></div></li>`).join('')}</ul>`
-        : '<p class="ws-ai-empty">Nothing needs your attention right now. We check late payments, late or stuck tasks, risks that are happening, and bills due before money comes in.</p>'}</div>
+          ${a.owner ? `<p class="ws-small">Responsible: ${esc(a.owner)}</p>` : ''}${sourcesHtml(a.sources, { closePanel: true })}
+          <div class="ws-ai-row">${safeHref(a.link) ? `<a class="ws-btn ghost small" href="${esc(safeHref(a.link))}" data-ai="go">Open records</a>` : ''}${a.managed && a.proposalAvailable && filter === 'open' ? `<button type="button" class="ws-btn primary small" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}" ${pending() ? 'disabled' : ''}>Review with ${NAME}</button></div>
+          ${a.managed ? `<div class="ws-ai-row">${filter === 'open' ? `<button type="button" class="ws-link" data-ai="attention-snooze" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Snooze for a day</button><button type="button" class="ws-link" data-ai="attention-dismiss" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Dismiss</button>` : `<button type="button" class="ws-link" data-ai="attention-reopen" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Bring back</button>`}</div>` : ''}
+          ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</li>`).join('')}</ul>`
+        : `<p class="ws-ai-empty">${st.loadingAlerts && !st.attention ? 'Checking your records…' : filter === 'snoozed' ? 'No snoozed alerts.' : filter === 'dismissed' ? 'No dismissed alerts.' : st.attentionError ? 'Your task and record pages remain available.' : 'No open items in the loaded checks. Events and changes not shared here remain unknown.'}</p>`}</div>
     </div>`;
   }
 
   // A fresh opening line on each visit, so the page never feels the same. No AI, no cost.
   const LINES = [
-    'What are we moving forward today?', 'Small steps add up. What’s next?', 'Let’s make today count.', 'What can I take off your plate?',
-    'Ready when you are.', 'One thing at a time. Where do we start?', 'Good businesses are built on days like this.', 'What would make today a win?',
-    'Let’s keep the money coming in.', 'Your plan is waiting. Shall we?', 'Got a minute? Let’s tidy something up.', 'What’s on your mind?',
-    'Let’s turn today’s to-dos into done.', 'Every finished task is profit protected.', 'Tell me what you need. I’m listening.', 'Let’s keep your projects on track.',
+    'Keep your next steps clear.', 'Make room for what comes next.', 'Focus on what matters today.', 'A clearer way to move forward.',
+    'Ready when you are.', 'One clear next step.', 'Give your priorities a clear direction.', 'Start with what matters.',
+    'Keep work and payments in view.', 'Your plan, ready for action.', 'Make space for your next priority.', 'Your next step starts here.',
+    'Keep today’s work moving.', 'Clear priorities. A clear way forward.', 'Bring your next step into focus.', 'Keep your projects in view.',
   ];
   let lineIx = null;
   const greet = () => { if (lineIx == null) { let last = -1; try { last = Number(sessionStorage.getItem('bl-rodo-line') ?? -1); } catch { /* fine */ } lineIx = Math.floor(Math.random() * LINES.length); if (lineIx === last) lineIx = (lineIx + 1) % LINES.length; try { sessionStorage.setItem('bl-rodo-line', String(lineIx)); } catch { /* fine */ } } return LINES[lineIx]; };
   // The second line says what Rodo noticed, so it is useful as well as friendly.
   function subLine() {
     const n = st.alerts.filter(a => !snoozed(a)).length;
-    if (n) return `${n === 1 ? 'One thing needs' : `${n} things need`} your attention. Let’s sort ${n === 1 ? 'it' : 'them'} out.`;
+    if (n) return `${n === 1 ? 'One item needs' : `${n} items need`} your attention. Review ${n === 1 ? 'it' : 'them'} here.`;
     const track = window.BLWorkspace?.insight?.('track')?.text;
-    return track ? `Everything looks calm. ${track.split('.')[0]}.` : 'I’ve been keeping an eye on your tasks, money and risks.';
+    return track ? `Your latest plan summary. ${track.split('.')[0]}.` : 'Review your priorities or add a next step.';
   }
-  const laterKey = a => `bl-later-${a.id || a.title}`;
-  const snoozed = a => { try { return Number(localStorage.getItem(laterKey(a))) > Date.now(); } catch { return false; } };
+  const laterKey = a => `bl-later-${api?.pilotId || 'workspace'}-${a.id || a.title}`;
+  const snoozed = a => { if (a.managed) return a.state && a.state !== 'open'; try { return Number(localStorage.getItem(laterKey(a))) > Date.now(); } catch { return false; } };
   // Dates in alert text read as "30 Nov", not "2026-11-30".
   const nice = t => String(t || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(+y, +mo - 1, +d)));
-  const creditLine = () => (st.credits ? `${st.credits.left} of ${st.credits.granted} credits left` : '');
+  const creditLine = () => (st.credits ? `${st.credits.left} of ${st.credits.granted} AI credits left` : '');
 
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
-    if (out) return `<div class="ws-ai-out">${R ? R.avatar(80, 'wave') : ''}<p><b>You have used your ${c.granted} credits.</b> ${c.requestedAt ? 'Thanks, we have your request. Our team will email you to arrange onboarding support.' : 'We would be glad to help you get set up properly. Get in touch and our team will arrange onboarding support with you.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Get in touch for onboarding</button>'}</div>`;
+    if (out) return `<div class="ws-ai-out">${R ? R.avatar(80, 'wave') : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
-        ${file ? `<div class="rz-file">${ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>` : ''}
-        <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="${big ? 2 : 1}" maxlength="2000" placeholder="${file ? 'Add a note about the file, or just send' : `Ask ${NAME} anything about your business…`}" ${off ? 'disabled' : ''}></textarea>
-        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-label="Attach a spreadsheet or picture" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><span class="sp"></span>
+        ${file ? `<div class="rz-file">${ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${file.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}` : ''}
+        <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="${big ? 2 : 1}" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask a question, or tell ${NAME} what to add…`}" ${off ? 'disabled' : ''}></textarea>
+        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-label="Attach a file for Rodo to review" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
         <button type="submit" class="rz-btn rz-go" aria-label="Send" ${off ? 'disabled' : ''}>${R ? R.ICONS.SEND : ICON.send}</button></div></div>
         ${dictating ? `<p class="rz-note" role="status">${R.PRIVACY}</p>` : ''}
       </form>`;
   }
-  const NOTE = () => `<p class="ws-ai-note">Quick questions use your workspace records and cost nothing. A message to ${NAME} uses 1 credit; a file uses ${st.credits?.fileCost || 5}. Messages, files, recent chat, your plan and a snapshot of records go to our AI provider. Nothing changes until you choose Add. <a href="/privacy">Privacy notice</a>.</p>`;
+  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
 
   function nudgeCard(a, i) {
     const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date());
     return `<section class="rd-nudge" aria-label="${NAME} noticed something">${R ? R.avatar(72, 'idle') : ''}<div>
-      <p class="rd-meta">${NAME} · ${time}</p><b>Hey, there’s something you should know.</b>
+      <p class="rd-meta">${NAME} · ${time}</p><b>Needs your attention</b>
       <p>${esc(nice(a.title))}${a.detail ? `. ${esc(nice(a.detail))}` : ''}</p>
-      <div class="rd-row">${a.link ? `<a class="rc-pill on" href="${esc(a.link)}" data-ai="nudge-show" data-i="${i}">Show me</a>` : `<button type="button" class="rc-pill on" data-ai="ask-about" data-i="${i}">Show me</button>`}<button type="button" class="rc-pill" data-ai="later" data-i="${i}">Later</button></div></div></section>`;
+      ${a.next_step ? `<p class="rd-next"><b>Next step</b> ${esc(a.next_step)}</p>` : ''}
+      <div class="rd-row">${a.managed && a.proposalAvailable ? `<button type="button" class="rc-pill on" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : safeHref(a.link) ? `<a class="rc-pill on" href="${esc(safeHref(a.link))}" data-ai="nudge-show" data-i="${i}">Show me</a>` : `<button type="button" class="rc-pill on" data-ai="ask-about" data-i="${i}">Show me</button>`}<button type="button" class="rc-pill" data-ai="later" data-i="${i}" ${pending() ? 'disabled' : ''}>Later</button></div></div></section>`;
   }
   function homeView() {
-    const list = st.alerts.map((a, i) => [a, i]).filter(([a]) => !snoozed(a));
-    const [first, ...rest] = list;
-    const track = window.BLWorkspace?.insight?.('track');
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
-    const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     return `<div class="rd-home">
-      <p class="rd-date">${date}</p>
-      <div class="rd-face">${R ? R.avatar(120, 'wave') : ''}</div>
-      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${esc(greet())}</h2>
-      <p class="rd-sub">${esc(subLine())}</p>
+      <div class="rd-hero"><div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div><p class="rd-date">Rodo · your business companion</p>
+      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">Tell me what changed.</h2>
+      <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p></div>
       ${composer(true)}
       <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
-      ${first ? nudgeCard(first[0], first[1]) : ''}
-      <section class="rd-away"><div class="rd-away-head"><h3>While you were away</h3><span>${rest.length + (track ? 1 : 0)} update${rest.length + (track ? 1 : 0) === 1 ? '' : 's'}</span></div>
-        <ul>${rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-ic ${a.level === 'bad' ? 'bad' : ''}">${svg('M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0')}</span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}<button type="button" class="ws-link" data-ai="ask-about" data-i="${i}">Review with ${NAME}</button></div></li>`).join('')}
-        ${track ? `<li><span class="rd-ic">${svg('M9 4h6l1 2h3v15H5V6h3zM9 11h6M9 15h4')}</span><div><b>Your plan: ${esc(track.text.split('.')[0])}.</b><p>${esc(track.text.split('.').slice(1).join('.').trim())}</p><button type="button" class="ws-link" data-ai="quick" data-k="track">Review with ${NAME}</button></div></li>` : ''}</ul>
-      </section>
-      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">See our earlier conversation</button>` : ''}
-      <p class="rd-foot">${NAME} · Your business companion${creditLine() ? ` · ${creditLine()}` : ''}</p>
+      ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
+      ${window.RodoTeam?.html({ compact: true, selected: 'assistant' }) || ''}
+      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
+      <p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>
       ${NOTE()}
     </div>`;
+  }
+  const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
+  function proposalValue(value, key, action) {
+    if (value === null || value === undefined || value === '') return 'Not set';
+    if (['project', 'assigneeId'].includes(key)) {
+      const record = api?.records?.().find(r => r.id === value);
+      if (record) return record.name || record.title || String(value);
+    }
+    if (['amount', 'value', 'cost', 'price'].includes(key)) return `${action.currency || api?.profile?.().currency || 'AED'} ${value}`;
+    return ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', unpaid: 'Unpaid', paid: 'Paid' }[value] || String(value).replace(/_/g, ' '));
+  }
+  function proposalReview(action) {
+    if (action.state !== 'new') return '';
+    const fields = Object.entries(action.fields || {});
+    return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary><dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;
   }
   function msgHtml(m, mi) {
     const who = m.role === 'user' ? '' : `<div class="rd-who">${R ? R.avatar(30, 'idle') : ''}<b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : esc(m.content).replace(/\n/g, '<br>')}
       ${m.role !== 'user' && R?.canSpeak ? `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>` : ''}
-      ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Add all ${(m.actions || []).filter(a => a.state === 'new').length}</button>` : ''}
-      ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved' : 'Skipped'}</span>`}</div>`).join('')}</div>` : ''}</div>`;
+      ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
+      ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
+      ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved after your approval' : 'Skipped; no record change'}</span>${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
     return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who">${R ? R.avatar(30, 'idle') : ''}<b>${NAME}</b></div>`}${l.content ? `<p>${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
-      <p class="rc-src">From your workspace records · no credits used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice (1 credit)</button>` : ''}</p></div>`;
+      <p class="rc-src">From your workspace records · no AI credits used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice (1 AI credit)</button>` : ''}</p></div>`;
   }
   function threadView() {
     const msgs = st.messages || [];
@@ -254,13 +406,15 @@
     }
     return `<div class="rd-chat">
       <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button><span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
-      <div class="ws-ai-thread" aria-live="polite">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
-        ${st.sending ? `<div class="ws-ai-say ai typing" role="status">${R ? R.avatar(32, 'thinking') : ''}<span class="ws-muted">${file || st.sendingFile ? 'Reading your file…' : 'Thinking…'}</span></div>` : ''}</div>
-      <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick questions are free. Messages use 1 credit. Nothing changes until you choose Add. <a href="/privacy">Privacy</a></p></div>
+      <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
+      <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
+        ${st.sending ? `<div class="ws-ai-say ai typing" role="status">${R ? R.avatar(32, 'thinking') : ''}<span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
+        ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
+      <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick summaries use no AI credits. Messages use 1 AI credit. Conversations are saved. Review suggestions before choosing Add or Save change. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
   function dockView() {
-    if (st.messages === null && st.loadError) return '<div class="ws-ai-empty"><p>We could not open Rodo just now. Your workspace is still available.</p><button type="button" class="ws-btn" data-ai="retry">Try again</button></div>';
+    if (st.messages === null && st.loadError) return '<div class="ws-ai-empty"><p>Rodo couldn’t load. Your workspace is still available.</p><button type="button" class="ws-btn" data-ai="retry">Try again</button></div>';
     return st.thread ? threadView() : homeView();
   }
   // The page scrolls, not the thread: bring the newest message into view.
@@ -283,27 +437,34 @@
   async function send(text, { voice = false } = {}) {
     const attached = file;
     if ((!text && !attached) || pending() || st.messages === null || !st.enabled || st.credits?.left <= 0) return;
+    const epoch = sessionEpoch, activeApi = api;
+    if (!attached && (st.retryText !== text || !st.retryOperationId)) { st.retryOperationId = window.crypto?.randomUUID?.() || `request-${Date.now()}-${Math.random().toString(36).slice(2)}`; st.retryText = text; }
     if (dictating) { R?.abort(); dictating = false; }
     startThread();
-    st.sending = true; st.sendingFile = Boolean(attached); st.draft = '';
+    st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = '';
     st.messages = [...(st.messages || []), { role: 'user', content: attached ? `Attached: ${attached.name}\n${text}` : text, actions: [] }];
     file = null;
     paint(); toLatest();
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
     try {
-      const body = { text, now: nowLocal() };
-      if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
-      const r = await api.call('/api/assistant', body);
-      st.messages = r.messages; st.credits = r.credits;
+      const body = { text, now: nowLocal(), ...(!attached && { operationId: st.retryOperationId }) };
+      if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text, cut: attached.cut === true } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
+      let r = await activeApi.call('/api/assistant', body);
+      if (epoch !== sessionEpoch) return;
+      if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
+      if (epoch !== sessionEpoch) return;
+      st.messages = r.messages; st.credits = r.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied. Review the response and any suggested changes below.'; notifyAttention();
       const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
       return st.messages.at(-1)?.content || '';
     } catch (e) {
+      if (epoch !== sessionEpoch) return;
       st.messages = st.messages.slice(0, -1); st.draft = text; file = attached;
       if (e.status === 402) st.credits = { ...(st.credits || {}), left: e.message.includes('file') ? st.credits?.left : 0 };
-      if (!e.quiet) api.toast(e.message);
+      if (e.status && e.status !== 409) { st.retryOperationId = null; st.retryText = null; }
+      if (!e.quiet) { st.jobError = e.status || e.code !== 'network' ? e.message : attached ? 'The connection was interrupted. Your file and draft are retained in this tab. Check the saved conversation before choosing to resend a file.' : 'The connection was interrupted. Your draft is retained in this tab. Check the saved conversation, or retry this text message without creating a duplicate request.'; activeApi.toast(st.jobError); }
       if (voice) throw e;
-    } finally { st.sending = false; st.sendingFile = false; paint(); toLatest(); if (!talk) host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); }
+    } finally { if (epoch === sessionEpoch) { st.sending = false; st.sendingFile = false; st.jobId = null; paint(); toLatest(); if (!talk) host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); } }
   }
 
   /* ---------- files: spreadsheets become CSV text here; pictures are shrunk ---------- */
@@ -337,8 +498,9 @@
     let sheet = null;
     for (let i = 1; i <= 30 && !sheet; i++) sheet = await read(`xl/worksheets/sheet${i}.xml`);
     if (!sheet) throw new Error('We could not find a sheet in that file.');
-    const rows = [];
-    for (const row of xml(sheet).getElementsByTagName('row')) {
+    const rows = [], sourceRows = [...xml(sheet).getElementsByTagName('row')];
+    let cut = false;
+    for (const [index, row] of sourceRows.entries()) {
       const cells = [];
       for (const c of row.getElementsByTagName('c')) {
         const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent ?? '';
@@ -347,9 +509,12 @@
         cells[col >= 0 ? col : cells.length] = val;
       }
       if (cells.some(v => String(v ?? '').trim())) rows.push(Array.from(cells, v => csvCell(v ?? '')).join(','));
-      if (rows.length >= 2000) break;
+      if (rows.length >= 2000) { cut = index < sourceRows.length - 1; break; }
     }
-    return rows.join('\n');
+    const workbook = await read('xl/workbook.xml');
+    if (workbook && xml(workbook).getElementsByTagName('sheet').length > 1) cut = true;
+    const text = rows.join('\n');
+    return { text: text.slice(0, 40000), cut: cut || text.length > 40000, rows: rows.length };
   }
   function shrinkPicture(f) {
     return new Promise((resolve, reject) => {
@@ -376,8 +541,8 @@
     try {
       const name = f.name.slice(0, 120);
       if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) file = { name, kind: 'image', mediaType: 'image/jpeg', data: await shrinkPicture(f), label: 'Picture' };
-      else if (/\.xlsx$/i.test(name)) { const text = await xlsxToCsv(await f.arrayBuffer()); if (!text.trim()) throw new Error('That spreadsheet looks empty.'); file = { name, kind: 'table', text, label: `Spreadsheet · ${text.split('\n').length} rows` }; }
-      else if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); file = { name, kind: 'table', text: text.slice(0, 40000), label: `Spreadsheet · ${text.split(/\r?\n/).length} rows` }; }
+      else if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); file = { name, kind: 'table', text: table.text, cut: table.cut, label: `First worksheet · ${table.cut ? 'Limited extract' : `${table.rows} rows`}` }; }
+      else if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const cut = text.length > 40000; file = { name, kind: 'table', text: text.slice(0, 40000), cut, label: cut ? 'Spreadsheet · Limited extract' : `Spreadsheet · ${text.split(/\r?\n/).length} rows` }; }
       else if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read here. Save it as .xlsx or CSV and attach that.');
       else throw new Error('Attach a CSV or Excel (.xlsx) file, or a picture.');
       window.blLog?.('assistant_attach', { l: file.kind });
@@ -391,7 +556,7 @@
     const ok = R.listen({
       onText: (f, i) => { st.draft = base + f + (i ? ` ${i}` : ''); const t = host()?.querySelector('#ws-ai-text'); if (t) { t.value = st.draft; grow(t); } },
       onEnd: () => { dictating = false; paint(); host()?.querySelector('#ws-ai-text')?.focus(); },
-      onError: code => { dictating = false; paint(); api.toast(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate.' : 'Dictation stopped. Please try again.'); },
+      onError: code => { dictating = false; paint(); api.toast(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate.' : 'Dictation stopped. Try the microphone again, or type your message.'); },
     });
     if (ok) { dictating = true; paint(); ta?.blur(); }
   }
@@ -416,6 +581,57 @@
     for (let i = 0; i < (m.actions || []).length; i++) if (m.actions[i].state === 'new') { await act(key, i, true); if (m.actions[i].state === 'new') break; }
   }
 
+  async function attentionAction(id, action) {
+    if (pending()) return;
+    const alert = st.alerts.find(a => a.managed && a.id === id);
+    if (!alert) return;
+    const epoch = sessionEpoch, activeApi = api;
+    st.pendingAttention = `${id}:${action}`; delete alert.error; paint();
+    let prepared = false;
+    try {
+      const result = await activeApi.call('/api/assistant/attention/action', { id, action, fingerprint: alert.fingerprint });
+      if (epoch !== sessionEpoch) return;
+      if (action === 'prepare') {
+        if (!result.message?.key) throw new Error('The next step couldn’t be prepared. Try again.');
+        if (st.messages === null) {
+          const chat = await activeApi.call('/api/assistant');
+          if (epoch !== sessionEpoch) return;
+          st.messages = chat.messages || []; st.credits = chat.credits; st.enabled = chat.enabled;
+        }
+        const at = st.messages.findIndex(m => m.key === result.message.key);
+        if (at >= 0) st.messages[at] = result.message; else st.messages.push(result.message);
+        if (result.credits) st.credits = result.credits;
+        st.thread = true; st.showAll = false; st.from = Math.max(0, st.messages.findIndex(m => m.key === result.message.key));
+        close();
+        prepared = true;
+        if (!docked()) location.hash = '#rodo';
+        activeApi.toast('Review the suggestion before saving it.');
+      } else activeApi.toast(action === 'snooze' ? 'Snoozed for a day.' : action === 'dismiss' ? 'Dismissed. A changed situation may bring it back.' : 'Alert brought back.');
+      await loadAlerts();
+    } catch (error) {
+      if (epoch === sessionEpoch && !error.quiet) { alert.error = error.message; activeApi.toast(error.message); if (error.status === 409) loadAlerts(); }
+    } finally {
+      if (epoch === sessionEpoch) {
+        st.pendingAttention = null; paint();
+        if (prepared) { toLatest(); host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); }
+        else if (st.open === 'alerts') panel()?.querySelector('#ws-ai-title')?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  async function reviewNow() {
+    if (pending()) return;
+    const epoch = sessionEpoch, activeApi = api;
+    st.reviewing = true; st.reviewNotice = ''; paint();
+    try {
+      const result = await activeApi.call('/api/assistant/watch/run', {});
+      if (epoch !== sessionEpoch) return;
+      st.reviewNotice = result.queued ? 'Review started. Your next actions will update when it finishes.' : result.reason === 'disabled' ? 'Enable scheduled reviews in Settings to request this AI review.' : result.watch?.reviewUnavailable ? 'Your recorded-date and status checks are updated. The AI review couldn’t finish; try again later.' : result.ran === false ? 'A recent review is available. Showing the latest checks.' : result.aiRan === false ? 'Your recorded-date and status checks are updated. No new AI review was needed.' : 'Review complete. Your next actions are up to date.';
+      await loadAlerts();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.reviewNotice = error.message; activeApi.toast(error.message); } }
+    finally { if (epoch === sessionEpoch) { st.reviewing = false; paint(); } }
+  }
+
   async function act(key, i, apply) {
     if (pending()) return;
     const m = st.messages.find(x => x.key === key); const a = m?.actions?.[i];
@@ -431,7 +647,7 @@
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
-      a.state = result.action.state; saved = true;
+      a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
       if (apply) loadAlerts();
     } catch (e) {
       if (!e.quiet) { a.error = e.status ? e.message : 'We could not confirm the save. Try again; retrying this suggestion will not create a duplicate.'; api.toast(a.error); }
@@ -454,7 +670,13 @@
     else if (k === 'thread') { st.thread = true; st.from = 0; st.showAll = true; paint(); }
     else if (k === 'all') { st.showAll = true; paint(); }
     else if (k === 'ask-ai') { const l = st.local[+t.dataset.i]; if (l?.ask) send(`${l.ask} Please give me your advice, based on my workspace.`); }
-    else if (k === 'later') { const a = st.alerts[+t.dataset.i]; if (a) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); try { localStorage.setItem(laterKey(a), String(d.getTime())); } catch { /* fine */ } api.toast('Okay. I’ll bring it up again tomorrow.'); paint(); } }
+    else if (k === 'later') { const a = st.alerts[+t.dataset.i]; if (a?.managed) attentionAction(a.id, 'snooze'); else if (a) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); try { localStorage.setItem(laterKey(a), String(d.getTime())); } catch { /* fine */ } api.toast('Hidden until tomorrow morning on this browser.'); paintBadge(); paint(); } }
+    else if (k.startsWith('attention-')) attentionAction(t.dataset.k, k.slice(10));
+    else if (k === 'alert-filter') { st.alertFilter = t.dataset.k; paint(); }
+    else if (k === 'refresh-alerts') loadAlerts();
+    else if (k === 'load-more-alerts') loadMoreAlerts();
+    else if (k === 'check-conversation') checkConversation();
+    else if (k === 'review-now') reviewNow();
     else if (k === 'nudge-show') { /* the link navigates */ }
     else if (k === 'alerts') open('alerts');
     else if (k === 'close') close();
@@ -471,7 +693,7 @@
     else if (k === 'more') {
       if (pending()) return;
       st.requestingCredits = true; t.disabled = true; paint();
-      try { const r = await api.call('/api/assistant/credits/request', {}); st.credits = r.credits; api.toast('Thanks. Our team will email you to arrange onboarding support.'); window.blLog?.('assistant_credits_requested'); } catch (err) { if (!err.quiet) api.toast(err.message); }
+      try { const r = await api.call('/api/assistant/credits/request', {}); st.credits = r.credits; api.toast('Request received. You can keep using your workspace.'); window.blLog?.('assistant_credits_requested'); } catch (err) { if (!err.quiet) api.toast(err.message); }
       finally { st.requestingCredits = false; paint(); }
     }
   }
@@ -487,9 +709,10 @@
     if (e.target.id !== 'ws-ai-text' || e.key !== 'Enter' || e.isComposing) return;
     if (matchMedia('(hover: hover) and (pointer: fine)').matches && !e.shiftKey) { e.preventDefault(); send(e.target.value.trim()); }
   });
-  window.addEventListener('beforeunload', e => { if (st.draft.trim() || pending()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (st.draft.trim() || (pending() && !st.jobId)) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlerts(); });
 
   // A new sign-in (another business) must not show the previous thread.
-  function reset() { talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = { messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0 }; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
-  window.BLAssistant = { attach, open, close, reset, dock };
+  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
+  window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

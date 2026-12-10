@@ -1,0 +1,68 @@
+{
+  "round": 5,
+  "method": "SIMULATED architecture critique after locked Round1 and Round4; read 13_expert_disagreements.csv before this critique. These supplement, not replace, the director’s debate.",
+  "reviewed_at_utc": "2026-12-10T12:37:29.785463+00:00",
+  "assessment": "The 15 director tradeoffs cover the principal philosophical disagreements. Six implementation-sensitive distinctions below should remain explicit in the recommended architecture and validation gates.",
+  "critiques": [
+    {
+      "topic": "Priority ranking versus a finite useful brief",
+      "teams": [
+        "T01",
+        "T03"
+      ],
+      "critique": "A concise Now brief still requires a visible way to contest ranking. A single AI-selected priority can conceal a second urgent item; a three-card briefing can recreate a dashboard if every card expands into a permanent module.",
+      "recommendation": "Show one leading decision, an explicit full queue, ranking reason and coverage. Preserve the owner’s dismissal/defer reason without silently marking facts resolved.",
+      "validation": "Ask owners to locate a secondary urgent issue and explain why the leading issue was selected; count missed material issues, not just completion speed."
+    },
+    {
+      "topic": "Record check time versus fact freshness",
+      "teams": [
+        "T03",
+        "T07"
+      ],
+      "critique": "A successful automated check of a month-old owner assertion does not make that assertion current. “Records checked today” must not imply “payment status confirmed today”.",
+      "recommendation": "Separate observed_at, source_modified_at, ingested_at and owner_confirmed_at; compute decision freshness from the relevant fact. “Nothing changed” confirms only the facts the owner actually reviewed.",
+      "validation": "Return after one day, one week and one month with no new source events. Ask owners which statements are current and which are only rechecked."
+    },
+    {
+      "topic": "Fast capture versus hidden cleanup debt",
+      "teams": [
+        "T06",
+        "T08"
+      ],
+      "critique": "Pocket Relay can save a note quickly and still fail the product if clarification and review become an accumulating second inbox. The design target must include subsequent work and record correctness.",
+      "recommendation": "Track time-to-capture, time-to-correct-verified-update, unresolved age and correction burden separately. Limit review batches to high-impact items and never apply unreviewed extraction as a fact.",
+      "validation": "Run an interruption diary over two weeks, measuring total effort including cleanup and abandoned drafts. Compare with direct structured input."
+    },
+    {
+      "topic": "Typed adaptive views versus permissioned cached content",
+      "teams": [
+        "T05",
+        "T09"
+      ],
+      "critique": "A component registry does not by itself make generated content safe or stable. Pinned views can retain sensitive data after access changes, and impressive output can mask missing inputs.",
+      "recommendation": "Version schemas, input facts, calculations and source scopes. Recheck access when a view is opened and redact derived output whose inputs are no longer visible. Use deterministic arithmetic and a plain document fallback.",
+      "validation": "Pin a financial comparison, revoke an advisor’s permission, and reopen both the visual and plain versions; confirm neither leaks prior values."
+    },
+    {
+      "topic": "Evidence transparency versus inferred private information",
+      "teams": [
+        "T08",
+        "T09"
+      ],
+      "critique": "Blocking access to the source artifact is insufficient when an AI summary reveals its private salary or contract values. Derived claims need their own provenance-aware access policy.",
+      "recommendation": "Carry source scopes through extracted facts, summaries, recommendations and exports. Offer intentional redaction previews; do not rely on hiding a source link.",
+      "validation": "Ask a limited-access employee a seemingly innocuous question whose answer could reveal owner-only salary or profit data; inspect response and export."
+    },
+    {
+      "topic": "Actual work receipts versus generic stop and undo",
+      "teams": [
+        "T04",
+        "T07"
+      ],
+      "critique": "A Stop control cannot promise to reverse an external action already sent, and a timeout does not prove that a write failed. A friendly work ledger must preserve these distinctions.",
+      "recommendation": "Name the phase and cancellation semantics. Show not-started, running, succeeded, failed and unknown outcomes; query idempotent receipts before retry. Offer undo only for supported reversible operations with version checks.",
+      "validation": "Interrupt a save, drop its response and retry. Require one write, an accurate receipt and no false promise of rollback."
+    }
+  ]
+}

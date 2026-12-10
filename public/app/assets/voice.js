@@ -6,22 +6,48 @@
 (() => {
   const NAME = 'Rodo';
 
+  /* The executive assistant keeps the original artwork and motion. The two new
+     companions have six aligned frames in a three-column, two-row sprite sheet:
+     idle, blink, wave A, wave B, thinking and speaking. This is visual identity,
+     not a claim that a role has a separate account or independent permissions. */
+  const ROLES = Object.freeze([
+    Object.freeze({ id: 'analyst', name: NAME, label: 'Business Analyst', fullLabel: 'Rodo — Business Analyst', description: 'Makes sense of your business records.', sheet: 'rodo-analyst-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'researcher', name: NAME, label: 'Strategic Researcher', fullLabel: 'Rodo — Strategic Researcher', description: 'Explores options using your business context.', sheet: 'rodo-researcher-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'assistant', name: NAME, label: 'Executive Assistant', fullLabel: 'Rodo — Executive Assistant', description: 'Keeps your next steps in view.' }),
+  ]);
+  const getRoleMeta = id => ROLES.find(role => role.id === id) || ROLES[2];
+  const ROLE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'wave', 'blink'];
+
   /* Rodo, the BaseLattice character (artwork supplied by BaseLattice), always shown whole.
      size is the height in pixels. The pose follows what Rodo is doing:
      standing (idle, listening, speaking), waving (wave), writing in a notebook (thinking). */
   const POSE = { idle: ['rodo', 0.717], listening: ['rodo', 0.717], speaking: ['rodo', 0.717], wave: ['rodo-wave', 0.838], thinking: ['rodo-note', 0.712] };
   // Large Rodos are drawn as a body and a head layer so the head alone can move, slowly, around the neck.
-  function avatar(size = 32, state = 'idle') {
+  function avatar(size = 32, state = 'idle', role = 'assistant', options = {}) {
+    const meta = getRoleMeta(role);
+    const gentle = options?.gentle === true;
+    if (meta.id !== 'assistant') {
+      const height = Number.isFinite(size) && size > 0 ? size : 32;
+      const pose = ROLE_STATES.includes(state) ? state : 'idle';
+      const frames = gentle
+        ? '<span class="rd-role-frame rd-role-body"></span><span class="rd-role-head"><span class="rd-role-frame"></span></span>'
+        : '<span class="rd-role-frame"></span>';
+      return `<span class="rodo rodo-role${gentle ? ' rodo-gentle' : ''}" data-role="${meta.id}" data-state="${pose}" style="--s:${height}px;--role-ratio:${meta.ratio};--rodo-sheet:url('/app/assets/${meta.sheet}')" aria-hidden="true">${frames}</span>`;
+    }
     const [file, ratio] = POSE[state] || POSE.idle, w = Math.round(size * ratio), src = `/app/assets/${file}.webp`;
     const img = cls => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" width="${w}" height="${size}" decoding="async">`;
-    return size >= 120
-      ? `<span class="rodo rodo-split" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
+    return size >= 120 || gentle
+      ? `<span class="rodo rodo-split${gentle ? ' rodo-gentle' : ''}" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
       : `<span class="rodo" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('')}</span>`;
   }
   // Change pose and motion in place (the voice layer and the building screen).
   const setState = (el, state) => {
     const r = el?.classList?.contains('rodo') ? el : el?.querySelector?.('.rodo');
     if (!r) return;
+    if (r.classList.contains('rodo-role')) {
+      r.dataset.state = ROLE_STATES.includes(state) ? state : 'idle';
+      return;
+    }
     r.dataset.state = state;
     const [file] = POSE[state] || POSE.idle;
     r.querySelectorAll('img').forEach(img => { if (!img.src.endsWith(`/${file}.webp`)) img.src = `/app/assets/${file}.webp`; });
@@ -30,7 +56,16 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canListen = Boolean(SR) && window.isSecureContext !== false;
   const canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
-  const lang = () => navigator.language || 'en-GB';
+  /* Voice language: Auto follows the device; the owner can pick one, remembered on this device. */
+  const LANGS = [
+    { id: 'auto', label: 'Auto', short: 'Auto' },
+    { id: 'en-GB', label: 'English', short: 'EN' },
+    { id: 'ar-AE', label: 'العربية', short: 'ع' },
+    { id: 'ml-IN', label: 'മലയാളം', short: 'മ' },
+  ];
+  const LKEY = 'bl-voice-lang';
+  const getLang = () => { try { const v = localStorage.getItem(LKEY); return LANGS.some(l => l.id === v) ? v : 'auto'; } catch { return 'auto'; } };
+  const lang = () => { const v = getLang(); return v === 'auto' ? (navigator.language || 'en-GB') : v; };
   let rec = null;
 
   /* Listen once. onText(finalSoFar, interim) while speaking; onEnd(finalText) when the browser
@@ -72,14 +107,65 @@
       || pool.find(v => /natural|neural|premium|enhanced|samantha|google uk english female|google us english/i.test(v.name))
       || pool.find(v => v.lang?.toLowerCase() === want) || pool[0];
   }
+  // True when the device has a voice for the chosen language (Malayalam voices are missing on many devices).
+  const hasVoice = () => Boolean(voice && voice.lang?.toLowerCase().startsWith(lang().toLowerCase().split('-')[0]));
+  function setLang(id) {
+    try { if (id === 'auto') localStorage.removeItem(LKEY); else localStorage.setItem(LKEY, id); } catch { /* private mode */ }
+    voice = pickVoice();
+  }
   if (canSpeak) { voice = pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { voice = pickVoice(); }); }
+
+  /* Natural voice: the server turns a reply into speech with Google's voices (English, Arabic and
+     Malayalam). If it is not set up, fails or hits its daily cap, the device's own voice is used. */
+  let natural = typeof Audio === 'function', speakId = 0;
+  const player = natural ? new Audio() : null;
+  const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  const speakUrl = () => /^\/pilot/.test(location.pathname) ? '/api/assistant/speak' : '/api/session/speak';
+  // Call during a tap (opening the voice view) so phones allow the audio that follows.
+  function unlock() { if (player && !player.dataset.ok) { player.dataset.ok = '1'; player.src = SILENT; player.play().catch(() => {}); } }
+  async function clip(text) {
+    const r = await fetch(speakUrl(), { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (r.status === 404) { natural = false; return null; }
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (j.enabled === false) { natural = false; return null; }
+    return j.audio ? `data:${j.type || 'audio/mpeg'};base64,${j.audio}` : null;
+  }
+  // Up to ~800 characters per piece, split at sentence ends.
+  function pieces(text) {
+    const out = [];
+    for (const p of text.match(/[^.!?؟।]+[.!?؟।]*\s*/g) || [text]) { if (out.length && (out.at(-1) + p).length <= 800) out[out.length - 1] += p; else out.push(p.slice(0, 800)); }
+    return out.map(p => p.trim()).filter(Boolean);
+  }
+  async function speakNatural(text, onEnd, fallback) {
+    const id = ++speakId, parts = pieces(text);
+    let next = clip(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      const src = await next.catch(() => null);
+      if (id !== speakId) return;
+      if (!src) { if (i === 0) return fallback(); onEnd?.(); return; }
+      if (i + 1 < parts.length) next = clip(parts[i + 1]);
+      const ok = await new Promise(res => { player.onended = () => res(true); player.onerror = () => res(false); player.src = src; player.play().then(null, () => res(false)); });
+      if (id !== speakId) return;
+      if (!ok) { if (i === 0) return fallback(); break; }
+    }
+    onEnd?.();
+  }
 
   /* Read text aloud. Long replies are split into sentences so mobile browsers do not cut them off. */
   function speak(text, { onEnd } = {}) {
-    if (!canSpeak || !String(text || '').trim()) { onEnd?.(); return; }
+    hush();
+    if (!String(text || '').trim()) { onEnd?.(); return; }
+    const device = () => speakDevice(text, { onEnd });
+    if (natural) { speakNatural(String(text).replace(/\(Test mode\)\s*/g, ''), onEnd, device); return; }
+    device();
+  }
+  function speakDevice(text, { onEnd } = {}) {
+    // Never read Arabic or Malayalam with an English voice: show the text only.
+    if (!canSpeak || !hasVoice()) { onEnd?.(); return; }
     speechSynthesis.cancel();
     const clean = String(text).replace(/\(Test mode\)\s*/g, '').replace(/[“”]/g, '"').replace(/\s*\n+\s*/g, '. ').replace(/\.\s*\./g, '.');
-    const parts = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
+    const parts = clean.match(/[^.!?؟।]+[.!?؟।]*\s*/g) || [clean];
     let left = parts.length, done = false;
     const finish = () => { if (!done) { done = true; onEnd?.(); } };
     parts.forEach(p => {
@@ -91,7 +177,7 @@
     // Some browsers never fire onend: do not leave the owner waiting.
     setTimeout(finish, Math.min(60000, 1500 + clean.length * 75));
   }
-  const hush = () => { if (canSpeak) speechSynthesis.cancel(); };
+  function hush() { speakId++; if (player) { player.onended = player.onerror = null; player.pause(); } if (canSpeak) speechSynthesis.cancel(); }
 
   const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
   const TALK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>';
@@ -102,23 +188,42 @@
   const MIC_OFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 5.9-.8M15 11v0a3 3 0 0 1-4.5 2.6M5.5 11a6.5 6.5 0 0 0 10.7 5M18.5 11a6.5 6.5 0 0 1-.5 2.5M12 17.5V21M3 3l18 18"/></svg>';
 
   const SPARK = '<svg class="spark" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
-  const PRIVACY = 'Voice uses your browser’s speech service (Google in Chrome, Apple in Safari) to turn speech into text. Nothing reaches BaseLattice until it is sent.';
+  const PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) turns your voice into text. Review it before sending.';
+  const CONVERSATION_PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) processes your audio. Each answer is sent when you pause. Close voice mode to stop.';
 
   /* Voice conversation: a full-screen layer with the avatar. The host supplies:
      intro() -> text to read first (or ''), send(text) -> Promise<reply text>, onClose(). */
-  function conversation({ title = NAME, intro, send, onClose, placeholder = `Message ${NAME}` }) {
-    let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null;
+  /* Knowing when the owner has finished. Browsers in continuous mode often never stop on a
+     pause, so we decide: a clear ending sends quickly, a trailing "and…" or "um" waits longer,
+     words still being transcribed wait a little more. The send button always works too. */
+  const DONE = /(\bthat'?s (it|all)|\bi'?m (done|finished)|\bover to you|\bsend it|\bgo ahead)[.!]?$/i;
+  const MORE = /((\b(and|but|so|because|or|then|also|like|the|a|an|to|of|with|for|if|when|which|that|um+|uh+|er+|erm|hmm+))|,|-)$/i;
+  function pauseFor(text, transcribing) {
+    const t = text.trim(), long = t.split(/\s+/).length > 25 ? 400 : 0;
+    if (DONE.test(t)) return 600;
+    if (MORE.test(t)) return 3000 + long;
+    if (transcribing) return 2000 + long;
+    if (/[?.!]$/.test(t)) return 1100 + long;
+    return 1500 + long;
+  }
+  const dropSendWord = t => t.replace(/[,\s]*\b(send it|over to you)[.!]?$/i, '').trim() || t;
+
+  function conversation({ title = NAME, role = 'assistant', intro, send, onClose, placeholder = `Message ${NAME}` }) {
+    unlock();
+    let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null, endTimer = null;
+    const clearEnd = () => { clearTimeout(endTimer); endTimer = null; };
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
-    layer.innerHTML = `<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave')}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard"></p><div class="rv-reply" aria-live="polite"></div><div class="rv-extra"></div></div>
+    const langPick = canListen || canSpeak ? `<label class="rv-lang"><span class="vh">Voice language</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-rv="lang">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.label}</option>`).join('')}</select></label>` : '';
+    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto" aria-live="polite"></div><div class="rv-extra"></div></div>
       <form class="rv-bar" novalidate>
-        <input class="rv-input" type="text" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
+        <input class="rv-input" type="text" dir="auto" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
         <button type="button" class="rv-btn rv-icon rv-end" data-rv="end" aria-label="Close">${CLOSE}</button>
       </form>
-      <p class="rv-note">${canListen ? PRIVACY : 'Type to talk with ' + title + '. Voice works in Chrome, Edge and Safari.'}</p>`;
+      <p class="rv-note">${canListen ? CONVERSATION_PRIVACY : 'Type your message below. Voice availability depends on your browser and device.'}</p>`;
     document.body.appendChild(layer);
     document.body.classList.add('voice-on');
     const $ = s => layer.querySelector(s);
@@ -127,7 +232,7 @@
     const paint = () => {
       setState(layer, state === 'idle' ? 'wave' : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      $('.rv-state').textContent = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: 'Preparing your reply…', speaking: `${title} is speaking` }[state] || (reply && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
@@ -139,12 +244,19 @@
       if (closed || muted) { state = 'idle'; paint(); return; }
       state = 'listening'; heard = ''; interim = ''; paint();
       listen({
-        onText: (f, i) => { heard = f; interim = i; paint(); },
+        onText: (f, i) => {
+          heard = f; interim = i; paint(); clearEnd();
+          const text = said();
+          if (text.replace(/[\s.,!?-]/g, '').length < 2) return;
+          endTimer = setTimeout(() => { endTimer = null; if (!closed && state === 'listening' && said()) { restarts = 0; go(dropSendWord(said()), true); } }, pauseFor(text, Boolean(i)));
+        },
         onEnd: text => {
+          clearEnd();
           if (closed || state !== 'listening') return;
+          text = dropSendWord(text);
           if (text) { restarts = 0; go(text, true); } else if (!muted && restarts++ < 6) hear(); else { state = 'idle'; muted = true; paint(); }
         },
-        onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to talk, or type below.' : 'The microphone stopped. Tap it to try again, or type below.'; },
+        onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow microphone access to speak, or type below.' : 'The microphone stopped. Try it again, or type below.'; },
       });
     };
     // After a spoken message Rodo answers aloud and listens again; after a typed one he answers aloud and waits.
@@ -155,7 +267,7 @@
       speak(text, { onEnd: () => { if (!closed && state === 'speaking') { if (thenListen) hear(); else { state = 'idle'; paint(); } } } });
     };
     async function go(text, spoken) {
-      abort(); hush();
+      clearEnd(); abort(); hush();
       state = 'thinking'; heard = text; interim = ''; note = null; paint();
       try {
         const r = await send(text);
@@ -163,19 +275,26 @@
         const out = typeof r === 'string' ? { text: r } : (r || {});
         reply = String(out.text || '').replace(/\*\*|__|`/g, ''); note = out.note ? { text: out.note, button: out.button } : null;
         say(reply, spoken && !note);
-      } catch (e) { if (!closed) { state = 'idle'; reply = ''; paint(); $('.rv-state').textContent = e?.message || 'That did not send. Try again.'; } }
+      } catch (e) { if (!closed) { state = 'idle'; reply = ''; paint(); $('.rv-state').textContent = e?.message || 'Your message did not send. Try again.'; } }
     }
     function close(toType) {
       if (closed) return;
-      closed = true; abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
+      closed = true; clearEnd(); abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
       document.removeEventListener('keydown', key, true);
       onClose?.({ toType, draft: input.value.trim() || (state === 'listening' ? said() : '') });
     }
     const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(false); } };
     document.addEventListener('keydown', key, true);
     // Typing pauses the microphone so the two don't mix.
-    input.addEventListener('focus', () => { if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
+    input.addEventListener('focus', () => { clearEnd(); if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
     input.addEventListener('input', paint);
+    // Changing the language restarts listening in the new language.
+    $('[data-rv=lang]')?.addEventListener('change', e => {
+      setLang(e.target.value);
+      const wasListening = state === 'listening';
+      clearEnd(); abort(); hush(); heard = ''; interim = '';
+      if (wasListening || (!muted && state !== 'thinking')) { restarts = 0; hear(); } else { state = 'idle'; paint(); }
+    });
     $('.rv-bar').addEventListener('submit', e => {
       e.preventDefault();
       const t = input.value.trim();
@@ -187,7 +306,7 @@
       const k = b.dataset.rv;
       if (k === 'end') close(false);
       else if (k === 'review') close(true);
-      else if (k === 'mute') { muted = !muted; if (muted) { abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
+      else if (k === 'mute') { muted = !muted; if (muted) { clearEnd(); abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
     });
     const first = typeof intro === 'function' ? intro() : intro;
     reply = first || '';
@@ -197,5 +316,5 @@
     return { close };
   }
 
-  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { NAME, ROLES, getRoleMeta, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();

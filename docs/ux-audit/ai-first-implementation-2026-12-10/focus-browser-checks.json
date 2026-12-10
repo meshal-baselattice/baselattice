@@ -1,0 +1,101 @@
+{
+  "testedAt": "2026-12-10T13:23:20.688Z",
+  "scope": "Actual local app; synthetic in-memory fixtures; mock AI; headless installed Chrome, viewport emulation only; no production/physical-device/live-AI or AT claims.",
+  "checks": [
+    {
+      "name": "Keyboard apply unobscured at320",
+      "pass": true,
+      "top": 420.078125,
+      "bottom": 464.078125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-btn primary small",
+      "uncovered": true,
+      "footerTop": 493.078125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at320",
+      "pass": true,
+      "top": 420.078125,
+      "bottom": 464.078125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-link",
+      "uncovered": true,
+      "footerTop": 493.078125
+    },
+    {
+      "name": "Last review field readable at320",
+      "pass": true,
+      "top": 312.78125,
+      "bottom": 333.578125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Keyboard apply unobscured at375",
+      "pass": true,
+      "top": 438.078125,
+      "bottom": 482.078125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-btn primary small",
+      "uncovered": true,
+      "footerTop": 511.078125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at375",
+      "pass": true,
+      "top": 438.078125,
+      "bottom": 482.078125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-link",
+      "uncovered": true,
+      "footerTop": 511.078125
+    },
+    {
+      "name": "Last review field readable at375",
+      "pass": true,
+      "top": 330.78125,
+      "bottom": 351.578125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Keyboard apply unobscured at1366",
+      "pass": true,
+      "top": 425.453125,
+      "bottom": 469.453125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-btn primary small",
+      "uncovered": true,
+      "footerTop": 498.453125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at1366",
+      "pass": true,
+      "top": 425.453125,
+      "bottom": 469.453125,
+      "centerHit": "BUTTON",
+      "centerHitClass": "ws-link",
+      "uncovered": true,
+      "footerTop": 498.453125
+    },
+    {
+      "name": "Last review field readable at1366",
+      "pass": true,
+      "top": 340.90625,
+      "bottom": 361.703125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Focus checks have no runtime errors",
+      "pass": true
+    }
+  ],
+  "screenshots": [
+    "rodo-focus-review-320.png",
+    "rodo-focus-review-375.png",
+    "rodo-focus-review-1366.png"
+  ],
+  "errors": [],
+  "fixture": "Synthetic QA Interiors"
+}

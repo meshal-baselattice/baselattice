@@ -1,0 +1,87 @@
+[
+  {
+    "file": "01_design_team_reviews.csv",
+    "rows": 10,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "02_startup_owner_feedback.csv",
+    "rows": 80,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "03_production_ux_audit.csv",
+    "rows": 40,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "04_end_to_end_journey.csv",
+    "rows": 16,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "05_mobile_first_audit.csv",
+    "rows": 28,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "06_ai_interaction_audit.csv",
+    "rows": 38,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "07_rodo_interaction_states.csv",
+    "rows": 15,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "08_pilot_feature_decisions.csv",
+    "rows": 28,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "09_future_design_concepts.csv",
+    "rows": 10,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "10_content_and_ux_writing.csv",
+    "rows": 28,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "11_accessibility_audit.csv",
+    "rows": 25,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "12_design_inspiration_research.csv",
+    "rows": 29,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "13_expert_disagreements.csv",
+    "rows": 15,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "14_final_design_decisions.csv",
+    "rows": 24,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "15_developer_implementation_tasks.csv",
+    "rows": 33,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "16_future_experiment_backlog.csv",
+    "rows": 15,
+    "schema": "PASS requested names/order"
+  },
+  {
+    "file": "17_testing_and_validation_plan.csv",
+    "rows": 26,
+    "schema": "PASS requested names/order"
+  }
+]

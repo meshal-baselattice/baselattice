@@ -1,0 +1,55 @@
+import { chromium } from '/private/tmp/claude-501/s/039296041375/scratchpad/node_modules/playwright-core/index.mjs';
+import fs from 'node:fs/promises';
+const root='/Users/meshal/Documents/MY-PROJECTS/BaseLattice';
+Object.assign(process.env,{AWS_LAMBDA_FUNCTION_NAME:'now-memory-local-qa',AI_MODE:'mock',TABLE_NAME:'',WORKER_FUNCTION:'',MAIL_FROM:'',MAIL_ADMIN_TO:'',ADMIN_PASSWORD:'qa-local-only',SESSION_SECRET:'qa-local-session-only-'.repeat(3),PUBLIC_URL:'http://localhost',GTM_ID:'',META_PIXEL_ID:''});
+const {app}=await import(root+'/server/app.js');
+const store=await import(root+'/server/store.js');
+const {SAMPLE_PLAN}=await import(root+'/scripts/dev-data.mjs');
+const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+const base='http://127.0.0.1:'+server.address().port;
+const invite=await store.createInvite({label:'Local QA Now Memory',email:'qa@example.com',name:'QA',max_sessions:1});
+const token=store.randomToken();const session=await store.createSession(token,invite.code,'QA Interiors');
+await store.addFramework(session.id,1,JSON.stringify(SAMPLE_PLAN));await store.updateSession(session.id,{status:'framework',business_name:'QA Interiors'});
+const headers={'content-type':'application/json',cookie:'bl_s='+token};
+await fetch(base+'/api/session/review',{method:'POST',headers,body:JSON.stringify({version:1,checks:Object.fromEntries(SAMPLE_PLAN.assumptions.map((_,i)=>[i,'right']))})});
+const result=await (await fetch(base+'/api/session/confirm',{method:'POST',headers,body:'{}'})).json();
+const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+const ctx=await browser.newContext({viewport:{width:375,height:812},reducedMotion:'reduce'});
+await ctx.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
+const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+const call=async(path,body)=>{const r=await ctx.request[body===undefined?'get':'post'](base+path,body===undefined?{}:{data:body});const j=await r.json();if(!r.ok())throw Error(path+':'+r.status()+':'+JSON.stringify(j));return j;};
+try{
+await call('/api/pilot/access/redeem',{token:new URL(result.access.url).searchParams.get('token')});
+await call('/api/ws/setup',{companyName:'QA Interiors',currency:'AED',teamSize:'2-5',theme:'dark',accent:'mono'});
+await call('/api/ws/r/invoice',{customer:'Unknown date fixture',amount:2000,status:'sent'});
+await call('/api/ws/r/invoice',{customer:'Late date fixture',amount:10000,status:'sent',due:'2026-01-01'});
+const checks=[];
+await page.goto(base+'/pilot',{waitUntil:'load'});await page.locator('#ws-title').waitFor();
+checks.push({check:'default Now',pass:await page.locator('#ws-title').innerText()==='Now'});
+checks.push({check:'three mobile destinations',pass:await page.locator('.ws-tabs a').count()===3});
+for(const width of [320,375,1366]){
+ await page.setViewportSize({width,height:812});await page.goto(base+'/pilot#now',{waitUntil:'load'});await page.locator('.ws-now-intro').waitFor();
+ checks.push({check:'Now no overflow '+width,pass:await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth)});
+ await page.screenshot({path:'/private/tmp/baselattice-now-'+width+'.png'});
+}
+await page.setViewportSize({width:375,height:812});await page.locator('[data-act=capture]').first().click();await page.locator('#ws-capture-text').fill('Synthetic owner update: supplier changed delivery timing; exact new date unknown.');await page.locator('.ws-capture [type=submit]').click();await page.locator('#ws-sheet').waitFor({state:'hidden'});
+await page.locator('.ws-tabs a[href="#memory"]').click();await page.locator('.ws-memory-list').waitFor();
+checks.push({check:'saved original note appears in Memory',pass:(await page.locator('#ws-main').innerText()).includes('Synthetic owner update: supplier changed delivery timing')});
+await page.locator('#ws-memory-q').fill('supplier changed');await page.locator('#ws-memory-search button').click();await page.locator('.ws-memory-list').waitFor();
+checks.push({check:'memory search',pass:(await page.locator('.ws-memory-list').innerText()).includes('exact new date unknown')});
+await page.goto(base+'/pilot#money-in',{waitUntil:'load'});await page.locator('[data-flt=invFilter]').waitFor();await page.locator('[data-flt=invFilter]').selectOption('unknown');
+checks.push({check:'unknown date filter',pass:(await page.locator('.ws-table').innerText()).includes('Unknown date fixture')&&!(await page.locator('.ws-table').innerText()).includes('Late date fixture')});
+await page.goto(base+'/pilot#now',{waitUntil:'load'});await page.locator('[data-act=decision]').first().click();
+checks.push({check:'bounded decision opens',pass:await page.locator('#ws-decision-title').isVisible()});await page.keyboard.press('Escape');
+checks.push({check:'decision Escape closes',pass:await page.locator('#ws-sheet').isHidden()});
+await page.locator('[data-act=capture]').first().click();await page.locator('#ws-capture-text').fill('Keep draft after aborted request');await page.route('**/api/ws/memory',async r=>{if(r.request().method()==='POST'){await r.fetch();await r.abort();}else await r.continue();});await page.locator('.ws-capture [type=submit]').click();await page.locator('.ws-capture .ws-err').waitFor({state:'visible'});
+checks.push({check:'failed capture retains draft and plain recovery',pass:(await page.locator('#ws-capture-text').inputValue())==='Keep draft after aborted request'&&(await page.locator('.ws-capture .ws-err').innerText()).includes('could not be confirmed')});
+await page.unroute('**/api/ws/memory');await page.locator('.ws-capture [type=submit]').click();await page.locator('#ws-sheet').waitFor({state:'hidden'});
+checks.push({check:'capture retry succeeds',pass:await page.locator('#ws-sheet').isHidden()});
+const retryMemory=await call('/api/ws/memory?q='+encodeURIComponent('Keep draft after aborted request'));checks.push({check:'unknown completion retry creates exactly one note',pass:retryMemory.items.filter(x=>x.kind==='note').length===1});
+await call('/api/ws/profile',{theme:'light',accent:'green'});await page.goto(base+'/pilot#now',{waitUntil:'load'});await page.locator('.ws-now-actions .primary').waitFor();const colour=await page.locator('.ws-now-actions .primary').evaluate(el=>({background:getComputedStyle(el).backgroundColor,foreground:getComputedStyle(el).color}));checks.push({check:'light green contrast token rendered',pass:colour.background==='rgb(19, 117, 53)'&&colour.foreground==='rgb(255, 255, 255)',colour});
+for(let i=0;i<34;i++)await call('/api/ws/memory',{text:'Pagination synthetic note '+i,operationId:'pagination-note-'+i});await page.goto(base+'/pilot#memory',{waitUntil:'load'});await page.locator('.ws-memory-list').waitFor();const before=await page.locator('.ws-memory-list>li').count();await page.locator('[data-act=memory-more]').click();await page.waitForFunction(n=>document.querySelectorAll('.ws-memory-list>li').length>n,before);checks.push({check:'memory pagination extends list',pass:(await page.locator('.ws-memory-list>li').count())>before});
+checks.push({check:'no runtime errors',pass:errors.length===0,errors});
+await fs.writeFile('/private/tmp/baselattice-now-memory-browser.json',JSON.stringify({checks,errors},null,2));
+console.log(JSON.stringify({checks,errors},null,2));if(checks.some(v=>!v.pass))process.exitCode=1;
+}finally{await browser.close();server.close();}

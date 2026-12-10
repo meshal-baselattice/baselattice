@@ -1,0 +1,85 @@
+{
+  "prepared_at_utc": "2026-12-10T19:03:49.408999+00:00",
+  "scope": "Preflight record; deployment confirmation is a separate post-release check.",
+  "branch": "plan-chat-pilot",
+  "regression_tests": {
+    "passed": 172,
+    "failed": 0
+  },
+  "templates": [
+    "infra/app.yaml: sam validate --lint PASS",
+    "template.yaml: sam validate --lint PASS"
+  ],
+  "build": "SAM nodejs22.x arm64 API and worker bundles PASS",
+  "live_ai_protocol": {
+    "passed": true,
+    "models": [
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "provider_calls": 5,
+    "scope": "Synthetic only; no production records, emails or external business actions",
+    "tool_counts": {
+      "get_workspace_summary": 1,
+      "search_workspace_records": 1,
+      "get_workspace_record": 1,
+      "get_business_facts": 1
+    },
+    "merged_interview_schema_passed": true
+  },
+  "compatibility_fix": "Auto tool selection with an actual server-selected summary read; disable further tools on the final request at the existing read budget. Exact-record update and failed-lookup guards remain enforced.",
+  "source": "https://platform.claude.com/docs/en/claude_api_primer#forcing-tool-use",
+  "repository_audit": {
+    "credential_scan": "No live credentials or private keys in commit candidates; local fixtures explicitly synthetic",
+    "artifacts": "Five research ZIPs checked; intended docs data included; runtime root data stays ignored"
+  },
+  "release_order": [
+    "test Pilot, website, admin, core",
+    "verify isolated test environment",
+    "production Pilot, website, admin, core",
+    "verify public domain versions, health and browser behavior"
+  ],
+  "manual_user_configuration_required": false,
+  "data_changes": "Additive storage fields/partition items; no destructive migration required; existing credentials/domain retained.",
+  "local_browser": {
+    "passed": 143,
+    "failed": 0,
+    "runtime_errors": 0,
+    "scope": "97 integrated local checks plus 46 exact fact/decision source and mixed citation checks; synthetic memory-store fixtures"
+  },
+  "production_pilot_preserved": {
+    "commit": "a1bdc4f",
+    "features": [
+      "fact lifecycle and AI privacy",
+      "connected decisions",
+      "daily question and catch-up",
+      "invoice and bill part-payments",
+      "natural and hands-free voice"
+    ]
+  },
+  "merge_integrity": [
+    "Private AI inputs filter original notes, receipt fields, dependent records and retained history after deletion; owner Memory/export keep evidence.",
+    "Invoice and bill totals use remaining recorded balances. Decisions and reviewed amounts retain original monetary units.",
+    "Session messages and frameworks use strong reads after writes.",
+    "Memory searches fact text with its own status, source and separate event/review dates; source links open native fact/decision details; mixed Rodo replies retain bounded original note and fact citations."
+  ],
+  "staging_baseline": {
+    "commit": "4e8bdc3",
+    "passed": 65,
+    "failed": 0,
+    "scope": "Deployed DynamoDB, asynchronous Lambda, onboarding, payments, facts, decisions, Memory and native exact source links"
+  },
+  "application_code_baseline": "Pilot and shared application behavior from 4e8bdc3; final website additionally preserves its live public Page text API and runtime",
+  "production_website_disclosures_preserved": {
+    "source_commit": "e720d8a",
+    "reviewed": true,
+    "scope": "Facts, decisions, recorded payments, daily answers/visits, Google speech, AI privacy and owner Memory/export; wording reconciled with actual daily/weekly behavior",
+    "launch_readiness_checks_passed": 5
+  },
+  "website_page_text_preserved": {
+    "source_branch": "module/website",
+    "public_api": "/api/text",
+    "draft_token_checked": true,
+    "published_wording_runtime": "Existing shared text.js retained on all six public pages"
+  }
+}

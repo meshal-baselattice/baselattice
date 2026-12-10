@@ -1,0 +1,109 @@
+{
+  "checkedOn": "2026-12-10",
+  "mode": "Isolated local app; synthetic data; mock AI; email disabled",
+  "routes": [
+    {
+      "route": "home",
+      "title": "Home",
+      "fits": true,
+      "summary": "Good to see you, QA Product Review.\n\nEverything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.\n\nChoose a password\n\nThen you can sign in any time at localhost/pilot/qa-product-review without waiting for an email link.\n\nSet password\nOpen tasks\n4\nNone late\nCustomers owe you\nAED\n12,000.00\n2 unpaid invoices\nBills due in 14 days\nAED\n6,000.00\n1 bill\nProfit this month\nAED\n4,000.00\nAED 10,000.00 revenue · AED 6,000.00 costs\nNeeds attention\n1\nRisk happening\nCafe pays late\nCall the cafe and pause new orders until paid.\nYour plan\nOpen\n\nCafe orders on 30-day terms\n\n0 of 4 plan tasks done · 2 risks being watched\n\n1 risk is happening now. Check the agreed next step.\n\nRevenue and costs, last 6 months\nProfit & loss\n\nIncludes invoices se"
+    },
+    {
+      "route": "tasks",
+      "title": "Tasks",
+      "fits": true,
+      "summary": "Tasks are the jobs your team needs to do. Move a task along as the work happens.\n\nSearch tasks\nAll projects\nSynthetic fit-out\nEveryone\nHead baker\nOwner\nBoard\nList\nAdd task\nTo do\n4\n\nOwner agrees the order and terms.\n\nO\nHigh\nStatus\nTo do\nWorking on it\nStuck\nDone\n\nHead baker plans the bake.\n\nHB\nHigh\nStatus\nTo do\nWorking on it\nStuck\nDone\n\nOwner sends the invoice on delivery.\n\nO\nHigh\nStatus\nTo do\nWorking on it\nStuck\nDone\n\nOwner checks unpaid invoices every Monday.\n\nO\nHigh\nStatus\nTo do\nWorking on it\nStuck\nDone"
+    },
+    {
+      "route": "projects",
+      "title": "Projects",
+      "fits": true,
+      "summary": "A project is a piece of work for a customer. See its tasks and whether it is making money.\n\nSearch projects\nAdd project\nSynthetic fit-out\nActive\n\nNo customer set\n\nTasks\n0/0 done\nValue\nAED 250,000.00\nProfit so far\nAED 4,000.00"
+    },
+    {
+      "route": "team",
+      "title": "Team",
+      "fits": true,
+      "summary": "Your team directory: we started this list from the roles in your plan. Add names when you are ready. Only the business owner can sign in; adding a person does not give them an account or workspace access.\n\nSearch team\nAdd person\nName\tRole\tOpen tasks\nOOwner\tOwner\t3\nHBHead baker\tHead baker\t1"
+    },
+    {
+      "route": "money-in",
+      "title": "Money in",
+      "fits": true,
+      "summary": "Money in\nMoney out\nProfit & loss\n\nMoney in: the invoices you send to customers. Mark one as paid when the money arrives.\n\nNot due yet\nAED\n10,000.00\n1–30 days late\nAED\n0.00\n31–60 days late\nAED\n2,000.00\nOver 60 days late\nAED\n0.00\nSearch customers or numbers\nWaiting for payment\nLate\nPaid\nDraft\nAll\nAdd invoice\nCustomer\tAmount\tDue\tStatus\t\nAction\n\nMissing Due Date Customer\n#QA-NO-DUE\n\tAED 2,000.00\t–\tWaiting for payment\tMark paid\nExample Customer\n#QA-INV-1\n\tAED 10,000.00\t20 Dec\tWaiting for payment\tMark paid"
+    },
+    {
+      "route": "money-out",
+      "title": "Money out",
+      "fits": true,
+      "summary": "Money in\nMoney out\nProfit & loss\n\nMoney out: the bills you need to pay suppliers, rent, salaries and so on. Mark one as paid once you pay it.\n\nLate\nAED\n0.00\nDue in 7 days\nAED\n6,000.00\nDue in 30 days\nAED\n6,000.00\nAll unpaid\nAED\n6,000.00\nSearch suppliers or categories\nNot paid yet\nLate\nPaid\nAll\nAdd bill\nSupplier\tAmount\tPay by\tStatus\t\nAction\n\nExample Supplier\n#QA-BILL-1\n\tAED 6,000.00\t15 Dec\tNot paid yet\tMark paid"
+    },
+    {
+      "route": "pnl",
+      "title": "Profit & loss",
+      "fits": true,
+      "summary": "Money in\nMoney out\nProfit & loss\n\nProfit and loss compares invoiced revenue and recorded costs. It includes unpaid invoices and bills, plus other income and costs you enter. It is not a cash-flow report or your bank balance.\n\nThis month\nLast month\nThis quarter\nThis year\nAll time\nAdd other income\nAdd other cost\nRevenue · This month\nAED\n10,000.00\nCosts · This month\nAED\n6,000.00\nProfit\nAED\n4,000.00\n40% of revenue\nRevenue by type\nInvoices\tAED 10,000.00\nTotal\tAED 10,000.00\nCosts by category\nOther bills\tAED 6,000.00\nTotal\tAED 6,000.00\nBy project\nProject\tRevenue\tCosts\tProfit\nSynthetic fit-out\tAED 10,000.00\tAED 6,000.00\tAED 4,000.00\nOther income and costs\n\nFor things without an invoice or bill, such as cash sales or bank fees.\n\nNone in this period."
+    },
+    {
+      "route": "risks",
+      "title": "Risks",
+      "fits": true,
+      "summary": "Risks are things that could hurt the business. For each one, agree the early sign to watch for and what you will do. Your plan already added the main ones.\n\nRisk map\n\nStronger colour means watch more closely. Numbers show how many risks sit in each square.\n\nHow likely\nHigh\nMed\n2\nLow\nLow\nMed\nHigh\nHow much it would hurt\nHappening now\n1\nFollow the agreed next step\nBeing watched\n1\nHigh impact\n2\nHandled\n0\nSearch risks\nAdd risk\nCafe pays late\nHappening now\n\nWatch for\nOwner changed this watch condition\n\nWhat we do\nCall the cafe and pause new orders until paid.\n\nOwner · Medium likelihood · High impact\nMark handled\nFlour price jumps\nWatching\n\nWatch for\nSupplier raises price over 10%.\n\nWhat we do\nGet two other quotes.\n\nHead baker · Medium likelihood · High impact\nIt’s happening"
+    },
+    {
+      "route": "plan",
+      "title": "Plan & results",
+      "fits": true,
+      "summary": "Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.\n\nCafe orders on 30-day terms\nVersion 1\n\nThis is where cash goes missing.\n\nUpdate results\nRead the full plan\nResults you are tracking\nMeasure\tStart\tNow\nCash in the bank\t–\t–\nDays to get paid\t–\t–\n\nTap “Update results” to record your starting and current figures.\n\nWho does what\nOwner\nApproves terms and chases payments.\nHead baker\nOrders flour and plans production."
+    },
+    {
+      "route": "settings",
+      "title": "Settings",
+      "fits": true,
+      "summary": "Sign-in\n\nYour workspace address: localhost/pilot/qa-product-review. Choose a password so you can sign in there without an email link.\n\nEmail\nPassword\nAt least 10 characters. A short phrase is easy to remember.\nShow password\nSave password\nCopy workspace address\nYour business\nCompany name\nLogo optional\nQP\nUpload logo\nPNG or JPG. We shrink it to fit.\nHow many people work in the business?\nJust me\n2 to 5\n6 to 10\n11 to 25\n26 to 50\n51 to 200\nMore than 200\nCurrency\nAED\nSAR\nUSD\nEUR\nGBP\nINR\nQAR\nKWD\nBHD\nOMR\nLook\nDark\nLight\nColour\nGreen\nBlue\nOrange\nPurple\nBlack and white\nSave changes\nOptional AI check-up\n\nIf you enable this, a weekly check-up sends your plan and workspace records to our AI provider to suggest what needs attention. Your messages to the assistant also use those records. Fixed checks for"
+    }
+  ],
+  "observations": [
+    {
+      "id": "FIN-03",
+      "finding": "Receipt entered as separate other income is counted again",
+      "before": "Revenue · This month\nAED\n10,000.00\nCosts · This month\nAED\n6,000.00\nProfit\nAED\n4,000.00\n40% of revenue",
+      "after": "Revenue · This month\nAED\n20,000.00\nCosts · This month\nAED\n6,000.00\nProfit\nAED\n14,000.00\n70% of revenue",
+      "expectedModel": "A receipt allocated to an existing invoice reduces outstanding balance without increasing invoice-based revenue."
+    },
+    {
+      "id": "FIN-01",
+      "finding": "Workspace currency changes relabel existing amounts",
+      "sameStoredAmount": 10000,
+      "display": "Revenue · This month\n₹\n10,000.00\nCosts · This month\n₹\n6,000.00\nProfit\n₹\n4,000.00\n40% of revenue"
+    },
+    {
+      "id": "FIN-02",
+      "finding": "Unknown due date appears in an overdue ageing bucket but not the late list",
+      "ageing": "Not due yet\nAED\n10,000.00\n1–30 days late\nAED\n0.00\n31–60 days late\nAED\n2,000.00\nOver 60 days late\nAED\n0.00",
+      "lateListText": "Money in\nMoney out\nProfit & loss\n\nMoney in: the invoices you send to customers. Mark one as paid when the money arrives.\n\nNot due yet\nAED\n10,000.00\n1–30 days late\nAED\n0.00\n31–60 days late\nAED\n2,000.00\nOver 60 days late\nAED\n0.00\nSearch customers or numbers\nWaiting for payment\nLate\nPaid\nDraft\nAll\nAdd invoice\n\nNothing matches."
+    },
+    {
+      "id": "RISK-02",
+      "finding": "Operational risk edits do not update approved-plan signals or create mitigation tasks",
+      "riskWatchFor": "Owner changed this watch condition",
+      "approvedSignals": [
+        "An invoice passes 30 days unpaid.",
+        "Supplier raises price over 10%."
+      ],
+      "defaultLikelihood": "medium",
+      "defaultImpact": "high",
+      "tasksBefore": 4,
+      "tasksAfter": 4
+    },
+    {
+      "id": "ASSIST-01",
+      "finding": "Fixed on-load alerts work; AI check-up requires opt-in",
+      "checkupEnabled": false,
+      "ruleAlertTitles": [
+        "Happening now: Cafe pays late"
+      ]
+    }
+  ],
+  "errors": []
+}

@@ -1,9 +1,9 @@
 /* Voice conversation layer and the chat composer, used in the interview and the workspace. */
 /* Rodo, shown whole. data-state: idle | listening | thinking | speaking | wave. */
-:root{--rodo:#95b2b1;--rodo-2:#c3d6d5;--rodo-glow:rgba(149,178,177,.5)}
+:root{--rodo:#e8e8e8;--rodo-2:#bdbdbd;--rodo-glow:rgba(255,255,255,.12)}
 .rodo{position:relative;display:inline-flex;align-items:flex-end;justify-content:center;flex:0 0 auto;height:var(--s);vertical-align:middle}
 .rodo img{display:block;height:100%;width:auto}
-.rodo::after{content:"";position:absolute;left:50%;bottom:-2px;width:70%;height:10%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(195,214,213,.35),transparent);opacity:0;pointer-events:none}
+.rodo::after{content:"";position:absolute;left:50%;bottom:-2px;width:70%;height:10%;transform:translateX(-50%);border-radius:50%;background:none;opacity:0;pointer-events:none}
 .rodo[data-state=idle]{animation:rd-bob 3.4s ease-in-out infinite}
 .rodo[data-state=wave]{animation:rd-sway 2.4s ease-in-out infinite;transform-origin:50% 100%}
 .rodo[data-state=listening]::after{animation:rd-glow 1.3s ease-in-out infinite}
@@ -29,30 +29,69 @@
 @keyframes rd-think{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(-3.5deg)}}
 @media (prefers-reduced-motion:reduce){.rodo,.rodo::after,.rodo .rd-head{animation:none!important}}
 
+/* New Rodo companions. Background positioning selects whole, aligned frames;
+   steps(1,end) prevents any neighbouring frame from sliding through the crop. */
+.rodo-role{width:calc(var(--s) * var(--role-ratio,1));overflow:visible;isolation:isolate}
+.rodo-role .rd-role-frame{display:block;position:relative;z-index:1;width:100%;height:100%;background-image:var(--rodo-sheet);background-repeat:no-repeat;background-size:300% 200%;background-position:0 0;transform-origin:50% 100%}
+.rodo-role[data-state=idle]{animation:rd-role-breathe 4.8s ease-in-out infinite}
+.rodo-role[data-state=idle] .rd-role-frame{animation:rd-role-blink 6.8s steps(1,end) infinite}
+.rodo-role[data-state=blink]{animation:none}
+.rodo-role[data-state=blink] .rd-role-frame{background-position:50% 0}
+.rodo-role[data-state=listening]{animation:rd-role-listen 3.6s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=listening] .rd-role-frame{animation:rd-role-blink 8.2s steps(1,end) infinite}
+.rodo-role[data-state=wave]{animation:rd-role-wave 2.5s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=wave] .rd-role-frame{background-position:100% 0;animation:rd-role-wave-frames .85s steps(1,end) infinite}
+.rodo-role[data-state=thinking]{animation:rd-role-think 4.6s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=thinking] .rd-role-frame{background-position:50% 100%}
+.rodo-role[data-state=speaking]{animation:rd-role-breathe 2.2s ease-in-out infinite}
+.rodo-role[data-state=speaking] .rd-role-frame{background-position:100% 100%;animation:rd-role-speak-frames .76s steps(1,end) infinite}
+@keyframes rd-role-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes rd-role-blink{0%,45%,48%,100%{background-position:0 0}46%,47%{background-position:50% 0}}
+@keyframes rd-role-listen{0%,100%{transform:rotate(1deg)}50%{transform:rotate(1.8deg) translateY(-1px)}}
+@keyframes rd-role-wave{0%,100%{transform:rotate(-.7deg)}50%{transform:rotate(.7deg)}}
+@keyframes rd-role-wave-frames{0%,49.99%{background-position:100% 0}50%,100%{background-position:0 100%}}
+@keyframes rd-role-think{0%,100%{transform:rotate(-.5deg)}50%{transform:rotate(-1.2deg) translateY(-1px)}}
+@keyframes rd-role-speak-frames{0%,49.99%{background-position:100% 100%}50%,100%{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.rodo-role,.rodo-role::after,.rodo-role .rd-role-frame{animation:none!important;transition:none!important}}
+
+/* Opt-in quiet companions: the body stays still while the head looks around.
+   The same sprite position runs on both layers, so blinks and greeting poses align. */
+.rodo.rodo-gentle[data-state],.rodo.rodo-gentle[data-state]::after{animation:none;transform:none}
+.rodo.rodo-gentle.rodo-role{--rd-neck:54%;display:inline-grid}
+.rodo.rodo-gentle[data-role=analyst]{--rd-neck:60%}
+.rodo-gentle.rodo-role>.rd-role-body{position:absolute;inset:0;clip-path:inset(calc(var(--rd-neck) - 2%) 0 0 0)}
+.rodo-gentle.rodo-role>.rd-role-head{display:block;position:absolute;inset:0;z-index:2;clip-path:inset(0 0 calc(98% - var(--rd-neck)) 0);transform-origin:50% var(--rd-neck)}
+.rodo-gentle.rodo-role>.rd-role-head>.rd-role-frame{width:100%;height:100%}
+.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head{animation:rd-gentle-look 9.6s ease-in-out infinite}
+.rodo.rodo-gentle[data-role=analyst] .rd-role-head{animation-duration:10.8s}
+.rodo.rodo-gentle[data-role=researcher] .rd-role-head{animation-duration:11.6s;animation-direction:reverse}
+@keyframes rd-gentle-look{0%,100%{transform:rotate(0)}28%{transform:rotate(-1.4deg)}72%{transform:rotate(1.4deg)}}
+@media(prefers-reduced-motion:reduce){.rodo.rodo-gentle,.rodo.rodo-gentle::after,.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head,.rodo.rodo-gentle .rd-role-frame{animation:none!important;transition:none!important}}
+
 /* The glowing "Ask Rodo" pill */
-.rodo-pill{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--rodo-2);border-radius:999px;background:linear-gradient(180deg,#1f2b2d,#121a1b);color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 0 18px var(--rodo-glow),inset 0 0 12px rgba(195,214,213,.16);transition:box-shadow .2s,transform .2s}
-.rodo-pill:hover{box-shadow:0 0 28px var(--rodo-glow),inset 0 0 14px rgba(195,214,213,.26);transform:translateY(-1px)}
+.rodo-pill{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--rodo-2);border-radius:999px;background:#141414;color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 0 18px var(--rodo-glow),inset 0 0 12px rgba(255,255,255,.06);transition:box-shadow .2s,transform .2s}
+.rodo-pill:hover{box-shadow:0 0 28px var(--rodo-glow),inset 0 0 14px rgba(255,255,255,.1);transform:translateY(-1px)}
 .rodo-pill:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.rodo-pill .spark{color:#e3ecea}
+.rodo-pill .spark{color:#ececec}
 
 @keyframes v-spin{to{transform:rotate(360deg)}}
 
 /* Voice conversation */
 body.voice-on{overflow:hidden}
-.voice-layer{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:16px;padding:max(24px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 32%,rgba(239,226,206,.07) 0,transparent 28%),radial-gradient(ellipse at 50% 38%,#22302f 0,#0a0e0f 66%);color:#f4f4f4;animation:rv-in .25s ease-out}
+.voice-layer{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:16px;padding:max(24px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background:#000;color:#f4f4f4;animation:rv-in .25s ease-out}
 @keyframes rv-in{from{opacity:0}}
 .rv-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;max-width:560px;width:100%}
 .rv-name{font-size:20px;font-weight:600;margin:0}
 .rv-state{min-height:22px;margin:0;color:#a6a6a6;font-size:15px}
-.rv-heard{min-height:22px;margin:4px 0 0;font-size:15px;line-height:1.45;color:#a9bcbd;max-height:14vh;overflow:auto}
+.rv-heard{min-height:22px;margin:4px 0 0;font-size:15px;line-height:1.45;color:#a8a8a8;max-height:14vh;overflow:auto}
 .rv-reply{margin:4px 0 0;font-size:18px;line-height:1.5;color:#f0f0f0;max-height:28vh;overflow:auto;white-space:pre-line;overscroll-behavior:contain}
 .rv-reply:empty{display:none}
-.rv-extra{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font-size:14px;color:#d9e4e3}
+.rv-extra{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font-size:14px;color:#d9d9d9}
 .rv-extra:empty{display:none}
-.rv-pill{height:36px;padding:0 16px;border:1px solid var(--rodo,#95b2b1);border-radius:999px;background:rgba(149,178,177,.16);color:#f6f2ea;font:inherit;font-size:14px;cursor:pointer}
+.rv-pill{height:36px;padding:0 16px;border:1px solid #3a3a3a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:14px;cursor:pointer}
 .rv-pill:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-bar{display:flex;align-items:center;gap:6px;width:min(560px,100%);margin:0;padding:6px 6px 6px 18px;border-radius:999px;background:#171717;border:1px solid #2c2c2c}
-.rv-bar:focus-within{border-color:var(--rodo,#95b2b1)}
+.rv-bar:focus-within{border-color:#555}
 .voice-layer .rv-input{flex:1;min-width:0;min-height:0;width:auto;height:44px;color:#f4f4f4;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:#f4f4f4;font:inherit;font-size:16px;outline:none}
 .voice-layer .rv-input::placeholder{color:#8a8a8a}
 .voice-layer .rv-input:disabled{opacity:.6}
@@ -62,7 +101,7 @@ body.voice-on{overflow:hidden}
 .rv-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-icon{padding:0;width:44px}
 .rv-btn[aria-pressed=true]{background:#2a2a2a;color:#ff9d8a}
-.rv-send{background:#efe4d2;color:#1a1714}.rv-send:hover{background:#f7efe2}.rv-send:disabled{background:#2a2a2a;color:#666;cursor:default}
+.rv-send{background:#f4f4f4;color:#0a0a0a}.rv-send:hover{background:#fff}.rv-send:disabled{background:#2a2a2a;color:#666;cursor:default}
 .rv-end{background:#2a2a2a}
 @media (max-height:700px){.voice-layer .rv-orb .rodo{--s:130px!important}}
 .rv-note{margin:0;max-width:560px;text-align:center;font-size:12px;line-height:1.5;color:#7d7d7d}
@@ -90,3 +129,11 @@ body.voice-on{overflow:hidden}
 .rv-orb{display:grid;place-items:center;margin-bottom:4px}
 .voice-layer .rodo,.voice-layer .rodo::after{animation:none!important}
 .voice-layer .rodo img{filter:none}
+
+/* Voice language picker, top right of the voice view */
+.rv-lang{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#d9d9d9;font-size:14px}
+.rv-lang:focus-within{border-color:#555}
+.rv-lang select{appearance:none;-webkit-appearance:none;height:34px;min-height:0;width:auto;margin:0;padding:0 22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center;color:#f4f4f4;font:inherit;font-size:14px;cursor:pointer}
+.rv-lang select:focus{outline:none}
+.rv-lang option{background:#171717;color:#f4f4f4}
+.voice-layer .vh,.rv-lang .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

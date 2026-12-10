@@ -1,0 +1,11 @@
+/* Today's question and the catch-up after time away (roundtable step 3). */
+.br-slot:empty { display: none; }
+.br-slot { display: grid; gap: 14px; }
+.br-q .br-text { margin: 4px 0 6px; font-size: 17px; line-height: 1.45; color: var(--ink); }
+.br-q.done p { margin: 4px 0; }
+.br-answers { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.br-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.br-list a { display: flex; gap: 12px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; }
+.br-list a:hover { border-color: var(--line2); }
+.br-list small { display: block; color: var(--mute); font-size: 12px; }
+.br-on { flex: none; min-width: 52px; font-variant-numeric: tabular-nums; color: var(--mute); font-size: 13px; }

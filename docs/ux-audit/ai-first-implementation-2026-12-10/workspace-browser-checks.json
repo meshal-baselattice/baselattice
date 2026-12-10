@@ -1,0 +1,74 @@
+{
+  "checks": [
+    {
+      "check": "default Now",
+      "pass": true
+    },
+    {
+      "check": "three mobile destinations",
+      "pass": true
+    },
+    {
+      "check": "Now no overflow 320",
+      "pass": true
+    },
+    {
+      "check": "Now no overflow 375",
+      "pass": true
+    },
+    {
+      "check": "Now no overflow 1366",
+      "pass": true
+    },
+    {
+      "check": "saved original note appears in Memory",
+      "pass": true
+    },
+    {
+      "check": "memory search",
+      "pass": true
+    },
+    {
+      "check": "unknown date filter",
+      "pass": true
+    },
+    {
+      "check": "bounded decision opens",
+      "pass": true
+    },
+    {
+      "check": "decision Escape closes",
+      "pass": true
+    },
+    {
+      "check": "failed capture retains draft and plain recovery",
+      "pass": true
+    },
+    {
+      "check": "capture retry succeeds",
+      "pass": true
+    },
+    {
+      "check": "unknown completion retry creates exactly one note",
+      "pass": true
+    },
+    {
+      "check": "light green contrast token rendered",
+      "pass": true,
+      "colour": {
+        "background": "rgb(19, 117, 53)",
+        "foreground": "rgb(255, 255, 255)"
+      }
+    },
+    {
+      "check": "memory pagination extends list",
+      "pass": true
+    },
+    {
+      "check": "no runtime errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "errors": []
+}

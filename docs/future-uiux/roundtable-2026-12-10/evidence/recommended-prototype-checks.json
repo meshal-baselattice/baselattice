@@ -1,0 +1,316 @@
+{
+  "tested_at_utc": "2026-12-10T12:39:25.123Z",
+  "scope": "Local functional scripted prototype only, installed headless Chrome; viewport emulation, no live AI, physical device, assistive technology or production behaviour claim.",
+  "checks": [
+    {
+      "width": 320,
+      "theme": "light",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "width": 375,
+      "theme": "light",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "width": 375,
+      "theme": "dark",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "width": 1366,
+      "theme": "light",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "width": 1366,
+      "theme": "dark",
+      "steps": {
+        "noHorizontalOverflow": true,
+        "theme": true,
+        "reducedMotion": true,
+        "rodoNavigation": true,
+        "memoryNavigation": true,
+        "nowNavigation": true,
+        "cancelClearsPending": true,
+        "exactReviewVisible": true,
+        "unapprovedSaveBlocked": true,
+        "receiptAndChange": true,
+        "cancelAfterSavedClearsPending": true,
+        "undoRestoresDate": true,
+        "undoClearsSavedSummary": true,
+        "arbitraryTextNoStructuredChanges": true,
+        "escapeClosesDialog": true,
+        "focusReturns": true,
+        "exportDownload": true,
+        "noHorizontalOverflowAfterInteraction": true
+      },
+      "consoleErrors": [],
+      "returnScenarios": [
+        {
+          "days": "1",
+          "date": "FRIDAY, 11 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "7",
+          "date": "THURSDAY, 17 DECEMBER 2026",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        },
+        {
+          "days": "30",
+          "date": "SATURDAY, 9 JANUARY 2027",
+          "dateCorrect": true,
+          "confirmationDateUnchanged": true,
+          "noFakeRefresh": true
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "defects": [],
+  "passed": true,
+  "fixed_defects": [
+    {
+      "file": "22_recommended_experience.html",
+      "problem": "Cancelling a new preview after a prior save could leave the activity summary saying a change awaited review.",
+      "fix": "Capture-dialog close always derives the pending summary from the current saved state.",
+      "verification": "cancelAfterSavedClearsPending passes at all three viewport sizes in light and dark themes."
+    },
+    {
+      "file": "22_recommended_experience.html",
+      "problem": "Undo restored the date but could leave the activity summary describing a saved change.",
+      "fix": "Undo explicitly resets the pending summary while retaining original note and reversal history.",
+      "verification": "undoRestoresDate and undoClearsSavedSummary pass in all six viewport/theme combinations."
+    }
+  ]
+}

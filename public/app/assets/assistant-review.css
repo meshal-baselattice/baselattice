@@ -1,0 +1,17 @@
+/* Proposal details use workspace tokens, retaining the owner's chosen theme. */
+.ws-ai-review{margin-block:8px 12px;border-block:1px solid var(--line2)}
+.ws-ai-review summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--ink)}
+.ws-ai-review summary::before{content:'+';font-size:18px;color:var(--mute)}
+.ws-ai-review[open] summary::before{content:'−'}
+.ws-ai-review dl{margin:0 0 12px;display:grid;gap:8px}
+.ws-ai-review dl>div{display:grid;grid-template-columns:minmax(90px,.7fr) minmax(0,1.3fr);gap:12px;padding:8px 0;border-block-start:1px solid var(--line);font-size:13px}
+.ws-ai-review dt{color:var(--mute)}
+.ws-ai-review dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.ws-ai-review del{color:var(--mute)}
+.ws-ai-receipt{font-size:13px;line-height:1.6;color:var(--mute);margin-block:8px}
+.ws-ai-recovery{display:grid;gap:10px;margin-block:14px;padding:14px;border:1px solid var(--line2);border-radius:10px}
+.ws-ai-recovery p{font-size:14px;line-height:1.6}
+.ws-ai-new-status{min-height:24px;margin-block:8px;color:var(--mute);font-size:13px}
+.ws-ai-review :focus-visible,.ws-ai-recovery :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(max-width:380px){.ws-ai-review dl>div{grid-template-columns:1fr;gap:4px}}
+@media(prefers-reduced-motion:reduce){.ws-ai-review,.ws-ai-recovery{animation:none;transition:none}}

@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-10",
+  "timezone": "Asia/Dubai",
+  "method": "Role-lens entries drafted separately within one model analysis before panel synthesis. This is not a genuinely independent panel, actual meeting, endorsement or observed customer research. Product brief was known for these 50 entries; blind customer observations were assigned separately.",
+  "baseline": "Frozen live homepage; local homepage differs. Actual first viewport differs by screen size. Desktop financial card is visible, mobile card below fold.",
+  "source_check": "Primary author/institution/publisher pages checked with web tools. R14/R15 verified indexed primary PDF excerpts; R09 publisher synopsis only; R13 TED summary; R25 coauthored annual-letter PDF linked from the official landing page. Fixed source titles and dates distinguished from access date. Frameworks do not validate recommendations.",
+  "dissent": [
+    "Keep concrete financial variant as control",
+    "Retain financial-first for suitably targeted acquisition traffic",
+    "Relocate quantitative detail instead of deleting it",
+    "Outcome-first needs a product mechanism to avoid generic promises"
+  ],
+  "final_outputs": {
+    "expert_rows": 50,
+    "critical_challenges": 18,
+    "references": 34,
+    "named_lens_coverage": "Every E01\u2013E25 maps to its numbered R01\u2013R25 source."
+  }
+}

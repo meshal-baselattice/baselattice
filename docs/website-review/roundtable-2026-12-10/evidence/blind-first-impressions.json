@@ -1,0 +1,281 @@
+{
+  "methodology": "Blind simulated first impressions from one public homepage HTML snapshot. These are reasoned persona hypotheses, not interviews, usability tests, customer quotes or observed behaviour.",
+  "source": "docs/website-review/roundtable-2026-12-10/evidence/live-homepage.html",
+  "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+  "frozen_before_informed_review": true,
+  "evidence_level": "simulated uninformed inference, no customer test",
+  "scope": "Homepage copy and semantic HTML only. Linked pages, scripts, stylesheets, images, actual signup and application behaviour were not opened or tested. Full-page reading includes FAQ disclosure text; collapsed FAQ visibility and rendered visual hierarchy were not measured.",
+  "cta_method": "Expected outcomes are interpretations of homepage promises, not verification that onboarding behaves this way.",
+  "personas": [
+    {
+      "persona": "first-time startup founder",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help an owner turn lived business experience into practical priorities and an operating plan.",
+        "perceived_audience": "New or small business owners who need help deciding what to do next.",
+        "problem_the_company_appears_to_solve": "Uncertainty about priorities and how to turn wins and mistakes into repeatable decisions.",
+        "category_software_consultancy_agency_product_community_other": "AI planning software with a lightweight workspace and optional human help; not clearly a startup launch tool.",
+        "emotional_reaction": "Simulated: encouraged by the friendly language and free entry, but unsure whether there is enough business history to provide.",
+        "most_memorable_element": "The promise to turn stories into what to watch, what to do and who does it.",
+        "confusing_elements": "The page asks for stories about real jobs; it does not say whether a pre-revenue founder can use it or how much history is enough.",
+        "trust_signals": "No card required, an illustrative example clearly labelled as such, and the ability to approve the draft.",
+        "sources_of_doubt": "A new business may not have the real jobs or losses that the questions appear to require.",
+        "reason_to_continue": "Inspect the sample plan to see whether it supplies a manageable first set of actions.",
+        "expected_cta_outcome": "Submit name, business and email, then wait for a code that opens an AI-guided chat and eventually a plan; delivery time is unstated.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "successful startup founder",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Make an owner-led business easier to run by turning operating patterns into a plan.",
+        "perceived_audience": "Owner-led businesses that still manage execution informally, more than an established startup leadership team.",
+        "problem_the_company_appears_to_solve": "Operational knowledge remains in the founder’s head and margin losses are not converted into owned actions.",
+        "category_software_consultancy_agency_product_community_other": "Early-access AI planning and work-management software, with a separate advisory offer.",
+        "emotional_reaction": "Simulated: mildly interested in the practical examples, but unconvinced that the product adds to an existing management cadence.",
+        "most_memorable_element": "The example where more projects still produce less profit.",
+        "confusing_elements": "It is unclear how the plan stays current, how it differs from an existing operating system, or how a team participates when only the owner can sign in.",
+        "trust_signals": "Specific margin arithmetic, transparent early-access limits, and owner approval of AI suggestions.",
+        "sources_of_doubt": "A single-owner workspace may be too limited for an established leadership team.",
+        "reason_to_continue": "Review a full sample for the depth of analysis, ownership and measurable follow-through.",
+        "expected_cta_outcome": "Request an invite, complete a guided owner interview, and receive a plan plus an owner-controlled workspace.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "struggling business owner",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help owners understand losses and coordinate practical corrective action.",
+        "perceived_audience": "Busy owners whose work, costs and responsibilities have become hard to control.",
+        "problem_the_company_appears_to_solve": "Work is happening but cash and profit are not improving, with no clear starting point for a fix.",
+        "category_software_consultancy_agency_product_community_other": "AI-guided business improvement tool with optional hands-on support.",
+        "emotional_reaction": "Simulated: relieved that rough numbers are acceptable, with some anxiety about whether a plan will arrive quickly enough.",
+        "most_memorable_element": "More projects, less profit and one thing to start with first.",
+        "confusing_elements": "Neither code turnaround nor time to a usable first action is stated, and optional three-month help is only loosely described.",
+        "trust_signals": "No card, rough numbers accepted, human-readable money examples, and permission to revise the plan.",
+        "sources_of_doubt": "A general plan may add work without changing the immediate business problem.",
+        "reason_to_continue": "See whether the sample identifies a small, affordable action rather than a long list of tasks.",
+        "expected_cta_outcome": "Leave contact details, receive a code after a check, explain a problem in a chat, and get a draft plan to approve.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "non-technical entrepreneur",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Turn an owner’s explanation into a useful plan and a simple place to manage it.",
+        "perceived_audience": "Business owners who prefer explaining their situation to setting up complex software.",
+        "problem_the_company_appears_to_solve": "Running the business feels disorganised and conventional software seems hard to set up.",
+        "category_software_consultancy_agency_product_community_other": "Simple online business assistant rather than a formal consultancy engagement; the software category is inferred.",
+        "emotional_reaction": "Simulated: reassured by type-or-talk and everyday language, then slightly uncertain when the page shifts into frameworks and workspaces.",
+        "most_memorable_element": "Answer in your own words and type or talk.",
+        "confusing_elements": "The meanings of framework and workspace remain abstract; it is unclear what the finished screen looks like or who helps if the chat is difficult.",
+        "trust_signals": "Type or talk, rough figures accepted, draft approval, and a visible contact email.",
+        "sources_of_doubt": "The later workspace features may require more setup and computer confidence than the homepage suggests.",
+        "reason_to_continue": "Open the sample to see whether the output uses everyday language and an understandable layout.",
+        "expected_cta_outcome": "Enter a few details, get an emailed code, then answer plain questions by typing or speaking before reviewing a draft.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "busy CEO",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help a busy owner recognise operational problems and keep follow-up organised.",
+        "perceived_audience": "Hands-on owners with informal operations rather than a CEO delegating to several department leads.",
+        "problem_the_company_appears_to_solve": "Important business risks and actions are scattered, with the owner acting as the coordination bottleneck.",
+        "category_software_consultancy_agency_product_community_other": "AI planning and execution workspace; optional advisory support is secondary.",
+        "emotional_reaction": "Simulated: sees a potentially useful shortcut but feels friction from an unspecified interview and invitation wait.",
+        "most_memorable_element": "What to watch, what to do and who does it.",
+        "confusing_elements": "No estimate of owner time, turnaround, required follow-up or delegation is given; the FAQ says team members cannot sign in yet.",
+        "trust_signals": "Specific profit examples and clear statements that the owner reviews drafts and suggestions.",
+        "sources_of_doubt": "The workspace could create another owner-maintained queue instead of reducing management work.",
+        "reason_to_continue": "Scan a complete plan for an executive summary, clear owners and a prioritised first action.",
+        "expected_cta_outcome": "Provide contact details, wait for a code and take part in a guided conversation before receiving a draft.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "financially cautious founder",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Provide practical business plans and an early-access place to put them to work.",
+        "perceived_audience": "Cost-conscious owners seeking low-risk planning and organisation support.",
+        "problem_the_company_appears_to_solve": "Owners need useful planning support without taking on unproven costs.",
+        "category_software_consultancy_agency_product_community_other": "Freemium-like early-access software plus optional services, though the future commercial model is unstated.",
+        "emotional_reaction": "Simulated: initially reassured by no card, then cautious because future access and pricing are unconfirmed.",
+        "most_memorable_element": "The plan is free, while extra help is optional.",
+        "confusing_elements": "Free is repeated prominently while duration and post-early-access availability are disclosed later; future pricing and export scope are not explained here.",
+        "trust_signals": "No card, any hands-on cost agreed first, explicit early-access caveats, and download/delete assurances.",
+        "sources_of_doubt": "The free workspace may become unavailable or expensive after data and routines are established.",
+        "reason_to_continue": "Read the early-access terms and sample before judging whether the free trial-like arrangement is worthwhile.",
+        "expected_cta_outcome": "Submit a request with no card, wait for an invitation code and obtain a free early-access plan; optional support would need a separate agreement.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "construction business owner",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help owners spot where project money slips away and organise corrective actions.",
+        "perceived_audience": "Small contractors and fit-out businesses with change orders and informal job controls, though the page says any business.",
+        "problem_the_company_appears_to_solve": "Busy project pipelines conceal margin loss from work performed without an agreed price.",
+        "category_software_consultancy_agency_product_community_other": "AI business improvement and planning software, not clearly a specialist construction management system.",
+        "emotional_reaction": "Simulated: strong recognition from the unpriced-changes example, followed by questions about practical job controls.",
+        "most_memorable_element": "AED 15k of unpriced changes reduces illustrated job profit from AED 50k to AED 35k.",
+        "confusing_elements": "The page does not show how a variation is recorded, approved and followed through; construction depth beyond the example is unclear.",
+        "trust_signals": "AED figures and a transparent AED 250k illustrative job make the margin arithmetic easy to check.",
+        "sources_of_doubt": "A broad product for any business may miss the details of variations, subcontractors and project cash flow.",
+        "reason_to_continue": "Read the fit-out sample to see whether its action plan is specific enough for real job decisions.",
+        "expected_cta_outcome": "Request an invite, describe a real job and receive a plan identifying leakage, warning signs, responsible people and a first action.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "technology startup founder",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Transform an owner’s narrative knowledge into structured operating decisions and follow-up.",
+        "perceived_audience": "Small owner-led businesses with low process maturity; applicability to a product-led technology company is uncertain.",
+        "problem_the_company_appears_to_solve": "Founder knowledge and business signals are unstructured and fail to become a repeatable operating process.",
+        "category_software_consultancy_agency_product_community_other": "Early-access AI planning/workflow application with an optional service component.",
+        "emotional_reaction": "Simulated: interested in turning unstructured knowledge into action, but sceptical of category breadth and missing technical detail.",
+        "most_memorable_element": "AI writes the first draft, and the owner checks every part.",
+        "confusing_elements": "The page does not describe integrations, data refresh, portability or how this differs from using a general AI assistant with existing tools.",
+        "trust_signals": "AI’s drafting role is disclosed, changes require approval, and illustrative examples are not presented as customers.",
+        "sources_of_doubt": "Narrative input alone may produce obvious advice without dependable source data or domain context.",
+        "reason_to_continue": "Inspect a complete sample for reasoning, traceability and useful structure beyond generic AI output.",
+        "expected_cta_outcome": "Join through an emailed invitation code, complete an AI-guided business discussion, and review a plan inside a workspace.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "retail business owner",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help an owner decide which activities are profitable and organise the actions that follow.",
+        "perceived_audience": "Small online retailers and other owner-run businesses with costs spread across several activities.",
+        "problem_the_company_appears_to_solve": "Increasing ads and orders can hide losses once fulfilment and returns are included.",
+        "category_software_consultancy_agency_product_community_other": "AI planning and business organisation software, not clearly ecommerce analytics or accounting software.",
+        "emotional_reaction": "Simulated: engaged by the ads-versus-returns question, but unsure whether the product calculates the numbers or only advises checking them.",
+        "most_memorable_element": "Should we spend more on ads when delivery and returns eat our profit?",
+        "confusing_elements": "There is no visible demonstration of how product, delivery, return and ad costs enter the plan or stay current.",
+        "trust_signals": "The retail example is explicitly made up, states a concrete decision, and names a clear metric.",
+        "sources_of_doubt": "The advice could repeat what the owner already suspects without helping obtain reliable per-order figures.",
+        "reason_to_continue": "Open the online shop plan to see the actual inputs, decision rules and first action.",
+        "expected_cta_outcome": "Request a code, discuss the shop’s situation and receive a tailored action plan plus a workspace; automatic store connections are not established.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "service business owner",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Make recurring business problems easier to recognise and act on.",
+        "perceived_audience": "Small agencies, consultancies and other owner-led service businesses, although none is directly illustrated.",
+        "problem_the_company_appears_to_solve": "Client work expands or breaks down in ways that consume the owner’s time and profit.",
+        "category_software_consultancy_agency_product_community_other": "Business improvement software with AI-guided planning and optional hands-on support.",
+        "emotional_reaction": "Simulated: cautiously positive because jobs going sideways feels familiar, but less directly addressed by the two sector examples.",
+        "most_memorable_element": "The invitation to explain wins, headaches and jobs that went sideways.",
+        "confusing_elements": "The page does not demonstrate a service situation such as unpaid extra work, underestimated delivery time or client handoffs.",
+        "trust_signals": "Plain language, acceptance of rough numbers, clear owner control and an optional rather than compulsory help offer.",
+        "sources_of_doubt": "A general framework may not account for capacity, client expectations and invisible unpaid time.",
+        "reason_to_continue": "Read a sample for a pattern that resembles scope creep or missed handoffs in client delivery.",
+        "expected_cta_outcome": "Provide business details, receive an invite and discuss a recent client job before reviewing a tailored plan.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "AI-sceptical business owner",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Use AI to convert an owner’s account of the business into suggested actions and a workspace.",
+        "perceived_audience": "Owners willing to share business context with AI while retaining approval over recommendations.",
+        "problem_the_company_appears_to_solve": "Owners struggle to organise and act on recurring patterns in their work.",
+        "category_software_consultancy_agency_product_community_other": "AI software with optional separate human assistance; the free core is not established as human consulting.",
+        "emotional_reaction": "Simulated: guarded; the approval controls help, but the page does not establish why the advice should be trusted.",
+        "most_memorable_element": "AI writes the first draft. You stay in charge.",
+        "confusing_elements": "The page does not show how recommendations are checked, what happens when information is missing, or whether a human reviews the free plan.",
+        "trust_signals": "AI use is disclosed, the owner reviews drafts, nothing is saved without approval, and privacy and deletion controls are stated.",
+        "sources_of_doubt": "Owner approval alone may not reveal an inaccurate assumption or weak recommendation.",
+        "reason_to_continue": "Inspect a complete sample for evidence of reasoning, stated assumptions and editable recommendations.",
+        "expected_cta_outcome": "Provide contact details, then use an AI-guided chat after receiving a code; a human review of the free plan is not promised.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "investor or venture capitalist",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help small-business owners extract an operating plan from their own business stories.",
+        "perceived_audience": "A very broad owner-led small-business market rather than a clearly defined initial segment.",
+        "problem_the_company_appears_to_solve": "Small businesses lack accessible ways to turn tacit operating knowledge into repeatable, accountable execution.",
+        "category_software_consultancy_agency_product_community_other": "Early-stage AI SaaS with a potential services layer; commercial structure remains unconfirmed.",
+        "emotional_reaction": "Simulated: interested in the narrative-to-action proposition, but uncertain about focus, repeat usage and a scalable business model.",
+        "most_memorable_element": "A concrete margin-leakage use case coupled with a narrative input method.",
+        "confusing_elements": "The page does not establish the initial customer wedge, evidence of outcomes, durable differentiation or the post-early-access commercial model.",
+        "trust_signals": "Transparent illustrative labels, candid early-access status, and clear separation of optional hands-on help.",
+        "sources_of_doubt": "A broad audience and manual support component may mask an unclear repeatable product use case.",
+        "reason_to_continue": "Review a full sample and the terms to understand the delivered artifact, workflow and business boundaries.",
+        "expected_cta_outcome": "Enter the same customer invitation funnel to access a plan; there is no dedicated investor path, which need not exist on a customer homepage.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "random first-time website visitor",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help business owners see problems more clearly and decide what to do next.",
+        "perceived_audience": "People who own or run a business, especially those dealing with confusing costs or work.",
+        "problem_the_company_appears_to_solve": "Business work and money are hard to understand or coordinate.",
+        "category_software_consultancy_agency_product_community_other": "Initially ambiguous between software and a planning service; lower-page text supports AI software with optional services.",
+        "emotional_reaction": "Simulated: finds the language approachable but has to read beyond the headline to determine what the company actually sells.",
+        "most_memorable_element": "Your business, made simple and the more-projects/less-profit example.",
+        "confusing_elements": "The hero’s we find patterns could mean software, consultants or a generated report; the product category becomes clearer only further down.",
+        "trust_signals": "A sample-plan link, no-card promise, contact email, and examples openly labelled as illustrative.",
+        "sources_of_doubt": "A broad promise of simplicity may be marketing language without enough visible product detail.",
+        "reason_to_continue": "Open the sample plan to establish what the free result actually contains.",
+        "expected_cta_outcome": "Request access rather than receive an instant plan: the FAQ describes details being checked and an emailed code before the chat.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "existing ERP and CRM user",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Convert owner knowledge into a plan and maintain actions in a separate workspace.",
+        "perceived_audience": "Owners who lack organised business systems; the fit for an established ERP/CRM environment is unclear.",
+        "problem_the_company_appears_to_solve": "Transactional systems may record activity without exposing the operational patterns an owner needs to act on.",
+        "category_software_consultancy_agency_product_community_other": "AI advisory/planning software plus lightweight business management functions, not clearly an ERP or CRM.",
+        "emotional_reaction": "Simulated: curious about analysis of operating stories, but resistant to duplicate records and another system to maintain.",
+        "most_memorable_element": "The workspace bundles projects, tasks, reminders, invoices and bills.",
+        "confusing_elements": "The page does not explain whether it complements or replaces current systems, how data moves between them, or which source remains authoritative.",
+        "trust_signals": "Spreadsheet and photo uploads are mentioned, the owner reviews outputs, and early-access limits are disclosed.",
+        "sources_of_doubt": "The planning value may come with a large ongoing cost of copying or reconciling data.",
+        "reason_to_continue": "Inspect a sample for value that current dashboards and workflows do not already provide.",
+        "expected_cta_outcome": "Request access, describe the business, and possibly ask for help bringing in data; existing ERP or CRM connections are not established.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    },
+    {
+      "persona": "business owner without organised digital systems",
+      "frozen_at_utc": "2026-12-10T12:02:07+00:00",
+      "answers": {
+        "company_purpose": "Help an owner create order from informal knowledge and keep practical next actions together.",
+        "perceived_audience": "Small hands-on owners currently relying on memory, messages, paper or scattered lists.",
+        "problem_the_company_appears_to_solve": "Business information and responsibilities are scattered, so tasks and cost problems slip through.",
+        "category_software_consultancy_agency_product_community_other": "Accessible business-organisation software with AI-guided setup and optional human help.",
+        "emotional_reaction": "Simulated: hopeful that the product can meet them where they are, with apprehension about entering and maintaining everything.",
+        "most_memorable_element": "Rough numbers are fine and a photo of a list can be brought in.",
+        "confusing_elements": "It is unclear how much information must be entered before the workspace is useful, and how the owner keeps the new routine manageable.",
+        "trust_signals": "Rough numbers are accepted, typing or talking is allowed, photo/spreadsheet uploads are mentioned, and no card is needed.",
+        "sources_of_doubt": "The owner may still need to spend hours cleaning information or maintaining a system they will not keep using.",
+        "reason_to_continue": "See a simple first-session example that starts from ordinary, incomplete information.",
+        "expected_cta_outcome": "Leave details and receive a code, then talk through a real job and review a first plan before using the workspace.",
+        "alignment_with_intended_product": "Unknown from homepage-only evidence. No product brief, application source, signup flow, existing reviews or other-agent findings were read before these observations were frozen."
+      }
+    }
+  ]
+}

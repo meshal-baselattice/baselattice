@@ -1,0 +1,122 @@
+{
+  "method": "Independent local-file Chromium render; no external network; viewport emulation only",
+  "views": [
+    {
+      "title": "BaseLattice · Future AI-first UI/UX research",
+      "width": 320,
+      "scrollWidth": 320,
+      "h1": "Less software to maintain.\nMore business context to act on.",
+      "sections": 19,
+      "toc": 19,
+      "tables": 16,
+      "links": 109,
+      "screenshot": "report-320.png",
+      "passNoDocumentOverflow": true
+    },
+    {
+      "title": "BaseLattice · Future AI-first UI/UX research",
+      "width": 375,
+      "scrollWidth": 375,
+      "h1": "Less software to maintain.\nMore business context to act on.",
+      "sections": 19,
+      "toc": 19,
+      "tables": 16,
+      "links": 109,
+      "screenshot": "report-375.png",
+      "passNoDocumentOverflow": true
+    },
+    {
+      "title": "BaseLattice · Future AI-first UI/UX research",
+      "width": 1366,
+      "scrollWidth": 1366,
+      "h1": "Less software to maintain.\nMore business context to act on.",
+      "sections": 19,
+      "toc": 19,
+      "tables": 16,
+      "links": 109,
+      "screenshot": "report-1366.png",
+      "passNoDocumentOverflow": true
+    }
+  ],
+  "keyboard": [
+    {
+      "width": 320,
+      "check": "Skip to report",
+      "firstStop": {
+        "text": "Skip to report",
+        "href": "#report"
+      },
+      "focusAfterEnter": "report",
+      "pass": true
+    },
+    {
+      "width": 320,
+      "check": "Keyboard table-of-contents navigation to defects",
+      "hash": "#s04",
+      "targetTop": 24,
+      "pass": true
+    },
+    {
+      "width": 320,
+      "check": "Scrollable table keyboard access",
+      "before": 0,
+      "after": 40,
+      "clientWidth": 286,
+      "scrollWidth": 960,
+      "pass": true
+    },
+    {
+      "width": 375,
+      "check": "Skip to report",
+      "firstStop": {
+        "text": "Skip to report",
+        "href": "#report"
+      },
+      "focusAfterEnter": "report",
+      "pass": true
+    },
+    {
+      "width": 375,
+      "check": "Keyboard table-of-contents navigation to defects",
+      "hash": "#s04",
+      "targetTop": 24,
+      "pass": true
+    },
+    {
+      "width": 375,
+      "check": "Scrollable table keyboard access",
+      "before": 0,
+      "after": 40,
+      "clientWidth": 341,
+      "scrollWidth": 960,
+      "pass": true
+    },
+    {
+      "width": 1366,
+      "check": "Skip to report",
+      "firstStop": {
+        "text": "Skip to report",
+        "href": "#report"
+      },
+      "focusAfterEnter": "report",
+      "pass": true
+    },
+    {
+      "width": 1366,
+      "check": "Keyboard table-of-contents navigation to defects",
+      "hash": "#s04",
+      "targetTop": 24,
+      "pass": true
+    },
+    {
+      "width": 1366,
+      "check": "Scrollable table keyboard access",
+      "before": 0,
+      "after": 0,
+      "clientWidth": 1109,
+      "scrollWidth": 1109,
+      "pass": true
+    }
+  ],
+  "errors": []
+}

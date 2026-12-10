@@ -1,0 +1,303 @@
+{
+  "date": "2026-12-10",
+  "environment": "staging only",
+  "initialInspection": {
+    "environment": "baselattice-test",
+    "status": "UPDATE_COMPLETE",
+    "url": "https://dyfqaevkdgoel.cloudfront.net",
+    "checkedAt": "2026-12-10T11:48:57.795Z",
+    "assets": [
+      {
+        "path": "/deployed/pilot.json",
+        "status": 200,
+        "type": "application/json",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 130,
+        "version": {
+          "app": "pilot",
+          "branch": "module/pilot",
+          "commit": "c4a9e47",
+          "uncommitted": true,
+          "at": "2026-12-10T11:44:38.377Z"
+        }
+      },
+      {
+        "path": "/deployed/website.json",
+        "status": 200,
+        "type": "application/json",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 134,
+        "version": {
+          "app": "website",
+          "branch": "module/website",
+          "commit": "af5d776",
+          "uncommitted": true,
+          "at": "2026-12-10T11:23:56.485Z"
+        }
+      },
+      {
+        "path": "/onboard",
+        "status": 200,
+        "type": "text/html; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 2279,
+        "matchesLocal": false,
+        "includesRodoTeam": false
+      },
+      {
+        "path": "/pilot",
+        "status": 200,
+        "type": "text/html; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 2729,
+        "matchesLocal": false,
+        "includesRodoTeam": false
+      },
+      {
+        "path": "/app/assets/voice.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 21581,
+        "matchesLocal": false,
+        "includesNewRoles": false
+      },
+      {
+        "path": "/app/assets/voice.css",
+        "status": 200,
+        "type": "text/css; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 8836,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/onboard.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 64851,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/assistant.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 40245,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/rodo-team.js",
+        "status": 403,
+        "type": "application/xml",
+        "cache": "Error from cloudfront",
+        "age": null,
+        "bytes": 111,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/rodo-team.css",
+        "status": 403,
+        "type": "application/xml",
+        "cache": "Error from cloudfront",
+        "age": null,
+        "bytes": 111,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/rodo-analyst-sprite.webp",
+        "status": 403,
+        "type": "application/xml",
+        "cache": "Error from cloudfront",
+        "age": null,
+        "bytes": 111,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/rodo-researcher-sprite.webp",
+        "status": 403,
+        "type": "application/xml",
+        "cache": "Error from cloudfront",
+        "age": null,
+        "bytes": 111,
+        "matchesLocal": false
+      },
+      {
+        "path": "/app/assets/rodo.webp",
+        "status": 200,
+        "type": "image/webp",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 37272,
+        "matchesLocal": true
+      }
+    ]
+  },
+  "latestInspection": {
+    "checkedAt": "2026-12-10T11:50:40.183Z",
+    "url": "https://dyfqaevkdgoel.cloudfront.net",
+    "pilotStack": {
+      "name": "baselattice-test-pilot",
+      "status": "UPDATE_COMPLETE",
+      "updatedAt": "2026-12-10T11:47:33.066Z"
+    },
+    "files": [
+      {
+        "path": "/deployed/pilot.json",
+        "status": 200,
+        "type": "application/json",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 131,
+        "version": {
+          "app": "pilot",
+          "branch": "module/pilot",
+          "commit": "4553003",
+          "uncommitted": false,
+          "at": "2026-12-10T11:49:22.616Z"
+        }
+      },
+      {
+        "path": "/onboard",
+        "status": 200,
+        "type": "text/html; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 2359,
+        "matchesPilotCheckout": true,
+        "includesRodoTeam": true
+      },
+      {
+        "path": "/pilot",
+        "status": 200,
+        "type": "text/html; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 2759,
+        "matchesPilotCheckout": true,
+        "includesRodoTeam": true
+      },
+      {
+        "path": "/app/assets/voice.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 23573,
+        "matchesPilotCheckout": true,
+        "includesNewRoles": true
+      },
+      {
+        "path": "/app/assets/voice.css",
+        "status": 200,
+        "type": "text/css; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 11314,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/onboard.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 65102,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/assistant.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "RefreshHit from cloudfront",
+        "age": null,
+        "bytes": 57442,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/rodo-team.js",
+        "status": 200,
+        "type": "text/javascript; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 7655,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/rodo-team.css",
+        "status": 200,
+        "type": "text/css; charset=utf-8",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 4304,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/rodo-analyst-sprite.webp",
+        "status": 200,
+        "type": "image/webp",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 398280,
+        "matchesPilotCheckout": true
+      },
+      {
+        "path": "/app/assets/rodo-researcher-sprite.webp",
+        "status": 200,
+        "type": "image/webp",
+        "cache": "Miss from cloudfront",
+        "age": null,
+        "bytes": 443698,
+        "matchesPilotCheckout": true
+      }
+    ]
+  },
+  "browser": {
+    "url": "https://dyfqaevkdgoel.cloudfront.net",
+    "checkedAt": "2026-12-10T11:52:02.323Z",
+    "mode": "Actual staging HTML, scripts, styles and images; only the session GET response is synthetic consent state. All writes and outside requests blocked. No account, invitation or business record created.",
+    "passed": 12,
+    "checks": [
+      "Deployed onboarding introduces all three Rodo roles",
+      "Introduction is collapsed initially",
+      "Introduction opens",
+      "All three role names are present",
+      "All three deployed character images decode",
+      "No page overflow at 320",
+      "No page overflow at 390",
+      "No page overflow at 1440",
+      "Researcher role selection works",
+      "Keyboard moves between role cards",
+      "Reduced motion stops frame animation",
+      "No JavaScript errors in deployed introduction"
+    ],
+    "assets": [
+      {
+        "role": "analyst",
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "role": "researcher",
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "role": "assistant",
+        "width": 373,
+        "height": 520
+      }
+    ],
+    "errors": [],
+    "blockedWrites": 0
+  },
+  "conclusion": "Initial staging version lacked the Rodo component and sprites. A Pilot deployment completed during inspection; version 4553003 serves all required files matching the Pilot checkout. The role introduction is collapsed by default. No AWS mutation, commit or deployment was performed by this investigation."
+}
