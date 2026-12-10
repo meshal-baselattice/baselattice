@@ -5,6 +5,7 @@ import { assistantCall, aiEnabled } from './ai.js';
 import { TYPES } from './workspace.js';
 import { buildAttention } from './rodo-watch.js';
 import { createRodoTools } from './rodo-tools.js';
+import { aiAlerts as aiVisibleAlerts } from './ai-privacy.js';
 
 const DAY = 864e5;
 const clip = (value, max) => String(value ?? '').trim().slice(0, max);
@@ -93,7 +94,7 @@ export async function runRodoWatch(id, { at = new Date(), manual = false } = {})
     const tools = createRodoTools({ ...data, attention: rules.alerts });
     try {
       const out = await assistantCall({ pilotId: id, purpose: 'checkup', system: WATCH_SYSTEM, schema: WATCH_SCHEMA, tools: tools.definitions, executeTool: tools.execute,
-        messages: [{ role: 'user', content: `Review the business as of ${data.localTime} in ${data.timeZone}. Ordinary alerts already shown: ${JSON.stringify(rules.alerts.map(alert => ({ id: alert.id, title: alert.title, sources: alert.sources })))}. Look up the relevant plan and records before proposing additional attention items.` }],
+        messages: [{ role: 'user', content: `Review the business as of ${data.localTime} in ${data.timeZone}. Ordinary alerts already shown: ${JSON.stringify(aiVisibleAlerts(rules.alerts, data.records, data.memory).map(alert => ({ id: alert.id, title: alert.title, sources: alert.sources })))}. Look up the relevant plan and records before proposing additional attention items.` }],
         mock: () => ({ message: 'Recorded checks reviewed.', actions: [], alerts: [] }),
       });
       const aiAlerts = [];

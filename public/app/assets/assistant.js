@@ -27,6 +27,7 @@
   // Rodo lives in the main area on the Rodo page ("docked"). The pop-up panel is only used for alerts.
   let dockEl = null;
   let rodoTeamPreview = null;
+  let rodoCorner = null;
   const docked = () => Boolean(dockEl?.isConnected);
   const host = () => (docked() ? dockEl : panel());
   const CHIPS = [
@@ -38,7 +39,7 @@
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
   const guessKind = q => /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
-  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
+  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
   const partialAttention = () => Number(st.attention?.counts?.total ?? st.attention?.total ?? 0) > (st.attention?.alerts || []).length;
@@ -60,10 +61,13 @@
     api = a;
     const app = a.app;
     if (!app) return;
+    rodoCorner?.destroy(); rodoCorner = null;
+    app.querySelector('[data-rodo-corner]')?.remove();
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
-    app.insertAdjacentHTML('beforeend', `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>
+    app.insertAdjacentHTML('beforeend', `${window.RodoTeam?.html({ floating: true, selected: 'assistant' }) || `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>`}
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>`);
+    rodoCorner = window.RodoTeam?.bind(app, { onAsk: () => open('chat') }) || null;
     // On a first visit Rodo says what he can do for a few seconds, then the bubble settles to "Ask Rodo".
     const fab = app.querySelector('.rodo-fab');
     if (fab) {
@@ -339,7 +343,7 @@
         ${dictating ? `<p class="rz-note" role="status">${R.PRIVACY}</p>` : ''}
       </form>`;
   }
-  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
+  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
 
   function nudgeCard(a, i) {
     const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date());
@@ -352,9 +356,9 @@
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
     return `<div class="rd-home">
-      <p class="rd-date">Rodo · your business companion</p>
+      <div class="rd-hero"><div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div><p class="rd-date">Rodo · your business companion</p>
       <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">Tell me what changed.</h2>
-      <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p>
+      <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p></div>
       ${composer(true)}
       <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
@@ -709,6 +713,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlerts(); });
 
   // A new sign-in (another business) must not show the previous thread.
-  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
+  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

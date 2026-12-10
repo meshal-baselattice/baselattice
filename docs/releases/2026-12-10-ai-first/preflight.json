@@ -1,9 +1,9 @@
 {
-  "prepared_at_utc": "2026-12-10T13:36:49.808763+00:00",
+  "prepared_at_utc": "2026-12-10T18:45:55.990740+00:00",
   "scope": "Preflight record; deployment confirmation is a separate post-release check.",
   "branch": "plan-chat-pilot",
   "regression_tests": {
-    "passed": 143,
+    "passed": 167,
     "failed": 0
   },
   "templates": [
@@ -13,16 +13,21 @@
   "build": "SAM nodejs22.x arm64 API and worker bundles PASS",
   "live_ai_protocol": {
     "passed": true,
-    "model": "claude-sonnet-5-5",
-    "provider_calls": 4,
+    "models": [
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "provider_calls": 5,
     "scope": "Synthetic only; no production records, emails or external business actions",
     "tool_counts": {
       "get_workspace_summary": 1,
       "search_workspace_records": 1,
-      "get_workspace_record": 2
-    }
+      "get_workspace_record": 1,
+      "get_business_facts": 1
+    },
+    "merged_interview_schema_passed": true
   },
-  "compatibility_fix": "Use auto tool selection with an actual server-selected summary read before provider output; exact-record update checks remain enforced.",
+  "compatibility_fix": "Auto tool selection with an actual server-selected summary read; disable further tools on the final request at the existing read budget. Exact-record update and failed-lookup guards remain enforced.",
   "source": "https://platform.claude.com/docs/en/claude_api_primer#forcing-tool-use",
   "repository_audit": {
     "credential_scan": "No live credentials or private keys in commit candidates; local fixtures explicitly synthetic",
@@ -35,5 +40,26 @@
     "verify public domain versions, health and browser behavior"
   ],
   "manual_user_configuration_required": false,
-  "data_changes": "Additive storage fields/partition items; no destructive migration required; existing credentials/domain retained."
+  "data_changes": "Additive storage fields/partition items; no destructive migration required; existing credentials/domain retained.",
+  "local_browser": {
+    "passed": 97,
+    "failed": 0,
+    "runtime_errors": 0,
+    "scope": "Synthetic local memory-store fixtures, mobile and desktop, both release feature sets"
+  },
+  "production_pilot_preserved": {
+    "commit": "a1bdc4f",
+    "features": [
+      "fact lifecycle and AI privacy",
+      "connected decisions",
+      "daily question and catch-up",
+      "invoice and bill part-payments",
+      "natural and hands-free voice"
+    ]
+  },
+  "merge_integrity": [
+    "Private AI inputs filter original notes, receipt fields, dependent records and retained history after deletion; owner Memory/export keep evidence.",
+    "Invoice and bill totals use remaining recorded balances. Decisions and reviewed amounts retain original monetary units.",
+    "Session messages and frameworks use strong reads after writes."
+  ]
 }

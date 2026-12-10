@@ -29,3 +29,8 @@
 .interview-page :is(.map-btn,.icon-btn,.plan-chips a,.plan .ck,.copy.linkbtn){min-height:44px}
 @media(max-width:599px){.interview-page .gen-screen{padding:24px 0}.interview-page .gen-screen h1{font-size:28px;line-height:1.2}.interview-page .discovery-insight{padding:15px}.interview-page .discovery-receipt{gap:14px}.interview-page .chat-foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.interview-page .say.pop,.interview-page .typing-say,.interview-page .gen-screen,.interview-page .build-box{animation:none!important;transition:none!important}}
+
+.interview-page .iv-opening{flex:0 1 auto;overflow:auto;padding-block:8px!important}
+.interview-page .iv-under{align-items:flex-start;flex-wrap:wrap}
+.interview-page .iv-under .discovery-choices{gap:6px 12px}
+.interview-page .iv-under .iv-priv,.interview-page .iv-under .iv-saved{margin-block:12px}

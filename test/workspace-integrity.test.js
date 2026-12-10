@@ -28,6 +28,16 @@ test('legacy monetary records keep their pre-change workspace unit', async () =>
   assert.equal(legacy.currency, 'INR'); assert.equal(legacy.amount, 0);
 });
 
+test('decision amounts and reviewed results keep their original currency', async () => {
+  for (const amount of [{ at_stake: 100 }, { review: { confirmed_amount: 100 }, reviews: [{ confirmed_amount: 100 }] }]) {
+    const id = await tenant();
+    const decision = await store.wsCreate(id, { type: 'decision', title: 'Synthetic payment decision', ...amount });
+    assert.equal(decision.currency, 'AED');
+    await assert.rejects(store.wsSaveProfile(id, { currency: 'USD' }), /recorded amounts use AED/);
+    assert.equal((await store.wsGet(id, 'decision', decision.id)).currency, 'AED');
+  }
+});
+
 test('first-money creation and default-currency changes cannot race into a relabelled amount', async () => {
   const id = await tenant();
   const result = await Promise.allSettled([

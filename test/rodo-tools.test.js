@@ -135,6 +135,22 @@ test('tool round and payload limits stop loops without returning actions', async
   assert.equal(tooLarge.actions.length, 0);
 });
 
+test('the final bounded request uses verified evidence and disables additional lookups', async () => {
+  const t = tools(); let calls = 0, reads = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: async (name, value) => { reads++; return t.execute(name, value); }, messages: [], maxToolRounds: 1, request: async ({ messages, toolChoice }) => {
+    if (++calls === 1) {
+      assert.equal(toolChoice.type, 'auto');
+      return use('get_workspace_record', { type: 'task', id: old.id });
+    }
+    assert.equal(toolChoice.type, 'none', 'a repeated lookup cannot consume another tool round');
+    assert.equal(JSON.parse(messages.at(-1).content[0].content).record.id, old.id);
+    return answer('The saved task is blocked.');
+  } });
+  assert.equal(calls, 2); assert.equal(reads, 1);
+  assert.equal(out.message, 'The saved task is blocked.');
+  assert.ok(t.hasReadFull('task', old.id));
+});
+
 test('mock assistant exercises read tools without a provider request', async () => {
   const t = tools(); let read = false;
   const out = await assistantCall({ pilotId: 'business-a', system: 'Read-only test', schema: {}, messages: [], tools: t.definitions, executeTool: async (name, value) => { read = true; return t.execute(name, value); }, mock: async ({ executeTool }) => { const r = await executeTool('search_workspace_records', { type: 'task', status: 'stuck' }); return { message: `${r.total} blocked task`, actions: [] }; } });

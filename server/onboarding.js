@@ -6,7 +6,7 @@ import { sessionIdFor, randomToken } from './store.js';
 import { interviewTurn, effectiveLimits } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
-import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion } from './prompts.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
 import { ensurePilot, issuePilotAccess, pilotView } from './pilot.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 
@@ -29,6 +29,24 @@ export const needSession = wrap(async (req, res, next) => {
   next();
 });
 const getMap = s => JSON.parse(s.map_json || '{}');
+const getNotes = s => { try { const n = JSON.parse(s.notes_json || '[]'); return Array.isArray(n) ? n : []; } catch { return []; } };
+/* Business notes from this turn. A note keeps the answer it first came from until its text changes;
+   notes the owner corrected stay exactly as the owner wrote them. */
+function mergeNotes(prev, incoming, turn, source) {
+  const byId = new Map(prev.map(n => [n.id, n])), seen = new Set(), out = [];
+  for (const n of Array.isArray(incoming) ? incoming : []) {
+    const id = clean(n?.id, 40).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    const text = clean(n?.text, 240);
+    if (!id || !text || seen.has(id) || !NOTE_GROUPS.includes(n.group) || !NOTE_KINDS.includes(n.kind)) continue;
+    seen.add(id);
+    const old = byId.get(id);
+    if (old?.edited) { out.push(old); continue; }
+    const same = old && old.text === text && old.kind === n.kind && old.group === n.group;
+    out.push({ id, group: n.group, kind: n.kind, text, source: same ? old.source : source, turn: same ? old.turn : turn });
+  }
+  for (const o of prev) if (o.edited && !seen.has(o.id)) out.push(o);
+  return out.slice(0, 16);
+}
 
 // What the owner's page shows. Admin uses it too, to view an onboarding.
 export async function sessionState(s) {
@@ -45,6 +63,10 @@ export async function sessionState(s) {
     sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
     messages: messages.map(({ role, content, section }) => ({ role, content, section })),
     insight: s.insight || '',
+    // What Rodo has understood so far; turn tells the page which notes changed with the latest answer.
+    notes: getNotes(s),
+    entry: s.entry || 'story',
+    turn: s.turns || 0,
     ready: !!s.ready,
     answers,
     // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
@@ -63,16 +85,39 @@ export async function sessionState(s) {
   };
 }
 const stateOf = async id => sessionState(await store.getSession(id));
+// ok | used | expired | invalid (unknown or withdrawn codes look the same).
+export function inviteState(inv) {
+  if (!inv || inv.revoked) return 'invalid';
+  if (inv.expires_at && inv.expires_at < new Date().toISOString()) return 'expired';
+  if ((inv.used_sessions || 0) >= (inv.max_sessions || 1)) return 'used';
+  return 'ok';
+}
+const INVITE_PROBLEM = {
+  invalid: 'We could not find that invitation. Check the code in your email.',
+  expired: 'This invitation has expired.',
+  used: 'This invitation has already been used.',
+};
 
 export function installOnboardingRoutes({ app }) {
+  /* Look at an invitation without using it, so the start page can greet the owner or explain a problem.
+     Gives only the state and the invited person's first name; rate limited like redeeming. */
+  app.get('/api/invite/check', wrap(async (req, res) => {
+    if (await limited(req, 'code-check', 20, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const code = clean(req.query?.code, 20).toUpperCase();
+    const inv = code ? await store.getInvite(code) : null;
+    const state = code ? inviteState(inv) : 'none';
+    // started: this browser already has a conversation (its own private cookie), so it can carry on.
+    const s = await loadSession(req).catch(() => null);
+    res.set('cache-control', 'no-store').json({ state, ...(state === 'ok' && inv.name ? { name: clean(inv.name, 60).split(/\s+/)[0] } : {}), ...(s ? { started: { status: s.status, mine: !code || s.invite_code === code } } : {}) });
+  }));
+
   app.post('/api/invite/redeem', wrap(async (req, res) => {
     if (await limited(req, 'code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
     const code = clean(req.body?.code, 20).toUpperCase();
     const inv = code ? await store.getInvite(code) : null;
-    const expired = inv?.expires_at && inv.expires_at < new Date().toISOString();
-    const bad = () => res.status(400).json({ error: 'That invite code is not valid or has already been used.' });
-    if (!inv || inv.revoked || expired) return bad();
-    if (!(await store.useInvite(code))) return bad();
+    const bad = (state = inviteState(inv)) => res.status(400).json({ error: INVITE_PROBLEM[state] || INVITE_PROBLEM.invalid, state: state === 'ok' ? 'used' : state });
+    if (inviteState(inv) !== 'ok') return bad();
+    if (!(await store.useInvite(code))) return bad('used');
     const token = randomToken();
     // An invite made from an access request carries the business name the owner gave us.
     const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
@@ -113,10 +158,22 @@ export function installOnboardingRoutes({ app }) {
     if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
     if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
 
+    // "Something has changed": before the first answer, the opening question becomes the change question.
+    if (req.body?.route === 'change' && !s.entry && !s.turns) {
+      const { messages: before } = await store.sessionData(s.id);
+      if (before.length === 1 && before[0].role === 'assistant') {
+        const hi = before[0].content.match(/^Hi[^.]*?, I’m Rodo\.|^Hi[^.]*?, I'm Rodo\./)?.[0] || '';
+        await store.deleteMessage(s.id, before[0].key);
+        await store.addMessage(s.id, 'assistant', `${hi ? `${hi} ` : ''}${CHANGE_QUESTION}`);
+        await store.updateSession(s.id, { entry: 'change' });
+        s.entry = 'change';
+      }
+    }
     const key = await store.addMessage(s.id, 'user', text);
-    let out;
+    let out, source = 0;
     try {
       const { messages } = await store.sessionData(s.id);
+      source = messages.length - 1; // the answer just added: notes from this turn link back to it
       out = await interviewTurn(s, messages, getMap(s));
     } catch (err) {
       await store.deleteMessage(s.id, key); // keep history alternating; the owner can resend
@@ -126,8 +183,18 @@ export function installOnboardingRoutes({ app }) {
     const map = getMap(s);
     for (const u of out.updates || []) if (SECTION_IDS.includes(u.section)) map[u.section] = { summary: clean(u.summary, 800), status: u.status === 'done' ? 'done' : 'partial' };
     await store.addMessage(s.id, 'assistant', clean(out.message, 1200), SECTION_IDS.includes(out.section) ? out.section : null);
-    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null });
+    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null, notes_json: JSON.stringify(mergeNotes(getNotes(s), out.notes, s.turns + 1, source)) });
     res.json(await stateOf(s.id));
+  }));
+
+  // Owner corrects (or removes) one business note. No AI call, no cost. Rodo keeps the owner's words.
+  app.post('/api/session/note', needSession, wrap(async (req, res) => {
+    const id = clean(req.body?.id, 40), text = clean(req.body?.text, 240);
+    const notes = getNotes(req.s), i = notes.findIndex(n => n.id === id);
+    if (i < 0) return res.status(404).json({ error: 'That note has changed. Please try again.' });
+    if (text) notes[i] = { ...notes[i], text, kind: 'fact', edited: true, turn: req.s.turns || 0 }; else notes.splice(i, 1);
+    await store.updateSession(req.s.id, { notes_json: JSON.stringify(notes) });
+    res.json(await stateOf(req.s.id));
   }));
 
   // Owner corrects a map section directly. No AI call, no cost.

@@ -126,7 +126,8 @@ export async function updateSession(id, set, extraCond = [], remove = []) {
 }
 /* Messages, plan drafts and call records of one session, in order. */
 export async function sessionData(id) {
-  const items = await kv.query(`S#${id}`);
+  // Consent, answer and generation routes immediately read their own writes.
+  const items = await kv.query(`S#${id}`, { consistent: true });
   return {
     messages: items.filter(i => i.sk.startsWith('M#')).map(({ role, content, section, sk }) => ({ key: sk, role, content, section: section ?? null })),
     frameworks: items.filter(i => i.sk.startsWith('F#')).map(strip),
@@ -504,8 +505,10 @@ export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: tr
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
    details and the logo; W#R#<type>#<id> holds one record each. */
 export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, rodoWatchEnabled: false, watchCadence: 'daily', watchTimeZone: null, ...strip(it) }; };
-const MONEY_FIELDS = { invoice: ['amount'], bill: ['amount'], entry: ['amount'], receipt: ['amount'], sales_order: ['amount'], purchase_order: ['amount'], project: ['value'], contract: ['value'], product: ['price', 'cost'] };
-export const hasMonetaryAmount = record => (MONEY_FIELDS[record.type] || []).some(k => record[k] !== undefined && record[k] !== null && record[k] !== '' && Number.isFinite(Number(record[k])));
+const MONEY_FIELDS = { decision: ['at_stake'], invoice: ['amount'], bill: ['amount'], entry: ['amount'], receipt: ['amount'], sales_order: ['amount'], purchase_order: ['amount'], project: ['value'], contract: ['value'], product: ['price', 'cost'] };
+const recordedAmount = value => value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value));
+export const hasMonetaryAmount = record => (MONEY_FIELDS[record.type] || []).some(k => recordedAmount(record[k])) ||
+  (record.type === 'decision' && [record.review, ...(record.reviews || [])].some(review => recordedAmount(review?.confirmed_amount)));
 const currencyRevision = profile => Number.isInteger(profile?.currency_revision) ? profile.currency_revision : 0;
 const currencyCondition = profile => currencyRevision(profile) ? [{ attr: 'currency_revision', eq: profile.currency_revision }] : [{ attr: 'currency_revision', missingOrLte: 0 }];
 export async function wsSaveProfile(id, profile) {
@@ -674,7 +677,11 @@ async function workspaceMutation(id, { type, rid, data = {}, revision, create = 
   const capturedAt = now(), memoryId = `change-${seq()}-${crypto.randomBytes(3).toString('hex')}`;
   const label = (record || previous)?.title || (record || previous)?.name || (record || previous)?.number || (record || previous)?.customer || (record || previous)?.supplier || type;
   const fields = remove ? [] : Object.keys(data).filter(k => !['id', 'type', 'currency', 'revision'].includes(k));
-  operations.push({ pk: `S#${id}`, sk: `W#MEM#E#${memoryId}`, set: { id: memoryId, kind: 'record_change', title: `${remove ? 'Removed' : create ? 'Added' : 'Updated'} ${type.replaceAll('_', ' ')}`, text: String(label).slice(0, 300), capturedAt, occurredAt: null, source: 'workspace', truthStatus: 'recorded_action', recordType: type, recordId: rid, revision: record?.revision || recordRevision(previous), changes: Object.fromEntries(fields.map(k => [k, { before: previous?.[k] ?? null, after: record?.[k] ?? null }])) }, cond: [{ attr: 'id', ne: memoryId }] });
+  const recordRefs = [...new Map([previous, record].filter(Boolean).flatMap(row => [
+    row.project && { type: 'project', id: row.project }, row.assigneeId && { type: 'member', id: row.assigneeId },
+    row.decisionId && { type: 'decision', id: row.decisionId }, row.subject_type && row.subject_id && { type: row.subject_type, id: row.subject_id },
+  ].filter(Boolean)).map(ref => [`${ref.type}:${ref.id}`, ref])).values()];
+  operations.push({ pk: `S#${id}`, sk: `W#MEM#E#${memoryId}`, set: { id: memoryId, kind: 'record_change', title: `${remove ? 'Removed' : create ? 'Added' : 'Updated'} ${type.replaceAll('_', ' ')}`, text: String(label).slice(0, 300), capturedAt, occurredAt: null, source: 'workspace', truthStatus: 'recorded_action', recordType: type, recordId: rid, ...((record?.ai_private === true || previous?.ai_private === true) && { ai_private: true }), recordRefs, revision: record?.revision || recordRevision(previous), changes: Object.fromEntries(fields.map(k => [k, { before: previous?.[k] ?? null, after: record?.[k] ?? null }])) }, cond: [{ attr: 'id', ne: memoryId }] });
   operations.push(tenantOperation(id));
   return { record, operations };
 }

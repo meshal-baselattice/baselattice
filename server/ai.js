@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import * as store from './store.js';
 import { LimitError } from './errors.js';
-import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS } from './prompts.js';
+import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS, SKIP_TEXT } from './prompts.js';
 
 /* US$ per million tokens (Anthropic first-party API). Cache writes (5-minute TTL) bill at 1.25x input.
    Check https://www.anthropic.com/pricing before changing models; unknown models are billed at the
@@ -115,6 +115,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   }
 }
 
+const notesText = session => { let n = []; try { n = JSON.parse(session?.notes_json || '[]'); } catch { /* none */ } return n.length ? n.map(x => `- ${x.id} [${x.group}/${x.kind}]${x.edited ? ' (owner-edited)' : ''}: ${x.text}`).join('\n') : '(none yet)'; };
 const mapText = map => SECTIONS.map(s => `- ${s.id} (${map[s.id]?.status || 'empty'}): ${map[s.id]?.summary || '(nothing yet)'}`).join('\n');
 
 /* One interview turn. history = [{role, content}] alternating, starting and ending with the owner (user). */
@@ -122,7 +123,7 @@ export function interviewTurn(session, history, map) {
   const messages = [
     ...history.map(m => ({ role: m.role, content: m.content })),
     // Mid-conversation system message: current map state, appended last so the cached prefix stays intact.
-    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}Current business map:\n${mapText(map)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
+    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
   ];
   return callClaude({ session, purpose: 'interview', system: INTERVIEW_SYSTEM, schema: INTERVIEW_SCHEMA, messages, mock: () => mockInterview(history, map) });
 }
@@ -178,7 +179,10 @@ export async function runToolConversation({ messages, tools, executeTool, reques
   }
   for (;;) {
     if (JSON.stringify(transcript).length > 2000000) throw new Error('This conversation is too large for a verified lookup. Start a shorter request.');
-    const response = await request({ messages: transcript, toolChoice: { type: 'auto' } });
+    // Once the read budget is used, spend the existing final request on an
+    // answer from verified results. A provider that still asks for tools is
+    // rejected below; this never expands the call, read or payload limits.
+    const response = await request({ messages: transcript, toolChoice: { type: rounds >= maxToolRounds || totalTools >= 8 ? 'none' : 'auto' } });
     if (!response || !Array.isArray(response.content)) throw new Error('Rodo returned an unreadable lookup response.');
     if (['refusal', 'max_tokens'].includes(response.stop_reason)) throw new Error('Rodo could not finish a verified answer.');
     const calls = response.content.filter(b => b.type === 'tool_use');
@@ -247,8 +251,18 @@ function mockInterview(history, map) {
     updates,
     insight: answered.length >= 4 ? 'Your upfront payment wins work, but most of the risk sits in changes agreed late in the job. Agreeing cost before work starts protects both profit and the final payment.' : '',
     business_name: answered.length >= 1 ? 'Test Interiors Co.' : '',
+    notes: mockNotes(answered),
     ready,
   };
+}
+const MOCK_GROUP = { offer: 'understanding', strategy: 'decision', money: 'figure', delivery: 'operations', off_plan: 'risk', costs: 'risk', people: 'operations', evidence: 'operations', success: 'opportunity' };
+function mockNotes(answered) {
+  const real = answered.filter(m => m.content !== SKIP_TEXT);
+  const notes = real.slice(0, 9).map((m, i) => ({ id: `answer-${i + 1}`, group: MOCK_GROUP[SECTIONS[i].id], kind: 'fact', text: m.content.slice(0, 120) }));
+  if (real.length >= 2) notes.push({ id: 'early-read', group: 'advantage', kind: 'interpretation', text: '(Test mode) Speed looks like what wins the work.' });
+  if (real.length >= 3) notes.push({ id: 'to-confirm', group: 'risk', kind: 'assumption', text: '(Test mode) Late final payments happen often, not once.' });
+  if (real.length >= 2) notes.push({ id: 'rough-volume', group: 'figure', kind: 'estimate', text: '(Test mode) About 20 orders a week.' }, { id: 'release-date', group: 'figure', kind: 'unknown', text: '(Test mode) When the next payment arrives is not confirmed.' });
+  return notes.slice(0, 12);
 }
 function mockFramework(map, feedback) {
   const s = id => map[id]?.summary || 'To confirm with the owner.';

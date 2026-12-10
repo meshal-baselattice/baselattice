@@ -12,6 +12,9 @@ import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './worksp
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
+import { needSession } from './onboarding.js';
+import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
+import { balance, paidSoFar } from './money.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -25,6 +28,31 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const MAX_TABLE_CHARS = 40000, MAX_IMAGE_CHARS = 1500000;
 
 const FIELD_LIST = Object.entries(TYPES).map(([t, f]) => `- ${t}: ${Object.entries(f).filter(([k]) => k !== 'source').map(([k, d]) => `${k}${d.req ? '*' : ''}${d.k === 'enum' ? ` (${d.vals.join('|')})` : d.k === 'num' ? ' (number)' : d.k === 'date' ? ' (YYYY-MM-DD)' : d.k === 'ref' ? ` (${d.type} id)` : ''}`).join(', ')}`).join('\n');
+
+/* Rodo's spoken voice: Google Cloud Text-to-Speech turns a reply into natural speech.
+   The key (GOOGLE_TTS_KEY) is read from Parameter Store; without it the browser's own voice is used.
+   Cost cap: 900 characters per request and SPEAK_PER_DAY requests per pilot or interview a day. */
+const SPEAK_MAX_CHARS = 900, SPEAK_PER_DAY = 150;
+const TTS_LANGS = { en: 'en-US', ar: 'ar-XA', ml: 'ml-IN' };
+// The language is taken from the text itself, so "Auto" and a mixed conversation both work.
+export const speechLang = text => /[\u0D00-\u0D7F]/.test(text) ? 'ml' : /[\u0600-\u06FF]/.test(text) ? 'ar' : 'en';
+const noVoice = new Set();
+async function synthesize(text) {
+  const key = process.env.GOOGLE_TTS_KEY;
+  if (!key) return null;
+  const languageCode = TTS_LANGS[speechLang(text)];
+  const name = `${languageCode}-Chirp3-HD-${process.env.GOOGLE_TTS_VOICE || 'Puck'}`;
+  const call = voice => fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
+    method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ input: { text }, voice, audioConfig: { audioEncoding: 'MP3', speakingRate: 0.95 } }),
+  });
+  // Prefer the most natural (Chirp 3 HD) voice; if a language has none, let Google pick its default.
+  let r = noVoice.has(languageCode) ? null : await call({ languageCode, name });
+  if (!r || r.status === 400) { if (r) noVoice.add(languageCode); r = await call({ languageCode }); }
+  if (!r.ok) { console.warn('Text-to-speech failed', r.status, (await r.text()).slice(0, 300)); return null; }
+  return (await r.json()).audioContent || null;
+}
 
 // Frozen text, kept identical between calls so prompt caching works.
 export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: people and roles, projects, tasks, customer invoices, supplier bills, other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
@@ -112,11 +140,11 @@ const fmt = (n, cur) => `${cur} ${Math.round(n).toLocaleString('en-US')}`;
 /* Free checks, run on every load. Each alert links to the page where the owner can act. */
 export function ruleAlerts(records, profile, today = todayIso()) {
   const cur = profile?.currency || 'AED';
-  const of = t => records.filter(r => r.type === t);
+  const of = t => records.filter(r => r.type === t && (!r.currency || r.currency === cur));
   const out = [];
-  for (const i of of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due < today)) {
+  for (const i of of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due < today && balance(i) > 0)) {
     const late = daysBetween(i.due, today);
-    out.push({ id: `inv-${i.id}`, level: late > 14 ? 'bad' : 'warn', title: `${i.customer} is ${late} day${late === 1 ? '' : 's'} late paying`, detail: `${fmt(num(i.amount), cur)}${i.number ? `, invoice ${i.number}` : ''}, was due ${i.due}.`, link: '#money-in', source: 'rule' });
+    out.push({ id: `inv-${i.id}`, level: late > 14 ? 'bad' : 'warn', title: `${i.customer} is ${late} day${late === 1 ? '' : 's'} late paying`, detail: `${fmt(balance(i), cur)}${paidSoFar(i) > 0 ? ` left of ${fmt(num(i.amount), cur)}` : ''}${i.number ? `, invoice ${i.number}` : ''}, was due ${i.due}.`, link: '#money-in', source: 'rule' });
   }
   const tasks = of('task').filter(t => t.status !== 'done');
   const late = tasks.filter(t => t.due && t.due < today);
@@ -125,8 +153,8 @@ export function ruleAlerts(records, profile, today = todayIso()) {
   if (stuck.length) out.push({ id: 'tasks-stuck', level: 'warn', title: `${stuck.length} task${stuck.length === 1 ? ' is' : 's are'} blocked`, detail: stuck.slice(0, 3).map(t => t.title).join('; '), link: '#tasks', source: 'rule' });
   for (const r of of('risk').filter(r => r.status === 'triggered')) out.push({ id: `risk-${r.id}`, level: 'bad', title: `Happening now: ${r.title}`, detail: r.next_step ? `Next step: ${r.next_step}` : 'Agree the next step with your team.', link: '#risks', source: 'rule' });
   const soon = addDays(today, 14);
-  const billsDue = of('bill').filter(b => b.status !== 'paid' && b.due && b.due <= soon).reduce((a, b) => a + num(b.amount), 0);
-  const moneyIn = of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due >= today && i.due <= soon).reduce((a, i) => a + num(i.amount), 0);
+  const billsDue = of('bill').filter(b => b.status !== 'paid' && b.due && b.due <= soon).reduce((a, b) => a + balance(b), 0);
+  const moneyIn = of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due >= today && i.due <= soon).reduce((a, i) => a + balance(i), 0);
   if (billsDue > 0 && billsDue > moneyIn) out.push({ id: 'cash-14', level: 'warn', title: 'Bills due exceed invoices due in 14 days', detail: `Bills due: ${fmt(billsDue, cur)}. Invoices due to be paid to you: ${fmt(moneyIn, cur)}.`, link: '#money-out', source: 'rule' });
   for (const p of of('project').filter(p => p.status === 'active' && p.end && p.end >= today && p.end <= addDays(today, 7))) {
     const open = tasks.filter(t => t.project === p.id).length;
@@ -136,7 +164,8 @@ export function ruleAlerts(records, profile, today = todayIso()) {
 }
 
 /* Compact, capped view of the workspace for the AI. Logos and empty fields are left out. */
-function contextText(pilot, profile, records, today) {
+export function contextText(pilot, profile, allRecords, today) {
+  const records = aiRecords(allRecords); // never items kept private from AI
   const keep = r => Object.fromEntries(Object.entries(r).filter(([k, v]) => v !== null && v !== '' && !['created_at', 'updated_at', 'source'].includes(k)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 240) : v]));
   const types = Object.keys(TYPES);
   const rows = types.map(t => {
@@ -257,7 +286,7 @@ async function rodoReply(pilot, text, file, now) {
   const attention = await attentionFor(pilot, { context: data });
   const tools = createRodoTools({ ...data, attention });
   const summary = await tools.execute('get_workspace_summary', {});
-  const history = data.history.filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
+  const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
     { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
@@ -321,6 +350,18 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     const [profile, records] = await Promise.all([store.wsProfile(pilot.id), store.wsList(pilot.id)]);
     return { profile, records };
   };
+
+  const speak = who => wrap(async (req, res) => {
+    const text = clip(req.body?.text, SPEAK_MAX_CHARS).replace(/\(Test mode\)\s*/g, '');
+    if (!process.env.GOOGLE_TTS_KEY) return res.json({ enabled: false }); // not set up: the browser's voice is used
+    if (!text) return res.status(400).json({ error: 'Nothing to say.' });
+    if (await limited(req, `speak:${who(req)}`, SPEAK_PER_DAY, DAY)) return res.json({ enabled: false, reason: 'limit' });
+    const audio = await synthesize(text).catch(e => { console.warn('Text-to-speech error', e?.message); return null; });
+    if (!audio) return res.status(502).json({ error: 'The voice did not load.' });
+    res.set('cache-control', 'no-store').json({ audio, type: 'audio/mpeg' });
+  });
+  app.post('/api/assistant/speak', needPilot, speak(req => req.pilot.id));
+  app.post('/api/session/speak', needSession, speak(req => req.s.id));
 
   app.get('/api/assistant', needPilot, wrap(async (req, res) => {
     const credits = await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
@@ -508,7 +549,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     try {
       const out = await assistantCall({
         pilotId: req.pilot.id, purpose: 'checkup', system: CHECKUP_SYSTEM, schema: CHECKUP_SCHEMA,
-        messages: [{ role: 'user', content: `${contextText(req.pilot, profile, records, todayIso())}\n\nRule alerts already shown to the owner:\n${rules.map(a => `- ${a.title}`).join('\n') || '(none)'}` }],
+        messages: [{ role: 'user', content: `${contextText(req.pilot, profile, records, todayIso())}\n\nRule alerts already shown to the owner:\n${aiAlerts(rules, records).map(a => `- ${a.title}`).join('\n') || '(none)'}` }],
         mock: () => ({ alerts: records.some(r => r.type === 'invoice') ? [{ level: 'warn', title: '(Test mode) Check final payments', detail: 'Test alert from the weekly check-up.', next_step: 'Project lead confirms the handover date.' }] : [] }),
       });
       ai = (out.alerts || []).slice(0, 3).map((a, i) => ({ id: `ai-${i}`, level: a.level === 'bad' ? 'bad' : 'warn', title: clip(a.title, 90), detail: clip(a.detail, 400), next_step: clip(a.next_step, 300), link: '', source: 'ai' }));
