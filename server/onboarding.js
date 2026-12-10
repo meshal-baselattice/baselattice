@@ -1,0 +1,207 @@
+/* PILOT & INTERVIEW module: invite code → conversation → plan → confirm (which starts the pilot).
+   Pilot sign-in, workspace and assistant routes live in pilot.js, workspace.js and assistant.js.
+   See docs/MODULES.md for which files each module owns. */
+import * as store from './store.js';
+import { sessionIdFor, randomToken } from './store.js';
+import { interviewTurn, effectiveLimits } from './ai.js';
+import { ownerError } from './errors.js';
+import { dispatchGeneration, clean } from './generate.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion } from './prompts.js';
+import { ensurePilot, issuePilotAccess, pilotView } from './pilot.js';
+import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
+
+const GENERATION_TIMEOUT_MS = 6 * 60e3;
+
+async function loadSession(req) {
+  const token = req.cookies[SESSION_COOKIE];
+  if (!token) return null;
+  let s = await store.getSession(sessionIdFor(token));
+  // A plan draft that never finished (for example the server stopped) must not block the owner.
+  if (s?.status === 'generating' && Date.now() - (s.gen_started || 0) > GENERATION_TIMEOUT_MS) {
+    s = await store.updateSession(s.id, { status: s.gen_prev_status || 'interview', gen_error: 'Creating your plan took too long. Please try again.' }, [{ attr: 'status', ne: 'x' }], ['gen_started', 'gen_feedback', 'gen_prev_status']);
+  }
+  return s;
+}
+export const needSession = wrap(async (req, res, next) => {
+  const s = await loadSession(req);
+  if (!s) return res.status(401).json({ error: 'No onboarding found. Use your invite code or resume link.' });
+  req.s = s;
+  next();
+});
+const getMap = s => JSON.parse(s.map_json || '{}');
+
+// What the owner's page shows. Admin uses it too, to view an onboarding.
+export async function sessionState(s) {
+  const map = getMap(s);
+  const L = await effectiveLimits();
+  const { messages, frameworks } = await store.sessionData(s.id);
+  const fw = frameworks.at(-1);
+  // A skipped question is not an answer.
+  const answers = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
+  return {
+    status: s.status,
+    businessName: s.business_name || null,
+    sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
+    messages: messages.map(({ role, content, section }) => ({ role, content, section })),
+    insight: s.insight || '',
+    ready: !!s.ready,
+    answers,
+    // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
+    canGenerate: answers >= 5 || (!!s.ready && answers >= 3),
+    turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
+    revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
+    framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
+    generationError: s.gen_error || null,
+    pilot: pilotView(await store.getPilot(s.id)),
+  };
+}
+const stateOf = async id => sessionState(await store.getSession(id));
+
+export function installOnboardingRoutes({ app }) {
+  app.post('/api/invite/redeem', wrap(async (req, res) => {
+    if (await limited(req, 'code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const code = clean(req.body?.code, 20).toUpperCase();
+    const inv = code ? await store.getInvite(code) : null;
+    const expired = inv?.expires_at && inv.expires_at < new Date().toISOString();
+    const bad = () => res.status(400).json({ error: 'That invite code is not valid or has already been used.' });
+    if (!inv || inv.revoked || expired) return bad();
+    if (!(await store.useInvite(code))) return bad();
+    const token = randomToken();
+    // An invite made from an access request carries the business name the owner gave us.
+    const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
+    await store.createSession(token, code, known || null);
+    res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+  }));
+
+  app.get('/resume/:token', wrap(async (req, res) => {
+    const token = clean(req.params.token, 64);
+    const s = token ? await store.getSession(sessionIdFor(token)) : null;
+    if (!s) return res.redirect('/start?resume=invalid');
+    res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+    res.redirect('/onboard');
+  }));
+
+  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` })));
+
+  app.post('/api/session/consent', needSession, wrap(async (req, res) => {
+    if (req.body?.agree !== true) return res.status(400).json({ error: 'Please agree to continue.' });
+    if (req.s.status === 'consent') {
+      const moved = await store.updateSession(req.s.id, { status: 'interview', consent_at: new Date().toISOString() }, [{ attr: 'status', ne: 'interview' }]);
+      if (moved) {
+        const inv = req.s.invite_code ? await store.getInvite(req.s.invite_code).catch(() => null) : null;
+        const r = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
+        const opener = firstQuestion({ name: r?.name || inv?.name, sector: r?.sector, business: r?.business || req.s.business_name || '' });
+        await store.addMessage(req.s.id, 'assistant', opener || FIRST_QUESTION, 'offer');
+      }
+    }
+    res.json(await stateOf(req.s.id));
+  }));
+
+  app.post('/api/session/answer', needSession, wrap(async (req, res) => {
+    const s = req.s;
+    const L = await effectiveLimits();
+    if (s.status !== 'interview') return res.status(409).json({ error: 'The interview is finished for this onboarding.' });
+    const text = req.body?.skip === true ? SKIP_TEXT : clean(req.body?.text, L.maxAnswerChars);
+    if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
+    if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
+
+    const key = await store.addMessage(s.id, 'user', text);
+    let out;
+    try {
+      const { messages } = await store.sessionData(s.id);
+      out = await interviewTurn(s, messages, getMap(s));
+    } catch (err) {
+      await store.deleteMessage(s.id, key); // keep history alternating; the owner can resend
+      const [code, msg] = ownerError(err);
+      return res.status(code).json({ error: msg, keepText: true });
+    }
+    const map = getMap(s);
+    for (const u of out.updates || []) if (SECTION_IDS.includes(u.section)) map[u.section] = { summary: clean(u.summary, 800), status: u.status === 'done' ? 'done' : 'partial' };
+    await store.addMessage(s.id, 'assistant', clean(out.message, 1200), SECTION_IDS.includes(out.section) ? out.section : null);
+    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null });
+    res.json(await stateOf(s.id));
+  }));
+
+  // Owner corrects a map section directly. No AI call, no cost.
+  app.post('/api/session/map', needSession, wrap(async (req, res) => {
+    const section = clean(req.body?.section, 20);
+    if (!SECTION_IDS.includes(section)) return res.status(400).json({ error: 'Unknown section.' });
+    const map = getMap(req.s);
+    const summary = clean(req.body?.summary, 800);
+    if (summary) map[section] = { summary, status: 'done' }; else delete map[section];
+    await store.updateSession(req.s.id, { map_json: JSON.stringify(map) });
+    res.json(await stateOf(req.s.id));
+  }));
+
+  /* Plan drafting takes about a minute, longer than a web request may run on AWS. The request
+     marks the session as "generating" and starts the work in the background; the page checks
+     back every few seconds until the draft is ready. */
+  async function startGeneration(req, res, feedback) {
+    const s = req.s;
+    const L = await effectiveLimits();
+    const { frameworks } = await store.sessionData(s.id);
+    if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used all plan revisions. Our team will help with further changes.' });
+    if (feedback && !frameworks.length) return res.status(409).json({ error: 'Create your plan first.' });
+    if (s.status === 'generating') return res.json(await sessionState(s));
+    const started = await store.updateSession(s.id, { status: 'generating', gen_prev_status: s.status, gen_started: Date.now(), gen_feedback: feedback || null }, [{ attr: 'status', ne: 'generating' }], ['gen_error']);
+    if (started) {
+      try { await dispatchGeneration(s.id); }
+      catch (err) {
+        console.error('could not start generation', err);
+        await store.updateSession(s.id, { status: s.status }, [], ['gen_started', 'gen_feedback', 'gen_prev_status']);
+        return res.status(502).json({ error: 'We could not start creating your plan. Please try again.' });
+      }
+    }
+    res.json(await stateOf(s.id));
+  }
+
+  app.post('/api/session/generate', needSession, wrap(async (req, res) => {
+    const { messages, frameworks } = await store.sessionData(req.s.id);
+    const answered = messages.filter(m => m.role === 'user').length;
+    if (answered < 5 && !(req.s.ready && answered >= 3)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
+    if (frameworks.length) return res.json(await sessionState(req.s));
+    return startGeneration(req, res, null);
+  }));
+
+  app.post('/api/session/revise', needSession, wrap(async (req, res) => {
+    const feedback = clean(req.body?.feedback, 2000);
+    if (!feedback) return res.status(400).json({ error: 'Tell us what to change.' });
+    return startGeneration(req, res, feedback);
+  }));
+
+  app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
+    const { frameworks } = await store.sessionData(req.s.id);
+    const fw = frameworks.at(-1);
+    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
+    const confirmedAt = fw.confirmed_at || new Date().toISOString();
+    await store.updateFramework(req.s.id, fw.version, { confirmed_at: confirmedAt });
+    await store.updateSession(req.s.id, { status: 'confirmed' });
+    const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
+    const response = await stateOf(req.s.id);
+    response.pilot = pilotView(pilot);
+    if (created) response.access = await issuePilotAccess(req.s, pilot, baseUrl(req));
+    res.json(response);
+  }));
+
+  // Back to the interview to add detail (the plan stays as the latest draft).
+  app.post('/api/session/reopen', needSession, wrap(async (req, res) => {
+    if (req.s.status === 'framework') await store.updateSession(req.s.id, { status: 'interview' });
+    res.json(await stateOf(req.s.id));
+  }));
+
+  app.get('/api/session/export', needSession, wrap(async (req, res) => {
+    const st = await sessionState(req.s);
+    const { frameworks } = await store.sessionData(req.s.id);
+    res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
+    const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, 1000)]);
+    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], at: m.created_at })) : null });
+  }));
+
+  app.post('/api/session/delete', needSession, wrap(async (req, res) => {
+    await store.deleteSession(req.s.id); // the monthly cost log keeps numbers only
+    res.clearCookie(SESSION_COOKIE, cookieOpts);
+    res.clearCookie('bl_p', cookieOpts);
+    res.json({ ok: true });
+  }));
+}

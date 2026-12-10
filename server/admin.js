@@ -1,0 +1,192 @@
+/* ADMIN module: login, requests and invites, AI cost and limits, onboardings, pilots.
+   See docs/MODULES.md for which files each module owns. */
+import crypto from 'node:crypto';
+import { config } from './config.js';
+import { mailEnabled, INVITE_THEMES, sendInvite } from './mail.js';
+import * as store from './store.js';
+import { sha256 } from './store.js';
+import { aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
+import { clean } from './generate.js';
+import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
+import { installAnalyticsRoutes } from './analytics.js';
+import { sessionState } from './onboarding.js';
+import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
+
+const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
+function isAdmin(req) {
+  const c = req.cookies[ADMIN_COOKIE];
+  if (!c) return false;
+  const [exp, mac] = c.split('.');
+  if (!exp || !mac || Number(exp) < Date.now()) return false;
+  const good = sign(exp);
+  return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
+}
+export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+
+export function installAdminRoutes({ app }) {
+  installAnalyticsRoutes({ app, wrap, limited, needAdmin });
+  installPilotAdminRoutes({ app });
+
+  app.post('/api/admin/login', wrap(async (req, res) => {
+    if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+    const pw = String(req.body?.password || '');
+    const a = Buffer.from(sha256(pw)), b = Buffer.from(sha256(config.adminPassword));
+    if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Wrong password.' });
+    const exp = String(Date.now() + 12 * 3600e3);
+    res.cookie(ADMIN_COOKIE, `${exp}.${sign(exp)}`, { ...cookieOpts, maxAge: 12 * 3600e3 });
+    res.json({ ok: true });
+  }));
+  app.post('/api/admin/logout', (req, res) => { res.clearCookie(ADMIN_COOKIE, cookieOpts); res.json({ ok: true }); });
+
+  app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
+    const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
+      effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(), store.listImportRequests(),
+    ]);
+    const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
+    const creditRequests = (await Promise.all(sessions.filter(s => s.status === 'confirmed').map(async s => {
+      const c = await store.assistantCredits(s.id);
+      return c?.requested_at ? { id: s.id, business: s.business_name, requested_at: c.requested_at, used: c.used } : null;
+    }))).filter(Boolean);
+    const byPurpose = Object.values(calls.filter(c => !c.mock).reduce((acc, c) => {
+      const p = acc[c.purpose] ||= { purpose: c.purpose, calls: 0, usd: 0, tin: 0, tcache: 0, twrite: 0, tout: 0, failed: 0 };
+      p.calls++; p.usd += c.cost_usd; p.tin += c.input_tokens; p.tcache += c.cache_read_tokens; p.twrite += c.cache_write_tokens; p.tout += c.output_tokens; p.failed += c.ok ? 0 : 1;
+      return acc;
+    }, {})).map(p => ({ ...p, avg_usd: p.usd / p.calls }));
+    const rows = sessions.map(s => ({ ...s, usd: Math.max(0, s.spent_usd || 0) }));
+    const done = rows.filter(x => x.versions > 0);
+    const avgPerOnboarding = done.length ? done.reduce((a, x) => a + x.usd, 0) / done.length : null;
+    const remaining = Math.max(0, L.monthlyUsd - sp.month.usd);
+    res.json({
+      aiMode: config.aiMode, aiEnabled: enabled, models: config.models, effort: config.effort, prices: PRICES, limits: L,
+      store: store.storeKind, email: mailEnabled, analytics: { gtm: !!config.analytics.gtmId, meta: !!config.analytics.metaPixelId },
+      spend: sp, remainingMonthUsd: remaining,
+      avgPerOnboardingUsd: avgPerOnboarding,
+      onboardingsLeftThisMonth: avgPerOnboarding ? Math.floor(remaining / avgPerOnboarding) : null,
+      funnel: {
+        requests: requests.length,
+        invites: invites.length,
+        started: sessions.length,
+        interviewing: sessions.filter(s => s.status !== 'consent').length,
+        plans: sessions.filter(s => s.versions > 0).length,
+        confirmed: sessions.filter(s => s.status === 'confirmed').length,
+      },
+      byPurpose, sessions: rows,
+      mockCalls: sp.all.mock,
+      invites, requests, imports, creditRequests,
+      // What 100 assistant messages cost: a typical message, and the worst case the limits allow for.
+      assistantUsd100: { typical: 100 * costOf(config.models.assistant, { input_tokens: 8000, output_tokens: 600 }), worst: 100 * costOf(config.models.assistant, { input_tokens: 20000, output_tokens: config.maxTokens.assistant }) },
+      recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
+    });
+  }));
+
+  app.post('/api/admin/imports/:id', needAdmin, wrap(async (req, res) => {
+    const status = clean(req.body?.status, 20);
+    if (!['new', 'in_progress', 'done', 'declined'].includes(status)) return res.status(400).json({ error: 'Choose a valid status.' });
+    await store.updateImportRequest(clean(req.params.id, 40), { status, admin_note: clean(req.body?.note, 500) || null });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const label = clean(b.label, 160) || 'Invite';
+    const budget = b.budget_usd === '' || b.budget_usd == null ? null : Math.max(0, Number(b.budget_usd));
+    const days = Math.min(365, Math.max(1, Number(b.expires_days) || 30));
+    const requestId = b.request_id ? clean(b.request_id, 40) : null;
+    const theme = INVITE_THEMES.includes(b.theme) ? b.theme : 'request';
+    let to = clean(b.email, 200), name = clean(b.name, 120), business = label;
+    if (to && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return res.status(400).json({ error: 'That email address does not look right.' });
+    const r = requestId ? await store.getRequest(requestId) : null;
+    if (requestId && !r) return res.status(404).json({ error: 'That access request was not found. Refresh the requests list.' });
+    if (r) { to = r.email; name = r.name; business = r.business; }
+    const details = {
+      label, budget_usd: Number.isFinite(budget) ? budget : null,
+      max_sessions: Math.min(20, Math.max(1, Number(b.max_sessions) || 1)),
+      expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
+      email: to || null, theme,
+    };
+    const result = r ? await store.inviteRequest(requestId, details) : { invite: await store.createInvite(details), created: true };
+    if (!result.invite) return res.status(409).json({ error: 'That request has changed. Refresh the requests list before inviting.' });
+    const inv = result.invite;
+    const link = `${baseUrl(req)}/start?code=${inv.code}`;
+    if (!result.created) return res.json({ code: inv.code, link, existing: true, email: { sent: false, reason: 'This request already has an invite. No additional email was sent.', ...(to ? { to } : {}) } });
+    let email = { sent: false, reason: 'No email address given.' };
+    if (to) {
+      email = await sendInvite({ to, name, business, code: inv.code, link, expiresAt: inv.expires_at, theme });
+      email.to = to;
+    }
+    res.json({ code: inv.code, link, email });
+  }));
+  app.post('/api/admin/invites/:code/revoke', needAdmin, wrap(async (req, res) => {
+    await store.revokeInvite(clean(req.params.code, 20));
+    res.json({ ok: true });
+  }));
+  app.post('/api/admin/requests/:id/decline', needAdmin, wrap(async (req, res) => {
+    await store.updateRequest(clean(req.params.id, 40), { status: 'declined' });
+    res.json({ ok: true });
+  }));
+  app.post('/api/admin/settings', needAdmin, wrap(async (req, res) => {
+    const b = req.body || {};
+    if (typeof b.ai_enabled === 'boolean') await store.setSetting('ai_enabled', b.ai_enabled);
+    if (b.limits && typeof b.limits === 'object') {
+      const cur = await store.getSetting('limits', {});
+      for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions']) {
+        const v = Number(b.limits[k]);
+        if (b.limits[k] !== undefined && b.limits[k] !== '' && Number.isFinite(v) && v >= 0) cur[k] = v;
+      }
+      await store.setSetting('limits', cur);
+    }
+    res.json({ ok: true, aiEnabled: await aiEnabled(), limits: await effectiveLimits() });
+  }));
+  app.get('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
+    const s = await store.getSession(clean(req.params.id, 40));
+    if (!s) return res.status(404).json({ error: 'Not found' });
+    const { calls } = await store.sessionData(s.id);
+    res.json({ ...(await sessionState(s)), id: s.id, invite: s.invite_code, spentUsd: Math.max(0, s.spent_usd || 0), calls });
+  }));
+  app.delete('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
+    await store.deleteSession(clean(req.params.id, 40));
+    res.json({ ok: true });
+  }));
+}
+
+/* Who is running a pilot, their sign-in address, and help when they are locked out. */
+function installPilotAdminRoutes({ app }) {
+  const pilotFor = async raw => {
+    const id = String(raw);
+    const owner = /^[a-f0-9]{32}$/.test(id) ? await store.getSession(id) : null;
+    const pilot = owner ? await store.getPilot(id) : null;
+    if (!pilot) fail(404, 'That pilot no longer exists.');
+    return { owner, pilot };
+  };
+  app.get('/api/admin/pilots', needAdmin, wrap(async (req, res) => {
+    const rows = [];
+    for (const s of (await store.listSessions()).filter(x => x.status === 'confirmed')) {
+      const pilot = await store.getPilot(s.id);
+      if (!pilot) continue;
+      const login = await ensurePilotLogin(pilot);
+      rows.push({
+        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status,
+        project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
+        createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
+        credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
+      });
+    }
+    res.json({ pilots: rows });
+  }));
+  app.post('/api/admin/pilots/:id/link', needAdmin, wrap(async (req, res) => {
+    const { owner, pilot } = await pilotFor(req.params.id);
+    res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req)) });
+  }));
+  app.post('/api/admin/pilots/:id/credits', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const n = Number(req.body?.add ?? 100);
+    if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, 'Add between 1 and 1,000 messages.');
+    const c = await store.grantAssistantCredits(pilot.id, n, config.assistantCredits);
+    res.json({ credits: { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: null } });
+  }));
+  app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    await store.updatePilotLogin(pilot.id, {}, ['hash', 'passwordSetAt']);
+    res.json({ ok: true });
+  }));
+}

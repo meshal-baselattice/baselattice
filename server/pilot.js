@@ -12,7 +12,7 @@ const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export class PilotError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
-const fail = (status, message) => { throw new PilotError(status, message); };
+export const fail = (status, message) => { throw new PilotError(status, message); };
 
 export function pilotView(pilot) {
   if (!pilot) return null;
@@ -115,7 +115,7 @@ export async function ensurePilotLogin(pilot) {
   }
   fail(500, 'We could not prepare a sign-in address. Please try again.');
 }
-const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
+export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
 
 const signature = value => crypto.createHmac('sha256', config.sessionSecret).update(`pilot:${value}`).digest('base64url');
 function signedCookie(id, expiresAt) { const value = `${id}.${expiresAt}`; return `${value}.${signature(value)}`; }
@@ -284,46 +284,4 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     await save(req, res, { ...req.pilot, measures });
   }));
   return { needPilot };
-}
-
-/* Admin: who is running a pilot, their sign-in address, and help when they are locked out. */
-export function installPilotAdminRoutes({ app, wrap, needAdmin, baseUrl }) {
-  const pilotFor = async raw => {
-    const id = String(raw);
-    const owner = /^[a-f0-9]{32}$/.test(id) ? await store.getSession(id) : null;
-    const pilot = owner ? await store.getPilot(id) : null;
-    if (!pilot) fail(404, 'That pilot no longer exists.');
-    return { owner, pilot };
-  };
-  app.get('/api/admin/pilots', needAdmin, wrap(async (req, res) => {
-    const rows = [];
-    for (const s of (await store.listSessions()).filter(x => x.status === 'confirmed')) {
-      const pilot = await store.getPilot(s.id);
-      if (!pilot) continue;
-      const login = await ensurePilotLogin(pilot);
-      rows.push({
-        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status,
-        project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
-        createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
-        credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
-      });
-    }
-    res.json({ pilots: rows });
-  }));
-  app.post('/api/admin/pilots/:id/link', needAdmin, wrap(async (req, res) => {
-    const { owner, pilot } = await pilotFor(req.params.id);
-    res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req)) });
-  }));
-  app.post('/api/admin/pilots/:id/credits', needAdmin, wrap(async (req, res) => {
-    const { pilot } = await pilotFor(req.params.id);
-    const n = Number(req.body?.add ?? 100);
-    if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, 'Add between 1 and 1,000 messages.');
-    const c = await store.grantAssistantCredits(pilot.id, n, config.assistantCredits);
-    res.json({ credits: { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: null } });
-  }));
-  app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
-    const { pilot } = await pilotFor(req.params.id);
-    await store.updatePilotLogin(pilot.id, {}, ['hash', 'passwordSetAt']);
-    res.json({ ok: true });
-  }));
 }
