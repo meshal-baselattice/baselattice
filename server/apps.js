@@ -41,9 +41,10 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
   // Workspace setup and profile carry a small logo image; every other request stays small.
+  // The admin's page-text upload can be larger too.
   // The pilot assistant also takes one attached file (a picture or a spreadsheet as text).
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) ? jsonLogo : req.path === '/api/assistant' ? jsonFile : jsonSmall)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });

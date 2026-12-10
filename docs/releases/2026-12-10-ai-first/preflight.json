@@ -1,9 +1,9 @@
 {
-  "prepared_at_utc": "2026-12-10T19:21:58.347586+00:00",
+  "prepared_at_utc": "2026-12-10T19:31:05.505195+00:00",
   "scope": "Preflight record; deployment confirmation is a separate post-release check.",
   "branch": "plan-chat-pilot",
   "regression_tests": {
-    "passed": 172,
+    "passed": 173,
     "failed": 0
   },
   "templates": [
@@ -87,5 +87,9 @@
     "condition": "DISABLED when PilotApi is configured; ENABLED only for the standalone legacy API",
     "source": "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedule.html",
     "validation": "SAM lint passes; release correction changes only the existing EventBridge rule and preserves deployed code and parameters"
+  },
+  "production_admin_preserved": {
+    "commit": "64a19d8",
+    "scope": "Already-live Admin Page text CSV draft, preview, publish and version controls; larger payload allowance is limited to the admin draft route"
   }
 }
