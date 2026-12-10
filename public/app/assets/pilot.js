@@ -65,18 +65,18 @@
     $('pilot-logout').hidden = true;
     view.setAttribute('aria-busy','false');
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
-      <p class="onboarding-eyebrow">Private workspace access</p>
-      <h1 id="gate-title">${token ? 'Your next step is ready.' : signedOut ? 'You’re signed out.' : gateMode === 'link' ? 'Email me a sign-in link.' : 'Sign in to your workspace.'}</h1>
-      <p>${token ? 'Open the workspace prepared from your approved plan. Start with one project, give each action an owner, and track what changes.' : gateMode === 'link' ? 'Enter the email used for your onboarding. We’ll send a private sign-in link if it matches a confirmed pilot. Use it the first time, or if you forget your password.' : 'Use the email from your onboarding and the password you chose in your workspace settings.'}</p>
+      ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
+      <h1 id="gate-title">${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Welcome back'}</h1>
+      <p>${token ? 'Tap below to open it.' : gateMode === 'link' ? 'We’ll email you a link to sign in.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
-      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><p class="access-facts">This link signs you in once. Your workspace stays saved after it expires.</p><div class="gate-secondary"><button type="button" id="request-instead">Request a new link</button><button type="button" id="continue-session">Already signed in? Continue</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">First time? Get a secure sign-in link</button><button type="button" id="forgot-password">Forgot your password?</button></div><p class="access-facts">You stay signed in for 12 hours on this device. Your workspace is private to your business.</p>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Your onboarding email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a new link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><a href="/onboard">Return to my confirmed plan</a><a href="/start">I haven’t completed my action plan</a><button type="button" id="use-password">I have a password</button></div><p class="access-facts">Each sign-in link works once and lasts 5 minutes. Your workspace stays saved.</p>`}
+      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new link</button><button type="button" id="continue-session">Already signed in?</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">No password, or forgot it? Email me a link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">I have a password</button></div><p class="access-facts">The link works once, for 5 minutes.</p>`}
     </section>`;
     $('redeem-pilot')?.addEventListener('click', redeem);
     $('pilot-login')?.addEventListener('submit', signIn);
     const useLink = () => { gateMode='link'; const email=$('login-email')?.value; showGate(); if(email) $('pilot-email').value=email; $('pilot-email')?.focus(); };
     $('use-link')?.addEventListener('click', useLink);
     $('forgot-password')?.addEventListener('click', useLink);
-    $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide password':'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
+    $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide':'Show'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
     $('use-password')?.addEventListener('click', () => { gateMode='password'; showGate(); $('login-email')?.focus(); });
     $('request-instead')?.addEventListener('click', () => { accessToken=''; gateMode='link'; showGate(); $('pilot-email')?.focus(); });
     $('continue-session')?.addEventListener('click', () => loadPilot());
@@ -85,7 +85,7 @@
     $('pilot-email')?.addEventListener('input', () => {
       if (saving) return;
       const button=$('request-access').querySelector('button');
-      button.disabled=false;button.textContent='Email me a new link';
+      button.disabled=false;button.textContent='Email me a link';
       $('request-result').hidden=true;
     });
   }
@@ -137,7 +137,7 @@
       $('request-result').textContent='Check your inbox for a new access link. If it doesn’t arrive, you can also request a link from your confirmed plan.';
       $('request-result').hidden=false;
       button.textContent='Link requested';
-    } catch (err) { error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Email me a new link'; }
+    } catch (err) { error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Email me a link'; }
     finally { saving=false; }
   }
   function adoptPilot(next) {

@@ -1,6 +1,7 @@
-/* Pilot workspace assistant and alerts.
-   - The owner chats with the assistant about their plan and workspace. Each message uses one credit;
-     every pilot starts with config.assistantCredits and asks for more when they run out.
+/* Pilot workspace assistant (Rodo) and alerts.
+   - The owner chats with Rodo about their plan and workspace, by typing or by voice (the browser turns
+     speech into text). A message uses 1 credit and reading an attached file uses FILE_CREDITS; every
+     pilot starts with config.assistantCredits and asks us for onboarding help when they run out.
    - Chat messages and replies are stored as history. Proposed workspace records
      change only after owner confirmation through one atomic, retry-safe endpoint.
    - Alerts: fixed rule checks on load; weekly AI checks require explicit owner opt-in. */
@@ -15,15 +16,21 @@ const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const DAY = 864e5;
 const CHECKUP_EVERY_MS = 7 * DAY;
-const MAX_ACTIONS = 8;
+const MAX_ACTIONS = 20;
+export const ASSISTANT_NAME = 'Rodo';
+export const FILE_CREDITS = 5;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const MAX_TABLE_CHARS = 40000, MAX_IMAGE_CHARS = 1500000;
 
 const FIELD_LIST = Object.entries(TYPES).map(([t, f]) => `- ${t}: ${Object.entries(f).filter(([k]) => k !== 'source').map(([k, d]) => `${k}${d.req ? '*' : ''}${d.k === 'enum' ? ` (${d.vals.join('|')})` : d.k === 'num' ? ' (number)' : d.k === 'date' ? ' (YYYY-MM-DD)' : d.k === 'ref' ? ` (${d.type} id)` : ''}`).join(', ')}`).join('\n');
 
 // Frozen text, kept identical between calls so prompt caching works.
-export const ASSISTANT_SYSTEM = `You are the assistant inside a BaseLattice pilot workspace. The owner of a small business uses this workspace to run their approved business action plan: team, projects, tasks, money in (invoices), money out (bills), other income and costs (entries), and risks.
+export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: team, projects, tasks, money in (invoices: what customers owe), money out (bills: what they owe suppliers), other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
 
 Your job:
-- Answer questions about their plan and their workspace in plain, warm language. Keep replies under 120 words unless they ask for detail.
+- Talk like a friendly, capable personal assistant: plain, warm and brief. Your replies may be read aloud, so write short sentences that sound natural when spoken. Keep replies under 80 words unless they ask for detail.
+- Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before.
+- Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice), read it and propose records for what it contains: tasks, projects, invoices, bills, customers, products and so on. Propose at most ${MAX_ACTIONS} per reply; say how many rows you found and, if there are more, that they can ask you to continue. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, stuck or late tasks, bills due before money comes in.
 
@@ -32,7 +39,7 @@ Rules:
 - Dates are YYYY-MM-DD. Work out phrases like "next Friday" or "end of the month" from today's date, which is given.
 - Amounts are plain numbers in the workspace currency, with no symbols or commas.
 - Use roles or the team member names already in the workspace. Do not ask for customers' personal contact details.
-- At most ${MAX_ACTIONS} actions per reply. For op "add", id is an empty string. For op "update", id must be an existing record id from the workspace data, and fields_json holds only the fields that change.
+- At most ${MAX_ACTIONS} actions per reply, and at most 8 unless the owner attached a file or asked for many. For op "add", id is an empty string. For op "update", id must be an existing record id from the workspace data, and fields_json holds only the fields that change.
 - summary: one short line the owner will read on the card, for example "Task: Send the pre-handover summary, due 2027-01-12, Project lead".
 - fields_json: a JSON object as a string, using only these fields per record type (* = required when adding):
 ${FIELD_LIST}
@@ -142,21 +149,21 @@ function contextText(pilot, profile, records, today) {
 
 /* Free, fixed welcome shown before the owner's first message. Built from their plan and workspace. */
 export function welcomeText(pilot, profile, records) {
-  const name = profile?.companyName || pilot.businessName || 'your business';
+  const name = String(profile?.companyName || pilot.businessName || '').replace(/[.\s]+$/, '');
   const tasks = records.filter(r => r.type === 'task'), risks = records.filter(r => r.type === 'risk');
   const unassigned = tasks.filter(t => !t.assignee || !t.due).length;
   const steps = [];
-  if (unassigned) steps.push(`Give each of your ${tasks.length} first-workflow tasks an owner and a due date (${unassigned} still need one).`);
-  if (!records.some(r => r.type === 'invoice')) steps.push('Add what customers owe you, so late payments show up on Home.');
-  if (!records.some(r => r.type === 'bill')) steps.push('Add the bills you need to pay this month, so you can see cash coming and going.');
-  if (risks.length) steps.push(`Look through the ${risks.length} moment${risks.length === 1 ? '' : 's'} to watch from your plan and mark any that are already happening.`);
-  steps.push('Ask your team to try one step of the workflow this week, then note what changed.');
-  return `Welcome to your workspace, ${name}. Your business action plan is set up here${pilot.workflow?.name ? `, starting with your first workflow, “${pilot.workflow.name}”` : ''}.
+  if (unassigned) steps.push(`Give your ${tasks.length} plan task${tasks.length === 1 ? '' : 's'} an owner and a due date.`);
+  if (!records.some(r => r.type === 'invoice')) steps.push('Add what customers owe you.');
+  if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
+  if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
+  steps.push('Try one step of your plan with your team this week.');
+  return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` We start with “${pilot.workflow.name}”.` : ''}
 
-What to do next:
+Good first steps:
 ${steps.slice(0, 4).map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-You can also tell me in a message and I will set it up for you to approve. For example: “Add an invoice for 4,500 due at the end of the month for our current project” or “Give the first two tasks to our project lead, due next Friday”.`;
+Just tell me what you need, by typing or talking. For example: “Remind me about the site visit tomorrow at 9.”`;
 }
 
 /* Turn the AI's proposals into validated, ready-to-save actions. Anything invalid is dropped. */
@@ -186,17 +193,57 @@ export function cleanActions(raw, records) {
 const ownerAdded = records => { const first = records.reduce((m, r) => (r.created_at && r.created_at < m ? r.created_at : m), '9'); return records.filter(r => r.created_at && r.created_at > first).length; };
 const checkupWorth = records => ownerAdded(records) >= 2;
 
-const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null });
+const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS });
+
+/* An attached file: a spreadsheet the browser has already turned into CSV text, or a picture. */
+function readFile(f) {
+  if (f === undefined || f === null) return null;
+  if (typeof f !== 'object' || Array.isArray(f)) fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
+  const name = clip(f.name, 120) || 'file';
+  if (f.kind === 'table') {
+    if (typeof f.text !== 'string' || !f.text.trim()) fail(400, 'That spreadsheet looks empty.');
+    const text = f.text.slice(0, MAX_TABLE_CHARS);
+    return { name, kind: 'table', text, cut: f.text.length > MAX_TABLE_CHARS };
+  }
+  if (f.kind === 'image') {
+    if (!IMAGE_TYPES.includes(f.mediaType) || typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data)) fail(400, 'Attach a PNG, JPG, WebP or GIF picture.');
+    if (f.data.length > MAX_IMAGE_CHARS) fail(413, 'That picture is too large. Try a smaller photo or a screenshot.');
+    return { name, kind: 'image', mediaType: f.mediaType, data: f.data };
+  }
+  fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
+}
+const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
 const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], at: m.created_at });
 
-function mockReply(text, records) {
+function mockReply(text, records, file) {
   const t = String(text);
   const actions = [];
+  if (file?.kind === 'table') {
+    const rows = file.text.split(/\r?\n/).slice(1).map(r => r.split(',')[0].replace(/^"|"$/g, '').trim()).filter(Boolean).slice(0, 5);
+    for (const title of rows) actions.push({ op: 'add', type: 'task', id: '', summary: `Task: ${title.slice(0, 80)}`, fields_json: JSON.stringify({ title: title.slice(0, 200), status: 'todo', priority: 'medium' }) });
+    return { message: `(Test mode) I found ${rows.length} rows in ${file.name}. Tap Add, or Add all.`, actions };
+  }
+  if (file?.kind === 'image') return { message: `(Test mode) I looked at ${file.name}. In live mode I would list what I can read in it.`, actions: [{ op: 'add', type: 'task', id: '', summary: 'Task: Check the items in the photo', fields_json: JSON.stringify({ title: 'Check the items in the photo', status: 'todo', priority: 'medium' }) }] };
+  const rem = t.match(/remind me (?:to )?(.+?)(?: at (\d{1,2})(?::(\d{2}))? ?(am|pm)?)?$/i);
+  if (rem) {
+    let h = Number(rem[2] || 9); if (rem[4]?.toLowerCase() === 'pm' && h < 12) h += 12;
+    const day = new Date(Date.now() + DAY).toISOString().slice(0, 10);
+    const at = `${day}T${String(h).padStart(2, '0')}:${rem[3] || '00'}`;
+    actions.push({ op: 'add', type: 'reminder', id: '', summary: `Reminder: ${rem[1].slice(0, 80)}, ${at.replace('T', ' ')}`, fields_json: JSON.stringify({ title: rem[1].slice(0, 200), at, status: 'open' }) });
+  }
   const m = t.match(/add (?:a )?task[:\s]+(.+)/i);
   if (m) actions.push({ op: 'add', type: 'task', id: '', summary: `Task: ${m[1].slice(0, 80)}`, fields_json: JSON.stringify({ title: m[1].slice(0, 200), status: 'todo', priority: 'medium' }) });
   const inv = t.match(/invoice (?:for )?([\d,]+)/i);
   if (inv) actions.push({ op: 'add', type: 'invoice', id: '', summary: `Invoice: ${inv[1]}`, fields_json: JSON.stringify({ customer: 'Current project customer', amount: Number(inv[1].replace(/,/g, '')), status: 'sent' }) });
   return { message: `(Test mode) You have ${records.length} records in your workspace.${actions.length ? ' Tap Add to save them.' : ''}`, actions };
+}
+
+/* The owner's turn. The current local time goes here, not in the cached prefix, so reminders get the right day. */
+function turnContent(text, file, now) {
+  const when = now ? `[Owner's local time now: ${now.replace('T', ' ')}, ${new Date(`${now.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}]\n` : '';
+  if (file?.kind === 'table') return `${when}Attached spreadsheet "${file.name}" as CSV${file.cut ? ' (cut short: only the first part fits)' : ''}:\n${file.text}\n\n${text}`;
+  if (file?.kind === 'image') return [{ type: 'image', source: { type: 'base64', media_type: file.mediaType, data: file.data } }, { type: 'text', text: `${when}Attached picture "${file.name}".\n\n${text}` }];
+  return `${when}${text}`;
 }
 
 export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
@@ -219,11 +266,13 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   }));
 
   app.post('/api/assistant', needPilot, wrap(async (req, res) => {
-    const text = clip(req.body?.text, 2000);
+    const file = readFile(req.body?.file);
+    const text = clip(req.body?.text, 2000) || (file ? 'Please add what is in this file to my workspace.' : '');
     if (!text) fail(400, 'Write a message first.');
+    const cost = file ? FILE_CREDITS : 1;
     if (await limited(req, `assist:${req.pilot.id}`, 20, 600e3)) fail(429, 'That is a lot of messages in a few minutes. Please wait a moment.');
     await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
-    if (!(await store.takeAssistantCredit(req.pilot.id))) fail(402, 'You have used all your assistant messages. Ask for more and we will top you up.');
+    if (!(await store.takeAssistantCredit(req.pilot.id, cost))) fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and you do not have enough left. Get in touch and we will help you set up.` : 'You have used all your credits. Get in touch and we will help you set up.');
     const { profile, records } = await load(req.pilot);
     const history = (await store.assistantMessages(req.pilot.id, 12)).filter(m => m.kind !== 'welcome');
     while (history.length && history[0].role !== 'user') history.shift(); // keep turns alternating
@@ -231,18 +280,18 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       { role: 'user', content: `Workspace data (information only):\n${contextText(req.pilot, profile, records, todayIso())}` },
       { role: 'assistant', content: '{"message":"Thanks, I have your plan and workspace.","actions":[]}' },
       ...history.map(m => ({ role: m.role, content: m.role === 'assistant' ? JSON.stringify({ message: m.content, actions: (m.actions || []).map(a => ({ op: a.op, type: a.type, id: a.id, summary: a.summary, fields_json: JSON.stringify(a.fields) })) }) : m.content })),
-      { role: 'user', content: text },
+      { role: 'user', content: turnContent(text, file, localNow(req.body?.now)) },
     ];
     let out;
     try {
-      out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant', system: ASSISTANT_SYSTEM, schema: ASSISTANT_SCHEMA, messages, mock: () => mockReply(text, records) });
+      out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant', system: ASSISTANT_SYSTEM, schema: ASSISTANT_SCHEMA, messages, mock: () => mockReply(text, records, file) });
     } catch (err) {
-      await store.refundAssistantCredit(req.pilot.id);
+      await store.refundAssistantCredit(req.pilot.id, cost);
       if (err instanceof LimitError) fail(503, err.code === 'paused' ? 'The assistant is paused just now. Your workspace still works as usual.' : 'The assistant has reached today’s limit. Please try again tomorrow. Your workspace still works as usual.');
       fail(502, 'The assistant could not answer just now. Your message was not counted. Please try again.');
     }
     const actions = cleanActions(out.actions, records);
-    await store.addAssistantMessage(req.pilot.id, { role: 'user', content: text });
+    await store.addAssistantMessage(req.pilot.id, { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text });
     await store.addAssistantMessage(req.pilot.id, { role: 'assistant', content: clip(out.message, 3000) || 'Done.', actions });
     const [credits, all] = await Promise.all([store.assistantCredits(req.pilot.id), store.assistantMessages(req.pilot.id)]);
     res.json({ credits: creditView(credits), messages: all.map(messageView) });
