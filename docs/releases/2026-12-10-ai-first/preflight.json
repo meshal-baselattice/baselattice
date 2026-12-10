@@ -1,5 +1,5 @@
 {
-  "prepared_at_utc": "2026-12-10T19:03:49.408999+00:00",
+  "prepared_at_utc": "2026-12-10T19:21:58.347586+00:00",
   "scope": "Preflight record; deployment confirmation is a separate post-release check.",
   "branch": "plan-chat-pilot",
   "regression_tests": {
@@ -81,5 +81,11 @@
     "public_api": "/api/text",
     "draft_token_checked": true,
     "published_wording_runtime": "Existing shared text.js retained on all six public pages"
+  },
+  "legacy_watch_schedule": {
+    "field": "State",
+    "condition": "DISABLED when PilotApi is configured; ENABLED only for the standalone legacy API",
+    "source": "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-schedule.html",
+    "validation": "SAM lint passes; release correction changes only the existing EventBridge rule and preserves deployed code and parameters"
   }
 }
