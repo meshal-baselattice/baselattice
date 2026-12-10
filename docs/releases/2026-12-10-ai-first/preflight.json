@@ -1,5 +1,5 @@
 {
-  "prepared_at_utc": "2026-12-10T18:52:08.542795+00:00",
+  "prepared_at_utc": "2026-12-10T18:58:00.399937+00:00",
   "scope": "Preflight record; deployment confirmation is a separate post-release check.",
   "branch": "plan-chat-pilot",
   "regression_tests": {
@@ -68,5 +68,12 @@
     "passed": 61,
     "failed": 0,
     "scope": "Deployed DynamoDB and asynchronous Lambda end-to-end; final source-link fixes require final committed redeploy"
+  },
+  "application_code_baseline": "4e8bdc3; subsequent release changes are privacy/terms HTML and this preflight record only",
+  "production_website_disclosures_preserved": {
+    "source_commit": "e720d8a",
+    "reviewed": true,
+    "scope": "Facts, decisions, recorded payments, daily answers/visits, Google speech, AI privacy and owner Memory/export; wording reconciled with actual daily/weekly behavior",
+    "launch_readiness_checks_passed": 5
   }
 }
