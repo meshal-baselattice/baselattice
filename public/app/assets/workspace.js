@@ -77,7 +77,7 @@
     ['strategy', 'Your plan', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2'],
   ];
   const TABS = [['rodo', 'Rodo'], ['home', 'Today'], ['workspace', 'Workspace'], ['insights', 'Insights'], ['more', 'More']];
-  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks', 'decisions'].includes(r) ? 'strategy' : 'workspace';
+  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks', 'decisions', 'facts'].includes(r) ? 'strategy' : 'workspace';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -244,7 +244,7 @@
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
     });
   }
-  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Your plan', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', plan: 'Your plan', settings: 'Settings', more: 'More' };
+  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Your plan', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -410,6 +410,7 @@
     return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(String(S.profile.companyName).replace(/[.\s]+$/, ''))}` : ''}.</h2>${lede('Keep today’s priorities in view.')}</section>
       ${ask}
       ${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}
+      ${window.BLFacts ? BLFacts.today(decisionApi()) : ''}
       ${remCard}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} blocked` : 'None late', late.length ? 'bad' : '', '#tasks')}
@@ -611,7 +612,7 @@
   };
   after.risks = main => main.querySelectorAll('[data-risk]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quickSave('risk', b.dataset.risk, { status: b.dataset.to, ...(b.dataset.to === 'triggered' ? { last_seen: today() } : {}) }, b.dataset.to === 'triggered' ? 'Marked as happening. Follow the next step.' : 'Risk updated.'); }));
 
-  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['plan', 'Your plan'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
+  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['facts', 'What Rodo knows'], ['plan', 'Your plan'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
     return stratTabs() + lede('A clear way forward. Use your plan to guide tasks, responsibilities and the figures you choose to review.') + `
@@ -625,6 +626,8 @@
   const decisionApi = () => ({ S, call, draw, money, toast: ctx.toast });
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
   after.decisions = main => window.BLDecisions?.after(main, decisionApi());
+  PAGES.facts = () => stratTabs() + (window.BLFacts ? BLFacts.page(decisionApi()) : '<p class="ws-muted">This page could not load. Reload the page.</p>');
+  after.facts = main => window.BLFacts?.after(main, decisionApi());
 
   PAGES.more = () => `<nav class="ws-more">${[...SIDE.filter(([k]) => k === 'strategy'), ...navList().filter(([k]) => ['settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
 

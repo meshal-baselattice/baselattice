@@ -658,7 +658,7 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .rd-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 6px; }
 .rd-live { height: 150px; margin-bottom: 14px; transform-origin: 50% 100%; animation: rdl-hop 9s ease-in-out 2.4s infinite; }
 .rd-live .rodo.rodo-split { animation: rdl-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
-.rd-home:has(.rz:focus-within) .rd-live .rd-head { animation: rd-listen 3.2s ease-in-out infinite; }
+.rd-home:has(.rz:focus-within) .rd-live .rodo:not(.rodo-gentle) .rd-head { animation: rd-listen 3.2s ease-in-out infinite; }
 .rd-home:has(.ws-ai-form.has-text) .rd-live { animation: rdl-nod 1.4s ease-in-out infinite; }
 .rd-date { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .rd-home .rd-hi { font-size: clamp(30px, 7.6vw, 44px); line-height: 1.08; letter-spacing: -.03em; font-weight: 650; max-width: 16ch; text-wrap: balance; }
@@ -670,14 +670,15 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .rodo-dock .rd-big .rz-row > :not(:first-child) { order: 2; align-self: flex-end; margin-bottom: 1px; }
 .rodo-dock .rd-big .rz-row .sp { display: none; }
 .rodo-dock .rd-big .rz-talk, .rodo-dock .rd-big .rz-go { width: 46px; height: 46px; }
-.rd-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px 0; padding: 2px 16px; scroll-padding: 16px; }
+.rd-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -14px 0; padding: 2px 14px; scroll-padding: 14px; }
 .rd-chips::-webkit-scrollbar { display: none; }
 .rd-chip { flex: 0 0 auto; min-height: 40px; padding: 0 14px; gap: 8px; border-radius: 999px; font-size: 14px; white-space: nowrap; background: var(--panel); border-color: var(--line); }
 .rd-chip svg { width: 16px; height: 16px; }
 @media (min-width: 700px) { .rd-chips { flex-wrap: wrap; justify-content: center; overflow: visible; margin: -6px 0 0; padding: 2px 0; } }
 .rd-away { border-top: 0; padding-top: 6px; }
 .rd-away h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
-.rd-away li { grid-template-columns: 10px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.rd-away li { grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.rd-away li > div { min-width: 0; overflow-wrap: anywhere; }
 .rd-dot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--faint); }
 .rd-dot.warn { background: #e8b25c; } .rd-dot.bad { background: #ef6b5b; }
 .rd-away .ws-link { font-size: 14px; }
@@ -693,3 +694,6 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 @keyframes rdl-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.012,1.022); } }
 @keyframes rdl-nod { 0%,100% { transform: none; } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .rd-home *, .rd-live { animation: none !important; } }
+
+/* Gentle Rodo: keep the hero body still while the head moves slowly. */
+.rd-live, .rd-enter .rd-live, .rd-home:has(.ws-ai-form.has-text) .rd-live { animation: none; }

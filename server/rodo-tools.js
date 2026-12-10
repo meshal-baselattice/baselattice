@@ -1,6 +1,7 @@
 /* Read-only tools. The caller supplies one authenticated business's data; model inputs
    never choose a tenant or a database partition. Counts cover all supplied records. */
 import { TYPES } from './workspace.js';
+import { needsReview, isStale } from './facts.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -44,6 +45,7 @@ const str = description => ({ type: 'string', description });
 const pagination = { limit: { type: 'integer', minimum: 1, maximum: 20 }, offset: { type: 'integer', minimum: 0, maximum: 100000 } };
 
 export const RODO_TOOL_DEFINITIONS = [
+  { name: 'get_business_facts', description: 'Read what is known about this business as facts with their status and source. state: confirmed means the owner checked it against evidence; owner_reported means the owner said so from memory; source_reported means a document or message says so; candidate means not yet reviewed (often your own earlier reading); disputed means it conflicts with another fact; superseded and rejected are history, not current. kind separates statements, estimates, calculations, assumptions, unknowns and commitments. stale means past its check date. Never present an estimate, assumption, candidate, disputed or stale fact as confirmed; say what it rests on. Use to_confirm for the short list the owner still needs to check.', input_schema: schema({ query: str('Words to find in facts.'), include_history: { type: 'boolean', description: 'True also returns superseded and rejected facts.' }, to_confirm: { type: 'boolean', description: 'True returns only facts the owner still needs to check.' }, ...pagination }) },
   { name: 'get_workspace_summary', description: 'Read exact counts and status breakdowns across every record in this business. Use this first for totals, overdue work, unassigned tasks or an overall review. Financial totals describe recorded invoice or bill values, not bank balances or reconciled partial payments. Use search_workspace_records to find the specific records behind a count.', input_schema: schema({}) },
   { name: 'search_workspace_records', description: 'Find matching records anywhere in this business, including old records outside the recent snapshot. Filter by a stored type, text, status, person, project or inclusive due-date range. Every response gives the exact total and a bounded page; nextOffset means more matching records remain. If several tasks match a name, show the choices and ask before proposing a change. Owner and project accept a name or known ID. Query matches all supplied words.', input_schema: schema({ type: { type: 'string', enum: Object.keys(TYPES) }, query: str('Words to find in record fields.'), status: str('Stored status; blocked and in_progress are accepted for tasks.'), owner: str('Person or role name, or member ID.'), project: str('Project name or ID.'), due_before: str('Inclusive YYYY-MM-DD date.'), due_after: str('Inclusive YYYY-MM-DD date.'), overdue: { type: 'boolean', description: 'True restricts results to open records overdue today; false applies no overdue filter.' }, open_only: { type: 'boolean', description: 'True excludes terminal or draft statuses; false applies no open-status filter.' }, ...pagination }) },
   { name: 'get_workspace_record', description: 'Read the full stored fields and current revision of one record already found in this business. Use it before proposing an update and when search results say detail_shortened. Unknown IDs return no record; never invent a replacement. This tool only reads and does not change a status or send a message.', input_schema: schema({ type: { type: 'string', enum: Object.keys(TYPES) }, id: str('An existing record ID from this workspace.') }, ['type', 'id']) },
@@ -147,6 +149,21 @@ export function createRodoTools({ pilot = {}, profile = {}, records = [], framew
     if (name === 'search_workspace_records') return search(value);
     if (name === 'get_workspace_record') return getRecord(value);
     if (name === 'get_business_plan') return plan(value);
+    if (name === 'get_business_facts') {
+      const v = input(value, ['query', 'include_history', 'to_confirm', 'limit', 'offset']);
+      const { limit, offset } = page(v), words = norm(text(v.query, 'search text')).split(/\s+/).filter(Boolean);
+      const on = today;
+      const facts = records.filter(r => r.type === 'fact' && typeof r.id === 'string' && sameTenant(r))
+        .filter(f => v.include_history === true || !['superseded', 'rejected'].includes(f.state))
+        .filter(f => v.to_confirm !== true || needsReview(f, on))
+        .filter(f => words.every(w => norm(`${f.text} ${f.subject_title || ''} ${f.source_ref || ''}`).includes(w)))
+        .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+      const selected = facts.slice(offset, offset + limit);
+      if (selected.length) evidence.set('summary:facts', { type: 'summary', id: 'facts', title: 'What Rodo knows', href: '#facts', updatedAt: selected[0].updated_at || null });
+      return { total: facts.length, offset, limit, nextOffset: offset + selected.length < facts.length ? offset + selected.length : null, asOf: on,
+        facts: selected.map(f => ({ id: f.id, text: clipped(f.text, 400), kind: f.kind, state: f.state, stale: isStale(f, on), to_confirm: needsReview(f, on), source: [f.source_kind, f.source_ref].filter(Boolean).join(': '), excerpt: clipped(f.excerpt, 300) || undefined, event_on: f.event_on || undefined, received_at: f.received_at || undefined, confirmed_at: f.confirmed_at || undefined, check_by: f.check_by || undefined, about: f.subject_type ? { type: f.subject_type, id: f.subject_id, title: f.subject_title, field: f.field || undefined, value: f.value ?? undefined } : undefined, conflicts_with: (f.conflicts || []).length ? f.conflicts : undefined, replaces: f.supersedes || undefined, replaced_by: f.superseded_by || undefined })),
+        basis: 'Stored facts with their own status. Owner-reported and source-reported are not independent verification. A newer check date is not a newer event.' };
+    }
     if (name === 'search_business_history') return searchHistory(value);
     if (name === 'get_business_attention') {
       input(value, []);

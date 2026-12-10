@@ -54,6 +54,20 @@
 @keyframes rd-role-speak-frames{0%,49.99%{background-position:100% 100%}50%,100%{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.rodo-role,.rodo-role::after,.rodo-role .rd-role-frame{animation:none!important;transition:none!important}}
 
+/* Opt-in quiet companions: the body stays still while the head looks around.
+   The same sprite position runs on both layers, so blinks and greeting poses align. */
+.rodo.rodo-gentle[data-state],.rodo.rodo-gentle[data-state]::after{animation:none;transform:none}
+.rodo.rodo-gentle.rodo-role{--rd-neck:54%;display:inline-grid}
+.rodo.rodo-gentle[data-role=analyst]{--rd-neck:60%}
+.rodo-gentle.rodo-role>.rd-role-body{position:absolute;inset:0;clip-path:inset(calc(var(--rd-neck) - 2%) 0 0 0)}
+.rodo-gentle.rodo-role>.rd-role-head{display:block;position:absolute;inset:0;z-index:2;clip-path:inset(0 0 calc(98% - var(--rd-neck)) 0);transform-origin:50% var(--rd-neck)}
+.rodo-gentle.rodo-role>.rd-role-head>.rd-role-frame{width:100%;height:100%}
+.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head{animation:rd-gentle-look 9.6s ease-in-out infinite}
+.rodo.rodo-gentle[data-role=analyst] .rd-role-head{animation-duration:10.8s}
+.rodo.rodo-gentle[data-role=researcher] .rd-role-head{animation-duration:11.6s;animation-direction:reverse}
+@keyframes rd-gentle-look{0%,100%{transform:rotate(0)}28%{transform:rotate(-1.4deg)}72%{transform:rotate(1.4deg)}}
+@media(prefers-reduced-motion:reduce){.rodo.rodo-gentle,.rodo.rodo-gentle::after,.rodo.rodo-gentle .rd-head,.rodo.rodo-gentle .rd-role-head,.rodo.rodo-gentle .rd-role-frame{animation:none!important;transition:none!important}}
+
 /* The glowing "Ask Rodo" pill */
 .rodo-pill{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--rodo-2);border-radius:999px;background:#141414;color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 0 18px var(--rodo-glow),inset 0 0 12px rgba(255,255,255,.06);transition:box-shadow .2s,transform .2s}
 .rodo-pill:hover{box-shadow:0 0 28px var(--rodo-glow),inset 0 0 14px rgba(255,255,255,.1);transform:translateY(-1px)}

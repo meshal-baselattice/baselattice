@@ -23,17 +23,21 @@
      standing (idle, listening, speaking), waving (wave), writing in a notebook (thinking). */
   const POSE = { idle: ['rodo', 0.717], listening: ['rodo', 0.717], speaking: ['rodo', 0.717], wave: ['rodo-wave', 0.838], thinking: ['rodo-note', 0.712] };
   // Large Rodos are drawn as a body and a head layer so the head alone can move, slowly, around the neck.
-  function avatar(size = 32, state = 'idle', role = 'assistant') {
+  function avatar(size = 32, state = 'idle', role = 'assistant', options = {}) {
     const meta = getRoleMeta(role);
+    const gentle = options?.gentle === true;
     if (meta.id !== 'assistant') {
       const height = Number.isFinite(size) && size > 0 ? size : 32;
       const pose = ROLE_STATES.includes(state) ? state : 'idle';
-      return `<span class="rodo rodo-role" data-role="${meta.id}" data-state="${pose}" style="--s:${height}px;--role-ratio:${meta.ratio};--rodo-sheet:url('/app/assets/${meta.sheet}')" aria-hidden="true"><span class="rd-role-frame"></span></span>`;
+      const frames = gentle
+        ? '<span class="rd-role-frame rd-role-body"></span><span class="rd-role-head"><span class="rd-role-frame"></span></span>'
+        : '<span class="rd-role-frame"></span>';
+      return `<span class="rodo rodo-role${gentle ? ' rodo-gentle' : ''}" data-role="${meta.id}" data-state="${pose}" style="--s:${height}px;--role-ratio:${meta.ratio};--rodo-sheet:url('/app/assets/${meta.sheet}')" aria-hidden="true">${frames}</span>`;
     }
     const [file, ratio] = POSE[state] || POSE.idle, w = Math.round(size * ratio), src = `/app/assets/${file}.webp`;
     const img = cls => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" width="${w}" height="${size}" decoding="async">`;
-    return size >= 120
-      ? `<span class="rodo rodo-split" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
+    return size >= 120 || gentle
+      ? `<span class="rodo rodo-split${gentle ? ' rodo-gentle' : ''}" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
       : `<span class="rodo" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('')}</span>`;
   }
   // Change pose and motion in place (the voice layer and the building screen).

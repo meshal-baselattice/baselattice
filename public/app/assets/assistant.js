@@ -26,7 +26,7 @@
   let dictating = false, talk = null;
   // Rodo lives in the main area on the Rodo page ("docked"). The pop-up panel is only used for alerts.
   let dockEl = null;
-  let rodoTeamPreview = null;
+  let rodoCorner = null;
   const docked = () => Boolean(dockEl?.isConnected);
   const host = () => (docked() ? dockEl : panel());
   const CHIPS = [
@@ -59,10 +59,13 @@
     api = a;
     const app = a.app;
     if (!app) return;
+    rodoCorner?.destroy(); rodoCorner = null;
+    app.querySelector('[data-rodo-corner]')?.remove();
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
-    app.insertAdjacentHTML('beforeend', `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>
+    app.insertAdjacentHTML('beforeend', `${window.RodoTeam?.html({ floating: true, selected: 'assistant' }) || `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>`}
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>`);
+    rodoCorner = window.RodoTeam?.bind(app, { onAsk: () => open('chat') }) || null;
     // On a first visit Rodo says what he can do for a few seconds, then the bubble settles to "Ask Rodo".
     const fab = app.querySelector('.rodo-fab');
     if (fab) {
@@ -195,12 +198,8 @@
 
   // Re-render a container, keeping focus, caret and scroll where the owner left them.
   function render(el, html) {
-    const oldTeam = el.querySelector('[data-rodo-team]');
-    const teamState = oldTeam ? { open: oldTeam.open, selected: oldTeam.dataset.selectedRole } : null;
-    if (el === dockEl) { rodoTeamPreview?.destroy(); rodoTeamPreview = null; }
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const identity = active ? { id: active.id, action: active.dataset.ai, key: active.dataset.k, index: active.dataset.i,
-      rodoRole: active.dataset.rodoRole, rodoSummary: active.matches('.rodo-team > summary'),
       statusKey: active.closest('[data-action-key]')?.dataset.actionKey, statusIndex: active.closest('[data-action-key]')?.dataset.actionIndex,
       start: active.selectionStart, end: active.selectionEnd } : null;
     const oldThread = el.querySelector('.ws-ai-thread');
@@ -210,19 +209,8 @@
     const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = atBottom ? th.scrollHeight : scroll;
     const ta = el.querySelector('#ws-ai-text'); if (ta) { ta.value = st.draft; grow(ta); }
     el.querySelectorAll('.rc-body').forEach(b => window.BLWorkspace?.wireChart?.(b));
-    if (el === dockEl && el.querySelector('[data-rodo-team]')) {
-      const team = el.querySelector('[data-rodo-team]');
-      rodoTeamPreview = window.RodoTeam?.bind(el) || null;
-      if (teamState) {
-        team.open = teamState.open;
-        rodoTeamPreview?.select(teamState.selected);
-        rodoTeamPreview?.setState('idle');
-      }
-    }
     if (identity) {
       let target = identity.id ? el.querySelector(`#${CSS.escape(identity.id)}`) : null;
-      if (!target && identity.rodoRole) target = el.querySelector(`[data-rodo-role="${CSS.escape(identity.rodoRole)}"]`);
-      if (!target && identity.rodoSummary) target = el.querySelector('.rodo-team > summary');
       if (!target && identity.action) target = [...el.querySelectorAll('[data-ai]')].find(x => x.dataset.ai === identity.action && x.dataset.k === identity.key && x.dataset.i === identity.index);
       if (!target && identity.statusKey) target = [...el.querySelectorAll('[data-action-key]')].find(x => x.dataset.actionKey === identity.statusKey && x.dataset.actionIndex === identity.statusIndex)?.querySelector('.s');
       if (!target || target.disabled) target = el.querySelector('#ws-ai-title') || el.querySelector('#ws-ai-text');
@@ -325,7 +313,7 @@
     ];
     return `<div class="rd-home${loading ? ' rd-loading' : enter ? ' rd-enter' : ''}">
       <div class="rd-hero">
-        <div class="rd-live">${R ? R.avatar(150, 'wave') : ''}</div>
+        <div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div>
         <p class="rd-date">${date}</p>
         <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${esc(greet())}</h2>
         <p class="rd-sub">${esc(subLine())}</p>
@@ -333,7 +321,6 @@
       ${composer(true)}
       <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${loading ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${first ? nudgeCard(first[0], first[1]) : ''}
-      ${window.RodoTeam?.html({ compact: true, selected: 'assistant' }) || ''}
       ${st.attentionError ? '<p class="ws-ai-error" role="alert">Your latest action checks couldn’t load. <button type="button" class="ws-link" data-ai="refresh-alerts">Try again</button></p>' : ''}
       <section class="rd-away"><div class="rd-away-head"><h3>From your workspace records</h3><span>${rest.length + (track ? 1 : 0)} update${rest.length + (track ? 1 : 0) === 1 ? '' : 's'}</span></div>
         <ul>${rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-ic ${a.level === 'bad' ? 'bad' : ''}">${svg('M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0')}</span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}<button type="button" class="ws-link" data-ai="ask-about" data-i="${i}">Review with ${NAME}</button></div></li>`).join('')}
@@ -673,6 +660,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlerts(); });
 
   // A new sign-in (another business) must not show the previous thread.
-  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
+  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts };
 })();

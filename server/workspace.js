@@ -8,6 +8,7 @@ import { PilotError } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
 import { installDecisionRoutes } from './decisions.js';
+import { installFactRoutes, syncInterviewFacts } from './facts.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -209,12 +210,17 @@ const planSummary = pilot => ({
 
 export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
+  installFactRoutes({ app, wrap, needPilot, TYPES, validate });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
     if (profile?.setupDone && !Array.isArray(profile.modules)) {
       await store.wsSaveProfile(req.pilot.id, { modules: await chooseModules(req.pilot) });
       profile = await store.wsProfile(req.pilot.id);
+    }
+    if (profile?.setupDone && !profile.factsFromInterviewAt) {
+      try { if (await syncInterviewFacts(req.pilot.id)) records = await store.wsList(req.pilot.id); profile = await store.wsProfile(req.pilot.id); }
+      catch (err) { console.error('interview facts sync failed', err?.message); }
     }
     const imports = requests.filter(r => r.session_id === req.pilot.id).map(({ id, systems, what, status, created_at, updated_at }) => ({ id, systems, what, status, created_at, updated_at }));
     res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, accents: ACCENTS, modules: MODULES } });
