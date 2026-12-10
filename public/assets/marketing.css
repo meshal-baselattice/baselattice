@@ -846,8 +846,6 @@
   .marketing .hero2 h1{font-size:clamp(38px,11vw,46px);line-height:1.02;letter-spacing:-.04em;max-width:11ch;margin-inline:auto}
   .marketing .hero2-text{max-width:30ch;margin:16px auto 28px;text-wrap:balance}
   .marketing .hero2-actions{width:100%;gap:8px}
-  .marketing .hero2 h1,.marketing .hero2-text,.marketing .hero2-actions,.marketing .hero2-trust{animation:hr-rise .8s cubic-bezier(.2,.8,.25,1) both}
-  .marketing .hero2 h1{animation-delay:.15s}.marketing .hero2-text{animation-delay:.25s}.marketing .hero2-actions{animation-delay:.35s}.marketing .hero2-trust{animation-delay:.45s}
   .marketing .hero2-trust{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:13px;color:#8a8a8a}
   .marketing .hero2-cue{display:flex;flex-direction:column;align-items:center;gap:2px;position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#7d7d7d;text-decoration:none;animation:hr-rise .8s .8s both}
   .marketing .hero2-cue svg{animation:hr-cue 2s ease-in-out 1.6s infinite}
@@ -920,4 +918,24 @@
   .marketing .hero2-eyebrow{display:block;margin:0 0 12px;font-size:10px}
   .marketing .hero2-note{display:block;max-width:34ch;margin:14px auto 0;font-size:12.5px;color:#8f8f8f;text-align:center}
   .marketing .hero2 h1{max-width:13ch}
+}
+
+/* Homepage Rodo (expert review 2026-12-10, task 4): one still note portrait beside the payment example on wide
+   screens only. No hero mascot, no entry, idle or reveal motion. Phones get no artwork and never fetch it
+   (the <picture> source only matches at 1000px and up). The portrait sits over the card's top edge, so the card
+   keeps its height and no text is covered. */
+.marketing .hero-example{position:relative}
+.marketing .hx-rodo,.marketing .hx-who{display:none}
+@media (min-width:1000px){
+  .marketing .hx-rodo{display:block;position:absolute;top:-54px;right:24px;width:72px;height:101px;pointer-events:none;user-select:none}
+  .marketing .hx-rodo img{display:block;width:72px;height:101px}
+}
+/* The visible label only where it fits on the tag's line, so it never adds a row. */
+@media (min-width:1200px){
+  .marketing .hx-who{display:inline-block;margin:0 0 16px 10px;font:500 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;color:#9a9a9a;vertical-align:baseline}
+}
+/* Reduced motion: still means still. The background halo stops following the pointer or touch. */
+@media (prefers-reduced-motion:reduce){
+  body.marketing .lattice-background[data-active="true"]::after{opacity:0!important}
+  body.marketing .lattice-background__cell{display:none!important}
 }
