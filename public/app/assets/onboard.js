@@ -41,6 +41,7 @@ function stepper(now) {
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
   document.body.classList.toggle('chat-mode', now === 2);
   $('nav-tools')?.toggleAttribute('hidden', now !== 2);
+  if (typeof syncCompact === 'function') syncCompact();
 }
 
 function render() {
@@ -58,10 +59,25 @@ function render() {
 
 /* Plan drafting runs in the background. Check back every few seconds until it is done. */
 let pollTimer = null, shownGenError = null;
-if (window.visualViewport) {
-  const fit = () => document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`);
-  visualViewport.addEventListener('resize', fit); fit();
+/* Compact conversation: when typing on a touch screen or the visible height is 480px or less,
+   decorative space gives way so the question, the answer and Send stay on screen. */
+const coarse = matchMedia('(pointer: coarse)');
+let compactBlur = 0;
+function syncCompact() {
+  const h = window.visualViewport ? visualViewport.height : innerHeight;
+  const typing = coarse.matches && !!document.activeElement?.closest?.('#composer');
+  const on = document.body.classList.contains('chat-mode') && (h <= 480 || typing);
+  if (document.body.classList.contains('iv-compact') === on) return;
+  document.body.classList.toggle('iv-compact', on);
+  const a = $('answer'); if (a) { a.style.height = 'auto'; a.style.height = `${Math.min(a.scrollHeight, on ? 80 : 168)}px`; }
 }
+document.addEventListener('focusin', () => { clearTimeout(compactBlur); syncCompact(); });
+// Wait a moment after blur, so a tap on Send lands before the layout grows back.
+document.addEventListener('focusout', () => { clearTimeout(compactBlur); compactBlur = setTimeout(syncCompact, 300); });
+if (window.visualViewport) {
+  const fit = () => { document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`); syncCompact(); };
+  visualViewport.addEventListener('resize', fit); fit();
+} else addEventListener('resize', syncCompact);
 /* The server reports one active draft request. It does not report internal phases. */
 let genStarted = 0, generationCheckBusy = false;
 function generationWaitTime() {
@@ -265,7 +281,10 @@ const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" strok
 const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 // Rodo on the welcome screen: the waving picture with eyelids that blink now and then.
 const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><svg class="iv-lids" viewBox="0 0 436 520" focusable="false"><defs><filter id="ivsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g filter="url(#ivsoft)"><g class="lid"><ellipse cx="147" cy="174.5" rx="18" ry="19.5" fill="#dacab5"/><path d="M132 177.5 Q147 186.59 162 177.5" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g><g class="lid"><ellipse cx="279.7" cy="175.4" rx="18.5" ry="20" fill="#c7b39b"/><path d="M264.2 178.4 Q279.7 187.8 295.2 178.4" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g></g></svg></span></div>`;
-const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>` : `<span class="iv-priv" id="iv-status">${LOCK}Private · saved as you go</span>`);
+// Sent answers are saved on the server; an unsent draft lives only in this tab until Send succeeds.
+const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>`
+  : answerDraft.trim() ? `<span class="iv-priv iv-draft" id="iv-status">${LOCK}Unsent draft · this tab only</span>`
+  : `<span class="iv-priv" id="iv-status">${LOCK}Sent answers saved</span>`);
 
 function notesHtml() {
   const notes = S.notes || [];
@@ -280,7 +299,14 @@ function notesHtml() {
   return insight || groups ? insight + groups : `<p class="notes-empty">Notes appear here as ${Voice.NAME} learns about your business. You can correct anything.</p>`;
 }
 
+// Reading position: an earlier message stays put while the owner focuses, edits or opens Notes.
+// The thread follows new content only when already within 60px of the end, or after a send.
+const FOLLOW_PX = 60;
+let threadKeep = null;
+const nearEnd = t => t.scrollHeight - t.scrollTop - t.clientHeight <= FOLLOW_PX;
 function renderInterview() {
+  const oldThread = $('thread');
+  threadKeep = oldThread && !oldThread.classList.contains('iv-opening') ? { top: oldThread.scrollTop, follow: nearEnd(oldThread), count: shownMsgs, sending } : null;
   releaseMapFocus(false);
   stepper(2);
   // Welcome until the first answer; then the conversation.
@@ -386,13 +412,14 @@ function bindInterview() {
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
   $('check-answer')?.addEventListener('click', checkSavedAnswer);
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
-  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
+  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, document.body.classList.contains('iv-compact') ? 80 : 168)}px`; };
   grow();
   answer.addEventListener('input', e => {
     answerDraft = e.target.value;
     if ($('unknown-q')) $('unknown-q').disabled = Boolean(answerDraft.trim());
     sendBtn.disabled = sending || S.turnsLeft === 0 || !answerDraft.trim();
     if (talkBtn) { talkBtn.hidden = Boolean(answerDraft.trim()); sendBtn.hidden = !answerDraft.trim(); }
+    const st = $('iv-status'); if (st && !st.classList.contains('iv-saved') && st.classList.contains('iv-draft') !== Boolean(answerDraft.trim())) st.outerHTML = savedHtml();
     grow();
   });
   // Enter sends on a computer (Shift+Enter for a new line). On a phone Enter adds a line; tap the arrow to send.
@@ -435,8 +462,9 @@ function bindInterview() {
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
   if (t) {
-    t.scrollTop = t.scrollHeight;
-    answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+    const keep = threadKeep, grew = !keep || keep.count !== S.messages.length || keep.sending !== sending;
+    t.scrollTop = !keep || keep.follow || grew ? t.scrollHeight : keep.top;
+    answer.addEventListener('focus', () => { const follow = nearEnd(t); setTimeout(() => { if (follow) t.scrollTop = t.scrollHeight; }, 250); });
   }
   syncMapFocus(mapPanel);
 }
@@ -1061,7 +1089,7 @@ window.addEventListener('beforeunload', event => {
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start">Continue with your code</a></div>`;
+  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`;
 });
 }
 

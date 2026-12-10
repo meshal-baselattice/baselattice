@@ -502,10 +502,20 @@
   PAGES.workspace = () => {
     const have = new Set(navList().map(n => n[0]));
     const label = k => (NAV_ALL.find(n => n[0] === k) || [k, k])[1];
-    return lede(`Keep your next steps clear. Ask ${window.Voice ? Voice.NAME : 'the assistant'} to add or find a record.`) + HUB.map(([title, keys]) => {
+    return lede(`Keep your next steps clear. Ask ${window.Voice ? Voice.NAME : 'the assistant'} to add or find a record.`)
+      + `<form class="ws-hub-search" role="search" novalidate><label for="ws-hub-q">Search all records</label><div class="row"><input id="ws-hub-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Name, invoice number or amount"><button type="submit" class="ws-btn">Search</button><button type="button" class="ws-btn" data-hub-clear hidden>Clear</button></div><p class="ws-small" id="ws-hub-hint">Type at least 2 characters. Searching your records doesn’t use Rodo.</p></form><div id="ws-hub-results" aria-live="polite"></div>`
+      + `<div id="ws-hub-sections">` + HUB.map(([title, keys]) => {
       const ks = keys.filter(k => have.has(k)); if (!ks.length) return '';
       return `<section class="ws-hub"><h3>${title}</h3><div class="ws-hub-grid">${ks.map(k => { const [c, sub] = hubCount(k); return `<a class="ws-hub-tile" href="#${k}">${icon(iconOf(k), 22)}<span class="t">${label(k)}</span><span class="n">${c} <small>${esc(sub)}</small></span></a>`; }).join('')}</div></section>`;
-    }).join('');
+    }).join('') + '</div>';
+  };
+  after.workspace = main => {
+    const form = main.querySelector('.ws-hub-search'); if (!form) return;
+    const input = form.querySelector('#ws-hub-q'), clear = form.querySelector('[data-hub-clear]'), out = main.querySelector('#ws-hub-results'), sections = main.querySelector('#ws-hub-sections');
+    const run = () => { const q = input.value.trim(), on = q.length >= 2; out.innerHTML = on ? PAGES.search(q) : ''; sections.hidden = on; clear.hidden = !input.value; };
+    input.addEventListener('input', run);
+    form.addEventListener('submit', e => { e.preventDefault(); run(); });
+    clear.addEventListener('click', () => { input.value = ''; run(); input.focus(); });
   };
 
   /* ---------- Rodo's answer cards: built from the owner's own records, no AI and no credits ---------- */
@@ -800,9 +810,9 @@
     const list = risks.filter(r => matchQ(r, q)).sort((a, b) => ({ triggered: 0, watching: 1, handled: 2 }[a.status] - { triggered: 0, watching: 1, handled: 2 }[b.status]) || (LVI[b.impact] * 3 + LVI[b.likelihood]) - (LVI[a.impact] * 3 + LVI[a.likelihood]));
     const head = stratTabs() + lede('Be ready when things change. Review each warning sign, agree the next step and name the person responsible.');
     if (!risks.length) return head + empty('No risks added yet.', 'risk');
-    const cell = (li, im) => { const n = live.filter(r => LVI[r.likelihood] === li && LVI[r.impact] === im).length; return `<div class="c lv${li + im}" role="gridcell" aria-label="${['Low', 'Medium', 'High'][li]} likelihood, ${['low', 'medium', 'high'][im]} impact: ${n}"><b>${n || ''}</b></div>`; };
+    const cell = (li, im) => { const n = live.filter(r => LVI[r.likelihood] === li && LVI[r.impact] === im).length; return `<td class="c lv${li + im}"><b>${n}</b></td>`; };
     return head + `<div class="ws-grid2 risk-top"><section class="ws-card"><h3>Risk matrix</h3><p class="ws-small">Shown by likelihood and impact. Review each rating before using it. Numbers show how many risks sit in each square.</p>
-        <div class="ws-heat" role="grid" aria-label="Risks by likelihood and impact"><span class="ay">How likely</span>${[2, 1, 0].map(li => `<span class="yl">${['Low', 'Med', 'High'][li]}</span>${[0, 1, 2].map(im => cell(li, im)).join('')}`).join('')}<span></span><span></span>${['Low', 'Med', 'High'].map(l => `<span class="xl">${l}</span>`).join('')}<span class="ax">How much it would hurt</span></div></section>
+        <div class="ws-heat"><span class="ay" aria-hidden="true">How likely</span><table><caption class="vh">Risks by likelihood and impact</caption><colgroup><col class="lab"><col><col><col></colgroup><tbody>${[2, 1, 0].map(li => `<tr><th scope="row" class="yl"><span aria-hidden="true">${['Low', 'Med', 'High'][li]}</span><span class="vh">${['Low', 'Medium', 'High'][li]} likelihood</span></th>${[0, 1, 2].map(im => cell(li, im)).join('')}</tr>`).join('')}</tbody><tfoot><tr><td></td>${['Low', 'Medium', 'High'].map(l => `<th scope="col" class="xl"><span aria-hidden="true">${l.slice(0, l === 'Medium' ? 3 : 4)}</span><span class="vh">${l} impact</span></th>`).join('')}</tr></tfoot></table><span class="ax" aria-hidden="true">How much it would hurt</span></div></section>
       <div class="ws-tiles two">${tile('Happening now', live.filter(r => r.status === 'triggered').length, 'Follow the agreed next step', live.some(r => r.status === 'triggered') ? 'bad' : '')}${tile('Being watched', live.filter(r => r.status === 'watching').length)}${tile('High impact', live.filter(r => r.impact === 'high').length)}${tile('Handled', risks.filter(r => r.status === 'handled').length, '', 'good')}</div></div>
       <div class="ws-tools">${listSearch('risk', 'Search risks')}<button type="button" class="ws-btn primary" data-new="risk">Add risk</button></div>
       <div class="ws-risks">${list.map(r => `<article class="ws-card ws-risk s-${r.status}" data-edit="${r.id}" tabindex="0"><div class="ws-card-head"><h3>${esc(r.title)}</h3>${chip(L.risk[r.status], r.status === 'triggered' ? 'bad' : r.status === 'handled' ? 'good' : '')}</div>
@@ -1108,8 +1118,8 @@
     });
   }
 
-  PAGES.search = () => {
-    const q = searchQ.toLowerCase();
+  PAGES.search = (raw = searchQ) => {
+    const q = raw.toLowerCase(), searchQ = raw;
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
     const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
     const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };

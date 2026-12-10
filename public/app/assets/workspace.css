@@ -18,9 +18,9 @@ html:has(body.ws-mode) { scroll-behavior: auto; scroll-padding-top: 70px; }
 .ws[data-theme="light"] {
   --bg: #f4f4f6; --panel: #ffffff; --panel2: #f0f0f3; --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.16);
   --ink: #111113; --mute: #55555c; --faint: #696970;
-  --accent: #1a8f40; --on-accent: #fff; --accent-soft: rgba(26,143,64,.11);
-  --bad: #c9251b; --bad-soft: rgba(201,37,27,.09); --warn: #a85d00; --warn-soft: rgba(168,93,0,.1); --good: #1a8f40; --good-soft: rgba(26,143,64,.1);
-  --inc: #1a8f40; --cost: #4F5BD5; --heat: 214,110,0; --shadow: 0 10px 40px rgba(0,0,0,.12);
+  --accent: #137535; --on-accent: #fff; --accent-soft: rgba(19,117,53,.11);
+  --bad: #c9251b; --bad-soft: rgba(201,37,27,.09); --warn: #a85d00; --warn-soft: rgba(168,93,0,.1); --good: #137535; --good-soft: rgba(19,117,53,.1);
+  --inc: #137535; --cost: #4F5BD5; --heat: 214,110,0; --shadow: 0 10px 40px rgba(0,0,0,.12);
 }
 .ws[data-accent="blue"] { --accent: #0A84FF; --on-accent: #051b2c; --accent-soft: rgba(10,132,255,.15); }
 .ws[data-accent="orange"] { --accent: #FF9F0A; --on-accent: #1d1200; --accent-soft: rgba(255,159,10,.15); }
@@ -42,6 +42,8 @@ html:has(body.ws-mode) { scroll-behavior: auto; scroll-padding-top: 70px; }
 .ws-btn:hover { border-color: var(--faint); }
 .ws-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ws-btn.primary:hover { filter: brightness(1.08); }
+/* Light theme: darken the background only, so white labels keep 4.5:1 on hover. */
+.ws[data-theme="light"] .ws-btn.primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 92%, #000 8%); }
 .ws-btn.ghost { background: transparent; }
 .ws-btn.small { min-height: 32px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
 .ws-btn.danger { color: var(--bad); }
@@ -112,6 +114,8 @@ html:has(body.ws-mode) { scroll-behavior: auto; scroll-padding-top: 70px; }
 .ws-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; text-align: left; color: inherit; font: inherit; }
 .ws-card h3 { font-size: 15px; }
 .ws-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ws-card-head > h3 { min-width: 0; overflow-wrap: anywhere; }
+.ws-card-head > .ws-chip { flex-shrink: 0; }
 .ws-hello h2 { font-size: 22px; margin-bottom: 4px; }
 .ws-hello .ws-lede { margin: 0 !important; }
 .ws-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -202,7 +206,12 @@ a.ws-tile:hover { border-color: var(--line2); }
 .ws-click tbody tr { cursor: pointer; }
 .ws-click tbody tr:hover { background: var(--panel2); }
 @media (max-width: 640px) { .hide-s { display: none; } .ws-table td, .ws-table th { padding: 10px 8px; } }
-.ws-dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.ws-dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.ws-dl > div { min-width: 0; }
+.ws-dl dd { overflow-wrap: anywhere; }
+/* Narrow project cards: each label sits above its full amount; amounts are never cut. */
+.ws-pcard { container-type: inline-size; }
+@container (max-width: 400px) { .ws-pcard .ws-dl { grid-template-columns: 1fr; gap: 12px; } .ws-pcard .ws-dl > div { display: block; } .ws-pcard .ws-dl dd { margin-top: 2px; } }
 .ws-dl dt { color: var(--faint); font-size: 12px; } .ws-dl dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ws-cards { display: grid; gap: 12px; }
 @media (min-width: 700px) { .ws-cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }
@@ -228,12 +237,15 @@ i.cost, path.cost { background: var(--cost); fill: var(--cost); }
 .ws-table-toggle .ws-table { margin-top: 8px; }
 
 /* risk map */
-.ws-heat { display: grid; grid-template-columns: 22px 40px repeat(3, 1fr); grid-template-rows: repeat(3, 52px) auto auto; gap: 4px; align-items: center; max-width: 380px; }
-.ws-heat .ay { grid-row: 1 / span 3; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; color: var(--faint); text-align: center; }
-.ws-heat .yl { font-size: 12px; color: var(--faint); grid-column: 2; }
+.ws-heat { display: grid; grid-template-columns: 22px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 4px; align-items: center; max-width: 380px; }
+.ws-heat .ay { grid-row: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; color: var(--faint); text-align: center; }
+.ws-heat table { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
+.ws-heat th, .ws-heat td { font-weight: 400; padding: 0; border: 0; background: none; }
+.ws-heat col.lab { width: 40px; }
+.ws-heat .yl { font-size: 12px; color: var(--faint); text-align: left; }
 .ws-heat .xl { font-size: 12px; color: var(--faint); text-align: center; }
-.ws-heat .ax { grid-column: 3 / span 3; text-align: center; font-size: 12px; color: var(--faint); }
-.ws-heat .c { height: 100%; min-height: 52px; border-radius: 8px; display: grid; place-items: center; background: rgba(var(--heat), .08); font-variant-numeric: tabular-nums; }
+.ws-heat .ax { grid-column: 2; padding-left: 44px; text-align: center; font-size: 12px; color: var(--faint); }
+.ws-heat .c { height: 52px; padding: 0; border-radius: 8px; text-align: center; vertical-align: middle; background: rgba(var(--heat), .08); font-variant-numeric: tabular-nums; }
 .ws-heat .c b { font-size: 17px; color: var(--ink); }
 .ws-heat .lv1 { background: rgba(var(--heat), .18); } .ws-heat .lv2 { background: rgba(var(--heat), .32); } .ws-heat .lv3 { background: rgba(var(--heat), .5); } .ws-heat .lv4 { background: rgba(var(--heat), .72); }
 .ws[data-theme="light"] .ws-heat .lv4 b, .ws[data-theme="light"] .ws-heat .lv3 b { color: #fff; }
@@ -636,6 +648,14 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-hub-tile .n small { font-size: 13px; font-weight: 400; color: var(--faint); }
 .ws-hub-tile:hover { border-color: var(--mute); transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { .ws-hub-tile { transition: none; } }
+/* Phone and tablet: one all-record search in the Records hub (the header search shows from 900px). */
+.ws-hub-search { display: grid; gap: 6px; margin: 4px 0 14px; }
+.ws-hub-search label { font-weight: 600; font-size: 15px; }
+.ws-hub-search .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-hub-search input { flex: 1 1 180px; min-width: 0; min-height: 44px; font-size: 16px; line-height: 24px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); }
+.ws-hub-search .ws-btn { min-height: 44px; min-width: 44px; }
+.ws-hub-search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (min-width: 900px) { .ws-hub-search { display: none; } .ws-hub-search + #ws-hub-results { display: none; } }
 .rodo-dock .ws-ai-say.ai { align-self: stretch; }
 .rodo-dock .ws-ai-thread > .ws-ai-say.me { scroll-margin-top: 80px; }
 .rodo-dock .ws-ai-foot .ws-ai-note { font-size: 12px; }
@@ -656,7 +676,7 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 /* Now / Rodo / Memory: keep the familiar monochrome identity while reducing
    the permanent navigation and making evidence and capture easy to reach. */
 .ws { font-size: 16px; line-height: 1.5; }
-.ws[data-theme="light"] { --accent: #137535; --on-accent: #fff; --good: #137535; --inc: #137535; }
+.ws[data-theme="light"] { --accent: #137535; --on-accent: #fff; --accent-soft: rgba(19,117,53,.11); --good: #137535; --good-soft: rgba(19,117,53,.1); --inc: #137535; }
 .ws[data-theme="light"][data-accent="mono"] { --accent: #111113; --on-accent: #fff; }
 .ws .ws-top-context { min-width: 0; flex: 1; }
 .ws .ws-top-business { display: block; max-width: 100%; font-size: 11px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -838,3 +858,14 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 /* Companion roles yield to reading and composing on the three primary surfaces. */
 .ws .ws-app:is([data-route="now"],[data-route="memory"],[data-route="rodo"]) .rodo-corner { display: none; }
 @media (max-width:899px) { .ws:has(.ws-app:is([data-route="now"],[data-route="memory"],[data-route="rodo"])) .ws-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); } }
+
+/* Touch screens: every action is at least 44px, with 8px between neighbours.
+   Glyph sizes, Rodo's larger 46px Send/Talk and dense desktop controls stay as they are. */
+.ws { --target-touch: 44px; }
+@media (pointer: coarse) {
+  .ws .ws-new, .ws .ws-bell, .ws .ws-ai-x, .ws .ws-askbar-ic, .ws .rz-btn, .ws .rodo-dock .rz-btn { width: var(--target-touch); height: var(--target-touch); min-width: var(--target-touch); }
+  .ws .ws-btn, .ws .ws-btn.small, .ws .rc-pill, .ws .ws-ai-talk, .ws .rd-chip, .ws .ws-tools select, .ws .ws-qs select, .ws .ws-filter-q { min-height: var(--target-touch); }
+  .ws .ws-ai-talk, .ws .rc-pill { height: auto; }
+  .ws .ws-qs select { height: var(--target-touch); }
+  .ws .rz { gap: 8px; }
+}

@@ -137,3 +137,6 @@ body.voice-on{overflow:hidden}
 .rv-lang select:focus{outline:none}
 .rv-lang option{background:#171717;color:#f4f4f4}
 .voice-layer .vh,.rv-lang .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Touch screens: composer tools are 44px targets with 8px between them. */
+@media (pointer:coarse){.rz{gap:8px}.rz-btn{width:44px;height:44px}}

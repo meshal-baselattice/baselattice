@@ -8,7 +8,7 @@
 .pilot-page h1{font-size:clamp(32px,7vw,48px);font-weight:500;letter-spacing:-.045em;line-height:1.12}
 .pilot-page h2{font-size:25px;font-weight:500;letter-spacing:-.025em;line-height:1.25}
 .pilot-page h3{font-size:18px;font-weight:500;line-height:1.4}
-.pilot-page p{color:#aaa;line-height:1.75}
+.pilot-page:not(.ws-mode) p{color:#aaa;line-height:1.75}
 .pilot-page .onboarding-eyebrow{color:#aaa;font-size:11px;letter-spacing:.085em}
 .pilot-loading{padding-block:40px;max-width:520px}
 .pilot-loading p{margin-top:18px}
@@ -338,3 +338,24 @@ body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
 @keyframes iv-in-right{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 @keyframes iv-in-up{from{transform:translateY(40px)}to{transform:none}}
 @media(prefers-reduced-motion:reduce){.iv-fig,.iv-glow,.iv-lids .lid,.iv-enter .thread,.iv-saved,.note.fresh,.iv .say.flash,.interview-page .iv.show-map .chat-side{animation:none!important}}
+
+/* Compact conversation (BL-UI-001): typing on a touch screen, or a visible height of 480px or less.
+   Decorative space goes first; the question stays at 18/27px and every action stays reachable. */
+body.chat-mode{min-height:0}
+.interview-page .iv .chat-pane{min-height:0;overflow-y:auto}
+.interview-page .iv .chat-foot{flex-shrink:0}
+body.iv-compact.chat-mode .onboarding-nav{min-height:56px;padding-block:6px;box-sizing:border-box}
+body.iv-compact .nav-tools .map-btn,body.iv-compact #save-exit{min-height:44px}
+body.iv-compact .iv-rodo,body.iv-compact .iv-hi,body.iv-compact .iv-sub{display:none}
+body.iv-compact .iv-welcome .chat-pane{justify-content:flex-start;padding-bottom:0}
+body.iv-compact .iv-hello{align-items:flex-start;text-align:left;padding:0}
+body.iv-compact .iv-q{max-width:none;font-size:18px;line-height:27px;letter-spacing:0}
+body.iv-compact .iv-switch{margin-top:4px;min-height:44px}
+body.iv-compact.interview-page .iv .thread{padding-top:12px;padding-bottom:12px}
+body.iv-compact .iv-welcome .chat-foot{padding-top:6px}
+body.iv-compact .iv-welcome .composer .rz{min-height:0}
+body.iv-compact.interview-page .iv .say.ai.now{font-size:18px;line-height:27px}
+body.iv-compact.interview-page .iv .say.ai.now>.rodo{display:none}
+body.iv-compact.interview-page .iv-under{align-items:center;gap:0 12px;margin-top:2px}
+body.iv-compact.interview-page .iv-under .iv-priv,body.iv-compact.interview-page .iv-under .iv-saved{margin-block:0}
+body.iv-compact.interview-page .iv .chat-foot{padding-bottom:max(6px,env(safe-area-inset-bottom))}
