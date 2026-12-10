@@ -201,7 +201,7 @@ Resources:
           Properties:
             Schedule: rate(1 hour)
             Input: '{"kind":"rodo-watch-sweep"}'
-            Enabled: !If [HasPilotApi, false, true]
+            State: !If [HasPilotApi, DISABLED, ENABLED]
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
