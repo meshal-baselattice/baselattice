@@ -40,10 +40,18 @@
       ? `<span class="rodo rodo-split${gentle ? ' rodo-gentle' : ''}" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
       : `<span class="rodo" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('')}</span>`;
   }
+  // The conversation portrait: head and shoulders, padded so rims, boom and chin stay whole.
+  // 56px on phones and 64px on computers unless a size is given. Decorative (the name is text).
+  function portrait(size, state = 'idle') {
+    const p = Number.isFinite(size) && size > 0 ? `${size}px` : 'var(--rodo-portrait,56px)';
+    return `<span class="rodo-portrait" data-state="${state}" style="--p:${p}" aria-hidden="true"><img src="/app/assets/rodo.webp" alt="" width="373" height="520" decoding="async"></span>`;
+  }
   // Change pose and motion in place (the voice layer and the building screen).
   const setState = (el, state) => {
-    const r = el?.classList?.contains('rodo') ? el : el?.querySelector?.('.rodo');
+    const r = el?.classList?.contains('rodo') || el?.classList?.contains('rodo-portrait') ? el : el?.querySelector?.('.rodo, .rodo-portrait');
     if (!r) return;
+    if (r.classList.contains('rodo-portrait')) { if (r.dataset.state !== state) r.dataset.state = state; return; }
+    if (r.dataset.state === state) return;
     if (r.classList.contains('rodo-role')) {
       r.dataset.state = ROLE_STATES.includes(state) ? state : 'idle';
       return;
@@ -67,6 +75,16 @@
   const getLang = () => { try { const v = localStorage.getItem(LKEY); return LANGS.some(l => l.id === v) ? v : 'auto'; } catch { return 'auto'; } };
   const lang = () => { const v = getLang(); return v === 'auto' ? (navigator.language || 'en-GB') : v; };
   let rec = null;
+  /* Rodo's voice (speech output) can be muted on its own, separate from the microphone.
+     Remembered on this device. Muting stops current speech at once; replies stay as text. */
+  const OKEY = 'bl-voice-out';
+  let voiceMuted = (() => { try { return localStorage.getItem(OKEY) === 'off'; } catch { return false; } })();
+  const isVoiceMuted = () => voiceMuted;
+  function setVoiceMuted(on) { voiceMuted = Boolean(on); try { if (voiceMuted) localStorage.setItem(OKEY, 'off'); else localStorage.removeItem(OKEY); } catch { /* private mode */ } if (voiceMuted) hush(); }
+  let speakingNow = false, speakSeq = 0;
+  const speakWatchers = new Set();
+  const setSpeaking = on => { if (speakingNow === on) return; speakingNow = on; speakWatchers.forEach(fn => { try { fn(on); } catch { /* host gone */ } }); };
+  const onSpeaking = fn => { speakWatchers.add(fn); return () => speakWatchers.delete(fn); };
 
   /* Listen once. onText(finalSoFar, interim) while speaking; onEnd(finalText) when the browser
      stops (after a pause, or when stop() is called); onError(code) for "not-allowed" and the like. */
@@ -155,9 +173,12 @@
   /* Read text aloud. Long replies are split into sentences so mobile browsers do not cut them off. */
   function speak(text, { onEnd } = {}) {
     hush();
-    if (!String(text || '').trim()) { onEnd?.(); return; }
-    const device = () => speakDevice(text, { onEnd });
-    if (natural) { speakNatural(String(text).replace(/\(Test mode\)\s*/g, ''), onEnd, device); return; }
+    if (voiceMuted || !String(text || '').trim()) { onEnd?.(); return; }
+    const my = ++speakSeq;
+    const done = () => { if (my === speakSeq) setSpeaking(false); onEnd?.(); };
+    setSpeaking(true);
+    const device = () => speakDevice(text, { onEnd: done });
+    if (natural) { speakNatural(String(text).replace(/\(Test mode\)\s*/g, ''), done, device); return; }
     device();
   }
   function speakDevice(text, { onEnd } = {}) {
@@ -177,7 +198,16 @@
     // Some browsers never fire onend: do not leave the owner waiting.
     setTimeout(finish, Math.min(60000, 1500 + clean.length * 75));
   }
-  function hush() { speakId++; if (player) { player.onended = player.onerror = null; player.pause(); } if (canSpeak) speechSynthesis.cancel(); }
+  // One stop path for both outputs: the server clip and the device voice. A stopped reply never resumes.
+  function hush() { speakId++; if (player) { player.onended = player.onerror = null; player.pause(); try { player.removeAttribute('src'); player.load(); } catch { /* not loaded */ } } if (canSpeak) speechSynthesis.cancel(); speakSeq++; setSpeaking(false); }
+  // Phone keyboard open (the visible height drops well below the window): decorative Rodo space is hidden
+  // by CSS (html.kb-open) so the question, the composer and its controls stay visible.
+  if (window.visualViewport) {
+    const kb = () => document.documentElement.classList.toggle('kb-open', visualViewport.height < 480 || visualViewport.height < window.innerHeight * 0.78);
+    visualViewport.addEventListener('resize', kb); kb();
+  }
+  // Hiding the tab stops speech and the microphone. Coming back shows a ready state; nothing restarts by itself.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { hush(); stop(); } });
 
   const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
   const TALK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>';
@@ -187,6 +217,8 @@
   const SEND = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const MIC_OFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 5.9-.8M15 11v0a3 3 0 0 1-4.5 2.6M5.5 11a6.5 6.5 0 0 0 10.7 5M18.5 11a6.5 6.5 0 0 1-.5 2.5M12 17.5V21M3 3l18 18"/></svg>';
 
+  const SPEAKER_ON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  const SPEAKER_OFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
   const SPARK = '<svg class="spark" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
   const PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) turns your voice into text. Review it before sending.';
   const CONVERSATION_PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) processes your audio. Each answer is sent when you pause. Close voice mode to stop.';
@@ -211,15 +243,20 @@
   function conversation({ title = NAME, role = 'assistant', intro, send, onClose, placeholder = `Message ${NAME}` }) {
     unlock();
     let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null, endTimer = null;
+    // turn: each message gets an id, so a reply to an earlier (corrected) message is never shown or spoken.
+    // greeted: the raised-paw welcome shows once, on opening, then Rodo settles to a still pose.
+    let turn = 0, slow = false, slowTimer = null, greeted = false, readyNote = '';
     const clearEnd = () => { clearTimeout(endTimer); endTimer = null; };
+    const clearSlow = () => { clearTimeout(slowTimer); slowTimer = null; slow = false; };
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
     const langPick = canListen || canSpeak ? `<label class="rv-lang"><span class="vh">Voice language</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-rv="lang">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.label}</option>`).join('')}</select></label>` : '';
-    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto" aria-live="polite"></div><div class="rv-extra"></div></div>
+    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto"></div><button type="button" class="rv-stop" data-rv="stop" hidden>Stop speaking</button><div class="rv-extra"></div></div>
       <form class="rv-bar" novalidate>
         <input class="rv-input" type="text" dir="auto" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
+        ${canSpeak || natural ? `<button type="button" class="rv-btn rv-icon" data-rv="voice" aria-pressed="${voiceMuted}" aria-label="${voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'}">${voiceMuted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
         <button type="button" class="rv-btn rv-icon rv-end" data-rv="end" aria-label="Close">${CLOSE}</button>
       </form>
@@ -230,16 +267,23 @@
     const input = $('.rv-input');
     const said = () => (heard + ' ' + interim).trim();
     const paint = () => {
-      setState(layer, state === 'idle' ? 'wave' : state);
+      if (state !== 'idle') greeted = true;
+      setState(layer, state === 'idle' ? (greeted ? 'idle' : 'wave') : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: 'Preparing your reply…', speaking: `${title} is speaking` }[state] || (reply && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      // One status line, announced once per change (not per transcript word).
+      const status = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: slow ? 'Still waiting for a reply.' : 'Preparing your reply…', speaking: `${title} is speaking` }[state] || readyNote || (reply && !voiceMuted && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : 'Ready.');
+      const st = $('.rv-state'); if (st.textContent !== status) st.textContent = status;
+      const stopBtn = $('.rv-stop'); const wasShown = !stopBtn.hidden; stopBtn.hidden = state !== 'speaking';
+      if (wasShown && stopBtn.hidden && layer.contains(document.activeElement) && document.activeElement === stopBtn) $('[data-rv=end]').focus({ preventScroll: true });
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
-      $('.rv-send').disabled = state === 'thinking' || !(input.value.trim() || (state === 'listening' && said()));
-      input.disabled = state === 'thinking';
+      // Typing stays open while a reply is pending, so the owner can correct what they said.
+      $('.rv-send').disabled = !(input.value.trim() || (state === 'listening' && said()));
       const m = $('[data-rv=mute]'); if (m) { m.setAttribute('aria-pressed', String(muted)); m.innerHTML = muted ? MIC_OFF : MIC; m.setAttribute('aria-label', muted ? 'Turn the microphone on' : 'Pause the microphone'); }
+      const v = $('[data-rv=voice]'); if (v) { v.setAttribute('aria-pressed', String(voiceMuted)); v.innerHTML = voiceMuted ? SPEAKER_OFF : SPEAKER_ON; v.setAttribute('aria-label', voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'); }
     };
+    if (!greeted) setTimeout(() => { if (!closed && !greeted) { greeted = true; paint(); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
     const hear = () => {
       if (closed || muted) { state = 'idle'; paint(); return; }
       state = 'listening'; heard = ''; interim = ''; paint();
@@ -262,29 +306,42 @@
     // After a spoken message Rodo answers aloud and listens again; after a typed one he answers aloud and waits.
     const say = (text, thenListen) => {
       if (closed) return;
-      if (!text || !canSpeak) { if (thenListen) hear(); else { state = 'idle'; paint(); } return; }
+      if (!text || voiceMuted || !(canSpeak || natural)) { if (thenListen) hear(); else { state = 'idle'; paint(); } return; }
+      const mine = turn;
       state = 'speaking'; paint();
-      speak(text, { onEnd: () => { if (!closed && state === 'speaking') { if (thenListen) hear(); else { state = 'idle'; paint(); } } } });
+      speak(text, { onEnd: () => { if (!closed && state === 'speaking' && mine === turn) { if (thenListen) hear(); else { state = 'idle'; paint(); } } } });
     };
     async function go(text, spoken) {
-      clearEnd(); abort(); hush();
+      clearEnd(); abort(); hush(); clearSlow();
+      const mine = ++turn;
+      readyNote = '';
       state = 'thinking'; heard = text; interim = ''; note = null; paint();
+      slowTimer = setTimeout(() => { if (!closed && mine === turn && state === 'thinking') { slow = true; paint(); } }, 4000);
       try {
         const r = await send(text);
-        if (closed) return;
+        if (closed || mine !== turn) return;   // a newer message replaced this one: discard the stale reply
+        clearSlow();
         const out = typeof r === 'string' ? { text: r } : (r || {});
         reply = String(out.text || '').replace(/\*\*|__|`/g, ''); note = out.note ? { text: out.note, button: out.button } : null;
         say(reply, spoken && !note);
-      } catch (e) { if (!closed) { state = 'idle'; reply = ''; paint(); $('.rv-state').textContent = e?.message || 'Your message did not send. Try again.'; } }
+      } catch (e) { if (!closed && mine === turn) { clearSlow(); state = 'idle'; reply = ''; readyNote = e?.message || 'Your message did not send. Try again.'; paint(); } }
     }
     function close(toType) {
       if (closed) return;
-      closed = true; clearEnd(); abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
-      document.removeEventListener('keydown', key, true);
+      closed = true; clearEnd(); clearSlow(); abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
+      document.removeEventListener('keydown', key, true); document.removeEventListener('visibilitychange', hidden); vv?.removeEventListener('resize', fitLayer); vv?.removeEventListener('scroll', fitLayer);
       onClose?.({ toType, draft: input.value.trim() || (state === 'listening' ? said() : '') });
     }
     const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(false); } };
     document.addEventListener('keydown', key, true);
+    // Leaving the tab pauses the microphone and stops speech; returning shows Ready, without listening again by itself.
+    // Phone keyboard open: the visible area shrinks. Hide Rodo's figure so the status, reply, Stop speaking
+    // and the message bar stay on screen. Layout only; nothing about the microphone changes.
+    const vv = window.visualViewport;
+    const fitLayer = () => { if (!vv) return; layer.style.height = `${vv.height}px`; layer.style.top = `${vv.offsetTop}px`; layer.classList.toggle('rv-tight', vv.height < 560); };
+    vv?.addEventListener('resize', fitLayer); vv?.addEventListener('scroll', fitLayer); fitLayer();
+    const hidden = () => { if (!document.hidden || closed) return; clearEnd(); abort(); hush(); if (canListen) muted = true; if (state !== 'thinking') state = 'idle'; paint(); };
+    document.addEventListener('visibilitychange', hidden);
     // Typing pauses the microphone so the two don't mix.
     input.addEventListener('focus', () => { clearEnd(); if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
     input.addEventListener('input', paint);
@@ -305,6 +362,8 @@
       const b = e.target.closest('[data-rv]'); if (!b) return;
       const k = b.dataset.rv;
       if (k === 'end') close(false);
+      else if (k === 'stop') { hush(); state = 'idle'; paint(); input.focus({ preventScroll: true }); }
+      else if (k === 'voice') { setVoiceMuted(!voiceMuted); if (state === 'speaking') state = 'idle'; paint(); }
       else if (k === 'review') close(true);
       else if (k === 'mute') { muted = !muted; if (muted) { clearEnd(); abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
     });
@@ -316,5 +375,5 @@
     return { close };
   }
 
-  window.Voice = { NAME, ROLES, getRoleMeta, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { NAME, ROLES, getRoleMeta, avatar, portrait, isVoiceMuted, setVoiceMuted, onSpeaking, isSpeaking: () => speakingNow, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, SPEAKER_ON, SPEAKER_OFF, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();
