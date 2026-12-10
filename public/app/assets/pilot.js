@@ -67,16 +67,16 @@
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
       ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
       <h1 id="gate-title">${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Welcome back'}</h1>
-      <p>${token ? 'Tap below to open it.' : gateMode === 'link' ? 'We’ll email you a link to sign in.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
+      <p>${token ? 'Open your saved workspace.' : gateMode === 'link' ? 'Use the email linked to your workspace.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
-      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new link</button><button type="button" id="continue-session">Already signed in?</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">No password, or forgot it? Email me a link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening my pilot again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">I have a password</button></div><p class="access-facts">The link works once, for 5 minutes.</p>`}
+      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">Sign in with an email link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
     </section>`;
     $('redeem-pilot')?.addEventListener('click', redeem);
     $('pilot-login')?.addEventListener('submit', signIn);
     const useLink = () => { gateMode='link'; const email=$('login-email')?.value; showGate(); if(email) $('pilot-email').value=email; $('pilot-email')?.focus(); };
     $('use-link')?.addEventListener('click', useLink);
     $('forgot-password')?.addEventListener('click', useLink);
-    $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide':'Show'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
+    $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide password':'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
     $('use-password')?.addEventListener('click', () => { gateMode='password'; showGate(); $('login-email')?.focus(); });
     $('request-instead')?.addEventListener('click', () => { accessToken=''; gateMode='link'; showGate(); $('pilot-email')?.focus(); });
     $('continue-session')?.addEventListener('click', () => loadPilot());
@@ -85,7 +85,7 @@
     $('pilot-email')?.addEventListener('input', () => {
       if (saving) return;
       const button=$('request-access').querySelector('button');
-      button.disabled=false;button.textContent='Email me a link';
+      button.disabled=false;button.textContent='Email me a sign-in link';
       $('request-result').hidden=true;
     });
   }
@@ -112,14 +112,14 @@
   async function redeem() {
     if (saving || !accessToken) return;
     const button=$('redeem-pilot');
-    saving=true; button.disabled=true; button.textContent='Opening your pilot…';
+    saving=true; button.disabled=true; button.textContent='Opening your workspace…';
     try {
       await api('/api/pilot/access/redeem', { token:accessToken });
       accessToken=''; saving=false;
       await loadPilot();
     } catch (error) {
       saving=false;
-      if ([400,401,403,409,410].includes(error.status)) { accessToken=''; showGate({error:'This link has expired or has already been used. Request a new one to continue.'}); }
+      if ([400,401,403,409,410].includes(error.status)) { accessToken=''; showGate({error:'This link has expired or been used. Get a new link to sign in.'}); }
       else showGate({error:error.message});
     }
   }
@@ -128,16 +128,16 @@
     if (saving) return;
     const email=$('pilot-email').value.trim();
     const error=$('email-error');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { error.textContent='Enter the email used for your onboarding.'; error.hidden=false; $('pilot-email').setAttribute('aria-invalid','true'); $('pilot-email').focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { error.textContent='Enter the email linked to your workspace.'; error.hidden=false; $('pilot-email').setAttribute('aria-invalid','true'); $('pilot-email').focus(); return; }
     error.hidden=true; $('pilot-email').setAttribute('aria-invalid','false');
     const button=event.target.querySelector('button');
     saving=true;button.disabled=true;button.textContent='Requesting your link…';
     try {
       await api('/api/pilot/request-access',{email});
-      $('request-result').textContent='Check your inbox for a new access link. If it doesn’t arrive, you can also request a link from your confirmed plan.';
+      $('request-result').textContent='If this email is linked to a workspace, we’ll send a sign-in link. Check your inbox and spam folder. You can also get a link from your approved plan.';
       $('request-result').hidden=false;
       button.textContent='Link requested';
-    } catch (err) { error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Email me a link'; }
+    } catch (err) { error.textContent=err.message;error.hidden=false;button.disabled=false;button.textContent='Email me a sign-in link'; }
     finally { saving=false; }
   }
   function adoptPilot(next) {
@@ -156,20 +156,20 @@
       $('pilot-logout').hidden=false;
       $('pilot-ws-back').hidden=!window.BLWorkspace;
     } catch (err) {
-      showGate({error:err.status===401 ? '' : 'We couldn’t open your pilot just now. Your saved progress is kept. Please try again.',retry:err.status!==401});
+      showGate({error:err.status===401 ? '' : 'Your workspace couldn’t load. Your progress is saved. Try again.',retry:err.status!==401});
     }
   }
   function projectPanel() {
     const active=pilot.status==='active';
     const d=drafts.project || {projectName:pilot.project.name,startDate:pilot.project.startDate || today()};
     return `<section class="project-panel pilot-section" id="project" aria-labelledby="project-title">
-      <p class="onboarding-eyebrow">${active?'Your project':'Start here · Your first live project'}</p>
-      <h2 id="project-title">${active?'Keep the pilot focused.':'Put your plan to work.'}</h2>
-      <p>${active?'One project gives you a clear starting point and a fair view of what changes. You can update its name or dates without resetting your actions.':'Your workflow is prepared. Choose a real project and a start date to begin the three-month project review period. No figures have been filled in for you.'}</p>
+      <p class="onboarding-eyebrow">${active?'Your project':'Start with a live project'}</p>
+      <h2 id="project-title">${active?'Keep your next steps clear.':'Put your plan to work.'}</h2>
+      <p>${active?'Review what is changing on this project. Updating its name or dates keeps your saved actions.':'Choose a current project and start date for your three-month review period. Add your own starting figures.'}</p>
       <form id="project-form" data-kind="project" novalidate>
         <div class="project-fields"><div class="field"><label for="project-name">Project name</label><input id="project-name" name="projectName" value="${esc(d.projectName)}" maxlength="160" required placeholder="${esc(pilot.workflow?.name ? `A live job for: ${pilot.workflow.name}` : 'Name of one live project or order')}"></div><div class="field"><label for="project-start">Project start date</label><input id="project-start" name="startDate" type="date" value="${esc(d.startDate)}" required></div></div>
         <div class="inline-error" id="project-error" role="alert" hidden></div>
-        <div class="project-actions"><button class="btn" id="save-project" type="submit">${active?'Save project details':'Start my project'}</button><p>One project for three calendar months. Your team uses the roles and workflow from your approved plan.</p></div>
+        <div class="project-actions"><button class="btn" id="save-project" type="submit">${active?'Save project details':'Start my project'}</button><p>Review one project over three calendar months, using the roles and steps from your approved plan.</p></div>
       </form>
       ${active?`<div class="project-dates"><span>Starts <strong>${date(pilot.project.startDate)}</strong></span><span>Review by <strong>${date(pilot.project.endDate)}</strong></span></div>`:''}
     </section>`;
@@ -192,7 +192,7 @@
       <details class="action-edit" ${openIt?'open':''}><summary>${active?'Update this step':'See details'}</summary>
       <fieldset ${active?'':'disabled'} style="border:0;padding:0;margin:0">
         <div class="action-fields"><div class="field"><label for="role-${esc(action.id)}">Role responsible</label><input id="role-${esc(action.id)}" name="ownerRole" list="pilot-role-options" value="${esc(role)}" maxlength="120" placeholder="Choose a role or enter one"></div><div class="field"><label for="due-${esc(action.id)}">Due date</label><input id="due-${esc(action.id)}" name="dueDate" type="date" value="${esc(d.dueDate || '')}"></div><div class="field"><label for="status-${esc(action.id)}">Progress</label><select id="status-${esc(action.id)}" name="status">${Object.entries(statuses).map(([key,label])=>`<option value="${key}" ${d.status===key?'selected':''}>${label}</option>`).join('')}</select></div></div>
-        <details class="action-notes" ${d.notes?'open':''}><summary>Add a progress note</summary><label class="visually-hidden" for="note-${esc(action.id)}">Progress note for ${esc(action.title)}</label><textarea id="note-${esc(action.id)}" name="notes" maxlength="2000" placeholder="What changed? What needs a decision? Use roles rather than personal names.">${esc(d.notes)}</textarea></details>
+        <details class="action-notes" ${d.notes?'open':''}><summary>Add a progress note</summary><label class="visually-hidden" for="note-${esc(action.id)}">Progress note for ${esc(action.title)}</label><textarea id="note-${esc(action.id)}" name="notes" maxlength="2000" placeholder="Record changes and decisions needed. Use roles rather than personal names.">${esc(d.notes)}</textarea></details>
         <div class="inline-error" id="error-${esc(action.id)}" role="alert" hidden></div>
         <div class="action-footer"><button class="btn sm ghost" id="save-${esc(action.id)}" type="submit">Save action</button><span class="action-context ${overdue?'overdue':''}">${overdue?'Past the due date':d.dueDate?`Due ${date(d.dueDate)}`:'Set a role and due date so the next step is clear.'}</span></div>
       </fieldset></details>
@@ -211,7 +211,7 @@
       <fieldset ${pilot.status==='active'?'':'disabled'} style="border:0;padding:0;margin:0">
         <div class="metric-inputs"><div class="field"><label for="base-${esc(measure.id)}">Starting figure</label><input id="base-${esc(measure.id)}" name="baseline" type="number" inputmode="decimal" step="any" min="-1000000000000" max="1000000000000" value="${esc(d.baseline ?? '')}" placeholder="Not recorded"></div><div class="field"><label for="actual-${esc(measure.id)}">Current figure</label><input id="actual-${esc(measure.id)}" name="actual" type="number" inputmode="decimal" step="any" min="-1000000000000" max="1000000000000" value="${esc(d.actual ?? '')}" placeholder="Not recorded"></div><div class="field"><label for="unit-${esc(measure.id)}">Unit</label><input id="unit-${esc(measure.id)}" name="unit" maxlength="40" value="${esc(d.unit)}" placeholder="%, days, AED…"></div></div>
         <div class="metric-summary">${delta===null?'Record both figures to compare your progress.':`Recorded change: <strong>${delta>0?'+':''}${number.format(delta)}${suffix}</strong>`}</div>
-        <details class="action-notes" ${d.notes?'open':''}><summary>Add a measurement note</summary><label class="visually-hidden" for="measure-note-${esc(measure.id)}">Measurement note for ${esc(measure.name)}</label><textarea id="measure-note-${esc(measure.id)}" name="notes" maxlength="2000" placeholder="Where does this figure come from? What period does it cover?">${esc(d.notes)}</textarea></details>
+        <details class="action-notes" ${d.notes?'open':''}><summary>Add a measurement note</summary><label class="visually-hidden" for="measure-note-${esc(measure.id)}">Measurement note for ${esc(measure.name)}</label><textarea id="measure-note-${esc(measure.id)}" name="notes" maxlength="2000" placeholder="Record the source and period for this figure.">${esc(d.notes)}</textarea></details>
         <div class="inline-error" id="error-${esc(measure.id)}" role="alert" hidden></div><div class="action-footer"><button class="btn sm ghost" id="save-${esc(measure.id)}" type="submit">Save figures</button><span class="action-context">Your recorded figures, not a forecast.</span></div>
       </fieldset></details>
     </form>`;
@@ -239,17 +239,17 @@
     const recorded=measures.filter(m=>m.actual!==null && m.actual!==undefined).length;
     const days=pilot.project.endDate ? Math.max(0,Math.ceil((Date.parse(`${pilot.project.endDate}T23:59:59`)-Date.now())/86400000)) : null;
     view.setAttribute('aria-busy','false');
-    view.innerHTML=`<div class="pilot-heading"><div><p class="onboarding-eyebrow">Your plan, put into practice</p><h1>${esc(pilot.businessName || 'Your business pilot')}</h1><p>${esc(pilot.workflow.name)}${pilot.workflow.why?` · ${esc(pilot.workflow.why)}`:''}</p></div><span class="pilot-state ${active?'active':''}">${active?(pilot.project.startDate>today()?'Pilot scheduled':pilot.project.endDate<today()?'Review due':'Project in progress'):'Ready to start'}</span></div>
+    view.innerHTML=`<div class="pilot-heading"><div><p class="onboarding-eyebrow">Your plan, put into practice</p><h1>${esc(pilot.businessName || 'Your business workspace')}</h1><p>${esc(pilot.workflow.name)}${pilot.workflow.why?` · ${esc(pilot.workflow.why)}`:''}</p></div><span class="pilot-state ${active?'active':''}">${active?(pilot.project.startDate>today()?'Project scheduled':pilot.project.endDate<today()?'Review due':'Project in progress'):'Ready to start'}</span></div>
       <nav class="pilot-local-nav" aria-label="Workspace sections"><a href="#project">Your project</a><a href="#actions">Team actions</a><a href="#measures">Results</a><a href="#plan-context">Plan &amp; signals</a></nav>
       <div class="pilot-stats" aria-label="Workflow progress"><div class="pilot-stat"><span>Actions completed</span><strong>${done} / ${actions.length}</strong><small>${actions.length?Math.round(done/actions.length*100):0}% of the workflow complete</small></div><div class="pilot-stat"><span>Roles assigned</span><strong>${assigned} / ${actions.length}</strong><small>Actions with a responsible role</small></div><div class="pilot-stat"><span>Measures updated</span><strong>${recorded} / ${measures.length}</strong><small>Current figures you have recorded</small></div><div class="pilot-stat"><span>${active?'Days to review':'Review period'}</span><strong>${active?days:'3 months'}</strong><small>${active?`Review by ${date(pilot.project.endDate)}`:'Starts when you add your project'}</small></div></div>
       <div id="workspace-error" class="pilot-notice" role="alert" hidden></div>
       ${projectPanel()}
-      <section class="pilot-section" id="actions" aria-labelledby="actions-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">A clear next step for every role</p><h2 id="actions-title">Your team’s actions</h2><p>Prepared from your approved workflow. Set the responsible role and due date, then update progress as the work gets done.</p></div><span class="section-count">${done} of ${actions.length} complete</span></div>
+      <section class="pilot-section" id="actions" aria-labelledby="actions-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">A next step for every role</p><h2 id="actions-title">Give everyone a clear next step.</h2><p>Set a responsible role and due date for each action. Update progress as work gets done.</p></div><span class="section-count">${done} of ${actions.length} complete</span></div>
       ${active?'':'<div class="pilot-notice"><p>Start your project above to assign roles and save progress.</p></div>'}
       <datalist id="pilot-role-options">${(pilot.roles || []).map(r=>`<option value="${esc(r.role)}"></option>`).join('')}</datalist>
       <div class="action-list">${actions.map(actionCard).join('') || '<p>Your confirmed plan has no workflow steps. Return to BaseLattice for help preparing your first workflow.</p>'}</div></section>
-      <section class="pilot-section" id="measures" aria-labelledby="measures-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">Let the results speak</p><h2 id="measures-title">Track what changes</h2><p>Use the same measurement method for your starting and current figures. A change in the number isn’t automatically a better outcome; review it in the context of your business.</p></div><span class="section-count">${recorded} figure${recorded===1?'':'s'} updated</span></div><div class="measure-grid">${measures.map(measureCard).join('') || '<p>No measures were included in your approved plan.</p>'}</div></section>
-      <section class="pilot-section" id="plan-context" aria-labelledby="context-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">Your approved plan · Version ${esc(pilot.planVersion)}</p><h2 id="context-title">The moments to watch</h2><p>The signals and agreed next steps behind this pilot. Your team reviews and sends any client messages.</p></div></div><div class="context-grid">${(pilot.signals || []).map(signalCard).join('') || '<p>No signals were included in your approved plan.</p>'}</div>${pilot.roles?.length?`<dl class="pilot-roles">${pilot.roles.map(role=>`<div><dt>${esc(role.role)}</dt><dd>${esc(role.responsibilities)}</dd></div>`).join('')}</dl>`:''}</section>`;
+      <section class="pilot-section" id="measures" aria-labelledby="measures-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">Progress you can review</p><h2 id="measures-title">See what is changing.</h2><p>Use the same method for starting and current figures. Review what the change means for your business.</p></div><span class="section-count">${recorded} figure${recorded===1?'':'s'} updated</span></div><div class="measure-grid">${measures.map(measureCard).join('') || '<p>No measures were included in your approved plan.</p>'}</div></section>
+      <section class="pilot-section" id="plan-context" aria-labelledby="context-title"><div class="pilot-section-head"><div><p class="onboarding-eyebrow">Your approved plan · Version ${esc(pilot.planVersion)}</p><h2 id="context-title">Be ready when things change.</h2><p>Review your plan’s warning signs and next steps. Customer messages are drafts for your team to review and send.</p></div></div><div class="context-grid">${(pilot.signals || []).map(signalCard).join('') || '<p>No signals were included in your approved plan.</p>'}</div>${pilot.roles?.length?`<dl class="pilot-roles">${pilot.roles.map(role=>`<div><dt>${esc(role.role)}</dt><dd>${esc(role.responsibilities)}</dd></div>`).join('')}</dl>`:''}</section>`;
   }
   function retainDraft(form) {
     const values=Object.fromEntries(new FormData(form));

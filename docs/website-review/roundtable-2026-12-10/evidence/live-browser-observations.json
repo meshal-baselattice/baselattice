@@ -1,0 +1,509 @@
+[
+  {
+    "url": "https://baselattice.com/",
+    "httpStatus": 200,
+    "capturedAt": "2026-12-10T12:00:16.770Z",
+    "title": "BaseLattice | Practical business planning for profit and growth",
+    "h1": "Your business, made simple.",
+    "text": "Skip to content\nHow it works\nExamples\nPlan and support\nAbout\nQuestions\nI have a code\nGet my free plan\n\nFREE · EARLY ACCESS\n\nYour business, made simple.\n\nTell us the stories behind your business: the wins, the headaches, the jobs that went sideways. We find the patterns and turn them into a simple framework for running it: what to watch, what to do, and who does it.\n\nGet my free plan\nSee a sample plan\n→\n\nFree. No card needed. We email you a code to start.\n\nEXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.\n\nHOW IT WORKS\n\nThree simple steps.\n1\nShare your stories\n\nAnswer a few easy questions, in your own words. Type or talk.\n\n2\nWe build it with you\n\nWe find the patterns behind your wins and losses, and build your framework one layer at a time. You check every part.\n\n3\nPut it to work\n\nYour free workspace keeps tasks, reminders, money and risks in one place, and helps you keep it up to date.\n\nAI writes the first draft. You stay in charge.\n\nGet my free plan\n\nANOTHER EXAMPLE\n\nAn online shop thinking about more ads.\n\nA made-up example, not a real customer. See both sample plans\n→\n\nILLUSTRATIVE · ONLINE RETAIL\n\nShould we spend more on ads when delivery and returns eat our profit?\nTHE ACTION PLAN\n\nFirst, check what each order really leaves after product, delivery, returns and ads. Only spend more where you still make money.\n\nWATCH\nProfit per order.\n\nSee the full online shop plan\n→\n\nPLAN AND SUPPORT\n\nThe plan is free. Extra help is optional.\n\nWe’re in early access, so we send you a code to start.\n\nFOR ANY BUSINESS\n\nFree plan and workspace\n\nA short chat about one real job, then a clear plan: what to watch, what to do and who does it.\n\nThen use your workspace for projects, tasks, reminders, invoices and bills. It’s free during early access.\n\nAccess after early access is confirmed separately.\n\nRequest a free action plan\nAlready have a workspace? Sign in\n→\n\nOPTIONAL\n\nHands-on help, if you want it\n\nWant someone to work through it with you for three months? Tell us. We agree the details, timing and any cost with you first.\n\nWhat we agree first\nAsk about hands-on help\n\nABOUT BASELATTICE\n\nMade for busy owners.\n\nBaseLattice is independent and in early access. We help owners see where money slips away, and keep their team on the same page.\n\nHow we use AI. AI asks the questions and writes the first draft. You check it and decide. Questions? Email hello@baselattice.com.\n\nQUESTIONS\n\nQuestions\n\nShort answers, no small print surprises.\n\nYour data stays yours.\n\nWe use your answers only to make your plan. You can download or delete them any time.\n\nRead our privacy notice\nWhat’s free?\nWhat happens after I sign up?\nDo I need to prepare anything?\nWhat’s in the plan?\nCan I pause and come back?\nCan my team sign in?\nWhat does AI do?\nHow does hands-on help work?\nCan I bring my existing data?\nCan I see an example?\nHow can I contact BaseLattice?\nYour business.\nOne clear plan.\n\nSee where the money goes, and what to do about it. Free for any business.\n\nRequest a free action plan\nWant hands-on help? Ask us →\n\nPractical action plans for business owners.\n\nhello@baselattice.com\nHow it works\nPlan and support\nAbout\nQuestions\nPrivacy\nEarly-access terms\nCookie settings\n© 2026 BaseLattice\nAll preview figures are illustrative.\nAlready invited? Continue onboarding",
+    "scrollWidth": 1440,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "components": [
+      {
+        "selector": "site-header",
+        "text": "How it works\nExamples\nPlan and support\nAbout\nQuestions\nI have a code\nGet my free plan",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 92,
+          "top": 0,
+          "right": 1440,
+          "bottom": 92,
+          "left": 0
+        }
+      },
+      {
+        "selector": "hero2-copy",
+        "text": "FREE · EARLY ACCESS\n\nYour business, made simple.\n\nTell us the stories behind your business: the wins, the headaches, the jobs that went sideways. We find the patterns and turn them into a simple framework for running it: what to watch, what to do, and who does it.\n\nGet my free plan\nSee a sample plan\n→\n\nFree. No card needed. We email you a code to start.",
+        "bounds": {
+          "x": 100,
+          "y": 211.203125,
+          "width": 663.03125,
+          "height": 569.578125,
+          "top": 211.203125,
+          "right": 763.03125,
+          "bottom": 780.78125,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero-rodo",
+        "text": "",
+        "bounds": {
+          "x": 100,
+          "y": 211.203125,
+          "width": 663.03125,
+          "height": 120,
+          "top": 211.203125,
+          "right": 763.03125,
+          "bottom": 331.203125,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero2-eyebrow",
+        "text": "FREE · EARLY ACCESS",
+        "bounds": {
+          "x": 100,
+          "y": 349.203125,
+          "width": 663.03125,
+          "height": 14.296875,
+          "top": 349.203125,
+          "right": 763.03125,
+          "bottom": 363.5,
+          "left": 100
+        }
+      },
+      {
+        "selector": "H1",
+        "text": "Your business, made simple.",
+        "bounds": {
+          "x": 100,
+          "y": 381.5,
+          "width": 663.03125,
+          "height": 125.15625,
+          "top": 381.5,
+          "right": 763.03125,
+          "bottom": 506.65625,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero2-text",
+        "text": "Tell us the stories behind your business: the wins, the headaches, the jobs that went sideways. We find the patterns and turn them into a simple framework for running it: what to watch, what to do, and who does it.",
+        "bounds": {
+          "x": 100,
+          "y": 528.25,
+          "width": 401.6875,
+          "height": 138.046875,
+          "top": 528.25,
+          "right": 501.6875,
+          "bottom": 666.296875,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero2-actions",
+        "text": "Get my free plan\nSee a sample plan\n→",
+        "bounds": {
+          "x": 100,
+          "y": 695.09375,
+          "width": 663.03125,
+          "height": 50,
+          "top": 695.09375,
+          "right": 763.03125,
+          "bottom": 745.09375,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero2-note",
+        "text": "Free. No card needed. We email you a code to start.",
+        "bounds": {
+          "x": 100,
+          "y": 761.28125,
+          "width": 396.46875,
+          "height": 19.5,
+          "top": 761.28125,
+          "right": 496.46875,
+          "bottom": 780.78125,
+          "left": 100
+        }
+      },
+      {
+        "selector": "hero2-trust",
+        "text": "Free · Private · No card needed",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      {
+        "selector": "business-case business-case-lite",
+        "text": "EXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.",
+        "bounds": {
+          "x": 819.03125,
+          "y": 261.234375,
+          "width": 520.96875,
+          "height": 469.515625,
+          "top": 261.234375,
+          "right": 1340,
+          "bottom": 730.75,
+          "left": 819.03125
+        }
+      },
+      {
+        "selector": "mobile-start",
+        "text": "Your free planNo card neededGet my free plan",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      }
+    ]
+  },
+  {
+    "url": "https://baselattice.com/",
+    "httpStatus": 200,
+    "capturedAt": "2026-12-10T12:00:20.677Z",
+    "title": "BaseLattice | Practical business planning for profit and growth",
+    "h1": "Your business, made simple.",
+    "text": "Skip to content\nYour business, made simple.\n\nTell us your stories. We find the patterns and turn them into a simple framework for running your business.\n\nGet my free plan\nSee a sample plan\n→\n\nFree · Private · No card needed\n\nHOW IT WORKS\nEXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.\n\nHOW IT WORKS\n\nThree simple steps.\n1\nShare your stories\n\nAnswer a few easy questions, in your own words. Type or talk.\n\n2\nWe build it with you\n\nWe find the patterns behind your wins and losses, and build your framework one layer at a time. You check every part.\n\n3\nPut it to work\n\nYour free workspace keeps tasks, reminders, money and risks in one place, and helps you keep it up to date.\n\nAI writes the first draft. You stay in charge.\n\nANOTHER EXAMPLE\n\nAn online shop thinking about more ads.\n\nA made-up example, not a real customer. See both sample plans\n→\n\nILLUSTRATIVE · ONLINE RETAIL\n\nShould we spend more on ads when delivery and returns eat our profit?\nTHE ACTION PLAN\n\nFirst, check what each order really leaves after product, delivery, returns and ads. Only spend more where you still make money.\n\nWATCH\nProfit per order.\n\nSee the full online shop plan\n→\n\nPLAN AND SUPPORT\n\nThe plan is free. Extra help is optional.\n\nWe’re in early access, so we send you a code to start.\n\nFOR ANY BUSINESS\n\nFree plan and workspace\n\nA short chat about one real job, then a clear plan: what to watch, what to do and who does it.\n\nThen use your workspace for projects, tasks, reminders, invoices and bills. It’s free during early access.\n\nAccess after early access is confirmed separately.\n\nAlready have a workspace? Sign in\n→\n\nOPTIONAL\n\nHands-on help, if you want it\n\nWant someone to work through it with you for three months? Tell us. We agree the details, timing and any cost with you first.\n\nWhat we agree first\nAsk about hands-on help\n\nABOUT BASELATTICE\n\nMade for busy owners.\n\nBaseLattice is independent and in early access. We help owners see where money slips away, and keep their team on the same page.\n\nHow we use AI. AI asks the questions and writes the first draft. You check it and decide. Questions? Email hello@baselattice.com.\n\nQUESTIONS\n\nQuestions\n\nShort answers, no small print surprises.\n\nYour data stays yours.\n\nWe use your answers only to make your plan. You can download or delete them any time.\n\nRead our privacy notice\nWhat’s free?\nWhat happens after I sign up?\nDo I need to prepare anything?\nWhat’s in the plan?\nCan I pause and come back?\nCan my team sign in?\nWhat does AI do?\nHow does hands-on help work?\nCan I bring my existing data?\nCan I see an example?\nHow can I contact BaseLattice?\nYour business.\nOne clear plan.\n\nSee where the money goes, and what to do about it. Free for any business.\n\nWant hands-on help? Ask us →\n\nPractical action plans for business owners.\n\nhello@baselattice.com\nHow it works\nPlan and support\nAbout\nQuestions\nPrivacy\nEarly-access terms\nCookie settings\n© 2026 BaseLattice\nAll preview figures are illustrative.\nAlready invited? Continue onboarding",
+    "scrollWidth": 390,
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "components": [
+      {
+        "selector": "site-header",
+        "text": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 65,
+          "top": 0,
+          "right": 390,
+          "bottom": 65,
+          "left": 0
+        }
+      },
+      {
+        "selector": "hero2-copy",
+        "text": "Your business, made simple.\n\nTell us your stories. We find the patterns and turn them into a simple framework for running your business.\n\nGet my free plan\nSee a sample plan\n→\n\nFree · Private · No card needed\n\nHOW IT WORKS",
+        "bounds": {
+          "x": 20,
+          "y": 65,
+          "width": 350,
+          "height": 780,
+          "top": 65,
+          "right": 370,
+          "bottom": 845,
+          "left": 20
+        }
+      },
+      {
+        "selector": "hero-rodo",
+        "text": "",
+        "bounds": {
+          "x": 132.109375,
+          "y": 164.328125,
+          "width": 125.765625,
+          "height": 150,
+          "top": 164.328125,
+          "right": 257.875,
+          "bottom": 314.328125,
+          "left": 132.109375
+        }
+      },
+      {
+        "selector": "hero2-eyebrow",
+        "text": "Free · Early access",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      {
+        "selector": "H1",
+        "text": "Your business, made simple.",
+        "bounds": {
+          "x": 33.84375,
+          "y": 336.328125,
+          "width": 322.296875,
+          "height": 87.5,
+          "top": 336.328125,
+          "right": 356.140625,
+          "bottom": 423.828125,
+          "left": 33.84375
+        }
+      },
+      {
+        "selector": "hero2-text",
+        "text": "Tell us your stories. We find the patterns and turn them into a simple framework for running your business.",
+        "bounds": {
+          "x": 25.9375,
+          "y": 439.828125,
+          "width": 338.125,
+          "height": 79.03125,
+          "top": 439.828125,
+          "right": 364.0625,
+          "bottom": 518.859375,
+          "left": 25.9375
+        }
+      },
+      {
+        "selector": "hero2-actions",
+        "text": "Get my free plan\nSee a sample plan\n→",
+        "bounds": {
+          "x": 20,
+          "y": 546.859375,
+          "width": 350,
+          "height": 102,
+          "top": 546.859375,
+          "right": 370,
+          "bottom": 648.859375,
+          "left": 20
+        }
+      },
+      {
+        "selector": "hero2-note",
+        "text": "Free. No card needed. We email you a code to start.",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      {
+        "selector": "hero2-trust",
+        "text": "Free · Private · No card needed",
+        "bounds": {
+          "x": 95.609375,
+          "y": 660.859375,
+          "width": 198.765625,
+          "height": 20.796875,
+          "top": 660.859375,
+          "right": 294.375,
+          "bottom": 681.65625,
+          "left": 95.609375
+        }
+      },
+      {
+        "selector": "business-case business-case-lite",
+        "text": "EXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.",
+        "bounds": {
+          "x": 20,
+          "y": 845,
+          "width": 350,
+          "height": 435.546875,
+          "top": 845,
+          "right": 370,
+          "bottom": 1280.546875,
+          "left": 20
+        }
+      },
+      {
+        "selector": "mobile-start",
+        "text": "Your free planNo card neededGet my free plan",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      }
+    ]
+  },
+  {
+    "url": "https://baselattice.com/",
+    "httpStatus": 200,
+    "capturedAt": "2026-12-10T12:00:23.072Z",
+    "title": "BaseLattice | Practical business planning for profit and growth",
+    "h1": "Your business, made simple.",
+    "text": "Skip to content\nYour business, made simple.\n\nTell us your stories. We find the patterns and turn them into a simple framework for running your business.\n\nGet my free plan\nSee a sample plan\n→\n\nFree · Private · No card needed\n\nHOW IT WORKS\nEXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.\n\nHOW IT WORKS\n\nThree simple steps.\n1\nShare your stories\n\nAnswer a few easy questions, in your own words. Type or talk.\n\n2\nWe build it with you\n\nWe find the patterns behind your wins and losses, and build your framework one layer at a time. You check every part.\n\n3\nPut it to work\n\nYour free workspace keeps tasks, reminders, money and risks in one place, and helps you keep it up to date.\n\nAI writes the first draft. You stay in charge.\n\nANOTHER EXAMPLE\n\nAn online shop thinking about more ads.\n\nA made-up example, not a real customer. See both sample plans\n→\n\nILLUSTRATIVE · ONLINE RETAIL\n\nShould we spend more on ads when delivery and returns eat our profit?\nTHE ACTION PLAN\n\nFirst, check what each order really leaves after product, delivery, returns and ads. Only spend more where you still make money.\n\nWATCH\nProfit per order.\n\nSee the full online shop plan\n→\n\nPLAN AND SUPPORT\n\nThe plan is free. Extra help is optional.\n\nWe’re in early access, so we send you a code to start.\n\nFOR ANY BUSINESS\n\nFree plan and workspace\n\nA short chat about one real job, then a clear plan: what to watch, what to do and who does it.\n\nThen use your workspace for projects, tasks, reminders, invoices and bills. It’s free during early access.\n\nAccess after early access is confirmed separately.\n\nAlready have a workspace? Sign in\n→\n\nOPTIONAL\n\nHands-on help, if you want it\n\nWant someone to work through it with you for three months? Tell us. We agree the details, timing and any cost with you first.\n\nWhat we agree first\nAsk about hands-on help\n\nABOUT BASELATTICE\n\nMade for busy owners.\n\nBaseLattice is independent and in early access. We help owners see where money slips away, and keep their team on the same page.\n\nHow we use AI. AI asks the questions and writes the first draft. You check it and decide. Questions? Email hello@baselattice.com.\n\nQUESTIONS\n\nQuestions\n\nShort answers, no small print surprises.\n\nYour data stays yours.\n\nWe use your answers only to make your plan. You can download or delete them any time.\n\nRead our privacy notice\nWhat’s free?\nWhat happens after I sign up?\nDo I need to prepare anything?\nWhat’s in the plan?\nCan I pause and come back?\nCan my team sign in?\nWhat does AI do?\nHow does hands-on help work?\nCan I bring my existing data?\nCan I see an example?\nHow can I contact BaseLattice?\nYour business.\nOne clear plan.\n\nSee where the money goes, and what to do about it. Free for any business.\n\nWant hands-on help? Ask us →\n\nPractical action plans for business owners.\n\nhello@baselattice.com\nHow it works\nPlan and support\nAbout\nQuestions\nPrivacy\nEarly-access terms\nCookie settings\n© 2026 BaseLattice\nAll preview figures are illustrative.\nAlready invited? Continue onboarding",
+    "scrollWidth": 320,
+    "viewport": {
+      "width": 320,
+      "height": 568
+    },
+    "components": [
+      {
+        "selector": "site-header",
+        "text": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 65,
+          "top": 0,
+          "right": 320,
+          "bottom": 65,
+          "left": 0
+        }
+      },
+      {
+        "selector": "hero2-copy",
+        "text": "Your business, made simple.\n\nTell us your stories. We find the patterns and turn them into a simple framework for running your business.\n\nGet my free plan\nSee a sample plan\n→\n\nFree · Private · No card needed\n\nHOW IT WORKS",
+        "bounds": {
+          "x": 16,
+          "y": 65,
+          "width": 288,
+          "height": 535.671875,
+          "top": 65,
+          "right": 304,
+          "bottom": 600.671875,
+          "left": 16
+        }
+      },
+      {
+        "selector": "hero-rodo",
+        "text": "",
+        "bounds": {
+          "x": 114.71875,
+          "y": 65,
+          "width": 90.546875,
+          "height": 108,
+          "top": 65,
+          "right": 205.265625,
+          "bottom": 173,
+          "left": 114.71875
+        }
+      },
+      {
+        "selector": "hero2-eyebrow",
+        "text": "Free · Early access",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      {
+        "selector": "H1",
+        "text": "Your business, made simple.",
+        "bounds": {
+          "x": 17.25,
+          "y": 187,
+          "width": 285.484375,
+          "height": 77.5,
+          "top": 187,
+          "right": 302.734375,
+          "bottom": 264.5,
+          "left": 17.25
+        }
+      },
+      {
+        "selector": "hero2-text",
+        "text": "Tell us your stories. We find the patterns and turn them into a simple framework for running your business.",
+        "bounds": {
+          "x": 16,
+          "y": 276.5,
+          "width": 288,
+          "height": 105.375,
+          "top": 276.5,
+          "right": 304,
+          "bottom": 381.875,
+          "left": 16
+        }
+      },
+      {
+        "selector": "hero2-actions",
+        "text": "Get my free plan\nSee a sample plan\n→",
+        "bounds": {
+          "x": 16,
+          "y": 401.875,
+          "width": 288,
+          "height": 102,
+          "top": 401.875,
+          "right": 304,
+          "bottom": 503.875,
+          "left": 16
+        }
+      },
+      {
+        "selector": "hero2-note",
+        "text": "Free. No card needed. We email you a code to start.",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      {
+        "selector": "hero2-trust",
+        "text": "Free · Private · No card needed",
+        "bounds": {
+          "x": 60.609375,
+          "y": 515.875,
+          "width": 198.765625,
+          "height": 20.796875,
+          "top": 515.875,
+          "right": 259.375,
+          "bottom": 536.671875,
+          "left": 60.609375
+        }
+      },
+      {
+        "selector": "business-case business-case-lite",
+        "text": "EXAMPLE\nFIT-OUT BUSINESS\nMore projects.\nLess profit.\n\nUnpriced changes quietly eat the margin.\n\nPlanned profit\nAED 50,000\n20% margin\nAfter AED 15k of unpriced changes\nAED 35,000\n14% margin\nSee the plan that fixes it\n↗\n\nIllustrative figures on AED 250k of work.",
+        "bounds": {
+          "x": 16,
+          "y": 600.671875,
+          "width": 288,
+          "height": 456.28125,
+          "top": 600.671875,
+          "right": 304,
+          "bottom": 1056.953125,
+          "left": 16
+        }
+      },
+      {
+        "selector": "mobile-start",
+        "text": "Your free planNo card neededGet my free plan",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        }
+      }
+    ]
+  }
+]

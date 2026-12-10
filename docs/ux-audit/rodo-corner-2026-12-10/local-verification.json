@@ -1,0 +1,164 @@
+{
+  "passed": 266,
+  "reports": [
+    {
+      "width": 320,
+      "theme": "light",
+      "geometry": {
+        "x": 118,
+        "y": 676,
+        "right": 308,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "geometry": {
+        "x": 118,
+        "y": 676,
+        "right": 308,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "geometry": {
+        "x": 188,
+        "y": 676,
+        "right": 378,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "geometry": {
+        "x": 188,
+        "y": 676,
+        "right": 378,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "geometry": {
+        "x": 566,
+        "y": 676,
+        "right": 756,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "geometry": {
+        "x": 566,
+        "y": 676,
+        "right": 756,
+        "bottom": 768,
+        "width": 190,
+        "height": 92
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "geometry": {
+        "x": 1202,
+        "y": 718,
+        "right": 1416,
+        "bottom": 820,
+        "width": 214,
+        "height": 102
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "geometry": {
+        "x": 1202,
+        "y": 718,
+        "right": 1416,
+        "bottom": 820,
+        "width": 214,
+        "height": 102
+      },
+      "roleButtons": 3,
+      "writeCalls": 0
+    }
+  ],
+  "motion": [
+    {
+      "role": "analyst",
+      "animations": [
+        {
+          "name": "rd-role-blink",
+          "duration": 6800
+        },
+        {
+          "name": "rd-gentle-look",
+          "duration": 10800
+        },
+        {
+          "name": "rd-role-blink",
+          "duration": 6800
+        }
+      ]
+    },
+    {
+      "role": "researcher",
+      "animations": [
+        {
+          "name": "rd-role-blink",
+          "duration": 6800
+        },
+        {
+          "name": "rd-gentle-look",
+          "duration": 11600
+        },
+        {
+          "name": "rd-role-blink",
+          "duration": 6800
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "animations": [
+        {
+          "name": "rd-gentle-look",
+          "duration": 9600
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "scope": "Real Pilot frontend and shared styles; synthetic in-memory records; no real data, AI or outbound writes."
+}

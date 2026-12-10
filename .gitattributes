@@ -1,0 +1,2 @@
+# Spreadsheet exports intentionally use CRLF; keep their bytes and ignore CR at EOL.
+*.csv -text whitespace=cr-at-eol

@@ -1,0 +1,225 @@
+{
+  "as_of": "2026-12-10 Asia/Dubai",
+  "required_csv_files": 18,
+  "expert_perspectives": 90,
+  "source_records": 135,
+  "document_checks": 176,
+  "browser_checks": 27,
+  "files": [
+    {
+      "path": "01_expert_commercial_reviews.csv",
+      "bytes": 62197,
+      "sha256": "c83081c9199ff524ff85df03225ecec82bdc0dfc9408b6b3fd641edf834f7603"
+    },
+    {
+      "path": "02_customer_segments.csv",
+      "bytes": 5743,
+      "sha256": "b49793d03c919a68f575af7791b8d62ea380c732ac8d1ab0c5eee21af860c44a"
+    },
+    {
+      "path": "03_revenue_models.csv",
+      "bytes": 6455,
+      "sha256": "b29d69c28fa4a03dceaa3d4dcd2c2bd507c619dbad92304c3696bb95436e8c75"
+    },
+    {
+      "path": "04_financial_scenarios.csv",
+      "bytes": 10658,
+      "sha256": "bce9b09ec27fcd7d9cdbfd6b770ffc7a377a39149694c8c6f4a7a8f90cfe9575"
+    },
+    {
+      "path": "05_ai_cost_optimisation.csv",
+      "bytes": 5818,
+      "sha256": "f46519fbb1a13159b1dfb1d8db792e866e5517c4e947a58d3010169471a988c1"
+    },
+    {
+      "path": "06_marketing_channels.csv",
+      "bytes": 7685,
+      "sha256": "8772bbb416292ecc9d979d921146a258e1abebab783c1c438fe06c5e4be4fa2c"
+    },
+    {
+      "path": "07_research_led_marketing.csv",
+      "bytes": 4339,
+      "sha256": "4246931372fb0fc256c0bccb9cd338ee12ab544244cb3d6937cd085ec2434ac5"
+    },
+    {
+      "path": "08_strategic_partnerships.csv",
+      "bytes": 10646,
+      "sha256": "9e01d8ab0a869c1cb67c79026b366f241c340df04d978463d5d61fa7fa4d77cc"
+    },
+    {
+      "path": "09_investor_target_list.csv",
+      "bytes": 11742,
+      "sha256": "654fab1289f16b2772ee98567bb4e40ad935e20c665878724d543bd0f5ae19e6"
+    },
+    {
+      "path": "10_acquisition_landscape.csv",
+      "bytes": 14506,
+      "sha256": "3de9d7544c6cb73c377ddcf495aa8dde0f91e3e3cfac9851eb48b3ed2bc05aa1"
+    },
+    {
+      "path": "11_competitor_analysis.csv",
+      "bytes": 13243,
+      "sha256": "7041e0256c1d84897415669ef2ca69bc312e83669dec9a3e05e398e3b0decb62"
+    },
+    {
+      "path": "12_business_moat_analysis.csv",
+      "bytes": 5754,
+      "sha256": "fd4aab4d7daa41f0a19ea8ff65584e422e8baf114f1ef48b5a70fcf4f737f37b"
+    },
+    {
+      "path": "13_customer_validation.csv",
+      "bytes": 7987,
+      "sha256": "9902386955b8fbeff320deece47318396dfde8bd8e816272762643dd757a1b86"
+    },
+    {
+      "path": "14_founder_networking_plan.csv",
+      "bytes": 6908,
+      "sha256": "5539b255d44a9343f33ec0f049c4e9d3badee5124b8f3cbf9394bcbee6104a67"
+    },
+    {
+      "path": "15_baselattice_risk_register.csv",
+      "bytes": 7007,
+      "sha256": "dd42bc0763bab3c33b56e949d2f004e0561173a8632c55e944951aa777aa1522"
+    },
+    {
+      "path": "16_commercial_roadmap.csv",
+      "bytes": 6264,
+      "sha256": "7e198319db763b98da419b2e3c76bab7f4d157bf11b2516d2a5c2d1de2d9e578"
+    },
+    {
+      "path": "17_expert_disagreements.csv",
+      "bytes": 6728,
+      "sha256": "c4e8b94b4aebf738f55f09a503583aa767b71db55340cbeb14dc772e328f64ad"
+    },
+    {
+      "path": "18_research_sources.csv",
+      "bytes": 79354,
+      "sha256": "2241dc5ac407b4839b8e1142714b5e59cac7f20ece2302b6b239f00546a564ef"
+    },
+    {
+      "path": "README.txt",
+      "bytes": 6371,
+      "sha256": "64d941106f0d5345debae68eb3c75fa20e8db7257c14a2586eff4e350aed0e97"
+    },
+    {
+      "path": "browser-verification.json",
+      "bytes": 1505,
+      "sha256": "436207a97d89a7037e498d35e461c1cddd739fa34c70a35d3e8c76ef96fd26f4"
+    },
+    {
+      "path": "build_expert_reviews.py",
+      "bytes": 46665,
+      "sha256": "8861e6ab4c95ad9bc0086a083c5c841bb4fd900b04966be934cdb2336802e991"
+    },
+    {
+      "path": "build_landscape.py",
+      "bytes": 49617,
+      "sha256": "395586adc37c11496f429a5addf6177704ec9fafbb05b6e5b6c91d2c1d87d82b"
+    },
+    {
+      "path": "build_report.py",
+      "bytes": 24082,
+      "sha256": "75939617dfe87a01791573ac97ceb8c2ede7bb1600e8a7f2977768a3f97578c9"
+    },
+    {
+      "path": "build_sources.py",
+      "bytes": 11848,
+      "sha256": "41d62d323b108ff8560ddafad7613376596daca8c2d64516888801bab1bb6b82"
+    },
+    {
+      "path": "build_strategy_data.py",
+      "bytes": 73306,
+      "sha256": "e3ebd1fc525b203ab5870a4c525d42fcec30a851205e3789e9f643f4dd7bf9d7"
+    },
+    {
+      "path": "churn_support_sensitivity.csv",
+      "bytes": 5758,
+      "sha256": "3afc71380f25eb86e46bbe32f836b05c680721dcf9163c390f4398e253bf26a2"
+    },
+    {
+      "path": "data_browser.html",
+      "bytes": 384361,
+      "sha256": "9dccb9752a2bffb6f2e1758dccd73a1a94f45bd069c9220a1f1fb363a0c2cf2a"
+    },
+    {
+      "path": "evidence/calculator-390.png",
+      "bytes": 58175,
+      "sha256": "a9fed8f007ade64c4a75c97726f57b99ea60488029bdef7564d9a6c1a6255720"
+    },
+    {
+      "path": "evidence/panel-390.png",
+      "bytes": 55821,
+      "sha256": "007625c074ae50c0cd44d7f57eb69cfcc27cd5fbc9da6126df22b2c88e269121"
+    },
+    {
+      "path": "evidence/report-1440.png",
+      "bytes": 114910,
+      "sha256": "142274b8c10e40d343f30a563cce75bb4944270070e18c4ef5197422b8093a2f"
+    },
+    {
+      "path": "evidence/report-390.png",
+      "bytes": 73084,
+      "sha256": "4fc1968247f5a556794af8f56d23f36d124ed311db19fbf935d289b4c404a3fe"
+    },
+    {
+      "path": "expert_roundtable.html",
+      "bytes": 98868,
+      "sha256": "81a81b81cc6914b73c47e84b7282e7f91d1dc430439a93b109993b66588775ed"
+    },
+    {
+      "path": "financial_assumptions.json",
+      "bytes": 2893,
+      "sha256": "5afa7644df5d998ca257568555e2752df5264571ae28df4b7fe8f63beece54e7"
+    },
+    {
+      "path": "financial_metrics.csv",
+      "bytes": 6491,
+      "sha256": "a67e75f620ed1f73935a64ee14e518678b198222277176df569d1c55e7d24529"
+    },
+    {
+      "path": "financial_model.html",
+      "bytes": 11491,
+      "sha256": "7b336184b063bb31db1f8b264249762cee7db81f25b67de33da8bdc87aaaf53d"
+    },
+    {
+      "path": "financial_model.py",
+      "bytes": 13054,
+      "sha256": "457b2be4ef666d8c2f91efb4ea784123c3b7acb5bbf26b62c6ccd1ad08dc1718"
+    },
+    {
+      "path": "index.html",
+      "bytes": 88155,
+      "sha256": "d370d052672431027f56f11c20e2f2a4868c533d73389b649afd88498f8a489e"
+    },
+    {
+      "path": "monthly_cashflow.csv",
+      "bytes": 6863,
+      "sha256": "27f96939390b3e1bc55e9e781a88605d218dcaa0fcf42656834c258375501683"
+    },
+    {
+      "path": "monthly_cashflow_downside.csv",
+      "bytes": 5498,
+      "sha256": "12b81e747432d6d68a4afcd412750766780e555ca9a97ced825c2871bd7474d5"
+    },
+    {
+      "path": "pricing_sensitivity.csv",
+      "bytes": 30481,
+      "sha256": "1f4eafd0e653c5d1dcbbdeef4c1be0c1f092487d9161442ab8ece014f212a4ff"
+    },
+    {
+      "path": "strategy_content.html",
+      "bytes": 64435,
+      "sha256": "76e59f290c58b0aac954b680ebde3344d6c8defe5d889b326754d73de792b8cc"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 11352,
+      "sha256": "e79478b2b493fd8dc4bf5fb9a7f6ac4fa61a6b0c89d5fd10c54cefc21e7e0989"
+    },
+    {
+      "path": "verify_pack.py",
+      "bytes": 7474,
+      "sha256": "a8551312cfd54cd289d3f57eb8632e86fb65dde392cbfa43e45073dd0798a5e9"
+    }
+  ]
+}

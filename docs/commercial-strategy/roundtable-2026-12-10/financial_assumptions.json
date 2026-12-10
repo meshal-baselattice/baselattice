@@ -1,0 +1,157 @@
+{
+  "currency": "AED",
+  "checked": "2026-12-10",
+  "scenarios": {
+    "Conservative": {
+      "price": 199,
+      "ai": 25,
+      "research": 10,
+      "infra": 5,
+      "notifications": 2,
+      "integrations": 4,
+      "support_hours": 0.8,
+      "support_rate": 50,
+      "churn": 0.06,
+      "net_growth": 0.01,
+      "marketing": [
+        500,
+        1000,
+        2000,
+        10000,
+        20000,
+        200000
+      ]
+    },
+    "Expected": {
+      "price": 299,
+      "ai": 12,
+      "research": 4,
+      "infra": 3,
+      "notifications": 1,
+      "integrations": 2,
+      "support_hours": 0.3,
+      "support_rate": 50,
+      "churn": 0.025,
+      "net_growth": 0.03,
+      "marketing": [
+        0,
+        250,
+        750,
+        5000,
+        10000,
+        100000
+      ]
+    },
+    "Optimistic": {
+      "price": 499,
+      "ai": 8,
+      "research": 3,
+      "infra": 2,
+      "notifications": 1,
+      "integrations": 1,
+      "support_hours": 0.16,
+      "support_rate": 50,
+      "churn": 0.01,
+      "net_growth": 0.05,
+      "marketing": [
+        0,
+        250,
+        500,
+        3000,
+        7000,
+        70000
+      ]
+    }
+  },
+  "customer_counts": [
+    10,
+    50,
+    100,
+    500,
+    1000,
+    10000
+  ],
+  "tested_prices": [
+    49,
+    99,
+    199,
+    299,
+    499
+  ],
+  "fixed_costs": [
+    7500,
+    7500,
+    7500,
+    20000,
+    35000,
+    250000
+  ],
+  "sales_hours": [
+    20,
+    30,
+    40,
+    100,
+    180,
+    1500
+  ],
+  "sales_hourly_value": 100,
+  "payment_rate": 0.036000000000000004,
+  "payment_flat": 1,
+  "opening_cash": 60000,
+  "one_time_setup": 6000,
+  "usd_to_aed": 3.6725,
+  "fixed_small_scale": {
+    "platform_minimum": 400,
+    "tools": 200,
+    "admin_accounting": 250,
+    "security_legal_reserve": 400,
+    "contingency": 250,
+    "non_delivery_founder_compensation": 6000
+  },
+  "fixed_capacity_notes": "At 500: AED20k; 1k: AED35k; 10k: AED250k including engineering/admin/sales payroll; support remains variable. Vendor quotes and staffing validation required.",
+  "lifetime_value_warning": "Geometric churn approximation; no expansion or discounting; 36-month version shown. Not reliable with a ten-business cohort.",
+  "gross_profit_definition": "Revenue less variable paid delivery COGS; fixed platform baseline classified as opex for management modeling, not audited SaaS accounting.",
+  "runway_warning": "Snapshot runway differs from monthly cashflow; upfront annual subscriptions excluded; negative cash means funding gap, never automatic funding.",
+  "cashflow_gross_adds": [
+    0,
+    2,
+    3,
+    5,
+    3,
+    3,
+    6,
+    7,
+    8,
+    10,
+    12,
+    15
+  ],
+  "cashflow_free_cohort": [
+    5,
+    6,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "cashflow_unique_setups": [
+    5,
+    3,
+    2,
+    0,
+    3,
+    3,
+    6,
+    7,
+    8,
+    10,
+    12,
+    15
+  ]
+}

@@ -78,7 +78,7 @@ test('reports use fixed action names, preserve funnels, and never display legacy
   assert.equal(r.website[1].fromPrev, 50);
   assert.deepEqual(r.chatStops, [{ after: '2', visits: 1 }]);
   assert.equal(r.scroll.find(s => s.depth === 50).visits, 50);
-  assert.equal(r.clicks[0].label, 'Request a free plan');
+  assert.equal(r.clicks[0].label, 'Request free access');
   assert.ok(!JSON.stringify(r).includes('Private'));
   assert.ok(!JSON.stringify(r).includes('private-customer'));
 });
@@ -102,6 +102,6 @@ test('32-character visit IDs survive storage and the admin report; unsafe payloa
   assert.equal(r.days, 1);
   assert.ok(r.visits >= 1);
   assert.ok(r.pages.some(p => p.page === 'home' && p.views >= 1));
-  assert.ok(r.clicks.some(c => c.action === 'view_sample' && c.label === 'View sample plan'));
+  assert.ok(r.clicks.some(c => c.action === 'view_sample' && c.label === 'See a sample plan'));
   assert.ok(!JSON.stringify(r).includes(secret));
 });

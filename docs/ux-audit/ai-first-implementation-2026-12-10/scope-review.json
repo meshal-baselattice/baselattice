@@ -1,0 +1,440 @@
+{
+  "reviewed_client_date": "2026-12-10",
+  "timezone": "Asia/Dubai",
+  "reviewer": "Independent onboarding workstream shipping review",
+  "method": "Source inspection of public page and active implementation, approved task comparison; existing successful synthetic onboarding browser/API runs copied, not re-labelled as new tests. No production, real-device, real-AT or real-customer result implied.",
+  "overall": "Core direction is implemented locally with explicit limitations; approval of a research direction does not turn future experiments and unrun validation into completed functionality. No serious new public capability overclaim found.",
+  "public_page": {
+    "files": [
+      "public/index.html",
+      "public/assets/business-update.css",
+      "public/assets/business-update.js"
+    ],
+    "passes": [
+      "Native labelled select with 48px minimum height and16px text",
+      "Polite atomic live result region",
+      "Native evidence disclosure with44px summary",
+      "Monochrome and Geist preserved",
+      "Reviewed access qualification explicitly visible on mobile",
+      "Scripted/no-live-AI/no-customer-result disclosure",
+      "Team sign-in and continuous external sources are explicitly excluded in FAQ",
+      "New Memory/Now descriptions match actual local source capability"
+    ],
+    "minor_correction_sent_to_root": {
+      "issue": "Example effect text always says only expected date changes, even for original/unknown selections; original invoice line can be misread as the updated date.",
+      "suggestion": "Give each scenario specific effect copy and label14Dec as original recorded date or render a before/after.",
+      "status": "Resolved: original customer record explicitly labelled; all three selection branches have matching result and effect copy."
+    },
+    "remaining_validation": [
+      "Real phone keyboard/native select and assistive-tech experience",
+      "Physical one-handed interaction",
+      "Representative performance and consented real-user comprehension"
+    ]
+  },
+  "highest_value_remaining_scope": [
+    "Full field-level claim provenance, conflict and freshness policies (D06/D07/D26) are foundations only, not complete verification.",
+    "Active-state feedback is truthful; a universal15-state engine and cancellation semantics are not fully implemented (D18).",
+    "Durable capture works; triaged review debt and outcome loops remain later work (D27/D32).",
+    "AT/physical-device/live-AI and real-customer gates are still required; do not claim all recommended experiments passed."
+  ],
+  "conditional_future_features": [
+    "Authenticated team membership and multi-business access",
+    "Read-only external source connectors and research watches",
+    "Pinned generated/shared decision environments",
+    "Autonomous or federated agents and causal counterfactual business twins"
+  ],
+  "task_scope": [
+    {
+      "task_id": "D01",
+      "component": "Currency/profile and commitments",
+      "priority": "P0",
+      "review_status": "implemented",
+      "conclusion": "Original currency is retained; default switch blocked when monetary values exist; write/approval race protected.",
+      "evidence": [
+        "server/store.js",
+        "server/workspace.js",
+        "test/workspace-integrity.test.js"
+      ]
+    },
+    {
+      "task_id": "D02",
+      "component": "Invoice aging",
+      "priority": "P0",
+      "review_status": "implemented",
+      "conclusion": "Undated open commitments have an explicit unknown-date bucket and agree with filters.",
+      "evidence": [
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D03",
+      "component": "Generation progress",
+      "priority": "P0",
+      "review_status": "implemented",
+      "conclusion": "Generation shows persisted request lifecycle and request start time; both synthetic generation phases and timed setup steps removed.",
+      "evidence": [
+        "server/onboarding.js",
+        "public/app/assets/onboard.js",
+        "test/onboarding-experience.test.js"
+      ]
+    },
+    {
+      "task_id": "D04",
+      "component": "Assistant network error",
+      "priority": "P0",
+      "review_status": "implemented",
+      "conclusion": "Assistant and onboarding errors retain drafts, explain uncertainty and permit authoritative status checks; text assistant retry IDs are stable.",
+      "evidence": [
+        "public/app/assets/assistant.js",
+        "public/app/assets/onboard.js",
+        "server/assistant.js"
+      ]
+    },
+    {
+      "task_id": "D05",
+      "component": "Production/mobile hero",
+      "priority": "P0",
+      "review_status": "implemented_local_source",
+      "conclusion": "Public hero visibly discloses reviewed early access on mobile; source has new scripted daily-loop example. Deployment not done by this workstream.",
+      "evidence": [
+        "public/index.html",
+        "public/assets/business-update.css",
+        "public/assets/business-update.js"
+      ]
+    },
+    {
+      "task_id": "D06",
+      "component": "Claim provenance",
+      "priority": "P0",
+      "review_status": "foundation_implemented_full_claim_model_remaining",
+      "conclusion": "Memory distinguishes owner notes, planned records, saved actions and AI responses. Full field-level claim/conflict/verification model is not implemented; do not claim independently verified business facts.",
+      "evidence": [
+        "server/business-memory.js",
+        "server/rodo-tools.js",
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D07",
+      "component": "Freshness/read model",
+      "priority": "P0",
+      "review_status": "foundation_implemented_claim_policy_remaining",
+      "conclusion": "Capture dates and record-edit times are distinct from real-world confirmation; return guidance uses device visit age. No per-claim confirmed_at/review_after freshness policy is implemented.",
+      "evidence": [
+        "server/business-memory.js",
+        "server/rodo-agent.js",
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D08",
+      "component": "Pending approvals",
+      "priority": "P0",
+      "review_status": "existing_hardened_partial",
+      "conclusion": "Existing explicit actions now show field previews, revisions/expiry and receipts with correction links; server authority/idempotence remains. Pending suggestion count is explicitly recent, not a complete lifetime approval ledger.",
+      "evidence": [
+        "public/app/assets/assistant.js",
+        "server/assistant.js",
+        "server/store.js",
+        "test/assistant.test.js"
+      ]
+    },
+    {
+      "task_id": "D09",
+      "component": "Business scope",
+      "priority": "P0 conditional",
+      "review_status": "existing_hardened_gate_for_future",
+      "conclusion": "Current owner-scoped routes/tools/export use trusted server session. Real member roles and multi-business membership remain gated features.",
+      "evidence": [
+        "server/workspace.js",
+        "server/rodo-tools.js",
+        "test/business-memory.test.js"
+      ]
+    },
+    {
+      "task_id": "D10",
+      "component": "First-value discovery",
+      "priority": "P1",
+      "review_status": "implemented_behavior_requires_live_validation",
+      "conclusion": "Incident-led tailored opener, unknown/skip paths, grounded early-insight prompt and editable summary implemented. Live model comprehension/first-value timing has not been measured.",
+      "evidence": [
+        "server/prompts.js",
+        "public/app/assets/onboard.js",
+        "test/onboarding-experience.test.js"
+      ]
+    },
+    {
+      "task_id": "D11",
+      "component": "Pilot creation receipt",
+      "priority": "P1",
+      "review_status": "implemented",
+      "conclusion": "Creation receipt distinguishes agreed plan version, prepared workflow intentions and facts/results still to check.",
+      "evidence": [
+        "public/app/assets/onboard.js"
+      ]
+    },
+    {
+      "task_id": "D12",
+      "component": "Now/Rodo/Memory navigation",
+      "priority": "P1",
+      "review_status": "implemented",
+      "conclusion": "Now/Rodo/Memory is primary with legacy hash aliases and all detail records still available.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "public/app/assets/workspace.css"
+      ]
+    },
+    {
+      "task_id": "D13",
+      "component": "Update capture",
+      "priority": "P1",
+      "review_status": "implemented",
+      "conclusion": "Original owner note capture is durable and does not invoke AI or silently edit structured records. Ten-second performance target remains unvalidated.",
+      "evidence": [
+        "server/workspace.js",
+        "server/store.js",
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D14",
+      "component": "Draft recovery",
+      "priority": "P1",
+      "review_status": "hardened_with_explicit_limits",
+      "conclusion": "Tab-only draft retention, unload guards, plain recovery, authoritative history checks and memory/text-assistant operation IDs exist. Full cross-device offline reconciliation and file retry idempotence are not established.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "public/app/assets/assistant.js",
+        "public/app/assets/onboard.js"
+      ]
+    },
+    {
+      "task_id": "D15",
+      "component": "Bounded decision renderer",
+      "priority": "P1",
+      "review_status": "bounded_baseline_implemented",
+      "conclusion": "Current-record-derived two-option decision sheet is safe deterministic output. General model-emitted view schemas and arbitrary generative layout are not shipped.",
+      "evidence": [
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D16",
+      "component": "Risk communication",
+      "priority": "P1",
+      "review_status": "existing_hardened",
+      "conclusion": "Recorded risk/attention evidence and next-step options distinguish stored signal from complete business health or verified financial results.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "server/rodo-watch.js",
+        "server/rodo-agent.js"
+      ]
+    },
+    {
+      "task_id": "D17",
+      "component": "Proactive brief controls",
+      "priority": "P1",
+      "review_status": "implemented",
+      "conclusion": "Scheduled reviews are opt-in with daily/weekly preference; off supports on-demand saved-record checks; existing snooze/dismiss and no-external-delivery scope disclosed.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "server/rodo-agent.js",
+        "server/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D18",
+      "component": "Rodo state model",
+      "priority": "P1",
+      "review_status": "active_states_hardened_full_taxonomy_remaining",
+      "conclusion": "Actual idle/pending/job/error/approval/receipt and uncertain completion feedback is improved. Full fifteen-state shared enum and interruption/cancellation support across every operation are not established; unsupported operations must not be advertised.",
+      "evidence": [
+        "public/app/assets/assistant.js",
+        "public/app/assets/onboard.js",
+        "docs/future-uiux/roundtable-2026-12-10/07_rodo_interaction_states.csv"
+      ]
+    },
+    {
+      "task_id": "D19",
+      "component": "Document extraction review",
+      "priority": "P1",
+      "review_status": "existing_preview_improved_partial",
+      "conclusion": "Supported file intake and explicit field previews remain; files/partial extraction are scoped. Per-field excerpt alignment, confidence workflow and permanent source archive remain unimplemented.",
+      "evidence": [
+        "public/app/assets/assistant.js",
+        "server/assistant.js"
+      ]
+    },
+    {
+      "task_id": "D20",
+      "component": "Voice input",
+      "priority": "P1",
+      "review_status": "existing_with_recovery_validation_pending",
+      "conclusion": "User-triggered browser voice plus text fallback remains. Real physical microphone/noise/denied-permission and complete voice-interruption tests still required.",
+      "evidence": [
+        "public/app/assets/voice.js",
+        "public/app/assets/onboard.js"
+      ]
+    },
+    {
+      "task_id": "D21",
+      "component": "Visual tokens",
+      "priority": "P0",
+      "review_status": "implemented_core_tokens_validation_pending",
+      "conclusion": "Black/white and Geist retained; light-green text contrast fixed and critical controls/focus/reduced-motion touched. Entire theme-state contrast and forced-colours process is not certified.",
+      "evidence": [
+        "public/app/assets/workspace.css",
+        "public/app/assets/discovery.css",
+        "public/assets/business-update.css"
+      ]
+    },
+    {
+      "task_id": "D22",
+      "component": "Navigation/modal accessibility",
+      "priority": "P0",
+      "review_status": "browser_validated_real_AT_pending",
+      "conclusion": "Modal focus, Escape/return and keyboard controls reviewed/tested in Chrome. Actual VoiceOver/NVDA, accessible authentication end-to-end and all complete processes remain manual validation requirements.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "public/app/assets/onboard.js",
+        "docs/ux-audit/ai-first-implementation-2026-12-10/onboarding/checks.json"
+      ]
+    },
+    {
+      "task_id": "D23",
+      "component": "RTL/localisation",
+      "priority": "P2",
+      "review_status": "future_near_term_localisation",
+      "conclusion": "Some Unicode-safe text rendering exists; full translated Arabic UI, localisation resources and native-speaker/RTL validation are not implemented.",
+      "evidence": [
+        "public/app/assets/discovery.css",
+        "public/app/assets/workspace.css"
+      ]
+    },
+    {
+      "task_id": "D24",
+      "component": "Account/data controls",
+      "priority": "P1",
+      "review_status": "export_implemented_closure_existing",
+      "conclusion": "Owner-authenticated export includes notes, receipts, plan/history/records; existing onboarding data controls remain. Dedicated returning-owner closure discoverability and retention UX should be validated.",
+      "evidence": [
+        "server/workspace.js",
+        "server/onboarding.js",
+        "public/app/assets/workspace.js",
+        "test/business-memory.test.js"
+      ]
+    },
+    {
+      "task_id": "D25",
+      "component": "Team membership",
+      "priority": "P0 conditional",
+      "review_status": "conditional_deferred",
+      "conclusion": "No real employee/advisor membership or permissions shipped. Public FAQ explicitly says owner-managed and no separate team accounts.",
+      "evidence": [
+        "public/index.html"
+      ]
+    },
+    {
+      "task_id": "D26",
+      "component": "Conflicting updates",
+      "priority": "P2",
+      "review_status": "future_data_model",
+      "conclusion": "Conflicting original notes survive but no dedicated disputed-claim resolver is implemented. This is a later data-model capability, not a shipped claim.",
+      "evidence": [
+        "server/business-memory.js"
+      ]
+    },
+    {
+      "task_id": "D27",
+      "component": "Outcome review",
+      "priority": "P2",
+      "review_status": "future_structured_outcomes",
+      "conclusion": "Decision notes can retain intent, but no structured outcome/review scheduler is added. Do not claim measured business outcomes.",
+      "evidence": [
+        "public/app/assets/workspace.js"
+      ]
+    },
+    {
+      "task_id": "D28",
+      "component": "External watch experiment",
+      "priority": "P2 conditional",
+      "review_status": "conditional_experiment_deferred",
+      "conclusion": "External source/watch pipeline not implemented; public and app copy explicitly describe saved-record scope.",
+      "evidence": [
+        "public/index.html",
+        "server/rodo-agent.js"
+      ]
+    },
+    {
+      "task_id": "D29",
+      "component": "One-source connector",
+      "priority": "P2 conditional",
+      "review_status": "conditional_connector_deferred",
+      "conclusion": "No inbox/bank/accounting connector implemented or requested access; connector scopes/dedupe/revocation need a separately selected source.",
+      "evidence": [
+        "public/index.html"
+      ]
+    },
+    {
+      "task_id": "D30",
+      "component": "Performance and operating budget",
+      "priority": "P1",
+      "review_status": "existing_cost_controls_field_baseline_pending",
+      "conclusion": "Existing bounded AI credits/budgets and call logs remain. Useful-outcome unit cost and representative physical-device/slow-network p75 baseline are not measured.",
+      "evidence": [
+        "server/ai.js",
+        "server/config.js",
+        "server/assistant.js"
+      ]
+    },
+    {
+      "task_id": "D31",
+      "component": "Research release gate",
+      "priority": "P1",
+      "review_status": "real_customer_gate_pending",
+      "conclusion": "Synthetic tests and simulations do not complete real-customer/AT recruitment, study or longitudinal validation. No fabricated validation outcome is asserted.",
+      "evidence": [
+        "docs/future-uiux/roundtable-2026-12-10/17_testing_and_validation_plan.csv"
+      ]
+    },
+    {
+      "task_id": "D32",
+      "component": "Complete queue and captured-note review",
+      "priority": "P1",
+      "review_status": "queue_implemented_note_reconciliation_partial",
+      "conclusion": "Attention queue has complete counts and load-more; original notes distinguish capture from actions. A triaged unreviewed-note reconciliation backlog with impact and batch review is not implemented.",
+      "evidence": [
+        "public/app/assets/workspace.js",
+        "public/app/assets/assistant.js",
+        "server/rodo-agent.js"
+      ]
+    },
+    {
+      "task_id": "D33",
+      "component": "Cached and pinned decision views",
+      "priority": "P1 conditional",
+      "review_status": "existing_cache_safeguards_future_pinned_views",
+      "conclusion": "Existing AI insights are fingerprint-scoped and invalidated after record changes. New pinned/generated shared views and permission-aware cache model remain conditional; no pinned-view feature was introduced.",
+      "evidence": [
+        "server/rodo-agent.js",
+        "test/rodo-agent.test.js"
+      ]
+    }
+  ],
+  "onboarding_evidence": {
+    "browser_checks": "onboarding/checks.json",
+    "browser_check_count": 17,
+    "browser_screen_captures": 10,
+    "integration_tests": 6,
+    "integration_result": "PASS",
+    "browser_result": "PASS",
+    "limits": "Chrome viewport emulation with mock AI and one controlled pending-response probe, not production/live-AI/physical/AT evidence."
+  },
+  "additional_integrated_work": [
+    "Durable text-request operation IDs prevent duplicate AI execution/credits after lost responses.",
+    "Exact owner-scoped memory source endpoint/drawer with original note and receipt diffs.",
+    "Revision/currency/expiry-bound proposal previews and source correction receipts.",
+    "Complete 425-item attention queue paging with stable-version change detection.",
+    "Sticky composer focus obscuration reproduced and fixed at mobile/desktop widths."
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "checks": [
+    {
+      "task": "D01",
+      "auditIssue": "AUD-L01",
+      "scope": "LOCAL_MOCK",
+      "observedFact": "Currency/profile reinterpretation: amount 10000 unchanged; AED display becomes INR",
+      "evidence": "evidence/local-observations.json#LOCAL-CURRENCY",
+      "alignment": "Pass alignment; per-record currency is proposed remedy, not existing feature",
+      "priorityInterpretation": "Task P0 is director release ordering; audit P1 denotes high defect/UX severity; no claim of confirmed live backend failure"
+    },
+    {
+      "task": "D02",
+      "auditIssue": "AUD-L02",
+      "scope": "LOCAL_MOCK",
+      "observedFact": "Undated 2000 invoice appears 31\u201360 late tile but not Late list",
+      "evidence": "evidence/local-observations.json#LOCAL-NO-DUE",
+      "alignment": "Pass alignment; boundary tests are acceptance work still to perform",
+      "priorityInterpretation": "Task P0 is director release ordering; audit P1 denotes high defect/UX severity; no claim of confirmed live backend failure"
+    },
+    {
+      "task": "D03",
+      "auditIssue": "AUD-L03",
+      "scope": "LOCAL_SOURCE + LOCAL_MOCK_UI",
+      "observedFact": "Named stages marked done from elapsed-time timer, not backend events",
+      "evidence": "public/app/assets/onboard.js:57-74; evidence/local-generation-375.png",
+      "alignment": "Pass alignment; 90-second hold is proposed acceptance experiment, not performed audit",
+      "priorityInterpretation": "Task P0 is director release ordering; audit P1 denotes high defect/UX severity; no claim of confirmed live backend failure"
+    },
+    {
+      "task": "D04",
+      "auditIssue": "AUD-L04",
+      "scope": "LOCAL_MOCK_FAULT_INJECTION",
+      "observedFact": "Aborted assistant POST retains draft and exposes Failed to fetch",
+      "evidence": "evidence/local-network-error-375.png; evidence/local-observations.json#LOCAL-NETWORK",
+      "alignment": "Pass alignment; request IDs/idempotency acceptance is future verification, not audit pass",
+      "priorityInterpretation": "Task P0 is director release ordering; audit P1 denotes high defect/UX severity; no claim of confirmed live backend failure"
+    },
+    {
+      "task": "D05",
+      "auditIssue": "AUD-P01",
+      "scope": "PRODUCTION_OBSERVED",
+      "observedFact": "Mobile hero omits reviewed-access qualification present downstream/desktop",
+      "evidence": "evidence/production-home-375.png; evidence/production-start-375.html",
+      "alignment": "Pass alignment; exact deployed/local revision must be checked before patching",
+      "priorityInterpretation": "Task P0 is director release ordering; audit P1 denotes high defect/UX severity; no claim of confirmed live backend failure"
+    }
+  ],
+  "source": "15_developer_implementation_tasks.csv; evidence/audit_notes.json",
+  "result": "All D01\u2013D05 align to scoped evidence. No implementation or deployment claimed."
+}

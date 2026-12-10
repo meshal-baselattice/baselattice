@@ -1,0 +1,31 @@
+/* Progressive discovery preserves the existing monochrome identity and Geist stack. */
+.interview-page .discovery-choices{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.interview-page .discovery-choices .skip-q{min-height:44px;padding:10px 5px;text-underline-offset:4px}
+.interview-page .discovery-choices .skip-q:disabled{opacity:.5;cursor:default}
+.interview-page .discovery-insight{margin:8px 0 2px;padding:18px;border:1px solid #555;border-radius:10px;background:#111;color:#f5f5f5;max-width:70ch}
+.interview-page .discovery-insight .k{margin:0 0 8px;color:#fff;font-size:12px}
+.interview-page .discovery-insight p{margin:0 0 10px;line-height:1.6}
+.interview-page .discovery-insight p:last-child{margin:0;color:#bbb;font-size:13px}
+.interview-page .discovery-notice{margin:8px 0 10px;line-height:1.6}
+.interview-page #check-answer{margin-bottom:10px}
+.interview-page .discovery-receipt{margin:20px 0;display:grid;gap:12px;border-block:1px solid #333;padding-block:16px}
+.interview-page .discovery-receipt>div{display:grid;gap:3px}
+.interview-page .discovery-receipt dt{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#aaa}
+.interview-page .discovery-receipt dd{margin:0;font-size:14px;line-height:1.65;color:#f5f5f5}
+.interview-page .gen-screen .row{justify-content:center;flex-wrap:wrap}
+.interview-page #gen-status{max-width:42ch;margin-inline:auto}
+.interview-page #gen-connection{max-width:48ch;margin:16px auto}
+.interview-page :is(button,a,summary):focus-visible{outline:2px solid #fff;outline-offset:4px}
+.interview-page .thread .say{overflow-wrap:anywhere;unicode-bidi:plaintext}
+.interview-page .thread .discovery-insight{overflow-wrap:anywhere}
+.interview-page .plan{--go:#f5f5f5;--warn:#ddd}
+.interview-page .plan :is(.part-n,.chk.ok,.chk.change){border-color:#555}
+.interview-page .plan .do{background:#151515;border-color:#444}
+.interview-page .plan .ck.on{color:#101010}
+.interview-page .flow-strip li.done span{background:#ddd;color:#101010}
+.interview-page .flow-strip li.now{border-color:#777}
+.interview-page .who-box span.is-typing{color:#ddd}
+.interview-page .map-btn .ring{background:conic-gradient(#f5f5f5 calc(var(--p)*1%),#333 0)}
+.interview-page :is(.map-btn,.icon-btn,.plan-chips a,.plan .ck,.copy.linkbtn){min-height:44px}
+@media(max-width:599px){.interview-page .gen-screen{padding:24px 0}.interview-page .gen-screen h1{font-size:28px;line-height:1.2}.interview-page .discovery-insight{padding:15px}.interview-page .discovery-receipt{gap:14px}.interview-page .chat-foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.interview-page .say.pop,.interview-page .typing-say,.interview-page .gen-screen,.interview-page .build-box{animation:none!important;transition:none!important}}

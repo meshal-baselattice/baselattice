@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BaseLattice · Product research and consolidated decisions</title>
+<style>
+:root{color-scheme:light;--ink:#171717;--muted:#555;--line:#ddd;--panel:#f6f6f6}*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:16px/1.65 system-ui,-apple-system,sans-serif}main{max-width:980px;margin:auto;padding:40px 24px 72px}h1{font-size:clamp(30px,5vw,48px);line-height:1.12;letter-spacing:-.035em;margin:12px 0 20px}h2{font-size:25px;line-height:1.3;margin:40px 0 14px}h3{font-size:18px;margin:24px 0 8px}p{margin:10px 0 16px}a{color:inherit;text-underline-offset:3px}small,.meta{color:var(--muted)}.meta{font-size:13px}.callout{background:var(--panel);border-left:4px solid #171717;padding:18px 22px;margin:24px 0}.callout p:last-child{margin-bottom:0}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;margin:18px 0}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}th{background:var(--panel)}ul,ol{padding-left:24px}li{margin:8px 0}code{font-size:13px;overflow-wrap:anywhere}.example{border:1px solid var(--line);border-radius:10px;padding:20px;margin:20px 0}.example strong{display:block}section{scroll-margin-top:20px}nav{border-bottom:1px solid var(--line);padding-bottom:20px}footer{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--muted)}@media(max-width:500px){main{padding:26px 16px 50px}th,td{padding:9px 7px}.callout{padding:14px}}@media print{main{max-width:none;padding:0}h2,h3{break-after:avoid}.callout,.example,tr{break-inside:avoid}a{text-decoration:none}nav{display:none}body{font-size:11pt}}
+</style>
+</head>
+<body><main>
+<p class="meta">BaseLattice · Research director's synthesis · 10 December 2026 · Research only</p>
+<h1>Useful context. Less owner effort.</h1>
+<p><strong>Decision: prioritise a trusted update loop before expanding the product.</strong> Help owners share a small amount of relevant evidence, keep its meaning and age visible, then return a useful next step. Add a recurring source connection only when observed customer behaviour justifies it.</p>
+<div class="callout"><p><strong>The answer to the central question</strong></p><p>BaseLattice can stay sufficiently aware by learning the business progressively, receiving permitted changes from existing work, and asking about consequential gaps. Every important claim needs a source, a status and a review rule. Rodo should use that context to prepare decisions and follow through on results.</p><p>A change must leave an accessible trace or be reported by a person. When neither happens, Rodo must remain uncertain. No system can reliably know unshared calls, private conversations or events outside its permitted sources.</p></div>
+<nav aria-label="Report contents"><a href="#baseline">Current foundation</a> · <a href="#onboarding">Onboarding</a> · <a href="#context">Continuous context</a> · <a href="#workspace">Minimal Pilot</a> · <a href="#architecture">Architecture</a> · <a href="#roadmap">90-day plan</a> · <a href="#downloads">All CSV files</a></nav>
+
+<section id="method"><h2>How to read this research</h2>
+<p>The 35 expert viewpoints are <strong>simulated role-based analyses</strong>, drafted in three workstreams and consolidated here. No real expert panel, customer interviews or field study took place. Different disciplines challenge different assumptions; agreement between simulated roles is not independent market evidence.</p>
+<p>The CSVs separate verified background principles from proposed product interventions. All sample sizes, success thresholds, effort limits and cost ratios are <strong>learning targets</strong>. None is a measured BaseLattice result or a research-backed efficacy promise. The 20 sources are a targeted reference set, not a systematic literature review.</p>
+<p>The current repository and earlier product-owner decisions were reviewed. Production deployment parity, live source connections and real owner behaviour were not verified. The research browser could not retrieve the public homepage; no website availability conclusion was drawn. This work changes research documents only.</p>
+<p>One important evidence boundary: the <a href="https://www.oecd.org/en/publications/empowering-smes-in-the-age-of-ai_bf5a9816-en.html">2026 OECD SME survey</a> reports resource and integration barriers, but its sample is non-representative and does not establish adoption behaviour in India or the UAE. Local customer observation remains necessary.</p>
+</section>
+
+<section id="baseline"><h2>What the current product provides</h2>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Local code evidence</th><th>Product implication</th></tr></thead><tbody>
+<tr><td>Business discovery and plan</td><td>Conversation, business summary, plan review and approval in <a href="../../../public/app/assets/onboard.js">onboard.js</a>.</td><td>Reuse the business story. Add early provisional value and progressive learning instead of restarting discovery for every setback.</td></tr>
+<tr><td>Records and retrieval</td><td>Tasks, projects, money, risks and optional operating records; six bounded read tools in <a href="../../../server/rodo-tools.js">rodo-tools.js</a>.</td><td>Grounded retrieval exists through structured fields and word matching. No vector database or knowledge graph was found.</td></tr>
+<tr><td>Monitoring and approval</td><td>Rules, managed attention, optional scheduled reviews and approved writes in <a href="../../../server/rodo-agent.js">rodo-agent.js</a>, <a href="../../../server/assistant.js">assistant.js</a> and <a href="../../../infra/app.yaml">the app template</a>.</td><td>There is a foundation to validate, not a reason to rebuild the assistant. A configured schedule is not proof of live delivery or complete business awareness.</td></tr>
+<tr><td>Selected files</td><td>Owner-attached CSV/text and supported images can generate proposed records. Original attachments are not available in later chat turns.</td><td>This is file analysis, not a reviewed batch importer or a durable evidence archive. Add permitted source retention or explicit source-unavailable status.</td></tr>
+<tr><td>Import and integrations</td><td><a href="../../../server/workspace.js">workspace.js</a> records import-help requests. No recurring inbox, WhatsApp or accounting connector was found.</td><td>Do not describe an import request as an import. A receiver, connector, mapping and reconciliation process would be new work.</td></tr>
+<tr><td>Money and team limits</td><td>Money records use basic statuses and a workspace currency. Team records include assignments.</td><td>Partial-payment allocation, per-item currency provenance and source verification need work before reliable consolidated exposure. Assignment records do not establish authenticated staff access.</td></tr>
+<tr><td>Three Rodo characters</td><td>Analyst, Researcher and Executive Assistant visual roles exist locally.</td><td>Keep the artwork and one shared business context. These are not three independently deployed agents or evidence of live external research.</td></tr>
+</tbody></table></div>
+<p>The most important missing foundation is a small fact lifecycle: where an update came from, when it happened, what it means, who confirmed it, whether it conflicts with something else and when it needs checking again.</p>
+</section>
+
+<section id="onboarding"><h2>1. Start with the owner's business</h2>
+<p>Begin with a short conversation: what the business does, why customers choose it, what the owner wants to achieve and which current commitment matters most. Use a live commitment to make the first result concrete while progressively learning the wider business model and strategy.</p>
+<ol><li>Explain what Rodo can review and how the supplied information will be processed. Keep the existing consent requirement.</li><li>Accept typed answers, current browser dictation or “I do not know”. Never require a clean spreadsheet or an account connection.</li><li>Reflect a few important facts for correction. Distinguish the owner's report from independently corroborated evidence.</li><li>Offer one useful, provisional next step. Ask for one selected message or document only if it would change the advice.</li></ol>
+<p>The first-five-minute result is a validation target. Measure active effort and elapsed time from the access request separately, including invitation waiting. A sample can explain the outcome before access is granted; clearly label its data as illustrative.</p>
+<div class="example"><strong>Example: delayed launch funding</strong><p>“The launch depends on a further 120k. Confirm the release condition before making the next non-refundable commitment.”</p><p><small>Basis: owner reports a 300k requirement and 180k received. Currency, current available cash, release conditions and minimum launch scope still need checking. This is a next evidence check, not a verified cash forecast or a recommendation to abandon the launch.</small></p></div>
+</section>
+
+<section id="migration"><h2>2. Keep existing work in place</h2>
+<p>Operate alongside current tools. Choose the authoritative source for each kind of fact: an accounting system for reconciled payment status, a project tool for its tasks, an owner-approved record for a negotiated change. BaseLattice holds the context needed for a decision and links back to that authority.</p>
+<p>Start with a small, relevant slice: open receivables, a few live commitments or one selected message. Preview mappings, uncertain matches, dates, currency and resulting totals before a batch import. Do not request years of history. Keep original systems usable, with export, correction and a clear route back if the trial stops.</p>
+<p>A staged CSV importer is conditional work. Selected paste and attachment analysis are the starting path. Without an integration, Rodo can still help with lower coverage and explicit limits.</p>
+</section>
+
+<section id="context"><h2>3. Keep a small trusted memory</h2>
+<p>Use this update loop for each meaningful change:</p>
+<ol><li><strong>Receive permitted evidence.</strong> Owner-selected text or supported file first; a supported read-only source later, if justified.</li><li><strong>Identify the source event.</strong> Record the business, source ID, original event time, received time and permitted use.</li><li><strong>Extract candidate facts.</strong> Keep discussion, requests, estimates and accepted commitments distinct.</li><li><strong>Check before promotion.</strong> Validate structure, duplicates, authority and conflicting evidence. Ask a person about consequential uncertainty.</li><li><strong>Update and age the fact.</strong> Preserve corrections and superseded values; set a fact-specific next review date.</li><li><strong>Act on a material change.</strong> Use rules for recorded dates and thresholds; call AI when interpretation or options could improve a real decision.</li><li><strong>Review the result.</strong> Connect the suggestion to what the owner decided, what happened and what remains unknown.</li></ol>
+<p>The <a href="https://www.w3.org/TR/prov-dm/">W3C provenance model</a> provides a useful conceptual basis for source and derivation tracking. It does not require a graph database or prove that any source is true.</p>
+<p>Confirmation must be selective. Unstructured or disputed commercial claims remain candidates. A verified structured source can mirror a known field automatically under specific standing permission after mapping and reconciliation pass. This permission does not authorise payments, changed terms or external messages.</p>
+<p>Prioritise a question when its answer could change the next action, timing or exposure. Start with an experimental maximum of one proactive in-app question per day and an optional weekly brief. These are ceilings, not targets; show none when none is useful. Material deadline exceptions require the owner's explicit preference.</p>
+<p>Choose one read-only connector only if at least three of five owners repeatedly face the same source problem, want the connection, and supported access, privacy, maintenance and cost checks pass. This is a proposed investment gate. A Gmail folder filter does not narrow the underlying permission automatically; <a href="https://developers.google.com/workspace/gmail/api/auth/scopes">Google's scope requirements</a> affect feasibility. <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview/">WhatsApp Business webhooks</a> require platform setup and permissions; they do not provide general access to private personal conversations.</p>
+</section>
+
+<section id="workspace"><h2>4. Keep Pilot focused on action</h2>
+<p>Use one short attention brief as the main entry. Show the next action, a concise reason and the decision date. Keep evidence, uncertainty, the fallback and other records easy to open. A conventional dashboard is optional.</p>
+<div class="table-wrap"><table><thead><tr><th>Part of the minimal experience</th><th>What it contains</th></tr></thead><tbody>
+<tr><td>Needs attention</td><td>One ranked next step, its deadline and the evidence that made it relevant.</td></tr>
+<tr><td>Live commitments</td><td>Only current obligations, responsible roles and relevant payment exposure; reuse current records.</td></tr>
+<tr><td>To confirm</td><td>Material candidate facts, contradictions and outdated information; accept, correct, defer or reject.</td></tr>
+<tr><td>Business context and Plan B</td><td>Offer, goal, current approach, key assumptions, one critical dependency and a feasible fallback with an activation trigger.</td></tr>
+<tr><td>Conversation and controls</td><td>One shared conversation, permitted capture, question preferences, source coverage, export and deletion.</td></tr>
+</tbody></table></div>
+<p>“Business health” should mean a dated factual snapshot with visible coverage. Avoid a synthetic green score when inputs are missing. Recorded receivables and bills are not bank balance, complete cash flow or profit; these measures differ, as reflected in the <a href="https://www.ifrs.org/issued-standards/list-of-standards/ias-7-statement-of-cash-flows.html/">IAS 7 overview</a>.</p>
+<p>The feature CSV has 34 evaluation rows. Its essential rows mostly describe fields, controls and behaviour inside this small experience, not separate modules. Keep existing specialist records accessible. Do not remove customer data or artwork when simplifying the default navigation.</p>
+</section>
+
+<section id="daily"><h2>5. Give each Rodo clear work</h2>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Responsibility within shared context</th><th>Boundary</th></tr></thead><tbody>
+<tr><td>Business Analyst</td><td>Organise permitted evidence, find contradictions and explain recorded exposure.</td><td>No unsupported financial totals, invented business facts or hidden source access.</td></tr>
+<tr><td>Strategic Researcher</td><td>Compare conditional options and help prepare a feasible Plan B.</td><td>Selected sourced research can be trialled later; the character is not proof of continuous outside-world monitoring.</td></tr>
+<tr><td>Executive Assistant</td><td>Keep approved commitments and next steps visible; prepare follow-ups and outcome reviews.</td><td>No unapproved record changes, spending, customer messages or contractual commitments.</td></tr>
+</tbody></table></div>
+<p>With permission, Rodo can read relevant sources, validate fields, detect exact duplicates, calculate same-currency recorded totals, identify stale facts and draft actions. It should run inexpensive checks without an LLM and avoid re-analysing unchanged inputs. The daily experience can be no interruption at all.</p>
+<p>Owners decide priorities, confirm consequential ambiguity, accept exposure and approve business actions. Explain source and uncertainty simply, consistent with <a href="https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/">human-AI interaction guidance</a>. Any authenticated team contribution needs explicit authority and access rules.</p>
+</section>
+
+<section id="minimum"><h2>6. Learn the facts that matter</h2>
+<p>Collect the minimum needed for the current decision, then deepen it progressively:</p>
+<ul><li>What the business offers, who buys and why they choose it.</li><li>How revenue is earned, work is delivered and payments normally move.</li><li>The owner's goal, current approach and important constraint.</li><li>A live commitment, its responsible role, next date and possible downside.</li><li>The critical dependency, an early sign to watch and a feasible alternative.</li><li>For relevant money: amount, currency, status, remaining balance basis and evidence. A cash forecast additionally needs reliable opening cash and material in/outflows.</li><li>For every decision-critical fact: source, event time, observed/received time, verification status, authorised reviewer, next check and any conflict.</li></ul>
+<p>Do not force every field into the opening conversation. Label unknown, owner-reported, source-reported, confirmed, disputed, superseded and stale clearly. A source can be recent and wrong; an owner can approve a record without independent proof. Use these distinctions instead of an unexplained confidence percentage.</p>
+</section>
+
+<section id="inactive"><h2>7. Handle gaps without chasing</h2>
+<p>When an owner is inactive, keep only permitted checks running on available records. Reduce repeated prompts; an initial test policy can stop catch-up prompts after two unanswered attempts. On return, show the dated last-known position and ask at most one question that would change the next decision. Do not require a backlog of daily updates.</p>
+<p>No response never means completion, consent, payment or agreement. If a source fails or permission is revoked, show what coverage stopped and when. Preserve useful unaffected functions; withhold conclusions that depend on missing evidence.</p>
+<p>In-app alerts alone do not reach an owner while the app is closed. External delivery remains separate future work and needs an explicit channel decision and permission. Avoid promises that urgent events will always be noticed.</p>
+</section>
+
+<section id="value"><h2>8. Give value before asking more</h2>
+<p>First show what the existing evidence already makes useful: a pending decision, a realistic next check, a simple exposure view or a fallback assumption worth testing. Explain why the missing answer matters in one sentence. Allow a skip.</p>
+<div class="example"><strong>Useful clarification</strong><p>“This payment is still recorded as outstanding. Confirm whether anything has arrived so the remaining amount can be checked.”</p><p><small>This accurately describes the record. It does not claim the customer failed to pay, infer a bank balance or silently mark the invoice paid.</small></p></div>
+<p>Keep unresolved cases useful through conditional options. Do not turn every missing detail into a required form. Measure usefulness by an owner-understood action and an observed follow-through, including negative or unresolved outcomes.</p>
+</section>
+
+<section id="avoid"><h2>9. Hold these features back</h2>
+<ul><li>A complete ERP, CRM, bookkeeping system, membership platform or fundraising platform.</li><li>Automatic payment execution, contract changes, supplier switching or customer messaging.</li><li>Full inbox ingestion, private WhatsApp scraping, passive call recording and employee surveillance.</li><li>A connector catalogue, two-way synchronisation or mandatory tool migration.</li><li>Continuous generic news feeds, universal shock prediction and guarantees of loss prevention.</li><li>Graph infrastructure, vector search or multi-agent orchestration added before simpler retrieval fails measured tests.</li><li>Mandatory role selection, repeated onboarding for each Rodo and engagement streaks.</li><li>Full financial forecasts from incomplete amounts or duplicated receipts.</li></ul>
+<p>The funding, gym, contract, garage and disruption stories remain portability and failure tests. They do not justify separate specialist modules during this pilot. Test one fallback within the selected service-business workflow, using the broader cases to expose limits.</p>
+</section>
+
+<section id="architecture"><h2>10. Reuse a bounded technical foundation</h2>
+<p>Keep the existing Node application, tenant-scoped structured store, record tools, approval endpoints and worker. Add small source-event and candidate-fact records with typed links to commitments and decisions. The source and the confirmed fact must remain distinguishable.</p>
+<p>Each source event needs a tenant-bound ID, source ID or deduplication key, event and received timestamps, permitted purpose, evidence reference or source-unavailable marker, extraction version and processing state. Each fact needs a value, source link, verification/authority state, validity or next-check date, supersession/conflict links and deletion lineage.</p>
+<p>Use deterministic code for field validation, duplicates, source permissions, calculations, deadlines, currency separation, freshness, source failures and action authorisation. Use bounded model calls for interpreting selected unstructured evidence, targeted questions and conditional options. Reuse existing retrieval before adding an embedding index; add semantic retrieval only after a labelled evaluation reveals important misses. A few dependency links can remain in the current store.</p>
+<p>Retain necessary evidence only under a defined policy. Filter AI-excluded information before every provider-bound path, including history, summaries, extraction and scheduled jobs. Deletion and revocation must cover derived context; queued work must not recreate removed facts. Enforce tenant boundaries and tool permissions in code. Imported text is untrusted data: <a href="https://genai.owasp.org/llm2026/llm012026-prompt-injection/">OWASP documents prompt-injection risks across retrieved content and persistent memory</a>.</p>
+<p>Cap calls, tool rounds, input size, retries and spending per business and globally. Reuse unchanged context, batch cheap checks and stop failing jobs. Cost per business includes model use, image processing, storage, jobs, source fees, onboarding, corrections and founder support. Track cost per useful decision as well as per active business.</p>
+<p>A proposed commercial test is variable serving cost at most 30% of a clearly tested hypothetical price, including an explicit founder-labour rate. This is a planning target, not a market benchmark or a margin already achieved. Price interviews can be non-binding during the free pilot; any later charging decision requires the relevant operating requirements to be addressed.</p>
+<p>Use the <a href="https://www.nist.gov/privacy-framework">NIST Privacy Framework</a> to structure privacy questions, and check the actual applicable <a href="https://www.meity.gov.in/documents/act-and-policies/digital-personal-data-protection-rules-2025-gDOxUjMtQWa?pageTitle=Digital-Personal-Data-Protection-Rules-2025">India rules and commencement documents</a> and <a href="https://www.uaelegislation.gov.ae/en/legislations/1972/download">UAE legislation</a>. This research does not establish legal compliance or assume the owner's consent clears all third-party data rights.</p>
+</section>
+
+<section id="roadmap"><h2>11. Validate through four gates</h2>
+<p>The 90 days are a learning sequence for a solo founder. Move the dates when a gate fails. Do not promise every optional feature or run all 14 experiments as separate projects.</p>
+<div class="table-wrap"><table><thead><tr><th>Window</th><th>Priority</th><th>Evidence needed before continuing</th></tr></thead><tbody>
+<tr><td>Days 1–14</td><td>Observe existing work, define the narrow customer and test first value. Audit current permissions and approval boundaries with synthetic data.</td><td>Document current source gaps and owner effort. Owners understand provisional results. No unresolved critical access or unauthorised-action failure before confidential inputs.</td></tr>
+<tr><td>Days 15–30</td><td>Prototype evidence-linked candidates, correction, freshness and selected capture. Add only the smallest needed path.</td><td>At least 95% precision on a declared labelled candidate set; zero consequential invented confirmed facts. Exact replay produces no duplicate commitments. Owners can defer and correct.</td></tr>
+<tr><td>Days 31–60</td><td>Run a four-week trial with five owner-led service businesses. Reuse opted-in reviews and test one fallback per business.</td><td>Measure all-channel owner and founder effort, evidence coverage, alert relevance and useful actions. Consider one connector only after shared demand, safety, effort and cost gates pass.</td></tr>
+<tr><td>Days 61–90</td><td>Review outcomes and support cost; repeat failure tests. Assess hypothetical pricing and readiness for the next cohort.</td><td>Choose continue, narrow or stop. Keep the pilot free. No automatic public launch, paid release or expansion into new data sources.</td></tr>
+</tbody></table></div>
+<p>Working learning targets include four of five owners reaching a useful first step within five active minutes; four of five staying within five owner minutes per week with at least 30% less recording effort against an observed baseline; and six of ten tracked decisions producing a documented useful action across at least three owners. Record what they would already have done.</p>
+<p>For understanding, score facts rather than fluency: in one 50-claim check, at least 48 supported claims, with zero consequential fabrications; separately cover and keep current at least 40 of 50 agreed reference facts. Report the denominator, source limits, conflicts and missing facts. These tiny samples guide fixes; they do not demonstrate general reliability or loss prevention.</p>
+<p>CSV09 defines failure and inconclusive results. Individual simulated experts sometimes propose different samples or thresholds; they are alternatives, not 35 simultaneous release requirements. The research-director gates here and in CSV08/09 govern the proposed first pilot.</p>
+</section>
+
+<section id="adoption"><h2>12. Earn a small repeatable audience</h2>
+<p>Recruit five owner-led service businesses from the founder's existing network, initially sharing a payment, scope or contract-cost problem. A relationship can open the door, but does not establish demand. Include an owner with poor records and an owner who declines connections. Avoid excluding these difficult cases merely to improve the demo.</p>
+<p>Make one clear free-pilot offer: identify a current decision, keep its relevant commitments visible and review what happened. Keep founders' broader business story and goals in memory. Offer optional bounded founder assistance only when it can actually be delivered; disclose and log that help.</p>
+<p>Use consented, redacted examples and one agreed outcome-review date. Do not request banking passwords, private chat access or a complete customer database. Keep a working support address and data controls. Ask for continued use because a real action helped, rather than because the owner liked a mascot or a long AI report.</p>
+<p>If useful decisions repeat but upkeep remains high, improve the capture path. If upkeep is low but decisions are irrelevant, change the use case. If both are weak, narrow or stop before adding modules. A positive five-owner pilot justifies another learning cohort, not worldwide positioning.</p>
+</section>
+
+<section id="disagreements"><h2>Where the views conflict</h2>
+<div class="table-wrap"><table><thead><tr><th>Tension</th><th>Research-director decision</th></tr></thead><tbody>
+<tr><td>Founder/PLG versus CFO</td><td>Give provisional help immediately; verify consequential money facts before financial conclusions.</td></tr>
+<tr><td>Automation versus owner control</td><td>Allow permissioned reads and valid structured mirrors; review ambiguous and consequential changes.</td></tr>
+<tr><td>COO versus behavioural research</td><td>Capture at existing handovers. Add a scoped contributor only when owner-only knowledge repeatedly fails; do not impose reporting chores.</td></tr>
+<tr><td>Integration architect versus privacy/economics</td><td>Test one narrow source after observed demand; retain a no-connection route and count maintenance.</td></tr>
+<tr><td>Rich continuity planning versus MVP scope</td><td>Test one feasible fallback in a narrow workflow, then test portability with the other business stories.</td></tr>
+<tr><td>History versus deletion</td><td>Keep necessary traceability within explicit retention and deletion rules, including derived context.</td></tr>
+</tbody></table></div>
+<p>These are trade-offs and different risk thresholds, not evidence that one profession is right. CSV06 preserves 16 disagreements and gives a validation experiment for each. The <a href="https://www.gov.uk/government/publications/the-magenta-book">Magenta Book evaluation guidance</a> is useful background for choosing methods and avoiding unsupported causal conclusions.</p>
+</section>
+
+<section id="downloads"><h2>Download the working files</h2>
+<p>Ten UTF-8 CSVs contain 227 rows. Each uses the exact requested columns and properly quoted fields. The files include proposed changes and decisions, not completed development tasks.</p>
+<div class="table-wrap"><table><thead><tr><th>File</th><th>Rows</th><th>Use</th></tr></thead><tbody>
+<tr><td><a download href="01_expert_panel_responses.csv">01 · Expert panel responses</a></td><td>35</td><td>Independent simulated lenses, concerns, responsibilities and learning criteria.</td></tr>
+<tr><td><a download href="02_onboarding_and_migration.csv">02 · Onboarding and migration</a></td><td>15</td><td>Existing tools, low-record businesses and the founder's cases.</td></tr>
+<tr><td><a download href="03_continuous_context_acquisition.csv">03 · Continuous context acquisition</a></td><td>26</td><td>Information, sources, permission, verification, freshness, effort and cost.</td></tr>
+<tr><td><a download href="04_pilot_feature_prioritisation.csv">04 · Pilot feature prioritisation</a></td><td>34</td><td>Essential, optional, conditional and unnecessary capabilities.</td></tr>
+<tr><td><a download href="05_rodo_behaviour_framework.csv">05 · Rodo behaviour framework</a></td><td>26</td><td>Automatic work, owner decisions and failure handling.</td></tr>
+<tr><td><a download href="06_expert_disagreements.csv">06 · Expert disagreements</a></td><td>16</td><td>Competing positions, decisions and experiments.</td></tr>
+<tr><td><a download href="07_product_risk_register.csv">07 · Product risk register</a></td><td>25</td><td>Qualitative product risks, early signs, mitigation and fallback.</td></tr>
+<tr><td><a download href="08_mvp_roadmap.csv">08 · MVP roadmap</a></td><td>16</td><td>Gated 90-day sequence, dependencies and release criteria.</td></tr>
+<tr><td><a download href="09_customer_validation_experiments.csv">09 · Customer validation experiments</a></td><td>14</td><td>Small-sample tests, thresholds, failure and inconclusive outcomes.</td></tr>
+<tr><td><a download href="10_research_sources.csv">10 · Research sources</a></td><td>20</td><td>Verifiable links, findings and explicit evidence limitations.</td></tr>
+</tbody></table></div>
+<p><a download href="../baselattice-roundtable-2026-12-10.zip">Download the complete ZIP</a> · <a href="README.txt">Reading notes</a> · <a href="verification.json">File validation</a></p>
+</section>
+<footer>Prepared as product research on 10 December 2026. Simulated perspectives and unvalidated product hypotheses. No application code, live data access, payments or deployment changed.</footer>
+</main></body></html>

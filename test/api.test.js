@@ -193,7 +193,7 @@ test('opening question uses the request; skipped questions are not counted as an
   let s = (await owner('/api/session/consent', { agree: true })).body;
   assert.match(s.messages[0].content, /Layla/);
   assert.match(s.messages[0].content, /story of Cedar Fitouts/);
-  assert.match(s.messages[0].content, /What do customers choose your business for\?/);
+  assert.match(s.messages[0].content, /What has changed or needs a decision in your business right now\?/);
   assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
@@ -211,5 +211,5 @@ test('clean addresses: old .html links move to the same page without .html, keep
   assert.equal((await v('/index.html')).location, '/');
   const page = await fetch(`${base}/start`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Request a free action plan/);
+  assert.match(await page.text(), /Request free access/);
 });

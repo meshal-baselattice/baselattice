@@ -6,8 +6,8 @@ export class LimitError extends Error {
 export function ownerError(err) {
   if (err instanceof LimitError) {
     if (err.code === 'busy') return [429, err.message];
-    if (err.code === 'onboarding') return [429, 'You have reached the AI limit for this onboarding. Your answers are saved and our team will follow up.'];
-    return [503, 'Our AI assistant is paused right now. Your answers are saved; please come back later or we will contact you.'];
+    if (err.code === 'onboarding') return [429, 'You’ve reached the AI limit for this plan. Your answers are saved. Contact hello@baselattice.com for help.'];
+    return [503, 'The assistant is paused. Your answers are saved. Try again later or contact hello@baselattice.com.'];
   }
   return [502, err.message || 'Something went wrong. Please try again.'];
 }

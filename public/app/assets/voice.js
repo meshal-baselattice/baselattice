@@ -6,12 +6,30 @@
 (() => {
   const NAME = 'Rodo';
 
+  /* The executive assistant keeps the original artwork and motion. The two new
+     companions have six aligned frames in a three-column, two-row sprite sheet:
+     idle, blink, wave A, wave B, thinking and speaking. This is visual identity,
+     not a claim that a role has a separate account or independent permissions. */
+  const ROLES = Object.freeze([
+    Object.freeze({ id: 'analyst', name: NAME, label: 'Business Analyst', fullLabel: 'Rodo — Business Analyst', description: 'Makes sense of your business records.', sheet: 'rodo-analyst-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'researcher', name: NAME, label: 'Strategic Researcher', fullLabel: 'Rodo — Strategic Researcher', description: 'Explores options using your business context.', sheet: 'rodo-researcher-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'assistant', name: NAME, label: 'Executive Assistant', fullLabel: 'Rodo — Executive Assistant', description: 'Keeps your next steps in view.' }),
+  ]);
+  const getRoleMeta = id => ROLES.find(role => role.id === id) || ROLES[2];
+  const ROLE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'wave', 'blink'];
+
   /* Rodo, the BaseLattice character (artwork supplied by BaseLattice), always shown whole.
      size is the height in pixels. The pose follows what Rodo is doing:
      standing (idle, listening, speaking), waving (wave), writing in a notebook (thinking). */
   const POSE = { idle: ['rodo', 0.717], listening: ['rodo', 0.717], speaking: ['rodo', 0.717], wave: ['rodo-wave', 0.838], thinking: ['rodo-note', 0.712] };
   // Large Rodos are drawn as a body and a head layer so the head alone can move, slowly, around the neck.
-  function avatar(size = 32, state = 'idle') {
+  function avatar(size = 32, state = 'idle', role = 'assistant') {
+    const meta = getRoleMeta(role);
+    if (meta.id !== 'assistant') {
+      const height = Number.isFinite(size) && size > 0 ? size : 32;
+      const pose = ROLE_STATES.includes(state) ? state : 'idle';
+      return `<span class="rodo rodo-role" data-role="${meta.id}" data-state="${pose}" style="--s:${height}px;--role-ratio:${meta.ratio};--rodo-sheet:url('/app/assets/${meta.sheet}')" aria-hidden="true"><span class="rd-role-frame"></span></span>`;
+    }
     const [file, ratio] = POSE[state] || POSE.idle, w = Math.round(size * ratio), src = `/app/assets/${file}.webp`;
     const img = cls => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" width="${w}" height="${size}" decoding="async">`;
     return size >= 120
@@ -22,6 +40,10 @@
   const setState = (el, state) => {
     const r = el?.classList?.contains('rodo') ? el : el?.querySelector?.('.rodo');
     if (!r) return;
+    if (r.classList.contains('rodo-role')) {
+      r.dataset.state = ROLE_STATES.includes(state) ? state : 'idle';
+      return;
+    }
     r.dataset.state = state;
     const [file] = POSE[state] || POSE.idle;
     r.querySelectorAll('img').forEach(img => { if (!img.src.endsWith(`/${file}.webp`)) img.src = `/app/assets/${file}.webp`; });
@@ -118,24 +140,25 @@
   const MIC_OFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 5.9-.8M15 11v0a3 3 0 0 1-4.5 2.6M5.5 11a6.5 6.5 0 0 0 10.7 5M18.5 11a6.5 6.5 0 0 1-.5 2.5M12 17.5V21M3 3l18 18"/></svg>';
 
   const SPARK = '<svg class="spark" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
-  const PRIVACY = 'Voice uses your browser’s speech service (Google in Chrome, Apple in Safari) to turn speech into text. Nothing reaches BaseLattice until it is sent.';
+  const PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) turns your voice into text. Review it before sending.';
+  const CONVERSATION_PRIVACY = 'Your browser’s speech service (Google in Chrome, Apple in Safari) processes your audio. Each answer is sent when you pause. Close voice mode to stop.';
 
   /* Voice conversation: a full-screen layer with the avatar. The host supplies:
      intro() -> text to read first (or ''), send(text) -> Promise<reply text>, onClose(). */
-  function conversation({ title = NAME, intro, send, onClose, placeholder = `Message ${NAME}` }) {
+  function conversation({ title = NAME, role = 'assistant', intro, send, onClose, placeholder = `Message ${NAME}` }) {
     let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null;
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
     const langPick = canListen || canSpeak ? `<label class="rv-lang"><span class="vh">Voice language</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-rv="lang">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.label}</option>`).join('')}</select></label>` : '';
-    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave')}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto" aria-live="polite"></div><div class="rv-extra"></div></div>
+    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto" aria-live="polite"></div><div class="rv-extra"></div></div>
       <form class="rv-bar" novalidate>
         <input class="rv-input" type="text" dir="auto" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
         <button type="button" class="rv-btn rv-icon rv-end" data-rv="end" aria-label="Close">${CLOSE}</button>
       </form>
-      <p class="rv-note">${canListen ? PRIVACY : 'Type to talk with ' + title + '. Voice works in Chrome, Edge and Safari.'}</p>`;
+      <p class="rv-note">${canListen ? CONVERSATION_PRIVACY : 'Type your message below. Voice availability depends on your browser and device.'}</p>`;
     document.body.appendChild(layer);
     document.body.classList.add('voice-on');
     const $ = s => layer.querySelector(s);
@@ -144,7 +167,7 @@
     const paint = () => {
       setState(layer, state === 'idle' ? 'wave' : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (reply && canSpeak && !hasVoice() ? 'No voice for this language on this device, so replies show as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Preparing your reply…', speaking: `${title} is speaking` }[state] || (reply && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
@@ -161,7 +184,7 @@
           if (closed || state !== 'listening') return;
           if (text) { restarts = 0; go(text, true); } else if (!muted && restarts++ < 6) hear(); else { state = 'idle'; muted = true; paint(); }
         },
-        onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to talk, or type below.' : 'The microphone stopped. Tap it to try again, or type below.'; },
+        onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow microphone access to speak, or type below.' : 'The microphone stopped. Try it again, or type below.'; },
       });
     };
     // After a spoken message Rodo answers aloud and listens again; after a typed one he answers aloud and waits.
@@ -180,7 +203,7 @@
         const out = typeof r === 'string' ? { text: r } : (r || {});
         reply = String(out.text || '').replace(/\*\*|__|`/g, ''); note = out.note ? { text: out.note, button: out.button } : null;
         say(reply, spoken && !note);
-      } catch (e) { if (!closed) { state = 'idle'; reply = ''; paint(); $('.rv-state').textContent = e?.message || 'That did not send. Try again.'; } }
+      } catch (e) { if (!closed) { state = 'idle'; reply = ''; paint(); $('.rv-state').textContent = e?.message || 'Your message did not send. Try again.'; } }
     }
     function close(toType) {
       if (closed) return;
@@ -221,5 +244,5 @@
     return { close };
   }
 
-  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { NAME, ROLES, getRoleMeta, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();

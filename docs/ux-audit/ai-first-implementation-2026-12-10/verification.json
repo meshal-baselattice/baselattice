@@ -1,0 +1,57 @@
+{
+  "client_date": "2026-12-10",
+  "timezone": "Asia/Dubai",
+  "scope": "Actual local implementation; existing monochrome and font families preserved; no commit or deployment",
+  "regression_tests": {
+    "passed": 141,
+    "failed": 0,
+    "mode": "Synthetic in-memory fixtures/mock AI; isolated localhost HTTP"
+  },
+  "browser_checks": {
+    "integrated-browser-checks.json": {
+      "total": 47,
+      "failed": 0
+    },
+    "focus-browser-checks.json": {
+      "total": 10,
+      "failed": 0
+    },
+    "workspace-browser-checks.json": {
+      "total": 16,
+      "failed": 0
+    },
+    "onboarding/checks.json": {
+      "total": 17,
+      "failed": 0
+    }
+  },
+  "source_files": {
+    "public/index.html": "e82bc3b6f92b8fae35859aa191415404679fc6b095a2bbc0f49ac47d86dbb8da",
+    "public/start.html": "5d4c573d5d433e62b6f4b9f8101d7619a80907de3eeb3bc5a4bedd2d7c4ef162",
+    "public/pilot.html": "7a3ee0a368711baa72ecf6e43b13618da9189b57321369ca7bb3bf8009e233e1",
+    "public/onboard.html": "8d709484efa1d3b34beca524c2a93a35d299bf91b71b7ae58b294bbc2b0278b6",
+    "public/assets/business-update.css": "c5f2c1f0aaaf6b177b2e69fa7ba86bdb0cd46489103639fba768ae4aca4a93e2",
+    "public/assets/business-update.js": "bffe332224e82d889405d031d8e3798d9b2b5b2e826ebaa1c41e80467db78a6b",
+    "public/app/assets/assistant-review.css": "e8ba10b97c5a2282ddd3aaf66e1c919d51f08de174fcd4af25d1b2de6d397311",
+    "public/app/assets/discovery.css": "54c7e2f67b870c1d49511088c8d3e96979babaea286fd481827edc762f62316b",
+    "public/app/assets/assistant.js": "430a83e8ec1f83fe4edf0b760b00c1ae9ea358f4dfe36543dd3c1a6eded027dd",
+    "public/app/assets/onboard.js": "d0ef279e732eca16f1ac6ec2bc722fb91360b745b2a32e432a4d406d7f7ce76a",
+    "public/app/assets/workspace.js": "134da73bdfec49383c9db1e71112fedbff61911fa25c02ec7357e2c58cad828e",
+    "public/app/assets/workspace.css": "395330a0c13056fee461770a1c6121232f380dcaa43bc3b919c30a2019ee8158",
+    "server/workspace.js": "a28b2dc2dba2cca2590d1a0bbe1cd6890eedb73167683d06f8641bcce0ae9d75",
+    "server/store.js": "a48d877dc358a5b343c56aa315885a2f5cc22a29ceedead03f42ff7d5b556b9c",
+    "server/business-memory.js": "8ab2d3614a7454dbfd87d93cdca71bc785ee5de3627407f00325305dd620cef8",
+    "server/assistant.js": "7b71d4c2b95818b0825a8d5c02e1401b740455da7cae581fd04e6b8edb131184",
+    "server/onboarding.js": "13497cb47c3accb1cdd7fbdea2f43e99ab04bfbbfc4eb0f3b11da3d0dd5fa03a",
+    "server/prompts.js": "66dbd45f51bd907ddccc17b363ce99a9e5729632e13396dbdf4c2137f168f8bf",
+    "server/rodo-agent.js": "357cd79c0c6889ce2ab0d8592e657aa1591fc4def13a4b66f88088528ee8096f",
+    "server/rodo-tools.js": "1657f3fc53a48be02432d66f2f4c6ce188dbf2865439bce4fc148cd1cca0b6df",
+    "server/rodo-watch.js": "578331e72e781a00fc9171405a0204d451602d604ac6f2a5fa0051bd5ee27cb0"
+  },
+  "preview": "http://localhost:3193/",
+  "limitations": [
+    "Physical devices, assistive technologies, live AI and production remain untested.",
+    "Current implementation is the selected core direction, not all mutually-exclusive design concepts or speculative future experiments.",
+    "Advanced per-field claim verification, richer freshness policies, structured outcomes, team accounts, external connectors and autonomous agents remain staged work."
+  ]
+}

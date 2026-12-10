@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Meet the Rodo team · BaseLattice</title>
+<link rel="stylesheet" href="../../public/app/assets/voice.css">
+<link rel="stylesheet" href="../../public/app/assets/rodo-team.css">
+<style>
+  :root { --ink:#f5f5f5; --mute:#a6a6a6; --line2:#303030; --panel:#111; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#080808; color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  main { width:min(100%,1000px); margin:auto; padding:40px 20px; }
+  .brand { margin:0 0 28px; color:var(--mute); font-size:13px; letter-spacing:.04em; }
+  h1 { margin:0 0 8px; font-size:clamp(28px,5vw,44px); line-height:1.1; letter-spacing:-.04em; }
+  .intro { margin:0 0 32px; max-width:580px; color:var(--mute); }
+  .rodo-team-art { height:220px; }
+  .rodo-team-art .rodo { --s:200px!important; }
+  .note { margin:28px 0 0; color:var(--mute); font-size:13px; max-width:660px; }
+  @media(max-width:639px) {
+    main { padding:28px 16px; }
+    .rodo-team .rodo-team-card { grid-template-columns:100px minmax(0,1fr); padding:14px; }
+    .rodo-team-art { height:130px; }
+    .rodo-team-art .rodo { --s:120px!important; }
+  }
+</style>
+<main>
+  <p class="brand">BaseLattice · Character preview</p>
+  <h1>A little help, every step.</h1>
+  <p class="intro">Meet the three Rodo roles. Choose a character, then try the expressions below.</p>
+  <div id="team"></div>
+  <p class="note">The original Rodo remains your Executive Assistant. This preview shows character artwork and expressions. Role selection here does not change records or start a separate AI agent.</p>
+</main>
+<script src="../../public/app/assets/voice.js"></script>
+<script src="../../public/app/assets/rodo-team.js"></script>
+<script>
+  // This document also works directly from disk. App pages use /app/assets/.
+  const assetsBase = new URL('../../public/app/assets/', location.href).href;
+  const originalAvatar = Voice.avatar;
+  Voice.avatar = (...args) => originalAvatar(...args).replaceAll('/app/assets/', assetsBase);
+  const originalSetState = Voice.setState;
+  Voice.setState = (element, state) => {
+    originalSetState(element, state);
+    element?.querySelectorAll('img').forEach(image => {
+      if (image.getAttribute('src')?.startsWith('/app/assets/')) image.setAttribute('src', image.getAttribute('src').replace('/app/assets/', assetsBase));
+    });
+  };
+  const team = document.querySelector('#team');
+  team.innerHTML = RodoTeam.html({selected:'analyst',showStates:true,open:true});
+  window.rodoPreview = RodoTeam.bind(team);
+</script>
+</html>

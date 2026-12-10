@@ -50,14 +50,15 @@ export function aiErrorMetadata(err) {
 /* Every call: take the session lock, then reserve the worst case (all input uncached and every
    output token used) against the monthly, daily and per-onboarding limits. The reservation is
    atomic, so the limits hold even with many servers. After the call the real cost replaces it. */
-async function callClaude({ session, purpose, system, schema, messages, mock, tag = null }) {
+async function callClaude({ session, purpose, system, schema, messages, mock, tag = null, tools = [], toolChoice, rawResponse = false }) {
   const model = config.models[purpose] || config.models.interview;
   const maxTokens = config.maxTokens[purpose] || 4000;
   const L = await effectiveLimits();
   if (!(await aiEnabled())) throw new LimitError('paused', 'AI is paused by the administrator.');
   const live = config.aiMode === 'live';
   const invite = session ? await store.getInvite(session.invite_code) : null;
-  const inputChars = system.length + JSON.stringify(messages).length + JSON.stringify(schema).length;
+  // Tool definitions also consume input tokens. Reserve each provider round separately.
+  const inputChars = system.length + JSON.stringify(messages).length + JSON.stringify(schema).length + JSON.stringify(tools).length + tools.length * 1500;
   const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) : 0;
   const sessionUsd = invite?.budget_usd ?? L.perOnboardingUsd;
   if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : 'daily', 'AI budget reached.');
@@ -69,7 +70,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
     const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
     try {
       if (!live) {
-        const out = mock();
+        const out = await mock();
         Object.assign(row, { mock: 1, model: 'mock', input_tokens: estTokens(inputChars), output_tokens: estTokens(JSON.stringify(out)), stop_reason: 'end_turn' });
         return out;
       }
@@ -81,6 +82,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         cache_control: { type: 'ephemeral' }, // also cache the conversation so far
         output_config: { effort: config.effort[purpose] || 'medium', format: { type: 'json_schema', schema } },
+        ...(tools.length ? { tools, tool_choice: toolChoice || { type: 'auto' } } : {}),
         messages,
       });
       const u = res.usage || {};
@@ -94,6 +96,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
       });
       if (res.stop_reason === 'refusal') throw new Error('The AI declined this request.');
       if (res.stop_reason === 'max_tokens') throw new Error('The AI response was cut off. Please try again.');
+      if (rawResponse) return res;
       const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
       try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
     } catch (err) {
@@ -132,8 +135,84 @@ export function generateFramework(session, history, map, previous, feedback) {
 
 /* Pilot workspace assistant. Costs are logged against the pilot's onboarding (tag) for the admin view,
    but checked only against the monthly and daily limits: the owner's message credits cap each pilot. */
-export function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock }) {
-  return callClaude({ session: null, tag: pilotId, purpose, system, schema, messages, mock });
+export async function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock, tools = [], executeTool, maxToolRounds = 3 }) {
+  const args = { session: null, tag: pilotId, purpose, system, schema, messages, mock };
+  if (!tools.length) return callClaude(args);
+  if (typeof executeTool !== 'function') throw new Error('Rodo lookups are not configured.');
+  if (config.aiMode !== 'live') {
+    // Exercise the same authenticated read contract in local/test mode. Existing
+    // mock callbacks may ignore the optional argument; no live request is made.
+    return callClaude({ ...args, tools, mock: async () => {
+      if (tools.some(t => t.name === 'get_workspace_summary')) await executeTool('get_workspace_summary', {});
+      return mock({ executeTool });
+    } });
+  }
+  return runToolConversation({ messages, tools, executeTool, maxToolRounds,
+    initialLookup: tools.some(tool => tool.name === 'get_workspace_summary') ? { name: 'get_workspace_summary', input: {} } : null,
+    request: ({ messages: current, toolChoice }) => callClaude({ ...args, messages: current, tools, toolChoice, rawResponse: true }),
+  });
+}
+
+/* Bounded read/observe loop. Only the final structured response may propose
+   writes; the application still requires the owner's existing approval flow.
+   request is injected so the actual provider protocol can be tested offline. */
+export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3, initialLookup = null }) {
+  if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('Rodo lookup settings are not valid.');
+  const names = new Set(tools.map(t => t.name));
+  const transcript = [...messages], seen = new Set();
+  let rounds = 0, totalTools = 0, resultChars = 0, lookupFailed = false, verifiedRead = false;
+  // Current 5.5 models reject forced `any`/`tool` selection (Claude API primer:
+  // https://platform.claude.com/docs/en/claude_api_primer). Perform the
+  // authenticated summary read ourselves, then give the provider its actual
+  // paired result. This is server-chosen context, never a client assertion that
+  // a lookup happened. Exact record updates still require a full current read.
+  if (initialLookup !== null) {
+    if (initialLookup.name !== 'get_workspace_summary' || !names.has(initialLookup.name) || !initialLookup.input || typeof initialLookup.input !== 'object' || Array.isArray(initialLookup.input) || Object.keys(initialLookup.input).length) throw new Error('Rodo initial lookup is not valid.');
+    let content;
+    try { content = JSON.stringify(await executeTool(initialLookup.name, initialLookup.input)) ?? 'null'; }
+    catch { throw new Error('Rodo could not verify the initial business context. Please try again.'); }
+    if (content.length > 24000) throw new Error('Rodo initial lookup exceeds the verified context limit.');
+    const id = 'server_preflight_summary';
+    seen.add(id); totalTools = 1; resultChars = content.length; verifiedRead = true;
+    transcript.push({ role: 'assistant', content: [{ type: 'tool_use', id, name: initialLookup.name, input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] });
+  }
+  for (;;) {
+    if (JSON.stringify(transcript).length > 2000000) throw new Error('This conversation is too large for a verified lookup. Start a shorter request.');
+    const response = await request({ messages: transcript, toolChoice: { type: 'auto' } });
+    if (!response || !Array.isArray(response.content)) throw new Error('Rodo returned an unreadable lookup response.');
+    if (['refusal', 'max_tokens'].includes(response.stop_reason)) throw new Error('Rodo could not finish a verified answer.');
+    const calls = response.content.filter(b => b.type === 'tool_use');
+    if (calls.length) {
+      if (response.stop_reason !== 'tool_use' || rounds >= maxToolRounds || calls.length > 4 || totalTools + calls.length > 8) throw new Error('Rodo reached its lookup limit. Please ask a more specific question.');
+      if (calls.some(c => typeof c.id !== 'string' || !c.id || c.id.length > 200 || seen.has(c.id)) || new Set(calls.map(c => c.id)).size !== calls.length) throw new Error('Rodo returned an invalid lookup reference.');
+      calls.forEach(c => seen.add(c.id));
+      totalTools += calls.length;
+      const results = [];
+      // Reads are kept sequential to bound total payloads and preserve evidence order.
+      for (const call of calls) {
+        try {
+          if (!names.has(call.name) || !call.input || typeof call.input !== 'object' || Array.isArray(call.input)) throw new Error('Invalid lookup');
+          const content = JSON.stringify(await executeTool(call.name, call.input)) ?? 'null';
+          if (content.length > 24000 || resultChars + content.length > 80000) throw new Error('Lookup output exceeds limit');
+          resultChars += content.length;
+          verifiedRead = true;
+          results.push({ type: 'tool_result', tool_use_id: call.id, content });
+        } catch {
+          lookupFailed = true;
+          results.push({ type: 'tool_result', tool_use_id: call.id, is_error: true, content: 'This lookup could not be verified. Use valid filters and a smaller page. Do not claim a change was made.' });
+        }
+      }
+      transcript.push({ role: 'assistant', content: response.content }, { role: 'user', content: results });
+      rounds++;
+      continue;
+    }
+    if ((!verifiedRead && !lookupFailed) || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
+    let out;
+    try { out = JSON.parse(response.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch { throw new Error('Rodo returned an unreadable answer.'); }
+    if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('Rodo returned an invalid answer.');
+    if (lookupFailed) return { ...out, message: 'I couldn’t verify all the records needed for that request. Please narrow the task or project name and try again. No changes were made.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    return out;
+  }
 }
 
 /* Tiny live check for the smoke test script. */

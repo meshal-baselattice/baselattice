@@ -1,0 +1,39 @@
+{
+  "prepared_at_utc": "2026-12-10T13:36:49.808763+00:00",
+  "scope": "Preflight record; deployment confirmation is a separate post-release check.",
+  "branch": "plan-chat-pilot",
+  "regression_tests": {
+    "passed": 143,
+    "failed": 0
+  },
+  "templates": [
+    "infra/app.yaml: sam validate --lint PASS",
+    "template.yaml: sam validate --lint PASS"
+  ],
+  "build": "SAM nodejs22.x arm64 API and worker bundles PASS",
+  "live_ai_protocol": {
+    "passed": true,
+    "model": "claude-sonnet-5-5",
+    "provider_calls": 4,
+    "scope": "Synthetic only; no production records, emails or external business actions",
+    "tool_counts": {
+      "get_workspace_summary": 1,
+      "search_workspace_records": 1,
+      "get_workspace_record": 2
+    }
+  },
+  "compatibility_fix": "Use auto tool selection with an actual server-selected summary read before provider output; exact-record update checks remain enforced.",
+  "source": "https://platform.claude.com/docs/en/claude_api_primer#forcing-tool-use",
+  "repository_audit": {
+    "credential_scan": "No live credentials or private keys in commit candidates; local fixtures explicitly synthetic",
+    "artifacts": "Five research ZIPs checked; intended docs data included; runtime root data stays ignored"
+  },
+  "release_order": [
+    "test Pilot, website, admin, core",
+    "verify isolated test environment",
+    "production Pilot, website, admin, core",
+    "verify public domain versions, health and browser behavior"
+  ],
+  "manual_user_configuration_required": false,
+  "data_changes": "Additive storage fields/partition items; no destructive migration required; existing credentials/domain retained."
+}
