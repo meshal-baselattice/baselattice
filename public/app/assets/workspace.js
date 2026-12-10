@@ -1,5 +1,5 @@
 /* BaseLattice owner workspace: a simple admin for a small business, built around the confirmed plan.
-   Team, projects, tasks, money in, money out, profit and loss, and risks. No AI is used here.
+   People, projects, tasks, invoices, bills, recorded revenue and costs, and risks.
    Started by pilot.js once the owner is signed in: window.BLWorkspace.start(ctx). */
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,44 +13,80 @@
 
   const LV = { low: 'Low', medium: 'Medium', high: 'High' };
   const L = {
-    task: { todo: 'To do', doing: 'Working on it', stuck: 'Stuck', done: 'Done' },
+    task: { todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done' },
     project: { planned: 'Planned', active: 'Active', on_hold: 'On hold', done: 'Done' },
     invoice: { draft: 'Draft', sent: 'Waiting for payment', paid: 'Paid' },
     bill: { unpaid: 'Not paid yet', paid: 'Paid' },
-    entry: { income: 'Money in', cost: 'Money out' },
+    entry: { income: 'Income', cost: 'Cost' },
     risk: { watching: 'Watching', triggered: 'Happening now', handled: 'Handled' },
+    sales_order: { draft: 'Draft', confirmed: 'Confirmed', delivered: 'Delivered', invoiced: 'Invoiced', cancelled: 'Cancelled' },
+    purchase_order: { draft: 'Draft', sent: 'Sent to supplier', received: 'Received', billed: 'Billed', cancelled: 'Cancelled' },
+    method: { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' },
+    product: { active: 'Selling', paused: 'Paused' },
+    contract: { draft: 'Draft', active: 'Active', ended: 'Ended' },
+    side: { customer: 'With a customer', supplier: 'With a supplier' },
+    reminder: { open: 'Open', done: 'Done' },
   };
-  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk' };
+  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder' };
   // [key, label, kind, required, options, hint]
   const FIELDS = {
     member: [['name', 'Name', 'text', 1], ['role', 'Role', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['notes', 'Notes', 'area']],
     project: [['name', 'Project name', 'text', 1], ['customer', 'Customer', 'text'], ['value', 'Agreed value', 'money', 0, null, 'What the customer will pay in total, if known.'], ['status', 'Status', 'select', 0, L.project], ['start', 'Start date', 'date'], ['end', 'End date', 'date'], ['notes', 'Notes', 'area']],
-    task: [['title', 'What needs doing', 'text', 1], ['assignee', 'Who does it', 'person'], ['due', 'Due date', 'date'], ['status', 'Status', 'select', 0, L.task], ['priority', 'Priority', 'select', 0, LV], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
+    task: [['title', 'Task', 'text', 1], ['assignee', 'Assigned to', 'person'], ['due', 'Due date', 'date'], ['status', 'Status', 'select', 0, L.task], ['priority', 'Priority', 'select', 0, LV], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
     invoice: [['customer', 'Customer', 'text', 1], ['amount', 'Amount', 'money', 1], ['status', 'Status', 'select', 0, L.invoice], ['issued', 'Date sent', 'date'], ['due', 'Payment due by', 'date'], ['paid_on', 'Paid on', 'date'], ['number', 'Invoice number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
     bill: [['supplier', 'Supplier', 'text', 1], ['amount', 'Amount', 'money', 1], ['category', 'Category', 'category', 0, null, 'For example rent, salaries, materials, software.'], ['status', 'Status', 'select', 0, L.bill], ['date', 'Bill date', 'date'], ['due', 'Pay by', 'date'], ['paid_on', 'Paid on', 'date'], ['number', 'Bill number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
     entry: [['kind', 'Type', 'select', 0, L.entry], ['category', 'Category', 'category', 1, null, 'For example cash sale, salaries, rent.'], ['amount', 'Amount', 'money', 1], ['date', 'Date', 'date', 1], ['project', 'Project', 'project'], ['note', 'Note', 'text']],
-    risk: [['title', 'What could go wrong', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'What we do then', 'area'], ['owner', 'Who watches it', 'person'], ['likelihood', 'How likely', 'select', 0, LV], ['impact', 'How much it would hurt', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last seen', 'date'], ['notes', 'Notes', 'area']],
+    customer: [['name', 'Customer name', 'text', 1], ['contact_role', 'Contact (role)', 'text', 0, null, 'For example “Purchasing manager”. Roles are enough.'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['payment_terms', 'Payment terms', 'text', 0, null, 'For example 30 days after invoice.'], ['notes', 'Notes', 'area']],
+    supplier: [['name', 'Supplier name', 'text', 1], ['contact_role', 'Contact (role)', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['payment_terms', 'Payment terms', 'text', 0, null, 'For example 50% upfront, rest on delivery.'], ['notes', 'Notes', 'area']],
+    sales_order: [['customer', 'Customer', 'customer', 1], ['amount', 'Order value', 'money', 1], ['items', 'What was ordered', 'area'], ['status', 'Status', 'select', 0, L.sales_order], ['date', 'Order date', 'date'], ['deliver_by', 'Deliver by', 'date'], ['number', 'Order number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
+    purchase_order: [['supplier', 'Supplier', 'supplier', 1], ['amount', 'Order value', 'money', 1], ['items', 'What you ordered', 'area'], ['status', 'Status', 'select', 0, L.purchase_order], ['date', 'Order date', 'date'], ['expected', 'Expected by', 'date'], ['number', 'PO number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
+    receipt: [['customer', 'Received from', 'customer', 1], ['amount', 'Amount', 'money', 1], ['date', 'Date received', 'date', 1], ['method', 'How it was paid', 'select', 0, L.method], ['invoice_number', 'For invoice number', 'text', 0, null, 'Reference only. Update the invoice status separately once it is fully paid.'], ['project', 'Project', 'project'], ['notes', 'Note', 'text']],
+    product: [['name', 'Product name', 'text', 1], ['price', 'Selling price', 'money'], ['cost', 'What it costs you', 'money'], ['stock', 'Recorded stock', 'number'], ['reorder_at', 'Reorder when stock is at', 'number'], ['unit', 'Unit', 'text', 0, null, 'For example piece, box, kg.'], ['sku', 'SKU or code', 'text'], ['status', 'Status', 'select', 0, L.product], ['notes', 'Notes', 'area']],
+    contract: [['title', 'Contract', 'text', 1], ['party', 'With', 'party', 1, null, 'The customer or supplier.'], ['side', 'Type', 'select', 0, L.side], ['value', 'Contract value', 'money'], ['start', 'Starts', 'date'], ['end', 'Ends', 'date'], ['renew_by', 'Decide on renewal by', 'date'], ['payment_terms', 'Payment terms', 'text'], ['status', 'Status', 'select', 0, L.contract], ['notes', 'Notes', 'area']],
+    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
+    risk: [['title', 'Risk', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'Next step', 'area'], ['owner', 'Responsible person', 'person'], ['likelihood', 'Likelihood', 'select', 0, LV], ['impact', 'Impact', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last occurrence', 'date'], ['notes', 'Notes', 'area']],
   };
-  const DEFAULTS = { task: { status: 'todo', priority: 'medium' }, project: { status: 'active' }, invoice: { status: 'sent' }, bill: { status: 'unpaid' }, entry: { kind: 'cost' }, risk: { status: 'watching', likelihood: 'medium', impact: 'medium' } };
+  const DEFAULTS = { task: { status: 'todo', priority: 'medium' }, project: { status: 'active' }, invoice: { status: 'sent' }, bill: { status: 'unpaid' }, entry: { kind: 'cost' }, risk: { status: 'watching', likelihood: 'medium', impact: 'medium' }, sales_order: { status: 'confirmed' }, purchase_order: { status: 'sent' }, receipt: { method: 'bank' }, product: { status: 'active' }, contract: { status: 'active', side: 'customer' }, reminder: { status: 'open' } };
 
-  const NAV = [
+  const NAV_ALL = [
     ['home', 'Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
     ['tasks', 'Tasks', 'M4 6h16M4 12h16M4 18h10M18 16l2 2 3-4'],
+    ['reminders', 'Reminders', 'M12 8v4l2.5 2.5M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16M5 3 2.5 5.5M19 3l2.5 2.5'],
     ['projects', 'Projects', 'M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
-    ['team', 'Team', 'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6'],
-    ['money-in', 'Money in', 'M12 4v12M7 11l5 5 5-5M5 20h14'],
-    ['money-out', 'Money out', 'M12 20V8M7 13l5-5 5 5M5 4h14'],
-    ['pnl', 'Profit & loss', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+    ['team', 'People & roles', 'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6'],
+    ['customers', 'Customers', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', 'sales'],
+    ['sales-orders', 'Sales orders', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', 'sales'],
+    ['money-in', 'Customer invoices', 'M12 4v12M7 11l5 5 5-5M5 20h14'],
+    ['receipts', 'Payments received', 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6 10v4M18 10v4', 'sales'],
+    ['suppliers', 'Suppliers', 'M3 21V9l9-6 9 6v12M9 21v-6h6v6', 'purchasing'],
+    ['purchase-orders', 'Purchase orders', 'M4 4h2l2.5 11h10L21 7H7M10 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2', 'purchasing'],
+    ['money-out', 'Supplier bills', 'M12 20V8M7 13l5-5 5 5M5 4h14'],
+    ['products', 'Product catalogue', 'M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8', 'catalog'],
+    ['contracts', 'Contracts', 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', 'contracts'],
+    ['pnl', 'Revenue & costs', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     ['risks', 'Risks', 'M12 3l10 18H2zM12 10v4M12 17.5v.5'],
-    ['plan', 'Plan & results', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3'],
+    ['decisions', 'Decisions', 'M4 5h6v6H4zM14 13h6v6h-6zM10 8h4v8M14 16h-4'],
+    ['facts', 'What Rodo knows', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
+    ['plan', 'Your plan', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3'],
     ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
   ];
-  const TABS = [['home', 'Home'], ['tasks', 'Tasks'], ['money-in', 'Money'], ['risks', 'Risks'], ['more', 'More']];
+  // Three stable places. Existing detail routes and records remain accessible.
+  const SIDE = [
+    ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
+    ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+    ['memory', 'Memory', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
+  ];
+  const TABS = SIDE.map(([key, label]) => [key, label]);
+  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  const iconOf = key => (NAV.find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
+  const iconOf = key => ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
-  let ctx, root, S, route = 'home', busy = false, searchQ = '';
+  let ctx, root, S, route = 'now', busy = false, searchQ = '';
+  const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
+  let returnVisitDays = 0, captureDraft = '', captureOperationId = null;
+  const fmtStamp = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : 'Date not recorded'; };
   const ui = { taskView: matchMedia('(min-width: 900px)').matches ? 'board' : 'list', taskFilter: { q: '', project: '', who: '', mine: '' }, pnlPeriod: 'this_month', listQ: {}, invFilter: 'open', billFilter: 'open' };
 
   // Shared by workspace sheets and the assistant. Inert backgrounds and a single
@@ -116,20 +152,22 @@
       const current = S?.records?.find(r => r.type === recordPath[1] && r.id === recordPath[2]);
       if (current?.revision !== undefined) body = { ...body, revision: current.revision };
     }
-    const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    let r;
+    try { r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
+    catch { throw Object.assign(new Error('The connection was interrupted. Your changes could not be confirmed. Try again when you are online.'), { code: 'network' }); }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
-    if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status, body: data });
     if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
-    if (data.records && S && path !== '/api/ws') S.records = data.records;
+    if (data.records && S && path !== '/api/ws') { S.records = data.records; memoryState.items = null; }
     return data;
   }
   const all = type => S.records.filter(r => r.type === type);
   const byId = id => S.records.find(r => r.id === id);
   const projName = id => byId(id)?.name || '';
-  const upsert = rec => { const i = S.records.findIndex(r => r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); };
+  const upsert = rec => { const i = S.records.findIndex(r => r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; };
   let fmtMoney;
-  const money = v => fmtMoney.format(Number(v) || 0);
+  const money = (v, currency) => currency && currency !== S.profile?.currency ? new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-AE', { style: 'currency', currency }).format(Number(v) || 0) : fmtMoney.format(Number(v) || 0);
   const moneyShort = v => { const n = Math.abs(Number(v) || 0); const s = n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)); return (v < 0 ? '−' : '') + s; };
   function setMoney() { const currency = S.profile?.currency || 'AED'; fmtMoney = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-AE', { style: 'currency', currency }); }
 
@@ -140,6 +178,11 @@
   const billOpen = b => b.status === 'unpaid';
   const billLate = b => billOpen(b) && b.due && b.due < today();
   const sum = (list, f = r => r.amount) => list.reduce((a, r) => a + (Number(f(r)) || 0), 0);
+  /* Part-payments (roundtable step 4): what is still owed. Same rule as server/money.js. */
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const paidSoFar = r => r2((r.payments || []).filter(p => p.kind !== 'write_off').reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const bal = r => r.status === 'paid' ? 0 : Math.max(0, r2((Number(r.amount) || 0) - sum(r.payments || [])));
+  const partPaid = r => r.status !== 'paid' && paidSoFar(r) > 0 && bal(r) > 0;
   const invDate = i => i.issued || i.created_at?.slice(0, 10);
   const billDate = b => b.date || b.created_at?.slice(0, 10);
 
@@ -185,59 +228,84 @@
   }
   function shell() {
     const p = S.profile;
-    root.innerHTML = `<div class="ws-app">
+    root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${NAV.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${icon(d)}<span>${label}</span></a>`).join('')}</nav>
-        <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}Private to your business</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
+        <nav class="ws-nav">${SIDE.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span><a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a></nav>
+        <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}Owner workspace</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
       </aside>
       <div class="ws-body">
         <header class="ws-top">
-          <a class="ws-top-brand" href="#home" aria-label="Home">${brandMark(p)}</a>
-          <h1 class="ws-title" id="ws-title">Home</h1>
+          <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
-          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add new" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>New</span></button>
+          <button type="button" class="ws-btn ws-update" data-act="capture" aria-label="Share a business update">${icon('M12 5v14M5 12h14', 18)}<span>Update</span></button>
+          <a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
+          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${TABS.map(([k, label]) => `<a href="#${k}" data-tab="${k}">${icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${TABS.map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
     applyTheme(root, p);
+    root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
     window.BLAssistant?.attach({
       app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
-      saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
+      profile: () => S.profile, records: () => S.records,
+      saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
+    root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { home: 'Home', tasks: 'Tasks', projects: 'Projects', team: 'Team', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', plan: 'Plan & results', settings: 'Settings', more: 'More' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
+  const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
     const r = searchQ.length >= 2 ? 'search' : route;
-    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Home';
-    root.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === route));
-    const group = ['money-in', 'money-out', 'pnl'].includes(route) ? 'money-in' : ['home', 'tasks', 'risks'].includes(route) ? route : 'more';
+    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Now';
+    const g = groupOf(route);
+    root.querySelector('.ws-app').dataset.route = route;
+    root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+    const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-    main.innerHTML = (PAGES[r] || PAGES.home)();
+    main.innerHTML = (PAGES[r] || PAGES.now)();
     after[r]?.(main);
   }
   function go() {
-    const h = (location.hash || '#home').slice(1).split('?')[0];
-    route = TITLES[h] ? h : 'home';
+    const hash = (location.hash || '#now').slice(1), queryAt = hash.indexOf('?');
+    let h = queryAt < 0 ? hash : hash.slice(0, queryAt);
+    const query = new URLSearchParams(queryAt < 0 ? '' : hash.slice(queryAt + 1));
+    if (h === 'home') h = 'now';
+    if (h === 'insights') h = 'pnl';
+    if (h === 'strategy') h = 'decisions';
+    route = TITLES[h] ? h : 'now';
+    ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
     draw();
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
     window.scrollTo(0, 0);
+    if (query.has('record')) {
+      const id = query.get('record'), type = RECORD_ROUTE_TYPES[route];
+      const record = typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && type ? S.records.find(r => r.type === type && r.id === id) : null;
+      if (record) openForm(type, record);
+      else ctx.toast('This record wasn’t found in this view.');
+    }
+    if (route === 'memory' && query.has('event')) {
+      const id = query.get('event');
+      if (typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id)) openMemoryEvent(id);
+      else ctx.toast('This memory link is not valid.');
+    }
   }
 
   /* ---------- shared bits ---------- */
   const lede = text => `<p class="ws-lede">${text}</p>`;
   const chip = (text, tone = '') => `<span class="ws-chip ${tone}">${esc(text)}</span>`;
   const empty = (text, type, extra = '') => `<div class="ws-empty"><p>${text}</p><div class="ws-row">${type ? `<button type="button" class="ws-btn primary" data-new="${type}">Add ${NAMES[type]}</button>` : ''}${extra}</div></div>`;
-  const importHint = '<a class="ws-btn ghost" href="#settings" data-import-link>Request help importing data</a>';
-  const moneyTabs = () => `<div class="ws-seg" role="tablist">${[['money-in', 'Money in'], ['money-out', 'Money out'], ['pnl', 'Profit & loss']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
+  const importHint = '<a class="ws-btn ghost" href="#settings" data-import-link>Bring your records with you</a>';
+  const moneyTabs = () => `<div class="ws-seg" role="tablist">${[['money-in', 'Customer invoices'], ['money-out', 'Supplier bills'], ['pnl', 'Revenue & costs']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   const listSearch = (key, ph) => `<label class="ws-filter-q"><span class="vh">${ph}</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 16)}<input type="search" data-q="${key}" value="${esc(ui.listQ[key] || '')}" placeholder="${ph}"></label>`;
   const matchQ = (r, q) => !q || Object.values(r).some(v => typeof v === 'string' && v.toLowerCase().includes(q.toLowerCase())) || (r.project && projName(r.project).toLowerCase().includes(q.toLowerCase()));
   const tile = (label, value, sub = '', tone = '', href = '') => {
@@ -252,6 +320,249 @@
   const PAGES = {};
   const after = {};
 
+  PAGES.rodo = () => '<div id="rodo-dock" class="rodo-dock"></div>';
+  after.rodo = main => window.BLAssistant?.dock(main.querySelector('#rodo-dock'));
+
+  /* A short brief is a view over saved records, not a claim that we can see
+     everything happening inside the business. The full queue stays inspectable. */
+  function attentionItems() {
+    const shared = window.BLAssistant?.attention?.();
+    if (Array.isArray(shared?.alerts)) {
+      const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
+        const refs = alert.sources || [];
+        const record = refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
+        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo review of saved records' : 'Saved-record check', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+      });
+      items.total = shared.counts?.open ?? items.length;
+      items.shared = true;
+      return items;
+    }
+    const out = [];
+    const add = (record, label, detail, priority) => out.push({ record, label, detail, priority });
+    for (const r of all('risk').filter(r => r.status === 'triggered')) add(r, 'Risk reported as happening', r.next_step || 'Review the agreed next step and what is still unknown.', 0);
+    for (const r of all('task').filter(r => r.status !== 'done' && (r.status === 'stuck' || isOverdueTask(r)))) add(r, r.status === 'stuck' ? 'Work is blocked' : 'Task date has passed', `${r.assignee || 'Owner not assigned'}${r.due ? ` · recorded date ${fmtDate(r.due)}` : ' · no due date recorded'}`, 1);
+    for (const r of all('invoice').filter(invLate)) add(r, 'Recorded payment date has passed', `${money(bal(r), r.currency)} still recorded as owed · expected ${fmtDate(r.due)}. Actual payment needs checking.`, 2);
+    for (const r of all('bill').filter(billLate)) add(r, 'Recorded bill date has passed', `${money(bal(r), r.currency)} still recorded as owed · due ${fmtDate(r.due)}. Check its current status.`, 2);
+    for (const r of all('reminder').filter(r => r.status !== 'done' && r.at && r.at <= nowLocal())) add(r, 'Reminder is due', fmtWhen(r.at), 3);
+    for (const r of all('project').filter(r => r.status === 'active' && r.end && r.end < today())) add(r, 'Project end date has passed', `Recorded end ${fmtDate(r.end)}. Check whether the work or date has changed.`, 4);
+    for (const r of all('invoice').filter(r => invOpen(r) && !r.due)) add(r, 'Payment date is missing', `${money(bal(r), r.currency)} recorded as unpaid; this cannot be classified as late without a due date.`, 5);
+    for (const r of all('bill').filter(r => billOpen(r) && !r.due)) add(r, 'Bill date is missing', `${money(bal(r), r.currency)} recorded as unpaid; agree the date before relying on it.`, 5);
+    return out.sort((a, b) => a.priority - b.priority || String(a.record.due || a.record.at || '').localeCompare(String(b.record.due || b.record.at || '')));
+  }
+  const recordTitle = r => r.title || r.name || r.text || r.customer || r.supplier || r.party || r.category || 'Saved record';
+  const recordHref = r => r.type === 'fact' ? `#facts?fact=${encodeURIComponent(r.id)}` : r.type === 'decision' ? `#decisions?id=${encodeURIComponent(r.id)}` : `#${Object.entries(RECORD_ROUTE_TYPES).find(([, type]) => type === r.type)?.[0] || 'workspace'}?record=${encodeURIComponent(r.id)}`;
+  function coverageText() {
+    const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
+    return `${S.records.length} saved record${S.records.length === 1 ? '' : 's'}${dates.length ? ` · latest record edit ${fmtStamp(dates.at(-1))}` : ''}. Record dates are not independent confirmation. No bank, inbox or live business feed is connected.`;
+  }
+  PAGES.now = () => {
+    const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
+    const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
+    const returnText = returnVisitDays >= 30 ? 'It has been at least a month since this workspace was opened on this device. Check whether your plan and commitments still apply.' : returnVisitDays >= 7 ? 'It has been over a week since this workspace was opened on this device. Recheck important dates before relying on old information.' : returnVisitDays >= 1 ? 'Review what changed since your last visit. Events that were not shared here remain unknown.' : '';
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · owner workspace</p><h2>${total ? 'A clearer next step starts here.' : 'What changed in your business?'}</h2><p class="ws-lede">${total ? 'A short brief from your saved records. You decide what needs action.' : 'Share an update, ask Rodo a question, or return to a previous decision.'}</p></section>
+      ${returnText ? `<aside class="ws-context-notice"><strong>Check the latest context</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+      <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share a business update</button><a class="ws-btn ghost" href="#rodo">Think it through with Rodo</a></div>
+      <p class="ws-coverage">${esc(coverageText())}</p>
+      ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
+      <div class="ws-now-layout"><div class="ws-now-primary"><section class="ws-card ws-brief"><div class="ws-card-head"><h3>${ui.fullQueue ? 'Saved-record review queue' : 'Worth a closer look'}</h3>${chip(`${shown.length} of ${total}`)}</div>
+      <p class="ws-small">${items.shared ? 'Uses the same review queue as the bell, with urgent recorded conditions first.' : 'Based on records loaded in this workspace. Open Rodo’s reviews to check the full review queue.'} These are recorded signals, not a complete business health assessment.</p>
+      ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Check source</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">Inspect review</button>'}</div><p class="ws-small">${a.ai ? 'AI-generated suggestion · based on saved records' + (a.reviewedAt ? ' · AI review ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Plan intention · not evidence of completed work' : 'Based on owner-reported records'}${a.record ? ` · record edited ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'More reviews are available in the full queue below.' : 'No open signals in these saved-record checks. Changes outside this workspace are unknown.'}</p>`}
+      <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">View ${total <= items.length ? 'all ' + total : 'more'} checks</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Return to short brief</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `Open full queue · ${total} checks` : 'Open Rodo’s reviews'}</button></div></section></div>
+      <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Your approval is needed</p><h3>${pending} recent suggestion${pending === 1 ? '' : 's'} awaiting review</h3><p class="ws-muted">These proposals have not changed your business records. Review the details before saving a change.</p><a class="ws-btn" href="#rodo">Review recent suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Keep the original context</p><h3>Your business memory</h3><p class="ws-muted">Save a short note without organising it into a form. Notes remain owner-reported; changing a task or payment still needs a separate reviewed action.</p><a class="ws-btn" href="#memory">Find notes and changes</a></section>
+      <section class="ws-card"><p class="ws-eyebrow">When you need the detail</p><div class="ws-context-links"><a href="#workspace">Browse all records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your agreed plan <span aria-hidden="true">→</span></a><a href="#pnl">Recorded revenue and costs <span aria-hidden="true">→</span></a><a href="#settings">Account, review preferences and data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
+  };
+  after.now = () => {};
+
+  function safeMemoryHref(href) {
+    return typeof href === 'string' && /^#[a-z-]+(?:\?(?:record|event|id|fact)=[a-zA-Z0-9_%-]+)?$/.test(href) ? href : '';
+  }
+  PAGES.memory = () => {
+    const list = memoryState.items || [];
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">Evidence, notes and changes</p><h2>Your business memory</h2><p class="ws-lede">Find what was shared, inspect saved records and see the actions that changed them.</p></section>
+      <div class="ws-memory-tools"><form id="ws-memory-search" class="ws-memory-search"><label for="ws-memory-q" class="vh">Search business memory</label><input type="search" id="ws-memory-q" maxlength="200" placeholder="Find a note, customer or decision…" value="${esc(memoryState.query)}"><button class="ws-btn" type="submit">Search</button></form><button type="button" class="ws-btn primary" data-act="capture">Save an update</button></div>
+      <nav class="ws-memory-links" aria-label="Business detail"><a href="#decisions">Decisions &amp; Plan B</a><a href="#facts">Facts &amp; sources</a><a href="#workspace">All records</a><button type="button" class="ws-btn small ghost" data-act="new-menu">Add a record</button><a href="#plan">Your plan</a><a href="#pnl">Recorded figures</a><a href="#settings">Data &amp; privacy</a><a href="/api/ws/export" download>Export business memory</a></nav>
+      <p class="ws-coverage">Notes are owner-reported. Rodo’s replies are AI-generated guidance. A saved action records what changed here; it does not independently verify a real-world event.</p>
+      ${memoryState.error ? `<div class="ws-context-notice" role="alert"><p>${esc(memoryState.error)}</p><button class="ws-btn" type="button" data-act="memory-retry">Try again</button></div>` : ''}
+      ${memoryState.loading && !memoryState.items ? '<p role="status" class="ws-muted">Loading saved business memory…</p>' : ''}
+      ${list.length ? `<p class="ws-small">Showing ${list.length} of ${memoryState.total} matching entries</p><ol class="ws-memory-list">${list.map(item => { const href = safeMemoryHref(item.href); const source = item.source === 'rodo' ? 'Rodo conversation' : item.source === 'workspace' ? 'Workspace record or action' : 'Owner update'; return `<li class="ws-card"><div class="ws-card-head"><span class="ws-eyebrow">${source}</span>${chip(({ recorded_action: 'Saved action', planned: 'Plan intention', ai_generated: 'AI-generated', owner_reported: 'Owner-reported', source_reported: 'Source-reported', confirmed: 'Owner checked', candidate: 'Not checked', disputed: 'Conflicting', superseded: 'Replaced', rejected: 'Rejected' }[item.truthStatus] || 'Saved context'))}</div><h3>${esc(item.title || (item.kind === 'note' ? 'Business update' : 'Saved context'))}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small"><time datetime="${esc(item.capturedAt || '')}">${esc(fmtStamp(item.capturedAt))}</time>${item.occurredAt ? ` · event date ${esc(fmtStamp(item.occurredAt))}` : ' · event date not independently confirmed'}</p>${['note', 'record_change'].includes(item.kind) ? `<a href="#memory?event=${encodeURIComponent(item.id)}" class="ws-btn small">Inspect original ${item.kind === 'note' ? 'update' : 'saved change'}</a>` : href ? `<a href="${href}" class="ws-btn small">Inspect source record</a>` : ''}</li>`; }).join('')}</ol>` : !memoryState.loading && !memoryState.error ? '<section class="ws-empty"><p>No matching entries yet. Save a business update or change the search.</p><button type="button" class="ws-btn primary" data-act="capture">Save a first update</button></section>' : ''}
+      ${memoryState.nextCursor ? `<button type="button" class="ws-btn" data-act="memory-more" ${memoryState.loading ? 'disabled' : ''}>${memoryState.loading ? 'Loading…' : 'Show more entries'}</button>` : ''}`;
+  };
+  after.memory = main => {
+    main.querySelector('#ws-memory-search')?.addEventListener('submit', e => { e.preventDefault(); memoryState.query = main.querySelector('#ws-memory-q').value.trim(); memoryState.items = null; loadMemory(); });
+    if (!memoryState.items && !memoryState.loading && !memoryState.error) loadMemory();
+  };
+  async function loadMemory(more = false) {
+    if (memoryState.loading) return;
+    const epoch = memoryState.epoch, pilotId = ctx.pilot.id;
+    memoryState.loading = true; memoryState.error = '';
+    if (route === 'memory') draw();
+    try {
+      const query = new URLSearchParams({ q: memoryState.query, limit: '30' });
+      if (more && memoryState.nextCursor) query.set('cursor', memoryState.nextCursor);
+      const result = await call(`/api/ws/memory?${query}`);
+      if (epoch !== memoryState.epoch || pilotId !== ctx.pilot.id) return;
+      memoryState.items = more ? [...(memoryState.items || []), ...(result.items || [])] : result.items || [];
+      memoryState.total = result.total ?? memoryState.items.length; memoryState.nextCursor = result.nextCursor || null;
+    } catch (error) { if (epoch === memoryState.epoch && !error.quiet) memoryState.error = 'Your saved memory couldn’t load. Try again when the connection is available.'; }
+    finally { if (epoch === memoryState.epoch) { memoryState.loading = false; if (route === 'memory') draw(); } }
+  }
+
+  async function openMemoryEvent(id) {
+    const sheet = root.querySelector('#ws-sheet'); if (!sheet) return;
+    const epoch = memoryState.epoch, pilotId = ctx.pilot.id;
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><section class="ws-sheet ws-memory-source" role="dialog" aria-modal="true" aria-labelledby="ws-memory-source-title"><header><h2 id="ws-memory-source-title">Original business memory</h2><button type="button" class="ws-x" data-close aria-label="Close original memory">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body" id="ws-memory-source-body"><p role="status" class="ws-muted">Loading this saved source…</p></div><footer><button type="button" class="ws-btn" data-close>Return to memory</button></footer></section>`;
+    sheet.hidden = false;
+    let closed = false;
+    const close = () => {
+      closed = true; scope.release(); sheet.hidden = true; sheet.innerHTML = '';
+      if (location.hash.startsWith('#memory?event=')) history.replaceState(history.state, '', location.pathname + location.search + '#memory');
+    };
+    const scope = modal(sheet, { initial: () => sheet.querySelector('[data-close]'), dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    try {
+      const result = await call(`/api/ws/memory/event/${encodeURIComponent(id)}`);
+      if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
+      const item = result.item;
+      const value = v => v === null || v === undefined ? 'Not recorded' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      const changes = item.changes && typeof item.changes === 'object' ? Object.entries(item.changes) : [];
+      const title = item.kind === 'record_change' ? 'Original saved change' : 'Original owner update';
+      sheet.querySelector('#ws-memory-source-title').textContent = title;
+      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-eyebrow">${item.truthStatus === 'recorded_action' ? 'Record-change receipt' : 'Owner-reported information'}</p><h3>${esc(item.title || 'Saved business context')}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small">Captured ${esc(fmtStamp(item.capturedAt))}. ${item.occurredAt ? `Reported event time ${esc(fmtStamp(item.occurredAt))}.` : 'The real-world event time is not independently confirmed.'}</p>${changes.length ? `<h3>Values saved in this change</h3><dl class="ws-source-diff">${changes.map(([key, change]) => `<div><dt>${esc(FIELDS[item.recordType]?.find(field => field[0] === key)?.[1] || key.replace(/_/g, ' '))}</dt><dd><span class="ws-small">Before</span><span>${esc(value(change.before))}</span><span class="ws-small">After</span><span>${esc(value(change.after))}</span></dd></div>`).join('')}</dl>` : ''}<p class="ws-coverage">${esc(result.basis || 'This is the saved source in your business memory. Capturing a note or a record change does not independently verify what happened outside this workspace.')}</p>`;
+    } catch (error) {
+      if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
+      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-err" role="alert">${esc(error.status === 404 ? 'This source was not found in this business memory. Your other notes and records remain available.' : 'This saved source could not load. Close this view and open the source again when the connection is available.')}</p>`;
+    }
+  }
+
+  function captureUpdate(prefill) {
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet) return;
+    if (typeof prefill === 'string') { captureDraft = prefill; captureOperationId = null; }
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet ws-capture" role="dialog" aria-modal="true" aria-labelledby="ws-capture-title"><header><h2 id="ws-capture-title">Share a business update</h2><button type="button" class="ws-x" data-close aria-label="Close update">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body"><p class="ws-muted" id="ws-capture-help">Keep the important part in your own words. Saving keeps an owner-reported note in business memory; it does not change an invoice, task or other record.</p><div class="ws-f"><label for="ws-capture-text">What changed?</label><textarea id="ws-capture-text" name="text" maxlength="4000" rows="5" required aria-describedby="ws-capture-help ws-capture-draft">${esc(captureDraft)}</textarea></div><p class="ws-small" id="ws-capture-draft">No AI credits are used. An unsent draft stays in this tab until you reload or sign out. Review any record changes separately with Rodo.</p><p class="ws-err" role="alert" hidden></p></div><footer><button class="ws-btn ghost" type="button" data-close>Continue later</button><span class="sp"></span><button class="ws-btn primary" type="submit">Save original update</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), input = form.querySelector('textarea'), error = form.querySelector('[role=alert]');
+    let saving = false;
+    const close = () => { if (saving) return; captureDraft = input.value; scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const scope = modal(sheet, { initial: () => input, dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    input.addEventListener('input', () => { captureDraft = input.value; captureOperationId = null; error.hidden = true; });
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (saving) return;
+      const text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      captureOperationId ||= window.crypto?.randomUUID?.() || `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      saving = true; error.hidden = true; input.readOnly = true;
+      const button = form.querySelector('[type=submit]'); button.disabled = true; button.textContent = 'Saving original update…';
+      try {
+        const result = await call('/api/ws/memory', { text, operationId: captureOperationId });
+        captureDraft = ''; captureOperationId = null; memoryState.items = null; memoryState.error = '';
+        scope.release(); sheet.hidden = true; sheet.innerHTML = '';
+        if (route === 'memory') draw();
+        ctx.toast(result.receipt?.message || 'Original update saved. No business records changed.');
+      } catch (x) {
+        if (!x.quiet) { error.textContent = x.status === 409 ? x.message : 'Your update could not be confirmed as saved. Keep the draft and try again; the same save will not be duplicated.'; error.hidden = false; }
+      } finally { saving = false; if (form.isConnected) { input.readOnly = false; button.disabled = false; button.textContent = 'Save original update'; } }
+    });
+  }
+
+  function decisionView(id) {
+    const record = byId(id); if (!record) return;
+    const sheet = root.querySelector('#ws-sheet'); if (!sheet) return;
+    const moneyRecord = ['invoice', 'bill'].includes(record.type);
+    const optionA = moneyRecord ? 'Confirm the current payment timing' : record.type === 'risk' ? 'Check the reported trigger' : 'Clarify the blocker and owner';
+    const optionB = moneyRecord ? 'Review the other commitments before deciding' : 'Review the recorded next step or date';
+    const helpA = moneyRecord ? 'Check with the relevant person whether this recorded date still applies. No message is sent from this view.' : 'Check the original situation with the responsible person. An old status alone does not explain the latest circumstances.';
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><section class="ws-sheet ws-decision" role="dialog" aria-modal="true" aria-labelledby="ws-decision-title"><header><h2 id="ws-decision-title">Compare next steps</h2><button type="button" class="ws-x" data-close aria-label="Close decision view">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body"><p class="ws-small">Based on one saved record · owner-reported · no AI prediction</p><h3>${esc(recordTitle(record))}</h3><p class="ws-muted">${moneyRecord ? `${esc(money(record.amount, record.currency))} · ` : ''}${record.due ? `Recorded due date ${esc(fmtDate(record.due))}.` : 'No due date recorded.'} Record edited ${esc(fmtStamp(record.updated_at || record.created_at))}.</p><article class="ws-decision-option"><h3>${optionA}</h3><p>${helpA}</p><button type="button" class="ws-btn small" data-choice="${esc(optionA)}">Keep this as a decision note</button></article><article class="ws-decision-option"><h3>${optionB}</h3><p>Check related records and agree any changes before updating them. ${moneyRecord ? 'This view does not establish bank cash, complete financial coverage or an agreed extension.' : 'No task status, responsibility or date will change automatically.'}</p><button type="button" class="ws-btn small" data-choice="${esc(optionB)}">Keep this as a decision note</button></article><details class="ws-evidence"><summary>Evidence and missing information</summary><p>${esc(record.notes || record.note || 'No additional source note is recorded.')}</p><p>Only the saved record is available here. Current real-world status and any unshared developments remain unknown.</p></details></div><footer><a href="${recordHref(record)}" class="ws-btn" data-source>Inspect source record</a><span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Close</button></footer></section>`;
+    sheet.hidden = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const scope = modal(sheet, { initial: () => sheet.querySelector('[data-close]'), dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    sheet.querySelector('[data-source]').addEventListener('click', close);
+    sheet.querySelectorAll('[data-choice]').forEach(button => button.addEventListener('click', () => { const text = `Decision to review: ${button.dataset.choice}. Related record: ${recordTitle(record)}. Current outcome is not yet confirmed.`; scope.release(false); captureUpdate(text); }));
+  }
+
+  const HUB = [
+    ['Work', ['projects', 'tasks', 'reminders', 'team']],
+    ['Money', ['money-in', 'money-out', 'receipts']],
+    ['Selling', ['customers', 'sales-orders']],
+    ['Buying', ['suppliers', 'purchase-orders']],
+    ['Stock and contracts', ['products', 'contracts']],
+  ];
+  function hubCount(k) {
+    const n = (t, f = () => true) => all(t).filter(f).length;
+    const tasksOpen = all('task').filter(t => t.status !== 'done');
+    return {
+      projects: [n('project', p => p.status === 'active'), 'active'], tasks: [tasksOpen.length, tasksOpen.some(isOverdueTask) ? `open · ${tasksOpen.filter(isOverdueTask).length} late` : 'open'],
+      reminders: [n('reminder', r => r.status !== 'done'), 'coming up'], team: [n('member'), 'people'],
+      'money-in': [n('invoice', invOpen), all('invoice').some(invLate) ? `unpaid · ${n('invoice', invLate)} late` : 'unpaid'], 'money-out': [n('bill', billOpen), 'to pay'], receipts: [n('receipt'), 'recorded'],
+      customers: [n('customer'), 'customers'], 'sales-orders': [n('sales_order'), 'orders'], suppliers: [n('supplier'), 'suppliers'], 'purchase-orders': [n('purchase_order'), 'orders'],
+      products: [n('product'), 'products'], contracts: [n('contract'), 'contracts'],
+    }[k] || [0, ''];
+  }
+  PAGES.workspace = () => {
+    const have = new Set(navList().map(n => n[0]));
+    const label = k => (NAV_ALL.find(n => n[0] === k) || [k, k])[1];
+    return lede(`Keep your next steps clear. Ask ${window.Voice ? Voice.NAME : 'the assistant'} to add or find a record.`) + HUB.map(([title, keys]) => {
+      const ks = keys.filter(k => have.has(k)); if (!ks.length) return '';
+      return `<section class="ws-hub"><h3>${title}</h3><div class="ws-hub-grid">${ks.map(k => { const [c, sub] = hubCount(k); return `<a class="ws-hub-tile" href="#${k}">${icon(iconOf(k), 22)}<span class="t">${label(k)}</span><span class="n">${c} <small>${esc(sub)}</small></span></a>`; }).join('')}</div></section>`;
+    }).join('');
+  };
+
+  /* ---------- Rodo's answer cards: built from the owner's own records, no AI and no credits ---------- */
+  const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+  const rcStat = (k, v, sub = '', tone = '') => `<div class="rc-stat"><span>${k}</span><b class="${tone}">${v}</b>${sub ? `<small class="${tone}">${sub}</small>` : ''}</div>`;
+  const rcLinks = links => `<div class="rc-links">${links.map(([h, l]) => `<a class="rc-pill" href="${h}">${l}</a>`).join('')}</div>`;
+  function insight(kind) {
+    const t = today(), tasks = all('task'), open = tasks.filter(x => x.status !== 'done');
+    if (kind === 'cash') {
+      const [mf, mt] = periodRange('this_month'), [lf, lt] = periodRange('last_month');
+      const m = pnl(mf, mt), l = pnl(lf, lt), owed = all('invoice').filter(invOpen), late = owed.filter(invLate);
+      const months = lastMonths(6), has = months.some(x => x.income || x.costs);
+      if (!has && !owed.length) return { text: 'Add invoices and bills to review your recorded revenue, costs and unpaid amounts.', html: rcLinks([['#money-in', 'Add an invoice'], ['#money-out', 'Add a bill']]) };
+      const change = l.income ? Math.round((m.income - l.income) / l.income * 100) : null;
+      const text = `Recorded revenue this month is ${money(m.income)}, against ${money(m.costs)} in costs${m.income || m.costs ? `, a recorded ${m.profit < 0 ? 'shortfall' : 'surplus'} of ${money(Math.abs(m.profit))}` : ''}. Customers owe you ${money(sum(owed))}${late.length ? `, and ${money(sum(late))} of that is late` : ''}.`;
+      return { text, chart: true, html: `<div class="rc-stats">${rcStat('Revenue', money(m.income), change == null ? 'this month' : `${change >= 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last month`, change == null ? '' : change >= 0 ? 'good' : 'bad')}${rcStat('Costs', money(m.costs), 'this month')}${rcStat('Customers owe you', money(sum(owed)), late.length ? `${late.length} late` : `${owed.length} unpaid`, late.length ? 'bad' : '')}</div>
+        ${has ? `<p class="rc-cap">Revenue and costs, last 6 months</p>${barChart(months)}` : ''}${rcLinks([['#pnl', 'Revenue & costs'], ['#money-in', 'Customer invoices'], ['#money-out', 'Supplier bills']])}` };
+    }
+    if (kind === 'projects') {
+      const ps = all('project').filter(p => p.status !== 'done').slice(0, 4);
+      if (!ps.length) return { text: 'Add a current project to give its next steps a clear place.', html: rcLinks([['#projects', 'Add a project']]) };
+      let needs = 0;
+      const cards = ps.map(p => {
+        const ts = tasks.filter(x => x.project === p.id), done = ts.filter(x => x.status === 'done').length, lateT = ts.filter(isOverdueTask), stuckT = ts.filter(x => x.status === 'stuck');
+        const lateInv = all('invoice').filter(i => i.project === p.id && invLate(i)), f = pnl('1900-01-01', '2200-12-31', p.id);
+        const issue = lateT.length ? `${lateT.length} task${lateT.length === 1 ? ' is' : 's are'} late: ${lateT.slice(0, 2).map(x => `“${esc(x.title)}”`).join(', ')}.` : stuckT.length ? `${stuckT.length} task${stuckT.length === 1 ? ' is' : 's are'} stuck: “${esc(stuckT[0].title)}”.` : lateInv.length ? `${esc(lateInv[0].customer)} is late paying ${money(sum(lateInv))}.` : '';
+        if (issue) needs++;
+        return `<article class="rc-proj"><div class="rc-proj-top"><div><b>${esc(p.name)}</b><span>${esc(p.customer || 'No customer set')}${p.end ? ` · ends ${fmtDate(p.end)}` : ''}</span><em class="${issue ? 'warn' : 'good'}">${issue ? 'Needs attention' : 'No issues flagged'}</em></div><strong>${pct(done, ts.length)}%</strong></div>
+          <div class="ws-meter"><i style="width:${pct(done, ts.length)}%"></i></div>
+          <dl class="rc-dl"><div><dt>Value</dt><dd>${p.value != null ? money(p.value) : '–'}</dd></div><div><dt>Recorded result</dt><dd class="${f.profit < 0 ? 'bad' : ''}">${money(f.profit)}</dd></div><div><dt>Tasks</dt><dd>${done} / ${ts.length}</dd></div></dl>
+          ${issue ? `<div class="rc-alert"><b>Needs a decision</b><p>${issue}</p></div>` : ''}</article>`;
+      }).join('');
+      return { text: `Here are ${ps.length} open project${ps.length === 1 ? '' : 's'}. ${needs ? `${needs} need${needs === 1 ? 's' : ''} your attention.` : ps.length === 1 ? 'No issues flagged in this record.' : 'No issues flagged in these records.'}`, html: cards + rcLinks([['#projects', 'Open projects'], ['#tasks', 'View tasks']]) };
+    }
+    if (kind === 'track') {
+      const planT = tasks.filter(x => x.source === 'plan'), done = planT.filter(x => x.status === 'done').length;
+      const risks = all('risk'), live = risks.filter(r => r.status !== 'handled'), hot = live.filter(r => r.status === 'triggered');
+      const text = `${planT.length ? `You’ve finished ${done} of ${planT.length} plan tasks.` : 'Your plan has no tasks yet.'} ${live.length} risk${live.length === 1 ? ' is' : 's are'} being watched${hot.length ? `, and ${hot.length} ${hot.length === 1 ? 'is' : 'are'} happening now` : ', none marked as happening'}.`;
+      return { text, html: `<article class="rc-proj"><div class="rc-proj-top"><div><b>${esc(S.plan.workflow?.name || 'Your action plan')}</b><span>Your first workflow</span><em class="${hot.length || planT.some(isOverdueTask) ? 'warn' : 'good'}">${hot.length || planT.some(isOverdueTask) ? 'Needs attention' : 'No overdue plan tasks or triggered risks'}</em></div><strong>${pct(done, planT.length)}%</strong></div>
+        <div class="ws-meter"><i style="width:${pct(done, planT.length)}%"></i></div>
+        <dl class="rc-dl"><div><dt>Plan tasks</dt><dd>${done} / ${planT.length}</dd></div><div><dt>Risks watched</dt><dd>${live.length}</dd></div><div><dt>Happening now</dt><dd class="${hot.length ? 'bad' : ''}">${hot.length}</dd></div></dl>
+        ${hot.length ? `<div class="rc-alert"><b>Happening now</b><p>${esc(hot[0].title)}${hot[0].next_step ? `. Agreed step: ${esc(hot[0].next_step)}` : ''}</p></div>` : ''}</article>${rcLinks([['#plan', 'Open plan'], ['#risks', 'Risks']])}` };
+    }
+    // brief: what needs the owner today
+    const due = open.filter(x => x.due && x.due <= t).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+    const rems = all('reminder').filter(r => r.status !== 'done' && String(r.at || '').slice(0, 10) <= t);
+    const lateInv = all('invoice').filter(invLate), soonBills = all('bill').filter(b => billOpen(b) && b.due && b.due <= addDays(t, 7));
+    const rows = [
+      ...due.slice(0, 5).map(x => [x.due < t ? 'bad' : '', x.due < t ? 'Late task' : 'Due today', esc(x.title), esc(x.assignee || 'No one assigned')]),
+      ...rems.slice(0, 3).map(r => ['', 'Reminder', esc(r.title), esc(String(r.at).slice(11, 16))]),
+      ...lateInv.slice(0, 3).map(i => ['bad', 'Payment late', `${esc(i.customer)} owes ${money(bal(i), i.currency)}`, dueText(i.due)]),
+      ...soonBills.slice(0, 3).map(b => ['', 'Bill due', `${esc(b.supplier)}: ${money(bal(b), b.currency)}`, dueText(b.due)]),
+    ];
+    const parts = [due.length && `${due.length} task${due.length === 1 ? '' : 's'} due`, rems.length && `${rems.length} reminder${rems.length === 1 ? '' : 's'}`, lateInv.length && `${lateInv.length} late payment${lateInv.length === 1 ? '' : 's'}`, soonBills.length && `${soonBills.length} bill${soonBills.length === 1 ? '' : 's'} due this week`].filter(Boolean);
+    return { text: parts.length ? `Here’s today: ${parts.join(', ')}.` : 'No items flagged by today’s checks. Choose your next step.', html: rows.length ? `<ul class="rc-list">${rows.map(([tone, k, v, sub]) => `<li><span class="ws-chip ${tone}">${k}</span><b>${v}</b><small>${sub}</small></li>`).join('')}</ul>${rcLinks([['#home', 'Open Today'], ['#tasks', 'Tasks']])}` : rcLinks([['#plan', 'See my plan'], ['#tasks', 'Tasks']]) };
+  }
+
   PAGES.home = () => {
     const tasks = all('task'), open = tasks.filter(t => t.status !== 'done');
     const late = open.filter(isOverdueTask), stuck = open.filter(t => t.status === 'stuck');
@@ -263,27 +574,34 @@
     const planT = tasks.filter(t => t.source === 'plan'), planDone = planT.filter(t => t.status === 'done').length;
     const attention = [
       ...late.map(t => ({ tone: 'bad', label: 'Task late', text: t.title, sub: `${t.assignee || 'No one assigned'} · ${dueText(t.due)}`, edit: t })),
-      ...stuck.filter(t => !isOverdueTask(t)).map(t => ({ tone: 'warn', label: 'Stuck', text: t.title, sub: t.assignee || 'No one assigned', edit: t })),
-      ...invLateL.map(i => ({ tone: 'bad', label: 'Payment late', text: `${i.customer} owes ${money(i.amount)}`, sub: dueText(i.due), edit: i })),
-      ...billsLate.map(b => ({ tone: 'bad', label: 'Bill late', text: `${b.supplier}: ${money(b.amount)}`, sub: dueText(b.due), edit: b })),
+      ...stuck.filter(t => !isOverdueTask(t)).map(t => ({ tone: 'warn', label: 'Blocked', text: t.title, sub: t.assignee || 'No one assigned', edit: t })),
+      ...invLateL.map(i => ({ tone: 'bad', label: 'Payment late', text: `${i.customer} owes ${money(bal(i), i.currency)}`, sub: dueText(i.due), edit: i })),
+      ...billsLate.map(b => ({ tone: 'bad', label: 'Bill late', text: `${b.supplier}: ${money(bal(b), b.currency)}`, sub: dueText(b.due), edit: b })),
       ...hot.map(r => ({ tone: 'warn', label: 'Risk happening', text: r.title, sub: r.next_step || 'Agree the next step', edit: r })),
     ];
     const months = lastMonths(6);
     const hasMoney = months.some(m => m.income || m.costs);
     const hasInvoices = all('invoice').length > 0, hasBills = all('bill').length > 0;
     const hasFigures = hasInvoices || hasBills || all('entry').length > 0;
-    const nudge = S.login && !S.login.hasPassword ? `<section class="ws-card ws-nudge"><div><h3>Choose a password</h3><p class="ws-muted">Then you can sign in any time at <b>${esc(S.login.url.replace(/^https?:\/\//, ''))}</b> without waiting for an email link.</p></div><a class="ws-btn primary" href="#settings">Set password</a></section>` : '';
-    return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(S.profile.companyName)}` : ''}.</h2>${lede('Everything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.')}</section>
-      ${nudge}
+    const rems = all('reminder').filter(r => r.status !== 'done').sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 3);
+    const R = window.Voice;
+    const ask = R ? `<div class="ws-askbar"><button type="button" class="ws-askbar-main" data-ai="open">${R.avatar(40, 'idle')}<span>Ask ${R.NAME} a question or add a next step</span></button>${R ? `<button type="button" class="ws-askbar-ic" data-ai="talk" aria-label="Talk with ${R.NAME}">${R.ICONS.TALK}</button>` : ''}</div>` : '';
+    const remCard = rems.length ? `<section class="ws-card"><div class="ws-card-head"><h3>Reminders</h3><a class="ws-link" href="#reminders">All</a></div><ul class="ws-rems">${rems.map(r => `<li class="ws-rem ${r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="Mark “${esc(r.title)}” done"></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.at < nowLocal() ? ' · due' : ''}</span></button></li>`).join('')}</ul></section>` : '';
+    return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(String(S.profile.companyName).replace(/[.\s]+$/, ''))}` : ''}.</h2>${lede('Keep today’s priorities in view.')}</section>
+      ${ask}
+      ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
+      ${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}
+      ${window.BLFacts ? BLFacts.today(decisionApi()) : ''}
+      ${remCard}
       <div class="ws-tiles">
-        ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} stuck` : 'None late', late.length ? 'bad' : '', '#tasks')}
-        ${tile('Customers owe you', hasInvoices ? money(sum(invs)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
-        ${tile('Bills due in 14 days', hasBills ? money(sum(billsSoon)) : '—', !hasBills ? 'No bills yet' : billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
-        ${tile('Profit this month', hasFigures ? money(month.profit) : '—', hasFigures ? `${money(month.income)} revenue · ${money(month.costs)} costs` : 'No figures yet', month.profit < 0 ? 'bad' : '', '#pnl')}
+        ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} blocked` : 'None late', late.length ? 'bad' : '', '#tasks')}
+        ${tile('Customers owe you', hasInvoices ? money(sum(invs, bal)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL, bal))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
+        ${tile('Bills due in 14 days', hasBills ? money(sum(billsSoon, bal)) : '—', !hasBills ? 'No bills yet' : billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
+        ${tile('Recorded result this month', hasFigures ? money(month.profit) : '—', hasFigures ? `${money(month.income)} revenue · ${money(month.costs)} costs` : 'No figures yet', month.profit < 0 ? 'bad' : '', '#pnl')}
       </div>
       <div class="ws-grid2">
         <section class="ws-card"><div class="ws-card-head"><h3>Needs attention</h3>${attention.length ? chip(String(attention.length)) : ''}</div>
-          ${attention.length ? `<ul class="ws-attn">${attention.slice(0, 8).map((a, i) => `<li><button type="button" data-attn="${i}"><span class="ws-chip ${a.tone}">${a.label}</span><span class="t">${esc(a.text)}</span><small>${esc(a.sub)}</small></button></li>`).join('')}</ul>` : '<p class="ws-ok">Nothing is late or stuck. Nice.</p>'}
+          ${attention.length ? `<ul class="ws-attn">${attention.slice(0, 8).map((a, i) => `<li><button type="button" data-attn="${i}"><span class="ws-chip ${a.tone}">${a.label}</span><span class="t">${esc(a.text)}</span><small>${esc(a.sub)}</small></button></li>`).join('')}</ul>` : '<p class="ws-ok">No overdue or blocked items in these checks.</p>'}
         </section>
         <section class="ws-card"><div class="ws-card-head"><h3>Your plan</h3><a class="ws-link" href="#plan">Open</a></div>
           <p class="ws-muted">${esc(S.plan.workflow?.name || 'Your action plan')}</p>
@@ -292,9 +610,9 @@
           ${hot.length ? `<p class="ws-small bad">${hot.length} risk${hot.length === 1 ? ' is' : 's are'} happening now. Check the agreed next step.</p>` : ''}
         </section>
       </div>
-      <section class="ws-card"><div class="ws-card-head"><h3>Revenue and costs, last 6 months</h3><a class="ws-link" href="#pnl">Profit & loss</a></div>
-        <p class="ws-small">Includes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.</p>
-        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add invoices and bills to compare revenue and costs each month.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
+      <section class="ws-card"><div class="ws-card-head"><h3>Revenue and costs, last 6 months</h3><a class="ws-link" href="#pnl">Revenue &amp; costs</a></div>
+        <p class="ws-small">Based on recorded invoices, bills and other entries, including unpaid amounts. It does not show your bank balance.</p>
+        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add an invoice or a bill to see this chart.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
       </section>`;
   };
   after.home = main => {
@@ -317,19 +635,19 @@
     const bar = (x, v, cls) => { const yy = y(v), h = (H - padB) - yy; if (h <= 0.5) return ''; const r = Math.min(4, h, bw / 2); return `<path class="${cls}" d="M${x},${H - padB} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${H - padB} Z"/>`; };
     let grid = '';
     for (let v = 0; v <= top + 1e-9; v += step) grid += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end">${moneyShort(v)}</text>`;
-    const bars = months.map((m, i) => { const cx = padL + cw * i + cw / 2; return `<g>${bar(cx - bw - 1, m.income, 'inc')}${bar(cx + 1, m.costs, 'cost')}<text class="xl" x="${cx}" y="${H - 8}" text-anchor="middle">${m.label}</text><rect class="hit" data-m="${i}" x="${padL + cw * i}" y="0" width="${cw}" height="${H}" tabindex="0" aria-label="${esc(m.long)}: ${money(m.income)} revenue, ${money(m.costs)} costs, ${m.profit < 0 ? 'loss' : 'profit'} ${money(Math.abs(m.profit))}"/></g>`; }).join('');
+    const bars = months.map((m, i) => { const cx = padL + cw * i + cw / 2; return `<g>${bar(cx - bw - 1, m.income, 'inc')}${bar(cx + 1, m.costs, 'cost')}<text class="xl" x="${cx}" y="${H - 8}" text-anchor="middle">${m.label}</text><rect class="hit" data-m="${i}" x="${padL + cw * i}" y="0" width="${cw}" height="${H}" tabindex="0" aria-label="${esc(m.long)}: ${money(m.income)} revenue, ${money(m.costs)} costs, ${m.profit < 0 ? 'recorded shortfall' : 'recorded surplus'} ${money(Math.abs(m.profit))}"/></g>`; }).join('');
     return `<div class="ws-chart" data-months='${esc(JSON.stringify(months.map(m => [m.long, m.income, m.costs, m.profit])))}'>
       <div class="ws-legend"><span><i class="inc"></i>Revenue</span><span><i class="cost"></i>Costs</span></div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and costs for the last 6 months, including unpaid invoices and bills"><g class="grid">${grid}</g>${bars}</svg>
       <div class="ws-charttip" hidden></div>
-      <details class="ws-table-toggle"><summary>Show as a table</summary><table class="ws-table"><thead><tr><th>Month</th><th>Revenue</th><th>Costs</th><th>Profit</th></tr></thead><tbody>${months.map(m => `<tr><td>${esc(m.long)}</td><td>${money(m.income)}</td><td>${money(m.costs)}</td><td class="${m.profit < 0 ? 'bad' : ''}">${money(m.profit)}</td></tr>`).join('')}</tbody></table></details>
+      <details class="ws-table-toggle"><summary>Show as a table</summary><table class="ws-table"><thead><tr><th>Month</th><th>Revenue</th><th>Costs</th><th>Recorded result</th></tr></thead><tbody>${months.map(m => `<tr><td>${esc(m.long)}</td><td>${money(m.income)}</td><td>${money(m.costs)}</td><td class="${m.profit < 0 ? 'bad' : ''}">${money(m.profit)}</td></tr>`).join('')}</tbody></table></details>
     </div>`;
   }
   function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
   function wireChart(main) {
     const c = main.querySelector('.ws-chart'); if (!c) return;
     const data = JSON.parse(c.dataset.months); const tip = c.querySelector('.ws-charttip');
-    const show = el => { const [label, inc, cost, profit] = data[+el.dataset.m]; tip.innerHTML = `<strong>${esc(label)}</strong><span><i class="inc"></i>Revenue ${money(inc)}</span><span><i class="cost"></i>Costs ${money(cost)}</span><span>${profit < 0 ? 'Loss' : 'Profit'} ${money(Math.abs(profit))}</span>`; tip.hidden = false; const cr = c.getBoundingClientRect(), r = el.getBoundingClientRect(); tip.style.left = `${Math.min(cr.width - 170, Math.max(0, r.left - cr.left + r.width / 2 - 80))}px`; c.querySelectorAll('.hit').forEach(h => h.classList.toggle('on', h === el)); };
+    const show = el => { const [label, inc, cost, profit] = data[+el.dataset.m]; tip.innerHTML = `<strong>${esc(label)}</strong><span><i class="inc"></i>Revenue ${money(inc)}</span><span><i class="cost"></i>Costs ${money(cost)}</span><span>${profit < 0 ? 'Recorded shortfall' : 'Recorded surplus'} ${money(Math.abs(profit))}</span>`; tip.hidden = false; const cr = c.getBoundingClientRect(), r = el.getBoundingClientRect(); tip.style.left = `${Math.min(cr.width - 170, Math.max(0, r.left - cr.left + r.width / 2 - 80))}px`; c.querySelectorAll('.hit').forEach(h => h.classList.toggle('on', h === el)); };
     const hide = () => { tip.hidden = true; c.querySelectorAll('.hit').forEach(h => h.classList.remove('on')); };
     c.querySelectorAll('.hit').forEach(h => { h.addEventListener('mouseenter', () => show(h)); h.addEventListener('focus', () => show(h)); h.addEventListener('click', () => show(h)); h.addEventListener('blur', hide); });
     c.querySelector('svg').addEventListener('mouseleave', hide);
@@ -350,11 +668,11 @@
       <select data-tf="who" aria-label="Person"><option value="">Everyone</option>${people.map(p => `<option ${f.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <div class="ws-seg small"><button type="button" data-view="board" class="${ui.taskView === 'board' ? 'on' : ''}">Board</button><button type="button" data-view="list" class="${ui.taskView === 'list' ? 'on' : ''}">List</button></div>
       <button type="button" class="ws-btn primary" data-new="task">Add task</button></div>`;
-    if (!all('task').length) return lede('Tasks are the jobs your team needs to do. Give each one a person and a due date.') + empty('No tasks yet.', 'task', importHint);
+    if (!all('task').length) return lede('Give every next step an owner and a due date.') + empty('Add your first task to keep work moving.', 'task', importHint);
     const body = ui.taskView === 'board'
       ? `<div class="ws-board">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return `<section class="ws-col s-${k}" data-col="${k}"><header><span class="ws-dot"></span>${l}<b>${list.length}</b></header><div class="ws-col-list">${list.map(card).join('') || '<p class="ws-col-empty">Drop a task here</p>'}</div><button type="button" class="ws-add-in" data-new="task" data-preset='{"status":"${k}"}'>+ Add</button></section>`; }).join('')}</div>`
       : `<div class="ws-list">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return list.length ? `<section class="ws-group s-${k}"><h3><span class="ws-dot"></span>${l} <b>${list.length}</b></h3>${list.map(card).join('')}</section>` : ''; }).join('') || '<p class="ws-muted">No tasks match your search.</p>'}</div>`;
-    return lede('Tasks are the jobs your team needs to do. Move a task along as the work happens.') + tools + body;
+    return lede('Keep work moving. Update each task as it progresses.') + tools + body;
   };
   after.tasks = main => {
     main.querySelectorAll('[data-tf]').forEach(s => s.addEventListener('change', () => { ui.taskFilter[s.dataset.tf] = s.value; draw(); }));
@@ -377,53 +695,71 @@
   PAGES.projects = () => {
     const q = ui.listQ.project || '';
     const list = all('project').filter(p => matchQ(p, q));
-    if (!all('project').length) return lede('A project is a piece of work for a customer, such as an order, a contract or an event.') + empty('No projects yet.', 'project', importHint);
-    return lede('A project is a piece of work for a customer. See its tasks and whether it is making money.') + `<div class="ws-tools">${listSearch('project', 'Search projects')}<button type="button" class="ws-btn primary" data-new="project">Add project</button></div>
+    if (!all('project').length) return lede('Give a current project, order or contract a clear place to start.') + empty('No projects yet.', 'project', importHint);
+    return lede('See each project’s tasks, invoiced revenue and recorded costs together.') + `<div class="ws-tools">${listSearch('project', 'Search projects')}<button type="button" class="ws-btn primary" data-new="project">Add project</button></div>
       <div class="ws-cards">${list.map(p => {
         const ts = all('task').filter(t => t.project === p.id), done = ts.filter(t => t.status === 'done').length;
         const f = pnl('1900-01-01', '2200-12-31', p.id);
         return `<button type="button" class="ws-card ws-pcard" data-edit="${p.id}"><div class="ws-card-head"><h3>${esc(p.name)}</h3>${chip(L.project[p.status] || p.status, p.status === 'active' ? 'good' : p.status === 'on_hold' ? 'warn' : '')}</div>
           <p class="ws-muted">${esc(p.customer || 'No customer set')}${p.end ? ` · ends ${fmtDate(p.end)}` : ''}</p>
           <div class="ws-meter"><i style="width:${ts.length ? Math.round(done / ts.length * 100) : 0}%"></i></div>
-          <dl class="ws-dl"><div><dt>Tasks</dt><dd>${done}/${ts.length} done</dd></div><div><dt>Value</dt><dd>${p.value != null ? money(p.value) : '–'}</dd></div><div><dt>Profit so far</dt><dd class="${f.profit < 0 ? 'bad' : ''}">${money(f.profit)}</dd></div></dl></button>`;
+          <dl class="ws-dl"><div><dt>Tasks</dt><dd>${done}/${ts.length} done</dd></div><div><dt>Value</dt><dd>${p.value != null ? money(p.value) : '–'}</dd></div><div><dt>Recorded result</dt><dd class="${f.profit < 0 ? 'bad' : ''}">${money(f.profit)}</dd></div></dl></button>`;
       }).join('') || '<p class="ws-muted">No projects match your search.</p>'}</div>`;
   };
 
   PAGES.team = () => {
     const q = ui.listQ.member || '';
     const list = all('member').filter(m => matchQ(m, q));
-    if (!all('member').length) return lede('Your team directory: add people so you can assign work. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + empty('No one added yet.', 'member');
-    return lede('Your team directory: we started this list from the roles in your plan. Add names when you are ready. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + `<div class="ws-tools">${listSearch('member', 'Search team')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
+    if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Only the business owner can sign in; adding a person does not create an account.') + empty('No one added yet.', 'member');
+    return lede('Your plan’s roles are ready. Add names and assign responsibilities. Only the business owner can sign in; adding a person does not create an account.') + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
         return `<tr data-edit="${m.id}" tabindex="0"><td><span class="who">${esc(initials(m.name))}</span>${esc(m.name)}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
       }).join('')}</tbody></table></div>`;
   };
 
-  function aging(list, dateOf) {
-    const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0]];
-    for (const r of list) { const d = r.due ? daysBetween(r.due, today()) : (dateOf(r) ? daysBetween(dateOf(r), today()) - 30 : 0); b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += Number(r.amount) || 0; }
+  function aging(list) {
+    const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0], ['Unknown due date', 0]];
+    for (const r of list) {
+      if (!r.due) { b[4][1] += bal(r); continue; }
+      const d = daysBetween(r.due, today());
+      if (!Number.isFinite(d)) { b[4][1] += bal(r); continue; }
+      b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += bal(r);
+    }
     return b;
+  }
+  /* Next 14 days from recorded balances. A payment-planning view, not a bank balance or forecast. */
+  function nextDaysCard() {
+    const t = today(), end = addDays(t, 14);
+    const invs = all('invoice').filter(i => invOpen(i) && bal(i) > 0), bills = all('bill').filter(b => billOpen(b) && bal(b) > 0);
+    if (!invs.length && !bills.length) return '';
+    const inSoon = sum(invs.filter(i => i.due && i.due >= t && i.due <= end), bal), inLate = sum(invs.filter(invLate), bal);
+    const outSoon = sum(bills.filter(b => b.due && b.due <= end), bal);
+    const gap = inSoon - outSoon;
+    return `<section class="ws-card ws-next14" aria-labelledby="n14-h"><div class="ws-card-head"><h3 id="n14-h">Next 14 days</h3><span class="ws-small">to ${esc(fmtDate(end))}</span></div>
+      <dl class="ws-n14"><div><dt>Customers due to pay</dt><dd>${money(inSoon)}</dd></div><div><dt>Bills to pay${bills.some(billLate) ? ', including late' : ''}</dt><dd>${money(outSoon)}</dd></div><div class="${gap < 0 ? 'bad' : ''}"><dt>${gap < 0 ? 'Bills exceed expected payments by' : 'Expected payments exceed bills by'}</dt><dd>${money(Math.abs(gap))}</dd></div></dl>
+      ${inLate ? `<p class="ws-small">Also ${money(inLate)} is already late from customers and not counted above.</p>` : ''}
+      <p class="ws-small">From the amounts left on your recorded invoices and bills. This is not your bank balance, and customers may pay late.</p></section>`;
   }
   PAGES['money-in'] = () => {
     const invs = all('invoice'), open = invs.filter(invOpen);
     const q = ui.listQ.invoice || '', f = ui.invFilter;
-    const list = invs.filter(i => matchQ(i, q) && (f === 'all' || (f === 'open' ? invOpen(i) : f === 'late' ? invLate(i) : i.status === f))).sort((a, b) => (a.due || a.issued || '9999').localeCompare(b.due || b.issued || '9999'));
-    const head = moneyTabs() + lede('Money in: the invoices you send to customers. Mark one as paid when the money arrives.');
-    if (!invs.length) return head + empty('No invoices yet.', 'invoice', importHint);
-    const ag = aging(open, invDate);
-    return head + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
-      <div class="ws-tools">${listSearch('invoice', 'Search customers or numbers')}<select data-flt="invFilter" aria-label="Show">${[['open', 'Waiting for payment'], ['late', 'Late'], ['paid', 'Paid'], ['draft', 'Draft'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="invoice">Add invoice</button></div>
+    const list = invs.filter(i => matchQ(i, q) && (f === 'all' || (f === 'open' ? invOpen(i) : f === 'late' ? invLate(i) : f === 'unknown' ? invOpen(i) && !i.due : i.status === f))).sort((a, b) => (a.due || a.issued || '9999').localeCompare(b.due || b.issued || '9999'));
+    const head = moneyTabs() + lede('Keep what customers owe in view. Record each payment as it arrives; an invoice is marked paid when nothing is left.');
+    if (!invs.length) return head + empty('Record a customer invoice to track what’s owed.', 'invoice', importHint);
+    const ag = aging(open);
+    return head + nextDaysCard() + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i === 4 && v ? 'warn' : i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
+      <div class="ws-tools">${listSearch('invoice', 'Search customers or numbers')}<select data-flt="invFilter" aria-label="Show invoices">${[['open', 'Waiting for payment'], ['late', 'Late'], ['unknown', 'Unknown due date'], ['paid', 'Paid'], ['draft', 'Draft'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="invoice">Add invoice</button></div>
       ${moneyTable(list, 'invoice')}`;
   };
   PAGES['money-out'] = () => {
     const bills = all('bill'), open = bills.filter(billOpen);
     const q = ui.listQ.bill || '', f = ui.billFilter;
     const list = bills.filter(b => matchQ(b, q) && (f === 'all' || (f === 'open' ? billOpen(b) : f === 'late' ? billLate(b) : b.status === f))).sort((a, b) => (a.due || a.date || '9999').localeCompare(b.due || b.date || '9999'));
-    const head = moneyTabs() + lede('Money out: the bills you need to pay suppliers, rent, salaries and so on. Mark one as paid once you pay it.');
-    if (!bills.length) return head + empty('No bills yet.', 'bill', importHint);
+    const head = moneyTabs() + lede('Keep upcoming costs in view. Record each payment you make; a bill is marked paid when nothing is left.');
+    if (!bills.length) return head + empty('Add a bill to keep upcoming payments in view.', 'bill', importHint);
     const s7 = addDays(today(), 7), s30 = addDays(today(), 30);
-    return head + `<div class="ws-tiles">${tile('Late', money(sum(open.filter(billLate))), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7))))}${tile('Due in 30 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30))))}${tile('All unpaid', money(sum(open)))}</div>
+    return head + nextDaysCard() + `<div class="ws-tiles">${tile('Late', money(sum(open.filter(billLate), bal)), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7), bal)))}${tile('Due in 30 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30), bal)))}${tile('All unpaid', money(sum(open, bal)))}</div>
       <div class="ws-tools">${listSearch('bill', 'Search suppliers or categories')}<select data-flt="billFilter" aria-label="Show">${[['open', 'Not paid yet'], ['late', 'Late'], ['paid', 'Paid'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="bill">Add bill</button></div>
       ${moneyTable(list, 'bill')}`;
   };
@@ -432,12 +768,12 @@
     const inv = type === 'invoice';
     return `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>${inv ? 'Customer' : 'Supplier'}</th><th class="num">Amount</th><th>${inv ? 'Due' : 'Pay by'}</th><th class="hide-s">${inv ? 'Project' : 'Category'}</th><th>Status</th><th><span class="vh">Action</span></th></tr></thead><tbody>${list.map(r => {
       const late = inv ? invLate(r) : billLate(r), paid = r.status === 'paid';
-      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount)}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? 'Late' : L[type][r.status], paid ? 'good' : late ? 'bad' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-paid="${r.id}">Mark paid</button>`}</td></tr>`;
+      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount, r.currency)}${partPaid(r) ? `<small>${money(bal(r), r.currency)} left</small>` : ''}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? (partPaid(r) ? 'Part paid · late' : 'Late') : partPaid(r) ? 'Part paid' : L[type][r.status], paid ? 'good' : late ? 'bad' : partPaid(r) ? 'warn' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-pay="${r.id}">Record payment</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   after['money-in'] = after['money-out'] = main => {
     main.querySelectorAll('[data-flt]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.flt] = s.value; draw(); }));
-    main.querySelectorAll('[data-paid]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const r = byId(b.dataset.paid); quickSave(r.type, r.id, { status: 'paid', paid_on: today() }, 'Marked as paid.'); }));
+    main.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const r = byId(b.dataset.pay); if (r) openForm(r.type, r, {}, { pay: true }); }));
   };
 
   PAGES.pnl = () => {
@@ -446,13 +782,13 @@
     const rows = obj => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${money(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="ws-muted">Nothing in this period</td></tr>';
     const projects = all('project').map(p => ({ p, ...pnl(from, to, p.id) })).filter(x => x.income || x.costs);
     const ents = all('entry').filter(e => e.date >= from && e.date <= to).sort((a, b) => b.date.localeCompare(a.date));
-    return moneyTabs() + lede('Profit and loss compares invoiced revenue and recorded costs. It includes unpaid invoices and bills, plus other income and costs you enter. It is not a cash-flow report or your bank balance.') + `
+    return moneyTabs() + lede('See recorded revenue and costs together. This management view includes unpaid invoices and bills, plus other entries. It does not show your bank balance or a cash forecast.') + `
       <div class="ws-tools"><select data-period aria-label="Period">${[['this_month', 'This month'], ['last_month', 'Last month'], ['this_quarter', 'This quarter'], ['this_year', 'This year'], ['all', 'All time']].map(([k, l]) => `<option value="${k}" ${ui.pnlPeriod === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn" data-new="entry" data-preset='{"kind":"income"}'>Add other income</button><button type="button" class="ws-btn" data-new="entry" data-preset='{"kind":"cost"}'>Add other cost</button></div>
-      <div class="ws-tiles three">${tile(`Revenue · ${label}`, money(r.income))}${tile(`Costs · ${label}`, money(r.costs))}${tile(r.profit < 0 ? 'Loss' : 'Profit', money(Math.abs(r.profit)), r.income ? `${Math.round(r.profit / r.income * 100)}% of revenue` : '', r.profit < 0 ? 'bad' : 'good')}</div>
+      <div class="ws-tiles three">${tile(`Revenue · ${label}`, money(r.income))}${tile(`Costs · ${label}`, money(r.costs))}${tile(r.profit < 0 ? 'Recorded shortfall' : 'Recorded surplus', money(Math.abs(r.profit)), r.income ? `${Math.round(r.profit / r.income * 100)}% of revenue` : '', r.profit < 0 ? 'bad' : 'good')}</div>
       <div class="ws-grid2"><section class="ws-card"><h3>Revenue by type</h3><table class="ws-table">${rows(r.incCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.income)}</td></tr></tfoot></table></section>
       <section class="ws-card"><h3>Costs by category</h3><table class="ws-table">${rows(r.costCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.costs)}</td></tr></tfoot></table></section></div>
-      ${projects.length ? `<section class="ws-card"><h3>By project</h3><div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>${projects.map(x => `<tr><td>${esc(x.p.name)}</td><td class="num">${money(x.income)}</td><td class="num">${money(x.costs)}</td><td class="num ${x.profit < 0 ? 'bad' : ''}">${money(x.profit)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-      <section class="ws-card"><div class="ws-card-head"><h3>Other income and costs</h3></div><p class="ws-small">For things without an invoice or bill, such as cash sales or bank fees.</p>
+      ${projects.length ? `<section class="ws-card"><h3>By project</h3><div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Recorded result</th></tr></thead><tbody>${projects.map(x => `<tr><td>${esc(x.p.name)}</td><td class="num">${money(x.income)}</td><td class="num">${money(x.costs)}</td><td class="num ${x.profit < 0 ? 'bad' : ''}">${money(x.profit)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      <section class="ws-card"><div class="ws-card-head"><h3>Other income and costs</h3></div><p class="ws-small">For items with no invoice or bill, such as cash sales or bank fees. Do not enter an existing invoice receipt again as income.</p>
       ${ents.length ? `<div class="ws-table-wrap"><table class="ws-table ws-click"><tbody>${ents.map(e => `<tr data-edit="${e.id}" tabindex="0"><td>${fmtDate(e.date)}</td><td>${esc(e.category)}${e.note ? `<small>${esc(e.note)}</small>` : ''}</td><td>${chip(L.entry[e.kind])}</td><td class="num">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">None in this period.</p>'}</section>`;
   };
   after.pnl = main => { main.querySelector('[data-period]').addEventListener('change', e => { ui.pnlPeriod = e.target.value; draw(); }); };
@@ -462,10 +798,10 @@
     const risks = all('risk'), live = risks.filter(r => r.status !== 'handled');
     const q = ui.listQ.risk || '';
     const list = risks.filter(r => matchQ(r, q)).sort((a, b) => ({ triggered: 0, watching: 1, handled: 2 }[a.status] - { triggered: 0, watching: 1, handled: 2 }[b.status]) || (LVI[b.impact] * 3 + LVI[b.likelihood]) - (LVI[a.impact] * 3 + LVI[a.likelihood]));
-    const head = lede('Risks are things that could hurt the business. For each one, agree the early sign to watch for and what you will do. Your plan already added the main ones.');
+    const head = stratTabs() + lede('Be ready when things change. Review each warning sign, agree the next step and name the person responsible.');
     if (!risks.length) return head + empty('No risks added yet.', 'risk');
     const cell = (li, im) => { const n = live.filter(r => LVI[r.likelihood] === li && LVI[r.impact] === im).length; return `<div class="c lv${li + im}" role="gridcell" aria-label="${['Low', 'Medium', 'High'][li]} likelihood, ${['low', 'medium', 'high'][im]} impact: ${n}"><b>${n || ''}</b></div>`; };
-    return head + `<div class="ws-grid2 risk-top"><section class="ws-card"><h3>Risk map</h3><p class="ws-small">Stronger colour means watch more closely. Numbers show how many risks sit in each square.</p>
+    return head + `<div class="ws-grid2 risk-top"><section class="ws-card"><h3>Risk matrix</h3><p class="ws-small">Shown by likelihood and impact. Review each rating before using it. Numbers show how many risks sit in each square.</p>
         <div class="ws-heat" role="grid" aria-label="Risks by likelihood and impact"><span class="ay">How likely</span>${[2, 1, 0].map(li => `<span class="yl">${['Low', 'Med', 'High'][li]}</span>${[0, 1, 2].map(im => cell(li, im)).join('')}`).join('')}<span></span><span></span>${['Low', 'Med', 'High'].map(l => `<span class="xl">${l}</span>`).join('')}<span class="ax">How much it would hurt</span></div></section>
       <div class="ws-tiles two">${tile('Happening now', live.filter(r => r.status === 'triggered').length, 'Follow the agreed next step', live.some(r => r.status === 'triggered') ? 'bad' : '')}${tile('Being watched', live.filter(r => r.status === 'watching').length)}${tile('High impact', live.filter(r => r.impact === 'high').length)}${tile('Handled', risks.filter(r => r.status === 'handled').length, '', 'good')}</div></div>
       <div class="ws-tools">${listSearch('risk', 'Search risks')}<button type="button" class="ws-btn primary" data-new="risk">Add risk</button></div>
@@ -475,16 +811,24 @@
   };
   after.risks = main => main.querySelectorAll('[data-risk]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quickSave('risk', b.dataset.risk, { status: b.dataset.to, ...(b.dataset.to === 'triggered' ? { last_seen: today() } : {}) }, b.dataset.to === 'triggered' ? 'Marked as happening. Follow the next step.' : 'Risk updated.'); }));
 
+  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['facts', 'What Rodo knows'], ['plan', 'Your plan'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
-    return lede('Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
+    return stratTabs() + lede('A clear way forward. Use your plan to guide tasks, responsibilities and the figures you choose to review.') + `
       <section class="ws-card"><div class="ws-card-head"><h3>${esc(p.workflow?.name || 'Your plan')}</h3>${chip(`Version ${p.planVersion || 1}`)}</div>${p.workflow?.why ? `<p class="ws-muted">${esc(p.workflow.why)}</p>` : ''}
         <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard">Read the full plan</a></div></section>
-      <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
-      ${p.roles?.length ? `<section class="ws-card"><h3>Who does what</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
+      <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Choose “Update results” to record your starting and latest figures.</p></section>
+      ${p.roles?.length ? `<section class="ws-card"><h3>Clear responsibilities</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
   };
 
-  PAGES.more = () => `<nav class="ws-more">${NAV.map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
+  /* Decisions live in decisions.js; this passes the few workspace helpers they need. */
+  const decisionApi = () => ({ S, call, draw, money, toast: ctx.toast });
+  PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
+  after.decisions = main => window.BLDecisions?.after(main, decisionApi());
+  PAGES.facts = () => stratTabs() + (window.BLFacts ? BLFacts.page(decisionApi()) : '<p class="ws-muted">This page could not load. Reload the page.</p>');
+  after.facts = main => window.BLFacts?.after(main, decisionApi());
+
+  PAGES.more = () => `<nav class="ws-more">${[...navList().filter(([k]) => ['decisions', 'facts', 'plan', 'settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
 
   PAGES.settings = () => {
     const p = S.profile, o = S.options;
@@ -497,18 +841,34 @@
       <div class="ws-f"><label for="pw-new">${L.hasPassword ? 'New password' : 'Password'}</label><input id="pw-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pw-hint"><small class="ws-small" id="pw-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
       <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button></section>` : '';
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
-    const ai = `<section class="ws-card"><h3>Optional AI check-up</h3><p class="ws-muted" id="ai-checkup-help">If you enable this, a weekly check-up sends your plan and workspace records to our AI provider to suggest what needs attention. Your messages to the assistant also use those records. Fixed checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the weekly AI check-up</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + ai + `
-      <section class="ws-card" id="import"><h3>Request help importing data</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you want to move. Our team will review your request and agree the next steps by email. No data is imported by submitting this form.</p>
-        <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Where is your data today?</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
-        <div class="ws-f"><label for="im-what">What do you want moved?</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
-        <div class="ws-f"><label for="im-size">Roughly how many records?</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
-        <div class="ws-f"><label for="im-det">Anything else we should know?</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
-        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import-help requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
-      <section class="ws-card"><h3>Financial records in early access</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST, reconcile bank transactions or provide partial-payment workflows. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your workspace profile and business records here. Your onboarding page also exports your conversation, action plans and assistant history. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn" href="/onboard">Onboarding and full data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+    const ai = `<section class="ws-card"><h3>Optional AI review</h3><p class="ws-muted" id="ai-checkup-help">Enable an AI review of your plan and workspace records, at most once a week when you open the app. Your messages to Rodo also use these records. Checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the optional AI review</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
+    const watchZone = p.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const watch = `<section class="ws-card" id="rodo-watch"><h3>Choose when Rodo reviews records</h3><p class="ws-muted" id="rodo-watch-help">Scheduled reviews are optional. When enabled, saved dates and statuses are checked hourly and your plan and relevant records are sent to our AI provider at the cadence you choose. Findings stay inside this workspace; this setting does not send email or phone notifications. Suggested record changes still need your approval.</p><form id="ws-watch-preference" class="ws-form"><label class="ws-row ws-check"><input type="checkbox" id="rodo-watch-enabled" aria-describedby="rodo-watch-help rodo-watch-zone" ${p.rodoWatchEnabled === true ? 'checked' : ''}> Enable scheduled Rodo reviews</label><div class="ws-f"><label for="ws-watch-cadence">AI review cadence when enabled</label><select id="ws-watch-cadence"><option value="weekly" ${p.watchCadence === 'weekly' ? 'selected' : ''}>Weekly</option><option value="daily" ${p.watchCadence !== 'weekly' ? 'selected' : ''}>Daily</option></select></div><p class="ws-small" id="rodo-watch-zone">Review day follows ${esc(watchZone)}. Leave scheduled reviews off for on-demand use of your saved-record checks in Now.</p><div class="ws-row"><button class="ws-btn" type="submit">Save review preference</button><button class="ws-btn ghost" type="button" id="ws-watch-review">Review now</button></div><p class="ws-small" role="status" id="watch-preference-status"></p></form><p class="ws-small">Review now requests an AI review when scheduled reviews are enabled. You can turn scheduling off again at any time. <a href="/privacy">How your information is used</a>.</p></section>`;
+    const on = new Set(p.modules || []);
+    const modules = `<section class="ws-card" id="modules"><h3>Keep your workspace focused</h3><p class="ws-muted">${window.Voice ? Voice.NAME : 'We'} suggested these from your plan. Tasks, projects, people, invoices, bills, revenue and costs, risks and reminders stay available. Hiding a module does not delete its records.</p>
+      <form id="ws-modules" class="ws-form">${Object.entries(o.modules || {}).map(([k, label]) => `<label class="ws-row ws-check"><input type="checkbox" name="m" value="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+      <div class="ws-row"><button class="ws-btn" type="submit">Save</button></div><p class="ws-small" role="status" id="modules-status"></p></form></section>`;
+    const privateRows = S.records.filter(r => r.ai_private === true);
+    const privLabel = r => r.title || r.name || r.text || r.customer || r.supplier || r.number || r.category || NAMES[r.type] || r.type;
+    const privacy = `<section class="ws-card" id="ai-private"><h3>Private from AI</h3><p class="ws-muted">Items you mark private stay in your workspace but are not sent to our AI provider: Rodo’s answers, the weekly review, the daily review and decision suggestions leave them out. So do facts about them, tasks in a private project, and alerts or earlier messages that name them. Rodo’s advice may be less complete. Checks for overdue work and payments still include them, because they do not use AI.</p>
+      ${privateRows.length ? `<ul class="ws-priv-list">${privateRows.map(r => `<li><span><b>${esc(privLabel(r))}</b><small>${esc(r.type === 'fact' ? 'fact' : r.type === 'decision' ? 'decision' : NAMES[r.type] || r.type)}</small></span><button class="ws-btn small ghost" type="button" data-ai-allow="${esc(r.type)}" data-id="${esc(r.id)}">Allow AI</button></li>`).join('')}</ul>` : '<p class="ws-small">Nothing is private from AI yet. Open any record, fact or decision and choose “Keep private from Rodo”.</p>'}
+      <p class="ws-small">Messages you type to Rodo are sent as written, so leave out anything you want to keep private.</p></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + privacy + `
+      <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
+        <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
+        <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
+        <div class="ws-f"><label for="im-size">Approximate record count</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
+        <div class="ws-f"><label for="im-det">Additional details</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
+        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
+      <section class="ws-card"><h3>Know what the figures include</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST or reconcile bank transactions. Part-payments are recorded by you on each invoice or bill. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
+      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your business memory, workspace records, onboarding conversations, plans and Rodo history in one file. Original notes and saved actions are included. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Export my business memory</a><a class="ws-btn" href="/onboard">Plan and data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
+    main.querySelectorAll('[data-ai-allow]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { const res = await call('/api/ws/ai-private', { type: b.dataset.aiAllow, id: b.dataset.id, private: false }); S.records = res.records; draw(); ctx.toast('AI can use this item again.'); }
+      catch (x) { b.disabled = false; if (!x.quiet) ctx.toast(x.message); }
+    }));
     main.querySelector('[data-password-toggle]')?.addEventListener('click', e => {
       const input = main.querySelector('#pw-new'), show = input.type === 'password';
       input.type = show ? 'text' : 'password'; e.currentTarget.textContent = show ? 'Hide password' : 'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show));
@@ -520,9 +880,35 @@
     main.querySelector('#ws-ai-preference').addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return; busy = true;
       const button = e.target.querySelector('button'), status = e.target.querySelector('[role=status]'); button.disabled = true; status.textContent = 'Saving…';
-      try { S.profile = (await call('/api/ws/profile', { aiCheckupEnabled: main.querySelector('#ai-checkup-enabled').checked })).profile; status.textContent = S.profile.aiCheckupEnabled ? 'Weekly AI check-up enabled.' : 'Weekly AI check-up disabled. Fixed alerts remain available.'; }
+      try { S.profile = (await call('/api/ws/profile', { aiCheckupEnabled: main.querySelector('#ai-checkup-enabled').checked })).profile; status.textContent = S.profile.aiCheckupEnabled ? 'Optional AI review enabled.' : 'Optional AI review disabled. Recorded-date and status checks remain available.'; window.BLAssistant?.refresh(); }
       catch (error) { if (!error.quiet) status.textContent = error.message; }
       finally { busy = false; button.disabled = false; }
+    });
+    main.querySelector('#ws-watch-preference').addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const button = e.target.querySelector('[type=submit]'), status = main.querySelector('#watch-preference-status'); button.disabled = true; status.textContent = 'Saving…';
+      const enabled = main.querySelector('#rodo-watch-enabled').checked;
+      const watchTimeZone = S.profile.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      try {
+        S.profile = (await call('/api/ws/profile', { rodoWatchEnabled: enabled, watchTimeZone, watchCadence: main.querySelector('#ws-watch-cadence').value })).profile;
+        status.textContent = S.profile.rodoWatchEnabled ? 'Scheduled ' + (S.profile.watchCadence || 'daily') + ' AI reviews enabled. Findings appear in this app.' : 'Scheduled reviews are off. Your saved-record checks remain available on demand in Now.';
+        window.BLAssistant?.refresh();
+      } catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; button.disabled = false; }
+    });
+    main.querySelector('#ws-watch-review').addEventListener('click', async e => {
+      if (busy) return; busy = true;
+      const button = e.currentTarget, status = main.querySelector('#watch-preference-status'); button.disabled = true; button.textContent = 'Reviewing…'; status.textContent = 'Reviewing your saved records…';
+      try { const result = await call('/api/assistant/watch/run', {}); status.textContent = result.queued ? 'Review started. Your next actions will update when it finishes.' : result.reason === 'disabled' ? 'Save your preference with scheduled reviews enabled to request this AI review.' : result.watch?.reviewUnavailable ? 'Date and status checks are updated. The AI review couldn’t finish; try again later.' : result.ran === false ? 'A recent review is available. Open the bell for your latest next actions.' : result.aiRan === false ? 'Date and status checks are updated. No new AI review was needed.' : 'Review complete. Open the bell for your next actions.'; window.BLAssistant?.refresh(); }
+      catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; button.disabled = false; button.textContent = 'Review now'; }
+    });
+    main.querySelector('#ws-modules').addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const status = e.target.querySelector('[role=status]'); status.textContent = 'Saving…';
+      try { S.profile = (await call('/api/ws/profile', { modules: [...e.target.querySelectorAll('[name=m]:checked')].map(i => i.value) })).profile; shell(); draw(); ctx.toast('Saved. Your menu is updated.'); }
+      catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; }
     });
     wireProfileFields(main.querySelector('#ws-profile'), true);
     main.querySelector('#ws-profile').addEventListener('submit', async e => {
@@ -537,7 +923,7 @@
       const body = Object.fromEntries(new FormData(e.target));
       if (!body.systems.trim()) { e.target.querySelector('#im-sys').focus(); ctx.toast('Tell us where your data is today.'); return; }
       busy = true; const b = e.target.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
-      try { const sent = await call('/api/ws/import-request', body); S.imports ||= []; S.imports.unshift({ id: sent.id, ...body, status: 'new', created_at: new Date().toISOString() }); main.querySelector('#owner-import-empty')?.remove(); main.querySelector('#owner-import-requests').insertAdjacentHTML('afterbegin', `<li><strong>${esc(body.systems)}</strong><br><span class="ws-small">Request received</span></li>`); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. Our team will review it and email you to agree the next steps. No data has been imported yet.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
+      try { const sent = await call('/api/ws/import-request', body); S.imports ||= []; S.imports.unshift({ id: sent.id, ...body, status: 'new', created_at: new Date().toISOString() }); main.querySelector('#owner-import-empty')?.remove(); main.querySelector('#owner-import-requests').insertAdjacentHTML('afterbegin', `<li><strong>${esc(body.systems)}</strong><br><span class="ws-small">Request received</span></li>`); const d = e.target.querySelector('#im-done'); d.textContent = 'Request received. We’ll review it and email you about next steps. No records have been imported.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
       catch (err) { if (!err.quiet) ctx.toast(err.message); b.disabled = false; b.textContent = 'Send request'; } finally { busy = false; }
     });
     main.querySelector('#ws-password')?.addEventListener('submit', async e => {
@@ -551,12 +937,183 @@
     if (location.hash.includes('import') || ui.jumpImport) { ui.jumpImport = false; main.querySelector('#import').scrollIntoView({ block: 'start' }); }
   };
 
+  /* ---------- optional modules: sales, purchasing, catalog, contracts; and reminders ---------- */
+  const partyNames = type => all(type).map(r => r.name).filter(Boolean);
+  const nowLocal = () => { const d = new Date(); return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fmtWhen = v => { if (!v) return ''; const d = new Date(v); if (Number.isNaN(d.getTime())) return ''; const day = v.slice(0, 10) === today() ? 'Today' : v.slice(0, 10) === addDays(today(), 1) ? 'Tomorrow' : fmtDate(v.slice(0, 10)); return `${day}, ${new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(d)}`; };
+  /* A searchable table for one record type. cols: [label, row => html, className]. */
+  function listPage({ type, intro, emptyText, add, cols, rows, tools = '', tiles = '' }) {
+    const q = ui.listQ[type] || '';
+    const list = rows.filter(r => matchQ(r, q));
+    if (!all(type).length) return lede(intro) + tiles + empty(emptyText, type, '<button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo to add them</button>');
+    return lede(intro) + tiles + `<div class="ws-tools">${listSearch(type, `Search ${NAMES[type]}s`)}${tools}<button type="button" class="ws-btn primary" data-new="${type}">${add}</button></div>
+      <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${cols.map(([l, , c]) => `<th class="${c || ''}">${l}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-edit="${r.id}" tabindex="0">${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="ws-muted">Nothing matches your search.</td></tr>`}</tbody></table></div>`;
+  }
+  const byDate = k => (a, b) => String(b[k] || b.created_at || '').localeCompare(String(a[k] || a.created_at || ''));
+  const amt = r => (r.amount != null ? money(r.amount, r.currency) : '–');
+
+  PAGES.customers = () => listPage({ type: 'customer', intro: 'Keep customer details together. Use contact roles and only the personal information you need.', emptyText: 'No customers yet.', add: 'Add customer', rows: all('customer').sort((a, b) => a.name.localeCompare(b.name)),
+    cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o, bal)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+  PAGES.suppliers = () => listPage({ type: 'supplier', intro: 'The businesses you buy from: materials, stock, services and subcontractors.', emptyText: 'No suppliers yet.', add: 'Add supplier', rows: all('supplier').sort((a, b) => a.name.localeCompare(b.name)),
+    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o, bal)) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+  PAGES['sales-orders'] = () => {
+    const open = all('sales_order').filter(o => ['draft', 'confirmed', 'delivered'].includes(o.status));
+    const late = open.filter(o => o.deliver_by && o.deliver_by < today() && o.status !== 'delivered');
+    return listPage({ type: 'sales_order', intro: 'Keep customer orders moving. Record progress from confirmation to delivery and invoicing.', emptyText: 'No sales orders yet.', add: 'Add sales order', rows: all('sales_order').sort(byDate('date')),
+      tiles: all('sales_order').length ? `<div class="ws-tiles">${tile('Open orders', String(open.length))}${tile('Open order value', money(sum(open)))}${tile('Late to deliver', String(late.length), '', late.length ? 'bad' : '')}${tile('Delivered, not invoiced', String(all('sales_order').filter(o => o.status === 'delivered').length), '', '')}</div>` : '',
+      cols: [['Customer', r => esc(r.customer)], ['Value', amt], ['Status', r => chip(L.sales_order[r.status] || r.status, r.status === 'cancelled' ? '' : r.status === 'invoiced' ? 'good' : '')], ['Deliver by', r => esc(dueText(r.deliver_by, ['delivered', 'invoiced', 'cancelled'].includes(r.status))), 'hide-s'], ['Number', r => esc(r.number || ''), 'hide-s']] });
+  };
+  PAGES['purchase-orders'] = () => {
+    const open = all('purchase_order').filter(o => ['draft', 'sent'].includes(o.status));
+    return listPage({ type: 'purchase_order', intro: 'Keep supplier orders in view. Record arrival and billing separately as they happen.', emptyText: 'No purchase orders yet.', add: 'Add purchase order', rows: all('purchase_order').sort(byDate('date')),
+      tiles: all('purchase_order').length ? `<div class="ws-tiles">${tile('Draft or sent orders', String(open.length))}${tile('Draft and sent value', money(sum(open)))}${tile('Received, not billed', String(all('purchase_order').filter(o => o.status === 'received').length))}</div>` : '',
+      cols: [['Supplier', r => esc(r.supplier)], ['Value', amt], ['Status', r => chip(L.purchase_order[r.status] || r.status, r.status === 'billed' ? 'good' : '')], ['Expected', r => esc(dueText(r.expected, ['received', 'billed', 'cancelled'].includes(r.status))), 'hide-s'], ['PO number', r => esc(r.number || ''), 'hide-s']] });
+  };
+  PAGES.receipts = () => {
+    const [from, to] = periodRange('this_month'), month = all('receipt').filter(r => r.date >= from && r.date <= to);
+    return moneyTabs() + listPage({ type: 'receipt', intro: 'Keep received payments in view. Log receipts here; update invoice status separately after full payment.', emptyText: 'No payments recorded yet.', add: 'Add payment received', rows: all('receipt').sort(byDate('date')),
+      tiles: all('receipt').length ? `<div class="ws-tiles">${tile('Received this month', money(sum(month)), `${month.length} payment${month.length === 1 ? '' : 's'}`, 'good')}${tile('Customers still owe', money(sum(all('invoice').filter(invOpen))), '', '', '#money-in')}</div>` : '',
+      cols: [['Date', r => esc(fmtDate(r.date))], ['From', r => esc(r.customer)], ['Amount', amt], ['How', r => esc(L.method[r.method] || ''), 'hide-s'], ['Invoice', r => esc(r.invoice_number || ''), 'hide-s']] });
+  };
+  PAGES.products = () => {
+    const low = all('product').filter(p => p.status !== 'paused' && p.stock != null && p.reorder_at != null && Number(p.stock) <= Number(p.reorder_at));
+    const value = all('product').reduce((a, p) => a + (Number(p.stock) || 0) * (Number(p.cost) || 0), 0);
+    return listPage({ type: 'product', intro: 'Keep product prices and recorded stock together. Quantities are manual snapshots; orders do not update them.', emptyText: 'Add a product, or ask Rodo to review a price list.', add: 'Add product', rows: all('product').sort((a, b) => a.name.localeCompare(b.name)),
+      tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${tile('Recorded stock value', money(value))}</div>` : '',
+      cols: [['Product', r => `${esc(r.name)}${r.sku ? `<br><span class="ws-small">${esc(r.sku)}</span>` : ''}`], ['Price', r => (r.price != null ? money(r.price) : '–')], ['Margin', r => (r.price != null && r.cost != null && Number(r.price) ? `${Math.round((r.price - r.cost) / r.price * 100)}%` : '–'), 'hide-s'], ['In stock', r => (r.stock != null ? `${Number(r.stock).toLocaleString('en-GB')} ${esc(r.unit || '')}${low.includes(r) ? ' ' + chip('Reorder', 'warn') : ''}` : '–')]] });
+  };
+  PAGES.contracts = () => {
+    const soon = addDays(today(), 45);
+    const due = all('contract').filter(c => c.status === 'active' && ((c.renew_by && c.renew_by <= soon) || (c.end && c.end <= soon)));
+    return listPage({ type: 'contract', intro: 'Keep agreed terms and renewal dates in view. Customer and supplier agreements are recorded here.', emptyText: 'No contracts yet.', add: 'Add contract', rows: all('contract').sort((a, b) => String(a.end || '9').localeCompare(String(b.end || '9'))),
+      tiles: all('contract').length ? `<div class="ws-tiles">${tile('Active', String(all('contract').filter(c => c.status === 'active').length))}${tile('Decide in the next 45 days', String(due.length), due.slice(0, 2).map(c => esc(c.title)).join(', '), due.length ? 'warn' : '')}${tile('Active contract value', money(sum(all('contract').filter(c => c.status === 'active'), c => c.value)))}</div>` : '',
+      cols: [['Contract', r => esc(r.title)], ['With', r => `${esc(r.party)}<br><span class="ws-small">${esc(L.side[r.side] || '')}</span>`], ['Value', r => (r.value != null ? money(r.value) : '–'), 'hide-s'], ['Ends', r => (r.end ? esc(fmtDate(r.end)) : '–') + (due.includes(r) ? ' ' + chip('Decide soon', 'warn') : '')], ['Status', r => chip(L.contract[r.status] || r.status, r.status === 'active' ? 'good' : ''), 'hide-s']] });
+  };
+  PAGES.reminders = () => {
+    const rs = all('reminder').sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const open = rs.filter(r => r.status !== 'done'), done = rs.filter(r => r.status === 'done').reverse().slice(0, 20);
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const row = r => `<li class="ws-rem ${r.status === 'done' ? 'done' : r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="${r.status === 'done' ? 'Done' : `Mark “${esc(r.title)}” done`}" ${r.status === 'done' ? 'disabled' : ''}></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.status !== 'done' && r.at < nowLocal() ? ' · due' : ''}</span></button></li>`;
+    return lede(`Keep your next step in mind. Add a reminder here or ask Rodo. Reminders run while this workspace is open${perm === 'granted' ? ', and as a notification on this device' : ''}.`)
+      + `<div class="ws-tools">${perm === 'default' ? '<button type="button" class="ws-btn ghost" data-act="notify">Allow notifications on this device</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo</button><button type="button" class="ws-btn primary" data-new="reminder" data-preset='${esc(JSON.stringify({ at: `${addDays(today(), 1)}T09:00` }))}'>Add reminder</button></div>`
+      + (open.length ? `<ul class="ws-rems">${open.map(row).join('')}</ul>` : '<div class="ws-empty"><p>Add a reminder, or tell Rodo what you need to remember.</p></div>')
+      + (done.length ? `<h3 class="ws-h3">Done</h3><ul class="ws-rems">${done.map(row).join('')}</ul>` : '');
+  };
+  /* Reminders appear while the workspace is open. Device notifications require permission and omit private text. */
+  let remTimer = null;
+  function watchReminders() {
+    clearInterval(remTimer);
+    const key = `bl_rem_fired_${ctx.pilot.id}`;
+    const check = () => {
+      if (!S?.records) return;
+      let fired; try { fired = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { fired = new Set(); }
+      const now = nowLocal();
+      const due = all('reminder').filter(r => r.status !== 'done' && r.at && r.at <= now && !fired.has(`${r.id}@${r.at}`));
+      for (const r of due) {
+        fired.add(`${r.id}@${r.at}`);
+        // Only alert for reminders that came due in the last 12 hours; older ones simply show as due.
+        if (Date.parse(r.at) < Date.now() - 12 * 3600e3) continue;
+        ctx.toast(`Reminder: ${r.title}`);
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification('A BaseLattice reminder is due', { body: 'Open your workspace to see the details.', tag: r.id }); } catch { /* some browsers only allow this from a service worker */ }
+        // Quiet by default. The visible status and optional device notification carry the reminder.
+      }
+      try { localStorage.setItem(key, JSON.stringify([...fired].slice(-200))); } catch { /* private mode */ }
+      if (due.length && ['now', 'home', 'reminders'].includes(route)) draw();
+    };
+    check();
+    remTimer = setInterval(check, 20000);
+  }
+
+  /* After setup: offer to move existing projects and tasks in. Asked once; the request reaches our team by email and in admin. */
+  // Ask once for a password in a popup, not a card that fills the home page. "Remind me later" saves a reminder
+  // for tomorrow morning and the popup stays away until then.
+  const PW_LATER = () => `bl-pw-later-${S.login?.url || ''}`;
+  function offerPassword() {
+    const L = S.login;
+    if (!L || L.hasPassword || root.querySelector('.ws-pw')) return;
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet || !sheet.hidden) return;
+    try { if (Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
+    const addr = esc(L.url.replace(/^https?:\/\//, ''));
+    sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move ws-pw" role="dialog" aria-modal="true" aria-labelledby="ws-pw-h" novalidate>
+      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'idle') : ''}
+        <h2 id="ws-pw-h">Choose a password</h2>
+        <p class="ws-muted">Sign in any time without waiting for an email link. Your workspace address:</p><p class="ws-addr">${addr}</p>
+        <div class="ws-f"><label for="pwm-email">Email</label><input id="pwm-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
+        <div class="ws-f"><label for="pwm-new">Password</label><input id="pwm-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pwm-hint"><small class="ws-small" id="pwm-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
+        <p class="ws-err" role="alert" hidden></p>
+      </div>
+      <footer><button type="button" class="ws-btn ghost" data-pw="later">Remind me later</button><span class="sp"></span><button type="submit" class="ws-btn primary">Save password</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), err = form.querySelector('.ws-err');
+    let busy = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const later = async () => {
+      if (busy) return; busy = true; close();
+      const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0);
+      try { localStorage.setItem(PW_LATER(), String(at.getTime())); } catch { /* fine */ }
+      const when = `${iso(at)}T09:00`;
+      try {
+        const res = await call('/api/ws/r/reminder', { title: 'Choose a password for your workspace', at: when, status: 'open', notes: 'Settings → Sign in. Then you can sign in without an email link.' });
+        upsert(res.record); draw(); ctx.toast('Reminder set for tomorrow at 9:00.');
+      } catch (x) { if (!x.quiet) ctx.toast('Okay. You can set a password any time in Settings.'); }
+      window.blLog?.('password_offer', { l: 'later' });
+    };
+    const scope = modal(sheet, { initial: () => form.querySelector(L.emailLocked || L.email ? '#pwm-new' : '#pwm-email'), dismiss: () => { if (!busy) close(); } });
+    form.querySelector('[data-pw=later]').addEventListener('click', later);
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return;
+      const body = { password: form.password.value }; if (!L.emailLocked) body.email = form.email.value.trim();
+      if (!L.emailLocked && !form.email.validity.valid) { err.textContent = 'Enter a valid email address.'; err.hidden = false; form.email.focus(); return; }
+      if (body.password.length < 10) { err.textContent = 'Use a password of at least 10 characters.'; err.hidden = false; form.password.focus(); return; }
+      busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
+      try {
+        S.login = (await call('/api/pilot/password', body)).login; close(); draw();
+        window.blLog?.('pilot_password_set'); ctx.toast('Password saved. Sign in at ' + S.login.url.replace(/^https?:\/\//, ''));
+      } catch (x) { busy = false; b.disabled = false; b.textContent = 'Save password'; if (!x.quiet) { err.textContent = x.message; err.hidden = false; } }
+    });
+  }
+
+  function offerMove() {
+    if (S.profile.moveOffered || (S.imports || []).length || root.querySelector('.ws-move')) return offerPassword();
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet || !sheet.hidden) return;
+    sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move" role="dialog" aria-modal="true" aria-labelledby="ws-move-h" novalidate>
+      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'wave') : ''}
+        <h2 id="ws-move-h">Your workspace is ready</h2>
+        <p class="ws-muted">Bring your existing work with you. Tell us where your records are to request import help. Or attach a spreadsheet or photo to ${window.Voice ? Voice.NAME : 'the assistant'} and review the records it suggests.</p>
+        <div class="ws-f"><label for="mv-sys">Where are they now?</label><input id="mv-sys" name="systems" maxlength="300" placeholder="For example Excel, Trello, WhatsApp or paper"></div>
+        <div class="ws-f"><label for="mv-size">Roughly how many?</label><select id="mv-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
+        <p class="ws-err" role="alert" hidden></p>
+      </div>
+      <footer><button type="button" class="ws-btn ghost" data-move="no">Not now</button><span class="sp"></span><button type="submit" class="ws-btn primary">Request import help</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), err = form.querySelector('.ws-err');
+    let sending = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; setTimeout(offerPassword, 900); };
+    const done = async () => { try { S.profile = (await call('/api/ws/profile', { moveOffered: true })).profile; } catch { /* ask again next time */ } };
+    const scope = modal(sheet, { initial: () => form.querySelector('#mv-sys'), dismiss: () => { if (!sending) { close(); done(); } } });
+    form.querySelector('[data-move=no]').addEventListener('click', () => { if (sending) return; close(); done(); window.blLog?.('move_offer', { l: 'no' }); });
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (sending) return;
+      const systems = form.systems.value.trim();
+      if (!systems) { err.textContent = 'Tell us where your projects and tasks are today.'; err.hidden = false; form.systems.focus(); return; }
+      sending = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
+      try {
+        const sent = await call('/api/ws/import-request', { systems, what: 'All existing projects and tasks (offered after workspace setup)', size: form.size.value });
+        S.imports = [{ id: sent.id, systems, what: 'All existing projects and tasks', status: 'new', created_at: new Date().toISOString() }, ...(S.imports || [])];
+        await done(); close(); window.blLog?.('move_offer', { l: 'yes' });
+        ctx.toast('Request received. We’ll review it and email you about next steps. No records have been imported.');
+      } catch (x) { sending = false; b.disabled = false; b.textContent = 'Request import help'; if (!x.quiet) { err.textContent = x.message; err.hidden = false; } }
+    });
+  }
+
   PAGES.search = () => {
     const q = searchQ.toLowerCase();
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
-    const title = r => r.title || r.name || r.customer || r.supplier || r.category;
-    const where = { member: 'Team', project: 'Project', task: 'Task', invoice: 'Money in', bill: 'Money out', entry: 'Other income or cost', risk: 'Risk' };
-    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
+    const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
+    const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
+    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
   };
 
   /* ---------- forms ---------- */
@@ -568,21 +1125,44 @@
     if (kind === 'area') input = `<textarea id="${id}" name="${key}" rows="3" ${r}>${esc(v)}</textarea>`;
     else if (kind === 'select') input = `<select id="${id}" name="${key}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     else if (kind === 'project') input = `<select id="${id}" name="${key}"><option value="">None</option>${all('project').map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
+    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(rec.currency || S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
     else if (kind === 'person') input = `<input id="${id}" name="${key}" list="ws-people" value="${esc(v)}" autocomplete="off">`;
     else if (kind === 'category') input = `<input id="${id}" name="${key}" list="ws-cats" value="${esc(v)}" ${r} autocomplete="off">`;
+    else if (['customer', 'supplier', 'party'].includes(kind)) input = `<input id="${id}" name="${key}" list="ws-${kind}s" value="${esc(v)}" ${r} maxlength="160" autocomplete="off">`;
+    else if (kind === 'number') input = `<input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off">`;
+    else if (kind === 'datetime') input = `<input id="${id}" name="${key}" type="datetime-local" value="${esc(v)}" ${r}>`;
     else input = `<input id="${id}" name="${key}" type="${kind === 'date' ? 'date' : kind === 'email' ? 'email' : kind === 'tel' ? 'tel' : 'text'}" value="${esc(v)}" ${r} ${kind === 'email' ? 'autocomplete="off"' : ''}>`;
     return `<div class="ws-f ${kind === 'area' ? 'wide' : ''}">${lab}${input}${hint ? `<small>${hint}</small>` : ''}</div>`;
   }
-  function openForm(type, rec, preset = {}) {
+  /* Payments on an invoice or bill. Inputs have no name, so the record form ignores them. */
+  function paymentsHtml(type, rec) {
+    if (!rec || !['invoice', 'bill'].includes(type)) return '';
+    const left = bal(rec), list = [...(rec.payments || [])].sort((a, b) => b.date.localeCompare(a.date));
+    const manual = rec.status === 'paid' && !list.length;
+    return `<section class="ws-pay wide" aria-labelledby="ws-pay-h"><h3 id="ws-pay-h">Payments</h3>
+      <p class="ws-small">${manual ? `Marked paid${rec.paid_on ? ` on ${esc(fmtDate(rec.paid_on))}` : ''}.` : `${money(paidSoFar(rec), rec.currency)} paid · <b>${money(left, rec.currency)} left</b>${rec.status === 'paid' ? ' · Paid in full' : ''}`}</p>
+      ${list.length ? `<ul class="ws-pay-list">${list.map(p => `<li><span>${esc(fmtDate(p.date))}</span><span class="num">${p.kind === 'write_off' ? 'Written off ' : ''}${money(p.amount, rec.currency)}</span><small>${esc(p.kind === 'write_off' ? (p.note || 'Discount or fee') : [L.method?.[p.method] || p.method, p.note].filter(Boolean).join(' · '))}</small><button type="button" class="ws-link" data-pay-remove="${esc(p.id)}">Remove</button></li>`).join('')}</ul>` : ''}
+      ${left > 0 && !manual ? `<div class="ws-pay-new"><div class="ws-f"><label for="pay-amt">Amount ${type === 'invoice' ? 'received' : 'paid'}</label><input id="pay-amt" inputmode="decimal" value="${left}" autocomplete="off"></div>
+        <div class="ws-f"><label for="pay-date">Date</label><input id="pay-date" type="date" value="${today()}" max="${today()}"></div>
+        <div class="ws-f"><label for="pay-method">How</label><select id="pay-method">${Object.entries(L.method || { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' }).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+        <div class="ws-f wide"><label for="pay-note">Note <span class="opt">optional</span></label><input id="pay-note" maxlength="300" placeholder="For example: first instalment"></div>
+        <label class="ws-row ws-check wide"><input type="checkbox" id="pay-writeoff"> Write off whatever is left after this payment (a discount or bank fee)</label>
+        <div class="ws-row wide"><button type="button" class="ws-btn primary small" data-pay-save>Save payment</button><small class="ws-small">Only record money that has actually ${type === 'invoice' ? 'arrived' : 'left'}.</small></div></div>` : ''}
+    </section>`;
+  }
+  function openForm(type, rec, preset = {}, opts = {}) {
     const sheet = root.querySelector('#ws-sheet');
     const people = [...new Set([...all('member').flatMap(m => [m.name, m.role]), ...all('task').map(t => t.assignee)].filter(Boolean))];
     const cats = [...new Set([...all('bill').map(b => b.category), ...all('entry').map(e => e.category), 'Salaries', 'Rent', 'Materials', 'Software', 'Marketing', 'Transport', 'Cash sale'].filter(Boolean))];
     const data = rec || { ...preset };
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-sheet-title" novalidate>
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
-      <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}<p class="ws-err" role="alert" hidden></p></div>
+      <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}
+        <div class="ws-f wide ws-priv"><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
+        ${paymentsHtml(type, rec)}
+        <p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      ${[['customers', partyNames('customer')], ['suppliers', partyNames('supplier')], ['partys', [...partyNames('customer'), ...partyNames('supplier')]]].map(([k, list]) => `<datalist id="ws-${k}">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
       <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
     sheet.hidden = false;
     const form = sheet.querySelector('form'), err = sheet.querySelector('.ws-err');
@@ -591,7 +1171,14 @@
     const dirty = () => JSON.stringify([...new FormData(form)]) !== original;
     const unload = e => { if (saving || dirty()) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', unload);
-    const close = (restore = true) => { focusScope.release(restore); sheet.hidden = true; sheet.innerHTML = ''; window.removeEventListener('beforeunload', unload); };
+    const close = (restore = true) => {
+      focusScope.release(restore); sheet.hidden = true; sheet.innerHTML = ''; window.removeEventListener('beforeunload', unload);
+      const [hashRoute, queryText = ''] = location.hash.slice(1).split('?'), query = new URLSearchParams(queryText);
+      if (rec && RECORD_ROUTE_TYPES[hashRoute === 'insights' ? 'pnl' : hashRoute] === type && query.get('record') === rec.id) {
+        query.delete('record');
+        history.replaceState(history.state, '', `${location.pathname}${location.search}#${hashRoute}${query.size ? `?${query}` : ''}`);
+      }
+    };
     const dismiss = () => {
       if (saving) { ctx.toast('Please wait until saving finishes.'); return; }
       if (!dirty() || confirm('Discard your unsaved changes?')) close();
@@ -624,6 +1211,8 @@
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
       const body = Object.fromEntries(new FormData(form));
+      body.ai_private = form.elements.ai_private.checked;
+      if (!rec && !body.ai_private) delete body.ai_private;
       if (type === 'task') {
         const matches = all('member').filter(m => [m.name, m.role].some(v => v && v.toLowerCase() === String(body.assignee || '').trim().toLowerCase()));
         const linked = matches.find(m => m.id === rec?.assigneeId);
@@ -635,7 +1224,7 @@
       if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }
       const invalidEmail = [...form.querySelectorAll('[type=email]')].find(el => !el.validity.valid);
       if (invalidEmail) { showError('Enter a valid email address.', invalidEmail); return; }
-      for (const [k, , kind] of FIELDS[type]) if (kind === 'money' && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
+      for (const [k, , kind] of FIELDS[type]) if ((kind === 'money' || kind === 'number') && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
       err.hidden = true;
       setPending(true); const b = form.querySelector('[type=submit]'); b.textContent = 'Saving…';
       try {
@@ -643,6 +1232,31 @@
         upsert(res.record); close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
       } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && rec) showConflict(); } } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
     });
+    // Payments save on their own; other unsaved edits must be saved first so nothing is lost.
+    const payCall = async (path, body) => {
+      if (busy) return;
+      if (dirty()) { showError('Save or discard your other changes first, then record the payment.'); return; }
+      setPending(true);
+      try {
+        let res;
+        try { res = await call(path, { ...body, revision: rec.revision }); }
+        catch (x) { if (x.status === 409 && x.body?.duplicate && confirm(x.message)) res = await call(path, { ...body, revision: rec.revision, confirm_duplicate: true }); else throw x; }
+        if (!res) return;
+        upsert(res.record); close(false); draw(); focusScope.restore();
+        ctx.toast(body.payment_id ? 'Payment removed.' : res.balance > 0 ? `Payment saved. ${money(res.balance, rec.currency)} left.` : 'Payment saved. Paid in full.');
+        window.blLog?.('ws_payment', { s: type });
+      } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && !x.body?.duplicate) showConflict(); } }
+      finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
+    };
+    form.querySelector('[data-pay-save]')?.addEventListener('click', () => {
+      const amount = form.querySelector('#pay-amt').value.trim().replace(/,/g, '');
+      if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { showError('Enter the amount as a number, for example 1500.', form.querySelector('#pay-amt')); return; }
+      payCall(`/api/ws/payments/${type}/${rec.id}`, { amount: Number(amount), date: form.querySelector('#pay-date').value, method: form.querySelector('#pay-method').value, note: form.querySelector('#pay-note').value, write_off_rest: form.querySelector('#pay-writeoff').checked });
+    });
+    form.querySelectorAll('[data-pay-remove]').forEach(b => b.addEventListener('click', () => {
+      if (confirm('Remove this payment? The amount left goes back up.')) payCall(`/api/ws/payments/${type}/${rec.id}/remove`, { payment_id: b.dataset.payRemove });
+    }));
+    if (opts.pay) requestAnimationFrame(() => { const a = form.querySelector('#pay-amt'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); a.select(); } });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {
       if (busy || !confirm(`Delete this ${NAMES[type]}? This cannot be undone.`)) return;
       setPending(true);
@@ -657,7 +1271,11 @@
   }
   function newMenu() {
     const sheet = root.querySelector('#ws-sheet');
-    const items = [['task', 'Task'], ['invoice', 'Invoice (money in)'], ['bill', 'Bill (money out)'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Team member'], ['risk', 'Risk']];
+    const on = new Set(S.profile.modules || []);
+    const items = [['task', 'Task'], ['reminder', 'Reminder'], ['invoice', 'Customer invoice'], ['bill', 'Supplier bill'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Person or role'], ['risk', 'Risk'],
+      ...(on.has('sales') ? [['customer', 'Customer'], ['sales_order', 'Sales order'], ['receipt', 'Payment received']] : []),
+      ...(on.has('purchasing') ? [['supplier', 'Supplier'], ['purchase_order', 'Purchase order']] : []),
+      ...(on.has('catalog') ? [['product', 'Product']] : []), ...(on.has('contracts') ? [['contract', 'Contract']] : [])];
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><div class="ws-sheet ws-menu" role="dialog" aria-modal="true" aria-label="Add something new"><header><h2>Add new</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body">${items.map(([t, l]) => `<button type="button" class="ws-menu-item" data-pick="${t}">${l}</button>`).join('')}</div></div>`;
     sheet.hidden = false;
     const close = () => { focusScope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
@@ -675,7 +1293,7 @@
       want('name') ? `<div class="ws-f"><label for="pf-name">Company name</label><input id="pf-name" name="companyName" maxlength="120" value="${esc(p.companyName || '')}" required autocomplete="organization"></div>` : '',
       want('logo') ? `<div class="ws-f"><span class="lab">Logo <span class="opt">optional</span></span><div class="ws-logo-pick"><span class="ws-logo-prev">${brandMark(p)}</span><label class="ws-btn small" for="pf-logo">Upload logo</label><input id="pf-logo" type="file" accept="image/png,image/jpeg,image/webp" class="vh"><button type="button" class="ws-btn small ghost" data-logo-clear ${p.logo ? '' : 'hidden'}>Remove</button><input type="hidden" name="logo" value="${esc(p.logo || '')}"></div><small>PNG or JPG. We shrink it to fit.</small></div>` : '',
       want('size') ? `<div class="ws-f"><label for="pf-size">How many people work in the business?</label><select id="pf-size" name="teamSize">${o.teamSizes.map(s => `<option value="${s}" ${p.teamSize === s ? 'selected' : ''}>${TEAM_LABEL[s] || s}</option>`).join('')}</select></div>` : '',
-      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` : '',
+      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select><small>Existing monetary records keep their original currency. Changing the default is blocked while money amounts are recorded.</small></div>` : '',
       want('theme') ? `<fieldset class="ws-f ws-choice"><legend>Look</legend>${['dark', 'light'].map(t => `<label><input type="radio" name="theme" value="${t}" ${(p.theme || 'dark') === t ? 'checked' : ''}><span class="sw sw-${t}"></span>${t === 'dark' ? 'Dark' : 'Light'}</label>`).join('')}</fieldset>
         <fieldset class="ws-f ws-choice"><legend>Colour</legend>${o.accents.map(a => `<label><input type="radio" name="accent" value="${a}" ${(p.accent || 'mono') === a ? 'checked' : ''}><span class="sw ac-${a}"></span>${ACCENT_LABEL[a]}</label>`).join('')}</fieldset>` : '',
     ].join('');
@@ -731,8 +1349,8 @@
     const pr = ctx.pilot.project || {};
     const needProject = ctx.pilot.status !== 'active';
     const steps = [
-      ['Your business', 'Confirm these details, then choose one project. Logo and appearance can be changed later in Settings.', ['name', 'size', 'cur']],
-      ...(needProject ? [['Your first project', 'Pick one real piece of work to run with your plan, such as an order or a contract.', ['project']]] : []),
+      ['Your business', 'Confirm your business details, then add a project. You can update your logo and appearance later.', ['name', 'size', 'cur']],
+      ...(needProject ? [['Your first project', 'Choose a current project, order or contract to put your plan into practice.', ['project']]] : []),
     ];
     let i = Math.min(steps.length - 1, Math.max(0, Number(S.setupDraft?.step) || 0)), draftTimer, draftQueue = Promise.resolve();
     const persistDraft = () => {
@@ -803,9 +1421,24 @@
     root = c.mount;
     root.classList.add('ws');
     window.BLAssistant?.reset();
+    window.BLBrief?.reset();
+    memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
+    captureDraft = ''; captureOperationId = null;
+    try {
+      const key = 'bl-workspace-last-open-' + c.pilot.id;
+      const previous = Number(localStorage.getItem(key));
+      returnVisitDays = previous > 0 ? Math.max(0, Math.floor((Date.now() - previous) / 86400000)) : 0;
+      localStorage.setItem(key, String(Date.now()));
+    } catch { returnVisitDays = 0; }
     root.innerHTML = '<div class="ws-loading">Opening your workspace…</div>';
     try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
-    catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>We could not open your workspace just now.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
+    catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
+    // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
+    if (S?.login?.slug) {
+      const inUrl = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1];
+      if (inUrl !== S.login.slug) history.replaceState(history.state, '', `/pilot/${S.login.slug}${location.hash}`);
+      if (inUrl && inUrl !== S.login.slug) setTimeout(() => ctx.toast(`You are signed in to ${S.profile?.companyName || 'another workspace'}. To open a different business, sign out first.`), 600);
+    }
     setMoney();
     if (!S.profile?.setupDone) { setup(); return; }
     shell();
@@ -813,6 +1446,8 @@
       wired = true;
       window.addEventListener('hashchange', () => { if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
       root.addEventListener('click', e => {
+        const done = e.target.closest('[data-rem-done]');
+        if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
         if (!t || !root.contains(t)) return;
         if (t.dataset.new) { e.preventDefault(); openForm(t.dataset.new, null, t.dataset.preset ? JSON.parse(t.dataset.preset) : {}); }
@@ -820,12 +1455,19 @@
         else if (t.dataset.act === 'signout') ctx.signOut();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
+        else if (t.dataset.act === 'capture') captureUpdate();
+        else if (t.dataset.act === 'decision') decisionView(t.dataset.record);
+        else if (t.dataset.act === 'memory-retry') { memoryState.items = null; memoryState.error = ''; loadMemory(); }
+        else if (t.dataset.act === 'memory-more') loadMemory(true);
+        else if (t.dataset.act === 'notify') { Notification.requestPermission?.().then(() => draw()).catch(() => {}); }
         else if ('importLink' in t.dataset) { ui.jumpImport = true; if (route === 'settings') { e.preventDefault(); draw(); } }
       });
       root.addEventListener('keydown', e => { const t = e.target.closest?.('tr[data-edit],article[data-edit]'); if (t && e.key === 'Enter' && e.target === t) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); } });
       root.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; if (k === 'task') ui.taskFilter.q = e.target.value; ui.listQ[k] = e.target.value; const pos = e.target.selectionStart; draw(); const n = root.querySelector(`[data-q="${k}"]`); n?.focus(); try { n?.setSelectionRange(pos, pos); } catch {} });
     }
     go();
+    watchReminders();
+    // Import help and password setup remain in Settings; do not interrupt the first useful task.
   }
-  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false) };
+  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
 })();

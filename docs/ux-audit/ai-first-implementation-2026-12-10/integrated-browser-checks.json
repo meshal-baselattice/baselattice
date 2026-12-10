@@ -1,0 +1,293 @@
+{
+  "testedAt": "2026-12-10T13:21:23.118Z",
+  "scope": "Actual local app; synthetic in-memory fixtures; mock AI; headless installed Chrome, viewport emulation only; no production/physical-device/live-AI or AT claims.",
+  "checks": [
+    {
+      "name": "Homepage reflow 320",
+      "pass": true,
+      "width": 320,
+      "documentWidth": 320
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 320",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 375",
+      "pass": true,
+      "width": 375,
+      "documentWidth": 375
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 375",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 430",
+      "pass": true,
+      "width": 430,
+      "documentWidth": 430
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 430",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 768",
+      "pass": true,
+      "width": 768,
+      "documentWidth": 768
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 768",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 1366",
+      "pass": true,
+      "width": 1366,
+      "documentWidth": 1366
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 1366",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 1920",
+      "pass": true,
+      "width": 1920,
+      "documentWidth": 1920
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 1920",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "Homepage reflow 2560",
+      "pass": true,
+      "width": 2560,
+      "documentWidth": 2560
+    },
+    {
+      "name": "Homepage retains Geist and monochrome 2560",
+      "pass": true,
+      "font": "Geist, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "colour": "rgb(255, 255, 255)",
+      "background": "rgb(0, 0, 0)"
+    },
+    {
+      "name": "All3fictional choices change next-step text",
+      "pass": true,
+      "copy": [
+        "The expected payment is after the supplier date. Confirm the timing and review your options before relying on it.",
+        "The payment date is unknown. Ask for a current estimate and review the supplier commitment without assuming this invoice will cover it.",
+        "The recorded dates are two days apart. Check whether the customer still expects to pay on 14 Dec. An unchanged record does not confirm payment."
+      ]
+    },
+    {
+      "name": "Now reflow 320",
+      "pass": true,
+      "width": 320,
+      "documentWidth": 320
+    },
+    {
+      "name": "Now reflow 375",
+      "pass": true,
+      "width": 375,
+      "documentWidth": 375
+    },
+    {
+      "name": "Now reflow 430",
+      "pass": true,
+      "width": 430,
+      "documentWidth": 430
+    },
+    {
+      "name": "Now reflow 768",
+      "pass": true,
+      "width": 768,
+      "documentWidth": 768
+    },
+    {
+      "name": "Now reflow 1366",
+      "pass": true,
+      "width": 1366,
+      "documentWidth": 1366
+    },
+    {
+      "name": "Now reflow 1920",
+      "pass": true,
+      "width": 1920,
+      "documentWidth": 1920
+    },
+    {
+      "name": "Now reflow 2560",
+      "pass": true,
+      "width": 2560,
+      "documentWidth": 2560
+    },
+    {
+      "name": "Now brief and bell share server review counts",
+      "pass": true,
+      "serverOpen": 5,
+      "brief": "3 of 5",
+      "bell": "Alerts: 5"
+    },
+    {
+      "name": "Rodo opening has composer and no duplicated dashboard",
+      "pass": true
+    },
+    {
+      "name": "Proposal review exposes readable fields before approval",
+      "pass": true
+    },
+    {
+      "name": "Rodo proposal reflow320",
+      "pass": true,
+      "width": 320,
+      "documentWidth": 320
+    },
+    {
+      "name": "Approved task has source correction receipt",
+      "pass": true
+    },
+    {
+      "name": "Rodo receipt reflow320",
+      "pass": true,
+      "width": 320,
+      "documentWidth": 320
+    },
+    {
+      "name": "Before-write abort retains draft with plain recovery",
+      "pass": true
+    },
+    {
+      "name": "Before-write retry spends one credit and creates one turn/proposal",
+      "pass": true,
+      "userTurns": 1,
+      "proposals": 1,
+      "creditsUsed": 1
+    },
+    {
+      "name": "After-save abort keeps the exact text draft",
+      "pass": true
+    },
+    {
+      "name": "After-save same-text retry has one credit/turn/proposal",
+      "pass": true,
+      "userTurns": 1,
+      "proposals": 1,
+      "creditsUsed": 1
+    },
+    {
+      "name": "Saved request endpoint confirms completed request",
+      "pass": true
+    },
+    {
+      "name": "Check saved conversation clears recovered draft",
+      "pass": true
+    },
+    {
+      "name": "Conversation recovery does not repeat the AI request",
+      "pass": true,
+      "userTurns": 1,
+      "proposals": 1,
+      "creditsUsed": 1
+    },
+    {
+      "name": "Exact memory source opens original unmodified text",
+      "pass": true
+    },
+    {
+      "name": "Exact source reflow320",
+      "pass": true,
+      "width": 320,
+      "documentWidth": 320
+    },
+    {
+      "name": "Exact source Escape returns to Memory",
+      "pass": true
+    },
+    {
+      "name": "Saved change source exposes before and after values",
+      "pass": true
+    },
+    {
+      "name": "Foreign memory source displays safe not-found state",
+      "pass": true
+    },
+    {
+      "name": "Large review queue keeps exact total425",
+      "pass": true
+    },
+    {
+      "name": "Load-more reaches all425checks without duplicates",
+      "pass": true,
+      "pages": 4
+    },
+    {
+      "name": "Rule-only queue has no fabricated AI review labels",
+      "pass": true
+    },
+    {
+      "name": "Global filter counts remain accurate after dismissal",
+      "pass": true
+    },
+    {
+      "name": "Dismissed filter shows the dismissed item",
+      "pass": true
+    },
+    {
+      "name": "Reopen restores global count425",
+      "pass": true
+    },
+    {
+      "name": "Integrated browser has no runtime errors",
+      "pass": true,
+      "errors": []
+    }
+  ],
+  "screenshots": [
+    "homepage-320.png",
+    "homepage-375.png",
+    "homepage-430.png",
+    "homepage-768.png",
+    "homepage-1366.png",
+    "homepage-1920.png",
+    "homepage-2560.png",
+    "now-320.png",
+    "now-375.png",
+    "now-430.png",
+    "now-768.png",
+    "now-1366.png",
+    "now-1920.png",
+    "now-2560.png",
+    "rodo-empty-320.png",
+    "rodo-review-320.png",
+    "rodo-receipt-320.png",
+    "rodo-after-save-network-recovery-320.png",
+    "memory-exact-source-320.png",
+    "memory-foreign-source-not-found-320.png",
+    "alerts-all425-375.png"
+  ],
+  "errors": [],
+  "fixture": "Synthetic QA Interiors"
+}

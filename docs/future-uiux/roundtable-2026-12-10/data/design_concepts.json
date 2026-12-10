@@ -1,0 +1,1519 @@
+{
+  "methodology": "Ten simulated multidisciplinary design teams, with independent first-pass lenses locked in team_first_impressions.json before synthesis. Concept scores are design hypotheses, not votes or measured usability. No claim that source review is production testing.",
+  "dimensions": [
+    "Simplicity",
+    "Five-second comprehension",
+    "Cognitive load",
+    "Mobile usability",
+    "Accessibility",
+    "Interaction efficiency",
+    "Time to first value",
+    "Business context acquisition",
+    "AI usability",
+    "Proactive assistance",
+    "User control",
+    "Trust",
+    "Emotional experience",
+    "Professional credibility",
+    "Information discoverability",
+    "Product differentiation",
+    "Long-term engagement",
+    "Scalability",
+    "Technical feasibility",
+    "Performance",
+    "Operating cost",
+    "Future adaptability"
+  ],
+  "concepts": [
+    {
+      "name": "One Decision",
+      "philosophy": "Radical Simplicity",
+      "problem": "Owners need a useful next move before learning software structure.",
+      "model": "A single decision occupies the home view. Resolve it, defer it, or ask why. A chronological memory remains one step away.",
+      "nav": "Today, Memory and Ask are stable text anchors. Records remain searchable from Memory; no mandatory entity browsing.",
+      "rodo": "A concise advisor that explains why this decision matters, states missing facts and prepares one reversible action.",
+      "pilot": "A small attention queue that ends when nothing useful needs attention. Empty state says what was last checked.",
+      "public": "Lead with one fictional business problem and the actual evidence-to-decision sequence. Offer an interactive read-only example before access request.",
+      "mobile": "One full-width decision with amount, due date, freshness, Explain and Update. A bottom text input opens only on request.",
+      "desktop": "The same decision sits centrally with a narrow evidence column and an optional comparison of alternatives; spare space remains spare.",
+      "onboard": "Ask what business they run and the one issue they want help with. Return a limited first recommendation; facts are corrected inline and discovery continues later.",
+      "conversation": "One bounded exchange belongs to each decision. A compact outcome summary remains after the conversation closes.",
+      "capture": "Type “payment delayed” or choose a quick update. Save the original note first; ask a follow-up only if the next action depends on it.",
+      "strategy": "Offer at most three next moves with cost, timing and the fact that would change the recommendation.",
+      "risk": "Use “Payment date may move; amount not confirmed” with the saved source and one constructive mitigation. No global health score.",
+      "collaboration": "Near term the owner records responsibilities. A later scoped handoff asks an authenticated colleague to accept a decision; people records alone are not collaboration.",
+      "notification": "User-chosen digest or one critical, fresh exception. No streaks, badges or “you missed us” messaging.",
+      "states": "Available, preparing a draft, awaiting clarification and ready for review use text beside a small optional Rodo mark; all fifteen shared states remain available.",
+      "visual": "Editorial single-column space, one focal action and quiet secondary evidence.",
+      "typography": "Existing Geist family, 16px minimum body, 24px decision title, tabular numerals for amounts.",
+      "colour": "Warm neutral surfaces, near-black text, blue action; amber reserved for dated uncertainty and red for confirmed urgent conditions.",
+      "motion": "One 120ms opacity transition on view replacement; no idle animation, auto-carousel or progress estimate.",
+      "accessibility": "Visible headings and reading order; list alternative to one-card view; keyboard access to queue and correction; 44px targets; no urgency conveyed by colour alone.",
+      "feasibility": "Near term: deterministic ranking, known-source timestamps and a bounded action template. Requires reliable priority rules; no general agent platform needed.",
+      "advantages": "Low choice burden; clear stopping point; inexpensive deterministic rendering.",
+      "disadvantages": "A wrong ranking hides another important issue; one-card focus can obscure the business overview. Always expose the full queue and ranking rationale.",
+      "remove": "Default multi-card overview, repeated alert surfaces and decorative role-selector cards when they duplicate the same action.",
+      "additions": "One-decision focus, Show all attention items, freshness label and a correction route beside evidence.",
+      "stage": "Immediate prototype; near-term controlled trial",
+      "mechanism": "one decision with a visible full-queue fallback",
+      "innovation": 7,
+      "Concept_ID": "C01",
+      "Team_ID": "T01",
+      "scores": {
+        "Simplicity": {
+          "score": 9,
+          "rationale": "One visible decision limits choices.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 9,
+          "rationale": "A concrete amount and next move explain the benefit.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 9,
+          "rationale": "Evidence is optional rather than competing with the action.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 9,
+          "rationale": "Single-column reading avoids miniature desktop cards.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 9,
+          "rationale": "Static semantic content is straightforward to make accessible.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 8,
+          "rationale": "Frequent tasks resolve in one bounded card.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 9,
+          "rationale": "First recommendation follows two useful answers.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 6,
+          "rationale": "Minimal questioning may leave important dependencies unknown.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Each exchange has a specific outcome and correction path.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 6,
+          "rationale": "Sparse prompts reduce noise but miss some timely context.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 8,
+          "rationale": "Full queue and defer keep ranking contestable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 8,
+          "rationale": "Freshness and visible evidence support verification.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "A finite queue can reduce the feeling of endless administration.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 9,
+          "rationale": "Neutral language fits consequential decisions.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 6,
+          "rationale": "Hidden records require a strong search fallback.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 8,
+          "rationale": "Attention selection differentiates more than the visual treatment.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 7,
+          "rationale": "Recurring value depends on selecting the right next issue.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 8,
+          "rationale": "A compact renderer grows without multiplying modules.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 9,
+          "rationale": "Ranking rules and existing action previews are implementable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 9,
+          "rationale": "Static content requires little client work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 9,
+          "rationale": "Most reading and ranking can be deterministic.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 8,
+          "rationale": "A stable shell can accept new decision templates.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Low choice burden; clear stopping point; inexpensive deterministic rendering. Limitation: A wrong ranking hides another important issue; one-card focus can obscure the business overview. Always expose the full queue and ranking rationale. Stage: Immediate prototype; near-term controlled trial. No measured customer outcome."
+    },
+    {
+      "name": "Business Conversation",
+      "philosophy": "Conversational AI",
+      "problem": "Owners describe business events naturally but lose decisions in long transcripts.",
+      "model": "A branching conversation is the primary document. Every branch ends in an inspectable fact, decision or commitment that can be reopened.",
+      "nav": "Ask is persistent. Named threads and an outcomes index replace entity menus; search supports names, dates and questions.",
+      "rodo": "A careful conversational collaborator that asks one necessary clarification and links answers to source evidence.",
+      "pilot": "A set of named business conversations with a persistent ledger of approved outcomes.",
+      "public": "Show a short imperfect owner message followed by one clarification and the resulting action card. Explain current invitation requirements beside the CTA.",
+      "mobile": "Conversation fills the screen; a collapsible “2 proposed changes” bar stays above the composer; thread switcher is a sheet.",
+      "desktop": "Thread on the left, approved facts and commitments on the right. Clicking a fact returns to the exact message that created it.",
+      "onboard": "Begin with “What is happening in your business?”; use examples, optional voice and a skippable summary. Offer a useful small result before broad discovery.",
+      "conversation": "Explicit task boundaries, stop and redirect controls, message correction and separate retained facts. Quoted instructions are treated as content, not commands.",
+      "capture": "One message may contain multiple events. Rodo splits proposals, asks only unresolved entity/currency/date questions, then lets the owner approve individually.",
+      "strategy": "Answer a strategic question with linked assumptions and a side-by-side alternative view inside the thread, not another long essay.",
+      "risk": "State uncertainty directly and link each risk to a dated event. A risk is a hypothesis until a factual trigger is confirmed.",
+      "collaboration": "Later shared threads inherit explicit business scope. Private messages never become shared facts without owner review and source permissions.",
+      "notification": "Reply-to-thread reminders include a concise question and a dismiss action; no generic “continue chatting” prompt.",
+      "states": "Stream genuine response text; show queued/tool failure/cancelled states separately; never label text generation as external research.",
+      "visual": "Readable transcript with clear turn ownership and stable inline outcome components.",
+      "typography": "Geist 17px conversation, 1.55 line height, compact 14px metadata that remains zoomable.",
+      "colour": "White or near-black reading surface, one blue user accent; role identification uses text labels as well as placement.",
+      "motion": "No automatic scroll away from the owner’s reading position; streamed text can be paused; reduced-motion uses immediate updates.",
+      "accessibility": "Composer has an explicit label; message navigation has headings; polite announcement of complete units, not every token; structured input alternative for non-writers.",
+      "feasibility": "Near term builds on existing chat and action proposals. Branching, persistent extracted outcomes and permission-aware sharing need new data models.",
+      "advantages": "Natural capture; accessible vocabulary; broad task coverage without many permanent screens.",
+      "disadvantages": "Context can be buried; typing is slow for repeated comparisons; retrieval and correction require excellent indexing and structured outcomes.",
+      "remove": "Duplicate standalone create forms as the default route; retain optional structured editors for precision and correction.",
+      "additions": "Named task threads, linked fact ledger, stop/redirect controls and proposed-change bar.",
+      "stage": "Near-term staged rollout",
+      "mechanism": "bounded conversation threads linked to a durable outcome ledger",
+      "innovation": 7,
+      "Concept_ID": "C02",
+      "Team_ID": "T02",
+      "scores": {
+        "Simplicity": {
+          "score": 8,
+          "rationale": "One language entry removes most menu choice.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 8,
+          "rationale": "Examples make the otherwise empty composer understandable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 7,
+          "rationale": "Long threads still demand reading and memory.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "Typing remains slower than tapping a known update.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 8,
+          "rationale": "Text-first layout works if streaming and composer are controlled.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 7,
+          "rationale": "Repeated structured comparisons cost extra turns.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 8,
+          "rationale": "An issue-specific answer can precede full onboarding.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 8,
+          "rationale": "Natural updates can expose richer dependencies.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 9,
+          "rationale": "Clarification and source-linked outcomes suit AI strengths.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 6,
+          "rationale": "Conversation alone waits for the owner to initiate.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 9,
+          "rationale": "Stop, edit and approve preserve agency.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 8,
+          "rationale": "Evidence links make extracted facts contestable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "Approachable language lowers intimidation for willing writers.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 8,
+          "rationale": "Clear turn ownership avoids theatrical role switching.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 7,
+          "rationale": "Outcome index improves retrieval but needs strong naming.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 7,
+          "rationale": "Conversation is common; the durable ledger adds value.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 8,
+          "rationale": "Useful memory supports repeated consultation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 8,
+          "rationale": "Threads scale if summaries preserve evidence and scope.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 8,
+          "rationale": "Existing chat and proposal machinery provide a foundation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 7,
+          "rationale": "Streaming and long transcript rendering need careful limits.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 6,
+          "rationale": "Open-ended conversations can increase model usage.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 9,
+          "rationale": "New task outcomes fit the same conversation shell.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Natural capture; accessible vocabulary; broad task coverage without many permanent screens. Limitation: Context can be buried; typing is slow for repeated comparisons; retrieval and correction require excellent indexing and structured outcomes. Stage: Near-term staged rollout. No measured customer outcome."
+    },
+    {
+      "name": "Morning Dispatch",
+      "philosophy": "Ambient Intelligence",
+      "problem": "Busy owners need timely changes surfaced without repeatedly searching a workspace.",
+      "model": "A finite dated briefing selects changes, decisions and one question. The primary interaction is read, acknowledge or correct a dispatch.",
+      "nav": "Latest briefing, Archive and Update. Deep links open the relevant evidence; no permanent module menu in the briefing.",
+      "rodo": "An editor of a user-scheduled business briefing, with explicit coverage and last-successful-check status.",
+      "pilot": "A history of concise briefings and unresolved exceptions; continuity is visible even after inactivity.",
+      "public": "Show a fictional five-line briefing with dates and source coverage; describe opt-in delivery as planned until operationally verified.",
+      "mobile": "An upright digest with three sections: Changed, Decide and Missing. Each expands into an action sheet.",
+      "desktop": "A readable dispatch on the left with time range and evidence panel on the right; archived briefings compare periods.",
+      "onboard": "Choose the one concern, working days and a preferred briefing time after an initial useful result. Skip scheduling without losing access.",
+      "conversation": "Reply directly to a briefing item. “That was paid” opens a dated correction rather than starting a disconnected general chat.",
+      "capture": "A single follow-up at the chosen window asks about the most decision-relevant stale fact; “Nothing changed” confirms only the listed scope.",
+      "strategy": "Weekly strategy memo shows progress against a chosen outcome and asks whether an assumption still holds.",
+      "risk": "Rank by impact and time to act; say “No new evidence” when sources are stale, rather than “All clear”.",
+      "collaboration": "Future role-scoped digests show employees only their accepted commitments; owner-only financial items never enter broad summaries.",
+      "notification": "Opt-in digest cadence, quiet hours, severity threshold, reason for interruption and a one-tap pause. External delivery requires a new consented channel.",
+      "states": "Prepared at/last checked/coverage are factual statuses. Failure keeps the last dispatch labelled stale; no perpetually “watching” character.",
+      "visual": "A compact business letter with bold decisions, generous rhythm and explicit dates.",
+      "typography": "Geist 17px body and 28px dispatch headline; tabular dates and amounts support quick scanning.",
+      "colour": "Paper-neutral briefing, slate metadata, blue links, amber dated warnings; high-contrast dark theme follows user preference.",
+      "motion": "Digest opens instantly, no auto-playing live ticker. New dispatch badge appears only when a real dispatch exists.",
+      "accessibility": "Heading-based navigation; plain-text notification content; no time-limited required responses; readable archive and semantic status text.",
+      "feasibility": "Near term: in-app briefing can use existing checks. Permissioned external delivery, quiet hours and delivery receipts are new work, not current claims.",
+      "advantages": "Clear routine; finite reading; proactive value without requiring a dashboard visit.",
+      "disadvantages": "An irrelevant digest becomes noise; incomplete sources can create false reassurance. Show coverage and let users reduce cadence.",
+      "remove": "Unbounded activity feed, repeated red badges and messages implying continuous complete awareness.",
+      "additions": "Dated dispatch archive, user-selected cadence, freshness coverage and per-item replies.",
+      "stage": "Near term in-app; later opt-in delivery",
+      "mechanism": "a finite scheduled briefing with explicit source coverage",
+      "innovation": 7,
+      "Concept_ID": "C03",
+      "Team_ID": "T03",
+      "scores": {
+        "Simplicity": {
+          "score": 9,
+          "rationale": "A finite daily artifact has a clear end.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 9,
+          "rationale": "Changed, Decide and Missing explain the purpose.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 9,
+          "rationale": "Short sections reduce scanning demands.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 9,
+          "rationale": "A linear digest fits small screens naturally.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 9,
+          "rationale": "Semantic document reading is widely supportable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 8,
+          "rationale": "Most updates use a reply or acknowledgment.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 7,
+          "rationale": "Scheduling adds setup before recurring value appears.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 7,
+          "rationale": "One purposeful question can refresh key facts.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 7,
+          "rationale": "Focused replies are simpler than general agent conversations.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 9,
+          "rationale": "Chosen cadence directly addresses attention scarcity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 8,
+          "rationale": "Pause and quiet hours constrain interruption.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 8,
+          "rationale": "Coverage labels prevent blanket reassurance.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "A calm dispatch can reduce vigilance burden.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 9,
+          "rationale": "Dated business writing fits owner expectations.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 8,
+          "rationale": "Archive and evidence links expose history.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 8,
+          "rationale": "Quality selection provides meaningful differentiation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 8,
+          "rationale": "A useful routine encourages return without gamification.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 8,
+          "rationale": "Briefing generation can batch across businesses.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 8,
+          "rationale": "In-app checks provide a base; delivery adds work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 9,
+          "rationale": "Briefing is static and quick to render.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 8,
+          "rationale": "Batching and rule-based filtering limit model calls.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 8,
+          "rationale": "Sections can evolve while the reading pattern stays stable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Clear routine; finite reading; proactive value without requiring a dashboard visit. Limitation: An irrelevant digest becomes noise; incomplete sources can create false reassurance. Show coverage and let users reduce cadence. Stage: Near term in-app; later opt-in delivery. No measured customer outcome."
+    },
+    {
+      "name": "Companion Desk",
+      "philosophy": "AI Companion and Agent Experience",
+      "problem": "Owners need continuity and dependable help without mistaking a character for an autonomous human colleague.",
+      "model": "A persistent Rodo identity anchors a work desk containing the owner’s current goal and a factual work ledger: completed, waiting and proposed.",
+      "nav": "Rodo, Work ledger and Business memory. Character visibility is a preference; all navigation remains available as text.",
+      "rodo": "A recognisable business companion with explicit tools, boundaries and memory controls; never claims emotions or unseen vigilance.",
+      "pilot": "A continuity surface showing the active business goal, what Rodo actually did and what needs owner input.",
+      "public": "Introduce Rodo through one useful, dated interaction rather than a personality biography or theatrical animation.",
+      "mobile": "Small optional Rodo mark, a concise welcome-back context and a thumb-reachable update. Ledger items stack below.",
+      "desktop": "Rodo conversation and current goal at centre; factual execution ledger to the side; business memory opens as a document.",
+      "onboard": "Ask how the owner prefers to work and what they want remembered after solving the first issue. Avoid personality quizzes and relationship language.",
+      "conversation": "Natural continuity: “Last time you chose to wait for the signed quote. Is that still the plan?” with the original decision date and change controls.",
+      "capture": "An informal check-in attaches to the active goal or becomes an unclassified note, never an assumed completed task.",
+      "strategy": "Compare the owner’s chosen approach with new evidence and ask whether to revise it; keep previous reasoning visible.",
+      "risk": "Calm language, visible uncertainty and practical mitigation. Rodo does not look distressed to pressure the owner.",
+      "collaboration": "Future authenticated teammates see Rodo’s work in their scope and who approved it. One visual identity does not imply multiple independently working agents.",
+      "notification": "Purposeful follow-ups tied to an unresolved commitment. No needy messages, emotional streaks or claims that Rodo misses the owner.",
+      "states": "One identity with a labelled state. Researching requires an actual source job; waiting has no loop; completion includes a receipt.",
+      "visual": "Friendly precision: modest character, familiar document surfaces and strong evidence hierarchy.",
+      "typography": "Geist 16–18px, clear role label “AI business assistant”, no playful novelty type for financial information.",
+      "colour": "Blue identity accent, neutral surfaces, optional warm accent in illustration; risk remains text-labelled and semantically separate.",
+      "motion": "Optional 150ms acknowledgment after actual receipt; no breathing loop. Muted by default, haptics only after user action and device support.",
+      "accessibility": "Character never replaces status text; sound, haptics and motion optional; respect reduced motion; maintain contrast in both themes.",
+      "feasibility": "Near term identity and ledger are feasible. Durable memory lifecycle, execution receipts and clear tool status need backend support.",
+      "advantages": "Continuity can make correction easier and reduce cold starts; distinguishes Rodo through reliable behaviour.",
+      "disadvantages": "Character can undermine credibility or suggest agency beyond capability. Offer abstract identity, explicit role and inspectable memory.",
+      "remove": "Decorative multi-role selector when it has no functional tool difference; emotionally manipulative nudges.",
+      "additions": "Goal continuity, actual work ledger, remembered-fact editor and character-off preference.",
+      "stage": "Near-term identity and receipts; later richer memory",
+      "mechanism": "a single accountable companion identity with an inspectable work ledger",
+      "innovation": 8,
+      "Concept_ID": "C04",
+      "Team_ID": "T04",
+      "scores": {
+        "Simplicity": {
+          "score": 8,
+          "rationale": "One identity limits the need to understand multiple agents.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 8,
+          "rationale": "Goal plus work ledger explains the immediate purpose.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 8,
+          "rationale": "Continuity reduces re-explanation but adds memory review.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "Small character and stacked ledger fit a phone.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 8,
+          "rationale": "Text equivalents preserve access when character is hidden.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 7,
+          "rationale": "Some tasks still require a conversation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 8,
+          "rationale": "A remembered issue can produce useful first-return context.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 8,
+          "rationale": "Familiar check-ins encourage richer correction.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Explicit tools and state labels clarify AI behaviour.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 8,
+          "rationale": "Goal-linked follow-ups can be relevant.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 8,
+          "rationale": "Memory controls and receipts let the owner intervene.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 8,
+          "rationale": "Inspectability supports trust more than personality.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 9,
+          "rationale": "Recognisable continuity can feel approachable without dependency.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 7,
+          "rationale": "Character appeal varies; abstract mode must be equal.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 8,
+          "rationale": "A work ledger makes activity retrievable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 8,
+          "rationale": "Consistent accountable identity can distinguish the product.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 9,
+          "rationale": "Goal continuity may support long-term use.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 7,
+          "rationale": "Durable memory introduces retention and permission complexity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 7,
+          "rationale": "Receipts and memory controls require backend work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 8,
+          "rationale": "A small static mark avoids costly animation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 7,
+          "rationale": "Selective memory retrieval adds some processing expense.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 8,
+          "rationale": "The identity can remain while tools improve.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Continuity can make correction easier and reduce cold starts; distinguishes Rodo through reliable behaviour. Limitation: Character can undermine credibility or suggest agency beyond capability. Offer abstract identity, explicit role and inspectable memory. Stage: Near-term identity and receipts; later richer memory. No measured customer outcome."
+    },
+    {
+      "name": "Intent Canvas",
+      "philosophy": "Adaptive and Generative UI",
+      "problem": "Owners need different decision views without learning a large fixed collection of modules.",
+      "model": "Express an intention, then receive a temporary typed workspace assembled from a controlled component registry. Pin a view only when it proves useful.",
+      "nav": "A persistent intention input, Recent views, Pinned views and Memory. Every generated view has a stable title, URL and plain document representation.",
+      "rodo": "An interface orchestrator that selects approved components and explains what data was used; it does not invent arbitrary executable UI.",
+      "pilot": "A collection of temporary decision environments created around an owner’s current question.",
+      "public": "Show one question creating two useful views for two business models. Distinguish a working bounded demo from speculative open-ended generation.",
+      "mobile": "One generated section at a time with summary, facts and actions. Tabs switch between evidence and options; core navigation never moves.",
+      "desktop": "A resizable evidence pane and generated comparison canvas. The owner can pin the composition and return to the same layout.",
+      "onboard": "Start with the intended outcome, ask for only the fields that the selected view needs, and show the incomplete result with missing assumptions marked.",
+      "conversation": "Conversation is an accompanying panel. Clarifications update a versioned view rather than silently replacing its structure.",
+      "capture": "Text or an artifact creates a proposed event; successful approval refreshes affected views and identifies what changed.",
+      "strategy": "Use a validated comparison, runway calculation or dependency list suited to the question; deterministic arithmetic and explicit assumptions.",
+      "risk": "A risk lens appears only when evidence warrants it and always retains a labelled list representation.",
+      "collaboration": "Later share a versioned view with permissions checked at read time, not just generation time; revoke access without leaking cached evidence.",
+      "notification": "Notify about changes to pinned decisions the owner follows; do not notify for every automatic layout change.",
+      "states": "“Selecting a view” and “Calculating from saved figures” are distinct actual operations. Unsupported intents offer a plain answer and correction.",
+      "visual": "A stable shell containing intentionally variable content; limited component palette with consistent actions.",
+      "typography": "Geist 16px body, consistent heading hierarchy; 14px labels only for secondary metadata; all components share spacing tokens.",
+      "colour": "Neutral shell with one blue action colour; optional business-specific accent cannot override semantic colours or contrast.",
+      "motion": "No layout morph while the owner reads. Ask before replacing a pinned view; version changes appear as a short textual diff.",
+      "accessibility": "Only audited components; schema includes semantic headings, focus destination, label and table/text fallback. Never generate drag-only or canvas-only output.",
+      "feasibility": "Near term: six bounded view schemas. Later: reliable planning and permission-aware composition. Open arbitrary code generation is speculative and rejected for production.",
+      "advantages": "Task-specific detail without permanent feature density; one intention can create a useful visual tool.",
+      "disadvantages": "Layout unpredictability, validation gaps and inference errors. A constrained registry reduces novelty and still needs rigorous contract testing.",
+      "remove": "Permanent menus for low-frequency views and ad hoc model-generated HTML execution.",
+      "additions": "Intent router, component registry, pinned versions, semantic fallback and deterministic calculation services.",
+      "stage": "Near-term bounded templates; speculative open generation",
+      "mechanism": "bounded generative views inside a stable accessible shell",
+      "innovation": 10,
+      "Concept_ID": "C05",
+      "Team_ID": "T05",
+      "scores": {
+        "Simplicity": {
+          "score": 8,
+          "rationale": "The shell stays small while detail appears on demand.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 8,
+          "rationale": "A visible example is needed to explain generation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 7,
+          "rationale": "A new composition creates some relearning burden.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "One-section-at-a-time avoids cramped canvases.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 7,
+          "rationale": "Audited registry helps, but every composition still needs checking.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 9,
+          "rationale": "A tailored comparison can remove many navigation steps.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 8,
+          "rationale": "A partial view can appear before comprehensive setup.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 8,
+          "rationale": "Intent-specific missing fields give questioning a purpose.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Typed outputs constrain some model ambiguity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 7,
+          "rationale": "Changes to followed decisions create useful prompts.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 8,
+          "rationale": "Pinning and versions keep layouts contestable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 7,
+          "rationale": "Generated summaries can still look more certain than evidence.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "A fitting view can make complex choices feel manageable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 8,
+          "rationale": "Stable typography and provenance support business credibility.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 8,
+          "rationale": "Recent and pinned views support retrieval.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 9,
+          "rationale": "Task-shaped interfaces depart materially from fixed modules.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 8,
+          "rationale": "Pinned useful tools support repeat use.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 8,
+          "rationale": "A registry can expand without adding permanent navigation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 6,
+          "rationale": "Validation and permissions are substantial dependencies.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 7,
+          "rationale": "Bounded views can render quickly after routing.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 5,
+          "rationale": "Routing, retrieval and composition add inference cost.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 10,
+          "rationale": "The registry supports new intents without changing the shell.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Task-specific detail without permanent feature density; one intention can create a useful visual tool. Limitation: Layout unpredictability, validation gaps and inference errors. A constrained registry reduces novelty and still needs rigorous contract testing. Stage: Near-term bounded templates; speculative open generation. No measured customer outcome."
+    },
+    {
+      "name": "Pocket Relay",
+      "philosophy": "Mobile-First Experience",
+      "problem": "An owner in motion needs to capture a change before an interruption, then review its meaning later.",
+      "model": "Capture first, interpret second, approve third. A small inbox separates unprocessed updates from verified business facts.",
+      "nav": "Capture, Attention and Memory form the bottom navigation. A persistent business switch and privacy control remain reachable.",
+      "rodo": "A triage assistant that turns short notes into draft updates and asks precise follow-ups when the owner has time.",
+      "pilot": "A mobile capture-and-review relay; desktop becomes a reconciliation station rather than a larger phone dashboard.",
+      "public": "Lead with “Save the update now. Sort it out when you can.” Show a synthetic note becoming a dated draft with one next step.",
+      "mobile": "A bottom capture tray with labelled Type, Dictate and Photo actions. Recent unreviewed notes sit above an Attention list.",
+      "desktop": "A reconciliation inbox: original note, proposed facts, possible record matches and an approval panel in separate columns.",
+      "onboard": "Choose business type and one immediate problem; send one update and get a confirmed draft. Learn the business progressively from approved events.",
+      "conversation": "Short exchanges linked to a capture. Owner can postpone clarification without losing the original note or being forced into a long thread.",
+      "capture": "Local draft before send, explicit upload state, retry queue and receipt after server acknowledgment. Under ten seconds is a validation target, not a measured result.",
+      "strategy": "Weekly review groups repeated captured events into one proposed strategic change; owner can inspect the underlying notes.",
+      "risk": "Unreviewed notes never become a definitive risk trigger. Urgent possible issues ask for confirmation with a concise reason.",
+      "collaboration": "Later employee capture enters scoped review, with attribution and owner approval. Never share an unreviewed private voice note by default.",
+      "notification": "One chosen cleanup reminder for unreviewed captures, plus opt-in confirmed urgent exceptions. No notification for every note.",
+      "states": "Draft on device, uploading, saved, needs review and applied are separate factual states. Voice permission active only during actual capture.",
+      "visual": "Mobile-native compact surfaces, generous touch spacing, strong distinction between draft and verified content.",
+      "typography": "System font or cached Geist, 17px inputs to prevent small-screen zoom; tabular money labels in review.",
+      "colour": "Light and dark neutral surfaces; blue capture action; outlined draft label; amber missing information uses text.",
+      "motion": "No animation during capture. Optional small acknowledgment after actual save. Offline and retry status remain visible rather than timed out.",
+      "accessibility": "44px targets, safe-area padding, visual viewport-aware composer, text alternatives for speech/photo, no long-press-only actions and RTL logical properties.",
+      "feasibility": "Near term text capture and server receipts are straightforward. Robust offline queues, media capture, encrypted drafts and conflict handling need explicit engineering.",
+      "advantages": "Protects fleeting information; minimal first effort; desktop supports precise review.",
+      "disadvantages": "Unreviewed inbox may grow into another burden; offline sensitive storage requires careful lifecycle and deletion. Limit batch size and show unresolved impact.",
+      "remove": "Forms before initial capture, automatic record changes based on unreviewed notes and desktop-style mobile tables.",
+      "additions": "Capture inbox, offline retry receipt, deferred clarification and batch reconciliation.",
+      "stage": "Near-term text capture; later robust offline multimedia",
+      "mechanism": "a capture inbox with deferred clarification and explicit application receipts",
+      "innovation": 8,
+      "Concept_ID": "C06",
+      "Team_ID": "T06",
+      "scores": {
+        "Simplicity": {
+          "score": 9,
+          "rationale": "Three purposeful areas keep the mobile shell small.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 9,
+          "rationale": "Capture and review labels explain the workflow.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 8,
+          "rationale": "Deferral lowers immediate burden but creates an inbox.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 10,
+          "rationale": "Thumb-reachable capture is the primary architecture.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 8,
+          "rationale": "Equivalent input methods help, though media review adds complexity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 9,
+          "rationale": "A note can be saved before every detail is known.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 9,
+          "rationale": "The first update produces a tangible receipt.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 9,
+          "rationale": "Frequent low-effort notes can refresh internal context.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Triage separates uncertain extraction from verified facts.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 7,
+          "rationale": "Context cleanup prompts can be useful but limited.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 9,
+          "rationale": "Draft, review and apply preserve owner control.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 8,
+          "rationale": "Explicit receipts clarify where information exists.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "No lost note can reduce interruption anxiety.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 8,
+          "rationale": "Structured review keeps informal capture credible.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 8,
+          "rationale": "An inbox and memory index support retrieval.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 8,
+          "rationale": "Capture-to-understanding relay fits the core product problem.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 8,
+          "rationale": "Recurring capture value supports routine use if cleanup stays small.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 8,
+          "rationale": "Queues and batches scale with bounded reconciliation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 7,
+          "rationale": "Offline and conflict handling add real engineering work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 8,
+          "rationale": "Text capture is light; media requires upload management.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 8,
+          "rationale": "Batch extraction and deterministic triage reduce repeated calls.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 8,
+          "rationale": "New input types can join the same event pipeline.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Protects fleeting information; minimal first effort; desktop supports precise review. Limitation: Unreviewed inbox may grow into another burden; offline sensitive storage requires careful lifecycle and deletion. Limit batch size and show unresolved impact. Stage: Near-term text capture; later robust offline multimedia. No measured customer outcome."
+    },
+    {
+      "name": "Permissioned Autopilot",
+      "philosophy": "Zero-Interface and Invisible Computing",
+      "problem": "Owners cannot keep every business event current by opening a separate application.",
+      "model": "Permissioned source events are classified into a business memory. The owner sees exceptions, drafts and approvals rather than a dashboard.",
+      "nav": "Approval queue, Sources and History. Observation rules and action rules are separate, explicit controls.",
+      "rodo": "A limited background observer and preparer whose capabilities are defined per source and action. No authority inferred from connection alone.",
+      "pilot": "A consent and exception surface; routine value can occur in the background after clear setup and successful ingestion.",
+      "public": "Explain one narrow integration with exact read scope and a sample draft. Never promise complete autonomous business awareness.",
+      "mobile": "Compact approval cards with source, proposed change and consequence. Source disconnect and global pause remain accessible.",
+      "desktop": "A source-to-event ledger on the left, exception queue at centre and exact proposed effects on the right.",
+      "onboard": "Solve one manual issue first. Offer a narrowly scoped source connection only when it eliminates demonstrated repeated effort.",
+      "conversation": "Ask why an event was classified, correct it or change the rule. Plain-language rules compile to reviewable conditions.",
+      "capture": "Email, calendar or accounting events can create drafts only after integration approval. Manual capture remains a first-class fallback.",
+      "strategy": "Background monitoring of a chosen assumption proposes a review, with evidence and a bounded schedule; no silent strategy changes.",
+      "risk": "Source outages reduce confidence and visibly stop dependent conclusions. Risk rules state observation coverage and a dated trigger.",
+      "collaboration": "Later delegated approvals use roles, business scope and amount limits. Agent-to-agent actions remain constrained by the same authorisation model.",
+      "notification": "Notify only actionable exceptions under chosen thresholds; hold quiet-hour summaries. External communication is a separate permission and preview.",
+      "states": "Connected, syncing, last successful event, paused, revoked, failed and approval pending reflect real jobs and scopes; no decorative continuous watch.",
+      "visual": "Quiet operational ledger with high-clarity permissions and consequences; no glowing network visualisation as the primary view.",
+      "typography": "Geist 16px, tabular source timestamps and amounts, readable multi-line permission summaries.",
+      "colour": "Neutral surfaces with blue read scopes, amber pending approvals and red confirmed failures, each also labelled.",
+      "motion": "Only actual event arrival changes state. No moving background agent icons or activity theatre.",
+      "accessibility": "Semantic source list and approval forms, keyboard pause, text notification equivalents, no time-pressure consent and no colour-only scope distinction.",
+      "feasibility": "Near to medium term: one read-only connector, event idempotency, provenance, revocation, scoped storage and worker monitoring. General autonomous operations remain speculative.",
+      "advantages": "Potentially reduces routine manual maintenance more than interface redesign alone.",
+      "disadvantages": "Integration security, stale sources, mistaken matching, costs and consent complexity are substantial. Failure must degrade to manual capture.",
+      "remove": "Broad “connect everything” permission screens and silent cross-system writes.",
+      "additions": "Granular source scopes, ingestion ledger, revocation, failure coverage and separate approval policies.",
+      "stage": "Medium-term controlled connector pilots; speculative autonomy",
+      "mechanism": "permissioned event ingestion feeding a small exception queue",
+      "innovation": 9,
+      "Concept_ID": "C07",
+      "Team_ID": "T07",
+      "scores": {
+        "Simplicity": {
+          "score": 7,
+          "rationale": "Routine use is small but consent setup is complex.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 7,
+          "rationale": "Read and act scopes take explanation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 8,
+          "rationale": "Exceptions lower routine load after initial configuration.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "Approvals are compact, though setup is less mobile-friendly.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 8,
+          "rationale": "Lists and forms are accessible if scopes are understandable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 9,
+          "rationale": "Automatic observation can eliminate repeated entry.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 6,
+          "rationale": "Connector setup delays the first recurring benefit.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 10,
+          "rationale": "Permissioned events can refresh context without owner input.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 7,
+          "rationale": "Failure and policy states need careful explanation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 10,
+          "rationale": "Events can prompt assistance at the relevant moment.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 7,
+          "rationale": "Granular controls help, but invisible errors remain harder to notice.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 7,
+          "rationale": "Coverage and receipts help but cannot remove integration risk.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 7,
+          "rationale": "Less administration may help; surveillance concerns may increase.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 9,
+          "rationale": "Factual scope and execution ledgers suit business operations.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 7,
+          "rationale": "Sources and history expose otherwise invisible work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 9,
+          "rationale": "Context acquisition offers substantial differentiation.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 9,
+          "rationale": "Ongoing source value can sustain use with little app time.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 7,
+          "rationale": "Connectors, retries and tenants create operational complexity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 4,
+          "rationale": "Reliable permissioned ingestion is a major engineering dependency.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 8,
+          "rationale": "Exception UI is light even if workers are busy.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 4,
+          "rationale": "Syncing, extraction and monitoring raise operating expense.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 9,
+          "rationale": "Typed events can support future tools and actions.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Potentially reduces routine manual maintenance more than interface redesign alone. Limitation: Integration security, stale sources, mistaken matching, costs and consent complexity are substantial. Failure must degrade to manual capture. Stage: Medium-term controlled connector pilots; speculative autonomy. No measured customer outcome."
+    },
+    {
+      "name": "Evidence Lens",
+      "philosophy": "Multimodal and Emerging Interaction",
+      "problem": "Owners already have invoices, photos, screenshots and notes; translating them into software fields wastes effort and can erase provenance.",
+      "model": "An artifact is the starting point. Extracted facts remain visibly attached to source regions or text, then become approved events.",
+      "nav": "Capture, Evidence library and Decisions. Search by question returns both the answer and the source artifact.",
+      "rodo": "A multimodal interpreter that distinguishes what it can read, what it infers and what it cannot verify.",
+      "pilot": "A source-grounded workspace where every important claim can open the supporting artifact and correction history.",
+      "public": "Show a deliberately imperfect invoice photo and the human check that prevents an incorrect amount from becoming a business fact.",
+      "mobile": "Camera or upload first, then one extracted field at a time with a source crop and clear Confirm, Edit or Unknown choices.",
+      "desktop": "Artifact on one side, extracted fields in the middle and impact on the decision on the other; keyboard links jump to source references.",
+      "onboard": "Optional artifact-based discovery: upload a redacted example, explain storage/processing, confirm extracted context and leave absent figures unknown.",
+      "conversation": "Conversation refers to the selected artifact and identified spans; ambiguous handwriting or currency prompts a concise question.",
+      "capture": "Photo, screenshot, file or dictated description enters a draft evidence queue; unsupported formats offer manual entry and deletion rather than silent failure.",
+      "strategy": "Build a recommendation from approved source facts, show missing evidence and compare alternatives without presenting an OCR estimate as verified.",
+      "risk": "Risk statements point to source dates and confidence limitations; suspect documents or instructions are quarantined as untrusted content.",
+      "collaboration": "Later share a redacted decision summary while restricting original financial artifacts; provenance access is checked separately.",
+      "notification": "Notify when a requested extraction completes or needs a specific check, never for every parsed field.",
+      "states": "Uploaded, extraction actually running, partially read, needs confirmation and approved distinguish storage from interpretation.",
+      "visual": "Utility-first document reader, legible source crops and restrained annotation rather than augmented-reality novelty.",
+      "typography": "Geist 16–18px UI with tabular numbers; source text remains zoomable; extracted labels use ordinary business vocabulary.",
+      "colour": "Neutral reading surfaces, blue selected source, amber unverified region; borders and labels carry meaning beyond colour.",
+      "motion": "No scanning beam or fake OCR animation. Source highlight changes only with selected field; reduced-motion uses instant focus.",
+      "accessibility": "Every region has a text field, source reference and manual alternative; keyboard zoom; readable document summary; no camera-only onboarding.",
+      "feasibility": "Near term: existing image/spreadsheet proposals can gain evidence linkage. Reliable source coordinates, OCR confidence calibration, redaction and retention controls need new work.",
+      "advantages": "Reduces retyping; preserves auditability; supports owners who communicate visually.",
+      "disadvantages": "Media processing can be slow and costly; source quality varies; permissioned artifacts may contain other people’s data. Explicit preview and retention controls are essential.",
+      "remove": "Copying an entire document into a chat without field provenance and unqualified “verified” labels.",
+      "additions": "Source-linked fields, extraction limitations, manual correction, redaction preview and provenance permissions.",
+      "stage": "Near-term field provenance; later richer multimodal capture",
+      "mechanism": "artifact-first capture with source-linked human verification",
+      "innovation": 9,
+      "Concept_ID": "C08",
+      "Team_ID": "T08",
+      "scores": {
+        "Simplicity": {
+          "score": 7,
+          "rationale": "Capture is simple but verification adds steps.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 8,
+          "rationale": "A source and highlighted amount explain the workflow.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 7,
+          "rationale": "Checking fields still requires careful attention.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "Photo capture helps mobile users; source review needs zoom.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 7,
+          "rationale": "Text alternatives are feasible but cannot make every artifact readable.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 9,
+          "rationale": "Avoiding retyping saves effort when extraction is accurate.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 8,
+          "rationale": "A single artifact can yield a useful draft quickly.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 9,
+          "rationale": "Artifacts contain rich internal events.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Source-grounded extraction clarifies AI uncertainty.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 6,
+          "rationale": "It waits for capture unless combined with integrations.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 9,
+          "rationale": "Confirm, edit and unknown preserve authority over facts.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 9,
+          "rationale": "Provenance supports direct verification.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 8,
+          "rationale": "Visible evidence can reduce fear of invented answers.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 9,
+          "rationale": "Source-linked facts fit consequential business review.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 8,
+          "rationale": "Evidence search supports later retrieval.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 9,
+          "rationale": "A decision-level evidence chain adds meaningful value.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 8,
+          "rationale": "Repeated document workflows support continued use.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 7,
+          "rationale": "Storage, redaction and extraction operations add complexity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 6,
+          "rationale": "Source anchoring and reliable extraction need engineering.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 6,
+          "rationale": "Large media and low-end phones constrain speed.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 4,
+          "rationale": "Multimodal inference and storage are relatively expensive.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 9,
+          "rationale": "New artifact types can use the same provenance model.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Reduces retyping; preserves auditability; supports owners who communicate visually. Limitation: Media processing can be slow and costly; source quality varies; permissioned artifacts may contain other people’s data. Explicit preview and retention controls are essential. Stage: Near-term field provenance; later richer multimodal capture. No measured customer outcome."
+    },
+    {
+      "name": "Decision Room",
+      "philosophy": "Collaborative Intelligent Workspace",
+      "problem": "Business decisions span people, private evidence and conflicting updates; another task board does not resolve accountability.",
+      "model": "A decision is a shared document with a question, evidence, options, accountable owner and recorded approval. Rodo coordinates scoped contributions.",
+      "nav": "Decisions, My commitments and Memory. Each business has an explicit context and sharing boundary.",
+      "rodo": "A facilitator that gathers missing contributions, states disagreements and drafts a resolution for an authorised human.",
+      "pilot": "A collection of time-bounded decision rooms and a durable decision log rather than an all-purpose team management suite.",
+      "public": "Show one owner/advisor decision with a clear private-versus-shared boundary. Describe authenticated team accounts as future until delivered.",
+      "mobile": "Decision summary first, then options, comments and an approval sheet. My commitments supports quick acknowledgment in the field.",
+      "desktop": "A decision document at centre with evidence drawer and scoped participant list. Private finance stays in an owner-only section.",
+      "onboard": "Owner gets a useful solo decision first. Invite a teammate only when a real contribution is needed and explain their exact access before sending.",
+      "conversation": "Question-specific discussion threads retain attribution. Rodo summarises disagreements with source links and asks the owner to resolve facts.",
+      "capture": "Each participant contributes one attributed update in their scope. Conflicting updates remain separate assertions until reviewed.",
+      "strategy": "Options show the owner’s constraints, who supplied each assumption and the decision deadline; final rationale is recorded.",
+      "risk": "Use practical impact and responsible owner. Risk discussion can be restricted without hiding the existence of an assigned obligation from its assignee.",
+      "collaboration": "Role-based access, explicit private/shared conversations, invitation acceptance, permission previews, audit trail and revocation are prerequisites.",
+      "notification": "Notify only a named request, accepted commitment or pending approval; quiet hours and a digest prevent team-wide interruption.",
+      "states": "Waiting for named person, ready for owner review, approved and superseded are visible. A proposed assignment is never shown as accepted.",
+      "visual": "Calm decision document with editorial hierarchy; no compulsory spatial board or avatar parade.",
+      "typography": "Geist 16px, participant names and roles in text, clear timestamps and version labels.",
+      "colour": "Neutral document with blue active contributions; private sections have a lock label and boundary, not colour alone.",
+      "motion": "No live cursors required; updates appear as a textual change count and do not move the current reading position.",
+      "accessibility": "Semantic documents, keyboard comments/approval, linear history, accessible permission previews and no drag-only voting.",
+      "feasibility": "Near-term solo decision log; medium-term real collaboration requires authenticated memberships, server-authorised data filtering and audit/revocation across every endpoint.",
+      "advantages": "Creates accountable strategic memory and may replace scattered coordination messages.",
+      "disadvantages": "High permissions complexity and adoption burden across a team. Owner value must stand alone; model-generated summaries can leak private evidence if scopes are weak.",
+      "remove": "Kanban as the default coordination metaphor and shared AI answers without per-source access checks.",
+      "additions": "Decision objects, scoped assertions, acceptance states, policy enforcement and explicit resolution history.",
+      "stage": "Near-term solo decisions; medium-term permissioned collaboration",
+      "mechanism": "a scoped shared decision document with attributed evidence and approval",
+      "innovation": 8,
+      "Concept_ID": "C09",
+      "Team_ID": "T09",
+      "scores": {
+        "Simplicity": {
+          "score": 7,
+          "rationale": "A decision document is bounded but has several stakeholders.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 8,
+          "rationale": "Question, owner and due date make purpose clear.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 7,
+          "rationale": "Evidence and disagreement create legitimate complexity.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 8,
+          "rationale": "Summary-first cards fit phones; long debate needs disclosure.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 8,
+          "rationale": "Semantic documents are easier to adapt than spatial boards.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 8,
+          "rationale": "Named contribution requests reduce coordination searching.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 6,
+          "rationale": "Team setup delays collaborative value.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 8,
+          "rationale": "Multiple attributed updates can enrich internal context.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 8,
+          "rationale": "Facilitation and uncertainty need explicit source handling.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 8,
+          "rationale": "Named missing contributions create relevant prompts.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 9,
+          "rationale": "Approval and scoped participation preserve human authority.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 9,
+          "rationale": "Attribution and permissions strengthen reviewability.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 7,
+          "rationale": "Clear accountability helps but may feel exposing to employees.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 10,
+          "rationale": "Documented decisions and approvals fit serious business work.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 9,
+          "rationale": "Decision log and commitments support retrieval.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 8,
+          "rationale": "Shared decision memory adds more than task assignment alone.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 9,
+          "rationale": "Decision outcomes can remain useful over time.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 7,
+          "rationale": "Permissions, revocation and conflict handling are difficult at scale.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 4,
+          "rationale": "Source currently lacks authenticated team accounts; substantial work remains.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 8,
+          "rationale": "Documents can render quickly without live multiplayer UI.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 6,
+          "rationale": "Scoped retrieval and summaries add moderate cost.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 8,
+          "rationale": "The same decision model can gain new participant tools.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Creates accountable strategic memory and may replace scattered coordination messages. Limitation: High permissions complexity and adoption burden across a team. Owner value must stand alone; model-generated summaries can leak private evidence if scopes are weak. Stage: Near-term solo decisions; medium-term permissioned collaboration. No measured customer outcome."
+    },
+    {
+      "name": "Counterfactual Field",
+      "philosophy": "Experimental Future Interfaces",
+      "problem": "Owners need to compare reversible strategic moves under uncertainty without mistaking an AI story for a prediction.",
+      "model": "Begin with an intention and constraints. Explore explicit branches of possible actions; compare assumptions, consequences and reversibility.",
+      "nav": "Intentions, Scenarios and Decision log. A plain ordered comparison is always available alongside the visual branch field.",
+      "rodo": "A scenario collaborator that identifies assumptions, calculates bounded what-if outcomes and challenges unsupported certainty.",
+      "pilot": "A strategic experiment environment connected to a factual business memory; operational records are supporting evidence, not the main screen.",
+      "public": "Show a fictional “hire now or wait?” comparison with explicit assumptions and a visible “scenario, not forecast” label.",
+      "mobile": "One branch at a time with previous/next controls and a compare sheet; every option has a simple cost/timing/reversibility summary.",
+      "desktop": "A branch field shows options and dependencies with a simultaneous accessible table. The owner can select two branches for deterministic comparison.",
+      "onboard": "Ask one decision, non-negotiable constraints and rough figures. Return an assumption-labelled comparison before requesting a full business profile.",
+      "conversation": "Questions alter one versioned assumption at a time. Rodo states which result changed and why; owner can revert any assumption.",
+      "capture": "New business events are proposed as changed assumptions, never silently altering a saved strategy or prior decision.",
+      "strategy": "Calculate bounded scenarios from explicit inputs; distinguish sensitivity analysis from forecasting and explain which unknown could reverse the choice.",
+      "risk": "Risk is a branch condition with a trigger, evidence and contingency. No fabricated probability or causality based on narrative confidence.",
+      "collaboration": "Later invite a scoped advisor to challenge assumptions; owner decides and records rationale. Multi-agent negotiation is an experimental implementation option only.",
+      "notification": "Follow up when a chosen assumption changes or a decision review date arrives; no “future risk” alerts without defined evidence.",
+      "states": "Calculating, missing assumption, comparison ready and invalid model reflect real operations. Show no simulated futures animation as if it were evidence.",
+      "visual": "Experimental but legible: simple branching geometry, bounded cards and a first-class textual comparison.",
+      "typography": "Geist 16px minimum; stable labels on every branch; tabular numbers and explicit units.",
+      "colour": "Neutral background, blue chosen branch and grey alternatives; amber unknown assumptions use icons and words, no science-fiction glow.",
+      "motion": "No animated prediction particles. Optional short branch expansion after user action; full reduced-motion and static list mode.",
+      "accessibility": "Complete semantic table/list equivalent, keyboard branch selection and named comparison actions; no spatial memory or drag requirement.",
+      "feasibility": "Near term: deterministic scenario templates and sensitivity comparisons. Speculative 2030: validated causal business twins and reliable autonomous replanning, requiring evidence unavailable today.",
+      "advantages": "Keeps strategy tied to choices and assumptions; supports reversible experiments and outcome follow-up.",
+      "disadvantages": "Convincing visuals can create false confidence; small-business data rarely supports causal prediction. Limit claims, show unknowns and compare against simpler decision templates.",
+      "remove": "Unexplained AI risk scores, decorative “digital twin” claims and autonomous strategy changes.",
+      "additions": "Assumption versions, deterministic what-if models, reversible branch comparison and outcome review.",
+      "stage": "Near-term bounded scenarios; speculative 2030 causal systems",
+      "mechanism": "versioned counterfactual branches with explicit assumptions and a linear alternative",
+      "innovation": 10,
+      "Concept_ID": "C10",
+      "Team_ID": "T10",
+      "scores": {
+        "Simplicity": {
+          "score": 6,
+          "rationale": "Multiple branches add complexity despite a stable shell.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Five-second comprehension": {
+          "score": 6,
+          "rationale": "Scenario language needs explanation for unfamiliar owners.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Cognitive load": {
+          "score": 6,
+          "rationale": "Assumptions and alternatives require deliberate attention.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Mobile usability": {
+          "score": 7,
+          "rationale": "Single-branch mobile view avoids a miniature canvas.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Accessibility": {
+          "score": 7,
+          "rationale": "Equivalent tables help but branch semantics remain demanding.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Interaction efficiency": {
+          "score": 7,
+          "rationale": "Comparison can be efficient for consequential decisions.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Time to first value": {
+          "score": 6,
+          "rationale": "Useful modelling needs several credible inputs first.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Business context acquisition": {
+          "score": 7,
+          "rationale": "Assumption updates reveal context but do not capture routine events.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "AI usability": {
+          "score": 7,
+          "rationale": "AI must separate model limits from persuasive narrative.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Proactive assistance": {
+          "score": 7,
+          "rationale": "Defined assumption changes can justify a follow-up.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "User control": {
+          "score": 9,
+          "rationale": "Revert and explicit choice preserve owner control.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Trust": {
+          "score": 7,
+          "rationale": "Transparent assumptions help but visual certainty remains a risk.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Emotional experience": {
+          "score": 7,
+          "rationale": "Exploring alternatives may reassure some owners and overwhelm others.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Professional credibility": {
+          "score": 8,
+          "rationale": "Explicit scenario limits support serious use.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Information discoverability": {
+          "score": 7,
+          "rationale": "Versioned scenarios are retrievable but need good naming.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Product differentiation": {
+          "score": 10,
+          "rationale": "Counterfactual strategic interaction is strongly differentiated.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Long-term engagement": {
+          "score": 7,
+          "rationale": "Periodic high-stakes decisions may be infrequent.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Scalability": {
+          "score": 6,
+          "rationale": "Validating models across industries is difficult.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Technical feasibility": {
+          "score": 3,
+          "rationale": "Bounded templates are feasible; reliable causal twins are not established.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Performance": {
+          "score": 7,
+          "rationale": "Small deterministic models can be quick.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Operating cost": {
+          "score": 3,
+          "rationale": "Research, model validation and agent exploration can be expensive.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        },
+        "Future adaptability": {
+          "score": 10,
+          "rationale": "The model can gain evidence and validated tools over time.",
+          "evidence_type": "SIMULATED DESIGN HYPOTHESIS; not measured or an accessibility conformance result"
+        }
+      },
+      "score_scale": "1–10, higher is better; Cognitive load means lower burden, Operating cost means lower projected cost. Feasibility scores judge the complete concept, including stated dependencies; near-term components can score differently.",
+      "overall_assessment": "Hypothesis: Keeps strategy tied to choices and assumptions; supports reversible experiments and outcome follow-up. Limitation: Convincing visuals can create false confidence; small-business data rarely supports causal prediction. Limit claims, show unknowns and compare against simpler decision templates. Stage: Near-term bounded scenarios; speculative 2030 causal systems. No measured customer outcome."
+    }
+  ]
+}

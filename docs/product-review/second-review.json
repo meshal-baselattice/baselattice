@@ -1,0 +1,260 @@
+{
+  "title": "Second pilot review — updated Rodo and optional modules",
+  "reviewedOn": "2026-12-10",
+  "reviewedWorktree": "/Users/meshal/Documents/MY-PROJECTS/BaseLattice-pilot",
+  "revision": "8fe5479 plus uncommitted pilot changes; source hashes recorded in evidence/round-2/observations.json",
+  "verdict": "The update expands capture and navigation substantially. It remains an owner-led early-access workspace with separate registers; several financial, response and review workflows still need completion before wider business reliance.",
+  "scope": "Read-only review of the latest pilot worktree, comparison against the first 22 findings, existing69-test suite, and an isolated17-screen Chrome journey with synthetic records. Mock AI, email disabled, simulated speech and browser notifications. No production records or application source were changed.",
+  "improved": [
+    "Rodo is now a distinct front door with typed chat, voice, quick record-derived answers and upload-assisted capture.",
+    "Navigation groups Today, Workspace, Insights and Strategy with optional modules.",
+    "Customers, suppliers, sales orders, purchase orders, payment receipts, products, contracts and reminders are persisted record types.",
+    "Reminders have dates/times and an on-screen/device-notification path while the workspace is open.",
+    "Owner-reviewed, atomic assistant suggestions and existing record concurrency protections remain in place."
+  ],
+  "coverage": [
+    [
+      "Money",
+      "Expanded, incomplete",
+      "Receipt logging is present; allocations, remaining balances, cash forecasting, currency protection and ageing consistency remain incomplete."
+    ],
+    [
+      "Tasks",
+      "Useful basic tracking",
+      "Existing assignment, due dates, board/list and plan synchronization remain; recurrence, blockers/dependencies, evidence and activity history remain open."
+    ],
+    [
+      "Team",
+      "Owner-managed directory",
+      "Individual accounts, permissions, My work and capacity are still absent. Owner-first scope remains a valid explicit pilot choice."
+    ],
+    [
+      "Risks",
+      "Manual register",
+      "No linked response task/review/evidence; rating defaults remain unconfirmed and approved-plan signals can diverge from operational edits."
+    ],
+    [
+      "Business review",
+      "Incomplete",
+      "Baseline/latest actual remains; no dated outcome history, target/source/evidence/review decision."
+    ],
+    [
+      "Orders/contracts",
+      "New manual registers",
+      "No linked quote/order→approval→invoice/payment or PO→receipt→bill/payment chain; commitments do not feed project/cash forecasts."
+    ],
+    [
+      "Products/stock",
+      "Manual snapshot",
+      "No stock movement/reservation/receipt/issue model or order-driven stock updates."
+    ],
+    [
+      "Rodo/voice/files",
+      "Richer interaction, trust gaps",
+      "Project summaries and cash wording can mislead; modal/recovery gaps and partial import limits need clearer handling."
+    ]
+  ],
+  "findings": [
+    {
+      "id": "R2-01",
+      "priority": "P0",
+      "title": "Reminder state survives sign-out",
+      "proof": "Browser reproduced with a synthetic reminder, simulated future clock and stub Notification: the sign-in gate was visible while the old reminder emitted its private title. No real notification was sent.",
+      "source": "public/app/assets/workspace.js:755; public/app/assets/pilot.js:42; public/app/assets/pilot.js:322",
+      "action": "Add a workspace teardown that clears timers and tenant state on logout, expiry and tenant changes. Every reminder tick must verify the active workspace identity.",
+      "acceptance": "After sign-out, tenant switch or session expiry, no prior-tenant toast/audio/notification can appear."
+    },
+    {
+      "id": "R2-02",
+      "priority": "P1",
+      "title": "Received payments do not settle invoices",
+      "proof": "Browser reproduced invoiceAED 1000 plus receiptAED 300: Payments received shows 300, but outstanding remains 1000. invoice_number is unvalidated text. The current form requires a separate manual Mark paid.",
+      "source": "server/workspace.js:32; public/app/assets/workspace.js:43; public/app/assets/workspace.js:724",
+      "action": "Introduce stable invoice references and allocated receipts; derive remaining amount and partly/fully-paid status. Treat unmatched deposits explicitly.",
+      "acceptance": "Invoice 1000 plus receipt 300 leaves 700 outstanding; revenue is still 1000. A full allocation stops overdue collection alerts."
+    },
+    {
+      "id": "R2-03",
+      "priority": "P1",
+      "title": "Renaming a customer breaks its displayed financial balance",
+      "proof": "Browser reproduced a customer with an outstanding invoice; renaming the directory record removed the Owes you amount because records join by exact name. Supplier matching has the same source pattern.",
+      "source": "public/app/assets/workspace.js:707; public/app/assets/workspace.js:709",
+      "action": "Link customer/supplier IDs to invoices, bills, orders, receipts and contracts; migrate older name-only records carefully.",
+      "acceptance": "Renaming a party preserves balances and history; duplicate display names do not share one financial identity."
+    },
+    {
+      "id": "R2-04",
+      "priority": "P1",
+      "title": "Project quick answer reports a truncated portfolio as complete",
+      "proof": "Browser reproduced 5 open projects with overdue work on the omitted fifth. Rodo said: You have 4 open projects. They all look on track. The view slices before counting and assessing.",
+      "source": "public/app/assets/workspace.js:339; public/app/assets/workspace.js:347; public/app/assets/workspace.js:352",
+      "action": "Assess all projects before limiting displayed cards. Report Showing 4 of 5 and the actual exception total. Use insufficient-data language for unconfigured projects.",
+      "acceptance": "A problem on any project affects the summary even when that project is outside the visible card limit."
+    },
+    {
+      "id": "R2-05",
+      "priority": "P1",
+      "title": "On-track labels infer business health from incomplete records",
+      "proof": "Source and browser quick-card observations show that blocked plan work without a due date and blank outcomes can still produce the positive status. New projects with no tasks/budget/evidence are also marked On track.",
+      "source": "public/app/assets/workspace.js:347; public/app/assets/workspace.js:354; public/app/assets/assistant.js:172",
+      "action": "Separate recorded task completion, exceptions, data completeness and measured outcomes. Use No recorded overdue items or Not enough information to assess as appropriate.",
+      "acceptance": "A blocked task appears as an exception; missing dates/ratings/outcome measurements never become a healthy business assessment."
+    },
+    {
+      "id": "R2-06",
+      "priority": "P1",
+      "title": "Cash-flow question returns a revenue/cost answer",
+      "proof": "Browser reproduced the How's my cash flow? quick response: it reports invoiced revenue minus recorded costs, full outstanding invoices and excludes the newly recorded receipt.",
+      "source": "public/app/assets/assistant.js:31; public/app/assets/workspace.js:328",
+      "action": "Rename the current question to Revenue, costs and unpaid invoices. Add a real cash view using allocated receipts/payments, opening cash, expected dates and commitments before calling it cash flow.",
+      "acceptance": "A cash answer identifies cash received/paid and forecast assumptions independently of invoice-based revenue and costs."
+    },
+    {
+      "id": "R2-07",
+      "priority": "P1",
+      "title": "Original financial correctness issues remain",
+      "proof": "Current currency formatter/profile update and ageing/late functions retain the prior behavior: currency relabels historical amounts; missing due dates acquire an assumed 30-day term in only one view.",
+      "source": "public/app/assets/workspace.js:167; public/app/assets/workspace.js:529; server/workspace.js:108",
+      "action": "Lock base currency after monetary records and use a consistent Due date missing classification. Put calculation basis and missing-input flags next to money figures.",
+      "acceptance": "Currency changes cannot silently alter the meaning of stored figures; ageing, overdue filters and alerts agree."
+    },
+    {
+      "id": "R2-08",
+      "priority": "P1",
+      "title": "Commercial records are not yet a margin-control workflow",
+      "proof": "New orders/contracts/POs are separate CRUD records. Project result still uses invoices less bills/entries; no baseline direct-cost budget, approved variation, commitments or cost-to-complete model exists.",
+      "source": "server/workspace.js:23; server/workspace.js:30; public/app/assets/workspace.js:510",
+      "action": "Connect agreed scope/value, cost budget, change approval, PO commitments, invoices and payments in one project. Preserve baseline/current forecast/variance.",
+      "acceptance": "A 250000 contract with 200000 baseline costs and 15000 unpriced additional costs shows 20% baseline and 14% forecast margin, with the decision/evidence behind the change."
+    },
+    {
+      "id": "R2-09",
+      "priority": "P1",
+      "title": "Contract value mixes income and spending; drafts look committed",
+      "proof": "Browser reproduced active customer 100000 plus supplier 80000 as a single 180000 Active contract value. DraftPO 5000 counted as Waiting to arrive/Value on order.",
+      "source": "public/app/assets/workspace.js:719; public/app/assets/workspace.js:741",
+      "action": "Separate customer contracted value from supplier commitments. Keep draft/proposed orders separate from confirmed/sent commitments.",
+      "acceptance": "Customer 100000 and supplier 80000 remain separate totals; a draftPO does not count as goods ordered or expected to arrive."
+    },
+    {
+      "id": "R2-10",
+      "priority": "P1",
+      "title": "Risk response and owner-review loop remain incomplete",
+      "proof": "Task/member/risk schemas are essentially unchanged; triggering risk changes status/date, no linked action/review/evidence. Seeded risks still receive medium/high by default. Measures still retain baseline and latest actual only.",
+      "source": "server/workspace.js:24; server/workspace.js:36; server/workspace.js:159; server/pilot.js:64; public/app/assets/workspace.js:605",
+      "action": "Link approved signal/version→operational risk→accountable person→response task→approval/evidence→dated review and outcome. Require owner assessment of ratings.",
+      "acceptance": "One real scenario can be followed from strategy to risk, response, decision, evidence and a dated next review; previous measurements remain available."
+    },
+    {
+      "id": "R2-11",
+      "priority": "P1",
+      "title": "Voice modal focus escapes and a failed spoken answer is not recoverable",
+      "proof": "Root browser reproduced Tab leaving the aria-modal voice layer. Independent isolated Chrome probe reproduced a recognized spoken answer lost from the parent draft after a send failure and close. No real microphone was used.",
+      "source": "public/app/assets/voice.js:109; public/app/assets/voice.js:157; public/app/assets/voice.js:172; public/app/assets/onboard.js:393",
+      "action": "Use the shared modal focus/inert lifecycle and restore the trigger. Keep a recognized unsent/failed transcript available for edit, retry and close-to-composer recovery.",
+      "acceptance": "Tab stays within the dialog; Escape returns focus; a failed spoken message remains recoverable and is not charged twice on retry."
+    },
+    {
+      "id": "R2-12",
+      "priority": "P1",
+      "title": "File-assisted capture can silently leave a partial import",
+      "proof": "Source: text is trimmed to 40000 characters client-side; XLSX reads one sheet and caps 2000 rows; at most 20 actions are proposed. The source content/cursor is not retained for the promised continuation; only filename/note are saved in chat.",
+      "source": "public/app/assets/assistant.js:288; public/app/assets/assistant.js:329; public/app/assets/assistant.js:378; server/assistant.js:33; server/assistant.js:295",
+      "action": "Show sheet/row/field preview, truncation and accepted/rejected counts; preserve a scoped source/batch cursor or require reattachment honestly. Add mapping, duplicates and recoverable batch status.",
+      "acceptance": "The owner knows exactly what was read, proposed, added, skipped or omitted. Asking to continue cannot imply access to discarded rows."
+    },
+    {
+      "id": "R2-13",
+      "priority": "P1",
+      "title": "Alert snooze and reminder time lack the right scope",
+      "proof": "Snooze localStorage keys use alertID without pilotID; aggregate IDs repeat across businesses. Reminder timestamps are timezone-free strings interpreted by the current device.",
+      "source": "public/app/assets/assistant.js:183; public/app/assets/assistant.js:455; server/workspace.js:35",
+      "action": "Scope snoozes by immutable businessID and alertID. Store intended timezone/instant or explicitly define floating local time. Maintain open-app notification limits in the wording.",
+      "acceptance": "Snoozing businessA cannot suppress businessB. A reminder has a clear, stable meaning across Dubai/India devices."
+    },
+    {
+      "id": "R2-14",
+      "priority": "P1",
+      "title": "Core risks are hard to discover in the Workspace hub",
+      "proof": "Browser confirmed zero direct Risks links in the Workspace hub. It lists work/money/selling/buying/stock/contracts but omits a core management area.",
+      "source": "public/app/assets/workspace.js:296; public/app/assets/workspace.js:313",
+      "action": "Provide a direct Risks & actions entry, and a direct Framework & reviews entry where useful. Keep critical exceptions visible from Today.",
+      "acceptance": "A new owner can open risks and the response workflow without needing to ask Rodo or discover a secondary quick-card link."
+    },
+    {
+      "id": "R2-15",
+      "priority": "P1",
+      "title": "Voice/file processing and monitoring claims need matching explanations",
+      "proof": "Local voice/file notes were added, but the public privacy notice needs corresponding voice-service, file processing and source-retention explanations. While you were away/keeping an eye language overstates load-time checks.",
+      "source": "public/app/assets/voice.js:105; public/app/assets/assistant.js:177; public/app/assets/assistant.js:224; public/privacy.html",
+      "action": "Coordinate the Website privacy notice with Pilot disclosures: audio service, automatic sending behavior, file/provider handling, retention and limits. Use Current checks/Recorded updates until monitored background events exist.",
+      "acceptance": "Before microphone/file use, the owner understands what leaves the device, when it is sent, what is retained and when checks actually run."
+    }
+  ],
+  "previousStatuses": {
+    "FIN-01": "Open",
+    "FIN-02": "Open",
+    "FIN-03": "Partial — receipt register added; no allocation/duplicate guard",
+    "FIN-04": "Partial — payment log added; settlement remains all-or-nothing",
+    "FIN-05": "Open",
+    "FIN-06": "Open",
+    "FIN-07": "Open",
+    "CORE-01": "Open",
+    "CORE-02": "Partial — party registers added; relationships remain name-based",
+    "CORE-03": "Partial — Rodo file capture added; controlled imports incomplete",
+    "TEAM-01": "Open",
+    "TASK-01": "Open",
+    "TASK-02": "Open",
+    "TEAM-02": "Open",
+    "RISK-01": "Open",
+    "RISK-02": "Open",
+    "RISK-03": "Open",
+    "RISK-04": "Open",
+    "REVIEW-01": "Open",
+    "ALERT-01": "Partial — local reminders added; no reliable closed-app delivery",
+    "ASSIST-01": "Open",
+    "TERM-01": "Open"
+  },
+  "releaseSequence": [
+    {
+      "step": 1,
+      "name": "Trust and session cleanup",
+      "work": "Fix reminder logout cleanup; scope snoozes; correct project counts, health statements and cash wording; fix currency and overdue rules."
+    },
+    {
+      "step": 2,
+      "name": "Connect the commercial records",
+      "work": "Stable parties and document references; allocated receipts/payments; partial balances; separate drafts/commitments; project cost baseline and change approvals."
+    },
+    {
+      "step": 3,
+      "name": "Complete the operating framework",
+      "work": "Risk-linked response tasks, owner-confirmed assessments, evidence, dated measurements and recurring business reviews."
+    },
+    {
+      "step": 4,
+      "name": "Make richer interaction dependable",
+      "work": "Voice focus/recovery and clear processing disclosure; explicit import previews/batches/counts; reliable notification semantics and timezone handling."
+    },
+    {
+      "step": 5,
+      "name": "Enable team operation when promised",
+      "work": "Invitations, member permissions, My work, actor history, recurring tasks and effort/availability. Keep the current owner-first scope clear until ready."
+    }
+  ],
+  "acceptanceGates": [
+    "Invoice 1000, receipt 300: received 300, outstanding 700, revenue 1000; full payment closes the correct overdue item.",
+    "Customer/supplier rename preserves all document links and balances.",
+    "A project change records cost/price/time impact, approver and evidence, then updates forecast margin and cash commitments.",
+    "A triggered risk has an accountable person, linked response task, deadline, decision and dated review.",
+    "Rodo assesses all projects before display limits and marks incomplete data explicitly.",
+    "Logout/session expiry/tenant switch cancels reminders, voice activity and prior-tenant UI callbacks.",
+    "A file preview states accepted/omitted rows and a continuation either has a retained source cursor or requests the file again.",
+    "A weekly business review preserves past measurements, source evidence and next decisions."
+  ],
+  "validation": {
+    "automatedTests": "69 passed,0 failed in the current pilot worktree",
+    "browser": "17 routes exercised at390px;0page JavaScript errors;10targeted observations; source hashes unchanged during final browser run.",
+    "limits": "Mock AI and synthetic records only. Real live-model extraction quality, physical iOS/Android microphone behavior, background push delivery, SES inbox delivery, production DynamoDB behavior and complete security/performance testing were not established."
+  }
+}

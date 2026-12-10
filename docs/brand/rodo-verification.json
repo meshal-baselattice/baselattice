@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-10",
+  "scope": "Local character artwork, expressions and role introductions; existing AI workflows unchanged; not published.",
+  "automated_tests": {
+    "command": "npm test",
+    "passed": 112,
+    "failed": 0
+  },
+  "browser_journey": {
+    "passed": 211,
+    "errors": [],
+    "mode": "Local synthetic journey; mock AI; email disabled; no microphone capture",
+    "widths": [
+      320,
+      390,
+      1440
+    ]
+  },
+  "independent_browser_review": {
+    "passed": 68,
+    "widths": [
+      320,
+      375,
+      640,
+      1280
+    ],
+    "includes": [
+      "Keyboard role selection",
+      "Reduced motion",
+      "Refresh preserves open introduction, selected role and keyboard focus"
+    ]
+  },
+  "artwork": {
+    "errors": [],
+    "state_checks": 12,
+    "reduced_motion": true,
+    "dimensions": "1536 × 1024, 3 columns × 2 rows, genuine alpha",
+    "assets": [
+      {
+        "role": "analyst",
+        "file": "public/app/assets/rodo-analyst-sprite.webp",
+        "bytes": 398280
+      },
+      {
+        "role": "researcher",
+        "file": "public/app/assets/rodo-researcher-sprite.webp",
+        "bytes": 443698
+      }
+    ],
+    "original_assets": "All three original Rodo WebP files match their pre-change SHA-256 hashes."
+  }
+}

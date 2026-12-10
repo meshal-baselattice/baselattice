@@ -1,0 +1,719 @@
+
+> baselattice@0.1.0 test
+> node --test test/
+
+TAP version 13
+# Subtest: the complete attention queue remains reachable beyond two hundred items
+ok 1 - the complete attention queue remains reachable beyond two hundred items
+  ---
+  duration_ms: 182.750313
+  ...
+# Subtest: bounded rule pages preserve ordering and a changing queue has a new version
+ok 2 - bounded rule pages preserve ordering and a changing queue has a new version
+  ---
+  duration_ms: 69.557956
+  ...
+# Subtest: memory lookup preserves owner evidence and receipt diffs without crossing tenant scope
+ok 3 - memory lookup preserves owner evidence and receipt diffs without crossing tenant scope
+  ---
+  duration_ms: 2.98518
+  ...
+# Subtest: financial context does not add unlike currencies or infer a cash balance
+ok 4 - financial context does not add unlike currencies or infer a cash balance
+  ---
+  duration_ms: 1.282581
+  ...
+# Subtest: approval previews bind old values, current revision, original currency and expiry
+ok 5 - approval previews bind old values, current revision, original currency and expiry
+  ---
+  duration_ms: 2.243662
+  ...
+# Subtest: inherited object keys cannot become model-proposed record types
+ok 6 - inherited object keys cannot become model-proposed record types
+  ---
+  duration_ms: 0.302091
+  ...
+# Subtest: error metadata uses a fixed classification and bounded status, never message or name
+ok 7 - error metadata uses a fixed classification and bounded status, never message or name
+  ---
+  duration_ms: 2.919022
+  ...
+# Subtest: a failed mock AI request persists metadata without its private prompt or exception text
+ok 8 - a failed mock AI request persists metadata without its private prompt or exception text
+  ---
+  duration_ms: 7.394888
+  ...
+# Subtest: closed schema accepts fixed identifiers, strips text, and rejects private DOM events
+ok 9 - closed schema accepts fixed identifiers, strips text, and rejects private DOM events
+  ---
+  duration_ms: 3.919024
+  ...
+# Subtest: error details, campaign values and arbitrary numbers cannot enter stored events
+ok 10 - error details, campaign values and arbitrary numbers cannot enter stored events
+  ---
+  duration_ms: 0.834429
+  ...
+# Subtest: reports use fixed action names, preserve funnels, and never display legacy private labels
+ok 11 - reports use fixed action names, preserve funnels, and never display legacy private labels
+  ---
+  duration_ms: 3.55096
+  ...
+# Subtest: 32-character visit IDs survive storage and the admin report; unsafe payload fields do not
+ok 12 - 32-character visit IDs survive storage and the admin report; unsafe payload fields do not
+  ---
+  duration_ms: 107.415978
+  ...
+# Subtest: public config and health
+ok 13 - public config and health
+  ---
+  duration_ms: 76.385373
+  ...
+# Subtest: full onboarding: request, invite, interview, plan, revise, confirm, export, delete
+ok 14 - full onboarding: request, invite, interview, plan, revise, confirm, export, delete
+  ---
+  duration_ms: 242.077698
+  ...
+# Subtest: admin pause stops AI calls and settings apply
+ok 15 - admin pause stops AI calls and settings apply
+  ---
+  duration_ms: 24.833383
+  ...
+# Subtest: admin can invite by email with a chosen message
+ok 16 - admin can invite by email with a chosen message
+  ---
+  duration_ms: 12.080165
+  ...
+# Subtest: rate limit on admin login
+ok 17 - rate limit on admin login
+  ---
+  duration_ms: 18.398281
+  ...
+# Subtest: spend reservation never goes over a limit, and settles to the real cost
+ok 18 - spend reservation never goes over a limit, and settles to the real cost
+  ---
+  duration_ms: 2.351053
+  ...
+# Subtest: opening question uses the request; skipped questions are not counted as answers
+ok 19 - opening question uses the request; skipped questions are not counted as answers
+  ---
+  duration_ms: 21.657806
+  ...
+# Subtest: clean addresses: old .html links move to the same page without .html, keeping the query
+ok 20 - clean addresses: old .html links move to the same page without .html, keeping the query
+  ---
+  duration_ms: 8.871748
+  ...
+# Subtest: concurrent retries reserve one job and one credit for one operation
+ok 21 - concurrent retries reserve one job and one credit for one operation
+  ---
+  duration_ms: 16.389024
+  ...
+# Subtest: completed operations can be recovered with zero credits and cannot rerun
+ok 22 - completed operations can be recovered with zero credits and cannot rerun
+  ---
+  duration_ms: 4.194832
+  ...
+# Subtest: an operation binds text and cost but keeps the first request clock across retries
+ok 23 - an operation binds text and cost but keeps the first request clock across retries
+  ---
+  duration_ms: 2.481436
+  ...
+# Subtest: operation IDs are scoped by owner and cannot retrieve another business job
+ok 24 - operation IDs are scoped by owner and cannot retrieve another business job
+  ---
+  duration_ms: 2.374417
+  ...
+# Subtest: failed operations refund once and replay returns failure without taking another credit
+ok 25 - failed operations refund once and replay returns failure without taking another credit
+  ---
+  duration_ms: 4.807176
+  ...
+# Subtest: a rejected busy operation reserves no marker and deleted owners cannot recreate jobs
+ok 26 - a rejected busy operation reserves no marker and deleted owners cannot recreate jobs
+  ---
+  duration_ms: 2.291275
+  ...
+# Subtest: welcome is free, messages use credits, run-out asks admin, admin tops up
+ok 27 - welcome is free, messages use credits, run-out asks admin, admin tops up
+  ---
+  duration_ms: 310.098435
+  ...
+# Subtest: suggestions are validated against the workspace; bad ones are dropped
+ok 28 - suggestions are validated against the workspace; bad ones are dropped
+  ---
+  duration_ms: 0.785001
+  ...
+# Subtest: rule alerts: late money, late and stuck tasks, cash squeeze, risks happening
+ok 29 - rule alerts: late money, late and stuck tasks, cash squeeze, risks happening
+  ---
+  duration_ms: 6.180691
+  ...
+# Subtest: weekly AI check-up requires explicit opt-in, runs once a week, and costs no credits
+ok 30 - weekly AI check-up requires explicit opt-in, runs once a week, and costs no credits
+  ---
+  duration_ms: 70.99508
+  ...
+# Subtest: welcome text uses only the plan and workspace
+ok 31 - welcome text uses only the plan and workspace
+  ---
+  duration_ms: 0.390455
+  ...
+# Subtest: atomic apply retries and parallel requests create one record and retain one done action
+ok 32 - atomic apply retries and parallel requests create one record and retain one done action
+  ---
+  duration_ms: 31.353495
+  ...
+# Subtest: different suggestions apply concurrently without losing sibling action states
+ok 33 - different suggestions apply concurrently without losing sibling action states
+  ---
+  duration_ms: 21.591704
+  ...
+# Subtest: apply versus dismiss has one winner; a saved action cannot later be marked skipped
+ok 34 - apply versus dismiss has one winner; a saved action cannot later be marked skipped
+  ---
+  duration_ms: 13.791062
+  ...
+# Subtest: stale update and deleted references fail without any partial action or record write
+ok 35 - stale update and deleted references fail without any partial action or record write
+  ---
+  duration_ms: 23.839692
+  ...
+# Subtest: action API enforces owner scope and ignores no client-supplied replacement fields
+ok 36 - action API enforces owner scope and ignores no client-supplied replacement fields
+  ---
+  duration_ms: 21.706984
+  ...
+# Subtest: applying a linked plan task returns the synchronized pilot state and revision
+ok 37 - applying a linked plan task returns the synchronized pilot state and revision
+  ---
+  duration_ms: 16.758997
+  ...
+# Subtest: memory requires owner access and cannot target another tenant through request data
+ok 38 - memory requires owner access and cannot target another tenant through request data
+  ---
+  duration_ms: 161.245079
+  ...
+# Subtest: capture survives retry, search and pagination without guessing a business fact
+ok 39 - capture survives retry, search and pagination without guessing a business fact
+  ---
+  duration_ms: 81.089522
+  ...
+# Subtest: owner export contains original notes, versioned plan, changes and conversation within scope
+ok 40 - owner export contains original notes, versioned plan, changes and conversation within scope
+  ---
+  duration_ms: 13.640665
+  ...
+# Subtest: memory marks source dates as capture dates and planned values as intentions
+ok 41 - memory marks source dates as capture dates and planned values as intentions
+  ---
+  duration_ms: 0.601159
+  ...
+# Subtest: a monetary suggestion cannot change unit between preview and approval
+ok 42 - a monetary suggestion cannot change unit between preview and approval
+  ---
+  duration_ms: 12.667501
+  ...
+# Subtest: accepted public tags receive only registered event names and no business parameters
+ok 43 - accepted public tags receive only registered event names and no business parameters
+  ---
+  duration_ms: 7.268118
+  ...
+# Subtest: an invitation URL never loads optional tags even with an existing accepted choice
+ok 44 - an invitation URL never loads optional tags even with an existing accepted choice
+  ---
+  duration_ms: 5.290602
+  ...
+# Subtest: a correction committed after the confirmation read prevents stale confirmation
+ok 45 - a correction committed after the confirmation read prevents stale confirmation
+  ---
+  duration_ms: 12.885413
+  ...
+# Subtest: confirmation locks the checked framework and preserves its first confirmation time
+ok 46 - confirmation locks the checked framework and preserves its first confirmation time
+  ---
+  duration_ms: 1.693281
+  ...
+# Subtest: framework review and confirmation require the current version and a live idle session
+ok 47 - framework review and confirmation require the current version and a live idle session
+  ---
+  duration_ms: 3.688081
+  ...
+# Subtest: pilot actions get the role named first in each workflow step
+ok 48 - pilot actions get the role named first in each workflow step
+  ---
+  duration_ms: 3.027279
+  ...
+# Subtest: concurrent approvals and retries keep one request, code and delivery attempt
+ok 49 - concurrent approvals and retries keep one request, code and delivery attempt
+  ---
+  duration_ms: 218.09837
+  ...
+# Subtest: conditional transaction deletes roll back together with failed record updates
+ok 50 - conditional transaction deletes roll back together with failed record updates
+  ---
+  duration_ms: 5.943372
+  ...
+# Subtest: Dynamo transactions encode conditional deletes and updates in one command without network
+ok 51 - Dynamo transactions encode conditional deletes and updates in one command without network
+  ---
+  duration_ms: 314.489857
+  ...
+# Subtest: assumption review is saved, version-specific and required before confirmation
+ok 52 - assumption review is saved, version-specific and required before confirmation
+  ---
+  duration_ms: 179.966136
+  ...
+# Subtest: full data export includes assistant history beyond the previous 1000-message cap
+ok 53 - full data export includes assistant history beyond the previous 1000-message cap
+  ---
+  duration_ms: 74.225486
+  ...
+# Subtest: admin retained-record counts and queues include records older than the 200-row limit
+ok 54 - admin retained-record counts and queues include records older than the 200-row limit
+  ---
+  duration_ms: 56.592382
+  ...
+# Subtest: invitation resend reuses the code and recipient, records the outcome and guards repeated sends
+ok 55 - invitation resend reuses the code and recipient, records the outcome and guards repeated sends
+  ---
+  duration_ms: 45.164186
+  ...
+# Subtest: advisor interest cannot silently accept an ineligible sector
+ok 56 - advisor interest cannot silently accept an ineligible sector
+  ---
+  duration_ms: 5.449207
+  ...
+# Subtest: opening begins with the current decision and accepts unknowns in a single question
+ok 57 - opening begins with the current decision and accepts unknowns in a single question
+  ---
+  duration_ms: 2.312811
+  ...
+# Subtest: generation state exposes the saved request time without invented work phases
+ok 58 - generation state exposes the saved request time without invented work phases
+  ---
+  duration_ms: 5.538428
+  ...
+# Subtest: skipping cannot unlock draft generation through a different server count
+ok 59 - skipping cannot unlock draft generation through a different server count
+  ---
+  duration_ms: 295.647489
+  ...
+# Subtest: three substantive answers with sufficient context can request a first draft
+ok 60 - three substantive answers with sufficient context can request a first draft
+  ---
+  duration_ms: 25.550261
+  ...
+# Subtest: plan approval still requires every assumption to be reviewed
+ok 61 - plan approval still requires every assumption to be reviewed
+  ---
+  duration_ms: 4.393515
+  ...
+# Subtest: onboarding export includes only this business memory and deletion removes it
+ok 62 - onboarding export includes only this business memory and deletion removes it
+  ---
+  duration_ms: 7.432709
+  ...
+# Subtest: confirmation prepares the real workflow without fabricating project results
+ok 63 - confirmation prepares the real workflow without fabricating project results
+  ---
+  duration_ms: 183.68244
+  ...
+# Subtest: magic links are hashed, one-use, renewed safely, and cannot select an arbitrary recipient
+ok 64 - magic links are hashed, one-use, renewed safely, and cannot select an arbitrary recipient
+  ---
+  duration_ms: 53.360514
+  ...
+# Subtest: five-minute expiry is enforced at the deadline while an opened pilot persists
+ok 65 - five-minute expiry is enforced at the deadline while an opened pilot persists
+  ---
+  duration_ms: 24.183354
+  ...
+# Subtest: project setup, team actions and numeric measures persist with optimistic concurrency
+ok 66 - project setup, team actions and numeric measures persist with optimistic concurrency
+  ---
+  duration_ms: 47.890276
+  ...
+# Subtest: pilot cookies isolate businesses and owner deletion revokes access and progress
+ok 67 - pilot cookies isolate businesses and owner deletion revokes access and progress
+  ---
+  duration_ms: 41.823596
+  ...
+# Subtest: older confirmed plans can obtain a pilot without AI or an email address
+ok 68 - older confirmed plans can obtain a pilot without AI or an email address
+  ---
+  duration_ms: 7.891389
+  ...
+# Subtest: signed-out access requests do not expose a pilot or bearer token
+ok 69 - signed-out access requests do not expose a pilot or bearer token
+  ---
+  duration_ms: 11.461771
+  ...
+# Subtest: pilot sign-in has its own twelve-hour limit and logout keeps stored progress
+ok 70 - pilot sign-in has its own twelve-hour limit and logout keeps stored progress
+  ---
+  duration_ms: 20.855809
+  ...
+# Subtest: pilot address and owner-chosen password: hashed, email-bound, admin can list, link and reset
+ok 71 - pilot address and owner-chosen password: hashed, email-bound, admin can list, link and reset
+  ---
+  duration_ms: 306.959877
+  ...
+# Subtest: watch is off by default and requires valid explicit consent and timezone
+ok 72 - watch is off by default and requires valid explicit consent and timezone
+  ---
+  duration_ms: 160.058924
+  ...
+# Subtest: attention and its actions are owner scoped
+ok 73 - attention and its actions are owner scoped
+  ---
+  duration_ms: 66.36415
+  ...
+# Subtest: snooze persists between reads and a material change reopens the alert
+ok 74 - snooze persists between reads and a material change reopens the alert
+  ---
+  duration_ms: 48.40427
+  ...
+# Subtest: concurrent prepare creates one review card and approval creates one follow-up task
+ok 75 - concurrent prepare creates one review card and approval creates one follow-up task
+  ---
+  duration_ms: 36.442726
+  ...
+# Subtest: changed or resolved evidence rejects an obsolete follow-up
+ok 76 - changed or resolved evidence rejects an obsolete follow-up
+  ---
+  duration_ms: 35.563635
+  ...
+# Subtest: an invoice paid after preparation cannot create an obsolete follow-up on approval
+ok 77 - an invoice paid after preparation cannot create an obsolete follow-up on approval
+  ---
+  duration_ms: 26.169579
+  ...
+# Subtest: planning export includes watch and snooze choices; deletion removes the watch registry
+ok 78 - planning export includes watch and snooze choices; deletion removes the watch registry
+  ---
+  duration_ms: 35.46387
+  ...
+# Subtest: a different record changing invalidates weekly and daily cached AI insights
+ok 79 - a different record changing invalidates weekly and daily cached AI insights
+  ---
+  duration_ms: 35.491353
+  ...
+# Subtest: scheduled watch selects opted-in owners and limits AI review to once daily
+ok 80 - scheduled watch selects opted-in owners and limits AI review to once daily
+  ---
+  duration_ms: 33.448985
+  ...
+# Subtest: disabled and deleted businesses cannot receive late watch writes
+ok 81 - disabled and deleted businesses cannot receive late watch writes
+  ---
+  duration_ms: 12.888344
+  ...
+# Subtest: queued assistant jobs are claimed once and worker retries cannot duplicate messages
+ok 82 - queued assistant jobs are claimed once and worker retries cannot duplicate messages
+  ---
+  duration_ms: 14.425132
+  ...
+# Subtest: concurrent job creation reserves one credit and failed retries refund it once
+ok 83 - concurrent job creation reserves one credit and failed retries refund it once
+  ---
+  duration_ms: 16.645099
+  ...
+# Subtest: deletion fences writes from a watch or assistant worker already in flight
+ok 84 - deletion fences writes from a watch or assistant worker already in flight
+  ---
+  duration_ms: 14.166619
+  ...
+# Subtest: unconditional transaction deletion omits empty DynamoDB expression maps
+ok 85 - unconditional transaction deletion omits empty DynamoDB expression maps
+  ---
+  duration_ms: 271.792423
+  ...
+# Subtest: conditional transaction deletion preserves names and values needed by its condition
+ok 86 - conditional transaction deletion preserves names and values needed by its condition
+  ---
+  duration_ms: 1.070574
+  ...
+# Subtest: existence-only deletes keep their names but omit an unused value map
+ok 87 - existence-only deletes keep their names but omit an unused value map
+  ---
+  duration_ms: 0.489637
+  ...
+# Subtest: ordinary conditional updates retain set, add and remove expressions
+ok 88 - ordinary conditional updates retain set, add and remove expressions
+  ---
+  duration_ms: 0.842726
+  ...
+# Subtest: retrieval finds old tasks outside recent snapshots and counts every stored status exactly
+ok 89 - retrieval finds old tasks outside recent snapshots and counts every stored status exactly
+  ---
+  duration_ms: 7.329136
+  ...
+# Subtest: record queries combine person, project, open status and inclusive date filters
+ok 90 - record queries combine person, project, open status and inclusive date filters
+  ---
+  duration_ms: 19.441787
+  ...
+# Subtest: updates can require a full current record read rather than a shortened search result
+ok 91 - updates can require a full current record read rather than a shortened search result
+  ---
+  duration_ms: 2.198393
+  ...
+# Subtest: pages preserve exact totals and communicate when more matches remain
+ok 92 - pages preserve exact totals and communicate when more matches remain
+  ---
+  duration_ms: 0.917313
+  ...
+# Subtest: lookups reject arbitrary tenant identifiers, invalid dates, unknown keys and unsafe filters
+ok 93 - lookups reject arbitrary tenant identifiers, invalid dates, unknown keys and unsafe filters
+  ---
+  duration_ms: 2.196635
+  ...
+# Subtest: the supplied business boundary cannot be changed and internal fields are not exposed
+ok 94 - the supplied business boundary cannot be changed and internal fields are not exposed
+  ---
+  duration_ms: 1.873384
+  ...
+# Subtest: history preserves proposed, saved and skipped states; plan retrieval includes strategy and responsibilities
+ok 95 - history preserves proposed, saved and skipped states; plan retrieval includes strategy and responsibilities
+  ---
+  duration_ms: 1.408481
+  ...
+# Subtest: financial summaries state their unreconciled basis and do not invent bank balances
+ok 96 - financial summaries state their unreconciled basis and do not invent bank balances
+  ---
+  duration_ms: 0.837408
+  ...
+# Subtest: attention retrieval keeps busy workspaces bounded and leaves record updates unverified
+ok 97 - attention retrieval keeps busy workspaces bounded and leaves record updates unverified
+  ---
+  duration_ms: 5.867234
+  ...
+# Subtest: the provider loop executes read tools and sends correctly paired tool_result blocks
+ok 98 - the provider loop executes read tools and sends correctly paired tool_result blocks
+  ---
+  duration_ms: 2.419005
+  ...
+# Subtest: a failed or unknown tool cannot produce a record-changing suggestion
+ok 99 - a failed or unknown tool cannot produce a record-changing suggestion
+  ---
+  duration_ms: 0.662115
+  ...
+# Subtest: a failed lookup also suppresses proactive alerts in the final watch output
+ok 100 - a failed lookup also suppresses proactive alerts in the final watch output
+  ---
+  duration_ms: 0.661185
+  ...
+# Subtest: tool round and payload limits stop loops without returning actions
+ok 101 - tool round and payload limits stop loops without returning actions
+  ---
+  duration_ms: 1.787329
+  ...
+# Subtest: mock assistant exercises read tools without a provider request
+ok 102 - mock assistant exercises read tools without a provider request
+  ---
+  duration_ms: 4.592892
+  ...
+# Subtest: attention is deterministic, bounded and does not mutate saved records
+ok 103 - attention is deterministic, bounded and does not mutate saved records
+  ---
+  duration_ms: 45.646254
+  ...
+# Subtest: attention finds older outstanding work beyond the latest sixty records
+ok 104 - attention finds older outstanding work beyond the latest sixty records
+  ---
+  duration_ms: 0.833901
+  ...
+# Subtest: blocked, overdue and incomplete tasks use one relevant condition per task
+ok 105 - blocked, overdue and incomplete tasks use one relevant condition per task
+  ---
+  duration_ms: 0.954214
+  ...
+# Subtest: fingerprints ignore revisions and day-count text but change with material evidence or severity
+ok 106 - fingerprints ignore revisions and day-count text but change with material evidence or severity
+  ---
+  duration_ms: 0.709937
+  ...
+# Subtest: handover checks use the right project and only its open tasks
+ok 107 - handover checks use the right project and only its open tasks
+  ---
+  duration_ms: 0.804795
+  ...
+# Subtest: money checks use recorded statuses and due amounts without claiming a cash balance
+ok 108 - money checks use recorded statuses and due amounts without claiming a cash balance
+  ---
+  duration_ms: 17.879213
+  ...
+# Subtest: reminders respect the supplied local minute and never guess a timezone
+ok 109 - reminders respect the supplied local minute and never guess a timezone
+  ---
+  duration_ms: 1.275097
+  ...
+# Subtest: sales, purchasing, stock, contracts and risks each give a concrete next step
+ok 110 - sales, purchasing, stock, contracts and risks each give a concrete next step
+  ---
+  duration_ms: 1.334575
+  ...
+# Subtest: date boundaries exclude future work and invalid dates; today is not overdue
+ok 111 - date boundaries exclude future work and invalid dates; today is not overdue
+  ---
+  duration_ms: 0.400567
+  ...
+# Subtest: proposals remain valid task data and include project only when it exists
+ok 112 - proposals remain valid task data and include project only when it exists
+  ---
+  duration_ms: 1.954949
+  ...
+# Subtest: deleted records, paused products and missing stock numbers do not raise alerts
+ok 113 - deleted records, paused products and missing stock numbers do not raise alerts
+  ---
+  duration_ms: 0.38912
+  ...
+# Subtest: an existing open follow-up task removes duplicate creation but preserves the alert
+ok 114 - an existing open follow-up task removes duplicate creation but preserves the alert
+  ---
+  duration_ms: 2.081939
+  ...
+# Subtest: explicit complete-list mode retains records beyond the admin preview cap
+ok 115 - explicit complete-list mode retains records beyond the admin preview cap
+  ---
+  duration_ms: 96.36808
+  ...
+# Subtest: complete assistant export does not truncate at the old one-thousand-message limit
+ok 116 - complete assistant export does not truncate at the old one-thousand-message limit
+  ---
+  duration_ms: 55.211287
+  ...
+# Subtest: private page never collects DOM labels, errors, query values or business fields
+ok 117 - private page never collects DOM labels, errors, query values or business fields
+  ---
+  duration_ms: 15.060524
+  ...
+# Subtest: public clicks use a fixed action ID and never the displayed text or aria label
+ok 118 - public clicks use a fixed action ID and never the displayed text or aria label
+  ---
+  duration_ms: 8.497594
+  ...
+# Subtest: invitation start pages disable automatic click and referral collection
+ok 119 - invitation start pages disable automatic click and referral collection
+  ---
+  duration_ms: 4.93321
+  ...
+# Subtest: changing a default cannot reinterpret existing original monetary units
+ok 120 - changing a default cannot reinterpret existing original monetary units
+  ---
+  duration_ms: 10.98485
+  ...
+# Subtest: legacy monetary records keep their pre-change workspace unit
+ok 121 - legacy monetary records keep their pre-change workspace unit
+  ---
+  duration_ms: 1.464112
+  ...
+# Subtest: first-money creation and default-currency changes cannot race into a relabelled amount
+ok 122 - first-money creation and default-currency changes cannot race into a relabelled amount
+  ---
+  duration_ms: 1.820791
+  ...
+# Subtest: assistant record writes retain original currency and one atomic receipt on repeat approval
+ok 123 - assistant record writes retain original currency and one atomic receipt on repeat approval
+  ---
+  duration_ms: 1.921122
+  ...
+# Subtest: note retries have one durable effect and operation IDs cannot replace original notes
+ok 124 - note retries have one durable effect and operation IDs cannot replace original notes
+  ---
+  duration_ms: 1.191202
+  ...
+# Subtest: memory remains tenant-scoped and closure removes it without recreation
+ok 125 - memory remains tenant-scoped and closure removes it without recreation
+  ---
+  duration_ms: 3.39919
+  ...
+# Subtest: setup fills the workspace from the confirmed plan
+ok 126 - setup fills the workspace from the confirmed plan
+  ---
+  duration_ms: 121.223424
+  ...
+# Subtest: records validate fields and project links, and stay private to each business
+ok 127 - records validate fields and project links, and stay private to each business
+  ---
+  duration_ms: 66.412156
+  ...
+# Subtest: import requests reach the admin, and export and delete cover the workspace
+ok 128 - import requests reach the admin, and export and delete cover the workspace
+  ---
+  duration_ms: 29.003834
+  ...
+# Subtest: setup drafts survive another device without seeding records or enabling AI
+ok 129 - setup drafts survive another device without seeding records or enabling AI
+  ---
+  duration_ms: 31.909018
+  ...
+# Subtest: concurrent final setup uses stable IDs and never duplicates plan records
+ok 130 - concurrent final setup uses stable IDs and never duplicates plan records
+  ---
+  duration_ms: 38.943323
+  ...
+# Subtest: plan tasks and pilot results share status, owner, date and notes in both directions
+ok 131 - plan tasks and pilot results share status, owner, date and notes in both directions
+  ---
+  duration_ms: 42.240991
+  ...
+# Subtest: concurrent record edits use compare-and-swap and stale deletes cannot remove new work
+ok 132 - concurrent record edits use compare-and-swap and stale deletes cannot remove new work
+  ---
+  duration_ms: 25.023531
+  ...
+# Subtest: stable assignee IDs survive renames and cannot reference another business
+ok 133 - stable assignee IDs survive renames and cannot reference another business
+  ---
+  duration_ms: 36.716187
+  ...
+# Subtest: legacy records accept one compatible write and then require a revision
+ok 134 - legacy records accept one compatible write and then require a revision
+  ---
+  duration_ms: 9.849365
+  ...
+# Subtest: concurrent legacy migration preserves edited task fields and conflicting pilot history
+ok 135 - concurrent legacy migration preserves edited task fields and conflicting pilot history
+  ---
+  duration_ms: 8.097341
+  ...
+# Subtest: simultaneous task and pilot editors cannot overwrite each other
+ok 136 - simultaneous task and pilot editors cannot overwrite each other
+  ---
+  duration_ms: 25.713288
+  ...
+# Subtest: project deletion unlinks records without losing a concurrent task edit
+ok 137 - project deletion unlinks records without losing a concurrent task edit
+  ---
+  duration_ms: 15.611157
+  ...
+# Subtest: owners see only their import requests and never internal admin notes
+ok 138 - owners see only their import requests and never internal admin notes
+  ---
+  duration_ms: 13.417094
+  ...
+# Subtest: independent profile edits cannot undo a concurrent AI opt-out
+ok 139 - independent profile edits cannot undo a concurrent AI opt-out
+  ---
+  duration_ms: 10.417085
+  ...
+# Subtest: deleting a workspace fences concurrent and delayed writes instead of leaving orphan data
+ok 140 - deleting a workspace fences concurrent and delayed writes instead of leaving orphan data
+  ---
+  duration_ms: 9.783301
+  ...
+# Subtest: migration prefers edited legacy duplicates and retains unlinked history
+ok 141 - migration prefers edited legacy duplicates and retains unlinked history
+  ---
+  duration_ms: 5.149213
+  ...
+1..141
+# tests 141
+# suites 0
+# pass 141
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6617.281791

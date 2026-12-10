@@ -20,6 +20,8 @@ Object.assign(process.env, {
 });
 const { app } = await import('../server/app.js');
 const store = await import('../server/store.js');
+const { startLocalRodoWatch } = await import('../server/rodo-agent.js');
+startLocalRodoWatch();
 const { SAMPLE_PLAN, SAMPLE_INTERVIEW } = await import('./dev-data.mjs');
 
 /* ---------- sample data ---------- */

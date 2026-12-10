@@ -1,0 +1,88 @@
+{
+  "checkedAt": "2026-12-10T12:10:06.146Z",
+  "url": "https://dyfqaevkdgoel.cloudfront.net",
+  "scope": "Compact visual Rodo team and greetings. Existing assistant behaviour and record approval flow reused. No new AI agents or data sources.",
+  "files": [
+    {
+      "file": "rodo-team.js",
+      "status": 200,
+      "type": "text/javascript; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "323d2b125ae117b462184236f03e8fae1af1b60497dbe67315651d794e7dad80"
+    },
+    {
+      "file": "rodo-team.css",
+      "status": 200,
+      "type": "text/css; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "89f40437ed7595f2d9e5b640599c21541634f0735026178e37517ad261a21b08"
+    },
+    {
+      "file": "voice.js",
+      "status": 200,
+      "type": "text/javascript; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "808d20f85ccc471f79fef20a02f2612b49fb9e273f25575de079195739c8e0af"
+    },
+    {
+      "file": "voice.css",
+      "status": 200,
+      "type": "text/css; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "70127282ceb87c9a39fbd65cb688aceb6bc4c6517f580d38624369f011ec4fad"
+    },
+    {
+      "file": "assistant.js",
+      "status": 200,
+      "type": "text/javascript; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "f10a5a3c51a5f9e9c2ee4a003f19c71a59c84ac101acb32a821347a97d06213e"
+    },
+    {
+      "file": "workspace.css",
+      "status": 200,
+      "type": "text/css; charset=utf-8",
+      "cache": "Miss from cloudfront",
+      "matchesTestedFile": true,
+      "sha256": "7c3c7bdc79d9108bbe5b18442803f214dec9c0644a9d0a0c198239ef06e31d01"
+    }
+  ],
+  "version": {
+    "app": "pilot",
+    "branch": "module/pilot",
+    "commit": "fcb79cb",
+    "uncommitted": true,
+    "at": "2026-12-10T12:09:25.656Z"
+  },
+  "tests": {
+    "passed": 117,
+    "failed": 0
+  },
+  "interfaceChecks": {
+    "passed": 266,
+    "widths": [
+      320,
+      390,
+      768,
+      1440
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "mode": "Actual local Pilot assets with synthetic in-memory data; no server writes",
+    "headMotionSeconds": {
+      "analyst": 10.8,
+      "researcher": 11.6,
+      "assistant": 9.6
+    },
+    "reducedMotion": "static"
+  },
+  "production": "unchanged",
+  "commit": "not created"
+}

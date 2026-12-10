@@ -1,0 +1,1347 @@
+{
+  "title": "BaseLattice wording recommendations",
+  "date": "2026-12-10",
+  "status": "Proposed copy only; not applied. No UI, layout, code, commits or deployment changes.",
+  "method": "Read live public HTML for homepage, start, sample, story, privacy, terms and public pilot gate (HTTP200); reviewed dynamic customer-facing copy in website15914cd and piloteb4286c source, including related emails. No forms were submitted and no private customer account was opened.",
+  "lessonFromReference": "The supplied screenshot's line leads with a familiar benefit, addresses the reader directly and avoids feature jargon. Apply that structure in BaseLattice's own voice; retain the product's business-story and strategy scope.",
+  "positioning": "Help an owner turn the business story, customer promise and commercial choices into clear risks, actions, responsibilities and measures, then put the plan to work in an owner workspace.",
+  "principles": [
+    "Lead with the benefit, then explain the mechanism in concrete terms.",
+    "Use one main idea per sentence and familiar verbs: tell, review, add, save, share, decide.",
+    "Headlines can express the benefit; buttons must describe the next action.",
+    "Start from the business and its goals. Use recent projects as supporting examples.",
+    "Do not assume a reader is losing money, or guarantee growth, profit, financial diagnosis or a fix.",
+    "Keep standard labels such as Tasks, Projects, Settings, Sign in, Save and Cancel.",
+    "Keep approval, early-access duration, data processing, expiry and recovery conditions even when shortening copy.",
+    "Do not imply background monitoring, full accounting, autonomous work or guaranteed complete imports.",
+    "Use one operator/support contact without inventing a human team or confirmed advisory availability."
+  ],
+  "hero": {
+    "eyebrow": "For business owners · Early access",
+    "headline": "Less chasing. More time to grow.",
+    "body": "Tell Rodo about your business, what customers value and where you want to grow. Get a clear plan for what to watch, who does what and what comes next.",
+    "primary": "Request free access",
+    "secondary": "See a sample plan",
+    "reassurance": "Free during early access. No payment details. We’ll email a code if approved."
+  },
+  "ctaStages": [
+    [
+      "Public website and request form",
+      "Request free access",
+      "Submit a reviewed access request."
+    ],
+    [
+      "Sample/example links",
+      "See a sample plan",
+      "Read illustrative output before requesting access."
+    ],
+    [
+      "Approved invitation email",
+      "Start my plan",
+      "Open the invitation and begin the planning conversation."
+    ],
+    [
+      "Invitation-code form",
+      "Continue",
+      "Validate the code and open the next step."
+    ],
+    [
+      "Chat ready for drafting",
+      "Create my plan",
+      "Request a draft using the saved answers."
+    ],
+    [
+      "Draft review",
+      "Approve my plan",
+      "Confirm the reviewed plan and assumptions."
+    ],
+    [
+      "Approved-plan handoff",
+      "Open my workspace",
+      "Open the prepared owner workspace."
+    ],
+    [
+      "Existing owner access",
+      "Sign in / Email me a sign-in link",
+      "Use the appropriate existing-account method."
+    ],
+    [
+      "Assistant record proposal",
+      "Add task / Save change",
+      "Describe the exact proposed record action; preserve per-action review."
+    ],
+    [
+      "Credit request",
+      "Request more AI credits",
+      "Request additional allowance, not an advisory booking."
+    ]
+  ],
+  "keep": [
+    "Rodo; Today; Workspace; Tasks; Projects; Customers; Suppliers; Sales orders; Purchase orders; Payments received; Settings.",
+    "Save; Save changes; Cancel; Back; Continue; Sign in; Sign out; Show password; Hide password; Try again.",
+    "See a sample plan; More projects. Less profit. (within the clearly fictional example).",
+    "Go at your own pace. Your sent answers save as you go.",
+    "Clear existing field errors such as Enter your name and Select your business type.",
+    "Meaningful conflict/deletion reasons, exact expiry times/timezones and all required consent information."
+  ],
+  "boundaries": [
+    "Copy alone cannot repair currency conversion, invoice settlement, project-count/status logic, reminder cleanup or file continuation. Suggestions avoid promising the missing behavior.",
+    "Do not rename Handled to Resolved globally: the underlying status currently combines different risk decisions. A lifecycle change needs a separate product decision.",
+    "Financial examples retain gross-profit/direct-cost/overhead distinctions; simplification must not alter the maths.",
+    "Privacy/terms changes are editorial recommendations, not legal sign-off; retain substantive processing and retention details.",
+    "Planning resume links and five-minute single-use workspace sign-in links are different; keep their names and explanations distinct."
+  ],
+  "entries": [
+    {
+      "id": "COPY-001",
+      "page": "Homepage",
+      "where": "Hero headline",
+      "before": "Stop losing money on jobs you’ve already won.",
+      "after": "Less chasing. More time to grow.",
+      "reason": "Lead with a familiar benefit without assuming the reader is losing money.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-002",
+      "page": "Homepage",
+      "where": "Hero body",
+      "before": "Tell us about one recent job. We’ll show you where the money went, and what to do next time.",
+      "after": "Tell Rodo about your business, what customers value and where you want to grow. Get a clear plan for what to watch, who does what and what comes next.",
+      "reason": "Keep the business story and strategy as the starting point; examples support the wider plan.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-003",
+      "page": "Homepage",
+      "where": "Eyebrow",
+      "before": "Free · Early access",
+      "after": "For business owners · Early access",
+      "reason": "Identify the audience; explain the free offer next to the action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-004",
+      "page": "Public pages",
+      "where": "Primary CTA variants",
+      "before": "Get my free plan / Request a free action plan / Request your free plan",
+      "after": "Request free access",
+      "reason": "The next action is a request that is reviewed, rather than immediate admission.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-005",
+      "page": "Homepage",
+      "where": "Hero reassurance",
+      "before": "Free. No card needed. We email you a code to start.",
+      "after": "Free during early access. No payment details. We’ll email a code if approved.",
+      "reason": "Retain free scope and approval conditions in short sentences.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-006",
+      "page": "Homepage",
+      "where": "Example figure",
+      "before": "Planned profit",
+      "after": "Planned gross profit",
+      "reason": "Gross profit excludes overheads and tax; the distinction supports the calculation.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-007",
+      "page": "Homepage",
+      "where": "Downside figure",
+      "before": "After AED 15k of unpriced changes",
+      "after": "If AED 15k in extra direct costs is absorbed",
+      "reason": "The example concerns additional costs with no additional revenue, not extra sales value.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-008",
+      "page": "Homepage",
+      "where": "Example link",
+      "before": "See the plan that fixes it",
+      "after": "See the proposed approach",
+      "reason": "The fictional plan proposes controls; it does not prove a result.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-009",
+      "page": "Homepage",
+      "where": "Example footnote",
+      "before": "Illustrative figures on AED 250k of work.",
+      "after": "Example: AED 250k revenue and AED 200k planned direct costs. Gross profit excludes overheads and tax.",
+      "reason": "Keep the financial assumptions close to the figures.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-010",
+      "page": "Homepage",
+      "where": "How it works headline",
+      "before": "Three simple steps.",
+      "after": "From your business story to clear next steps.",
+      "reason": "Explain the journey, not just its length.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-011",
+      "page": "Homepage",
+      "where": "Step 1 heading",
+      "before": "Tell us about a recent job",
+      "after": "Tell your business story",
+      "reason": "Use projects as supporting examples, rather than defining the whole product.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-012",
+      "page": "Homepage",
+      "where": "Step 1 body",
+      "before": "Chat with Rodo, our assistant. Type or talk. He asks a few easy questions.",
+      "after": "Tell Rodo what you offer, why customers choose you and what you want to improve. Real examples help make your plan specific.",
+      "reason": "Use respectful language and give the owner concrete starting points.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-013",
+      "page": "Homepage",
+      "where": "Step 2 heading",
+      "before": "Get your plan",
+      "after": "Review your plan",
+      "reason": "The owner checks and approves a proposed draft.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-014",
+      "page": "Homepage",
+      "where": "Step 2 body",
+      "before": "See where money slips away and what to do about it. Fix anything that’s wrong, then approve it.",
+      "after": "Review the risks, actions and responsibilities. Correct anything we’ve missed before you approve.",
+      "reason": "Show the useful output without claiming a complete loss diagnosis.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-015",
+      "page": "Homepage",
+      "where": "Step 3 heading",
+      "before": "Put it to work",
+      "after": "Keep work moving",
+      "reason": "State the ongoing benefit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-016",
+      "page": "Homepage",
+      "where": "Step 3 body",
+      "before": "Your free workspace keeps tasks, reminders, money and risks in one place. Rodo helps you keep it up to date.",
+      "after": "Keep tasks, reminders, invoices and risks together. Rodo can suggest updates for you to review.",
+      "reason": "Use concrete record names and preserve owner approval.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-017",
+      "page": "Homepage",
+      "where": "AI control line",
+      "before": "AI writes the first draft. You stay in charge.",
+      "after": "Rodo drafts. You decide.",
+      "reason": "A short, accurate benefit/control statement.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-018",
+      "page": "Homepage",
+      "where": "Retail example title",
+      "before": "An online shop thinking about more ads.",
+      "after": "Will more sales leave more money?",
+      "reason": "Ask a recognisable owner question while retaining the existing example.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-019",
+      "page": "Homepage",
+      "where": "Retail example measure",
+      "before": "Profit per order.",
+      "after": "Amount left per order, before overheads.",
+      "reason": "The calculation is contribution after specified costs, not total business profit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-020",
+      "page": "Homepage",
+      "where": "Offer heading",
+      "before": "The plan is free. Extra help is optional.",
+      "after": "Your plan and workspace, free during early access.",
+      "reason": "Define the actual free offer and its duration.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-021",
+      "page": "Homepage",
+      "where": "Free-offer description",
+      "before": "A short chat about one real job, then a clear plan: what to watch, what to do and who does it.",
+      "after": "Talk through your business with Rodo. Build a plan with clear priorities, responsibilities and next steps.",
+      "reason": "Avoid narrowing to one job or promising a fixed conversation length.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-022",
+      "page": "Homepage",
+      "where": "Advisor offer heading",
+      "before": "Hands-on help for construction and interiors",
+      "after": "Want help putting your plan to work?",
+      "reason": "Lead with the owner's need; retain sector eligibility in the supporting copy.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-023",
+      "page": "Homepage",
+      "where": "Advisor offer body",
+      "before": "Want someone to work through it with you for three months on a live project? Tell us. We agree the details, timing and any cost with you first.",
+      "after": "Construction and interiors owners can ask about a three-month guided pilot. Availability, support and any cost are confirmed before it starts.",
+      "reason": "Express interest without promising that an advisor is already available.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-024",
+      "page": "Homepage",
+      "where": "Advisor disclaimer",
+      "before": "Asking doesn’t commit you, or us, to anything yet.",
+      "after": "Registering interest does not book support.",
+      "reason": "State the consequence directly.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-025",
+      "page": "Homepage",
+      "where": "Advisor CTA",
+      "before": "Ask about hands-on help",
+      "after": "Ask about guided support",
+      "reason": "Use the same service name across the offer and form.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-026",
+      "page": "Homepage",
+      "where": "About description",
+      "before": "We help owners see where money slips away, and keep their team on the same page.",
+      "after": "We help owners turn business decisions into clear actions, responsibilities and measures of progress.",
+      "reason": "Describe the product's distinctive purpose.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-027",
+      "page": "Homepage",
+      "where": "FAQ introduction",
+      "before": "Short answers, no small print surprises.",
+      "after": "What to know before you start.",
+      "reason": "Avoid an unnecessary absolute assurance.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-028",
+      "page": "Homepage",
+      "where": "Privacy teaser",
+      "before": "Your data stays yours. We use your answers only to make your plan. You can download or delete them any time.",
+      "after": "Your information and choices. Your answers help us prepare your plan and run your workspace. The privacy notice explains how information is used and which records are retained.",
+      "reason": "Short copy must still match processing, access and deletion behavior.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-029",
+      "page": "Homepage",
+      "where": "Access FAQ",
+      "before": "Tell us your name, business and email. We check it and email you a code to start the chat.",
+      "after": "Send your business details. We review your request and email you about access.",
+      "reason": "Avoid implying every request receives an invitation.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-030",
+      "page": "Homepage",
+      "where": "Preparation FAQ",
+      "before": "Just think of one recent job: what you agreed, what changed, and where time or money went.",
+      "after": "Think about what customers value, the decisions behind your business and what you want to improve. Examples from your work and rough numbers are enough to begin. Leave out customer and staff contact details.",
+      "reason": "Preserve broad positioning and practical preparation guidance.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-031",
+      "page": "Homepage",
+      "where": "Plan contents FAQ",
+      "before": "Where you could lose money, the early warning signs, what to do, who does it and what to watch. Plus one thing to start with first.",
+      "after": "Your priorities, risks, warning signs, responsibilities and next steps, with one workflow to try first. Review the draft and request changes before approving.",
+      "reason": "Explain the output without assuming poor performance.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-032",
+      "page": "Homepage",
+      "where": "Team access FAQ",
+      "before": "Not yet. The owner signs in. You can add your team, give them tasks and share the plan.",
+      "after": "Only the owner can sign in today. You can record people and responsibilities and share your plan.",
+      "reason": "Adding a directory record does not grant access.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-033",
+      "page": "Homepage",
+      "where": "AI FAQ",
+      "before": "Nothing is saved until you say yes.",
+      "after": "Chat is saved. Suggested changes to workspace records need your approval.",
+      "reason": "Distinguish saved conversation from approved record changes.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-034",
+      "page": "Homepage",
+      "where": "Existing-data FAQ",
+      "before": "Yes. Ask us and we’ll help you move it in. You can also give Rodo a spreadsheet or a photo of a list.",
+      "after": "You can request help bringing records across. We agree what can be moved before starting. Rodo can also suggest records from supported spreadsheets and images for you to review.",
+      "reason": "Avoid implying complete automatic import or a guaranteed service.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-035",
+      "page": "Homepage",
+      "where": "Closing headline",
+      "before": "One job. One clear plan.",
+      "after": "Give your next steps a clear direction.",
+      "reason": "Close on the wider business benefit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-036",
+      "page": "Homepage",
+      "where": "Closing body",
+      "before": "See where the money goes, and what to do about it. Free for any business.",
+      "after": "Build a plan around your business, your priorities and the way you want to grow.",
+      "reason": "Keep the product promise consistent with the hero.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-037",
+      "page": "Homepage",
+      "where": "Footer return link",
+      "before": "Already invited? Continue onboarding",
+      "after": "Have a code? Continue",
+      "reason": "Use the visitor's immediate task instead of internal process language.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-038",
+      "page": "Start",
+      "where": "Page headline",
+      "before": "Request your free action plan.",
+      "after": "Request free access.",
+      "reason": "Match the incoming CTA and actual form action.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-039",
+      "page": "Start",
+      "where": "Intro paragraph",
+      "before": "Tell us about a recent project or sale. BaseLattice asks follow-up questions and drafts an action plan showing where you could lose money, what your team can do about it, and who should act.",
+      "after": "Share a few business details. If your request is approved, we’ll email a code so you can start your plan with Rodo.",
+      "reason": "Describe this page's next step.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-040",
+      "page": "Start",
+      "where": "Process labels",
+      "before": "Request your code / Tell us about a recent project or sale / Review and approve your action plan",
+      "after": "Request access / Tell Rodo about your business / Review your plan",
+      "reason": "Keep the progression recognisable.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-041",
+      "page": "Start",
+      "where": "Form introduction",
+      "before": "Requests are reviewed before an invitation code is emailed.",
+      "after": "We’ll review your request and email you about access.",
+      "reason": "Use active language.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-042",
+      "page": "Start",
+      "where": "Optional challenge section",
+      "before": "Add a business challenge",
+      "after": "Tell us what you want to improve",
+      "reason": "Invite a goal without requiring a problem narrative.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-043",
+      "page": "Start",
+      "where": "Free-offer option",
+      "before": "Free business action plan · any industry",
+      "after": "Free plan and early-access workspace",
+      "reason": "Name the complete initial offer. Keep eligibility/support detail separate.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-044",
+      "page": "Start",
+      "where": "Guided-offer option",
+      "before": "Free plan + interest in a three-month guided pilot",
+      "after": "Free plan + interest in guided support",
+      "reason": "Keep the three-month construction/interiors eligibility explanation immediately below.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-045",
+      "page": "Start",
+      "where": "Request success heading",
+      "before": "Your request has been received.",
+      "after": "Request received.",
+      "reason": "Short and professional.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-046",
+      "page": "Start",
+      "where": "Request success body",
+      "before": "Your plan request for [Business] is awaiting review. If approved, an invitation code will be emailed to [Email]. Use the link in that email or enter the code on this page to begin.",
+      "after": "We’ll review your request for [Business]. If approved, we’ll send a code to [Email]. Use it to start your plan with Rodo.",
+      "reason": "Keep the outcome conditional and retain the destination.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-047",
+      "page": "Start",
+      "where": "While waiting heading",
+      "before": "Think of a recent project or sale",
+      "after": "Think about what matters to your business",
+      "reason": "Do not pull the journey back into one incident.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-048",
+      "page": "Start",
+      "where": "While waiting body",
+      "before": "What did you agree, what changed, and where did time or money go? Bring examples of problems that repeat.",
+      "after": "Why do customers choose you? What do you want to improve? Bring examples from your work. Rough numbers are fine.",
+      "reason": "Offer a useful preparation prompt.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-049",
+      "page": "Start",
+      "where": "Code-entry instruction",
+      "before": "Enter the code from your email to start your onboarding.",
+      "after": "Enter your invitation code to continue.",
+      "reason": "Shorten internal process language.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-050",
+      "page": "Start",
+      "where": "Code-entry button",
+      "before": "Start now",
+      "after": "Continue",
+      "reason": "The action validates the code and opens the next step.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-051",
+      "page": "Start",
+      "where": "Invited title and description",
+      "before": "Your plan starts here. Start a guided conversation about a recent project or sale.",
+      "after": "Your plan starts here. Use your code to start a conversation about your business.",
+      "reason": "The existing title is good; align its supporting text.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-052",
+      "page": "Start",
+      "where": "Privacy reassurance",
+      "before": "Your information is never sold or used to train AI.",
+      "after": "We don’t sell your business information. See how AI processes your records.",
+      "reason": "Keep provider-specific processing/training details in the fuller notice.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-053",
+      "page": "Sample",
+      "where": "Eyebrow",
+      "before": "Illustrative business action plans",
+      "after": "Sample plans",
+      "reason": "Use a familiar label; retain fictional-example disclosure below.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-054",
+      "page": "Sample",
+      "where": "Headline",
+      "before": "See how one real project becomes an action plan.",
+      "after": "See what a clearer plan can look like.",
+      "reason": "Show the output without defining the product as one project.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-055",
+      "page": "Sample",
+      "where": "Intro paragraph",
+      "before": "These fictional examples connect what wins customers with commercial risks, repeatable ways of working and measures of progress.",
+      "after": "Two fictional businesses. See what they watch, who does what and how they review progress. Your plan is built from your answers, and you check it before approving.",
+      "reason": "Use concrete words; retain the separate figures/targets disclaimer.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-056",
+      "page": "Sample",
+      "where": "Case section heading",
+      "before": "The business story",
+      "after": "Why customers choose them",
+      "reason": "Make the commercial context easy to understand.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-057",
+      "page": "Sample",
+      "where": "Case section heading",
+      "before": "Where the profit can go",
+      "after": "What extra work can cost",
+      "reason": "Explain the example's financial question.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-058",
+      "page": "Sample",
+      "where": "Control heading",
+      "before": "Agree a commercial baseline",
+      "after": "Agree scope, price and costs",
+      "reason": "Replace specialist language with the actual things being agreed.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-059",
+      "page": "Sample",
+      "where": "Control heading",
+      "before": "Review margin, cash and capacity together",
+      "after": "Check money and team availability",
+      "reason": "Retain precise margin/cash/capacity definitions in the detail.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-060",
+      "page": "Sample",
+      "where": "First-workflow heading",
+      "before": "Start here: approve a change without losing the commercial picture",
+      "after": "Start here: agree changes before work",
+      "reason": "State the action plainly.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-061",
+      "page": "Sample",
+      "where": "Retail case heading",
+      "before": "Grow sales with a clear view of margin",
+      "after": "Know what each order leaves.",
+      "reason": "Use the benefit; define the financial measure underneath.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-062",
+      "page": "Sample",
+      "where": "Contribution-margin definition",
+      "before": "Revenue per order less product, delivery, return and advertising costs. Overheads are reviewed separately.",
+      "after": "Money left per order after product, delivery, returns and advertising costs, before overheads.",
+      "reason": "Keep Contribution margin as the recognised label with a plain explanation.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-063",
+      "page": "Sample",
+      "where": "Specific metric label",
+      "before": "Working capital",
+      "after": "Cash tied up in returns",
+      "reason": "This metric concerns returned stock specifically, rather than all working capital.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-064",
+      "page": "Sample",
+      "where": "Closing headline",
+      "before": "Build a plan around your business.",
+      "after": "Build a plan around your business.",
+      "reason": "Keep: this is already clear and aligned.",
+      "priority": "Keep"
+    },
+    {
+      "id": "COPY-065",
+      "page": "Story",
+      "where": "Eyebrow",
+      "before": "An illustrative business story",
+      "after": "A fictional business. A practical example.",
+      "reason": "Make the example status immediately clear.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-066",
+      "page": "Story",
+      "where": "Headline",
+      "before": "An action plan built around the business you want to grow.",
+      "after": "Keep what wins customers. Plan for what comes next.",
+      "reason": "Connect the business promise to preparation and action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-067",
+      "page": "Story",
+      "where": "Intro body",
+      "before": "Follow a fictional bakery building repeat business with office customers. Its offer and payment terms shape its growth strategy, while unexpected changes can affect production costs and cash flow.",
+      "after": "Sara’s bakery wins repeat office orders with reliable delivery and flexible payment terms. See how she turns the risks behind that offer into clear responsibilities and next steps.",
+      "reason": "Use a concrete business story.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-068",
+      "page": "Story",
+      "where": "Closing headline",
+      "before": "Get an action plan for one real project.",
+      "after": "Build a plan for the way you work.",
+      "reason": "Maintain the wider business positioning.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-069",
+      "page": "Story",
+      "where": "Plan scene",
+      "before": "Her action plan sets out the trigger to act, the person responsible, the agreed response and the measure to review.",
+      "after": "The plan gives each warning sign a next step, a responsible person and a way to check progress.",
+      "reason": "Explain the framework in everyday language.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-070",
+      "page": "Onboarding",
+      "where": "Page title / description",
+      "before": "Your onboarding / Talk through one recent project or sale and get an action plan with clear actions, owners and measures.",
+      "after": "Build your business action plan / Turn your business story, strategy and risks into clear next steps for your team.",
+      "reason": "Align the private journey with the public promise.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-071",
+      "page": "Onboarding",
+      "where": "Privacy heading",
+      "before": "Before you describe your business.",
+      "after": "Before we start",
+      "reason": "Shorten the heading; retain substantive privacy detail.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-072",
+      "page": "Onboarding",
+      "where": "Privacy introduction",
+      "before": "Your answers are used to draft a business action plan. Review how the information is processed before continuing.",
+      "after": "Your answers help Rodo draft your plan. Read how your information is used before you begin.",
+      "reason": "Use active language without removing consent information.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-073",
+      "page": "Onboarding",
+      "where": "Consent CTA",
+      "before": "Begin the guided conversation",
+      "after": "Start my plan",
+      "reason": "Use a recognisable outcome-focused action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-074",
+      "page": "Onboarding",
+      "where": "Drafting stage label",
+      "before": "Finding where you could lose money",
+      "after": "Identifying business risks",
+      "reason": "Avoid assuming losses.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-075",
+      "page": "Onboarding",
+      "where": "Drafting stage label",
+      "before": "Choosing what to fix first",
+      "after": "Finding your priorities",
+      "reason": "Recognise opportunities as well as problems.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-076",
+      "page": "Onboarding",
+      "where": "Drafting stage label",
+      "before": "Deciding who acts, and when",
+      "after": "Suggesting actions and responsibilities",
+      "reason": "The AI proposes; the owner decides.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-077",
+      "page": "Onboarding",
+      "where": "Drafting-stage precision",
+      "before": "Checking the plan against your numbers",
+      "after": "Preparing your draft for review",
+      "reason": "Avoid claiming a validated financial check unsupported by the displayed progress indicator.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-078",
+      "page": "Onboarding",
+      "where": "Drafting reassurance",
+      "before": "This usually takes one to two minutes. You can keep this page open, or come back later with your private resume link.",
+      "after": "Your draft is being prepared. You can return later using your private planning link.",
+      "reason": "No unnecessary duration promise. Distinguish planning resume access from workspace sign-in.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-079",
+      "page": "Onboarding",
+      "where": "Plan approval CTA",
+      "before": "Approve and build my workspace",
+      "after": "Approve my plan",
+      "reason": "Name the commitment being made, with the next step explained below.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-080",
+      "page": "Onboarding",
+      "where": "Approval helper",
+      "before": "Next: Rodo sets up your workspace from this plan. You can still add and change everything there.",
+      "after": "Next, your approved plan becomes tasks, roles and measures in your workspace. You can edit those records.",
+      "reason": "Avoid implying approval can be undone or every part can still be rewritten.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-081",
+      "page": "Onboarding",
+      "where": "Review-save recovery",
+      "before": "Save review again",
+      "after": "Retry saving review",
+      "reason": "Name the recovery action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-082",
+      "page": "Onboarding",
+      "where": "Revision CTA",
+      "before": "Ask for changes ([n] left)",
+      "after": "Request changes ([n] left)",
+      "reason": "Keep remaining revision count visible.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-083",
+      "page": "Onboarding",
+      "where": "Workspace handoff",
+      "before": "Your approved workflow, roles and measures are prepared. Open the workspace and choose one live project to begin.",
+      "after": "Your tasks, roles and measures are ready. Add a live project to put your plan to work.",
+      "reason": "One project is the first implementation step, not the whole product definition.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-084",
+      "page": "Onboarding",
+      "where": "Advisor condition",
+      "before": "Workspace access does not confirm advisor support.",
+      "after": "Advisor support requires separate confirmation.",
+      "reason": "Keep the substantive distinction.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-085",
+      "page": "Sign-in",
+      "where": "Header/loading",
+      "before": "Your pilot workspace / Opening your pilot…",
+      "after": "Your workspace / Opening your workspace…",
+      "reason": "Use the same product name throughout routine access.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-086",
+      "page": "Sign-in",
+      "where": "Password alternative",
+      "before": "No password, or forgot it? Email me a link",
+      "after": "Sign in with an email link",
+      "reason": "Use one recognisable alternative.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-087",
+      "page": "Sign-in",
+      "where": "Email button",
+      "before": "Email me a link",
+      "after": "Email me a sign-in link",
+      "reason": "Make the link's purpose explicit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-088",
+      "page": "Sign-in",
+      "where": "Link-expiry note",
+      "before": "The link works once, for 5 minutes.",
+      "after": "Use this sign-in link once within five minutes. Your workspace stays saved.",
+      "reason": "Preserve single use and expiry; do not imply the workspace expires.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-089",
+      "page": "Sign-in",
+      "where": "Expired-link message",
+      "before": "This link has expired or has already been used. Request a new one to continue.",
+      "after": "This link has expired or been used. Get a new link to sign in.",
+      "reason": "Name a clear recovery.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-090",
+      "page": "Sign-in",
+      "where": "Account-lookup result",
+      "before": "Check your inbox for a new access link.",
+      "after": "If this email is linked to a workspace, we’ll send a sign-in link. Check your inbox and spam folder.",
+      "reason": "Do not reveal account existence or promise a send for every submitted address.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-091",
+      "page": "Rodo",
+      "where": "One core greeting",
+      "before": "What are we moving forward today?",
+      "after": "What needs your attention today?",
+      "reason": "Start with the owner's immediate need.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-092",
+      "page": "Rodo",
+      "where": "Placeholder",
+      "before": "Ask Rodo anything about your business…",
+      "after": "Ask a question, or tell Rodo what to add…",
+      "reason": "Offer a concrete action within the assistant's scope.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-093",
+      "page": "Rodo",
+      "where": "Profit slogan",
+      "before": "Every finished task is profit protected.",
+      "after": "Keep your next steps clear.",
+      "reason": "Completing a task does not establish a financial result.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-094",
+      "page": "Rodo",
+      "where": "Monitoring claim",
+      "before": "I’ve been keeping an eye on your tasks, money and risks.",
+      "after": "I can help you review your tasks, invoices and risks.",
+      "reason": "Reflect in-app, record-based assistance.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-095",
+      "page": "Rodo",
+      "where": "Update section",
+      "before": "While you were away",
+      "after": "From your workspace records",
+      "reason": "Avoid implying background monitoring.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-096",
+      "page": "Rodo",
+      "where": "Cash quick question",
+      "before": "How’s my cash flow?",
+      "after": "Review invoices and costs",
+      "reason": "The current answer is invoice-based revenue/costs, not a cash forecast.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-097",
+      "page": "Rodo",
+      "where": "Other quick questions",
+      "before": "Brief me on today / What’s happening with projects? / Are we on track?",
+      "after": "Show today’s priorities / Review my projects / Review plan progress",
+      "reason": "Use specific requests the current cards can address.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-098",
+      "page": "Rodo",
+      "where": "Empty-check reassurance",
+      "before": "Everything looks calm.",
+      "after": "No issues found in the current checks.",
+      "reason": "Bound the claim to the checks and available records.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-099",
+      "page": "Rodo",
+      "where": "Attention card",
+      "before": "Hey, there’s something you should know.",
+      "after": "Needs your attention",
+      "reason": "Use a useful heading without filler.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-100",
+      "page": "Rodo",
+      "where": "History link",
+      "before": "See our earlier conversation",
+      "after": "View conversation history",
+      "reason": "Use a familiar action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-101",
+      "page": "Workspace",
+      "where": "Team label",
+      "before": "Team",
+      "after": "People & roles",
+      "reason": "The current feature is an owner-maintained directory.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-102",
+      "page": "Workspace",
+      "where": "Invoice/bill navigation",
+      "before": "Money in / Money out",
+      "after": "Customer invoices / Supplier bills",
+      "reason": "Unpaid documents are distinct from cash received or paid.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-103",
+      "page": "Workspace",
+      "where": "Financial report title",
+      "before": "Profit & loss",
+      "after": "Revenue & costs",
+      "reason": "Describe the actual management view and retain the basis explanation.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-104",
+      "page": "Workspace",
+      "where": "Plan navigation",
+      "before": "Strategy",
+      "after": "Your plan",
+      "reason": "The destination currently shows the approved plan and recorded progress.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-105",
+      "page": "Workspace",
+      "where": "Task statuses",
+      "before": "Working on it / Stuck",
+      "after": "In progress / Blocked",
+      "reason": "Standard operational terminology is easier to recognise.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-106",
+      "page": "Workspace",
+      "where": "Product label",
+      "before": "Products & stock",
+      "after": "Product catalogue",
+      "reason": "Explain that stock quantities are manually recorded snapshots until movements exist.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-107",
+      "page": "Workspace",
+      "where": "Broad workspace claim",
+      "before": "Everything your business runs on.",
+      "after": "Your projects, tasks, records and next steps.",
+      "reason": "Name the implemented scope.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-108",
+      "page": "Workspace",
+      "where": "Import offer",
+      "before": "Our team will move them for you.",
+      "after": "Tell us where your records are. We’ll review your request and agree the next steps.",
+      "reason": "Do not imply a team or confirmed import service.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-109",
+      "page": "Workspace",
+      "where": "Import CTA",
+      "before": "Yes, request help moving",
+      "after": "Request import help",
+      "reason": "Name the actual request.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-110",
+      "page": "Workspace",
+      "where": "Missing-task state",
+      "before": "No tasks yet.",
+      "after": "Add your first task, then give it an owner and a due date.",
+      "reason": "Show one useful next step; keep the existing Add task button.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-111",
+      "page": "Workspace",
+      "where": "Missing-invoice state",
+      "before": "No invoices yet.",
+      "after": "Record a customer invoice to track what’s owed.",
+      "reason": "Explain why the owner would add it.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-112",
+      "page": "Workspace",
+      "where": "Product empty state",
+      "before": "No products yet. Attach your price list to Rodo to add them in one go.",
+      "after": "Add a product, or ask Rodo to review a price list.",
+      "reason": "Avoid a complete-batch import promise.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-113",
+      "page": "Workspace",
+      "where": "Load error",
+      "before": "We could not open your workspace just now.",
+      "after": "Your workspace couldn’t load. Try again.",
+      "reason": "Keep the recovery action clear.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-114",
+      "page": "AI credits",
+      "where": "Credit heading",
+      "before": "You have used your [n] credits.",
+      "after": "You’ve used your [n] AI credits.",
+      "reason": "Distinguish AI allowance from business money/credit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-115",
+      "page": "AI credits",
+      "where": "Request button",
+      "before": "Get in touch for onboarding",
+      "after": "Request more AI credits",
+      "reason": "The action requests credits, not an advisor or onboarding appointment.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-116",
+      "page": "AI credits",
+      "where": "Request acknowledgement",
+      "before": "Our team will email you to arrange onboarding support.",
+      "after": "Request received. You can keep using your workspace.",
+      "reason": "Avoid a human-team/service/timing promise.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-117",
+      "page": "Reminders",
+      "where": "Snooze acknowledgement",
+      "before": "Okay. I’ll bring it up again tomorrow.",
+      "after": "Hidden until tomorrow morning on this browser.",
+      "reason": "Snooze is browser-local; it does not schedule an off-app notification.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-118",
+      "page": "Reminders",
+      "where": "Delivery explanation",
+      "before": "Reminders pop up while your workspace is open…",
+      "after": "Reminders run while this workspace is open. Device notifications appear where your browser supports them.",
+      "reason": "Keep the open-app limitation explicit.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-119",
+      "page": "Files",
+      "where": "Attachment button",
+      "before": "Attach a spreadsheet or picture",
+      "after": "Attach a file for Rodo to review",
+      "reason": "Review/proposal is the current function.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-120",
+      "page": "Files",
+      "where": "Attachment note placeholder",
+      "before": "Add a note about the file, or just send",
+      "after": "Tell Rodo what to look for, or send the file",
+      "reason": "Give the owner a useful instruction.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-121",
+      "page": "Files",
+      "where": "Bulk suggestion action",
+      "before": "Add all [n]",
+      "after": "Save these [n] suggestions",
+      "reason": "Scope the action to the visible suggestions, not the entire source file.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-122",
+      "page": "Files",
+      "where": "Approval explanation",
+      "before": "Nothing changes until you choose Add.",
+      "after": "Review suggestions before choosing Add or Save change. Your conversation is saved.",
+      "reason": "Qualify record approval separately from stored chat.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-123",
+      "page": "Voice",
+      "where": "Dictation instruction",
+      "before": "Voice uses your browser’s speech service… Nothing reaches BaseLattice until it is sent.",
+      "after": "Your browser’s speech service turns your voice into text. Review the text before sending.",
+      "reason": "Use this specifically for dictation, with fuller provider/privacy detail nearby.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-124",
+      "page": "Voice",
+      "where": "Conversation instruction",
+      "before": "Voice uses your browser’s speech service… Nothing reaches BaseLattice until it is sent.",
+      "after": "Your browser’s speech service turns your voice into text. Each answer is sent when you pause. Close voice mode to stop.",
+      "reason": "Conversation mode sends automatically after a spoken turn; explain this before use.",
+      "priority": "Priority"
+    },
+    {
+      "id": "COPY-125",
+      "page": "Voice",
+      "where": "Dictation error",
+      "before": "Dictation stopped. Please try again.",
+      "after": "Dictation stopped. Try the microphone again, or type your message.",
+      "reason": "Offer a working fallback.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-126",
+      "page": "Email",
+      "where": "Approved invitation subject/heading",
+      "before": "Your onboarding is ready.",
+      "after": "You’re invited to BaseLattice.",
+      "reason": "Describe the invitation in the recipient's language.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-127",
+      "page": "Email",
+      "where": "Invitation body",
+      "before": "Your free BaseLattice onboarding for [Business] is ready.",
+      "after": "Your invitation for [Business] is ready. Use the code below to start your plan.",
+      "reason": "Keep the business name and next action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-128",
+      "page": "Email",
+      "where": "Invitation CTA",
+      "before": "Start my onboarding",
+      "after": "Start my plan",
+      "reason": "Use the approved-invitation stage action.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-129",
+      "page": "Email",
+      "where": "Preparation paragraph",
+      "before": "Start with your business story: what customers value, the choices you make and what you want to improve. Examples from day-to-day work help make the plan specific. Your sent answers save as you go, so you can pause and return.",
+      "after": "Tell Rodo what your business offers, why customers choose you and what you want to improve. Your sent answers are saved, so you can pause and return.",
+      "reason": "Keep preparation useful without a duration or one-job restriction.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-130",
+      "page": "Email",
+      "where": "Request acknowledgement",
+      "before": "Your request has been received.",
+      "after": "Request received.",
+      "reason": "Use the same form/email confirmation.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-131",
+      "page": "Email",
+      "where": "Request acknowledgement body",
+      "before": "We will review your request and email you about access. If approved, your invitation will include a code and a link to begin.",
+      "after": "We’ll review your request for [Business] and email you about access. If approved, the email will include a code and a link to start.",
+      "reason": "Keep access conditional and business-specific.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-132",
+      "page": "Email",
+      "where": "Workspace-link explanation",
+      "before": "The link signs you in once and works until [time]. Your workspace stays saved after that.",
+      "after": "This sign-in link works once and expires at [time]. Your workspace stays saved.",
+      "reason": "Keep the exact time/timezone and private-link warning in the email.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-133",
+      "page": "Privacy and terms",
+      "where": "Privacy introduction",
+      "before": "How BaseLattice uses your information, including AI processing, saved conversations and your data controls.",
+      "after": "What we keep, how AI uses it, and the choices you have.",
+      "reason": "Simplify the introduction, not the substantive disclosure.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-134",
+      "page": "Privacy and terms",
+      "where": "Access reassurance",
+      "before": "Private to your business.",
+      "after": "Owner workspace.",
+      "reason": "Operator/providers can access data needed for the service; keep a privacy link nearby.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-135",
+      "page": "Privacy and terms",
+      "where": "Deletion reassurance",
+      "before": "Download or delete your information whenever you choose.",
+      "after": "Use the download and deletion controls. The privacy notice explains which separate records remain.",
+      "reason": "Do not promise complete erasure of separate retained records.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-136",
+      "page": "Privacy and terms",
+      "where": "Early-access terms introduction",
+      "before": "What you can use today, what needs a separate agreement, and the control you keep.",
+      "after": "What’s included, what needs agreement, and the choices you keep.",
+      "reason": "Retain the full terms and actual service conditions.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-137",
+      "page": "Search/share preview",
+      "where": "Homepage title",
+      "before": "BaseLattice | Practical business planning for profit and growth",
+      "after": "BaseLattice | Clear plans for business owners",
+      "reason": "Use a concise, credible product description.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-138",
+      "page": "Search/share preview",
+      "where": "Homepage description / Open Graph",
+      "before": "Tell us about one recent job. Get a free, simple plan that shows where you are losing money and what to do about it.",
+      "after": "Turn your business story into clear next steps. BaseLattice helps owners review risks, agree responsibilities and put a practical plan to work.",
+      "reason": "Share/search previews must match the broad business positioning.",
+      "priority": "Recommended"
+    },
+    {
+      "id": "COPY-139",
+      "page": "Search/share preview",
+      "where": "Start description",
+      "before": "Tell us about a recent project or sale…",
+      "after": "Request free early access to BaseLattice. Share your business details and, if approved, receive a code to start your plan with Rodo.",
+      "reason": "Describe requesting access.",
+      "priority": "Recommended"
+    }
+  ]
+}

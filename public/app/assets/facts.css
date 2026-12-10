@@ -1,0 +1,40 @@
+/* What Rodo knows: facts with source and status, and the To confirm list. Workspace tokens only. */
+.fx-tiles { margin-bottom: 14px; }
+.fx-sec { margin: 18px 0; display: flex; flex-direction: column; gap: 10px; }
+.fx-sec h3 { margin: 0; font-size: 17px; }
+.fx-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fx-list { display: flex; flex-direction: column; gap: 10px; }
+.fx-card { gap: 8px; }
+.fx-card.review { border-color: var(--line2); }
+.fx-top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fx-state { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); }
+.fx-state.s-confirmed { color: var(--ink); border-color: var(--ink); }
+.fx-state.s-candidate, .fx-state.s-source_reported { border-style: dashed; }
+.fx-state.s-disputed { color: var(--warn); border-color: var(--warn); }
+.fx-state.s-superseded, .fx-state.s-rejected { opacity: .7; text-decoration: line-through; }
+.fx-text { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.fx-about { margin: 0; font-size: 14px; color: var(--mute); }
+.fx-about b { color: var(--ink); font-weight: 600; }
+.fx-quote { margin: 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--mute); font-size: 14px; overflow-wrap: anywhere; }
+.fx-src { margin: 0; }
+.fx-why { margin: 0; font-size: 14px; font-weight: 550; }
+.fx-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fx-acts .ws-link { padding: 6px 4px; }
+.fx-apply { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mute); cursor: pointer; }
+.fx-apply input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ink); }
+.fx-foot { display: flex; gap: 14px; flex-wrap: wrap; }
+.fx-details { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.fx-details dl { margin: 0; display: grid; gap: 6px; }
+.fx-details dl div { display: flex; gap: 10px; font-size: 14px; }
+.fx-details dt { color: var(--faint); min-width: 120px; }
+.fx-details dd { margin: 0; overflow-wrap: anywhere; }
+.fx-details .ws-btn { align-self: flex-start; }
+.fx-history { margin: 0; padding-left: 18px; font-size: 13px; color: var(--mute); display: flex; flex-direction: column; gap: 2px; }
+.fx-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.fx-form > .ws-f.wide, .fx-form > .ws-row, .fx-form > .ws-err, .fx-form > .fx-apply, .fx-form > p { grid-column: 1 / -1; }
+@media (max-width: 719px) { .fx-form { grid-template-columns: 1fr; } }
+.fx-add h3 { margin: 0; font-size: 17px; }
+.fx-today .fx-text { font-size: 15px; }
+.fx-today .ws-btn { align-self: flex-start; }
+.fx-fresh { margin: 2px 0 0; }
+.fx-fresh .fx-old { color: var(--warn, #c98a1b); font-weight: 500; }

@@ -1,0 +1,82 @@
+{
+  "prepared_date": "2026-12-10",
+  "public_pages": {
+    "homepage": {
+      "url": "https://baselattice.com/",
+      "snapshot": "evidence/live-homepage.html",
+      "http_status": 200
+    },
+    "start": {
+      "url": "https://baselattice.com/start",
+      "snapshot": "evidence/live-start.html",
+      "http_status": 200
+    },
+    "sample": {
+      "url": "https://baselattice.com/sample",
+      "snapshot": "evidence/live-sample.html",
+      "http_status": 200
+    },
+    "privacy": {
+      "url": "https://baselattice.com/privacy",
+      "snapshot": "evidence/live-privacy.html",
+      "http_status": 200
+    },
+    "terms": {
+      "url": "https://baselattice.com/terms",
+      "snapshot": "evidence/live-terms.html",
+      "http_status": 200
+    }
+  },
+  "actual_public_primary_destination": {
+    "href": "/start",
+    "steps": [
+      "Visitor sees invitation/access request page.",
+      "Name, business, work email, industry and consent are requested; optional challenge and support interest can be included.",
+      "Request is reviewed; confirmation states a code is emailed if approved.",
+      "Code redemption is required before private onboarding.",
+      "Onboarding asks about business; owner reviews a draft and approves it.",
+      "Owner workspace follows; ongoing authenticated journey was not exercised in production."
+    ]
+  },
+  "current_cta": "Get my free plan",
+  "expectation_mismatch": "Suggests an immediately available one-time deliverable; actual public destination is a reviewed access request. Desktop hero code note partially qualifies this, but does not state if approved. At tested mobile 390×844 and 320×568 views both early-access eyebrow and code-delay note are hidden.",
+  "recommended_primary": "Request early access",
+  "recommended_secondary": "See how it works",
+  "secondary_destination_condition": "Update the ungated destination to show conversation, plan review and workspace before changing the label from See a sample plan.",
+  "returning_users": "I have a code → /start?invite=1; Sign in → /pilot",
+  "commercial_terms": [
+    "Plan and owner workspace free during early access for testing/feedback.",
+    "No payment details required; request does not start a paid subscription.",
+    "Requests reviewed and acceptance not guaranteed.",
+    "Only owner account; team directory entries do not create access.",
+    "Human support/import help separately agreed; three-month support dates and arrangements recorded if agreed.",
+    "Any future paid service price/scope explained separately.",
+    "Access after early access not guaranteed; features/limits may change.",
+    "No uninterrupted availability or particular financial result promised."
+  ],
+  "copy_defects": [
+    "Homepage says only plan use while privacy lists service operation, provider processing and saved conversations.",
+    "Homepage says nothing saved until yes while privacy states chat saved even when proposals not applied.",
+    "Homepage data deletion language lacks retained-record/provider scope.",
+    "Financial example omits direct-cost and no-extra-revenue assumptions and uses unqualified profit.",
+    "Fixes it overstates what a fictional plan demonstrates.",
+    "Live support eligibility and local construction/interiors restriction differ."
+  ],
+  "product_naming": {
+    "BaseLattice": "Company/product brand",
+    "Rodo": "AI business companion",
+    "Pilot": "Preferred name for owner business workspace after plain-language introduction",
+    "collision": "Existing #pilot and offer=pilot indicate the guided human-support programme. Use Guided support publicly for that programme; preserve existing technical routes until separately scoped."
+  },
+  "limitations": [
+    "Only public HTML, parent-captured screenshots and local source inspected; live public page availability does not verify authenticated feature operation.",
+    "Source code is mutable and includes existing uncommitted user work.",
+    "No proof of scheduled worker execution, AI response quality, provider retention operation, regulatory compliance or commercial outcomes.",
+    "No separate user screenshot available in attachment folder at review start. Parent-captured live desktop and mobile screenshots were inspected as supplemental evidence."
+  ],
+  "moderator_resolution": {
+    "canonical_primary": "Request free access",
+    "reason": "Final recommendation retains the free-offer wording while making early-access duration, review and code-if-approved conditions visible. Original independent recommendation Request early access is preserved above as a dissenting wording alternative.",
+    "functional_claim_release_gate": "Applies to all current-function prose and all visuals; local implementation alone is insufficient."
+  }
+}

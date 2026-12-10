@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rodo — agentic pilot implementation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080808;color:#f5f5f5;font:16px/1.65 system-ui,sans-serif}main{max-width:1040px;margin:auto;padding:40px 24px 80px}h1,h2{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(32px,6vw,50px)}h2{font-size:25px;margin-top:40px}p,li,td{color:#bdbdbd}a{color:#fff}small{color:#999}.notice,.example{padding:22px;border:1px solid #333;border-radius:14px}strong{color:#fff}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:14px 10px;border-bottom:1px solid #333;vertical-align:top}.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}figure{margin:0}figure img{width:100%;display:block;border:1px solid #333;border-radius:12px}figcaption{margin-top:10px;color:#aaa}@media(max-width:680px){.screens{grid-template-columns:1fr}figure{max-width:390px}}
+</style>
+<main>
+<small>10 December 2026 · current local implementation</small>
+<h1>Rodo brings the next action forward.</h1>
+<p class="notice"><strong>Implemented locally. Not committed, pushed or deployed.</strong> The owner selected in-app alerts. Scheduled reviews require explicit opt-in and start running on AWS only after the pilot backend and schedule are deployed. Live model quality and deployed scheduling still require staging verification.</p>
+<p>Rodo can investigate saved business records using read tools, connect them with the approved plan and earlier conversations, surface action alerts, and prepare changes for the owner to approve.</p>
+<section class="example"><strong>Example alert</strong><p>A customer invoice is overdue. Rodo shows the recorded amount, invoice date, why it needs attention and a suggested next step. The owner can open the invoice, discuss it with Rodo, snooze the alert or prepare a follow-up task. The task is saved only after approval.</p></section>
+<h2>What is implemented</h2>
+<table><thead><tr><th>Capability</th><th>Current behaviour</th></tr></thead><tbody>
+<tr><td>Read and investigate</td><td>A bounded model/tool loop can search every saved workspace record by name, type, status, person, project and date. Counts come from stored records. Individual records and their revisions can be retrieved before changes are proposed.</td></tr>
+<tr><td>Business context</td><td>Tools retrieve the confirmed business story, strategy, workflow, risks, responsibilities and measures. Earlier saved planning and assistant messages are searchable. Proposed, saved and skipped actions remain distinct.</td></tr>
+<tr><td>Action alerts</td><td>Checks cover late and blocked tasks, missing responsibilities/dates, project delivery, invoices, bills, payment timing, risks, reminders, orders, recorded stock and contracts. Each alert shows its reason, next step and supporting records.</td></tr>
+<tr><td>Owner control</td><td>Snooze for a day, dismiss or reopen an alert. A material evidence or severity change can reopen it. Preparation is idempotent; repeated clicks do not create extra tasks. A prepared suggestion is rejected if the condition has since changed or resolved.</td></tr>
+<tr><td>Scheduled watch</td><td>Off by default. Once enabled, hourly recorded-date/status checks and at most one AI review every 24 hours can run while the app is closed. Alerts are shown in the app on return. The owner’s time zone is saved on opt-in.</td></tr>
+<tr><td>Longer agent requests</td><td>Text requests use the existing background worker on AWS, with polling and reload recovery. Local development runs synchronously with mock AI. Job claims, completion and credit refunds are retry-safe.</td></tr>
+<tr><td>Evidence and freshness</td><td>Answers link to the exact source record, including its update date. Cached AI alerts are hidden when the workspace/plan snapshot changes. Failed tool reads suppress proposed actions and AI alerts.</td></tr>
+<tr><td>Privacy and deletion</td><td>Tools receive only the authenticated business’s data. New background AI processing has separate consent. Watch results and alert choices are included in the planning export and covered by workspace deletion. No email or WhatsApp delivery was added.</td></tr>
+</tbody></table>
+<h2>How the owner uses it</h2>
+<ol>
+<li>Keep the business’s tasks, dates, statuses and money records current.</li>
+<li>Open the bell or Rodo’s next-actions area to review active alerts.</li>
+<li>Choose <strong>Prepare next step</strong> to review a suggested follow-up, then <strong>Add</strong> to save it.</li>
+<li>Enable <strong>scheduled Rodo reviews</strong> in Settings for reviews while away. This is separate from the existing weekly review preference.</li>
+</ol>
+<h2>Boundaries of this pilot</h2>
+<ul>
+<li>It tracks saved BaseLattice records. External bank accounts, email, WhatsApp and other business systems are not connected.</li>
+<li>In-app alerts appear when the app is opened; push notifications and external delivery are not included.</li>
+<li>Stored statuses do not verify that physical work was completed. Financial checks do not establish a bank balance, reconcile partial receipts or guarantee profit.</li>
+<li>Structured-record, approved-plan and conversation retrieval are implemented. Original attachments are available only during submission; a persistent document library, embeddings and document RAG are not included. Spreadsheet limits are now disclosed.</li>
+<li>AI suggestions still need review. Mock and protocol tests prove application mechanics, not live model judgement.</li>
+</ul>
+<h2>Verification and release</h2>
+<p><strong>112 automated tests passed. 20 integrated browser checks passed with no JavaScript page errors.</strong> Separate browser fixtures also checked exact record links, invalid-link handling, partial alert coverage and queued-job recovery. Mobile widths 320 and 390 pixels and desktop width 1440 pixels were exercised.</p>
+<p>The Lambda bundle builds. Both SAM templates validate with lint. Tests use synthetic businesses, mock AI and disabled email; no production records were modified and no provider calls or deployments were performed.</p>
+<p><a href="rodo-verification/api-tests.log">Automated test log</a> · <a href="rodo-verification/results.json">Integrated browser checks</a></p>
+<p>Release the pilot backend, worker, assets and schedule together. Shared AI, store, key-value, worker and export code is included; future commits should follow the repository’s SHARED convention. The legacy schedule is disabled when the standalone pilot API is configured. Privacy and terms changes also need the website release. Enable watch only after the owner agrees, then verify a full live-AI conversation and an app-closed scheduled review on staging before production.</p>
+<h2>Mobile views of the flow</h2>
+<div class="screens">
+<figure><a href="rodo-verification/attention-390.png"><img src="rodo-verification/attention-390.png" alt="Rodo action alerts with evidence and next steps"></a><figcaption>Review next actions</figcaption></figure>
+<figure><a href="rodo-verification/prepare-390.png"><img src="rodo-verification/prepare-390.png" alt="A suggested follow-up task awaiting owner approval"></a><figcaption>Approve a follow-up</figcaption></figure>
+<figure><a href="rodo-verification/watch-settings-390.png"><img src="rodo-verification/watch-settings-390.png" alt="Scheduled review opt-in in workspace Settings"></a><figcaption>Enable reviews while away</figcaption></figure>
+</div>
+</main>
+</html>

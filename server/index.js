@@ -9,3 +9,5 @@ try {
   process.exit(1);
 }
 app.listen(config.port, () => console.log(`BaseLattice running on http://localhost:${config.port}  (${describe()})`));
+const { startLocalRodoWatch } = await import('./rodo-agent.js');
+startLocalRodoWatch();

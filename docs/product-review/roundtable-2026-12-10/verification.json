@@ -1,0 +1,92 @@
+{
+  "date": "2026-12-10",
+  "scope": "Research documents only; no app code or live state changed",
+  "csv_count": 10,
+  "data_rows": 227,
+  "simulated_experts": 35,
+  "research_sources": 20,
+  "checks": [
+    "Exact requested headers and column order",
+    "227 complete data rows; no empty fields",
+    "UTF-8 BOM, quote-all, CRLF; CSV round-trip equality",
+    "Expert IDs E01-E35 present once; disagreement references resolve",
+    "No unresolved source placeholders or formula-leading cells",
+    "All 12 numbered synthesis topics present",
+    "Independent reviews completed; folder tracking distinguished from permissions",
+    "Governing weekly effort targets aligned across roadmap, experiments and synthesis",
+    "Selected capture replay distinguished from conditional batch CSV import"
+  ],
+  "evidence_limit": "Recommendations and thresholds remain hypotheses. Checks do not establish efficacy, legal compliance, deployment or comprehensive security.",
+  "files": [
+    {
+      "file": "01_expert_panel_responses.csv",
+      "rows": 35,
+      "columns": 17,
+      "sha256": "8330add961fd225607ebc07dc70f0d82ca311595f45b6ca9dd17c71b8c341161",
+      "bytes": 66664
+    },
+    {
+      "file": "02_onboarding_and_migration.csv",
+      "rows": 15,
+      "columns": 12,
+      "sha256": "b5685f18e09c4734be05da4d50ce48db603c54efcdac6f21417a781cb8d1d18d",
+      "bytes": 11462
+    },
+    {
+      "file": "03_continuous_context_acquisition.csv",
+      "rows": 26,
+      "columns": 13,
+      "sha256": "0f3b5a59256608d6d466ed0cfb1943facb81ab558e5b7acd7b9153e233e12b9a",
+      "bytes": 15539
+    },
+    {
+      "file": "04_pilot_feature_prioritisation.csv",
+      "rows": 34,
+      "columns": 12,
+      "sha256": "098577056f4332b43d0e9993157a5bdec703bee1712c2545f63bdd1e23acf476",
+      "bytes": 21542
+    },
+    {
+      "file": "05_rodo_behaviour_framework.csv",
+      "rows": 26,
+      "columns": 10,
+      "sha256": "ffec8d10771339569a3f24520c125d6757a330bf892b5fe8fa731bcd1aabd8b2",
+      "bytes": 25504
+    },
+    {
+      "file": "06_expert_disagreements.csv",
+      "rows": 16,
+      "columns": 9,
+      "sha256": "dbf3bf659a76776d7179f4fd7aadf18f75145204b81ca291a5a7129e12a47a75",
+      "bytes": 13929
+    },
+    {
+      "file": "07_product_risk_register.csv",
+      "rows": 25,
+      "columns": 10,
+      "sha256": "aee089af8832afa40d143e743ce401c3a0c45c69585f10f32f659dbfed29cb8a",
+      "bytes": 18409
+    },
+    {
+      "file": "08_mvp_roadmap.csv",
+      "rows": 16,
+      "columns": 10,
+      "sha256": "d36c949995af3cd46cdab0ccb542cd16dc57aad011c3e3373dd7e4705f76c46f",
+      "bytes": 18318
+    },
+    {
+      "file": "09_customer_validation_experiments.csv",
+      "rows": 14,
+      "columns": 10,
+      "sha256": "af7468a7d57e578df7ded3b977597fa62c687a627db45d03890934e98f06a907",
+      "bytes": 18490
+    },
+    {
+      "file": "10_research_sources.csv",
+      "rows": 20,
+      "columns": 8,
+      "sha256": "cced2fc1eed313944faba30ee0a07db992799dfc1cdd9136fc05899322d56ada",
+      "bytes": 10400
+    }
+  ]
+}

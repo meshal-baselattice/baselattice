@@ -63,9 +63,17 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
   assert.equal((await owner('/api/session')).status, 401);
   assert.equal((await owner('/api/invite/redeem', { code: 'NOPE-NOPE' })).status, 400);
+  assert.deepEqual((await owner('/api/invite/check?code=NOPE-NOPE')).body, { state: 'invalid' });
+  assert.equal((await owner(`/api/invite/check?code=${inv.code.toLowerCase()}`)).body.state, 'ok', 'checking does not use the code');
   const red = await owner('/api/invite/redeem', { code: inv.code.toLowerCase() });
   assert.equal(red.status, 200);
-  assert.equal((await client()('/api/invite/redeem', { code: inv.code })).status, 400, 'single-use code');
+  const again = await client()('/api/invite/redeem', { code: inv.code });
+  assert.equal(again.status, 400, 'single-use code');
+  assert.equal(again.body.state, 'used');
+  assert.deepEqual((await owner(`/api/invite/check?code=${inv.code}`)).body, { state: 'used', started: { status: 'consent', mine: true } }, 'this browser can carry on');
+  assert.equal((await owner('/api/invite/check?code=NOPE-NOPE')).body.started.mine, false, 'a different code is not this conversation');
+  assert.deepEqual((await client()(`/api/invite/check?code=${inv.code}`)).body, { state: 'used' }, 'another browser cannot');
+  assert.deepEqual((await client()('/api/invite/check')).body, { state: 'none' });
 
   let s = (await owner('/api/session')).body;
   assert.equal(s.status, 'consent');
@@ -77,6 +85,15 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
   assert.equal(s.answers, 6);
   assert.equal(s.messages.length, 13);
   assert.equal(s.messages.at(-1).role, 'assistant');
+  // Business notes: each links back to the answer it came from; the owner's correction sticks.
+  const first = s.notes.find(n => n.id === 'answer-1');
+  assert.equal(s.messages[first.source].content, 'Answer number 1');
+  assert.equal(first.kind, 'fact');
+  assert.ok(s.notes.some(n => n.kind === 'interpretation') && s.notes.some(n => n.kind === 'assumption'));
+  assert.equal(s.turn, 6);
+  s = (await owner('/api/session/note', { id: 'early-read', text: 'Same-week delivery wins the work.' })).body;
+  assert.deepEqual(s.notes.find(n => n.id === 'early-read'), { id: 'early-read', group: 'advantage', kind: 'fact', text: 'Same-week delivery wins the work.', source: first.source + 2, turn: 6, edited: true });
+  assert.equal((await owner('/api/session/note', { id: 'nope', text: 'x' })).status, 404);
 
   s = (await owner('/api/session/map', { section: 'people', summary: 'Owner approves extras.' })).body;
   assert.equal(s.sections.find(x => x.id === 'people').summary, 'Owner approves extras.');
@@ -193,7 +210,7 @@ test('opening question uses the request; skipped questions are not counted as an
   let s = (await owner('/api/session/consent', { agree: true })).body;
   assert.match(s.messages[0].content, /Layla/);
   assert.match(s.messages[0].content, /story of Cedar Fitouts/);
-  assert.match(s.messages[0].content, /What do customers choose your business for\?/);
+  assert.match(s.messages[0].content, /What has changed or needs a decision in your business right now\?/);
   assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
@@ -212,4 +229,39 @@ test('clean addresses: old .html links move to the same page without .html, keep
   const page = await fetch(`${base}/start`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Request free access/);
+});
+
+test('invite check: expired codes and the first name of the invited person', async () => {
+  const owner = client();
+  const store = await import('../server/store.js');
+  const old = await store.createInvite({ label: 'Old', name: 'Ola Old', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() - 1000).toISOString() });
+  assert.deepEqual((await owner(`/api/invite/check?code=${old.code}`)).body, { state: 'expired' });
+  const named = await store.createInvite({ label: 'Named', name: 'Mona Saleh', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
+  assert.deepEqual((await owner(`/api/invite/check?code=${named.code}`)).body, { state: 'ok', name: 'Mona' }, 'first name only');
+});
+
+test('"Something has changed": the first answer can start from what changed instead of the story', async () => {
+  const owner = client(), other = client();
+  const store = await import('../server/store.js');
+  const mk = name => store.createInvite({ label: 'Change route', name, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
+  const a = await mk('Ravi Kumar'), b = await mk('Mona');
+  await owner('/api/invite/redeem', { code: a.code });
+  let s = (await owner('/api/session/consent', { agree: true })).body;
+  assert.equal(s.entry, 'story');
+  s = (await owner('/api/session/answer', { text: 'A customer owes AED 60,000 and is 45 days late. I must decide by Friday.', route: 'change' })).body;
+  assert.equal(s.entry, 'change');
+  assert.equal(s.messages[0].content, "Hi Ravi, I'm Rodo. What has changed, and when do you need to decide?", 'the question they answered is the one saved');
+  assert.equal(s.messages[1].role, 'user');
+  assert.equal(s.messages.length, 3);
+  s = (await owner('/api/session/answer', { text: 'Second answer.', route: 'change' })).body;
+  assert.equal(s.messages.filter(m => m.role === 'assistant' && /What has changed/.test(m.content)).length, 1, 'only the opening changes');
+  // Without the route the story question stays.
+  await other('/api/invite/redeem', { code: b.code });
+  await other('/api/session/consent', { agree: true });
+  s = (await other('/api/session/answer', { text: 'Speed.' })).body;
+  assert.equal(s.entry, 'story');
+  assert.match(s.messages[0].content, /What has changed or needs a decision in your business right now\?/);
+  // Estimates and unknowns are kept apart from facts.
+  s = (await other('/api/session/answer', { text: 'About 20 a week.' })).body;
+  assert.deepEqual(['estimate', 'unknown'].map(k => s.notes.some(n => n.kind === k)), [true, true]);
 });

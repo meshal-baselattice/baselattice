@@ -1,0 +1,69 @@
+/* A small, optional introduction to the three Rodo characters. */
+.rodo-team { --rt-panel: var(--panel, #101010); --rt-line: var(--line2, #333); --rt-ink: var(--ink, #f5f5f5); --rt-mute: var(--mute, #a6a6a6); color: var(--rt-ink); min-width: 0; margin: 16px 0; font: inherit; }
+.rodo-team *, .rodo-team *::before, .rodo-team *::after { box-sizing: border-box; }
+.rodo-team-heading { display: grid; gap: 5px; margin-bottom: 14px; }
+.rodo-team .rodo-team-heading h2 { margin: 0; color: inherit; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+.rodo-team .rodo-team-heading p { margin: 0; font-size: 14px; color: var(--rt-mute); }
+.rodo-team-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.rodo-team .rodo-team-card { appearance: none; display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; min-width: 0; min-height: 130px; padding: 15px; margin: 0; border: 1px solid var(--rt-line); border-radius: 14px; background: var(--rt-panel); color: var(--rt-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .18s ease, background-color .18s ease; }
+.rodo-team .rodo-team-card:hover { border-color: var(--rt-mute); }
+.rodo-team .rodo-team-card[aria-pressed="true"] { border-color: var(--rt-ink); box-shadow: inset 0 0 0 1px var(--rt-ink); }
+.rodo-team-art { display: grid; place-items: center; height: 104px; min-width: 0; overflow: visible; }
+.rodo-team-art .rodo { --s: 104px !important; }
+.rodo-team-copy { display: grid; gap: 7px; min-width: 0; }
+.rodo-team-name { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.rodo-team-description { display: block; color: var(--rt-mute); font-size: 13px; line-height: 1.5; }
+.rodo-team .rodo-team-status { margin: 12px 0 0; color: var(--rt-mute); font-size: 12px; line-height: 1.5; }
+.rodo-team-fallback { display: inline-grid; place-items: center; width: 50px; height: 50px; border: 1px solid var(--rt-line); border-radius: 50%; font-weight: 600; }
+.rodo-team-compact { padding: 0; border: 1px solid var(--rt-line); border-radius: 14px; background: var(--rt-panel); }
+.rodo-team-compact > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 14px; list-style: none; color: var(--rt-ink); font-size: 14px; font-weight: 550; line-height: 1.4; cursor: pointer; }
+.rodo-team-compact > summary::-webkit-details-marker { display: none; }
+.rodo-team-thumbs { display: inline-flex; align-items: flex-end; flex: 0 0 auto; gap: 0; min-width: 68px; }
+.rodo-team-thumbs .rodo + .rodo { margin-left: -3px; }
+.rodo-team-toggle { margin-left: auto; flex: 0 0 auto; font-size: 20px; line-height: 1; font-weight: 400; transition: transform .18s ease; }
+.rodo-team-compact[open] > summary .rodo-team-toggle { transform: rotate(45deg); }
+.rodo-team-compact > .rodo-team-content { padding: 0 12px 12px; }
+.rodo-team-compact .rodo-team-card { border-radius: 10px; }
+.rodo-team-expressions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 14px; }
+.rodo-team-expressions > span { flex-basis: 100%; color: var(--rt-mute); font-size: 12px; }
+.rodo-team .rodo-team-expressions button { appearance: none; min-height: 36px; padding: 6px 11px; border: 1px solid var(--rt-line); border-radius: 8px; background: transparent; color: var(--rt-mute); font: inherit; font-size: 12px; cursor: pointer; }
+.rodo-team .rodo-team-expressions button[aria-pressed="true"] { border-color: var(--rt-ink); color: var(--rt-ink); }
+.rodo-team .rodo-team-card:focus-visible, .rodo-team > summary:focus-visible, .rodo-team .rodo-team-expressions button:focus-visible { outline: 2px solid var(--rt-ink); outline-offset: 3px; }
+@media (min-width: 640px) {
+  .rodo-team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rodo-team .rodo-team-card { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 12px; padding: 18px 14px; text-align: center; }
+  .rodo-team-art { height: 130px; width: 100%; }
+  .rodo-team-art .rodo { --s: 120px !important; }
+  .rodo-team-name { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rodo-team *, .rodo-team *::before, .rodo-team *::after { transition: none !important; }
+}
+
+/* A small workspace companion group; the business records remain the main content. */
+.rodo-corner { position: fixed; z-index: 40; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 24px); margin: 0; }
+.rodo-corner-group { display: flex; align-items: flex-end; gap: 8px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.rodo-team .rodo-corner-character { appearance: none; display: grid; justify-items: center; align-content: start; gap: 2px; width: 66px; min-width: 44px; min-height: 84px; margin: 0; padding: 4px 2px; border: 0; border-radius: 14px; background: transparent; color: var(--rt-ink); font: inherit; cursor: pointer; }
+.rodo-team .rodo-corner-character:hover { background: transparent; }
+.rodo-team .rodo-corner-character:focus-visible, .rodo-team .rodo-corner-ask:focus-visible, .rodo-team .rodo-corner-dismiss:focus-visible { outline: 2px solid var(--rt-ink); outline-offset: 3px; }
+.rodo-corner-art { display: grid; place-items: end center; height: 64px; width: 100%; }
+.rodo-corner-art .rodo { --s: 64px !important; }
+.rodo-corner-label { color: var(--rt-mute); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.rodo-corner-greeting { position: absolute; right: 0; bottom: calc(100% + 12px); width: 260px; max-width: calc(100vw - 24px); padding: 18px; border: 1px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel); color: var(--rt-ink); box-shadow: 0 12px 32px rgba(0, 0, 0, .14); }
+.rodo-corner-greeting[hidden] { display: none !important; }
+.rodo-corner .rodo-corner-hi { margin: 0 40px 4px 0; font-size: 21px; line-height: 1.3; font-weight: 650; letter-spacing: -.02em; }
+.rodo-corner .rodo-corner-role { margin: 0 26px 12px 0; color: var(--rt-mute); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.rodo-team .rodo-corner-dismiss { appearance: none; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--rt-mute); cursor: pointer; }
+.rodo-team .rodo-corner-dismiss:hover { background: var(--panel2, #202020); }
+.rodo-team .rodo-corner-ask { appearance: none; display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--rt-ink); border-radius: 999px; background: var(--rt-ink); color: var(--rt-panel); font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; }
+body.ws-locked .rodo-corner, body.voice-on .rodo-corner, body.dialog-open .rodo-corner { visibility: hidden; pointer-events: none; }
+@media (max-width: 899px) {
+  .rodo-corner { right: max(12px, env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .rodo-team .rodo-corner-character { width: 58px; min-height: 76px; }
+  .rodo-corner-art { height: 54px; }
+  .rodo-corner-art .rodo { --s: 54px !important; }
+  .rodo-corner-label { font-size: 10px; }
+  .ws:has([data-rodo-corner]) .ws-main { padding-bottom: calc(184px + env(safe-area-inset-bottom)); }
+  .ws:has(.ws-main input:focus, .ws-main textarea:focus, .ws-main select:focus, .ws-main [contenteditable="true"]:focus) .rodo-corner { visibility: hidden; pointer-events: none; }
+}
+@media print { .rodo-corner { display: none !important; } }

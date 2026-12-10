@@ -1,0 +1,64 @@
+{
+  "purpose": "Every existing observed screen/state and every proposed concept scored on all 22 requested dimensions. Values are editorial design hypotheses, not usability measurements or population statistics.",
+  "dimensions": [
+    "Simplicity",
+    "Five-second comprehension",
+    "Cognitive load",
+    "Mobile usability",
+    "Accessibility",
+    "Interaction efficiency",
+    "Time to first value",
+    "Business context acquisition",
+    "AI usability",
+    "Proactive assistance",
+    "User control",
+    "Trust",
+    "Emotional experience",
+    "Professional credibility",
+    "Information discoverability",
+    "Product differentiation",
+    "Long-term engagement",
+    "Scalability",
+    "Technical feasibility",
+    "Performance",
+    "Operating cost",
+    "Future adaptability"
+  ],
+  "scale": {
+    "1-2": "Severe predicted burden or documented integrity/clarity problem relevant to the screen.",
+    "3-4": "Material observed friction or limited support for intended task.",
+    "5": "Neutral/indirect relevance or insufficient observation; not an absent-feature defect.",
+    "6-7": "Useful observed interaction support with meaningful scope/validation limits.",
+    "8-9": "Strong bounded design support, such as explicit approval or recovery, still unmeasured with real customers.",
+    "10": "Reserved for unusually well-supported task-specific design; not used for current-screen ratings."
+  },
+  "direction": "Higher always better. Cognitive load means lower burden; Operating cost means lower projected cost.",
+  "coverage": {
+    "existingScreens": 46,
+    "existingCells": 1012,
+    "concepts": 10,
+    "conceptCells": 220,
+    "productionViewportViews": 45,
+    "localViewportViews": 81,
+    "productionObservedScreens": 10,
+    "localMockObservedScreens": 36
+  },
+  "limits": [
+    "Public production gates do not support scoring inaccessible private model behavior as tested.",
+    "Private ratings describe only isolated synthetic UI and source-supported interactions.",
+    "Real AI accuracy, customer comprehension, emotions, retention, operating cost, load scalability and field performance were not measured.",
+    "Neutral 5 marks indirect relevance/insufficient data, not a bad screen or a requirement to add AI everywhere.",
+    "Accessibility scores reflect partial observed affordances; only rendered light-green contrast pair has explicit arithmetic failure evidence; no conformance certification.",
+    "Screen-specific scores apply to the stated screen/state; integrity failure-state ratings are not whole-product ratings.",
+    "No composite ranking or simulated majority vote determines the final director recommendation.",
+    "Concept scores preserved exactly from independently drafted design_concepts.json; optional prototypes are wireframes, not evidence of feasibility."
+  ],
+  "sourceFiles": [
+    "evidence/screen_inventory.json",
+    "evidence/production-observations.json",
+    "evidence/local-observations.json",
+    "evidence/local-supplement-observations.json",
+    "data/design_concepts.json"
+  ],
+  "baseline": "Fresh 10 December 2026 review. Existing worktree includes uncommitted app changes; local code may differ from deployed production."
+}

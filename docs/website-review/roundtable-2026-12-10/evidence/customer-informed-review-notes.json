@@ -1,0 +1,97 @@
+{
+  "reviewed_at_utc": "2026-12-10T12:08:20+00:00",
+  "method": "Separate informed review after frozen blind exercise. Read supplied onboarding/capability audit artifacts and 04,06,07,08,09,12 CSVs, plus public /start snapshot markup. No application source opened, form submitted, invitation execution tested, or frozen/root artifact edited. CSV row references count the header as row 1 and refer to the versions read for this review.",
+  "positive_checks": [
+    {
+      "source": "08_final_website_copy.csv rows 9 and 18; 07_final_content_decisions.csv row 27",
+      "finding": "Proposed access note and free FAQ correctly limit free to early access; the pack does not promise permanent free access."
+    },
+    {
+      "source": "08_final_website_copy.csv rows 21-24",
+      "finding": "Proposed copy distinguishes sent-answer/conversation saving from approving record changes, identifies operator/provider handling, avoids complete-deletion guarantees, and states one owner account."
+    },
+    {
+      "source": "08_final_website_copy.csv row 36",
+      "finding": "Financial arithmetic is correct: AED 250,000 minus AED 200,000 is AED 50,000/20%; AED 15,000 additional direct costs with unchanged revenue leaves AED 35,000/14%. Overheads and tax are explicitly excluded, and the scenario is fictional."
+    },
+    {
+      "source": "04_hero_component_evaluation.csv row 11; 06_homepage_concept_comparison.csv row 4; 08_final_website_copy.csv rows 6-10; 12_concept_scorecard.csv rows 28-40",
+      "finding": "C3 is coherent across component, concept, final copy and scorecard: an owner outcome leads to context, a bounded Rodo question and an owner-chosen next step. Its 13 criterion scores average 8.692, highest among these supplied concepts, but all are labelled expert hypotheses rather than customer evidence."
+    },
+    {
+      "source": "07_final_content_decisions.csv rows 25-26; 08_final_website_copy.csv row 20",
+      "finding": "No ongoing external research, scenario engine, always-connected data or autonomous actions are promised. Lack of automatic accounting/CRM/email/message connection is stated."
+    }
+  ],
+  "issues": [
+    {
+      "id": "IR01",
+      "priority": "medium",
+      "source": "evidence/onboarding-alignment.json recommended_primary versus 06 row 4, 07 row 11, 08 rows 8-9 and 09 row 5",
+      "quoted_text": "Request early access / Request free access",
+      "issue": "Two canonical recommendations coexist. Both can be accurate if the limited free period and conditional review are always visible, but the evidence and final decision should use one canonical label.",
+      "suggested_correction": "Choose one canonical CTA and update all proposed decisions/test conditions to match; preserve the full early-access, review and if-approved note."
+    },
+    {
+      "id": "IR02",
+      "priority": "high before publication",
+      "source": "08_final_website_copy.csv row 33 versus evidence/live-start.html invited-welcome and access-expectations markup",
+      "quoted_text": "Reuse existing invited/resume/recovery flows / Private to you. Never sold or used to train AI. / We read every request and email you a code.",
+      "issue": "Reusing existing flows can retain copy that conflicts with the proposed qualified privacy and approval model. Private to you can imply no operator/provider access; the invitation list promises a code without conditional approval. The no-training assurance requires its own provider-policy evidence.",
+      "suggested_correction": "Preserve flow behaviour while explicitly replacing or reviewing all retained welcome, invite, resume, recovery, footer and reassurance copy; qualify approval and free duration consistently. Do not treat the proposed homepage rewrite as fixing these other states."
+    },
+    {
+      "id": "IR03",
+      "priority": "medium before publication",
+      "source": "08_final_website_copy.csv rows 7,14,22 and 12_concept_scorecard.csv row 31",
+      "quoted_text": "Current demo-data workspace crop; gate on live parity / No unverified continuous connectivity, research automation or guaranteed result is promised.",
+      "issue": "The screenshot has an explicit deployment-parity gate, while prose about current ongoing workspace assistance can read as ready to ship. Capability evidence distinguishes local implementation, public description and unverified production behaviour; absence of extreme claims alone does not verify all positive claims.",
+      "suggested_correction": "Make deployed parity a release gate for every current-function claim, including workspace assistance and record-change approval, and qualify the C3 product-accuracy rationale as provisional. Ongoing monitoring and research must remain excluded until specifically evidenced."
+    },
+    {
+      "id": "IR04",
+      "priority": "medium",
+      "source": "09_customer_validation_plan.csv row 3",
+      "quoted_text": "C3 gives a clearer first impression than the current financial hero without losing credibility / C3 ≥12/15 category accuracy",
+      "issue": "The success threshold only assesses absolute C3 performance. It does not define comparison with the control or a criterion for the without-losing-credibility part of the hypothesis. With 15 per group, superiority would remain highly uncertain.",
+      "suggested_correction": "Either frame the test as a directional accuracy screen and report both groups without a winner claim, or predefine a meaningful comparison and credibility measure with uncertainty and adequate sample planning."
+    },
+    {
+      "id": "IR05",
+      "priority": "medium",
+      "source": "09_customer_validation_plan.csv row 4",
+      "quoted_text": "explain the mechanism better than decorative mascot alone / 8 no-visual, 8 short conversation, 8 current Pilot crop",
+      "issue": "There is no decorative-mascot-only group, so the specified study cannot answer its hypothesis.",
+      "suggested_correction": "Change the hypothesis to compare against no visual, or add a matched decorative-mascot-only condition and revise sample assumptions."
+    },
+    {
+      "id": "IR06",
+      "priority": "medium",
+      "source": "09_customer_validation_plan.csv row 13",
+      "quoted_text": "10% to 13%, two-sided 5%, 80% power ≈1,800 per arm / lower bound exceeds business-chosen worthwhile effect",
+      "issue": "About 1,800 per arm is a plausible sample to detect a three-percentage-point difference against zero, not to establish that the lower confidence bound exceeds a three-point superiority margin at an expected true three-point effect. The sample example and success rule need a shared estimand and margin.",
+      "suggested_correction": "Distinguish the expected alternative from the minimum worthwhile margin. If lower confidence bound must exceed a positive margin, power that margin-based hypothesis using an expected effect above the margin; otherwise keep the zero-effect test and report practical uncertainty separately."
+    },
+    {
+      "id": "IR07",
+      "priority": "low to medium",
+      "source": "09_customer_validation_plan.csv rows 5,7,9,10,12",
+      "quoted_text": "No critical human-expert misidentification / ≥2/8 mistake Rodo for a human advisor",
+      "issue": "Some possible outcomes fall between success and failure without an explicit inconclusive classification. Row 7, for example, permits neither success nor the stated failure with one critical misidentification. Multi-metric rows can miss one success threshold without crossing any failure threshold.",
+      "suggested_correction": "State globally that any outcome not meeting all success criteria or a failure rule is inconclusive; define whether any critical factual/access misconception independently requires revision."
+    },
+    {
+      "id": "IR08",
+      "priority": "medium",
+      "source": "09_customer_validation_plan.csv row 13",
+      "quoted_text": "Qualified approved requests / unique eligible assigned visitors",
+      "issue": "Approval is downstream of a human review and possibly long latency. Variant-aware review, changed capacity or unequal follow-up windows could bias the primary conversion metric even after visitor randomisation.",
+      "suggested_correction": "Predefine qualification/approval rules, keep reviewers blind to variant where feasible, and use one equal, stated maturation window or a predeclared censoring method for pending requests."
+    }
+  ],
+  "frozen_artifact_sha256": {
+    "docs/website-review/roundtable-2026-12-10/02_customer_first_impressions.csv": "073f1a7f4fa2761616d7580560063d896ecba840c7a6e6fdb576ef6756d56ee6",
+    "docs/website-review/roundtable-2026-12-10/evidence/blind-first-impressions.json": "af288c450380975c5abed6362ebd71a89036627631547df4f27fd7bcff89ff5e",
+    "docs/website-review/roundtable-2026-12-10/evidence/customer-expert-rows.json": "67b7d720900b0c469994b7bf05e7b961903e8d615e421c40d7813587f4ebe6b7"
+  }
+}

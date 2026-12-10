@@ -6,7 +6,7 @@ import { sessionIdFor, randomToken } from './store.js';
 import { interviewTurn, effectiveLimits } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
-import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion } from './prompts.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
 import { ensurePilot, issuePilotAccess, pilotView } from './pilot.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 
@@ -24,11 +24,29 @@ async function loadSession(req) {
 }
 export const needSession = wrap(async (req, res, next) => {
   const s = await loadSession(req);
-  if (!s) return res.status(401).json({ error: 'No onboarding found. Use your invite code or resume link.' });
+  if (!s) return res.status(401).json({ error: 'No saved plan found. Use your invitation code or private planning link.' });
   req.s = s;
   next();
 });
 const getMap = s => JSON.parse(s.map_json || '{}');
+const getNotes = s => { try { const n = JSON.parse(s.notes_json || '[]'); return Array.isArray(n) ? n : []; } catch { return []; } };
+/* Business notes from this turn. A note keeps the answer it first came from until its text changes;
+   notes the owner corrected stay exactly as the owner wrote them. */
+function mergeNotes(prev, incoming, turn, source) {
+  const byId = new Map(prev.map(n => [n.id, n])), seen = new Set(), out = [];
+  for (const n of Array.isArray(incoming) ? incoming : []) {
+    const id = clean(n?.id, 40).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    const text = clean(n?.text, 240);
+    if (!id || !text || seen.has(id) || !NOTE_GROUPS.includes(n.group) || !NOTE_KINDS.includes(n.kind)) continue;
+    seen.add(id);
+    const old = byId.get(id);
+    if (old?.edited) { out.push(old); continue; }
+    const same = old && old.text === text && old.kind === n.kind && old.group === n.group;
+    out.push({ id, group: n.group, kind: n.kind, text, source: same ? old.source : source, turn: same ? old.turn : turn });
+  }
+  for (const o of prev) if (o.edited && !seen.has(o.id)) out.push(o);
+  return out.slice(0, 16);
+}
 
 // What the owner's page shows. Admin uses it too, to view an onboarding.
 export async function sessionState(s) {
@@ -45,6 +63,10 @@ export async function sessionState(s) {
     sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
     messages: messages.map(({ role, content, section }) => ({ role, content, section })),
     insight: s.insight || '',
+    // What Rodo has understood so far; turn tells the page which notes changed with the latest answer.
+    notes: getNotes(s),
+    entry: s.entry || 'story',
+    turn: s.turns || 0,
     ready: !!s.ready,
     answers,
     // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
@@ -54,20 +76,48 @@ export async function sessionState(s) {
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
     review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
     generationError: s.gen_error || null,
+    // Only expose actual persisted lifecycle state. No inferred research/verification phases.
+    generation: {
+      status: s.status === 'generating' ? 'in_progress' : s.gen_error ? 'failed' : fw ? 'ready' : 'idle',
+      startedAt: s.status === 'generating' && Number.isFinite(s.gen_started) ? new Date(s.gen_started).toISOString() : null,
+    },
     pilot: pilotView(await store.getPilot(s.id)),
   };
 }
 const stateOf = async id => sessionState(await store.getSession(id));
+// ok | used | expired | invalid (unknown or withdrawn codes look the same).
+export function inviteState(inv) {
+  if (!inv || inv.revoked) return 'invalid';
+  if (inv.expires_at && inv.expires_at < new Date().toISOString()) return 'expired';
+  if ((inv.used_sessions || 0) >= (inv.max_sessions || 1)) return 'used';
+  return 'ok';
+}
+const INVITE_PROBLEM = {
+  invalid: 'We could not find that invitation. Check the code in your email.',
+  expired: 'This invitation has expired.',
+  used: 'This invitation has already been used.',
+};
 
 export function installOnboardingRoutes({ app }) {
+  /* Look at an invitation without using it, so the start page can greet the owner or explain a problem.
+     Gives only the state and the invited person's first name; rate limited like redeeming. */
+  app.get('/api/invite/check', wrap(async (req, res) => {
+    if (await limited(req, 'code-check', 20, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const code = clean(req.query?.code, 20).toUpperCase();
+    const inv = code ? await store.getInvite(code) : null;
+    const state = code ? inviteState(inv) : 'none';
+    // started: this browser already has a conversation (its own private cookie), so it can carry on.
+    const s = await loadSession(req).catch(() => null);
+    res.set('cache-control', 'no-store').json({ state, ...(state === 'ok' && inv.name ? { name: clean(inv.name, 60).split(/\s+/)[0] } : {}), ...(s ? { started: { status: s.status, mine: !code || s.invite_code === code } } : {}) });
+  }));
+
   app.post('/api/invite/redeem', wrap(async (req, res) => {
     if (await limited(req, 'code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
     const code = clean(req.body?.code, 20).toUpperCase();
     const inv = code ? await store.getInvite(code) : null;
-    const expired = inv?.expires_at && inv.expires_at < new Date().toISOString();
-    const bad = () => res.status(400).json({ error: 'That invite code is not valid or has already been used.' });
-    if (!inv || inv.revoked || expired) return bad();
-    if (!(await store.useInvite(code))) return bad();
+    const bad = (state = inviteState(inv)) => res.status(400).json({ error: INVITE_PROBLEM[state] || INVITE_PROBLEM.invalid, state: state === 'ok' ? 'used' : state });
+    if (inviteState(inv) !== 'ok') return bad();
+    if (!(await store.useInvite(code))) return bad('used');
     const token = randomToken();
     // An invite made from an access request carries the business name the owner gave us.
     const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
@@ -108,10 +158,22 @@ export function installOnboardingRoutes({ app }) {
     if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
     if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
 
+    // "Something has changed": before the first answer, the opening question becomes the change question.
+    if (req.body?.route === 'change' && !s.entry && !s.turns) {
+      const { messages: before } = await store.sessionData(s.id);
+      if (before.length === 1 && before[0].role === 'assistant') {
+        const hi = before[0].content.match(/^Hi[^.]*?, I’m Rodo\.|^Hi[^.]*?, I'm Rodo\./)?.[0] || '';
+        await store.deleteMessage(s.id, before[0].key);
+        await store.addMessage(s.id, 'assistant', `${hi ? `${hi} ` : ''}${CHANGE_QUESTION}`);
+        await store.updateSession(s.id, { entry: 'change' });
+        s.entry = 'change';
+      }
+    }
     const key = await store.addMessage(s.id, 'user', text);
-    let out;
+    let out, source = 0;
     try {
       const { messages } = await store.sessionData(s.id);
+      source = messages.length - 1; // the answer just added: notes from this turn link back to it
       out = await interviewTurn(s, messages, getMap(s));
     } catch (err) {
       await store.deleteMessage(s.id, key); // keep history alternating; the owner can resend
@@ -121,8 +183,18 @@ export function installOnboardingRoutes({ app }) {
     const map = getMap(s);
     for (const u of out.updates || []) if (SECTION_IDS.includes(u.section)) map[u.section] = { summary: clean(u.summary, 800), status: u.status === 'done' ? 'done' : 'partial' };
     await store.addMessage(s.id, 'assistant', clean(out.message, 1200), SECTION_IDS.includes(out.section) ? out.section : null);
-    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null });
+    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null, notes_json: JSON.stringify(mergeNotes(getNotes(s), out.notes, s.turns + 1, source)) });
     res.json(await stateOf(s.id));
+  }));
+
+  // Owner corrects (or removes) one business note. No AI call, no cost. Rodo keeps the owner's words.
+  app.post('/api/session/note', needSession, wrap(async (req, res) => {
+    const id = clean(req.body?.id, 40), text = clean(req.body?.text, 240);
+    const notes = getNotes(req.s), i = notes.findIndex(n => n.id === id);
+    if (i < 0) return res.status(404).json({ error: 'That note has changed. Please try again.' });
+    if (text) notes[i] = { ...notes[i], text, kind: 'fact', edited: true, turn: req.s.turns || 0 }; else notes.splice(i, 1);
+    await store.updateSession(req.s.id, { notes_json: JSON.stringify(notes) });
+    res.json(await stateOf(req.s.id));
   }));
 
   // Owner corrects a map section directly. No AI call, no cost.
@@ -141,7 +213,7 @@ export function installOnboardingRoutes({ app }) {
      back every few seconds until the draft is ready. */
   async function startGeneration(req, res, feedback) {
     const s = req.s;
-    if (s.status === 'confirmed') return res.status(409).json({ error: 'This action plan is already confirmed. Contact support before changing the approved plan.' });
+    if (s.status === 'confirmed') return res.status(409).json({ error: 'This plan is already approved. Email hello@baselattice.com before changing it.' });
     const L = await effectiveLimits();
     const { frameworks } = await store.sessionData(s.id);
     if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used the available plan revisions. Contact hello@baselattice.com to discuss further corrections.' });
@@ -161,7 +233,7 @@ export function installOnboardingRoutes({ app }) {
 
   app.post('/api/session/generate', needSession, wrap(async (req, res) => {
     const { messages, frameworks } = await store.sessionData(req.s.id);
-    const answered = messages.filter(m => m.role === 'user').length;
+    const answered = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
     if (answered < 5 && !(req.s.ready && answered >= 3)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
     if (frameworks.length) return res.json(await sessionState(req.s));
     return startGeneration(req, res, null);
@@ -187,11 +259,11 @@ export function installOnboardingRoutes({ app }) {
   app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
     const { frameworks } = await store.sessionData(req.s.id);
     const fw = frameworks.at(-1);
-    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
+    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'There is no draft ready to approve yet.' });
     const assumptions = JSON.parse(fw.json).assumptions || [];
-    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before confirming your plan.' });
+    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before approving your plan.' });
     const confirmedAt = fw.confirmed_at || new Date().toISOString();
-    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before confirming.' });
+    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before approving.' });
     const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
     const response = await stateOf(req.s.id);
     response.pilot = pilotView(pilot);
@@ -209,8 +281,8 @@ export function installOnboardingRoutes({ app }) {
     const st = await sessionState(req.s);
     const { frameworks } = await store.sessionData(req.s.id);
     res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-    const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null)]);
-    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], at: m.created_at })) : null });
+    const [wsProfile, wsRecords, assistant, watch, attention, businessMemory] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null), store.rodoWatchState(req.s.id), store.attentionStates(req.s.id), store.wsMemoryList(req.s.id)]);
+    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, businessMemory: businessMemory.map(({ fingerprint, ...event }) => event), assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], sources: m.sources || [], at: m.created_at })) : null, rodo: { watch, alertChoices: attention } });
   }));
 
   app.post('/api/session/delete', needSession, wrap(async (req, res) => {

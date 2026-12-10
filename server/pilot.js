@@ -113,6 +113,11 @@ export async function ensurePilotLogin(pilot) {
     const slug = i === 1 ? base : `${base.slice(0, 36)}-${i}`;
     if (await store.claimPilotSlug(slug, pilot.id)) return { ...login, slug };
   }
+  // Very common names: add a short random tag instead (for example acme-k7q2).
+  for (let i = 0; i < 8; i++) {
+    const slug = `${base.slice(0, 36)}-${crypto.randomBytes(3).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4).padEnd(4, 'x')}`;
+    if (await store.claimPilotSlug(slug, pilot.id)) return { ...login, slug };
+  }
   fail(500, 'We could not prepare a sign-in address. Please try again.');
 }
 export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });

@@ -133,3 +133,208 @@
 .context-card>summary span{font-size:14px;color:#aaa}
 .context-card[open]>summary{margin-bottom:12px}
 @media print{.action-edit,.context-card{display:block}.action-edit>summary::after,.context-card>summary h3::after{display:none}}
+
+/* ---------- Interview and plan: Rodo, chat and progress (interview-page only) ---------- */
+/* Logo on the left, Continue later on the right. */
+.interview-page .onboarding-nav{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:1240px;box-sizing:border-box}
+.interview-page .onboarding-nav #save-exit{margin-left:auto}
+/* Messages: Rodo writes straight on the page; the owner's answers sit in a quiet dark bubble. */
+.interview-page .chat-pane .say.ai{background:transparent;border:0;padding:4px 0;max-width:min(680px,100%)}
+.interview-page .chat-pane .say.me{background:#242424;color:#f2f2f2;border:1px solid #2e2e2e;border-radius:20px 20px 6px 20px;max-width:min(560px,85%)}
+.interview-page .chat-pane .typing-say{display:flex;align-items:center;gap:10px;min-height:30px}
+.interview-page .chat-pane .typing-say .wait-note{color:#9a9a9a}
+.interview-page .composer .rz{margin-top:2px}
+/* "Ready to draft" card above the composer */
+.gen.gen-ai{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border:1px solid #23463a;border-radius:16px;background:linear-gradient(100deg,#0f1f19,#121212 70%)}
+.gen.gen-ai p{flex:1;margin:0;font-size:14px;line-height:1.45}
+.gen-btn,#confirm{display:inline-flex;align-items:center;gap:8px}
+.gen-btn svg,#confirm svg{flex:0 0 auto}
+@media (max-width:640px){.gen.gen-ai{flex-wrap:wrap}.gen.gen-ai p{flex-basis:100%}.gen.gen-ai .gen-btn{width:100%;justify-content:center}}
+/* Drafting screen */
+.gen-screen{max-width:560px;margin:6vh auto 40px;padding:0 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.gen-screen h1{font-size:clamp(28px,5vw,38px);line-height:1.15;margin:4px 0 18px}
+.gen-screen .onboarding-eyebrow{margin-top:22px}
+.gen-steps{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:10px;text-align:left;width:100%;max-width:400px}
+.gen-steps li{position:relative;padding-left:30px;color:#6f6f6f;font-size:15px;line-height:1.4;transition:color .3s}
+.gen-steps li::before{content:"";position:absolute;left:0;top:1px;width:18px;height:18px;border-radius:50%;border:1.5px solid #3a3a3a;box-sizing:border-box}
+.gen-steps li.now{color:#f2f2f2}
+.gen-steps li.now::before{border-color:#55c597;border-right-color:transparent;animation:v-spin .9s linear infinite}
+.gen-steps li.done{color:#bdbdbd}
+.gen-steps li.done::before{border-color:#55c597;background:#55c597 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%23062016' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+@media (prefers-reduced-motion:reduce){.gen-steps li.now::before{animation:none;border-right-color:#55c597}}
+/* Plan page: where you are, and what happens next */
+.flow-strip{list-style:none;display:flex;gap:6px;margin:0 0 18px;padding:0;flex-wrap:wrap}
+.flow-strip li{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border:1px solid #262626;border-radius:999px;font-size:13px;color:#8a8a8a;background:#0e0e0e}
+.flow-strip li span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1f1f1f;font-size:11px;font-weight:600}
+.flow-strip li.done{color:#cfcfcf}.flow-strip li.done span{background:#55c597;color:#062016}
+.flow-strip li.now{color:#fff;border-color:#3d6e5c}.flow-strip li.now span{background:#f2f2f2;color:#0a0a0a}
+.flow-note{display:flex;gap:12px;align-items:flex-start;margin:0 0 22px;padding:14px;border:1px solid #23463a;border-radius:16px;background:linear-gradient(100deg,#0f1f19,#121212 70%)}
+.flow-note p{margin:0;font-size:14px;line-height:1.55;color:#cfcfcf}.flow-note b{color:#fff;font-weight:600}
+.next-note{flex-basis:100%;margin:4px 0 0}
+.build-layer{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(5,5,5,.92);animation:rv-in .2s ease-out}
+.build-box{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;max-width:420px;width:100%}
+.build-box h2{margin:8px 0 4px;font-size:24px}
+@media print{.flow-strip,.flow-note,.next-note{display:none}}
+/* Composer inside the interview: the rounded bar carries the focus ring, not the text box. */
+.onboarding-page .composer .rz textarea{min-height:40px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;padding:9px 6px 9px 10px}
+.onboarding-page .composer .rz textarea:focus{outline:0}
+.onboarding-page .composer .rz:focus-within{border-color:#6a6a6a}
+.onboarding-page .chat-foot .gen.gen-ai{flex-wrap:wrap;border-color:#23463a;background:linear-gradient(100deg,#0f1f19,#121212 70%)}
+.onboarding-page .chat-foot .gen.gen-ai p{flex:1 1 220px}
+@media (max-width:640px){.onboarding-page .chat-foot .gen.gen-ai .gen-btn{flex:1 1 100%;width:100%;justify-content:center}}
+/* Rodo in the interview */
+.interview-page .chat-head .rodo{margin-right:2px}
+.gen.gen-ai .rodo{align-self:center}
+@media (max-width:640px){.onboarding-page .chat-foot .gen.gen-ai p{flex:1 1 calc(100% - 52px)}}
+.gen-screen .rodo,.build-box .rodo{margin-bottom:4px}
+
+.gen.gen-ai,.flow-note{border-color:#333!important;background:#141414!important}
+
+.interview-page .chat-head .rodo{margin:-6px 4px -6px 0}
+.gen.gen-ai .rodo{align-self:flex-end;margin-bottom:-4px}
+.flow-note .rodo{align-self:flex-end}
+
+/* Notifications: a small dark card with a soft blue-grey mark, instead of a bright white bar. */
+.pilot-toast{display:flex;align-items:flex-start;gap:10px;width:max-content;max-width:min(420px,calc(100vw - 32px));margin:0 auto;padding:12px 16px 12px 14px;background:#1a1f20;color:#eef1f1;border:1px solid #2d3638;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:14px;line-height:1.45;text-align:left;animation:toast-in .22s ease-out}
+.pilot-toast::before{content:"";flex:0 0 8px;height:8px;margin-top:6px;border-radius:50%;background:#f4f4f4;box-shadow:0 0 0 4px rgba(255,255,255,.12)}
+.pilot-toast[hidden]{display:none}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.pilot-toast{animation:none}}
+/* Sign-in: calm and simple. Rodo says hello; browser autofill keeps the dark field colour. */
+.access-gate .gate-rodo{margin:0 0 6px}
+.access-gate h1{letter-spacing:-.02em}
+.access-gate input:-webkit-autofill,.access-gate input:-webkit-autofill:hover,.access-gate input:-webkit-autofill:focus{-webkit-text-fill-color:#f4f4f4;-webkit-box-shadow:0 0 0 1000px #0b0b0b inset;caret-color:#f4f4f4;transition:background-color 9999s}
+.access-gate .gate-secondary{justify-content:center}
+
+/* Privacy step: short promises; on phones the agreement and button stay in reach at the bottom. */
+.onboarding-page .consent-card .ticks li{padding-block:9px}
+.onboarding-page .consent-more{margin:0 0 20px;font-size:13px;color:var(--mute)}
+.onboarding-page .consent-bar .check{margin-bottom:12px}
+@media (max-width:639px){
+  .onboarding-page .consent-layout{padding-bottom:170px}
+  .onboarding-page .consent-card{border:0;background:transparent;padding:4px 0 0}
+  .onboarding-page .consent-card h1{font-size:30px}
+  .onboarding-page .consent-bar{position:fixed;z-index:20;left:0;right:0;bottom:0;padding:14px 20px max(14px,env(safe-area-inset-bottom));background:rgba(8,8,8,.96);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid #1f1f1f}
+  .onboarding-page .consent-bar .check{font-size:14px;margin-bottom:10px}
+  .onboarding-page .consent-bar .btn{min-height:52px;border-radius:999px}
+}
+
+
+/* ---------- Interview: welcome → conversation → business notes ----------
+   Near-black, no grid, no boxes. Mint is used sparingly for focus, "Saved" and new notes. */
+.interview-page{--mint:#9ed8cc;--mint-soft:rgba(158,216,204,.12)}
+body.chat-mode .lattice-background{display:none}
+body.chat-mode{background:#050505}
+body.chat-mode .onboarding-nav{max-width:none;padding:12px clamp(16px,3vw,32px)}
+.interview-page .onboarding-nav #save-exit{margin-left:0}
+.nav-tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+.nav-tools[hidden]{display:none}
+.interview-page .nav-tools .map-btn{display:inline-flex!important;gap:6px;padding:0 14px;min-height:38px;border-color:#2a2a2a;font-size:14px}
+.interview-page .nav-tools .map-btn[aria-expanded="true"]{background:#161616;border-color:#3a3a3a}
+.nav-tools .nb{font-size:11px;font-weight:600;line-height:1;padding:3px 6px;border-radius:999px;background:var(--mint);color:#062520}
+@media(max-width:599px){.nav-tools .sound{display:none}}
+
+.interview-page .iv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;border:0;border-radius:0;overflow:hidden;background:transparent;height:100%}
+body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
+.interview-page .iv .chat-pane{min-width:0}
+.interview-page .iv .chat-head{display:none}
+.interview-page .iv .chat-foot{background:transparent;border:0;width:100%;max-width:760px;margin:0 auto;padding:8px 20px max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+.interview-page .iv .thread{background:none;padding:28px max(20px,calc((100% - 720px)/2)) 24px;gap:18px}
+
+/* Welcome: Rodo, one question, the composer right beneath it. */
+.iv-welcome .chat-pane{justify-content:center;padding-bottom:6vh}
+.iv-hello{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px}
+.iv-rodo{position:relative;width:clamp(104px,15vh,150px);aspect-ratio:436/520;margin-bottom:18px}
+.iv-glow{position:absolute;left:50%;top:55%;width:260%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(158,216,204,.16),rgba(158,216,204,.05) 55%,transparent 75%);animation:iv-glow 9s ease-in-out infinite alternate;pointer-events:none}
+.iv-fig{position:relative;display:block;width:100%;height:100%;transform-origin:50% 100%;animation:iv-breathe 4.8s ease-in-out infinite}
+.iv-fig img,.iv-lids{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.iv-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0;animation:iv-blink 9s linear 1.6s infinite}
+.iv-hi{margin:0 0 10px;font-size:16px;color:#a9a9a9}
+.iv-q{margin:0;max-width:16ch;font-size:clamp(30px,4.4vw,46px);line-height:1.08;font-weight:600;letter-spacing:-.025em;color:#f4f4f4;text-wrap:balance}
+.iv-sub{margin:12px 0 0;font-size:17px;color:#9a9a9a}
+.iv-welcome .chat-foot{padding-top:28px}
+.iv-welcome .composer .rz{min-height:60px;border-radius:20px;padding:6px 8px}
+.iv-welcome .composer .rz textarea{font-size:16.5px}
+
+/* The composer: quiet, with help on the left and privacy or "Saved" on the right. */
+.interview-page .iv .composer .rz{background:#111;border:1px solid #262626;transition:border-color .2s,box-shadow .2s}
+.interview-page .iv .composer .rz:focus-within{border-color:rgba(158,216,204,.5);box-shadow:0 0 0 4px rgba(158,216,204,.07)}
+.iv-under{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;margin-top:8px;font-size:12.5px;color:#8a8a8a}
+.iv-help{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #2a2a2a;border-radius:999px;background:transparent;color:#cfcfcf;font:inherit;font-size:13px;cursor:pointer}
+.iv-help:hover{border-color:#444;color:#fff}
+.iv-help svg{width:14px;height:14px;color:var(--mint)}
+.iv .skip-q{margin:0}
+.iv-priv,.iv-saved{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.iv-saved{color:var(--mint);animation:iv-fade .3s ease-out}
+.iv-tip{margin:10px 4px 0;font-size:13.5px;color:#a9a9a9}
+
+/* The conversation: Rodo's words on the background, the owner's in charcoal bubbles,
+   and the current question larger. */
+.iv-enter .thread{animation:iv-rise .5s cubic-bezier(.2,.8,.25,1) both}
+.interview-page .iv .say{font-size:15.5px;line-height:1.6}
+.interview-page .iv .say.ai{color:#9d9d9d;max-width:100%}
+.interview-page .iv .say.ai.now{display:flex;align-items:flex-start;gap:14px;color:#f4f4f4;font-size:clamp(18px,1.6vw,21px);line-height:1.5;padding-top:6px}
+.interview-page .iv .say.ai.now p{margin:4px 0 0}
+.interview-page .iv .say.ai.now .rodo{flex:0 0 auto}
+.interview-page .iv .say.me{background:#1a1a1a;border:0;color:#ececec;border-radius:18px 18px 6px 18px;max-width:min(560px,82%)}
+.interview-page .iv .say.flash{animation:iv-flash 1.6s ease-out}
+
+/* Business notes: beside the conversation on wide screens, a drawer on laptops, a sheet on phones. */
+.interview-page .iv .chat-side{display:none;background:#0a0a0a;flex-direction:column;min-height:0}
+.interview-page .iv .side-head{background:transparent;border-bottom:1px solid #161616;justify-content:space-between;padding:14px 16px 14px 20px}
+.interview-page .iv .side-back{display:grid!important;order:2}
+.interview-page .iv .side-body{padding:6px 20px 28px;display:block}
+.notes-empty{margin:18px 0;color:#8a8a8a;font-size:14px;line-height:1.6}
+.ng h3{margin:20px 0 8px;font-size:11.5px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:#7d7d7d}
+.ng ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.note{padding:12px 14px;border-radius:12px;background:#121212}
+.note p{margin:5px 0 0;font-size:14.5px;line-height:1.5;color:#e9e9e9}
+.note .tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#9a9a9a}
+.note .tag::before{content:"";width:6px;height:6px;border-radius:50%;background:#e9e9e9}
+.note.k-calculation .tag::before{background:var(--mint)}
+.note.k-interpretation .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a}
+.note.k-interpretation p{color:#c9c9c9}
+.note.k-assumption{background:transparent;box-shadow:inset 0 0 0 1px #2c2c2c}
+.note.k-assumption .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a;border-radius:1px}
+.note.k-estimate .tag::before{background:linear-gradient(90deg,#e9e9e9 50%,transparent 50%);box-shadow:inset 0 0 0 1.5px #e9e9e9}
+.note.k-unknown{background:transparent;box-shadow:inset 0 0 0 1px #2c2c2c}
+.note.k-unknown .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a}
+.note.k-unknown p{color:#bdbdbd}
+.iv-switch{margin-top:14px;padding:0;border:0;background:none;color:#9a9a9a;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#3a3a3a}
+.iv-switch:hover{color:#fff}
+.note-acts{display:flex;gap:16px;margin-top:8px}
+.note-acts button{padding:0;border:0;background:none;color:#8f8f8f;font:inherit;font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#3a3a3a}
+.note-acts button:hover{color:#fff}
+.note textarea{width:100%;min-height:76px;box-sizing:border-box;margin-top:2px}
+.note .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.note.fresh{animation:iv-note 2.2s ease-out}
+.topics{margin-top:24px;border-top:1px solid #1a1a1a;padding-top:14px}
+.topics>summary{display:flex;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;font-size:14px;color:#d4d4d4}
+.topics>summary::-webkit-details-marker{display:none}
+.topics>summary .tc{color:#7d7d7d;font-size:12.5px}
+.topics .mapbox{margin-top:8px}
+@media(min-width:1200px){
+  .interview-page .iv.show-map{grid-template-columns:minmax(0,1fr) minmax(340px,30%)}
+  .interview-page .iv.show-map .chat-side{display:flex;position:static;border-left:1px solid #161616;animation:iv-in-right .25s ease-out}
+}
+@media(min-width:900px) and (max-width:1199px){
+  .interview-page .iv.show-map .chat-side{display:flex;position:fixed;top:0;right:0;bottom:0;left:auto;width:min(420px,88vw);z-index:40;border-left:1px solid #1c1c1c;box-shadow:-24px 0 60px rgba(0,0,0,.6);animation:iv-in-right .22s ease-out}
+}
+@media(max-width:899px){
+  .interview-page .iv.show-map .chat-side{display:flex;position:fixed;left:0;right:0;bottom:0;top:auto;height:min(82dvh,720px);z-index:40;border-radius:18px 18px 0 0;border-top:1px solid #222;animation:iv-in-up .25s ease-out}
+  .interview-page .iv .side-head::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#333}
+  .interview-page .iv .side-head{position:relative;padding-top:18px}
+  .iv-welcome .chat-pane{padding-bottom:2vh}
+}
+@media(max-width:1199px){.interview-page .iv.show-map::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.55);pointer-events:none}}
+
+@keyframes iv-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.022)}}
+@keyframes iv-blink{0%,44%{transform:scaleY(0)}45.4%{transform:scaleY(1)}46.8%,92%{transform:scaleY(0)}93.2%{transform:scaleY(1)}94.4%{transform:scaleY(0)}95.6%{transform:scaleY(1)}96.8%,100%{transform:scaleY(0)}}
+@keyframes iv-glow{from{opacity:.7;transform:translate(-50%,-50%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
+@keyframes iv-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes iv-fade{from{opacity:0}to{opacity:1}}
+@keyframes iv-flash{0%{box-shadow:0 0 0 2px rgba(158,216,204,.7)}100%{box-shadow:0 0 0 2px transparent}}
+@keyframes iv-note{0%{background:rgba(158,216,204,.16);box-shadow:inset 0 0 0 1px rgba(158,216,204,.6)}100%{background:#121212;box-shadow:inset 0 0 0 1px transparent}}
+@keyframes iv-in-right{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes iv-in-up{from{transform:translateY(40px)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.iv-fig,.iv-glow,.iv-lids .lid,.iv-enter .thread,.iv-saved,.note.fresh,.iv .say.flash,.interview-page .iv.show-map .chat-side{animation:none!important}}

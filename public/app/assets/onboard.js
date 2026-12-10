@@ -8,19 +8,28 @@ let editing = null;      // section id being edited
 let sending = false;
 let generating = false;
 let answerDraft = '';
+let uncertainAnswer = null, checkingAnswer = false, answerNotice = '';
 let dialogTrigger = null;
 let pilotLinkBusy = false;
 let pilotAccessTimer = null;
+let rodoTeamIntro = null;
 
 /* Anonymous step events for our own usage report. Only the step and counts, never what was typed. */
 const STEP_EVENTS = { consent: 'privacy_accepted', answer: 'chat_message', map: 'map_edited', generate: 'plan_requested', revise: 'plan_revised', confirm: 'plan_confirmed', 'pilot-link': 'pilot_link', delete: 'data_deleted' };
 const logStep = (e, o) => window.blLog?.(e, o);
-let lastStatus = null;
+let lastStatus = null, lastApiStatus = null;
 async function api(url, body) {
-  const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
+  let r;
+  try { r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch {
+    const error = new Error('We could not confirm the connection. Keep this tab open. If you sent an answer, check your saved conversation before sending it again.');
+    error.network = true; throw error;
+  }
+  lastApiStatus = r.status;
+  const j = await r.json().catch(() => null);
   const step = url.split('/').pop();
-  if (!r.ok) { logStep('api_error', { l: `${step} ${r.status}` }); const e = new Error(j.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  if (!r.ok) { logStep('api_error', { l: `${step} ${r.status}` }); const e = new Error(r.status === 401 ? 'Your planning session is not available. Keep this tab open and use your private planning link or invitation code to return.' : j?.error || 'We could not finish that request. Please try again.'); e.status = r.status; throw e; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('We could not read the response. Check your saved conversation before trying again.');
   if (body !== undefined && STEP_EVENTS[step]) logStep(STEP_EVENTS[step], { n: step === 'answer' ? j.answers : step === 'revise' ? j.framework?.version : undefined });
   if (j.status && j.status !== lastStatus) { if (lastStatus === 'generating' && j.framework) logStep('plan_ready', { n: j.framework.version }); lastStatus = j.status; }
   return j;
@@ -31,10 +40,12 @@ function stepper(now) {
   $('stepper').innerHTML = STEPS.map((t, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${t}</li>`).join('');
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
   document.body.classList.toggle('chat-mode', now === 2);
+  $('nav-tools')?.toggleAttribute('hidden', now !== 2);
 }
 
 function render() {
   if (!S) return;
+  rodoTeamIntro?.destroy(); rodoTeamIntro = null;
   releaseMapFocus(false);
   planObserver?.disconnect(); planChipObserver?.disconnect();
   view.setAttribute('aria-busy', 'false');
@@ -51,21 +62,54 @@ if (window.visualViewport) {
   const fit = () => document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`);
   visualViewport.addEventListener('resize', fit); fit();
 }
+/* The server reports one active draft request. It does not report internal phases. */
+let genStarted = 0, generationCheckBusy = false;
+function generationWaitTime() {
+  const seconds = Math.max(0, Math.floor((Date.now() - genStarted) / 1000));
+  return seconds < 60 ? `${seconds} seconds since this request started.` : `${Math.floor(seconds / 60)} minute${seconds < 120 ? '' : 's'} since this request started.`;
+}
+async function checkGeneration() {
+  if (generationCheckBusy || S?.status !== 'generating') return;
+  generationCheckBusy = true;
+  clearTimeout(pollTimer);
+  try {
+    S = { ...S, ...(await api('/api/session')) };
+    if (S.status !== 'generating') {
+      genStarted = 0;
+      if (!$('overlay').hidden) closeDialog();
+      window.scrollTo(0, 0); render(); return;
+    }
+    if ($('gen-status')) $('gen-status').textContent = 'Request accepted. Your draft is not ready yet.';
+    if ($('gen-elapsed')) $('gen-elapsed').textContent = generationWaitTime();
+    if ($('gen-connection')) $('gen-connection').hidden = true;
+  } catch (error) {
+    if ($('gen-status')) $('gen-status').textContent = error.status === 401 ? 'Sign-in is needed to check this request.' : 'We could not check whether your draft is ready.';
+    if ($('gen-connection')) { $('gen-connection').textContent = error.status === 401 ? 'Use your private planning link to return. This page cannot confirm the latest status.' : 'Check your connection, then choose Check status. This does not start another draft.'; $('gen-connection').hidden = false; }
+  } finally {
+    generationCheckBusy = false;
+    if (S?.status === 'generating' && lastApiStatus !== 401) pollTimer = setTimeout(checkGeneration, 4000);
+  }
+}
 function renderGenerating() {
   stepper(3);
-  view.setAttribute('aria-busy', 'true');
+  view.setAttribute('aria-busy', 'false');
   const redraft = !!S.framework;
-  view.innerHTML = `<div class="narrow card strong" style="text-align:left">
-    <p class="onboarding-eyebrow">Turning your answers into action</p><h2>${redraft ? 'Updating' : 'Building'} your business action plan.</h2>
-    <p class="sub">Your business story, strategic choices and risks are being brought together into proposed actions, responsibilities and measures. You can keep this page open or return using your private resume link.</p>
-    <span class="typing" role="status" aria-label="Creating your business action plan"><i></i><i></i><i></i></span></div>`;
+  const startedAt = Date.parse(S.generation?.startedAt);
+  if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
+  view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
+    ${Voice.avatar(120, 'idle', 'researcher')}
+    <p class="onboarding-eyebrow">Rodo · draft requested</p>
+    <h1 id="gen-h">${redraft ? 'Your updated plan is requested' : 'Your first plan is requested'}</h1>
+    <p class="lead" id="gen-status" role="status" aria-live="polite">Request accepted. Your draft is not ready yet.</p>
+    <p class="sub" id="gen-elapsed">${generationWaitTime()}</p>
+    <p class="sub">The status changes when your draft is ready. You can keep your private planning link and return later.</p>
+    <p class="msg" id="gen-connection" hidden></p>
+    <div class="row"><button class="btn ghost" id="gen-check" type="button">Check status</button><button class="btn ghost" id="gen-later" type="button">Continue later</button></div>
+  </section>`;
+  $('gen-check').addEventListener('click', checkGeneration);
+  $('gen-later').addEventListener('click', () => $('save-exit').click());
   clearTimeout(pollTimer);
-  pollTimer = setTimeout(async () => {
-    try { S = { ...S, ...(await api('/api/session')) }; } catch { /* network blip: try again */ }
-    if (S.status === 'generating') return renderGenerating();
-    window.scrollTo(0, 0);
-    render();
-  }, 4000);
+  pollTimer = setTimeout(checkGeneration, 4000);
 }
 
 /* ---------- step 2: privacy ---------- */
@@ -73,20 +117,24 @@ function renderConsent() {
   stepper(1);
   view.innerHTML = `<div class="consent-layout"><section class="consent-card" aria-labelledby="consent-title">
     <p class="onboarding-eyebrow">Your business. Your control.</p>
-    <h1 id="consent-title">Before you describe your business.</h1>
-    <p class="lead">Your answers are used to draft a business action plan. Review how the information is processed before continuing.</p>
+    <h1 id="consent-title">Before we get started.</h1>
+    <p class="lead">Start with a change or decision in your business. Rodo learns the wider picture as you talk. Read how your information is used before you begin.</p>
+    ${window.RodoTeam?.html({ compact: true, selected: 'analyst' }) || ''}
     <ul class="ticks">
-      <li><b>Access and processing.</b> The privacy notice explains how the BaseLattice operator and service providers process your answers and plan.</li>
-      <li><b>AI helps draft your plan.</b> Our AI provider processes your answers to ask follow-up questions and prepare your plan. They are not used to train AI models.</li>
+      <li><b>How your information is used.</b> The privacy notice explains access by the BaseLattice operator and service providers.</li>
+      <li><b>Rodo drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
       <li><b>Never sold.</b> We do not sell your business information.</li>
       <li>Please leave out names and contact details of customers or staff. Roles are enough.</li>
-      <li><b>You stay in control.</b> Download or delete your information whenever you choose.</li>
+      <li><b>Your data controls.</b> Download or delete your planning and workspace records. The privacy notice explains which separate records remain.</li>
     </ul>
-    <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
-    <div id="err" class="msg err" role="alert" hidden></div>
-    <button class="btn block" id="go" type="button">Begin the guided conversation</button>
-    <p class="form-reassurance">Go at your own pace. Your sent answers save as you go.</p>
+    <p class="consent-more">Go at your own pace. Your sent answers save as you go.</p>
+    <div class="consent-bar">
+      <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+      <div id="err" class="msg err" role="alert" hidden></div>
+      <button class="btn block" id="go" type="button">Start with what matters</button>
+    </div>
   </section></div>`;
+  rodoTeamIntro = window.RodoTeam?.bind(view) || null;
   $('go').addEventListener('click', async () => {
     if ($('go').disabled) return;
     if (!$('agree').checked) { $('err').textContent = 'Please agree to the privacy notice to continue.'; $('err').hidden = false; $('agree').setAttribute('aria-invalid', 'true'); $('agree').focus(); return; }
@@ -96,7 +144,7 @@ function renderConsent() {
     $('go').textContent = 'Opening your conversation…';
     view.setAttribute('aria-busy', 'true');
     try { S = { ...S, ...(await api('/api/session/consent', { agree: true })) }; render(); window.scrollTo(0, 0); }
-    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Begin the guided conversation'; }
+    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Start with what matters'; }
   });
 }
 
@@ -104,7 +152,7 @@ function renderConsent() {
 function mapHtml() {
   const done = S.sections.filter(s => s.status === 'done').length;
   const part = S.sections.filter(s => s.status === 'partial').length;
-  const pct = Math.round(((done + part * 0.5) / S.sections.length) * 100);
+  const captured = done + part;
   const items = S.sections.map(s => `<li>
     <div class="sec-t"><span class="st ${s.status}" aria-hidden="true"></span><span>${esc(s.label)}</span>
       ${s.summary ? `<button class="edit" type="button" data-edit="${s.id}" aria-label="Correct ${esc(s.label)}" ${sending ? 'disabled' : ''}>Correct</button>` : ''}</div>
@@ -112,9 +160,9 @@ function mapHtml() {
       : `<p>${s.summary ? esc(s.summary) : esc(s.hint)}</p>`}
   </li>`).join('');
   return `<details class="mapbox" id="mapbox" ${mapOpen ? 'open' : ''}>
-    <summary><div class="maphead"><span>Your business summary</span><span>${done} of ${S.sections.length} parts complete</span></div>
-      <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Business map progress"><i style="width:${pct}%"></i></div>
-      <span class="sub">${mapOpen ? 'Tap to hide' : 'Tap to see what we have captured so far'}</span></summary>
+    <summary><div class="maphead"><span>Your business summary</span><span>${captured} of ${S.sections.length} topics have notes</span></div>
+      <span class="sub">Based on what you shared. A captured topic may still contain assumptions or unknowns.</span>
+      <span class="sub">${mapOpen ? 'Hide summary' : 'See what we have so far'}</span></summary>
     <ul class="secs">${items}</ul>
   </details>`;
 }
@@ -123,7 +171,7 @@ function mapHtml() {
    Off when the owner turns them off; the choice is remembered on this device. */
 const chime = (() => {
   let ctx = null;
-  const on = () => { try { return localStorage.getItem('bl-sound') !== 'off'; } catch { return true; } };
+  const on = () => { try { return localStorage.getItem('bl-sound') === 'on'; } catch { return false; } };
   function note(freq, to, start, dur, vol) {
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + start;
     o.type = 'sine';
@@ -152,17 +200,19 @@ const chime = (() => {
 })();
 let shownMsgs = -1;
 let mapPanel = false;   // phone: business map panel open over the chat
-const mobileMap = matchMedia('(max-width: 899px)');
+// Business notes sit beside the conversation from 1200px wide; below that they open as a drawer
+// (laptops) or a bottom sheet (phones) over the conversation, and take the focus while open.
+const mobileMap = matchMedia('(max-width: 1199px)');
 let mapFocusCleanup = null;
 function releaseMapFocus(restore = true) { mapFocusCleanup?.(restore); mapFocusCleanup = null; }
 function syncMapFocus(focus = true) {
   releaseMapFocus(false);
   const app = $('chat-app'), side = $('chat-side'), button = $('map-open');
   if (!app || !side) return;
-  const open = mapPanel && mobileMap.matches;
+  const open = mapPanel;
   app.classList.toggle('show-map', open);
   button?.setAttribute('aria-expanded', String(open));
-  if (!open) { side.removeAttribute('role'); side.removeAttribute('aria-modal'); side.removeAttribute('aria-labelledby'); return; }
+  if (!open || !mobileMap.matches) { side.removeAttribute('role'); side.removeAttribute('aria-modal'); side.removeAttribute('aria-labelledby'); return; }
   side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-labelledby', 'map-heading');
   const changed = [];
   for (let node = side; node?.parentElement && node !== document.body; node = node.parentElement) {
@@ -189,74 +239,134 @@ function syncMapFocus(focus = true) {
   };
   if (focus) first();
 }
-mobileMap.addEventListener('change', () => {
-  const wasOpen = mapPanel;
-  if (!mobileMap.matches) mapPanel = false;
-  syncMapFocus(false);
-  if (wasOpen && !mobileMap.matches) $('answer')?.focus({ preventScroll: true });
-});
+mobileMap.addEventListener('change', () => syncMapFocus(false));
+const SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
+
+/* Business notes: what Rodo has understood, grouped, and marked by where each point comes from. */
+const NOTE_GROUPS = [['understanding', 'Business understanding'], ['advantage', 'Why customers choose you'], ['decision', 'Commercial decisions'], ['figure', 'Figures'], ['risk', 'Potential risks'], ['operations', 'How the work gets done'], ['opportunity', 'Opportunities']];
+// Confirmed facts, estimates and unknowns are kept apart, so nothing looks more certain than it is.
+const NOTE_KIND = { fact: 'You said', estimate: 'Your estimate', calculation: 'Calculated', interpretation: 'Rodo’s read', assumption: 'To confirm', unknown: 'Not confirmed' };
+let noteEditing = null;      // note id being corrected
+let freshTurn = -1;          // notes from this turn are new
+let freshSeen = true;        // the owner has seen the newest notes
+let notesClosedByOwner = false;
+let wasWelcome = null;
+let savedAt = 0;
+let helpOpen = false;
+let entryMode = 'change';  // welcome: start from the business story, or from what has changed
+const ENTRY = {
+  story: { q: 'What made your last customer say yes?', sub: 'One detail is enough.', starter: 'My last customer said yes because ', tip: 'Who they were, what they needed, and why they picked you.', switch: 'Something has changed? Start there' },
+  change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
+};
+const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
+const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// Rodo on the welcome screen: the waving picture with eyelids that blink now and then.
+const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><svg class="iv-lids" viewBox="0 0 436 520" focusable="false"><defs><filter id="ivsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g filter="url(#ivsoft)"><g class="lid"><ellipse cx="147" cy="174.5" rx="18" ry="19.5" fill="#dacab5"/><path d="M132 177.5 Q147 186.59 162 177.5" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g><g class="lid"><ellipse cx="279.7" cy="175.4" rx="18.5" ry="20" fill="#c7b39b"/><path d="M264.2 178.4 Q279.7 187.8 295.2 178.4" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g></g></svg></span></div>`;
+const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>` : `<span class="iv-priv" id="iv-status">${LOCK}Private · saved as you go</span>`);
+
+function notesHtml() {
+  const notes = S.notes || [];
+  const groups = NOTE_GROUPS.map(([g, label]) => {
+    const list = notes.filter(n => n.group === g);
+    if (!list.length) return '';
+    return `<section class="ng"><h3>${label}</h3><ul>${list.map(n => `<li class="note k-${n.kind}${n.turn === freshTurn && !freshSeen ? ' fresh' : ''}">${noteEditing === n.id
+      ? `<form data-note-save="${esc(n.id)}"><label class="vh" for="ned">Correct this note</label><textarea id="ned" maxlength="240">${esc(n.text)}</textarea><p class="msg err" data-note-error role="alert" hidden></p><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn sm ghost" type="button" data-note-cancel>Cancel</button><button class="btn sm ghost" type="button" data-note-remove="${esc(n.id)}">Remove</button></div></form>`
+      : `<span class="tag">${NOTE_KIND[n.kind] || ''}${n.edited ? ' · corrected by you' : ''}</span><p>${esc(n.text)}</p><div class="note-acts">${S.messages[n.source]?.role === 'user' ? `<button type="button" data-src="${n.source}">See where</button>` : ''}<button type="button" data-note-edit="${esc(n.id)}" ${sending ? 'disabled' : ''}>Correct</button></div>`}</li>`).join('')}</ul></section>`;
+  }).join('');
+  const insight = S.insight ? `<section class="ng"><h3>Early read</h3><ul><li class="note k-interpretation"><span class="tag">Rodo’s read</span><p>${esc(S.insight)}</p></li></ul></section>` : '';
+  return insight || groups ? insight + groups : `<p class="notes-empty">Notes appear here as ${Voice.NAME} learns about your business. You can correct anything.</p>`;
+}
 
 function renderInterview() {
   releaseMapFocus(false);
   stepper(2);
+  // Welcome until the first answer; then the conversation.
+  const welcome = !S.messages.some(m => m.role === 'user');
+  const entering = wasWelcome === true && !welcome;
+  wasWelcome = welcome;
   if (shownMsgs < 0) shownMsgs = S.messages.length;
-  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who vh">BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
+  const lastAi = S.messages.map(m => m.role).lastIndexOf('assistant');
+  const msgs = S.messages.map((m, i) => {
+    const pop = i >= shownMsgs ? ' pop' : '';
+    if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
+    const who = `<span class="who vh">${Voice.NAME}</span>`;
+    return i === lastAi && !sending
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
+      : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
+  }).join('');
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
-  // Count every part with something captured; the ring also gives half credit to partial parts.
   const done = S.sections.filter(x => x.status === 'done').length;
-  const captured = S.sections.filter(x => x.status === 'done' || x.status === 'partial').length;
-  const mapPct = Math.round(((done + (captured - done) * 0.5) / S.sections.length) * 100);
-  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Plan ready to create' : 'Getting to know your business';
-  const gen = S.canGenerate ? `<div class="gen">
-      <p><b>${S.ready ? 'Your plan is ready to create.' : 'You can create your plan now.'}</b><span class="gen-more"> ${S.ready ? 'Or keep answering to add detail.' : 'More answers make it more specific.'}</span></p>
-      <button class="btn sm ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my business action plan</button>
-    </div>` : '';
-  view.innerHTML = `<div class="chat-app${mapPanel ? ' show-map' : ''}" id="chat-app">
-    <aside class="chat-side" id="chat-side" tabindex="-1" aria-label="Your business summary">
-      <header class="side-head">
-        <button class="icon-btn side-back" id="map-close" type="button" aria-label="Back to the conversation"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div><b id="map-heading">Your business summary</b><span>${captured} of ${S.sections.length} parts captured${captured ? `, ${done} complete` : ''}</span><span class="side-bar" aria-hidden="true"><i style="width:${mapPct}%"></i></span></div>
-      </header>
-      <div class="side-body">
-        ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
-        ${mapHtml()}
-      </div>
-    </aside>
+  const started = S.sections.filter(x => x.status === 'partial').length;
+  const gen = S.canGenerate ? `<div class="gen gen-ai">
+      ${Voice.avatar(54, 'idle')}
+      <p><b>${S.ready || S.turnsLeft === 0 ? 'Your answers are ready for a draft.' : 'You can create your first draft now.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'Review it and make it yours.' : 'Add more detail, or review a draft first.'}</span></p>
+      <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
+    </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '';
+  const canVoice = Voice.canListen && canType;
+  const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
+  const hello = `<div class="iv-hello">
+      ${WELCOME_RODO}
+      <p class="iv-hi">Hi${name ? ` ${esc(name)}` : ''}, I’m ${Voice.NAME}.</p>
+      <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
+      <p class="iv-sub">${ENTRY[entryMode].sub}</p>
+      <button class="iv-switch" id="entry-switch" type="button" ${canType ? '' : 'disabled'}>${ENTRY[entryMode].switch}</button>
+    </div>`;
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'A quick example is perfect…' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
+  const left = `<div class="discovery-choices">${welcome ? `<button class="iv-help" id="help-start" type="button" ${canType ? '' : 'disabled'}>${SPARK}Help me start</button>` : ''}${canType ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
+  const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
+
+  // One header: the logo on the left; notes, sound and "Continue later" on the right.
+  let tools = $('nav-tools');
+  if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
+  tools.hidden = false;
+  tools.innerHTML = `<button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
+    <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
+
+  view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      <header class="chat-head">
-        <span class="avatar" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 7.5h14M4 11h14M4 14.5h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-        <div class="who-box"><b>BaseLattice AI</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
-        <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel && mobileMap.matches}" aria-label="Open business summary, ${captured} of ${S.sections.length} parts captured"><span class="ring" style="--p:${mapPct}" aria-hidden="true"></span>Summary</button>
-        <button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
-      </header>
-      <div class="thread" id="thread" aria-label="Your conversation">
-        <p class="sys"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg> Private to your business. One question at a time, rough numbers are fine, and each answer is saved when you send it. Leave out names of customers or staff.</p>
-        ${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note">Reading your answer…</span></div>' : ''}
-      </div>
+      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
+        ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
+        ${uncertainAnswer ? `<button class="btn sm ghost" id="check-answer" type="button"${checkingAnswer ? ' disabled' : ''}>${checkingAnswer ? 'Checking saved conversation…' : 'Check saved conversation'}</button>` : ''}
         <div id="err" class="msg err" role="alert" hidden></div>
         <form class="composer" id="composer">
           <label for="answer" class="vh">Your answer</label>
-          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan.' : 'Leave out names of customers or staff.'}</span>
-          <div class="cbar">
-            <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
-            <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
+          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your plan from your saved answers.' : 'Leave out names of customers or staff.'}</span>
+          <div class="rz">
+            <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
+            ${canVoice ? `<button class="rz-btn${dictating ? ' on' : ''}" id="dictate" type="button" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate your answer'}">${Voice.ICONS.MIC}</button>` : ''}
+            <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
+            ${canVoice ? `<button class="rz-btn rz-go" id="talk" type="button" aria-label="Talk with ${Voice.NAME} by voice" ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.TALK}</button>` : ''}
           </div>
-          ${canType && S.messages.length > 1 ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip this question, ask me something else'}</button>` : ''}
+          ${dictating ? `<p class="rz-note" role="status">${Voice.PRIVACY}</p>` : ''}
+          ${helpOpen && welcome ? `<p class="iv-tip">${ENTRY[entryMode].tip}</p>` : ''}
+          <div class="iv-under">${left}${savedHtml()}</div>
         </form>
       </div>
     </section>
+    <aside class="chat-side" id="chat-side" tabindex="-1" aria-label="Business notes">
+      <header class="side-head">
+        <div><b id="map-heading">Business notes</b><span>What ${Voice.NAME} has understood so far</span></div>
+        <button class="icon-btn side-back" id="map-close" type="button" aria-label="Close business notes">${CLOSE_ICON}</button>
+      </header>
+      <div class="side-body">
+        ${notesHtml()}
+        <details class="topics" id="topics"${welcome ? ' open' : ''}><summary><span>View all ${S.sections.length} topics</span><span class="tc">${done} covered${started ? ` · ${started} started` : ''}</span></summary>${mapHtml()}</details>
+      </div>
+    </aside>
   </div>`;
+  if (mapPanel) freshSeen = true;
   bindInterview();
 }
 
 function bindInterview() {
   const box = $('mapbox');
-  box.addEventListener('toggle', () => { mapOpen = box.open; box.querySelector('summary .sub').textContent = mapOpen ? 'Tap to hide' : 'Tap to see what we have captured so far'; });
+  box.addEventListener('toggle', () => { mapOpen = box.open; box.querySelector('summary .sub:last-child').textContent = mapOpen ? 'Hide summary' : 'See what we have so far'; });
   box.addEventListener('click', e => {
     const ed = e.target.closest('[data-edit]');
     if (ed) { editing = ed.dataset.edit; renderInterview(); $(`ed-${editing}`)?.focus(); }
@@ -273,12 +383,16 @@ function bindInterview() {
   });
   $('composer').addEventListener('submit', async e => { e.preventDefault(); send(); });
   $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
-  const answer = $('answer'), sendBtn = $('composer').querySelector('.send');
+  $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
+  $('check-answer')?.addEventListener('click', checkSavedAnswer);
+  const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
   const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
   grow();
   answer.addEventListener('input', e => {
     answerDraft = e.target.value;
+    if ($('unknown-q')) $('unknown-q').disabled = Boolean(answerDraft.trim());
     sendBtn.disabled = sending || S.turnsLeft === 0 || !answerDraft.trim();
+    if (talkBtn) { talkBtn.hidden = Boolean(answerDraft.trim()); sendBtn.hidden = !answerDraft.trim(); }
     grow();
   });
   // Enter sends on a computer (Shift+Enter for a new line). On a phone Enter adds a line; tap the arrow to send.
@@ -295,21 +409,69 @@ function bindInterview() {
     if (on) chime.receive();
   });
   $('map-open').addEventListener('click', () => {
-    mapPanel = true; mapOpen = true;
-    const d = $('mapbox'); if (!d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); }
-    syncMapFocus();
+    if (mapPanel) { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(false); renderInterview(); return; }
+    mapPanel = true; mapOpen = true; freshSeen = true;
+    renderInterview();
+    if (mobileMap.matches) syncMapFocus();
   });
-  $('map-close').addEventListener('click', () => { mapPanel = false; releaseMapFocus(); syncMapFocus(false); });
+  $('map-close').addEventListener('click', () => { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(); syncMapFocus(false); renderInterview(); });
+  $('help-start')?.addEventListener('click', () => {
+    helpOpen = true;
+    if (!answerDraft.trim()) answerDraft = ENTRY[entryMode].starter;
+    renderInterview();
+    const a = $('answer'); a.focus(); a.setSelectionRange(a.value.length, a.value.length);
+  });
+  $('entry-switch')?.addEventListener('click', () => {
+    const starter = ENTRY[entryMode].starter;
+    entryMode = entryMode === 'story' ? 'change' : 'story';
+    if (answerDraft === starter) answerDraft = helpOpen ? ENTRY[entryMode].starter : '';
+    renderInterview();
+    $('answer')?.focus();
+  });
+  bindNotes();
   $('generate')?.addEventListener('click', generate);
+  $('dictate')?.addEventListener('click', toggleDictation);
+  talkBtn?.addEventListener('click', startTalk);
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
-  t.scrollTop = t.scrollHeight;
-  answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+  if (t) {
+    t.scrollTop = t.scrollHeight;
+    answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+  }
   syncMapFocus(mapPanel);
 }
 
-/* While the AI replies (often 10-15 seconds), say what is happening so the wait feels shorter. */
-const WAIT_STEPS = [[0, 'Processing your answer…'], [4000, 'Preparing a follow-up…'], [9000, 'Your conversation will continue here…'], [16000, 'Still preparing your response…']];
+/* Notes: see the answer a note came from, correct a note, or remove it. No AI call. */
+function bindNotes() {
+  const side = $('chat-side');
+  side.addEventListener('click', e => {
+    const src = e.target.closest('[data-src]'), ed = e.target.closest('[data-note-edit]'), rm = e.target.closest('[data-note-remove]');
+    if (src) {
+      if (mobileMap.matches) { mapPanel = false; releaseMapFocus(false); syncMapFocus(false); renderInterview(); }
+      const el = $(`m-${src.dataset.src}`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    } else if (ed) { noteEditing = ed.dataset.noteEdit; renderInterview(); $('ned')?.focus(); }
+    else if (e.target.closest('[data-note-cancel]')) { noteEditing = null; renderInterview(); }
+    else if (rm) saveNote(rm.closest('form'), rm.dataset.noteRemove, '');
+  });
+  side.addEventListener('submit', e => {
+    const form = e.target.closest('[data-note-save]');
+    if (!form) return;
+    e.preventDefault();
+    saveNote(form, form.dataset.noteSave, $('ned').value.trim());
+  });
+}
+async function saveNote(form, id, text) {
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const error = form.querySelector('[data-note-error]');
+  form.setAttribute('aria-busy', 'true'); form.querySelectorAll('button').forEach(b => { b.disabled = true; }); error.hidden = true;
+  try { S = { ...S, ...(await api('/api/session/note', { id, text })) }; noteEditing = null; renderInterview(); }
+  catch (err) { error.textContent = err.message; error.hidden = false; form.setAttribute('aria-busy', 'false'); form.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+}
+
+/* A longer wait reports elapsed time without inventing AI work phases. */
 let waitTimer = null;
 function startWaitNotes() {
   clearInterval(waitTimer);
@@ -317,18 +479,83 @@ function startWaitNotes() {
   waitTimer = setInterval(() => {
     const el = $('wait-note');
     if (!sending || !el) { clearInterval(waitTimer); return; }
-    const text = WAIT_STEPS.filter(([ms]) => Date.now() - t0 >= ms).pop()[1];
+    const text = Date.now() - t0 >= 16000 ? 'Still waiting for a reply. Your question has not changed.' : 'Waiting for a reply…';
     if (el.textContent !== text) el.textContent = text;
   }, 500);
 }
 
-function showErr(msg) { const el = $('err'); if (el) { el.textContent = msg; el.hidden = false; } }
+function showErr(msg) {
+  const el = $('err');
+  if (!el) return;
+  el.textContent = msg; el.hidden = false;
+  if (lastApiStatus === 401) {
+    const link = document.createElement('a'); link.href = '/start?invite=1'; link.target = '_blank'; link.rel = 'noopener';
+    link.textContent = 'Open invitation access in a new tab'; el.append(document.createElement('br'), link);
+  }
+}
+
+/* Dictation: speech fills the answer box; the owner reads it and sends as usual. */
+let dictating = false;
+function toggleDictation() {
+  if (dictating) { Voice.stop(); return; }
+  const base = answerDraft.trim() ? `${answerDraft.trim()} ` : '';
+  const ok = Voice.listen({
+    onText: (f, i) => { answerDraft = base + f + (i ? ` ${i}` : ''); const a = $('answer'); if (a) { a.value = answerDraft; a.dispatchEvent(new Event('input')); } },
+    onEnd: () => { dictating = false; renderInterview(); $('answer')?.focus(); },
+    onError: code => { dictating = false; renderInterview(); showErr(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
+  });
+  if (ok) { dictating = true; window.blLog?.('voice_dictate'); renderInterview(); }
+}
+
+/* Voice conversation: Rodo reads the question, listens, sends the answer and reads the next question. */
+function startTalk() {
+  if (sending || S.turnsLeft === 0) return;
+  if (dictating) Voice.abort();
+  dictating = false;
+  window.blLog?.('voice_talk');
+  const lastAi = () => [...S.messages].reverse().find(m => m.role === 'assistant')?.content || '';
+  Voice.conversation({
+    role: 'assistant', title: Voice.NAME,
+    intro: lastAi,
+    send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Create my plan.`; return lastAi(); },
+    onClose: ({ draft }) => { if (draft) answerDraft = draft; renderInterview(); $('answer')?.focus(); },
+  });
+}
 
 const SKIP_TEXT = 'I’d rather skip this one.';
-async function send(skip = false) {
-  const typed = $('answer').value.trim();
+async function checkSavedAnswer() {
+  if (!uncertainAnswer || checkingAnswer) return;
+  checkingAnswer = true;
+  const pending = uncertainAnswer;
+  try {
+    const latest = await api('/api/session');
+    const at = latest.messages.findIndex((message, i) => i >= pending.beforeCount && message.role === 'user' && message.content === pending.text);
+    S = { ...S, ...latest };
+    if (at >= 0 && latest.messages.slice(at + 1).some(message => message.role === 'assistant')) {
+      uncertainAnswer = null;
+      if (answerDraft === pending.text) answerDraft = '';
+      answerNotice = 'Your answer and reply were already saved. No second request was sent.';
+    } else if (at >= 0) {
+      answerNotice = 'Your answer was received, but a saved reply is not available yet. Check again before sending another answer.';
+    } else {
+      uncertainAnswer = null;
+      answerNotice = 'This answer was not found in your saved conversation. Your text is still here; choose Send when you want to try again.';
+    }
+    if (S.status === 'interview' && !S.framework) renderInterview(); else render();
+  } catch (error) { showErr(error.message); }
+  finally {
+    checkingAnswer = false;
+    if ($('check-answer')) { $('check-answer').disabled = false; $('check-answer').textContent = 'Check saved conversation'; }
+  }
+}
+async function send(skip = false, spoken = null) {
+  if (uncertainAnswer) { await checkSavedAnswer(); return; }
+  const typed = spoken ?? $('answer').value.trim();
   const text = skip ? SKIP_TEXT : typed;
   if (!text || sending || generating || S.turnsLeft === 0) return;
+  if (dictating) { Voice.abort(); dictating = false; }
+  const beforeCount = S.messages.length;
+  answerNotice = '';
   sending = true;
   if (!skip) answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
@@ -336,18 +563,26 @@ async function send(skip = false) {
   renderInterview();
   startWaitNotes();
   try {
-    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true } : { text })) };
-    sending = false;
+    const first = !S.messages.slice(0, -1).some(m => m.role === 'user');
+    const route = first && entryMode === 'change' ? { route: 'change' } : {};
+    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true, ...route } : { text, ...route })) };
+    sending = false; helpOpen = false;
+    savedAt = Date.now();
+    if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }
+    if (!mobileMap.matches && !notesClosedByOwner && (S.notes || []).length) mapPanel = true;
     chime.receive();
     renderInterview();
     $('answer').focus();
+    setTimeout(() => { const el = $('iv-status'); if (el && Date.now() - savedAt >= 3400) el.outerHTML = savedHtml(); }, 3600);
   } catch (err) {
     sending = false;
     S.messages = S.messages.slice(0, -1);
     if (!skip) answerDraft = text;
+    if (err.network) uncertainAnswer = { text, beforeCount };
     renderInterview();
-    showErr(err.message);
+    showErr(err.network ? err.message : skip || spoken ? err.message : `${err.message} Your answer is still in the box, so you can send it again.`);
     $('answer').focus();
+    if (spoken) throw err;
   }
 }
 
@@ -384,19 +619,25 @@ function pilotReadyHtml() {
   const active = S.pilot?.status === 'active';
   const until = valid ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date(access.expires)) + ' UAE time' : '';
   const delivery = valid && access.email?.sent
-    ? `A sign-in link was sent${access.email.to ? ` to ${esc(access.email.to)}` : ' to your email'}.`
+    ? `Check ${access.email.to ? esc(access.email.to) : 'your email'} for your sign-in link.`
     : valid ? 'Email could not be sent. Use your private link below.' : '';
   return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
-    <p class="onboarding-eyebrow">Your owner workspace</p>
-    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is confirmed. Prepare your workspace.'}</h2>
-    <p>${active ? 'Your project, responsibilities and progress are saved in your workspace.' : 'Your approved workflow, roles and measures are prepared. Open the workspace and choose one live project to begin.'}</p>
+    <p class="onboarding-eyebrow">Step 3 · Your workspace</p>
+    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved.'}</h2>
+    <p>${active ? 'Your approved plan and saved workspace are available.' : 'Your approved plan is saved. Your workspace starts with proposed steps and responsibilities from that plan.'}</p>
+    <dl class="discovery-receipt">
+      <div><dt>Agreed</dt><dd>Business action plan · version ${Number(S.framework?.version) || 1}</dd></div>
+      <div><dt>Prepared</dt><dd>${S.pilot?.actions?.length || 0} proposed workflow steps${S.pilot?.roles?.length ? ` and ${S.pilot.roles.length} role${S.pilot.roles.length === 1 ? '' : 's'}` : ''}</dd></div>
+      <div><dt>Still to check</dt><dd>Current dates, named responsibility and real-world results. Plan assumptions come from your review, not independent verification.</dd></div>
+    </dl>
+    <p class="sub">Open your workspace to review the next step or share what has changed. A prepared step is an intention; its completion is recorded separately.</p>
     ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
     ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my workspace</a><button class="btn ghost" id="pilot-copy" type="button">Copy sign-in link</button></div>
-      <p class="pilot-access-note">The sign-in link works once, until ${esc(until)}. Expiry of the link does not delete your saved workspace.</p>
+      <p class="pilot-access-note">Sign-in links work once and expire after five minutes. This one expires at ${esc(until)}. Your workspace stays saved.</p>
       <button class="linkbtn" id="pilot-new" type="button">Get a new sign-in link</button>`
-      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Prepare my workspace'}</button></div>
-      <p class="pilot-access-note">${access ? 'That sign-in link has expired. Get a new one to open your saved workspace.' : 'A private sign-in link gives you access to the workspace prepared from this plan.'}</p>`}
-    <p class="pilot-access-note">Workspace access does not confirm advisor support. For support or an advisor enquiry, contact <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
+      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get sign-in link' : 'Set up my workspace'}</button></div>
+      <p class="pilot-access-note">${access ? 'This link has expired. Get a new one to open your saved workspace.' : 'Get a private sign-in link to open your workspace.'}</p>`}
+    <p class="pilot-access-note">Advisor support requires separate confirmation. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
     <p class="sub" id="pilot-copy-status" role="status" hidden></p>
     <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
   </section>`;
@@ -423,7 +664,7 @@ function bindPilotAccess() {
     const button = e.currentTarget;
     const original = button.textContent;
     button.disabled = true;
-    button.textContent = 'Preparing your secure link…';
+    button.textContent = 'Preparing your sign-in link…';
     $('pilot-access-error').hidden = true;
     document.querySelector('.pilot-ready').setAttribute('aria-busy', 'true');
     try {
@@ -443,10 +684,10 @@ function bindPilotAccess() {
     if (!current || current.expires <= Date.now()) { refreshPilotCard(); return; }
     try {
       await navigator.clipboard.writeText(current.url);
-      $('pilot-copy-status').textContent = 'Link copied. Keep it private; it lasts 5 minutes.';
+      $('pilot-copy-status').textContent = 'Link copied. Keep it private; use it before its expiry.';
       $('pilot-copy-status').hidden = false;
     } catch {
-      openDialog(`<h2 id="dlg-h">Copy your workspace access link</h2><p>This private link signs you in once and lasts 5 minutes.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private workspace access link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
+      openDialog(`<h2 id="dlg-h">Copy your sign-in link</h2><p>Keep this link private. It works once; the five-minute expiry still applies.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private workspace sign-in link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
       $('pilot-copy-url').select();
     }
   });
@@ -480,7 +721,7 @@ function renderFramework() {
       <div class="watch-b">
         ${p ? `<div class="do"><p class="k">What to do</p><p class="do-t">${esc(p.next_move)}</p>
           <p class="chips"><span>Who: <b>${esc(p.owner_role)}</b></span><span>By when: <b>${esc(p.due)}</b></span></p></div>` : ''}
-        ${hasMsg ? `<div><p class="k">Message to send</p><p class="bubble">${esc(p.customer_message)}</p>${p.approved_by ? `<p class="approve">Approved by: <b>${esc(p.approved_by.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim())}</b></p>` : ''}
+        ${hasMsg ? `<div><p class="k">Draft customer message</p><p class="bubble">${esc(p.customer_message)}</p>${p.approved_by ? `<p class="approve">For review by: <b>${esc(p.approved_by.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim())}</b></p>` : ''}
           <button class="linkbtn copy" type="button" data-copy="${esc(p.customer_message)}">Copy message</button></div>` : ''}
         <details class="play-more"><summary>Why it matters and your limits</summary>
           <ul class="facts">
@@ -516,7 +757,13 @@ function renderFramework() {
       <ol class="plan-chips">${PARTS.map(([id, t], i) => `<li><a href="#p-${id}" data-part="${id}"><span>${num(i)}</span>${t}</a></li>`).join('')}</ol>
     </div></nav>
 
-    ${confirmed ? pilotReadyHtml() : ''}
+    <ol class="flow-strip" aria-label="Where you are">
+      <li class="done"><span>1</span>Your business story</li>
+      <li class="${confirmed ? 'done' : 'now'}"${confirmed ? '' : ' aria-current="step"'}><span>2</span>${confirmed ? 'Action plan approved' : 'Review your action plan'}</li>
+      <li class="${confirmed ? 'now' : ''}"${confirmed ? ' aria-current="step"' : ''}><span>3</span>Your workspace</li>
+    </ol>
+
+    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave', 'researcher')}<p><b>${Voice.getRoleMeta('researcher').fullLabel}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
 
     <section class="part" id="p-glance" aria-labelledby="h-glance">
       <p class="onboarding-eyebrow">Your business action plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>
@@ -528,11 +775,11 @@ function renderFramework() {
         <a class="g-tile go" href="#p-start"><span class="k">Start with</span><b>${esc(f.first_workflow.name)}</b></a>
       </div>
       <p class="g-money"><span class="k">How you make money</span>${esc(f.how_it_makes_money)}</p>
-      ${confirmed ? '' : `<p class="sub">Review the decisions and assumptions before confirming. Request corrections where the draft does not reflect your business.${S.status === 'interview' ? ' Use Request changes to include details added since this draft.' : ''}</p>`}
+      ${confirmed ? '' : `<p class="sub">Check that the decisions and assumptions reflect your business. Request changes before approving.${S.status === 'interview' ? ' Use Request changes to include details added since this draft.' : ''}</p>`}
     </section>
 
     <section class="part" id="p-strategy" aria-labelledby="h-strategy">
-      ${head('strategy', 1, 'Your strategy', 'The risk you take on purpose to win customers.')}
+      ${head('strategy', 1, 'What makes your business work', 'The choices behind your customer offer, and the risks to review.')}
       <blockquote class="quote">${esc(f.strategy.name)}</blockquote>
       <div class="rows">
         <div class="row"><p class="k">What you offer</p><p>${esc(f.strategy.what_you_offer)}</p></div>
@@ -542,40 +789,41 @@ function renderFramework() {
     </section>
 
     <section class="part" id="p-journey" aria-labelledby="h-journey">
-      ${head('journey', 2, 'Your journey', 'Each step, the value it creates, and the moment to watch.')}
+      ${head('journey', 2, 'See how work moves', 'What each step delivers, and what needs attention.')}
       <ol class="journey">${f.stages.map((st, i) => `<li><span class="j-n">${i + 1}</span><div><b>${esc(st.name)}</b><p class="sub">${esc(st.what_happens)}</p>
         <p class="vr good"><i aria-hidden="true"></i><span class="vh">Value: </span>${esc(st.value_created)}</p><p class="vr bad"><i aria-hidden="true"></i><span class="vh">Watch: </span>${esc(st.risk)}</p></div></li>`).join('')}</ol>
     </section>
 
     <section class="part" id="p-watch" aria-labelledby="h-watch">
-      ${head('watch', 3, 'Watch list', `${f.signals.length} moments that protect your profit, cash and customers. Tap each one to see what to do.`)}
+      ${head('watch', 3, 'Be ready when things change', `${f.signals.length} warning signs to review. Open each one for the proposed next step.`)}
       <div class="watches">${watch}</div>
     </section>
 
     <section class="part" id="p-numbers" aria-labelledby="h-numbers">
-      ${head('numbers', 4, 'Measures of progress', 'Review each proposed measure and how it is calculated. Process indicators, such as approvals completed, are different from financial results.')}
+      ${head('numbers', 4, 'See what is changing', 'Check each measure and its calculation. Completed actions show progress; they do not prove a financial result.')}
       <div class="tiles">${numbers}</div>
     </section>
 
     <section class="part" id="p-start" aria-labelledby="h-start">
       ${head('start', 5, 'Start here', esc(f.first_workflow.why_first))}
       <p class="start-name">${esc(f.first_workflow.name)}</p>
-      <p class="sub">Use this checklist to review the proposed steps. Track completion of real work in your workspace.</p>
+      <p class="sub">Review the proposed steps here. Track completed work in your workspace.</p>
       <ol class="todo">${f.first_workflow.steps.map((st, i) => `<li><label><input type="checkbox" data-step="${i}" aria-label="Reviewed step ${i + 1}: ${esc(st)}" ${saved.steps.includes(i) ? 'checked' : ''}><span>${esc(st)}</span></label></li>`).join('')}</ol>
       <h3 class="roles-h">Who does what</h3>
       <ul class="roles">${f.roles.map(r => `<li><b>${esc(r.role)}</b><span>${esc(r.responsibilities)}</span></li>`).join('')}</ul>
     </section>
 
     <section class="part" id="p-check" aria-labelledby="h-check">
-      ${head('check', 6, confirmed ? 'Assumptions reviewed' : 'Check and confirm', confirmed ? '' : 'Review every assumption. Mark anything inaccurate or uncertain as Needs a change, then request the corrections together before confirming.')}
+      ${head('check', 6, confirmed ? 'Your assumptions are reviewed' : 'Make the plan yours', confirmed ? '' : 'Check every assumption. Mark anything inaccurate or uncertain as Needs a change, then request the corrections before approving.')}
       ${checks ? `<ul class="checks">${checks}</ul>` : ''}
       <div class="actions">
         ${confirmed ? '' : `<p class="ready" id="ready" aria-live="polite"></p>
         <div class="msg err" id="review-error" role="alert" hidden></div>
-        <button class="btn ghost" id="review-retry" type="button" hidden>Save review again</button>
+        <button class="btn ghost" id="review-retry" type="button" hidden>Retry saving review</button>
         <p class="sub" id="review-support" hidden>No automatic revisions remain. Keep this plan as a draft and email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the correction. Sending an enquiry does not confirm advisor support.</p>
-        <button class="btn" id="confirm" type="button">Confirm my business action plan</button>
-        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>`}
+        <button class="btn" id="confirm" type="button">${SPARK}Approve my plan</button>
+        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>
+        <p class="sub next-note">Next, your plan becomes tasks, roles and measures in your workspace. You can edit those records.</p>`}
         <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
       </div>
       <div id="err" class="msg err" role="alert" hidden style="margin-top:14px"></div>
@@ -595,17 +843,17 @@ function renderFramework() {
     const change = f.assumptions.filter((_, i) => reviewChecks[i] === 'change').length;
     const open = f.assumptions.filter((_, i) => !['right', 'change'].includes(reviewChecks[i])).length;
     el.textContent = reviewPending ? 'Saving your assumption review…'
-      : reviewError ? 'Your latest review has not been saved. Resolve this before confirming.'
-      : change ? `${change} assumption${change === 1 ? ' needs' : 's need'} a correction. Request the changes together before confirming.`
-      : open ? `Review ${open} remaining assumption${open === 1 ? '' : 's'} before confirming.`
-      : 'Your assumptions are reviewed and saved. Confirm when the plan accurately reflects your business.';
+      : reviewError ? 'Your latest review has not been saved. Resolve this before approving.'
+      : change ? `${change} assumption${change === 1 ? ' needs' : 's need'} a correction. Request the changes together before approving.`
+      : open ? `Review ${open} remaining assumption${open === 1 ? '' : 's'} before approving.`
+      : 'Your assumptions are reviewed and saved. Approve when the plan accurately reflects your business.';
     $('confirm').disabled = !canConfirm();
     $('revise').disabled = !S.revisionsLeft || reviewPending;
     $('review-error').textContent = reviewError;
     $('review-error').hidden = !reviewError;
     $('review-retry').hidden = !reviewError;
     $('review-retry').disabled = reviewPending;
-    $('review-retry').textContent = reviewReload ? 'Reload the latest plan' : 'Save review again';
+    $('review-retry').textContent = reviewReload ? 'Reload the latest plan' : 'Retry saving review';
     $('review-support').hidden = !change || Boolean(S.revisionsLeft);
   };
   const flushReview = async () => {
@@ -687,9 +935,17 @@ function renderFramework() {
   $('confirm')?.addEventListener('click', async e => {
     const button = e.currentTarget;
     if (button.disabled || !canConfirm()) { ready(); return; }
-    button.disabled = true; button.textContent = 'Confirming your plan…';
-    try { S = { ...S, ...(await api('/api/session/confirm', {})) }; window.scrollTo(0, 0); render(); }
-    catch (err) { showErr(err.message); button.textContent = 'Confirm my business action plan'; ready(); }
+    button.disabled = true;
+    const building = showBuilding();
+    try { S = { ...S, ...(await api('/api/session/confirm', {})) }; }
+    catch (err) { building.remove(); showErr(err.message); button.disabled = false; ready(); return; }
+    building.status('Your plan is approved. Preparing your workspace sign-in…');
+    // Prepare the workspace straight away, so the next step is one tap.
+    let linkError = '';
+    try { S = { ...S, ...(await api('/api/session/pilot-link', {})) }; } catch (err) { linkError = err.message; }
+    await building.done();
+    window.scrollTo(0, 0); render();
+    if (linkError) { const el = $('pilot-access-error'); if (el) { el.textContent = linkError; el.hidden = false; } }
   });
   $('review-retry')?.addEventListener('click', async () => {
     if (reviewPending) return;
@@ -709,6 +965,21 @@ function renderFramework() {
   $('del').addEventListener('click', deleteDialog);
   ready();
   if (confirmed) bindPilotAccess();
+}
+
+/* Status follows completed requests. There are no timed or invented setup milestones. */
+function showBuilding() {
+  const el = document.createElement('div');
+  el.className = 'build-layer';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  el.innerHTML = `<div class="build-box">${Voice.avatar(120, 'idle')}<h2>Saving your approval</h2><p data-build-status>Waiting for confirmation that your plan is approved.</p></div>`;
+  document.body.appendChild(el);
+  return {
+    status: text => { el.querySelector('[data-build-status]').textContent = text; },
+    remove: () => el.remove(),
+    done: async () => el.remove(),
+  };
 }
 
 /* ---------- dialogs ---------- */
@@ -742,49 +1013,55 @@ document.addEventListener('keydown', e => {
 });
 
 function reviseDialog(prefill = '') {
-  openDialog(`<h2 id="dlg-h">What should we change?</h2>
-    <p class="sub">Describe what is wrong or missing. We will redraft your plan. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
+  openDialog(`<h2 id="dlg-h">Make your changes clear</h2>
+    <p class="sub">Describe what is wrong or missing. Rodo will prepare a new draft. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
     <label for="fb">Your changes</label><textarea id="fb" maxlength="2000" placeholder="For example: the final payment is due on handover, not 7 days after.">${esc(prefill)}</textarea>
     <div id="dlg-err" class="msg err" role="alert" hidden></div>
-    <div class="row"><button class="btn" id="fb-go" type="button">Update my business action plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
+    <div class="row"><button class="btn" id="fb-go" type="button">Update my plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
   $('fb-go').addEventListener('click', async () => {
     const feedback = $('fb').value.trim();
     if (!feedback) { $('dlg-err').textContent = 'Please describe the change.'; $('dlg-err').hidden = false; return; }
     $('fb-go').disabled = true; $('fb-go').textContent = 'Starting…';
     try { S = { ...S, ...(await api('/api/session/revise', { feedback })) }; closeDialog(); window.scrollTo(0, 0); render(); }
-    catch (e) { $('dlg-err').textContent = e.message; $('dlg-err').hidden = false; $('fb-go').disabled = false; $('fb-go').textContent = 'Update my business action plan'; }
+    catch (e) { $('dlg-err').textContent = e.message; $('dlg-err').hidden = false; $('fb-go').disabled = false; $('fb-go').textContent = 'Update my plan'; }
   });
 }
 
 function deleteDialog() {
-  openDialog(`<h2 id="dlg-h">Delete your onboarding and workspace?</h2>
+  openDialog(`<h2 id="dlg-h">Delete your plan and workspace</h2>
     <p>This removes your answers, business summary, plans, workspace records and sign-in details. It cannot be undone. Download your data first if you need a copy. Separate requests, invitation and usage records are retained as explained in the <a href="/privacy">privacy notice</a>.</p>
     <div class="row"><button class="btn" id="del-go" type="button">Delete onboarding and workspace</button><button class="btn ghost" type="button" data-close>Keep my data</button></div>`);
   $('del-go').addEventListener('click', async () => {
     $('del-go').disabled = true; $('del-go').textContent = 'Deleting…';
     try { await api('/api/session/delete', {}); closeDialog(); S = null; $('save-exit').hidden = true; $('stepper').innerHTML = ''; $('where').textContent = '';
-      view.innerHTML = `<div class="narrow card"><h2>Your onboarding and workspace have been deleted.</h2><p>Separate request and usage records are retained as explained in the <a href="/privacy">privacy notice</a>. For questions, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p><a class="btn" href="/">Back to the website</a></div>`; }
+      view.innerHTML = `<div class="narrow card"><h2>Your plan and workspace are deleted.</h2><p>Separate request, invitation and usage records remain as explained in the <a href="/privacy">privacy notice</a>. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p><a class="btn" href="/">Back to the website</a></div>`; }
     catch (e) { closeDialog(); showErr(e.message); }
   });
 }
 
 $('save-exit').addEventListener('click', () => {
-  openDialog(`<h2 id="dlg-h">Continue later</h2>
-    <p>Your sent answers are saved. On this device, just come back to this page. On another device, use your private resume link:</p>
-    ${S?.status === 'interview' && answerDraft.trim() ? '<p class="msg">You have an unsent answer. Choose “Keep going” and send it before leaving to save it.</p>' : ''}
-    <div class="copyrow"><input id="rl" readonly value="${esc(S?.resumeUrl || '')}" aria-label="Resume link"><button class="btn sm" id="cp" type="button">Copy</button></div>
-    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your onboarding.</p>
+  openDialog(`<h2 id="dlg-h">Pick up where you left off</h2>
+    <p>Your sent answers are saved. Return to this page on this device, or use your private planning link on another device:</p>
+    ${S?.status === 'interview' && answerDraft.trim() ? '<p class="msg">Your unsent answer is kept only in this tab. Choose “Keep going” to send it or copy it before leaving. It will be lost if this tab is reloaded or closed.</p>' : ''}
+    <div class="copyrow"><input id="rl" readonly value="${esc(S?.resumeUrl || '')}" aria-label="Private planning link"><button class="btn sm" id="cp" type="button">Copy link</button></div>
+    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your saved planning conversation.</p>
     <div class="row"><a class="btn ghost" href="/">Go to the website</a><button class="btn ghost" type="button" data-close>Keep going</button></div>`);
   $('cp').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('rl').value); $('cp').textContent = 'Copied'; } catch { $('rl').select(); }
   });
 });
 
+window.addEventListener('beforeunload', event => {
+  if (S?.status === 'interview' && (answerDraft.trim() || sending)) {
+    event.preventDefault(); event.returnValue = '';
+  }
+});
+
 /* ---------- boot ---------- */
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>We could not find your onboarding</h2><p>${esc(err.status === 401 ? 'Use your invite code to start, or open your resume link.' : err.message)}</p><a class="btn" href="/start">Go to the start page</a></div>`;
+  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start">Continue with your code</a></div>`;
 });
 }
 
