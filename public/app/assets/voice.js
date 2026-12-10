@@ -193,9 +193,25 @@
 
   /* Voice conversation: a full-screen layer with the avatar. The host supplies:
      intro() -> text to read first (or ''), send(text) -> Promise<reply text>, onClose(). */
+  /* Knowing when the owner has finished. Browsers in continuous mode often never stop on a
+     pause, so we decide: a clear ending sends quickly, a trailing "and…" or "um" waits longer,
+     words still being transcribed wait a little more. The send button always works too. */
+  const DONE = /(\bthat'?s (it|all)|\bi'?m (done|finished)|\bover to you|\bsend it|\bgo ahead)[.!]?$/i;
+  const MORE = /((\b(and|but|so|because|or|then|also|like|the|a|an|to|of|with|for|if|when|which|that|um+|uh+|er+|erm|hmm+))|,|-)$/i;
+  function pauseFor(text, transcribing) {
+    const t = text.trim(), long = t.split(/\s+/).length > 25 ? 400 : 0;
+    if (DONE.test(t)) return 600;
+    if (MORE.test(t)) return 3000 + long;
+    if (transcribing) return 2000 + long;
+    if (/[?.!]$/.test(t)) return 1100 + long;
+    return 1500 + long;
+  }
+  const dropSendWord = t => t.replace(/[,\s]*\b(send it|over to you)[.!]?$/i, '').trim() || t;
+
   function conversation({ title = NAME, role = 'assistant', intro, send, onClose, placeholder = `Message ${NAME}` }) {
     unlock();
-    let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null;
+    let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null, endTimer = null;
+    const clearEnd = () => { clearTimeout(endTimer); endTimer = null; };
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
@@ -216,7 +232,7 @@
     const paint = () => {
       setState(layer, state === 'idle' ? 'wave' : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Preparing your reply…', speaking: `${title} is speaking` }[state] || (reply && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      $('.rv-state').textContent = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: 'Preparing your reply…', speaking: `${title} is speaking` }[state] || (reply && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
@@ -228,9 +244,16 @@
       if (closed || muted) { state = 'idle'; paint(); return; }
       state = 'listening'; heard = ''; interim = ''; paint();
       listen({
-        onText: (f, i) => { heard = f; interim = i; paint(); },
+        onText: (f, i) => {
+          heard = f; interim = i; paint(); clearEnd();
+          const text = said();
+          if (text.replace(/[\s.,!?-]/g, '').length < 2) return;
+          endTimer = setTimeout(() => { endTimer = null; if (!closed && state === 'listening' && said()) { restarts = 0; go(dropSendWord(said()), true); } }, pauseFor(text, Boolean(i)));
+        },
         onEnd: text => {
+          clearEnd();
           if (closed || state !== 'listening') return;
+          text = dropSendWord(text);
           if (text) { restarts = 0; go(text, true); } else if (!muted && restarts++ < 6) hear(); else { state = 'idle'; muted = true; paint(); }
         },
         onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow microphone access to speak, or type below.' : 'The microphone stopped. Try it again, or type below.'; },
@@ -244,7 +267,7 @@
       speak(text, { onEnd: () => { if (!closed && state === 'speaking') { if (thenListen) hear(); else { state = 'idle'; paint(); } } } });
     };
     async function go(text, spoken) {
-      abort(); hush();
+      clearEnd(); abort(); hush();
       state = 'thinking'; heard = text; interim = ''; note = null; paint();
       try {
         const r = await send(text);
@@ -256,20 +279,20 @@
     }
     function close(toType) {
       if (closed) return;
-      closed = true; abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
+      closed = true; clearEnd(); abort(); hush(); layer.remove(); document.body.classList.remove('voice-on');
       document.removeEventListener('keydown', key, true);
       onClose?.({ toType, draft: input.value.trim() || (state === 'listening' ? said() : '') });
     }
     const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(false); } };
     document.addEventListener('keydown', key, true);
     // Typing pauses the microphone so the two don't mix.
-    input.addEventListener('focus', () => { if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
+    input.addEventListener('focus', () => { clearEnd(); if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
     input.addEventListener('input', paint);
     // Changing the language restarts listening in the new language.
     $('[data-rv=lang]')?.addEventListener('change', e => {
       setLang(e.target.value);
       const wasListening = state === 'listening';
-      abort(); hush(); heard = ''; interim = '';
+      clearEnd(); abort(); hush(); heard = ''; interim = '';
       if (wasListening || (!muted && state !== 'thinking')) { restarts = 0; hear(); } else { state = 'idle'; paint(); }
     });
     $('.rv-bar').addEventListener('submit', e => {
@@ -283,7 +306,7 @@
       const k = b.dataset.rv;
       if (k === 'end') close(false);
       else if (k === 'review') close(true);
-      else if (k === 'mute') { muted = !muted; if (muted) { abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
+      else if (k === 'mute') { muted = !muted; if (muted) { clearEnd(); abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
     });
     const first = typeof intro === 'function' ? intro() : intro;
     reply = first || '';
