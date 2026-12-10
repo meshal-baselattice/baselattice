@@ -1,0 +1,41 @@
+/* A small, optional introduction to the three Rodo characters. */
+.rodo-team { --rt-panel: var(--panel, #101010); --rt-line: var(--line2, #333); --rt-ink: var(--ink, #f5f5f5); --rt-mute: var(--mute, #a6a6a6); color: var(--rt-ink); min-width: 0; margin: 16px 0; font: inherit; }
+.rodo-team *, .rodo-team *::before, .rodo-team *::after { box-sizing: border-box; }
+.rodo-team-heading { display: grid; gap: 5px; margin-bottom: 14px; }
+.rodo-team .rodo-team-heading h2 { margin: 0; color: inherit; font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
+.rodo-team .rodo-team-heading p { margin: 0; font-size: 14px; color: var(--rt-mute); }
+.rodo-team-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.rodo-team .rodo-team-card { appearance: none; display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; min-width: 0; min-height: 130px; padding: 15px; margin: 0; border: 1px solid var(--rt-line); border-radius: 14px; background: var(--rt-panel); color: var(--rt-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .18s ease, background-color .18s ease; }
+.rodo-team .rodo-team-card:hover { border-color: var(--rt-mute); }
+.rodo-team .rodo-team-card[aria-pressed="true"] { border-color: var(--rt-ink); box-shadow: inset 0 0 0 1px var(--rt-ink); }
+.rodo-team-art { display: grid; place-items: center; height: 104px; min-width: 0; overflow: visible; }
+.rodo-team-art .rodo { --s: 104px !important; }
+.rodo-team-copy { display: grid; gap: 7px; min-width: 0; }
+.rodo-team-name { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.rodo-team-description { display: block; color: var(--rt-mute); font-size: 13px; line-height: 1.5; }
+.rodo-team .rodo-team-status { margin: 12px 0 0; color: var(--rt-mute); font-size: 12px; line-height: 1.5; }
+.rodo-team-fallback { display: inline-grid; place-items: center; width: 50px; height: 50px; border: 1px solid var(--rt-line); border-radius: 50%; font-weight: 600; }
+.rodo-team-compact { padding: 0; border: 1px solid var(--rt-line); border-radius: 14px; background: var(--rt-panel); }
+.rodo-team-compact > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 14px; list-style: none; color: var(--rt-ink); font-size: 14px; font-weight: 550; line-height: 1.4; cursor: pointer; }
+.rodo-team-compact > summary::-webkit-details-marker { display: none; }
+.rodo-team-thumbs { display: inline-flex; align-items: flex-end; flex: 0 0 auto; gap: 0; min-width: 68px; }
+.rodo-team-thumbs .rodo + .rodo { margin-left: -3px; }
+.rodo-team-toggle { margin-left: auto; flex: 0 0 auto; font-size: 20px; line-height: 1; font-weight: 400; transition: transform .18s ease; }
+.rodo-team-compact[open] > summary .rodo-team-toggle { transform: rotate(45deg); }
+.rodo-team-compact > .rodo-team-content { padding: 0 12px 12px; }
+.rodo-team-compact .rodo-team-card { border-radius: 10px; }
+.rodo-team-expressions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 14px; }
+.rodo-team-expressions > span { flex-basis: 100%; color: var(--rt-mute); font-size: 12px; }
+.rodo-team .rodo-team-expressions button { appearance: none; min-height: 36px; padding: 6px 11px; border: 1px solid var(--rt-line); border-radius: 8px; background: transparent; color: var(--rt-mute); font: inherit; font-size: 12px; cursor: pointer; }
+.rodo-team .rodo-team-expressions button[aria-pressed="true"] { border-color: var(--rt-ink); color: var(--rt-ink); }
+.rodo-team .rodo-team-card:focus-visible, .rodo-team > summary:focus-visible, .rodo-team .rodo-team-expressions button:focus-visible { outline: 2px solid var(--rt-ink); outline-offset: 3px; }
+@media (min-width: 640px) {
+  .rodo-team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rodo-team .rodo-team-card { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 12px; padding: 18px 14px; text-align: center; }
+  .rodo-team-art { height: 130px; width: 100%; }
+  .rodo-team-art .rodo { --s: 120px !important; }
+  .rodo-team-name { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rodo-team *, .rodo-team *::before, .rodo-team *::after { transition: none !important; }
+}

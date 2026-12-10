@@ -182,6 +182,7 @@ export async function deleteSession(id) {
   if (pilot?.ownerEmail) await kv.del('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   const login = await getPilotLogin(id);
   if (login?.slug) await kv.del('PILOT_SLUG', login.slug, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  await kv.del('RODO_WATCH', id);
   for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
 }
@@ -297,9 +298,117 @@ export async function assistantMessages(id, limit = 60) {
   const items = await kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit });
   return items.reverse().map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
 }
-export async function addAssistantMessage(id, m) { const sk = `A#M#${seq()}`; await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { ...m, created_at: now() } }]); return sk; }
+export async function addAssistantMessage(id, m) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const sk = `A#M#${seq()}`;
+    try { await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { ...m, created_at: now() }, cond: [{ attr: 'pk', missingOrLte: '' }] }]); return sk; }
+    catch (error) { if (!(error instanceof ConditionFailed)) throw error; }
+  }
+  throw new WorkspaceConflict('Another message is arriving. Please try again.');
+}
 export async function getAlerts(id) { const it = await kv.get(`S#${id}`, 'A#ALERTS', { consistent: true }); return it ? strip(it) : null; }
 export const putAlerts = (id, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#ALERTS', set: data }]);
+
+/* Read-only agent tools see only this business's approved framework and history. */
+export async function approvedBusinessFramework(id, version) {
+  const row = await kv.get(`S#${id}`, `F#${String(version).padStart(4, '0')}`, { consistent: true });
+  if (!row?.confirmed_at) return null;
+  try { return JSON.parse(row.json); } catch { return null; }
+}
+export const planningHistory = async id => (await kv.query(`S#${id}`, { begins: 'M#' })).map(({ role, content, created_at, sk }) => ({ role, content, created_at, key: sk, kind: 'planning' }));
+
+/* Watch records and alert choices remain in the tenant partition, covered by deletion.
+   The global registry contains only ids and is changed atomically with explicit opt-in. */
+export const rodoWatchIds = async () => (await kv.query('RODO_WATCH')).map(r => r.sk);
+export async function rodoWatchState(id) { const row = await kv.get(`S#${id}`, 'A#WATCH', { consistent: true }); return row && strip(row); }
+export const saveRodoWatchState = (id, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#WATCH', set: data }]);
+export async function claimRodoWatch(id, field, before, at) {
+  if (!['last_run_at', 'last_ai_attempt_at'].includes(field)) throw new Error('Invalid watch claim');
+  try {
+    await tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#WATCH', set: { [field]: at }, cond: [{ attr: field, missingOrLte: before }] }]);
+    return true;
+  } catch (error) { if (error instanceof ConditionFailed) return false; throw error; }
+}
+export async function attentionStates(id) {
+  return (await kv.query(`S#${id}`, { begins: 'A#ATTN#', consistent: true })).map(strip);
+}
+export const setAttentionState = (id, alertId, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: `A#ATTN#${sha256(alertId)}`, set: { alert_id: alertId, ...data, updated_at: now() } }]);
+export async function preparedAttentionMessage(id, alert) {
+  const marker = await kv.get(`S#${id}`, `A#PREP#${sha256(`${alert.id}:${alert.fingerprint}`)}`, { consistent: true });
+  return marker?.message_key ? getAssistantMessage(id, marker.message_key) : null;
+}
+export async function prepareAttentionMessage(id, alert, message) {
+  const marker = `A#PREP#${sha256(`${alert.id}:${alert.fingerprint}`)}`;
+  const existing = await kv.get(`S#${id}`, marker, { consistent: true });
+  if (existing?.message_key) return getAssistantMessage(id, existing.message_key);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const key = `A#M#${seq()}`;
+    try {
+      await tenantTransact(id, [
+        { pk: `S#${id}`, sk: marker, set: { message_key: key, alert_id: alert.id, fingerprint: alert.fingerprint }, cond: [{ attr: 'message_key', missingOrLte: '' }] },
+        { pk: `S#${id}`, sk: key, set: { ...message, created_at: now() }, cond: [{ attr: 'pk', missingOrLte: '' }] },
+      ]);
+      return getAssistantMessage(id, key);
+    } catch (error) {
+      if (!(error instanceof ConditionFailed)) throw error;
+      const winner = await kv.get(`S#${id}`, marker, { consistent: true });
+      if (winner?.message_key) return getAssistantMessage(id, winner.message_key);
+    }
+  }
+  throw new WorkspaceConflict('Another message is arriving. Please prepare the step again.');
+}
+
+/* Text agent runs are queued on AWS so read-tool rounds outlive the HTTP timeout.
+   Claims and completion are atomic; replayed worker events cannot duplicate actions. */
+export async function createAssistantJob(id, request, cost) {
+  const jobId = seq();
+  try {
+    await tenantTransact(id, [
+      { pk: `S#${id}`, sk: 'A#CREDITS', add: { left: -cost, used: cost }, cond: [{ exists: true }, { attr: 'left', gt: cost - 1 }] },
+      { pk: `S#${id}`, sk: 'A#JOB_LOCK', set: { job_id: jobId, until: Date.now() + 6 * 60000 }, cond: [{ attr: 'until', missingOrLte: Date.now() }] },
+      { pk: `S#${id}`, sk: `A#JOB#${jobId}`, set: { id: jobId, status: 'queued', request, cost, created_at: now() }, cond: [{ attr: 'id', ne: jobId }] },
+    ]);
+  } catch (error) { if (error instanceof ConditionFailed) return null; throw error; }
+  return { id: jobId, status: 'queued' };
+}
+export async function getAssistantJob(id, jobId) { const row = await kv.get(`S#${id}`, `A#JOB#${jobId}`, { consistent: true }); return row && strip(row); }
+export async function activeAssistantJob(id) { return (await kv.query(`S#${id}`, { begins: 'A#JOB#', desc: true, limit: 5 })).map(strip).find(j => ['queued', 'running'].includes(j.status)) || null; }
+export async function claimAssistantJob(id, jobId) {
+  try {
+    await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#JOB#${jobId}`, set: { status: 'running', started_at: now() }, cond: [{ attr: 'status', eq: 'queued' }] }]);
+    return getAssistantJob(id, jobId);
+  } catch (error) { if (error instanceof ConditionFailed) return null; throw error; }
+}
+export async function finishAssistantJob(id, jobId, messages) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      await tenantTransact(id, [
+        ...messages.map(message => ({ pk: `S#${id}`, sk: `A#M#${seq()}`, set: { ...message, created_at: now() }, cond: [{ attr: 'pk', missingOrLte: '' }] })),
+        { pk: `S#${id}`, sk: `A#JOB#${jobId}`, set: { status: 'done', finished_at: now() }, remove: ['request'], cond: [{ attr: 'status', eq: 'running' }] },
+        { pk: `S#${id}`, sk: 'A#JOB_LOCK', delete: true, cond: [{ attr: 'job_id', eq: jobId }] },
+      ]);
+      return;
+    } catch (error) {
+      if (!(error instanceof ConditionFailed)) throw error;
+      const job = await getAssistantJob(id, jobId);
+      if (job?.status === 'done') return;
+      if (job?.status !== 'running') throw new WorkspaceConflict('This request is no longer running.');
+    }
+  }
+  throw new WorkspaceConflict('Messages changed while Rodo was replying. Please try again.');
+}
+export async function failAssistantJob(id, jobId, message) {
+  const job = await getAssistantJob(id, jobId);
+  if (!job || !['queued', 'running'].includes(job.status)) return false;
+  try {
+    await tenantTransact(id, [
+      { pk: `S#${id}`, sk: `A#JOB#${jobId}`, set: { status: 'failed', error: message, finished_at: now() }, remove: ['request'], cond: [{ attr: 'status', eq: job.status }] },
+      { pk: `S#${id}`, sk: 'A#CREDITS', add: { left: job.cost, used: -job.cost }, cond: [{ exists: true }] },
+      { pk: `S#${id}`, sk: 'A#JOB_LOCK', delete: true, cond: [{ attr: 'job_id', eq: jobId }] },
+    ]);
+    return true;
+  } catch (error) { if (error instanceof ConditionFailed) return false; throw error; }
+}
 export async function claimAssistantCheckup(id, beforeMs, checkedAt) {
   try {
     await tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#ALERTS', set: { checked_at: checkedAt }, cond: [{ attr: 'checked_at', missingOrLte: new Date(beforeMs).toISOString() }] }]);
@@ -365,8 +474,13 @@ export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: tr
 /* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
    details and the logo; W#R#<type>#<id> holds one record each. */
-export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, ...strip(it) }; };
-export const wsSaveProfile = (id, profile) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'W#PROFILE', set: { ...profile, updated_at: now() } }]);
+export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, rodoWatchEnabled: false, watchTimeZone: null, ...strip(it) }; };
+export const wsSaveProfile = (id, profile) => tenantTransact(id, [
+  { pk: `S#${id}`, sk: 'W#PROFILE', set: { ...profile, updated_at: now() } },
+  ...(Object.hasOwn(profile, 'rodoWatchEnabled') ? [profile.rodoWatchEnabled === true
+    ? { pk: 'RODO_WATCH', sk: id, set: { session_id: id, enabled_at: now() } }
+    : { pk: 'RODO_WATCH', sk: id, delete: true }] : []),
+]);
 const wsRawList = async id => (await kv.query(`S#${id}`, { begins: 'W#R#', consistent: true })).map(strip);
 const wsRawGet = async (id, type, rid) => { const it = await kv.get(`S#${id}`, `W#R#${type}#${rid}`, { consistent: true }); return it && strip(it); };
 const recordRevision = record => Number.isInteger(record?.revision) ? record.revision : 0;

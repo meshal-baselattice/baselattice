@@ -1,0 +1,12 @@
+{
+  "automatedTests": {
+    "passed": 69,
+    "failed": 0,
+    "mode": "Mock AI, in-memory database, email disabled"
+  },
+  "browserRoutes": 17,
+  "pageErrors": [],
+  "changedDuringBrowserReview": [],
+  "physicalMicrophoneTested": false,
+  "productionChanged": false
+}

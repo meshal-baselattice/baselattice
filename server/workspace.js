@@ -43,7 +43,7 @@ const ACCENTS = ['green', 'blue', 'orange', 'purple', 'mono'];
 export const MODULES = {
   sales: 'Customers, sales orders and payments received',
   purchasing: 'Suppliers and purchase orders',
-  catalog: 'Products, prices and stock',
+  catalog: 'Product prices and recorded stock',
   contracts: 'Contracts with customers and suppliers',
 };
 export const MODULE_TYPES = { sales: ['customer', 'sales_order', 'receipt'], purchasing: ['supplier', 'purchase_order'], catalog: ['product'], contracts: ['contract'] };
@@ -110,8 +110,14 @@ function validProfile(body, partial) {
   if (has('accent')) { if (!ACCENTS.includes(body.accent)) fail(400, 'Choose a colour.'); out.accent = body.accent; }
   if (has('modules')) { if (!Array.isArray(body.modules) || body.modules.some(m => !MODULES[m]) || new Set(body.modules).size !== body.modules.length) fail(400, 'Choose modules from the list.'); out.modules = body.modules; }
   if (has('moveOffered')) { if (body.moveOffered !== true) fail(400, 'Check the request.'); out.moveOffered = true; }
-  if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI check-ups.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
-  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'modules', 'moveOffered'].includes(k));
+  if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI review.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
+  if (has('rodoWatchEnabled')) { if (typeof body.rodoWatchEnabled !== 'boolean') fail(400, 'Choose whether to enable Rodo watch.'); out.rodoWatchEnabled = body.rodoWatchEnabled; }
+  if (has('watchTimeZone')) {
+    if (typeof body.watchTimeZone !== 'string' || body.watchTimeZone.length > 80) fail(400, 'Choose a valid time zone.');
+    try { new Intl.DateTimeFormat('en', { timeZone: body.watchTimeZone }).format(); } catch { fail(400, 'Choose a valid time zone.'); }
+    out.watchTimeZone = body.watchTimeZone;
+  }
+  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchTimeZone', 'modules', 'moveOffered'].includes(k));
   if (extra.length) fail(400, `Unknown field: ${extra[0]}.`);
   return out;
 }
@@ -124,7 +130,7 @@ export function resolveAssignee(data, records, current = null) {
   if (data.assigneeId) return { ...data, assignee: records.find(r => r.type === 'member' && r.id === data.assigneeId)?.name || data.assignee || null };
   if (Object.hasOwn(data, 'assigneeId')) return { ...data, assignee: data.assignee || null };
   if (!Object.hasOwn(data, 'assignee')) return data;
-  if (current?.assigneeId && data.assignee !== current.assignee) fail(409, 'The team list changed. Reload and choose the assignee again.');
+  if (current?.assigneeId && data.assignee !== current.assignee) fail(409, 'The people list changed. Reload and choose the assignee again.');
   const matches = records.filter(r => r.type === 'member' && !r.deleting && (r.name === data.assignee || r.role === data.assignee));
   return { ...data, assigneeId: matches.length === 1 ? matches[0].id : current?.assigneeId || null };
 }
@@ -163,7 +169,7 @@ export function seedFromPilot(pilot, existing = []) {
 
 /* Which optional modules suit this business. One small AI call reads the confirmed plan; plain keyword
    rules decide when AI is off or the call fails. The owner can change the choice in Settings. */
-const MODULES_SYSTEM = `You set up a small-business workspace. From the owner's approved business action plan, choose which optional modules they need. The core (tasks, projects, team, invoices and bills, profit and loss, risks, reminders) is always included.
+const MODULES_SYSTEM = `You set up a small-business workspace. From the owner's approved business action plan, choose which optional modules they need. The core (tasks, projects, people and roles, invoices and bills, revenue and costs, risks, reminders) is always included.
 
 Modules:
 ${Object.entries(MODULES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
@@ -286,7 +292,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   }));
 
   app.post('/api/ws/import-request', needPilot, wrap(async (req, res) => {
-    if (await limited(req, 'import', 5, 24 * 3600e3)) fail(429, 'You have sent several requests today. We will be in touch soon.');
+    if (await limited(req, 'import', 5, 24 * 3600e3)) fail(429, 'You’ve reached today’s request limit. Try again tomorrow or email hello@baselattice.com.');
     const b = req.body || {};
     const pick = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const r = { session_id: req.pilot.id, business: req.pilot.businessName, email: req.pilot.ownerEmail || null, systems: pick(b.systems, 300), what: pick(b.what, 300), size: pick(b.size, 80), details: pick(b.details, 2000) };

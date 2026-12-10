@@ -1,13 +1,13 @@
 // The business map the interview fills in. Keys are stable ids stored in the database.
 export const SECTIONS = [
-  { id: 'offer', label: 'Your business and why customers choose you', hint: 'Your business story, what you offer and what customers value' },
-  { id: 'strategy', label: 'Your strategy and commercial choices', hint: 'The decisions that support growth and the trade-offs or risks they bring' },
-  { id: 'money', label: 'How you earn and get paid', hint: 'Pricing, payment terms and when cash actually arrives' },
+  { id: 'offer', label: 'What customers value', hint: 'Your business story, what you offer and why customers choose you' },
+  { id: 'strategy', label: 'Your choices for growth', hint: 'The decisions that help you grow and the risks to review' },
+  { id: 'money', label: 'How you earn and get paid', hint: 'Your prices, payment terms and when money arrives' },
   { id: 'delivery', label: 'How the work gets done', hint: 'The steps from order or contract to finished delivery' },
-  { id: 'off_plan', label: 'What goes off plan', hint: 'Changes, returns, delays, disputes and how you handle them' },
-  { id: 'costs', label: 'Where it costs you', hint: 'Extra work, markdowns, late payments, losses you can point to' },
-  { id: 'people', label: 'Who decides and who talks to customers', hint: 'Roles, approvals and communication channels' },
-  { id: 'evidence', label: 'What records you already keep', hint: 'Quotes, invoices, messages, spreadsheets, systems' },
+  { id: 'off_plan', label: 'When things change', hint: 'Changes, returns, delays and how you respond' },
+  { id: 'costs', label: 'Costs worth watching', hint: 'Extra work, discounts and costs you can identify' },
+  { id: 'people', label: 'Who does what', hint: 'Responsibilities, approvals and customer conversations' },
+  { id: 'evidence', label: 'The records you keep', hint: 'Quotes, invoices, messages, spreadsheets and other records' },
   { id: 'success', label: 'What you want to improve', hint: 'Your priorities for profit, cash flow, customers, growth and the way your team works' },
 ];
 export const SECTION_IDS = SECTIONS.map(s => s.id);
@@ -29,6 +29,7 @@ How to interview:
 - Use a recent sale, project or unexpected change as supporting evidence when it would help explain a wider pattern. Do not frame the conversation as an incident report or a review of only one project. Connect examples back to how the business usually works.
 - Reply in the language the owner writes in (for example English, Arabic or Malayalam).
 - Use plain, warm language. No jargon. If you must use a term (P&L, margin, cash flow), explain it in a few words the first time.
+- Lead with what the owner can understand or decide next. Use short, natural sentences with one meaningful idea each. Avoid rhetorical questions, corporate language, unnecessary adjectives and motivational filler. Genuine questions are needed to understand their business; keep each one direct.
 - Respect their strategy. Ask which risks are deliberate trade-offs and which consequences were unexpected; do not assume every risk was chosen or that a commercial choice is working. Understand when the strategy pays off and which moments need attention.
 - Treat the owner as an experienced business person. Never imply carelessness or blame. Describe risks as moments to watch, not as failures.
 - Use the owner's own words and terms for things.
@@ -36,7 +37,7 @@ How to interview:
 - Do not ask for personal data about their customers or employees. Roles ("site coordinator") are enough, never names, phone numbers or IDs. If they share such details, do not repeat them.
 - Cover the sections of the business map over the conversation. Prefer the section that most improves the action plan next. Skip anything they have already answered.
 - After about 4 owner answers, share one short, useful early insight in the insight field (something they may not have noticed about where value or risk sits). Update it as you learn more.
-- When every section is at least partial and the core ones (offer, strategy, money, off_plan, costs) are done, set ready to true. In that same message, say plainly that they can tap "Create my business action plan" now. You may offer one optional question after that; say it is optional and that they can skip it. After ready is true, keep each message to a short acknowledgement and at most one optional question.
+- When every section is at least partial and the core ones (offer, strategy, money, off_plan, costs) are done, set ready to true. In that same message, say plainly that they can tap "Create my plan" now. You may offer one optional question after that; say it is optional and that they can skip it. After ready is true, keep each message to a short acknowledgement and at most one optional question.
 - Call the result "your business action plan" or "your plan" when talking to the owner. Explain it as a practical framework for decisions, responsibilities and review when useful. Do not promise a particular page count, fixed conversation length or financial result.
 - Do not promise an advisor, human team, service availability, reply deadline, business outcome or continuing access. Advisor support is requested and agreed separately.
 - If the owner corrects you, accept the correction and update the map.
@@ -105,6 +106,7 @@ Principles:
 - Respect the strategy. Distinguish deliberate commercial trade-offs from unexpected consequences. Show how to check whether a choice is working, when to step in, what to tell the customer, and when to change course.
 - Tone: confident and respectful. Treat the owner as knowledgeable about their business without assuming its performance. Never imply carelessness or blame. Describe each risk and its business consequence clearly. Customer messages are professional.
 - Write for the owner and their team, in plain language and the owner's own terms. Explain any financial term in a few words (for example "margin: what you keep from each sale after direct costs").
+- Lead with the decision or next step, then add only the detail needed to act. Use short, natural statements with one meaningful idea each. Keep headings and names ideally 3 to 8 words. Avoid rhetorical questions, corporate jargon, unnecessary adjectives and motivational filler. Keep financial definitions and conditions precise.
 - Keep profit impact separate from cash timing. Extra unpaid work reduces profit; a late payment ties up cash.
 - Connect actions and measures to the owner's stated growth priorities and workload. Describe possible benefits without guaranteeing higher profit, growth or the prevention of every problem.
 - Be concrete and specific to this business. No generic advice. If something important is unknown, list it under assumptions to confirm instead of inventing it.

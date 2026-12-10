@@ -5,9 +5,9 @@ export const PUBLIC_PAGES = ['home', 'start', 'privacy', 'sample', 'story'];
 export const RECORD_TYPES = ['member', 'project', 'task', 'invoice', 'bill', 'entry', 'risk'];
 export const WORKSPACE_ROUTES = ['home', 'tasks', 'projects', 'team', 'money-in', 'money-out', 'pnl', 'risks', 'plan', 'settings', 'more'];
 export const ACTION_LABELS = {
-  request_plan: 'Request a free plan', request_pilot: 'Request the advisor pilot',
-  view_sample: 'View sample plan', view_story: 'View example story', view_privacy: 'View privacy notice',
-  nav_how: 'How it works', nav_examples: 'Examples', nav_offers: 'Plan and pilot', nav_about: 'About', nav_faq: 'Questions', nav_top: 'Top of page',
+  request_plan: 'Request free access', request_pilot: 'Ask about guided support',
+  view_sample: 'See a sample plan', view_story: 'See the example story', view_privacy: 'Read the privacy notice',
+  nav_how: 'How it works', nav_examples: 'Examples', nav_offers: 'What you get', nav_about: 'About', nav_faq: 'Questions', nav_top: 'Top of page',
   invitation_entry: 'Enter invitation code', request_submit: 'Submit access request', invitation_submit: 'Use invitation',
   cookie_settings: 'Cookie settings', pilot_details: 'Pilot details', faq_expand: 'Open a question',
   sample_interiors: 'Fit-out example', sample_retail: 'Retail example', story_play: 'Story play or pause',

@@ -40,4 +40,20 @@ export async function api(event, context) {
   if (one) { res.cookies = [...(res.cookies || []), one]; delete res.headers['set-cookie']; }
   return res;
 }
-export const worker = async event => { await (await boot()).runGeneration(String(event.sessionId || '')); };
+export const worker = async (event, context) => {
+  await boot();
+  if (event.kind === 'rodo-message') {
+    const { runAssistantJob } = await import('./assistant.js');
+    return runAssistantJob(String(event.sessionId || ''), String(event.jobId || ''));
+  }
+  if (event.kind === 'rodo-watch') {
+    const { runRodoWatch } = await import('./rodo-agent.js');
+    return runRodoWatch(String(event.sessionId || ''), { manual: event.manual === true });
+  }
+  if (event.kind === 'rodo-watch-sweep') {
+    const [{ runScheduledRodoWatch }, { LambdaClient, InvokeCommand }] = await Promise.all([import('./rodo-agent.js'), import('@aws-sdk/client-lambda')]);
+    const client = new LambdaClient({});
+    return runScheduledRodoWatch({ invoke: id => client.send(new InvokeCommand({ FunctionName: context.functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'rodo-watch', sessionId: id })) })) });
+  }
+  return (await boot()).runGeneration(String(event.sessionId || ''));
+};

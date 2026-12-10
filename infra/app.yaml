@@ -141,6 +141,13 @@ Resources:
       Timeout: 300
       EventInvokeConfig:
         MaximumRetryAttempts: 0
+      Events:
+        RodoWatch:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Input: '{"kind":"rodo-watch-sweep"}'
+            Enabled: true
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref TableName }
         - Statement:
@@ -151,6 +158,9 @@ Resources:
               Action: kms:Decrypt
               Resource: '*'
               Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-*'
     Metadata: *esbuild
 
   ApiLogs:

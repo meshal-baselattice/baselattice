@@ -24,7 +24,7 @@ async function loadSession(req) {
 }
 export const needSession = wrap(async (req, res, next) => {
   const s = await loadSession(req);
-  if (!s) return res.status(401).json({ error: 'No onboarding found. Use your invite code or resume link.' });
+  if (!s) return res.status(401).json({ error: 'No saved plan found. Use your invitation code or private planning link.' });
   req.s = s;
   next();
 });
@@ -141,7 +141,7 @@ export function installOnboardingRoutes({ app }) {
      back every few seconds until the draft is ready. */
   async function startGeneration(req, res, feedback) {
     const s = req.s;
-    if (s.status === 'confirmed') return res.status(409).json({ error: 'This action plan is already confirmed. Contact support before changing the approved plan.' });
+    if (s.status === 'confirmed') return res.status(409).json({ error: 'This plan is already approved. Email hello@baselattice.com before changing it.' });
     const L = await effectiveLimits();
     const { frameworks } = await store.sessionData(s.id);
     if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used the available plan revisions. Contact hello@baselattice.com to discuss further corrections.' });
@@ -187,11 +187,11 @@ export function installOnboardingRoutes({ app }) {
   app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
     const { frameworks } = await store.sessionData(req.s.id);
     const fw = frameworks.at(-1);
-    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
+    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'There is no draft ready to approve yet.' });
     const assumptions = JSON.parse(fw.json).assumptions || [];
-    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before confirming your plan.' });
+    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before approving your plan.' });
     const confirmedAt = fw.confirmed_at || new Date().toISOString();
-    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before confirming.' });
+    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before approving.' });
     const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
     const response = await stateOf(req.s.id);
     response.pilot = pilotView(pilot);
@@ -209,8 +209,8 @@ export function installOnboardingRoutes({ app }) {
     const st = await sessionState(req.s);
     const { frameworks } = await store.sessionData(req.s.id);
     res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-    const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null)]);
-    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], at: m.created_at })) : null });
+    const [wsProfile, wsRecords, assistant, watch, attention] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null), store.rodoWatchState(req.s.id), store.attentionStates(req.s.id)]);
+    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], sources: m.sources || [], at: m.created_at })) : null, rodo: { watch, alertChoices: attention } });
   }));
 
   app.post('/api/session/delete', needSession, wrap(async (req, res) => {

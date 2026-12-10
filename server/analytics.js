@@ -45,7 +45,7 @@ export function buildReport(events, days) {
   };
   const website = funnel([
     step('Visited the home page', e => e.e === 'page_view' && e.p === 'home'),
-    step('Clicked “Request a free plan”', e => e.e === 'click' && e.l === 'request_plan'),
+    step('Clicked “Request free access”', e => e.e === 'click' && e.l === 'request_plan'),
     step('Opened the request page', e => e.e === 'page_view' && e.p === 'start'),
     step('Started filling in the form', e => e.e === 'form_start'),
     step('Sent a request', e => e.e === 'lead_submitted'),
@@ -55,8 +55,8 @@ export function buildReport(events, days) {
     step('Accepted the privacy step', e => e.e === 'privacy_accepted'),
     step('Sent a first answer', e => e.e === 'chat_message'),
     step('Sent 5 or more answers', e => e.e === 'chat_message' && e.n >= 5),
-    step('Asked for the plan', e => e.e === 'plan_requested'),
-    step('Confirmed the plan', e => e.e === 'plan_confirmed'),
+    step('Requested a plan', e => e.e === 'plan_requested'),
+    step('Approved the plan', e => e.e === 'plan_confirmed'),
     step('Set up the workspace', e => e.e === 'workspace_setup'),
   ]);
 
