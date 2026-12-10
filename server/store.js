@@ -282,11 +282,12 @@ export async function ensureAssistantCredits(id, n) {
   catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
   return assistantCredits(id);
 }
-export async function takeAssistantCredit(id) {
-  try { return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: -1, used: 1 } }, [{ exists: true }, { attr: 'left', gt: 0 }])); }
+// n credits at once: a message costs 1, reading a file costs more (assistant.js sets the prices).
+export async function takeAssistantCredit(id, n = 1) {
+  try { return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: -n, used: n } }, [{ exists: true }, { attr: 'left', gt: n - 1 }])); }
   catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
 }
-export const refundAssistantCredit = id => kv.update(`S#${id}`, 'A#CREDITS', { add: { left: 1, used: -1 } }, [{ exists: true }]).catch(() => {});
+export const refundAssistantCredit = (id, n = 1) => kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, used: -n } }, [{ exists: true }]).catch(() => {});
 export async function grantAssistantCredits(id, n, base) {
   await ensureAssistantCredits(id, base);
   return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, granted: n }, remove: ['requested_at'] }, [{ exists: true }]));
