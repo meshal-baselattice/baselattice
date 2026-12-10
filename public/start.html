@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#050505">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Request your free business action plan | BaseLattice</title>
-<meta name="description" content="Request your free business action plan. Share your business story and strategy, understand the risks and build a practical framework for your team. BaseLattice is in early access.">
+<meta name="description" content="Request your free action plan. Tell us about a recent project or sale; BaseLattice drafts a plan showing where you could lose money, what to do and who acts. No payment details required.">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="assets/app.css">
 <link rel="stylesheet" href="assets/onboarding-refresh.css">
 <link rel="stylesheet" href="assets/lattice-background.css">
+<link rel="stylesheet" href="assets/start.css">
 <script src="assets/track.js" defer></script>
 <script src="assets/lattice-background.js" defer></script>
 <script src="assets/consent.js" defer></script>
@@ -28,8 +29,8 @@
 <main class="access-layout">
   <div class="access-intro">
     <p class="onboarding-eyebrow" id="access-eyebrow">Business planning · Early access</p>
-    <h1 id="access-title">Request your free plan.</h1>
-    <p class="access-lead" id="access-lead">Share your business story, the choices behind your strategy and where you want to grow. Build a practical framework for risks, responsibilities and measurable progress.</p>
+    <h1 id="access-title">Request your free action plan.</h1>
+    <p class="access-lead" id="access-lead">Tell us about a recent project or sale. BaseLattice asks follow-up questions and drafts an action plan showing where you could lose money, what your team can do about it, and who should act.</p>
     <dl class="access-facts">
       <div><dt>Free</dt><dd>action plan</dd></div>
       <div><dt>Your pace</dt><dd>save and return</dd></div>
@@ -39,8 +40,8 @@
       <h2>What happens next</h2>
       <ol>
         <li><b>Request your code</b><span>Requests are reviewed. If approved, an invitation code is emailed to you.</span></li>
-        <li><b>Tell your business story</b><span>Explain your offer, strategic choices and recurring challenges in your own words. Sent answers save as you go.</span></li>
-        <li><b>Confirm your business action plan</b><span>Check the risks, warning signs, responses and responsibilities. Request corrections before approving it.</span></li>
+        <li><b>Tell us about a recent project or sale</b><span>What did you agree, and what changed? Answer in your own words. Sent answers save as you go.</span></li>
+        <li><b>Review and approve your action plan</b><span>Check the risks, warning signs, responses and responsibilities. Request corrections before approving it.</span></li>
       </ol>
     </div>
     <p class="pilot-scope">Construction or interiors business? You can also register interest in a three-month guided pilot. Support is confirmed separately.</p>
@@ -83,15 +84,15 @@
         <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="/privacy">privacy notice</a>.</span></label>
         <span class="field-error consent-error" id="r-consent-error" hidden></span>
         <div id="req-err" class="msg err" role="alert" hidden></div>
-        <button class="btn block" type="submit" data-idle="Request your free plan" data-busy="Sending your request…">Request your free plan</button>
-        <p class="form-reassurance">Free to start. No payment details. Nothing to install.</p>
+        <button class="btn block" type="submit" data-idle="Request a free action plan" data-busy="Sending your request…">Request a free action plan</button>
+        <p class="form-reassurance">Your action plan is free. No payment details required.</p>
       </form>
       <div id="req-ok" class="request-success" tabindex="-1" role="status" hidden>
         <span class="success-icon" aria-hidden="true">✓</span>
         <h3>Your request has been received.</h3>
         <p>Your plan request for <b id="success-business"></b> is awaiting review. If approved, an invitation code will be emailed to <b id="success-email"></b>. Use the link in that email or enter the code on this page to begin.</p>
         <p id="success-advisor" hidden>Your interest in guided support has also been recorded. Availability, scope, timing and any cost are agreed separately. This is not a booking.</p>
-        <div class="success-next"><b>Think about your business story</b><p>What do customers value, which choices help you win work and where do you want to grow? Bring examples of what works and where unexpected changes create cost or extra work. Approximate figures are enough to begin.</p></div>
+        <div class="success-next"><b>Think of a recent project or sale</b><p>What did you agree, what changed, and where did time or money go? Bring examples of problems that repeat. Approximate figures are enough to begin.</p></div>
         <a class="btn ghost block" href="/">Back to BaseLattice</a>
       </div>
     </section>
@@ -125,8 +126,8 @@ const codeFirst = () => {
   $('access-eyebrow').textContent = 'Your invitation';
   $('access-title').textContent = 'Your plan starts here.';
   $('access-lead').textContent = params.get('code')
-    ? 'Your code is filled in. Start a guided conversation about your business story, strategy and risks.'
-    : 'Use the code from your email to start a guided conversation about your business story, strategy and risks.';
+    ? 'Your code is filled in. Start a guided conversation about a recent project or sale.'
+    : 'Use the code from your email to start a guided conversation about a recent project or sale.';
   $('h-code').textContent = 'Start your onboarding';
   document.querySelector('label[for=code]').textContent = 'Your invitation code';
   $('access-skip').href = '#have-code';

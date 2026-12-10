@@ -786,3 +786,10 @@
   .marketing .header-cta{font-size:12px;padding-inline:8px}
   .marketing .menu-toggle{flex-shrink:0}
 }
+/* One featured example: full width on wide screens, readable line length. */
+@media(min-width:760px){.marketing .ex-grid-one{grid-template-columns:minmax(0,720px)}}
+/* First screen: fewer words, more room. */
+.marketing .hero2-text{max-width:34ch}
+.marketing .business-case-lite .case-story{margin-bottom:22px}
+.marketing .business-case-lite .case-link{margin-top:22px}
+.marketing .business-case-lite .case-footnote{margin:10px 0 0;border:0;padding:0}

@@ -1,0 +1,5 @@
+/* Request page only: footer stays at the bottom, and the content sits in the middle of the space above it. */
+.access-page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.access-page>.onboarding-nav{flex:0 0 auto;width:100%}
+.access-page>.access-layout{flex:1 0 auto;align-content:center;align-items:center;width:100%}
+.access-page>.onboarding-footer{flex:0 0 auto;margin-top:0;width:100%}

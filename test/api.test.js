@@ -211,5 +211,5 @@ test('clean addresses: old .html links move to the same page without .html, keep
   assert.equal((await v('/index.html')).location, '/');
   const page = await fetch(`${base}/start`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Request your free plan/);
+  assert.match(await page.text(), /Request a free action plan/);
 });
