@@ -34,7 +34,7 @@ ${eyebrow ? `<p style="margin:0 0 14px;font-family:${MONO};font-size:11px;letter
 ${body}
 </td></tr>
 <tr><td style="padding:26px 6px 0;font-size:12px;line-height:1.7;color:#6b6b6b">
-<p style="margin:0 0 6px">&#128274;&nbsp; Your information stays private. We use it to build your plan and support your pilot. It is never sold and never used to train AI.</p>
+<p style="margin:0 0 6px">We use your information to prepare and support your action plan and workspace. It is never sold. Our privacy notice explains AI processing and your data controls. Questions: <a href="mailto:hello@baselattice.com" style="color:#aaaaaa">hello@baselattice.com</a>.</p>
 <p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">BASELATTICE · STRATEGY &amp; RESEARCH · <a href="${esc(site)}" style="color:#8a8a8a;text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 }
@@ -46,7 +46,7 @@ function codeBlock(code, link, until) {
 <p class="code" style="margin:0 0 18px;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.12em;font-weight:500;color:#ffffff">${esc(code)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:#ffffff">
 <a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:10px">Start my onboarding &rarr;</a></td></tr></table>
-<p style="margin:16px 0 0;font-family:${MONO};font-size:11px;letter-spacing:.04em;color:#6b6b6b">20–30 MIN · SAVES AS YOU GO · VALID UNTIL ${esc(until.toUpperCase())}</p>
+<p style="margin:16px 0 0;font-family:${MONO};font-size:11px;letter-spacing:.04em;color:#6b6b6b">SAVES AS YOU GO · VALID UNTIL ${esc(until.toUpperCase())}</p>
 </td></tr></table>`;
 }
 
@@ -81,7 +81,7 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
 
 Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.
 
-Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.
+Your guided conversation is ready. Share your business story, what customers value and what you want to improve. Your sent answers save as you go, so you can pause and return.
 
 Your code: ${code}
 Start here: ${link}
@@ -90,14 +90,14 @@ We look forward to seeing you onboarded soon.
 
 The code works once and is valid until ${until}.
 
-The BaseLattice team`;
+BaseLattice`;
     const html = wrap({ site, title, eyebrow: 'Friends & family invite', preheader: 'Your onboarding is ready. Thank you for supporting us.', body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Thank you for supporting BaseLattice as we start out. Your time means a lot to us, and we are glad to have you with us as we grow together.</p>
-<p style="${P};margin-bottom:8px">Your onboarding is ready. It takes 20 to 30 minutes and saves as you go, so you can stop and come back.</p>
+<p style="${P};margin-bottom:8px">Your guided conversation is ready. Share your business story, what customers value and what you want to improve. Your sent answers save as you go, so you can pause and return.</p>
 ${codeBlock(code, link, until)}
 <p style="${P};margin:0;color:#ffffff">We look forward to seeing you onboarded soon.</p>
-<p style="margin:6px 0 0;font-size:14px;color:#8a8a8a">The BaseLattice team</p>` });
+<p style="margin:6px 0 0;font-size:14px;color:#8a8a8a">BaseLattice</p>` });
     return { subject: 'Your invite to BaseLattice', text, html };
   }
 
@@ -109,7 +109,7 @@ Your free BaseLattice onboarding for ${business || 'your business'} is ready.
 Your code: ${code}
 Start here: ${link}
 
-It takes 20 to 30 minutes and saves as you go, so you can stop and come back. Have a recent project or sale in mind: how you won it, what you agreed and what changed along the way.
+Start with your business story: what customers value, the choices you make and what you want to improve. Examples from day-to-day work help make the plan specific. Your sent answers save as you go, so you can pause and return.
 
 The code works once and is valid until ${until}.
 
@@ -119,7 +119,7 @@ BaseLattice`;
 <p style="${P};margin-bottom:8px">Your free BaseLattice onboarding for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready.</p>
 ${codeBlock(code, link, until)}
 <p style="margin:0 0 8px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">Before you start</p>
-<p style="${P};margin:0">Have a recent project or sale in mind: how you won it, what you agreed, and what changed along the way.</p>` });
+<p style="${P};margin:0">Start with your business story: what customers value, the choices you make and what you want to improve. Examples from day-to-day work help make the plan specific. Your sent answers save as you go, so you can pause and return.</p>` });
   return { subject: 'Your BaseLattice onboarding code', text, html };
 }
 export const sendInvite = ({ to, ...rest }) => send({ to, ...renderInvite(rest) });
@@ -128,17 +128,17 @@ export function renderRequestReceived({ name, business, site = SITE() }) {
   const hi = name ? `Hi ${name},` : 'Hello,';
   const text = `${hi}
 
-Thank you for requesting a free BaseLattice onboarding for ${business}. We review each request and will email you a code to start.
+Thank you for requesting a free BaseLattice action plan for ${business}. We review each request and will email you about access. If approved, your invitation will include a code and a link to begin.
 
-While you wait, think of a recent project or sale: how you won it, what went well and where your team had to chase.
+While you wait, think about your business story, why customers choose you, and the risks or recurring problems you want to manage as you grow.
 
 BaseLattice`;
-  const html = wrap({ site, title: 'We have your request.', eyebrow: 'Request received', preheader: 'We will email you a code to start.', body: `
+  const html = wrap({ site, title: 'Your request has been received.', eyebrow: 'Request received', preheader: 'We will review your request and email you about access.', body: `
 <p style="${P}">${esc(hi)}</p>
-<p style="${P}">Thank you for requesting a free BaseLattice onboarding for <b style="color:#ffffff;font-weight:600">${esc(business)}</b>. We review each request and will email you a code to start.</p>
+<p style="${P}">Thank you for requesting a free BaseLattice action plan for <b style="color:#ffffff;font-weight:600">${esc(business)}</b>. We will review your request and email you about access. If approved, your invitation will include a code and a link to begin.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 0;border-top:1px solid #222222"><tr><td style="padding-top:20px">
 <p style="margin:0 0 8px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">While you wait</p>
-<p style="${P};margin:0">Think of a recent project or sale: how you won it, what went well, and where your team had to chase.</p></td></tr></table>` });
+<p style="${P};margin:0">Think about your business story, why customers choose you, and the risks or recurring problems you want to manage as you grow.</p></td></tr></table>` });
   return { subject: 'We have your BaseLattice request', text, html };
 }
 export const sendRequestReceived = ({ to, ...rest }) => send({ to, ...renderRequestReceived(rest) });
@@ -150,28 +150,28 @@ export function renderPilotAccess({ name, business, link, expiresAt, site = SITE
   const until = Number.isFinite(expiry.getTime())
     ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(expiry) + ' UAE time'
     : 'a short time after this link was created';
-  const title = 'Your pilot is ready.';
+  const title = 'Your workspace is ready.';
   const text = `${hi}
 
-Your BaseLattice pilot for ${business || 'your business'} is ready. Your confirmed workflow, team actions and measures are prepared.
+Your BaseLattice workspace for ${business || 'your business'} is ready. Your confirmed workflow, team actions and measures are prepared.
 
-Open your pilot: ${link}
+Open your workspace: ${link}
 
-This link signs you in once and works until ${until}. Your pilot stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.
+This link signs you in once and works until ${until}. Your workspace stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.
 
-Add one live project and your starting figures to begin tracking progress. Keep this link private: it gives access to your business's pilot.
+Add one live project and your starting figures to begin tracking progress. Keep this link private: it gives access to your business's workspace.
 
-The BaseLattice team`;
-  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your pilot workspace is ready. The sign-in link works once.', body: `
+BaseLattice`;
+  const html = wrap({ site, title, eyebrow: 'Your next step', preheader: 'Your owner workspace is ready. The sign-in link works once.', body: `
 <p style="${P}">${esc(hi)}</p>
-<p style="${P}">Your BaseLattice pilot for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready. Your confirmed workflow, team actions and measures are prepared.</p>
+<p style="${P}">Your BaseLattice workspace for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b> is ready. Your confirmed workflow, team actions and measures are prepared.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626;border-radius:12px"><tr><td style="padding:22px">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:8px">Open my pilot</a></td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none;border-radius:8px">Open my workspace</a></td></tr></table>
 <p style="margin:16px 0 0;font-family:${MONO};font-size:11px;line-height:1.7;letter-spacing:.04em;color:#a3a3a3">ONE USE · EXPIRES AT ${esc(until.toUpperCase())}</p>
 </td></tr></table>
-<p style="${P}">The link signs you in once and works until ${esc(until)}. Your pilot stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.</p>
-<p style="${P};margin-bottom:0">Add one live project and your starting figures to begin tracking progress. Keep the link private: it gives access to your business’s pilot.</p>` });
-  return { subject: 'Your BaseLattice pilot is ready', text, html };
+<p style="${P}">The link signs you in once and works until ${esc(until)}. Your workspace stays saved after that. Once inside, choose a password in Settings so you can sign in any time without a link.</p>
+<p style="${P};margin-bottom:0">Add one live project and your starting figures to begin tracking progress. Keep the link private: it gives access to your business’s workspace.</p>` });
+  return { subject: 'Your BaseLattice workspace is ready', text, html };
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
 
@@ -186,7 +186,7 @@ export function notifyAdminOfImport(r, base = SITE()) {
 }
 export function notifyAdminOfRequest(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
-  const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Requesting: ${r.offer === 'pilot' ? 'free plan and the 3-month pilot' : 'free one-page plan'}`, `Note: ${r.note || '-'}`];
+  const lines = [`Name: ${r.name}`, `Email: ${r.email}`, `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Requesting: ${r.offer === 'pilot' ? 'free plan and the 3-month pilot' : 'free action plan'}`, `Note: ${r.note || '-'}`];
   const text = `New onboarding request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
   const html = wrap({ site: base, title: `New request: ${r.business}`, eyebrow: 'Admin', preheader: `${r.name} · ${r.sector || ''}`, body: `
 <p style="${P}">${lines.map(esc).join('<br>')}</p>

@@ -42,6 +42,7 @@ async function pilotClient() {
   await store.addFramework(s.id, 1, JSON.stringify(plan));
   await store.updateSession(s.id, { status: 'framework', business_name: 'Assist Co' });
   const owner = client({ bl_s: token });
+  assert.equal((await owner('/api/session/review', { version: 1, checks: {} })).status, 200);
   const conf = await owner('/api/session/confirm', {});
   const p = client();
   assert.equal((await p('/api/pilot/access/redeem', { token: new URL(conf.body.access.url).searchParams.get('token') })).status, 200);
@@ -63,10 +64,14 @@ test('welcome is free, messages use credits, run-out asks admin, admin tops up',
   assert.equal(card.actions.length, 1);
   assert.equal(card.actions[0].type, 'task');
   assert.equal(card.actions[0].fields.title, 'Send pre-handover summary');
-  assert.equal((await store.wsList(id)).filter(r => r.title === 'Send pre-handover summary').length, 0, 'nothing saved until the owner taps Add');
-  assert.equal((await p('/api/assistant/action', { key: card.key, index: 0, state: 'done' })).status, 200);
+  assert.equal((await store.wsList(id)).filter(r => r.title === 'Send pre-handover summary').length, 0, 'chat is stored, but the proposed task is not applied yet');
+  const applied = await p('/api/assistant/action', { key: card.key, index: 0, action: 'apply' });
+  assert.equal(applied.status, 200);
+  assert.equal(applied.body.record.title, 'Send pre-handover summary');
+  assert.equal((await store.wsList(id)).filter(r => r.title === 'Send pre-handover summary').length, 1);
   assert.equal((await p('/api/assistant')).body.messages.at(-1).actions[0].state, 'done');
-  assert.equal((await p('/api/assistant/action', { key: 'A#M#bad', index: 0, state: 'done' })).status, 400);
+  assert.equal((await p('/api/assistant/action', { key: 'A#M#bad', index: 0, action: 'apply' })).status, 400);
+  assert.equal((await p('/api/assistant/action', { key: card.key, index: 0, state: 'done' })).status, 400, 'clients cannot mark an unsaved record done');
   await p('/api/assistant', { text: 'hello' });
   await p('/api/assistant', { text: 'hello again' });
   const out = await p('/api/assistant', { text: 'one more' });
@@ -101,7 +106,7 @@ test('suggestions are validated against the workspace; bad ones are dropped', ()
   ], records);
   assert.equal(out.length, 2);
   assert.equal(out[0].type, 'invoice');
-  assert.equal(out[0].fields.amount, '4,500', 'raw fields are sent to the normal save route, which validates again');
+  assert.equal(out[0].fields.amount, 4500, 'canonical validated fields are stored for atomic application');
   assert.deepEqual(out[1].fields, { status: 'done' });
 });
 
@@ -123,7 +128,7 @@ test('rule alerts: late money, late and stuck tasks, cash squeeze, risks happeni
   assert.deepEqual(ruleAlerts([], {}, today), []);
 });
 
-test('weekly check-up runs once a week and costs no credits', async () => {
+test('weekly AI check-up requires explicit opt-in, runs once a week, and costs no credits', async () => {
   const { p } = await pilotClient();
   await p('/api/ws/setup', { companyName: 'Assist Co', teamSize: '2-5', currency: 'AED', theme: 'dark', accent: 'green' });
   assert.equal((await p('/api/assistant/alerts')).body.checkupDue, false, 'no check-up on a just-seeded workspace');
@@ -132,14 +137,27 @@ test('weekly check-up runs once a week and costs no credits', async () => {
   await p('/api/ws/r/bill', { supplier: 'Supplier', amount: 50, due: '2020-01-02', status: 'unpaid' });
   const before = (await p('/api/assistant')).body.credits.left;
   const al = (await p('/api/assistant/alerts')).body;
-  assert.equal(al.checkupDue, true);
+  assert.equal(al.checkupEnabled, false);
+  assert.equal(al.checkupDue, false);
   assert.ok(al.alerts.some(x => x.source === 'rule'));
-  const c1 = (await p('/api/assistant/checkup', {})).body;
-  assert.equal(c1.ran, true);
-  assert.ok(c1.alerts.some(x => x.source === 'ai'));
+  const callsBefore = (await store.callsThisMonth()).filter(c => c.purpose === 'checkup').length;
+  assert.equal((await p('/api/assistant/checkup', {})).body.ran, false, 'direct POST cannot bypass the disabled setting');
+  assert.equal((await store.callsThisMonth()).filter(c => c.purpose === 'checkup').length, callsBefore);
+  assert.equal((await p('/api/ws/profile', { aiCheckupEnabled: 'true' })).status, 400, 'truthy strings are not consent');
+  assert.equal((await p('/api/ws/profile', { aiCheckupEnabled: true })).status, 200);
+  assert.equal((await p('/api/assistant/alerts')).body.checkupDue, true);
+  const concurrent = await Promise.all([p('/api/assistant/checkup', {}), p('/api/assistant/checkup', {})]);
+  assert.equal(concurrent.filter(r => r.body.ran).length, 1, 'parallel tabs claim one weekly request');
+  assert.ok(concurrent.some(r => r.body.alerts.some(x => x.source === 'ai')));
   assert.equal((await p('/api/assistant/checkup', {})).body.ran, false, 'not again this week');
   assert.equal((await p('/api/assistant/alerts')).body.checkupDue, false);
   assert.equal((await p('/api/assistant')).body.credits.left, before, 'no credits used');
+  await p('/api/ws/profile', { aiCheckupEnabled: false });
+  const off = (await p('/api/assistant/alerts')).body;
+  assert.equal(off.checkupEnabled, false);
+  assert.equal(off.checkupDue, false);
+  assert.ok(off.alerts.every(a => a.source === 'rule'), 'cached AI alerts are hidden after opt-out');
+  assert.equal((await p('/api/assistant/checkup', {})).body.ran, false);
   assert.equal((await client()('/api/assistant')).status, 401, 'signed-out visitors get nothing');
 });
 
@@ -148,4 +166,103 @@ test('welcome text uses only the plan and workspace', () => {
   assert.match(t, /Welcome to your workspace, C/);
   assert.match(t, /1\. Give each of your 1 first-workflow tasks an owner/);
   assert.doesNotMatch(t, /Al Noor|Cafe/);
+});
+
+test('atomic apply retries and parallel requests create one record and retain one done action', async () => {
+  const { p, id } = await pilotClient();
+  await p('/api/ws/setup', { companyName: 'Assist Co', teamSize: '2-5', currency: 'AED', theme: 'dark', accent: 'mono' });
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review this task.', actions: cleanActions([{ op: 'add', type: 'task', summary: 'Confirm project dates', fields_json: JSON.stringify({ title: 'Confirm project dates' }) }], await store.wsList(id)) });
+  const send = () => p('/api/assistant/action', { key, index: 0, action: 'apply' });
+  const parallel = await Promise.all([send(), send(), send()]);
+  assert.ok(parallel.every(r => r.status === 200), JSON.stringify(parallel));
+  assert.equal(new Set(parallel.map(r => r.body.record.id)).size, 1);
+  assert.equal((await store.wsList(id)).filter(r => r.title === 'Confirm project dates').length, 1);
+  assert.equal((await store.getAssistantMessage(id, key)).actions[0].state, 'done');
+  const first = parallel[0].body.record;
+  const edited = await p(`/api/ws/r/task/${first.id}`, { revision: first.revision, title: 'Owner changed the title' });
+  assert.equal(edited.status, 200);
+  const retry = await send();
+  assert.equal(retry.body.existing, true);
+  assert.equal(retry.body.record.title, 'Owner changed the title', 'retry returns the current record rather than overwriting UI with the old result snapshot');
+  assert.equal((await p(`/api/ws/r/task/${first.id}/delete`, { revision: retry.body.record.revision })).status, 200);
+  const deletedRetry = await send();
+  assert.equal(deletedRetry.status, 200);
+  assert.equal(deletedRetry.body.record, null);
+  assert.equal((await store.wsList(id)).some(r => r.id === first.id), false, 'retry never recreates a deleted result');
+});
+
+test('different suggestions apply concurrently without losing sibling action states', async () => {
+  const { p, id } = await pilotClient();
+  await p('/api/ws/setup', { companyName: 'Assist Co' });
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review both tasks.', actions: cleanActions([
+    { op: 'add', type: 'task', summary: 'Task one', fields_json: '{"title":"Assistant task one"}' },
+    { op: 'add', type: 'task', summary: 'Task two', fields_json: '{"title":"Assistant task two"}' },
+  ], await store.wsList(id)) });
+  const responses = await Promise.all([0, 1].map(index => p('/api/assistant/action', { key, index, action: 'apply' })));
+  assert.ok(responses.every(r => r.status === 200), JSON.stringify(responses));
+  assert.deepEqual((await store.getAssistantMessage(id, key)).actions.map(a => a.state), ['done', 'done']);
+  assert.equal((await store.wsList(id)).filter(r => /^Assistant task (one|two)$/.test(r.title || '')).length, 2);
+});
+
+test('apply versus dismiss has one winner; a saved action cannot later be marked skipped', async () => {
+  const { p, id } = await pilotClient();
+  await p('/api/ws/setup', { companyName: 'Assist Co' });
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review task.', actions: cleanActions([{ op: 'add', type: 'task', summary: 'Race task', fields_json: '{"title":"Race task"}' }], await store.wsList(id)) });
+  const results = await Promise.all(['apply', 'dismiss'].map(action => p('/api/assistant/action', { key, index: 0, action })));
+  assert.equal(results.filter(r => r.status === 200).length, 1, JSON.stringify(results));
+  assert.equal(results.filter(r => r.status === 409).length, 1);
+  const action = (await store.getAssistantMessage(id, key)).actions[0];
+  const saved = (await store.wsList(id)).filter(r => r.title === 'Race task');
+  assert.equal(saved.length, action.state === 'done' ? 1 : 0, 'record and action status always agree');
+});
+
+test('stale update and deleted references fail without any partial action or record write', async () => {
+  const { p, id } = await pilotClient();
+  await p('/api/ws/setup', { companyName: 'Assist Co' });
+  const original = (await p('/api/ws/r/task', { title: 'Original title' })).body.record;
+  const actions = cleanActions([{ op: 'update', type: 'task', id: original.id, summary: 'Assistant title change', fields_json: '{"title":"Assistant title"}' }], await store.wsList(id));
+  assert.equal(actions[0].revision, original.revision);
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review update.', actions });
+  await p(`/api/ws/r/task/${original.id}`, { revision: original.revision, title: 'Owner updated first' });
+  assert.equal((await p('/api/assistant/action', { key, index: 0, action: 'apply' })).status, 409);
+  assert.equal((await store.wsGet(id, 'task', original.id)).title, 'Owner updated first');
+  assert.equal((await store.getAssistantMessage(id, key)).actions[0].state, 'new');
+  const project = (await p('/api/ws/r/project', { name: 'Temporary project' })).body.record;
+  const add = cleanActions([{ op: 'add', type: 'task', summary: 'Task with removed project', fields_json: JSON.stringify({ title: 'Linked suggestion', project: project.id }) }], await store.wsList(id));
+  const linkedKey = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review task.', actions: add });
+  await p(`/api/ws/r/project/${project.id}/delete`, { revision: project.revision });
+  assert.equal((await p('/api/assistant/action', { key: linkedKey, index: 0, action: 'apply' })).status, 400);
+  assert.equal((await store.getAssistantMessage(id, linkedKey)).actions[0].state, 'new');
+  assert.equal((await store.wsList(id)).some(r => r.title === 'Linked suggestion'), false);
+});
+
+test('action API enforces owner scope and ignores no client-supplied replacement fields', async () => {
+  const { p, id } = await pilotClient();
+  await p('/api/ws/setup', { companyName: 'Assist Co' });
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review task.', actions: cleanActions([{ op: 'add', type: 'task', summary: 'Approved suggestion', fields_json: '{"title":"Stored suggestion title"}' }], await store.wsList(id)) });
+  assert.equal((await client()('/api/assistant/action', { key, index: 0, action: 'apply' })).status, 401);
+  const foreign = await pilotClient();
+  assert.equal((await foreign.p('/api/assistant/action', { key, index: 0, action: 'apply' })).status, 404);
+  assert.equal((await p('/api/assistant/action', { key, index: 0, action: 'apply', fields: { title: 'Tampered title' } })).status, 400);
+  assert.equal((await store.wsList(id)).some(r => r.title === 'Tampered title'), false);
+  assert.equal((await store.getAssistantMessage(id, key)).actions[0].state, 'new');
+});
+
+test('applying a linked plan task returns the synchronized pilot state and revision', async () => {
+  const { p, id } = await pilotClient();
+  const setup = await p('/api/ws/setup', { companyName: 'Assist Co' });
+  const task = setup.body.records.find(r => r.type === 'task' && r.planActionId);
+  assert.ok(task);
+  const before = await store.getPilot(id);
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Review this task update.', actions: cleanActions([{ op: 'update', type: 'task', id: task.id, summary: 'Complete plan task', fields_json: '{"status":"done"}' }], setup.body.records) });
+  const applied = await p('/api/assistant/action', { key, index: 0, action: 'apply' });
+  assert.equal(applied.status, 200);
+  assert.equal(applied.body.record.status, 'done');
+  assert.equal(applied.body.pilot.actions.find(a => a.id === task.planActionId).status, 'done');
+  assert.equal(applied.body.pilot.actions.find(a => a.id === task.planActionId).taskRevision, applied.body.record.revision);
+  assert.equal(applied.body.pilot.revision, before.revision + 1);
+  const retry = await p('/api/assistant/action', { key, index: 0, action: 'apply' });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.existing, true);
+  assert.equal(retry.body.pilot.revision, applied.body.pilot.revision, 'retry returns the synchronized state without another write');
 });

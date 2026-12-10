@@ -166,7 +166,9 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const displayedPilot = req.get('x-pilot-id');
     if (auth && displayedPilot !== undefined && displayedPilot !== auth.id) fail(409, 'Your signed-in business changed. Reload your pilot before saving.');
     const owner = auth && await store.getSession(auth.id);
-    const pilot = owner && await store.getPilot(auth.id);
+    let pilot;
+    try { pilot = owner && await store.getPilot(auth.id); }
+    catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; }
     if (!owner || !pilot) return res.status(401).json({ error: 'Your pilot sign-in has expired. Ask for a new sign-in link.' });
     req.pilot = pilot; req.pilotOwner = owner; req.pilotExpiry = auth.expiresAt;
     next();

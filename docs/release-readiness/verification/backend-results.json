@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-10",
+  "scope": "Owned backend reliability changes; synthetic data only; AI/email mock/disabled; no production reads/writes or deploy",
+  "files": [
+    "server/store.js",
+    "server/workspace.js",
+    "server/pilot.js",
+    "server/kv.js",
+    "test/workspace.test.js",
+    "test/pilot.test.js",
+    "test/kv-transaction.test.js",
+    "test/store-complete-lists.test.js",
+    "test/framework-review-race.test.js"
+  ],
+  "changes": [
+    "Canonical plan tasks and atomic pilot/admin progress projection in both directions, including owner/due/notes and stuck-state preservation",
+    "Deterministic legacy association preserves task IDs and edited workspace fields; previous pilot state retained as migrationPreviousPilotAction; unlinked duplicates remain with pilot.unlinkedLegacyTaskIds",
+    "Revision-based record update/delete conflicts, stable member assignee IDs, safe member/project deletion and atomic partial profile updates",
+    "Persistent setup draft, idempotent stable-ID final seeding, default-off aiCheckupEnabled, owner-only import status summaries",
+    "Atomic assistant record application/dismissal store helpers and weekly check-up claim helper",
+    "Session deletion fences all production record-creating tenant writes; delayed provider call history remains only in retained global cost history",
+    "Atomic framework review_revision CAS and confirmation with latest session version/not-generating/not-deleting guards",
+    "Complete null-limit lists/message export and persisted invitation delivery metadata",
+    "Conditional transaction delete support in memory and Dynamo adapters"
+  ],
+  "validation": {
+    "command": "node --test test/framework-review-race.test.js test/kv-transaction.test.js test/store-complete-lists.test.js test/workspace.test.js test/pilot.test.js",
+    "exit_code": 0,
+    "passed": 32,
+    "failed": 0,
+    "syntax_checks": "node --check on four owned server files passed",
+    "whitespace": "git diff --check on owned files passed",
+    "coverage": [
+      "concurrent review/confirm snapshots and immutable confirmed review",
+      "conditional transaction rollback and Dynamo command encoding",
+      "205-record complete lists and 1005-message export",
+      "concurrent8 setup and concurrent8 legacy migration",
+      "bidirectional task/pilot/export/admin progress",
+      "simultaneous task/pilot updates and stale edits/deletes",
+      "assignee rename/isolation/reassignment before deletion",
+      "concurrent project delete/task edit",
+      "partial draft persistence without early seeding",
+      "concurrent profile changes preserve explicit AI opt-out",
+      "concurrent/delayed writes cannot recreate a deleted tenant",
+      "duplicate migration retains unlinked history"
+    ]
+  },
+  "limits": [
+    "DynamoDB adapter command translation tested using injected local fake document client; no actual DynamoDB/AWS integration run",
+    "Ambiguous legacy duplicate tasks are preserved for owner review rather than deleted automatically",
+    "Owner-only authentication remains; no multi-user permissions introduced"
+  ]
+}

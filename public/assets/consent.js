@@ -40,12 +40,14 @@
   }
 
   const META_EVENTS = { lead_submitted: ['track', 'Lead'], code_redeemed: ['track', 'CompleteRegistration'] };
-  /* Record a step. No personal details are ever sent. Resolves after a short pause when
-     tags are on, so an event right before leaving the page still goes out. */
+  /* Conversion tags get only registered event names and no arbitrary caller
+     parameters. Our own log independently applies its shared strict schema. */
   window.blTrack = (event, params = {}) => {
     window.blLog?.(event, params);
-    window.dataLayer.push({ event, ...params });
-    if (loaded && window.fbq && META_EVENTS[event]) window.fbq(META_EVENTS[event][0], META_EVENTS[event][1], params);
+    if (loaded && !privateInvite && typeof event === 'string' && Object.hasOwn(META_EVENTS, event)) {
+      window.dataLayer.push({ event });
+      if (window.fbq) window.fbq(META_EVENTS[event][0], META_EVENTS[event][1]);
+    }
     return new Promise(r => setTimeout(r, loaded ? 300 : 0));
   };
 

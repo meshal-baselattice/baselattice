@@ -45,7 +45,7 @@ installAdminRoutes({ app });
 installStaticSite({ app });
 
 app.use((err, req, res, next) => {
-  if (err instanceof PilotError && !res.headersSent) return res.status(err.status).json({ error: err.message });
+  if ((err instanceof PilotError || err instanceof store.WorkspaceConflict) && !res.headersSent) return res.status(err.status).json({ error: err.message });
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: 'Something went wrong. Please try again.' });

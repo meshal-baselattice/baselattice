@@ -776,3 +776,13 @@
   .marketing .idea{padding:72px 0 8px}
 }
 .marketing .offer-grid{align-items:start}
+@media(min-width:1100px){.marketing .offer-grid-three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:559px){
+  .marketing .header-inner,.marketing .header-actions{gap:8px}
+  .marketing .header-cta{font-size:13px;padding-inline:10px}
+}
+@media(max-width:359px){
+  .marketing .logo{height:25px}
+  .marketing .header-cta{font-size:12px;padding-inline:8px}
+  .marketing .menu-toggle{flex-shrink:0}
+}

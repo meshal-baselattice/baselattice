@@ -1,0 +1,107 @@
+[
+  {
+    "check": "public render",
+    "width": 320,
+    "path": "/",
+    "title": "BaseLattice | Business action plans for owners and their teams",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 320,
+    "path": "/start",
+    "title": "Request your free business action plan | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 320,
+    "path": "/sample",
+    "title": "Sample business action plans | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 320,
+    "path": "/story",
+    "title": "A business action plan in practice | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 390,
+    "path": "/",
+    "title": "BaseLattice | Business action plans for owners and their teams",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 390,
+    "path": "/start",
+    "title": "Request your free business action plan | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 390,
+    "path": "/sample",
+    "title": "Sample business action plans | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 390,
+    "path": "/story",
+    "title": "A business action plan in practice | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 1440,
+    "path": "/",
+    "title": "BaseLattice | Business action plans for owners and their teams",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 1440,
+    "path": "/start",
+    "title": "Request your free business action plan | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 1440,
+    "path": "/sample",
+    "title": "Sample business action plans | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "public render",
+    "width": 1440,
+    "path": "/story",
+    "title": "A business action plan in practice | BaseLattice",
+    "passed": true
+  },
+  {
+    "check": "advisor interest eligibility and truthful confirmation",
+    "passed": true
+  },
+  {
+    "check": "invited mobile CTA and failed-code recovery",
+    "passed": true
+  },
+  {
+    "check": "persisted assumption review, batching, failure/retry, reload and workspace handoff",
+    "writes": 6,
+    "passed": true
+  },
+  {
+    "check": "stale review reloads latest version without reusing old checks",
+    "passed": true
+  },
+  {
+    "check": "mobile summary focus trap, Escape return, inline save error and responsive cleanup",
+    "passed": true
+  }
+]

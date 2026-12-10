@@ -1,16 +1,16 @@
-/* "BaseLattice in one minute": a short animated story told in 7 scenes, simple enough for a school
-   student. Plays when it scrolls into view (unless the visitor prefers reduced motion), and can be
+/* A practical, illustrative business example told in 7 scenes.
+   Plays when it scrolls into view (unless the visitor prefers reduced motion), and can be
    paused, skipped or replayed. Captions carry the whole story, so it works without the pictures. */
 (() => {
   const root = document.getElementById('story-player');
   if (!root) return;
-  const G = '#30D158', R = '#FF453A', W = '#f5f5f5', M = '#8a8a8a';
+  const G = '#f5f5f5', R = '#b0b0b0', W = '#f5f5f5', M = '#8a8a8a';
   const line = `stroke="${W}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
 
   const SCENES = [
     {
-      tag: 'Meet Sara',
-      text: 'Meet Sara. She runs a small bakery and makes cakes for offices nearby.',
+      tag: 'Business story',
+      text: 'Sara wants to grow her bakery through repeat office orders. Convenient ordering and reliable delivery are central to her customer promise.',
       art: `<g class="s-in d1">
           <path d="M100 70h120v80H100z" ${line}/>
           <path d="M92 70l12-26h112l12 26z" ${line}/>
@@ -22,8 +22,8 @@
         <text class="s-in d3" x="160" y="36" text-anchor="middle" fill="${W}" font-size="12" font-weight="600">Sara's Bakery</text>`,
     },
     {
-      tag: 'Her strategy',
-      text: 'To win more orders, Sara lets offices pay 30 days after delivery. That is her strategy: a risk she takes on purpose, because customers love it.',
+      tag: 'Strategic choice',
+      text: 'She offers payment 30 days after delivery to win office accounts. That choice supports her growth strategy, while the business funds production before collecting payment.',
       art: `<g class="s-in d1"><rect x="70" y="40" width="96" height="112" rx="6" ${line}/>
           <path d="M86 64h64M86 80h64M86 96h40" stroke="${M}" stroke-width="2" stroke-linecap="round"/>
           <rect x="86" y="114" width="64" height="22" rx="11" fill="${W}"/><text x="118" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="#0a0a0a">Pay in 30 days</text></g>
@@ -31,20 +31,20 @@
         <text class="s-in d3" x="226" y="146" text-anchor="middle" fill="${G}" font-size="11" font-weight="600">More orders</text>`,
     },
     {
-      tag: 'Then this happens',
-      text: 'It works. Orders grow. But some offices pay late, and some change their order the night before.',
+      tag: 'Commercial risks',
+      text: 'Some invoices are paid after the agreed date. Last-minute changes also create additional production costs.',
       art: `<g class="s-in d1"><path d="M60 150h120" ${line}/>
           <rect x="70" y="120" width="18" height="30" fill="${G}" class="grow"/><rect x="100" y="100" width="18" height="50" fill="${G}" class="grow"/>
           <rect x="130" y="76" width="18" height="74" fill="${G}" class="grow"/><rect x="160" y="52" width="18" height="98" fill="${G}" class="grow"/></g>
         <g class="s-in d2"><rect x="200" y="40" width="74" height="50" rx="6" ${line}/><path d="M200 56h74" ${line}/>
           <text x="237" y="78" text-anchor="middle" font-size="11" font-weight="700" fill="${R}">Day 45</text><circle cx="270" cy="40" r="8" fill="${R}"/><text x="270" y="44" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">!</text></g>
         <g class="s-in d3"><rect x="200" y="102" width="74" height="44" rx="10" fill="#1d1d1d" stroke="${M}"/>
-          <text x="237" y="120" text-anchor="middle" font-size="9" fill="${W}">“Can we change</text><text x="237" y="133" text-anchor="middle" font-size="9" fill="${W}">it to chocolate?”</text>
+          <text x="237" y="120" text-anchor="middle" font-size="9" fill="${W}">“Can we change</text><text x="237" y="133" text-anchor="middle" font-size="9" fill="${W}">the quantity?”</text>
           <text x="237" y="158" text-anchor="middle" font-size="9" fill="${R}">9:40 pm</text></g>`,
     },
     {
-      tag: 'Without a plan',
-      text: 'Without a plan, everyone guesses. Changes get done for free. Nobody chases late payments. Profit quietly leaks away.',
+      tag: 'Responsibilities to agree',
+      text: 'Without agreed approval and follow-up responsibilities, the cost of changes and overdue invoices can be harder to control.',
       art: `<g class="s-in d1"><path d="M126 52h68M122 52c-8 14-12 30-12 48 0 30 22 48 50 48s50-18 50-48c0-18-4-34-12-48" ${line}/>
           <path d="M116 108c10 4 26 6 44 6s34-2 44-6v12c-6 16-24 26-44 26s-38-10-44-26z" fill="${G}" opacity=".85"/>
           <text x="160" y="92" text-anchor="middle" font-size="11" fill="${M}">profit</text></g>
@@ -52,32 +52,29 @@
         <g class="s-in d2"><text x="62" y="72" font-size="18" fill="${M}">?</text><text x="250" y="66" font-size="22" fill="${M}">?</text><text x="262" y="122" font-size="16" fill="${M}">?</text><text x="52" y="126" font-size="20" fill="${M}">?</text></g>`,
     },
     {
-      tag: 'What a plan is',
-      text: 'A plan, which business people call a framework, is like a football team’s game plan. It says what to watch, when to act, who does it, and what to say.',
-      art: `<g class="s-in d1"><rect x="56" y="34" width="208" height="120" rx="8" ${line}/><path d="M160 34v120" stroke="${M}" stroke-width="1.5"/><circle cx="160" cy="94" r="16" stroke="${M}" stroke-width="1.5" fill="none"/></g>
-        <g class="s-in d2"><text x="92" y="76" font-size="18" font-weight="700" fill="${W}">O</text><text x="98" y="124" font-size="18" font-weight="700" fill="${W}">O</text>
-          <text x="206" y="80" font-size="18" font-weight="700" fill="${R}">X</text><text x="220" y="124" font-size="18" font-weight="700" fill="${R}">X</text></g>
-        <path class="s-draw d3" d="M110 72c30-20 60-22 88-6" stroke="${G}" stroke-width="2.5" fill="none" stroke-dasharray="5 5"/><path class="s-in d3" d="M196 60l6 7-9 2" stroke="${G}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`,
+      tag: 'Business action plan',
+      text: 'Her action plan sets out the trigger to act, the person responsible, the agreed response and the measure to review.',
+      art: `<g class="s-in d1"><rect x="44" y="24" width="232" height="136" rx="8" ${line}/><path d="M44 54h232" stroke="${M}" stroke-width="1.5"/>
+          <text x="60" y="44" fill="${W}" font-size="12" font-weight="600">Business action plan</text></g>
+        <g class="s-in d2" fill="${W}" font-size="10"><text x="60" y="78">Trigger</text><text x="60" y="100">Responsibility</text><text x="60" y="122">Action</text><text x="60" y="144">Measure</text></g>
+        <g class="s-in d3" stroke="${M}" stroke-width="3" stroke-linecap="round"><path d="M154 74h100M154 96h78M154 118h96M154 140h85"/></g>`,
     },
     {
-      tag: 'Sara’s plan',
-      text: 'Sara’s plan: when a payment is 5 days late, the front desk sends a friendly reminder. Every change gets a price before baking starts.',
+      tag: 'Example workflow',
+      text: 'In this example, an invoice five days overdue triggers an accounts reminder. Additional work is priced and approved before production begins.',
       art: `<g class="s-in d1"><rect x="30" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="46" cy="70" r="5" fill="${R}"/>
           <text x="56" y="74" font-size="9" font-weight="700" fill="${M}">WATCH</text><text x="40" y="98" font-size="10" fill="${W}">Payment</text><text x="40" y="112" font-size="10" fill="${W}">5 days late</text></g>
         <g class="s-in d2"><rect x="120" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="136" cy="70" r="5" fill="${W}"/>
-          <text x="146" y="74" font-size="9" font-weight="700" fill="${M}">ACT</text><text x="130" y="98" font-size="10" fill="${W}">Front desk</text><text x="130" y="112" font-size="10" fill="${W}">sends a kind</text><text x="130" y="126" font-size="10" fill="${W}">reminder</text></g>
-        <g class="s-in d3"><rect x="210" y="52" width="80" height="92" rx="8" fill="#0c1a10" stroke="#1f3d27"/><circle cx="226" cy="70" r="5" fill="${G}"/>
-          <text x="236" y="74" font-size="9" font-weight="700" fill="${G}">CHECK</text><text x="220" y="98" font-size="10" fill="${W}">Money</text><text x="220" y="112" font-size="10" fill="${W}">comes in</text></g>`,
+          <text x="146" y="74" font-size="9" font-weight="700" fill="${M}">ACT</text><text x="130" y="98" font-size="10" fill="${W}">Accounts</text><text x="130" y="112" font-size="10" fill="${W}">sends a payment</text><text x="130" y="126" font-size="10" fill="${W}">reminder</text></g>
+        <g class="s-in d3"><rect x="210" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="226" cy="70" r="5" fill="${G}"/>
+          <text x="236" y="74" font-size="9" font-weight="700" fill="${G}">REVIEW</text><text x="220" y="98" font-size="10" fill="${W}">Days</text><text x="220" y="112" font-size="10" fill="${W}">overdue</text></g>`,
     },
     {
-      tag: 'The result',
-      text: 'Same strategy, no surprises. BaseLattice helps you build your own plan in about 20 minutes, then run it every day with your team.',
-      art: `<g class="s-in d1"><path d="M126 52h68M122 52c-8 14-12 30-12 48 0 30 22 48 50 48s50-18 50-48c0-18-4-34-12-48" ${line}/>
-          <path class="fill-up" d="M112 76h96c2 8 2 16 2 24 0 30-22 48-50 48s-50-18-50-48c0-8 0-16 2-24z" fill="${G}" opacity=".9"/></g>
-        <g class="s-in d2"><circle cx="64" cy="84" r="12" ${line}/><path d="M46 124c2-14 10-22 18-22s16 8 18 22" ${line}/>
-          <circle cx="256" cy="84" r="12" ${line}/><path d="M238 124c2-14 10-22 18-22s16 8 18 22" ${line}/></g>
-        <g class="s-in d3"><circle cx="78" cy="70" r="8" fill="${G}"/><path d="M74 70l3 3 5-6" stroke="#04210c" stroke-width="2" fill="none"/>
-          <circle cx="270" cy="70" r="8" fill="${G}"/><path d="M266 70l3 3 5-6" stroke="#04210c" stroke-width="2" fill="none"/></g>`,
+      tag: 'Review progress',
+      text: 'Sara keeps the 30-day terms and reviews payment delays and change approvals. BaseLattice helps draft the plan; the owner checks it and decides what to put into practice.',
+      art: `<g class="s-in d1"><rect x="42" y="28" width="236" height="124" rx="8" ${line}/><text x="58" y="51" fill="${W}" font-size="12" font-weight="600">Owner review</text><path d="M42 62h236" stroke="${M}"/></g>
+        <g class="s-in d2" fill="${W}" font-size="11"><text x="60" y="88">Payment delays</text><text x="60" y="113">Changes approved</text><text x="60" y="138">Next action and owner</text></g>
+        <g class="s-in d3" stroke="${M}" stroke-width="2" stroke-linecap="round"><path d="M208 84h48M208 109h48M208 134h48"/></g>`,
     },
   ];
   const STEP_MS = 7500;

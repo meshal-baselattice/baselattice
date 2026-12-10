@@ -36,6 +36,11 @@ const strip = ({ pk, sk, ...rest }) => rest;
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
 const month = (d = new Date()) => d.toISOString().slice(0, 7);
 const ttlIn = sec => Math.floor(Date.now() / 1000) + sec;
+const tenantOperation = id => ({ pk: 'SESSION', sk: id, set: { id }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] });
+async function tenantTransact(id, operations) {
+  try { await kv.transact([...operations, tenantOperation(id)]); }
+  catch (err) { if (err instanceof ConditionFailed && err.index === operations.length) throw new WorkspaceConflict('This workspace was deleted or is being deleted. Reload before continuing.'); throw err; }
+}
 
 /* ---------- settings ---------- */
 export async function getSetting(key, fallback) {
@@ -89,7 +94,11 @@ export async function inviteRequest(requestId, details) {
   return { state: 'busy' };
 }
 export const getInvite = async code => { const it = await kv.get('INVITE', code); return it && strip(it); };
-export const listInvites = async () => (await kv.query('INVITE')).map(strip).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 200);
+export const listInvites = async (limit = 200) => {
+  const rows = (await kv.query('INVITE')).map(strip).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  return limit == null ? rows : rows.slice(0, limit);
+};
+export const updateInviteDelivery = (code, email) => kv.update('INVITE', code, { set: { delivery: { sent: email.sent === true, ...(email.to ? { to: String(email.to).slice(0, 200) } : {}), ...(email.reason ? { reason: String(email.reason).slice(0, 500) } : {}), at: now() } } }, [{ exists: true }]);
 export const revokeInvite = code => kv.update('INVITE', code, { set: { revoked: true } }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
 /* Counts one use if the code still has uses left. Returns false if it has none. */
 export async function useInvite(code) {
@@ -105,11 +114,14 @@ export async function createSession(token, inviteCode, businessName = null) {
   await kv.put({ pk: 'SESSION', sk: id, ...s }, { ifNotExists: true });
   return s;
 }
-export const getSession = async id => { const it = await kv.get('SESSION', id); return it && strip(it); };
-export const listSessions = async () => (await kv.query('SESSION')).map(strip).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).slice(0, 200);
+export const getSession = async id => { const it = await kv.get('SESSION', id, { consistent: true }); return it && strip(it); };
+export const listSessions = async (limit = 200) => {
+  const rows = (await kv.query('SESSION')).map(strip).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  return limit == null ? rows : rows.slice(0, limit);
+};
 /* Updates fields of a session that still exists. extraCond lets a caller require a state. */
 export async function updateSession(id, set, extraCond = [], remove = []) {
-  try { return strip(await kv.update('SESSION', id, { set: { ...set, updated_at: now() }, remove }, [{ exists: true }, ...extraCond])); }
+  try { return strip(await kv.update('SESSION', id, { set: { ...set, updated_at: now() }, remove }, [{ exists: true }, { attr: 'deleting', ne: true }, ...extraCond])); }
   catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
 }
 /* Messages, plan drafts and call records of one session, in order. */
@@ -123,32 +135,70 @@ export async function sessionData(id) {
 }
 export async function addMessage(id, role, content, section = null) {
   const sk = `M#${seq()}`;
-  await kv.put({ pk: `S#${id}`, sk, role, content, section, created_at: now() });
+  await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { role, content, section, created_at: now() } }]);
   return sk;
 }
 export const deleteMessage = (id, key) => kv.del(`S#${id}`, key);
 export async function addFramework(id, version, json) {
-  await kv.put({ pk: `S#${id}`, sk: `F#${String(version).padStart(4, '0')}`, version, json, created_at: now() }, { ifNotExists: true });
-  await kv.update('SESSION', id, { add: { versions: 1 } }, [{ exists: true }]).catch(() => {});
+  await kv.transact([
+    { pk: `S#${id}`, sk: `F#${String(version).padStart(4, '0')}`, set: { version, json, created_at: now() }, cond: [{ attr: 'version', ne: version }] },
+    { pk: 'SESSION', sk: id, add: { versions: 1 }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
+  ]);
 }
 export const updateFramework = (id, version, set) => kv.update(`S#${id}`, `F#${String(version).padStart(4, '0')}`, { set }, [{ exists: true }]);
+const frameworkReviewCondition = fw => [
+  { exists: true }, { attr: 'version', eq: fw.version },
+  ...(fw.review_revision ? [{ attr: 'review_revision', eq: fw.review_revision }] : [{ attr: 'review_revision', missingOrLte: 0 }]),
+  { attr: 'confirmed_at', missingOrLte: '' },
+];
+const frameworkSessionCondition = fw => [{ exists: true }, { attr: 'versions', eq: fw.version }, { attr: 'status', ne: 'generating' }, { attr: 'deleting', ne: true }];
+export async function updateFrameworkReview(id, fw, checks) {
+  if (fw.confirmed_at) return null;
+  const updated = { ...fw, review_checks: checks, review_revision: (fw.review_revision || 0) + 1 };
+  try {
+    await kv.transact([
+      { pk: `S#${id}`, sk: `F#${String(fw.version).padStart(4, '0')}`, set: { review_checks: checks, review_revision: updated.review_revision }, cond: frameworkReviewCondition(fw) },
+      { pk: 'SESSION', sk: id, set: { id }, cond: frameworkSessionCondition(fw) },
+    ]);
+    return updated;
+  } catch (err) { if (err instanceof ConditionFailed) return null; throw err; }
+}
+export async function confirmFrameworkReview(id, fw, confirmedAt) {
+  if (fw.confirmed_at) return fw;
+  const assumptions = JSON.parse(fw.json).assumptions || [];
+  if (assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return null;
+  try {
+    await kv.transact([
+      { pk: `S#${id}`, sk: `F#${String(fw.version).padStart(4, '0')}`, set: { confirmed_at: confirmedAt }, cond: frameworkReviewCondition(fw) },
+      { pk: 'SESSION', sk: id, set: { status: 'confirmed', updated_at: now() }, cond: frameworkSessionCondition(fw) },
+    ]);
+    return { ...fw, confirmed_at: confirmedAt };
+  } catch (err) { if (err instanceof ConditionFailed) return null; throw err; }
+}
 export async function deleteSession(id) {
-  const pilot = await getPilot(id);
+  try { await kv.update('SESSION', id, { set: { deleting: true } }, [{ exists: true }]); }
+  catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  const pilot = await rawPilot(id);
   if (pilot?.ownerEmail) await kv.del('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   const login = await getPilotLogin(id);
   if (login?.slug) await kv.del('PILOT_SLUG', login.slug, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
-  for (const it of await kv.query(`S#${id}`)) await kv.del(it.pk, it.sk);
+  for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
 }
 
 /* ---------- owner pilot: approved plan, real project progress and short-lived access ---------- */
 export async function getPilot(id) {
   const it = await kv.get(`S#${id}`, 'P#STATE', { consistent: true });
-  return it ? JSON.parse(it.json) : null;
+  if (!it) return null;
+  const pilot = JSON.parse(it.json);
+  if (pilot.taskModelVersion === 1) return pilot;
+  const records = await wsRawList(id);
+  if (!(await wsProfile(id))?.setupDone && !records.some(r => r.type === 'task' && r.source === 'plan')) return pilot;
+  return migratePilotTasks(id);
 }
 export async function createPilot(id, pilot) {
   try {
-    await kv.put({ pk: `S#${id}`, sk: 'P#STATE', revision: pilot.revision, json: JSON.stringify(pilot) }, { ifNotExists: true });
+    await tenantTransact(id, [{ pk: `S#${id}`, sk: 'P#STATE', set: { revision: pilot.revision, json: JSON.stringify(pilot) }, cond: [{ attr: 'revision', missingOrLte: 0 }] }]);
     return { pilot, created: true };
   } catch (e) {
     if (!(e instanceof ConditionFailed)) throw e;
@@ -157,12 +207,41 @@ export async function createPilot(id, pilot) {
 }
 export async function updatePilot(id, pilot, expectedRevision) {
   try {
-    await kv.update(`S#${id}`, 'P#STATE', { set: { revision: pilot.revision, json: JSON.stringify(pilot) } }, [{ exists: true }, { attr: 'revision', eq: expectedRevision }]);
+    const current = await rawPilot(id);
+    if (!current || current.revision !== expectedRevision) return null;
+    const operations = [], assignedMembers = new Set();
+    if (current.taskModelVersion === 1) {
+      for (const action of pilot.actions) {
+        const previous = current.actions.find(a => a.id === action.id);
+        if (!previous?.taskId) continue;
+        const task = await wsRawGet(id, 'task', previous.taskId);
+        if (!task) throw new WorkspaceConflict('A plan task changed. Reload the workspace before saving.');
+        const changed = ['status', 'ownerRole', 'dueDate', 'notes', 'title'].some(k => action[k] !== previous[k]);
+        if (!changed) continue;
+        const members = (await wsRawList(id)).filter(r => r.type === 'member' && !r.deleting);
+        const assigned = members.filter(r => r.name === action.ownerRole || r.role === action.ownerRole);
+        const next = {
+          ...task,
+          ...(action.title !== previous.title && { title: action.title.slice(0, 300) }),
+          ...(action.status !== previous.status && { status: action.status === 'done' ? 'done' : action.status === 'in_progress' ? 'doing' : 'todo' }),
+          ...(action.ownerRole !== previous.ownerRole && { assignee: action.ownerRole || null, assigneeId: assigned.length === 1 ? assigned[0].id : null }),
+          ...(action.dueDate !== previous.dueDate && { due: action.dueDate || null }),
+          ...(action.notes !== previous.notes && { notes: action.notes || '' }),
+          revision: recordRevision(task) + 1, updated_at: now(),
+        };
+        operations.push(recordOperation(id, next, task));
+        if (action.ownerRole !== previous.ownerRole && next.assigneeId) assignedMembers.add(next.assigneeId);
+        Object.assign(action, projectAction(action, next, members));
+      }
+    }
+    for (const memberId of assignedMembers) operations.push({ pk: `S#${id}`, sk: `W#R#member#${memberId}`, set: { id: memberId }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] });
+    operations.push(pilotOperation(id, pilot, expectedRevision));
+    await tenantTransact(id, operations);
     return pilot;
-  } catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+  } catch (e) { if (e instanceof ConditionFailed || e instanceof WorkspaceConflict) return null; throw e; }
 }
 export const getPilotAccess = async id => { const it = await kv.get(`S#${id}`, 'P#ACCESS', { consistent: true }); return it && strip(it); };
-export const putPilotAccess = (id, hash, expiresAt) => kv.put({ pk: `S#${id}`, sk: 'P#ACCESS', hash, expiresAt, used: false, ttl: Math.ceil(expiresAt / 1000) });
+export const putPilotAccess = (id, hash, expiresAt) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'P#ACCESS', set: { hash, expiresAt, used: false, ttl: Math.ceil(expiresAt / 1000) } }]);
 export async function consumePilotAccess(id, hash, at = Date.now()) {
   try {
     return strip(await kv.update(`S#${id}`, 'P#ACCESS', { set: { used: true } }, [
@@ -173,7 +252,7 @@ export async function consumePilotAccess(id, hash, at = Date.now()) {
 export async function indexPilotEmail(pilot) {
   if (!pilot.ownerEmail) return;
   const order = `${pilot.createdAt}#${pilot.id}`;
-  await kv.update('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), { set: { session_id: pilot.id, order } }, [{ attr: 'order', missingOrLte: order }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  await tenantTransact(pilot.id, [{ pk: 'PILOT_EMAIL', sk: sha256(pilot.ownerEmail.toLowerCase()), set: { session_id: pilot.id, order }, cond: [{ attr: 'order', missingOrLte: order }] }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
 }
 export async function pilotForEmail(email) {
   const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
@@ -182,19 +261,24 @@ export async function pilotForEmail(email) {
 /* Pilot sign-in: a readable address and an optional owner-chosen password (hash only). */
 export const getPilotLogin = async id => { const it = await kv.get(`S#${id}`, 'P#LOGIN', { consistent: true }); return it && strip(it); };
 export async function claimPilotSlug(slug, id) {
-  try { await kv.put({ pk: 'PILOT_SLUG', sk: slug, session_id: id, created_at: now() }, { ifNotExists: true }); }
-  catch (e) { if (!(e instanceof ConditionFailed)) throw e; const it = await kv.get('PILOT_SLUG', slug, { consistent: true }); return it?.session_id === id; }
-  await kv.update(`S#${id}`, 'P#LOGIN', { set: { slug } }, []);
-  return true;
+  const existing = await kv.get('PILOT_SLUG', slug, { consistent: true });
+  if (existing && existing.session_id !== id) return false;
+  try {
+    await tenantTransact(id, [
+      { pk: 'PILOT_SLUG', sk: slug, set: { session_id: id, created_at: existing?.created_at || now() }, cond: [existing ? { attr: 'session_id', eq: id } : { attr: 'session_id', missingOrLte: '' }] },
+      { pk: `S#${id}`, sk: 'P#LOGIN', set: { slug } },
+    ]);
+    return true;
+  } catch (err) { if (err instanceof ConditionFailed) return false; throw err; }
 }
 export const pilotIdForSlug = async slug => (await kv.get('PILOT_SLUG', slug, { consistent: true }))?.session_id || null;
-export const updatePilotLogin = (id, set, remove = []) => kv.update(`S#${id}`, 'P#LOGIN', { set, remove }, []);
+export const updatePilotLogin = (id, set, remove = []) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'P#LOGIN', set, remove }]);
 
 /* Pilot assistant: message credits, the chat thread and workspace alerts. All under S#<id>, so
    exporting or deleting an onboarding covers them. */
 export async function assistantCredits(id) { const it = await kv.get(`S#${id}`, 'A#CREDITS', { consistent: true }); return it ? strip(it) : null; }
 export async function ensureAssistantCredits(id, n) {
-  try { await kv.put({ pk: `S#${id}`, sk: 'A#CREDITS', left: n, granted: n, used: 0, created_at: now() }, { ifNotExists: true }); }
+  try { await tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#CREDITS', set: { left: n, granted: n, used: 0, created_at: now() }, cond: [{ attr: 'created_at', missingOrLte: '' }] }]); }
   catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
   return assistantCredits(id);
 }
@@ -212,16 +296,15 @@ export async function assistantMessages(id, limit = 60) {
   const items = await kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit });
   return items.reverse().map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
 }
-export async function addAssistantMessage(id, m) { const sk = `A#M#${seq()}`; await kv.put({ pk: `S#${id}`, sk, ...m, created_at: now() }); return sk; }
-export async function markAssistantAction(id, key, index, state) {
-  const it = await kv.get(`S#${id}`, key, { consistent: true });
-  if (!it || !Array.isArray(it.actions) || !it.actions[index]) return false;
-  it.actions[index] = { ...it.actions[index], state };
-  await kv.put(it);
-  return true;
-}
+export async function addAssistantMessage(id, m) { const sk = `A#M#${seq()}`; await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { ...m, created_at: now() } }]); return sk; }
 export async function getAlerts(id) { const it = await kv.get(`S#${id}`, 'A#ALERTS', { consistent: true }); return it ? strip(it) : null; }
-export const putAlerts = (id, data) => kv.put({ pk: `S#${id}`, sk: 'A#ALERTS', ...data });
+export const putAlerts = (id, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#ALERTS', set: data }]);
+export async function claimAssistantCheckup(id, beforeMs, checkedAt) {
+  try {
+    await tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#ALERTS', set: { checked_at: checkedAt }, cond: [{ attr: 'checked_at', missingOrLte: new Date(beforeMs).toISOString() }] }]);
+    return getAlerts(id);
+  } catch (err) { if (err instanceof ConditionFailed) return null; throw err; }
+}
 
 /* One AI call at a time per session. Returns false if another call holds the lock. */
 export async function lockSession(id, ms) {
@@ -264,9 +347,10 @@ export async function logCall(row, reservation) {
     kv.update('SPEND', dayKey, { add: { usd: fix, ...counts } }),
     kv.update('SPEND', monthKey, { add: { usd: fix, ...counts } }),
     kv.update('SPEND', 'ALL', { add: { usd: row.cost_usd, ...counts } }),
-    row.session_id && kv.put({ pk: `S#${row.session_id}`, sk: `C#${sk}`, ...item }).then(() => kv.update('SESSION', row.session_id, {
-      add: { spent_usd: fix, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens },
-    }, [{ exists: true }])).catch(() => {}),
+    row.session_id && kv.transact([
+      { pk: `S#${row.session_id}`, sk: `C#${sk}`, set: item },
+      { pk: 'SESSION', sk: row.session_id, add: { spent_usd: fix, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
+    ]).catch(() => {}),
   ]);
 }
 
@@ -280,13 +364,192 @@ export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: tr
 /* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
    details and the logo; W#R#<type>#<id> holds one record each. */
-export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE'); return it && strip(it); };
-export const wsSaveProfile = (id, profile) => kv.put({ pk: `S#${id}`, sk: 'W#PROFILE', ...profile, updated_at: now() });
-export const wsList = async id => (await kv.query(`S#${id}`, { begins: 'W#R#' })).map(strip);
-export const wsGet = async (id, type, rid) => { const it = await kv.get(`S#${id}`, `W#R#${type}#${rid}`); return it && strip(it); };
+export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, ...strip(it) }; };
+export const wsSaveProfile = (id, profile) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'W#PROFILE', set: { ...profile, updated_at: now() } }]);
+const wsRawList = async id => (await kv.query(`S#${id}`, { begins: 'W#R#', consistent: true })).map(strip);
+const wsRawGet = async (id, type, rid) => { const it = await kv.get(`S#${id}`, `W#R#${type}#${rid}`, { consistent: true }); return it && strip(it); };
+const recordRevision = record => Number.isInteger(record?.revision) ? record.revision : 0;
+const revisionCondition = record => recordRevision(record) ? [{ exists: true }, { attr: 'revision', eq: record.revision }] : [{ exists: true }, { attr: 'revision', missingOrLte: 0 }];
+const recordOperation = (id, record, previous) => ({ pk: `S#${id}`, sk: `W#R#${record.type}#${record.id}`, set: record, cond: previous ? revisionCondition(previous) : [{ attr: 'id', ne: record.id }] });
+const pilotOperation = (id, pilot, revision) => ({ pk: `S#${id}`, sk: 'P#STATE', set: { revision: pilot.revision, json: JSON.stringify(pilot) }, cond: [{ exists: true }, { attr: 'revision', eq: revision }] });
+async function rawPilot(id) { const row = await kv.get(`S#${id}`, 'P#STATE', { consistent: true }); return row ? JSON.parse(row.json) : null; }
+
+export class WorkspaceConflict extends Error {
+  constructor(message = 'This record changed in another window. Reload to see the latest version before saving.') { super(message); this.status = 409; }
+}
+function assertRecordRevision(record, expected) {
+  if (!record) throw new WorkspaceConflict('That record no longer exists. Reload the workspace.');
+  if (recordRevision(record) && expected === undefined) throw new WorkspaceConflict('Reload this record before saving; its revision is required.');
+  if (expected !== undefined && (!Number.isInteger(expected) || expected < 0 || expected !== recordRevision(record))) throw new WorkspaceConflict();
+}
+function withAssignee(record, members) {
+  if (record.type !== 'task') return record;
+  const member = record.assigneeId && members.find(m => m.id === record.assigneeId);
+  return member ? { ...record, assignee: member.name } : record;
+}
+export async function wsList(id) {
+  const rows = await wsRawList(id), members = rows.filter(r => r.type === 'member');
+  return rows.map(r => withAssignee(r, members));
+}
+export async function wsGet(id, type, rid) {
+  const record = await wsRawGet(id, type, rid);
+  return record?.type === 'task' ? withAssignee(record, (await wsRawList(id)).filter(r => r.type === 'member')) : record;
+}
+/* Raw put is for fixtures and explicit seeding only. User edits use the revisioned helpers. */
 export async function wsPut(id, rec) { await kv.put({ pk: `S#${id}`, sk: `W#R#${rec.type}#${rec.id}`, ...rec }); return rec; }
 export const wsDel = (id, type, rid) => kv.del(`S#${id}`, `W#R#${type}#${rid}`);
 export const wsNewId = () => seq().slice(-10) + crypto.randomBytes(3).toString('hex');
+export async function wsPutIfMissing(id, rec) {
+  try { await tenantTransact(id, [{ pk: `S#${id}`, sk: `W#R#${rec.type}#${rec.id}`, set: { revision: 1, ...rec }, cond: [{ attr: 'id', ne: rec.id }] }]); }
+  catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  return wsRawGet(id, rec.type, rec.id);
+}
+export const wsSetupDraft = async id => { const row = await kv.get(`S#${id}`, 'W#SETUP', { consistent: true }); return row && strip(row); };
+export const wsSaveSetupDraft = async (id, data) => { await tenantTransact(id, [{ pk: `S#${id}`, sk: 'W#SETUP', set: { ...data, updated_at: now() } }]); return wsSetupDraft(id); };
+
+function projectAction(action, task, members = []) {
+  const resolved = withAssignee(task, members);
+  return { ...action, taskId: task.id, taskRevision: recordRevision(task), title: task.title, status: task.status === 'done' ? 'done' : task.status === 'todo' ? 'pending' : 'in_progress', taskStatus: task.status, ownerRole: resolved.assignee || '', assigneeId: task.assigneeId || null, dueDate: task.due || null, notes: task.notes || '' };
+}
+
+/* One-time, lossless association of old random seed IDs with stable plan action IDs.
+   An edited workspace record wins over the old pilot snapshot. Conflicting pilot values
+   stay on the record for export/review. Unmatched extra records are never discarded. */
+export async function migratePilotTasks(id) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const pilot = await rawPilot(id);
+    if (!pilot || pilot.taskModelVersion === 1) return pilot;
+    const rows = await wsRawList(id), members = rows.filter(r => r.type === 'member');
+    const legacy = rows.filter(r => r.type === 'task' && r.source === 'plan').sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || a.id.localeCompare(b.id));
+    const edited = record => !record.created_at || record.created_at !== record.updated_at || recordRevision(record) > 1;
+    const used = new Set(), operations = [];
+    const actions = pilot.actions.map((action, index) => {
+      let record = legacy.find(r => !used.has(r.id) && (r.planActionId === action.id || r.id === action.taskId));
+      record ||= legacy.filter(r => !used.has(r.id) && r.title === action.title.slice(0, 300)).sort((a, b) => Number(edited(b)) - Number(edited(a)) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || a.id.localeCompare(b.id))[0];
+      if (!record && legacy.length === pilot.actions.length && legacy[index] && !used.has(legacy[index].id)) record = legacy[index];
+      if (record) used.add(record.id);
+      const wasEdited = record && edited(record);
+      const assigned = members.filter(m => m.name === action.ownerRole || m.role === action.ownerRole);
+      const fromPilot = { title: action.title.slice(0, 300), assignee: action.ownerRole || null, assigneeId: assigned.length === 1 ? assigned[0].id : null, due: action.dueDate || null, status: action.status === 'done' ? 'done' : action.status === 'in_progress' ? 'doing' : 'todo', notes: action.notes || '' };
+      const next = { type: 'task', id: record?.id || `plan-${action.id}`, project: null, priority: 'high', source: 'plan', created_at: record?.created_at || now(), ...fromPilot, ...(record || {}), ...(!wasEdited && fromPilot), planActionId: action.id, revision: recordRevision(record) + 1, updated_at: now() };
+      if (['status', 'ownerRole', 'dueDate', 'notes', 'title'].some(k => projectAction(action, next, members)[k] !== action[k])) next.migrationPreviousPilotAction = { ...action };
+      operations.push(recordOperation(id, next, record));
+      return projectAction(action, next, members);
+    });
+    const migrated = { ...pilot, actions, taskModelVersion: 1, unlinkedLegacyTaskIds: legacy.filter(r => !used.has(r.id)).map(r => r.id), revision: pilot.revision + 1, updatedAt: now() };
+    operations.push(pilotOperation(id, migrated, pilot.revision));
+    try { await tenantTransact(id, operations); return migrated; }
+    catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  }
+  throw new WorkspaceConflict('The plan is being updated in another window. Reload to finish linking its tasks.');
+}
+
+/* Builds the same transaction for ordinary record edits and assistant suggestions. */
+async function workspaceMutation(id, { type, rid, data = {}, revision, create = false, remove = false }) {
+  const pilot = await getPilot(id);
+  const previous = await wsRawGet(id, type, rid);
+  if (create && previous) throw new WorkspaceConflict('That record already exists. Reload the workspace.');
+  if (!create) assertRecordRevision(previous, revision);
+  const record = remove ? null : { ...(previous || {}), ...data, type, id: rid, revision: recordRevision(previous) + 1, created_at: previous?.created_at || now(), updated_at: now() };
+  const operations = [remove ? { pk: `S#${id}`, sk: `W#R#${type}#${rid}`, delete: true, cond: revisionCondition(previous) } : recordOperation(id, record, previous)];
+  if (record?.project && (create || data.project !== undefined)) {
+    const project = await wsRawGet(id, 'project', record.project);
+    if (!project || project.deleting) throw new WorkspaceConflict('That project is being deleted. Choose another project.');
+    operations.push({ pk: `S#${id}`, sk: `W#R#project#${project.id}`, set: { id: project.id }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] });
+  }
+  if (record?.assigneeId && (create || data.assigneeId !== undefined)) {
+    const member = await wsRawGet(id, 'member', record.assigneeId);
+    if (!member || member.deleting) throw new WorkspaceConflict('That team member is being removed. Choose another person.');
+    record.assignee = member.name;
+    operations.push({ pk: `S#${id}`, sk: `W#R#member#${member.id}`, set: { id: member.id }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] });
+  }
+  const action = pilot?.taskModelVersion === 1 && type === 'task' && pilot.actions.find(a => a.taskId === rid);
+  if (action) {
+    const members = (await wsRawList(id)).filter(r => r.type === 'member');
+    const next = { ...pilot, actions: remove ? pilot.actions.filter(a => a.id !== action.id) : pilot.actions.map(a => a.id === action.id ? projectAction(a, record, members) : a), revision: pilot.revision + 1, updatedAt: now() };
+    operations.push(pilotOperation(id, next, pilot.revision));
+  } else if (type === 'member' && previous && record && previous.name !== record.name && pilot?.taskModelVersion === 1) {
+    const rows = await wsRawList(id), members = rows.filter(r => r.type === 'member').map(m => m.id === rid ? record : m);
+    const next = { ...pilot, actions: pilot.actions.map(a => {
+      const task = rows.find(r => r.type === 'task' && r.id === a.taskId);
+      return task?.assigneeId === rid ? projectAction(a, task, members) : a;
+    }), revision: pilot.revision + 1, updatedAt: now() };
+    operations.push(pilotOperation(id, next, pilot.revision));
+  }
+  operations.push(tenantOperation(id));
+  return { record, operations };
+}
+export async function wsCreate(id, data) {
+  const mutation = await workspaceMutation(id, { type: data.type, rid: data.id || wsNewId(), data, create: true });
+  try { await kv.transact(mutation.operations); return mutation.record; }
+  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+}
+export async function wsUpdate(id, type, rid, data, revision) {
+  const mutation = await workspaceMutation(id, { type, rid, data, revision });
+  try { await kv.transact(mutation.operations); return mutation.record; }
+  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+}
+export async function wsDelete(id, type, rid, revision) {
+  if (type === 'project' || type === 'member') {
+    let current = await wsRawGet(id, type, rid);
+    assertRecordRevision(current, revision);
+    if (!current.deleting) current = await wsUpdate(id, type, rid, { deleting: true }, revision);
+    const linked = (await wsRawList(id)).filter(r => type === 'project' ? r.project === rid : r.type === 'task' && r.assigneeId === rid);
+    if (type === 'member' && linked.length) {
+      await wsUpdate(id, type, rid, { deleting: false }, current.revision);
+      throw new WorkspaceConflict('Reassign this person’s tasks before deleting the team member. Reload to see the latest assignments.');
+    }
+    for (const related of linked) {
+      let updated = false;
+      for (let attempt = 0; attempt < 5 && !updated; attempt++) {
+        const latest = await wsRawGet(id, related.type, related.id);
+        if (!latest || latest.project !== rid) break;
+        try { await wsUpdate(id, latest.type, latest.id, { project: null }, recordRevision(latest)); updated = true; }
+        catch (err) { if (!(err instanceof WorkspaceConflict)) throw err; }
+      }
+      if (!updated && (await wsRawGet(id, related.type, related.id))?.project === rid) throw new WorkspaceConflict('A linked record is being edited. Reload and retry deleting the project.');
+    }
+    revision = current.revision;
+  }
+  const mutation = await workspaceMutation(id, { type, rid, revision, remove: true });
+  try { await kv.transact(mutation.operations); }
+  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+}
+
+export const getAssistantMessage = async (id, key) => { const row = await kv.get(`S#${id}`, key, { consistent: true }); return row && { ...strip(row), key }; };
+export async function applyAssistantAction(id, key, index, { type, id: rid, data, revision }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const message = await getAssistantMessage(id, key), proposed = message?.actions?.[index];
+    if (!proposed) throw new WorkspaceConflict('That suggestion no longer exists. Reload the assistant.');
+    if (proposed.state === 'done') return { record: proposed.result || null, existing: true };
+    if (proposed.state !== 'new') throw new WorkspaceConflict('That suggestion has already been dismissed.');
+    const target = rid || `ai-${sha256(`${key}:${index}`).slice(0, 24)}`;
+    let mutation;
+    try { mutation = await workspaceMutation(id, { type, rid: target, data, revision, create: !rid }); }
+    catch (err) {
+      const latest = (await getAssistantMessage(id, key))?.actions?.[index];
+      if (latest?.state === 'done') return { record: latest.result || null, existing: true };
+      throw err;
+    }
+    const actions = message.actions.map((a, i) => i === index ? { ...a, state: 'done', result: mutation.record } : a);
+    mutation.operations.push({ pk: `S#${id}`, sk: key, set: { actions, actionRevision: (message.actionRevision || 0) + 1 }, cond: [{ exists: true }, ...(message.actionRevision ? [{ attr: 'actionRevision', eq: message.actionRevision }] : [{ attr: 'actionRevision', missingOrLte: 0 }])] });
+    try { await kv.transact(mutation.operations); return { record: mutation.record, existing: false }; }
+    catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  }
+  throw new WorkspaceConflict('That suggestion or record changed. Reload before trying again.');
+}
+export async function dismissAssistantAction(id, key, index) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const message = await getAssistantMessage(id, key), proposed = message?.actions?.[index];
+    if (!proposed) throw new WorkspaceConflict('That suggestion no longer exists.');
+    if (proposed.state === 'done') throw new WorkspaceConflict('That suggestion is already saved. Reload to see the record.');
+    if (proposed.state === 'dismissed') return { action: proposed, existing: true };
+    const actions = message.actions.map((a, i) => i === index ? { ...a, state: 'dismissed' } : a);
+    try { await kv.update(`S#${id}`, key, { set: { actions, actionRevision: (message.actionRevision || 0) + 1 } }, [{ exists: true }, ...(message.actionRevision ? [{ attr: 'actionRevision', eq: message.actionRevision }] : [{ attr: 'actionRevision', missingOrLte: 0 }])]); return { action: actions[index], existing: false }; }
+    catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  }
+  throw new WorkspaceConflict();
+}
 
 /* ---------- data import requests from workspace owners ---------- */
 export async function createImportRequest(r) {
