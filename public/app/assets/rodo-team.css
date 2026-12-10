@@ -57,13 +57,9 @@
 .rodo-team .rodo-corner-dismiss:hover { background: var(--panel2, #202020); }
 .rodo-team .rodo-corner-ask { appearance: none; display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--rt-ink); border-radius: 999px; background: var(--rt-ink); color: var(--rt-panel); font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; }
 body.ws-locked .rodo-corner, body.voice-on .rodo-corner, body.dialog-open .rodo-corner { visibility: hidden; pointer-events: none; }
+/* Phones and small tablets: the bottom bar already has a Rodo tab, so the corner team
+   would only cover page content (tables, buttons). It shows from 900px, beside the page. */
 @media (max-width: 899px) {
-  .rodo-corner { right: max(12px, env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .rodo-team .rodo-corner-character { width: 58px; min-height: 76px; }
-  .rodo-corner-art { height: 54px; }
-  .rodo-corner-art .rodo { --s: 54px !important; }
-  .rodo-corner-label { font-size: 10px; }
-  .ws:has([data-rodo-corner]) .ws-main { padding-bottom: calc(184px + env(safe-area-inset-bottom)); }
-  .ws:has(.ws-main input:focus, .ws-main textarea:focus, .ws-main select:focus, .ws-main [contenteditable="true"]:focus) .rodo-corner { visibility: hidden; pointer-events: none; }
+  .rodo-corner { display: none !important; }
 }
 @media print { .rodo-corner { display: none !important; } }
