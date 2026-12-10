@@ -145,3 +145,6 @@
 @keyframes rodo-wave-now{0%,100%{transform:none}30%{transform:rotate(-6deg)}65%{transform:rotate(1.5deg)}}
 @media (prefers-reduced-motion:reduce){.hello-rodo .hr-paw{animation:none!important}}
 .hello-note:empty{display:none}
+
+/* Hint under the optional note (roundtable 2026-12-10). */
+.field-hint{display:block;margin-top:6px;font-size:12.5px;line-height:1.45;color:#8f8f8f}
