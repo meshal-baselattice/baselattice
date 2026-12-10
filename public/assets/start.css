@@ -127,3 +127,21 @@
 @keyframes rodo-smile{0%,40%{transform:scaleY(0)}43%,55%{transform:scaleY(1)}58%,100%{transform:scaleY(0)}}
 @keyframes rodo-rosy{0%,40%{opacity:0}44%,56%{opacity:.55}60%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.hr-lids .look,.hr-lids .lo,.hr-lids .blush{animation:none!important}}
+
+/* Rodo stays put: he blinks and now and then waves his paw. No hops, bobs or head turns. */
+.hello-rodo{animation:rodo-fade .8s ease-out both}
+.hello-rodo .hr{animation:none}
+.hello-rodo .hr-body{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,88.07% 38.08%,100.00% 38.08%,100.00% 54.81%,88.53% 54.81%,86.01% 47.12%,87.84% 43.46%,88.07% 38.08%,0 0)}
+.hello-rodo .hr-paw{clip-path:none;-webkit-mask-image:radial-gradient(ellipse 17.2% 18.3% at 91.7% 48.1%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 17.2% 18.3% at 91.7% 48.1%,#000 62%,transparent 100%);transform:none;transform-origin:88.3% 63.5%;animation:rodo-wave 8s ease-in-out 1.4s infinite}
+.hello-rodo .hr-lids{animation:none;transform:none}
+.hr-lids .look,.hr-lids .lo,.hr-lids .blush{animation:none}
+.hello-rodo.is-excited{animation:none}
+.hello-rodo.is-excited .hr-paw{animation:rodo-wave-now 1.3s ease-in-out infinite}
+.hello-rodo.is-excited .hr-lids .lo{transform:scaleY(1)}
+.hello-rodo.is-going{animation:rodo-out .5s ease forwards}
+@keyframes rodo-fade{from{opacity:0}to{opacity:1}}
+@keyframes rodo-out{to{opacity:0}}
+@keyframes rodo-wave{0%,70%,100%{transform:none}74%{transform:rotate(-6deg)}79%{transform:rotate(1.5deg)}84%{transform:rotate(-5deg)}89%{transform:rotate(1deg)}93%{transform:none}}
+@keyframes rodo-wave-now{0%,100%{transform:none}30%{transform:rotate(-6deg)}65%{transform:rotate(1.5deg)}}
+@media (prefers-reduced-motion:reduce){.hello-rodo .hr-paw{animation:none!important}}
+.hello-note:empty{display:none}

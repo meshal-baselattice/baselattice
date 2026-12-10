@@ -17,6 +17,15 @@ export function installSiteRoutes({ app }) {
     res.json(config.analytics);
   });
 
+  /* Published page wording from the admin's "Page text" tab (see public/shared/text.js).
+     With ?preview=<token> it returns the uploaded, unpublished wording instead. */
+  app.get('/api/text', wrap(async (req, res) => {
+    const t = await store.getSetting('page_text', null);
+    const token = typeof req.query.preview === 'string' ? req.query.preview.slice(0, 80) : '';
+    if (token && t?.draft?.token && token === t.draft.token) return res.json({ v: `draft-${t.draft.at}`, map: t.draft.map || {}, preview: true });
+    res.json({ v: t?.live?.v || 0, map: t?.live?.map || {} });
+  }));
+
   app.post('/api/access-request', wrap(async (req, res) => {
     if (await limited(req, 'req', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
     const b = req.body || {};
