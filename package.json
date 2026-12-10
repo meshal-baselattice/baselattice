@@ -17,6 +17,7 @@
     "deploy": "node scripts/deploy.mjs",
     "deploy:test": "node scripts/deploy.mjs test",
     "setup:secrets": "node scripts/setup-secrets.mjs",
+    "setup:secrets:test": "node scripts/setup-secrets.mjs test",
     "email:preview": "node scripts/email-preview.mjs"
   },
   "engines": {

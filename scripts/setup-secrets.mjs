@@ -1,6 +1,7 @@
-/* One-time: store the production secrets in AWS Parameter Store (encrypted).
+/* One-time: store the secrets in AWS Parameter Store (encrypted).
    Run it yourself in the Terminal app, so the values never appear anywhere else:
-     npm run setup:secrets */
+     npm run setup:secrets        → the live site (/baselattice)
+     npm run setup:secrets:test   → the online test site (/baselattice-test); the AI key is optional there */
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { SSMClient, PutParameterCommand } from '@aws-sdk/client-ssm';
@@ -34,18 +35,21 @@ function ask(question) {
   });
 }
 
+const TEST = process.argv[2] === 'test';
+const PREFIX = TEST ? '/baselattice-test' : '/baselattice';
 const ssm = new SSMClient({ region: 'us-east-1' });
-const put = (name, value) => ssm.send(new PutParameterCommand({ Name: `/baselattice/${name}`, Value: value, Type: 'SecureString', Overwrite: true }));
+const put = (name, value) => ssm.send(new PutParameterCommand({ Name: `${PREFIX}/${name}`, Value: value, Type: 'SecureString', Overwrite: true }));
 
-const key = await ask('Paste a NEW Anthropic API key for production (hidden): ');
-if (!key.startsWith('sk-ant-')) { console.error('That does not look like an Anthropic key.'); process.exit(1); }
+if (TEST) console.log('Secrets for the TEST site. The test site uses canned AI unless AI_MODE=live in deploy/settings.test.env.\n');
+const key = await ask(TEST ? 'Anthropic API key for the test site (hidden; press Enter to skip, canned AI needs none): ' : 'Paste a NEW Anthropic API key for production (hidden): ');
+if ((key || !TEST) && !key.startsWith('sk-ant-')) { console.error('That does not look like an Anthropic key.'); process.exit(1); }
 let pw = await ask('Admin password, 20+ characters (hidden; leave empty to generate one): ');
 const generated = !pw;
 if (generated) pw = crypto.randomBytes(18).toString('base64url');
 if (pw.length < 20) { console.error('Use at least 20 characters.'); process.exit(1); }
 
-await put('anthropic_api_key', key);
+if (key) await put('anthropic_api_key', key);
 await put('admin_password', pw);
 await put('session_secret', crypto.randomBytes(32).toString('hex'));
-console.log('Saved 3 secrets in AWS Parameter Store (us-east-1).');
+console.log(`Saved ${key ? 3 : 2} secrets in AWS Parameter Store (us-east-1, ${PREFIX}).`);
 if (generated) console.log(`\nYour admin password (save it in your password manager now; it is not shown again):\n\n  ${pw}\n`);

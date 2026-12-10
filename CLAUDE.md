@@ -44,6 +44,8 @@ modules pick it up.
 3. Optional, online: `npm run deploy:test` puts this folder's code on the test site (its own address,
    database and secrets; canned AI; no email; no analytics). There is one test site, so it shows
    whichever module deployed last: open `/deployed.json` there to see which branch it is running.
+   Its admin password is the one the person chose with `npm run setup:secrets:test` (run once, in
+   their own Terminal; never ask for it in chat).
 
 ## Going live
 
