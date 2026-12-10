@@ -1,0 +1,30 @@
+[
+  {
+    "acceptedBefore": false,
+    "choice": "yes",
+    "externalAnalyticsRequests": [],
+    "attempts": [
+      {
+        "code": "QA-KEEP-ME"
+      },
+      {
+        "code": "QA-KEEP-ME"
+      }
+    ],
+    "passed": true
+  },
+  {
+    "acceptedBefore": true,
+    "choice": "yes",
+    "externalAnalyticsRequests": [],
+    "attempts": [
+      {
+        "code": "QA-KEEP-ME"
+      },
+      {
+        "code": "QA-KEEP-ME"
+      }
+    ],
+    "passed": true
+  }
+]

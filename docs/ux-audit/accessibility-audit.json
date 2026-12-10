@@ -1,0 +1,268 @@
+{
+  "scope": "Current checked-out frontend. Public pages and synthetic workspace only; no production invitation or private customer data used. No production/backend assertion from intercepted API tests.",
+  "viewports": [
+    320,
+    390,
+    768,
+    1440
+  ],
+  "publicPages": [
+    "index",
+    "start",
+    "sample",
+    "story",
+    "privacy"
+  ],
+  "workspaceRoutes": [
+    "home",
+    "tasks",
+    "projects",
+    "team",
+    "money-in",
+    "money-out",
+    "pnl",
+    "risks",
+    "plan",
+    "settings",
+    "more"
+  ],
+  "layoutSummary": "20 public viewport combinations and 44 workspace viewport combinations. No material full-document overflow with normal fixture copy; one 1px 320px workspace money-out overflow originated in visually-hidden table header. Data tables and board intentionally scroll within containers; mobile information hierarchy still needs separate UX review.",
+  "findings": [
+    {
+      "id": "A11Y-01",
+      "severity": "P1",
+      "status": "browser-confirmed on isolated synthetic APIs",
+      "title": "Assistant Add can create duplicate business records",
+      "repro": [
+        "Open Assistant with a new task suggestion",
+        "Double-click Add while the record POST takes 1.2 seconds"
+      ],
+      "observed": "Two identical POST /api/ws/r/task requests were sent; two records were created by the synthetic API.",
+      "impact": "Owners can unknowingly duplicate tasks, invoices, bills or expenses.",
+      "fix": "Guard each pending action synchronously; disable Add and Skip while saving; keep it pending until completion and prevent closing until complete.",
+      "evidence": [
+        "public/assets/assistant.js:143",
+        "public/assets/assistant.js:114"
+      ],
+      "artifact": "/private/tmp/baselattice-a11y/results.json",
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/assistant.js:164"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-02",
+      "severity": "P1",
+      "status": "browser-confirmed on isolated synthetic APIs",
+      "title": "Modal keyboard focus escapes to workspace or body",
+      "repro": [
+        "Open Add task",
+        "Focus the final Add button and press Tab",
+        "Repeat with Assistant Send"
+      ],
+      "observed": "Add task moves focus to background Ask button; Assistant moves focus to body.",
+      "impact": "Keyboard and screen-reader users can operate hidden background controls and lose their place.",
+      "fix": "Trap Tab and Shift+Tab, make background inert, restore focus to the actual opener, and handle Escape from a document-level modal handler.",
+      "evidence": [
+        "public/assets/workspace.js:502",
+        "public/assets/workspace.js:535",
+        "public/assets/assistant.js:63"
+      ],
+      "artifact": "/private/tmp/baselattice-a11y/assistant-390.png",
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/workspace.js:59",
+        "public/assets/assistant.js:69"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-03",
+      "severity": "P1",
+      "status": "browser-confirmed on isolated synthetic APIs",
+      "title": "Assistant action repaint loses focus and Escape stops working",
+      "repro": [
+        "Save an Assistant suggested task",
+        "After response repaint, press Escape"
+      ],
+      "observed": "Focus is on body and Escape leaves Assistant open because its handler is attached to the app subtree.",
+      "impact": "A keyboard user can be stranded in the full-screen mobile assistant.",
+      "fix": "Preserve active control identity or focus the new Saved status/composer after repaint; use a modal focus manager with global Escape handling.",
+      "evidence": [
+        "public/assets/assistant.js:87",
+        "public/assets/assistant.js:155",
+        "public/assets/assistant.js:30"
+      ],
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/assistant.js:88",
+        "public/assets/assistant.js:183"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-04",
+      "severity": "P1",
+      "status": "browser-confirmed for Escape; source-confirmed for pending dismissal",
+      "title": "Workspace sheets discard unsaved drafts without warning",
+      "repro": [
+        "Open Add task",
+        "Enter an unsaved title",
+        "Press Escape or tap outside"
+      ],
+      "observed": "Dialog closes immediately and the title is lost. Close/Cancel remain enabled during save requests.",
+      "impact": "Owners lose business information or cannot tell whether a save completed after dismissing it.",
+      "fix": "Ask before discarding a changed form; block dismissal and edits during requests; preserve drafts on errors.",
+      "evidence": [
+        "public/assets/workspace.js:504",
+        "public/assets/workspace.js:517"
+      ],
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/workspace.js:564"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-05",
+      "severity": "P2",
+      "status": "computed from exact source color tokens",
+      "title": "Secondary text and optional accent buttons fall below 4.5:1",
+      "repro": [
+        "View dark workspace secondary metadata (#75757b on #0e0e10)",
+        "Choose blue or purple accent and inspect button text"
+      ],
+      "observed": "Contrast: faint dark metadata 4.21:1; white on blue 3.65:1; white on purple 3.52:1; light faint metadata 4.26:1.",
+      "impact": "Small metadata and action labels are harder to read for low-vision users.",
+      "fix": "Raise faint text contrast; use a dark foreground for bright blue/purple accents or darken their fills while preserving monochrome option.",
+      "evidence": [
+        "public/assets/workspace.css:10",
+        "public/assets/workspace.css:25"
+      ],
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/workspace.css:10",
+        "public/assets/workspace.css:25"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-06",
+      "severity": "P2",
+      "status": "source-confirmed; server behavior not yet tested",
+      "title": "Workspace field errors do not identify the invalid field semantically",
+      "repro": [
+        "Submit Add person with an invalid email or Add invoice with invalid amount"
+      ],
+      "observed": "All sheets use novalidate and only custom required/amount checks. Invalid email is not checked in the client. Error text is not attached via aria-describedby/aria-invalid.",
+      "impact": "Errors arrive late or are hard for assistive technology to associate with fields.",
+      "fix": "Check email validity and server schema limits before POST; attach field-specific inline errors; focus the first invalid input.",
+      "evidence": [
+        "public/assets/workspace.js:497",
+        "public/assets/workspace.js:514"
+      ],
+      "resolution": "Implemented locally; not deployed",
+      "implementationEvidence": [
+        "public/assets/workspace.js:585"
+      ],
+      "verification": "Targeted synthetic-API Chrome regression passed. See regression-results.json. Color token fixes use computed source contrast, not a full WCAG audit."
+    },
+    {
+      "id": "A11Y-07",
+      "severity": "P2",
+      "status": "source-confirmed; separate admin browser confirmation",
+      "title": "Admin onboarding dialog is unnamed and has no keyboard modal behavior",
+      "repro": [
+        "Open Admin Onboardings, choose View",
+        "Press Tab then Escape"
+      ],
+      "observed": "Admin auditor confirmed focus remains on background View, Tab continues behind dialog, Escape does not close, aria-labelledby is absent.",
+      "impact": "Administrative review cannot be reliably completed using a keyboard or screen reader.",
+      "fix": "Name the dialog, move/trap focus, make dashboard inert, restore focus, handle Escape.",
+      "evidence": [
+        "public/admin.html:29",
+        "public/assets/admin.js:242"
+      ],
+      "artifact": "/private/tmp/baselattice-ux-audit/admin-dialog-keyboard.png",
+      "resolution": "Outside this agent implementation scope; parent/admin agent owns follow-up"
+    },
+    {
+      "id": "A11Y-08",
+      "severity": "P2",
+      "status": "source-confirmed only",
+      "title": "Interview business-map drawer overlays mobile composer without modal focus behavior",
+      "repro": [
+        "On mobile during interview select Map",
+        "Tab through the map controls"
+      ],
+      "observed": "Source shows a full-panel absolute overlay; open focuses its close button, but does not trap focus, handle Escape or make chat content inert.",
+      "impact": "Keyboard users can tab to visually obscured interview controls.",
+      "fix": "Use the same accessible drawer pattern as other dialogs and restore focus to Map.",
+      "evidence": [
+        "public/assets/onboard.js:248",
+        "public/assets/onboarding-refresh.css:379"
+      ],
+      "resolution": "Outside this agent implementation scope; parent/admin agent owns follow-up"
+    }
+  ],
+  "rawEvidence": "/private/tmp/baselattice-a11y/results.json",
+  "screenshotsDirectory": "/private/tmp/baselattice-a11y",
+  "consoleErrors": [],
+  "implementedAdditionalChanges": [
+    {
+      "title": "Home missing figures distinguished from recorded zero",
+      "evidence": "public/assets/workspace.js:263",
+      "verification": "Empty workspace shows dashes and No invoices/bills/figures yet. Existing zero-value records show AED0.00."
+    },
+    {
+      "title": "Native currency precision and unbroken mobile amount layout",
+      "evidence": "public/assets/workspace.js:127",
+      "verification": "Unpaid AED1000.25 stays exact; currency and digits use separate visual lines; numeric values remain unbroken at390px."
+    },
+    {
+      "title": "Revenue/costs copy includes unpaid invoices and bills",
+      "evidence": "public/assets/workspace.js:289",
+      "verification": "Home and P&L no longer imply these totals are cash received/spent."
+    },
+    {
+      "title": "Owner-only team directory and manual import request copy",
+      "evidence": "public/assets/workspace.js:388",
+      "verification": "Rendered Team and import success checks passed; unsupported1workingday SLA removed."
+    },
+    {
+      "title": "Monochrome new workspace defaults and nudge",
+      "evidence": "public/assets/workspace.js:688",
+      "verification": "Frontend missing-accent fallback mono; password nudge border equals white accent. Backend default coordinated with parent."
+    },
+    {
+      "title": "Assistant first-use hint and failure retry",
+      "evidence": "public/assets/assistant.js:37",
+      "verification": "Does not auto-open;503failure offers Try again and retry re-enables composer."
+    }
+  ],
+  "verificationAfterChanges": {
+    "primaryRegression": {
+      "file": "/private/tmp/baselattice-a11y/regression-results.json",
+      "assertions": 37,
+      "passed": 37,
+      "workspaceViewportCases": 44,
+      "consoleErrors": 0
+    },
+    "financialCopyRegression": {
+      "file": "/private/tmp/baselattice-a11y/financial-copy-results.json",
+      "assertions": 8,
+      "passed": 8,
+      "impactedRouteViewportCases": 28,
+      "consoleErrors": 0
+    },
+    "syntax": "node --check passed for workspace.js and assistant.js",
+    "finalScreenshot": "/private/tmp/baselattice-ux-audit/after-workspace-home-390.png",
+    "limits": [
+      "Desktop Chrome viewport emulation; physical mobile keyboard and VoiceOver/TalkBack not tested.",
+      "No production email, invitation redemption or live assistant spend used.",
+      "Intercepted APIs verify frontend behavior, not backend idempotency. If assistant action-history persistence fails after record creation, a reload may still offer that suggestion again; backend idempotency remains advisable.",
+      "Plan and legacy pilot action synchronization was not changed."
+    ]
+  }
+}

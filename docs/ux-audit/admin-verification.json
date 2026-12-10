@@ -1,0 +1,327 @@
+{
+  "checks": [
+    "Dialog name, initial focus, forward/reverse trap, Escape, inert background and focus restoration",
+    "Cancel import update performs no write and restores previous status",
+    "Failed settings save visibly reports error, preserves limits and offers retry",
+    "Invitation error is visible; retry preserves payload and shows actual email delivery result with copy action",
+    "Idempotent existing-invite response is presented as recovery, with no additional delivery claimed",
+    "Expired-session action returns to login and restores unsaved limit values after authentication",
+    "Changing nonterminal import status preserves the existing operator note",
+    "Double-click request Invite issues exactly one POST and disables both row actions while pending",
+    "All six operator record views fit 320px and 390px with no page/table overflow and action buttons inside viewport",
+    "No uncaught page errors during exercised success/failure/keyboard flows"
+  ],
+  "mobile": [
+    {
+      "tab": "requests",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [
+        {
+          "client": 358,
+          "scroll": 358
+        }
+      ],
+      "actions": []
+    },
+    {
+      "tab": "onboardings",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [
+        {
+          "client": 358,
+          "scroll": 358
+        }
+      ],
+      "actions": [
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        }
+      ]
+    },
+    {
+      "tab": "pilots",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [],
+      "actions": []
+    },
+    {
+      "tab": "imports",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [
+        {
+          "client": 358,
+          "scroll": 358
+        }
+      ],
+      "actions": []
+    },
+    {
+      "tab": "invites",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [
+        {
+          "client": 358,
+          "scroll": 358
+        }
+      ],
+      "actions": [
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        }
+      ]
+    },
+    {
+      "tab": "cost",
+      "width": 390,
+      "view": 390,
+      "scroll": 390,
+      "tables": [
+        {
+          "client": 358,
+          "scroll": 358
+        },
+        {
+          "client": 358,
+          "scroll": 358
+        }
+      ],
+      "actions": []
+    },
+    {
+      "tab": "requests",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [
+        {
+          "client": 288,
+          "scroll": 288
+        }
+      ],
+      "actions": []
+    },
+    {
+      "tab": "onboardings",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [
+        {
+          "client": 288,
+          "scroll": 288
+        }
+      ],
+      "actions": [
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        },
+        {
+          "left": 29,
+          "right": 60.28125
+        }
+      ]
+    },
+    {
+      "tab": "pilots",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [],
+      "actions": []
+    },
+    {
+      "tab": "imports",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [
+        {
+          "client": 288,
+          "scroll": 288
+        }
+      ],
+      "actions": []
+    },
+    {
+      "tab": "invites",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [
+        {
+          "client": 288,
+          "scroll": 288
+        }
+      ],
+      "actions": [
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        },
+        {
+          "left": 29,
+          "right": 127.046875
+        },
+        {
+          "left": 143.046875,
+          "right": 190.234375
+        }
+      ]
+    },
+    {
+      "tab": "cost",
+      "width": 320,
+      "view": 320,
+      "scroll": 320,
+      "tables": [
+        {
+          "client": 288,
+          "scroll": 288
+        },
+        {
+          "client": 288,
+          "scroll": 288
+        }
+      ],
+      "actions": []
+    }
+  ],
+  "errors": []
+}

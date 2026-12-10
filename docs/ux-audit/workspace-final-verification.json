@@ -1,0 +1,996 @@
+{
+  "checks": [
+    {
+      "name": "Mobile exact amounts stay on one line",
+      "passed": true,
+      "detail": [
+        {
+          "text": "1,000.25",
+          "width": 146,
+          "scroll": 146
+        },
+        {
+          "text": "70,000.00",
+          "width": 146,
+          "scroll": 146
+        },
+        {
+          "text": "-68,999.75",
+          "width": 146,
+          "scroll": 146
+        }
+      ]
+    },
+    {
+      "name": "All impacted routes fit 320/390/768/1440",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Team directory explains owner-only access",
+      "passed": true
+    },
+    {
+      "name": "Import request makes manual process explicit",
+      "passed": true
+    },
+    {
+      "name": "Import success avoids unverified deadline",
+      "passed": true
+    },
+    {
+      "name": "No financial records distinguished from zero",
+      "passed": true,
+      "detail": "Good to see you, QA Synthetic Business.\n\nEverything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.\n\nChoose a password\n\nThen you can sign in any time at example.test/pilot/qa-synthetic without waiting for an email link.\n\nSet password\nOpen tasks\n0\nNone late\nCustomers owe you\n—\nNo invoices yet\nBills due in 14 days\n—\nNo bills yet\nProfit this month\n—\nNo figures yet\nNeeds attention\n\nNothing is late or stuck. Nice.\n\nYour plan\nOpen\n\nDeliver projects with clear ownership\n\n0 of 0 plan tasks done · 0 risks being watched\n\nRevenue and costs, last 6 months\nProfit & loss\n\nIncludes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.\n\nAdd invoices and bills to compare revenue and costs each month.\n\nAdd invoice\nAdd bill\nRequest help importing data"
+    },
+    {
+      "name": "Mono password nudge border matches accent",
+      "passed": true
+    },
+    {
+      "name": "Genuine recorded zero remains zero",
+      "passed": true,
+      "detail": "Good to see you, QA Synthetic Business.\n\nEverything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.\n\nChoose a password\n\nThen you can sign in any time at example.test/pilot/qa-synthetic without waiting for an email link.\n\nSet password\nOpen tasks\n0\nNone late\nCustomers owe you\nAED\n0.00\n0 unpaid invoices\nBills due in 14 days\nAED\n0.00\n0 bills\nProfit this month\nAED\n0.00\nAED 0.00 revenue · AED 0.00 costs\nNeeds attention\n\nNothing is late or stuck. Nice.\n\nYour plan\nOpen\n\nDeliver projects with clear ownership\n\n0 of 0 plan tasks done · 0 risks being watched\n\nRevenue and costs, last 6 months\nProfit & loss\n\nIncludes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.\n\nAdd invoices and bills to compare revenue and costs each month.\n\nAdd invoice\nAdd bill\nRequest help importing data"
+    }
+  ],
+  "out": [
+    {
+      "label": "home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        }
+      ],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\nAl Noor Trading\tAED 1,000.25\t4 day"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 401,
+          "left": 317,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\nMaterials supplier\tAED 70,000.0"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 333,
+          "left": 266,
+          "text": "Status"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Action"
+        },
+        {
+          "tag": "SPAN",
+          "cls": "vh",
+          "r": 341,
+          "left": 340,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 333,
+          "left": 266,
+          "text": "Late"
+        },
+        {
+          "tag": "SPAN",
+          "cls": "ws-chip bad",
+          "r": 325,
+          "left": 274,
+          "text": "Late"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 425,
+          "left": 341,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        }
+      ]
+    },
+    {
+      "label": "home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        }
+      ],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\nAl Noor Trading\tAED 1,000.25\t4 day"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 401,
+          "left": 317,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 318,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\nMaterials supplier\tAED 70,000.0"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 425,
+          "left": 341,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 189,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 225,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 203,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        }
+      ]
+    },
+    {
+      "label": "home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "A",
+          "label": "Open",
+          "width": 33,
+          "height": 19
+        }
+      ]
+    },
+    {
+      "label": "money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 401,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 479,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 603,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 581,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        }
+      ]
+    },
+    {
+      "label": "home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "A",
+          "label": "Open",
+          "width": 33,
+          "height": 19
+        },
+        {
+          "tag": "A",
+          "label": "Profit & loss",
+          "width": 73,
+          "height": 19
+        }
+      ]
+    },
+    {
+      "label": "money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 785,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 863,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 987,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 965,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        }
+      ]
+    }
+  ],
+  "log": []
+}

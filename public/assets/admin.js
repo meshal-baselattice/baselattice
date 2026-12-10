@@ -6,6 +6,63 @@ const price = n => `<span class="price">${usd(n)}</span>`;
 const int = n => Number(n || 0).toLocaleString('en-US');
 const when = s => s ? s.replace('T', ' ').slice(0, 16) : '';
 let D = null, A = null, P = null, activityDays = 7;
+const pending = new Set();
+let retryAction = null, dialogTrigger = null, savedDraft = null;
+
+function notice(message, kind = 'success', retry = null) {
+  if (!$('overlay').hidden) {
+    let box = $('dialog-status');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'dialog-status'; box.className = 'msg';
+      box.innerHTML = '<span></span><button class="linkbtn" type="button" hidden>Try again</button>';
+      $('dialog').querySelector('.adm-dialog-head').after(box);
+    }
+    box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    box.classList.toggle('err', kind === 'error');
+    box.querySelector('span').textContent = message;
+    const button = box.querySelector('button'); button.hidden = !retry; button.onclick = () => retry?.();
+    if (kind === 'error') { box.tabIndex = -1; box.scrollIntoView({ block: 'nearest' }); box.focus({ preventScroll: true }); }
+    return;
+  }
+  const box = $('admin-status');
+  box.hidden = false;
+  box.classList.toggle('err', kind === 'error');
+  box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  $('admin-status-text').textContent = message;
+  retryAction = retry;
+  $('admin-retry').hidden = !retry;
+  if (kind === 'error') box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+$('admin-retry').addEventListener('click', () => retryAction?.());
+
+async function action(key, control, task, success = 'Saved.', working = 'Saving…') {
+  if (pending.has(key)) return;
+  pending.add(key);
+  const node = typeof control === 'function' ? control() : control;
+  const controls = !node ? [] : node.matches('button, input, select') ? [node] : [...node.querySelectorAll('button, input, select')];
+  const previous = controls.map(n => [n, n.disabled]);
+  previous.forEach(([n]) => { n.disabled = true; n.setAttribute('aria-busy', 'true'); });
+  notice(working);
+  try {
+    const result = await task();
+    if (success) notice(typeof success === 'function' ? success(result) : success);
+    return result;
+  } catch (err) {
+    if (err.refreshOnly) {
+      notice(`Your change was saved, but the dashboard could not refresh: ${err.message}`, 'error', () => action('refresh-view', null, err.refreshOnly, 'Dashboard refreshed.', 'Refreshing dashboard…'));
+    } else if (err.status === 401) {
+      savedDraft = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
+      closeDialog();
+      D = null; A = null; P = null;
+      $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true;
+      notice('Your admin session expired. Log in again to continue.', 'error');
+      $('pw').focus();
+    } else notice(err.message || 'Could not save. Please try again.', 'error', () => action(key, control, task, success, working));
+  } finally {
+    pending.delete(key);
+    previous.forEach(([n, disabled]) => { n.disabled = disabled; n.removeAttribute('aria-busy'); });
+  }
+}
 
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
@@ -22,9 +79,16 @@ async function api(url, body, method) {
   return j;
 }
 
-async function load() {
-  try { D = await api('/api/admin/overview'); $('login').hidden = true; $('logout').hidden = false; render(); }
-  catch (e) { if (e.status === 401) { $('login').hidden = false; $('dash').hidden = true; } else alert(e.message); }
+async function load({ throwOnFailure = false } = {}) {
+  try {
+    D = await api('/api/admin/overview'); $('login').hidden = true; $('logout').hidden = false; render();
+    if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
+  }
+  catch (e) {
+    if (e.status === 401) { D = null; A = null; P = null; $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true; }
+    if (throwOnFailure) { e.refreshOnly = () => load({ throwOnFailure: true }); throw e; }
+    if (e.status !== 401) notice(`Could not refresh the dashboard: ${e.message}`, 'error', load);
+  }
 }
 
 const meter = (used, cap) => `<div class="bar cost"><i style="width:${cap ? Math.min(100, (used / cap) * 100) : 0}%"></i></div>`;
@@ -52,11 +116,11 @@ const PAGES = {
       <section class="adm-sec"><h2>Needs your attention</h2>${todo.length ? `<ul class="adm-todo">${todo.join('')}</ul>` : '<p class="sub">Nothing waiting. New requests appear here.</p>'}</section>
       <section class="adm-sec"><h2>Onboarding funnel</h2><p class="sub">From our own records of every request and onboarding. Website visits and clicks are under Activity.</p>
         <div class="hbars">${[['Code requests', D.funnel.requests], ['Codes created', D.funnel.invites], ['Codes used', D.funnel.started], ['Started interview', D.funnel.interviewing], ['Plans created', D.funnel.plans], ['Plans confirmed', D.funnel.confirmed]].map(([k, v]) => hbar(k, v, Math.max(1, D.funnel.requests, D.funnel.invites, D.funnel.started))).join('')}</div></section>
-      <p class="sub adm-sys">System: data ${esc(D.store === 'dynamodb' ? 'DynamoDB (backed up)' : 'in memory (test only, lost on restart)')} · Email ${D.email ? 'on' : '<b>off</b>'} · Google Tag Manager ${D.analytics.gtm ? 'on' : 'off'} · Meta Pixel ${D.analytics.meta ? 'on' : 'off'}</p>`;
+      <p class="sub adm-sys">System: data ${esc(D.store === 'dynamodb' ? 'DynamoDB' : 'in memory (test only, lost on restart)')} · Email ${D.email ? 'on' : '<b>off</b>'} · Google Tag Manager ${D.analytics.gtm ? 'on' : 'off'} · Meta Pixel ${D.analytics.meta ? 'on' : 'off'}</p>`;
   },
 
   requests() {
-    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and emails it to them.</p>
+    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. Delivery status and a link to send yourself appear below.</p>
       ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', D.requests.map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
         <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No requests yet.', 7)}
       <section class="adm-sec"><h2>Create an invite yourself</h2>
@@ -80,13 +144,18 @@ const PAGES = {
 
   invites() {
     return `<h1 class="adm-h1">Invites</h1><p class="sub">Codes created so far. Revoke a code to stop unused ones working.</p>
-      ${table('<th>Code</th><th>For</th><th class="n">Used</th><th class="n">AI budget</th><th>Expires</th><th></th>', D.invites.map(i => `<tr><td class="mono">${esc(i.code)}</td><td>${esc(i.label)}</td><td class="n">${i.used_sessions} of ${i.max_sessions}</td><td class="n">${i.budget_usd == null ? 'default' : price(i.budget_usd)}</td><td class="mono">${when(i.expires_at)}</td><td>${i.revoked ? '<span class="tag">revoked</span>' : `<button class="linkbtn" data-revoke="${esc(i.code)}" type="button">Revoke</button>`}</td></tr>`).join(''), 'No invites yet.', 6)}`;
+      ${table('<th>Code</th><th>For</th><th class="n">Used</th><th class="n">AI budget</th><th>Expires</th><th>Actions</th>', D.invites.map(i => {
+        const expired = new Date(i.expires_at).getTime() <= Date.now(), used = i.used_sessions >= i.max_sessions;
+        const state = i.revoked ? 'Revoked' : expired ? 'Expired' : used ? 'Used' : 'Ready to send';
+        const link = `${location.origin}/start?code=${encodeURIComponent(i.code)}`;
+        return `<tr><td class="mono">${esc(i.code)}</td><td>${esc(i.label)}${i.email ? `<br><span class="sub">${esc(i.email)}</span>` : ''}</td><td class="n">${i.used_sessions} of ${i.max_sessions}</td><td class="n">${i.budget_usd == null ? 'default' : price(i.budget_usd)}</td><td class="mono">${when(i.expires_at)}</td><td><span class="tag">${state}</span>${!i.revoked && !expired && !used ? `<div class="adm-actions"><button class="linkbtn" data-copy="${esc(link)}" type="button">Copy invite link</button><button class="linkbtn" data-revoke="${esc(i.code)}" type="button">Revoke</button></div>` : ''}</td></tr>`;
+      }).join(''), 'No invites yet.', 6)}`;
   },
 
   imports() {
     return `<h1 class="adm-h1">Data imports</h1><p class="sub">Owners ask us to move their existing data (Excel, Zoho, QuickBooks…) into their workspace. Reply by email to agree how they send the file, then set the status.</p>
       ${table('<th>Received</th><th>Business</th><th>Where the data is</th><th>What to move</th><th>Size</th><th style="min-width:200px">Details</th><th>Status</th>', (D.imports || []).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.business || '')}<br><span class="sub">${esc(r.email || '')}</span></td><td>${esc(r.systems)}</td><td>${esc(r.what)}</td><td>${esc(r.size)}</td><td>${esc(r.details)}${r.admin_note ? `<br><span class="sub">Note: ${esc(r.admin_note)}</span>` : ''}</td>
-        <td><select data-import="${esc(r.id)}" aria-label="Status">${[['new', 'New'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join(''), 'No import requests yet.', 7)}`;
+        <td><select data-import="${esc(r.id)}" data-previous="${esc(r.status)}" data-note="${esc(r.admin_note || '')}" aria-label="Import status for ${esc(r.business || r.email || 'this business')}">${[['new', 'New'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join(''), 'No import requests yet.', 7)}`;
   },
 
   cost() {
@@ -102,7 +171,7 @@ const PAGES = {
       <section class="card strong">
         <div class="toggle"><b>AI is ${D.aiEnabled ? 'ON' : 'PAUSED'}</b>
           <button class="btn sm ${D.aiEnabled ? 'ghost' : ''}" id="toggle-ai" type="button">${D.aiEnabled ? 'Pause all AI now' : 'Turn AI back on'}</button>
-          <span class="sub">Pausing stops every AI call immediately. Owners keep their saved answers.</span></div>
+          <span class="sub">Pausing stops new AI requests. Calls already in progress may complete. Owners keep their saved answers.</span></div>
         <form id="limits" class="formrow" style="margin-top:16px">
           <div class="field"><label for="l-m">Monthly cap (US$)</label><input id="l-m" type="number" min="0" step="1" value="${L.monthlyUsd}"></div>
           <div class="field"><label for="l-d">Daily cap (US$)</label><input id="l-d" type="number" min="0" step="1" value="${L.dailyUsd}"></div>
@@ -131,7 +200,7 @@ const PAGES = {
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Started</dt><dd>${x.startDate || when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
         <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. A pilot appears here once an owner confirms their plan.</p>'}</div>
-      <p class="sub">“Get a sign-in link” makes a one-use link that lasts 24 hours and also emails it to the owner. Send it yourself (for example on WhatsApp) if the email does not arrive. Use it the first time, or when an owner forgets their password.</p>`;
+      <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
   },
 
   activity() {
@@ -172,93 +241,175 @@ function render() {
   const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
   $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
     <div class="adm-page">${PAGES[t]()}</div>`;
+  $('dash').querySelectorAll('table').forEach(table => {
+    const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim() || 'Actions');
+    table.querySelectorAll('tbody tr').forEach(row => [...row.cells].forEach((cell, i) => {
+      if (cell.colSpan === 1) cell.dataset.label = labels[i] || 'Details';
+      const content = document.createElement('div');
+      content.className = 'adm-cell';
+      content.append(...cell.childNodes);
+      cell.append(content);
+    }));
+  });
+  const nav = $('dash').querySelector('.adm-tabs'), current = nav.querySelector('[aria-current]');
+  if (current) nav.scrollLeft = Math.max(0, current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2);
   bind();
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
 }
-addEventListener('hashchange', () => { if (D) { P = null; render(); scrollTo(0, 0); load(); } });
-async function loadPilots() {
+addEventListener('hashchange', () => { if (D) { $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
-  catch (e) { const n = $('pil-loading'); if (n) n.textContent = `Could not load pilots: ${e.message}`; }
+  catch (e) {
+    if (throwOnFailure) { e.refreshOnly = () => loadPilots({ throwOnFailure: true }); throw e; }
+    const n = $('pil-loading'); if (n) n.textContent = `Could not load pilots: ${e.message}`;
+  }
 }
 
 let dashBound = false;
 function bind() {
-  $('toggle-ai')?.addEventListener('click', async () => { await api('/api/admin/settings', { ai_enabled: !D.aiEnabled }); load(); });
-  $('limits')?.addEventListener('submit', async e => {
-    e.preventDefault();
-    await api('/api/admin/settings', { limits: { monthlyUsd: $('l-m').value, dailyUsd: $('l-d').value, perOnboardingUsd: $('l-o').value, maxInterviewTurns: $('l-t').value, maxFrameworkVersions: $('l-v').value } });
-    load();
+  $('toggle-ai')?.addEventListener('click', () => {
+    const enabled = !D.aiEnabled;
+    action('ai-toggle', () => $('toggle-ai'), async () => { await api('/api/admin/settings', { ai_enabled: enabled }); await load({ throwOnFailure: true }); }, enabled ? 'AI requests are enabled.' : 'New AI requests are paused.');
   });
-  $('invite')?.addEventListener('submit', async e => { e.preventDefault(); try { await createInvite({ label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value }); } catch (err) { alert(err.message); } });
+  $('limits')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const limits = { monthlyUsd: $('l-m').value, dailyUsd: $('l-d').value, perOnboardingUsd: $('l-o').value, maxInterviewTurns: $('l-t').value, maxFrameworkVersions: $('l-v').value };
+    action('limits', () => $('limits'), async () => { await api('/api/admin/settings', { limits }); await load({ throwOnFailure: true }); }, 'Spending limits saved.');
+  });
+  $('invite')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const body = { label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value };
+    action('invite-manual', () => $('invite'), () => createInvite(body), inviteResult, 'Creating invite…');
+  });
   // #dash stays in the page between renders, so its listeners are attached once only.
   if (dashBound) return;
   dashBound = true;
   $('dash').addEventListener('change', async e => {
     const s = e.target.closest('select[data-import]');
     if (!s) return;
-    const note = s.value === 'declined' || s.value === 'done' ? (prompt('Optional note for this request') || '') : '';
-    try { await api(`/api/admin/imports/${encodeURIComponent(s.dataset.import)}`, { status: s.value, note }); } catch (err) { alert(err.message); }
-    load();
+    const status = s.value, previous = s.dataset.previous;
+    const note = status === 'declined' || status === 'done' ? prompt('Optional note for this request', s.dataset.note || '') : s.dataset.note || '';
+    if (note === null) { s.value = previous; return; }
+    action(`import-${s.dataset.import}`, s, async () => {
+      try {
+        await api(`/api/admin/imports/${encodeURIComponent(s.dataset.import)}`, { status, note });
+        s.dataset.previous = status; s.dataset.note = note;
+        await load({ throwOnFailure: true });
+      }
+      catch (err) { if (!err.refreshOnly) s.value = previous; throw err; }
+    }, 'Import request updated.');
   });
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.days) { activityDays = Number(t.dataset.days); render(); return; }
-    if (t.dataset.approve) await createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 });
-    if (t.dataset.decline) { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); load(); }
-    if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); load(); }
-    if (t.dataset.view) viewSession(t.dataset.view);
-    if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = 'Copied'; } catch { prompt('Copy this address', t.dataset.copy); } }
+    if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
+    if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
+    if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) action(`revoke-${t.dataset.revoke}`, t, async () => { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); await load({ throwOnFailure: true }); }, 'Invite revoked.');
+    if (t.dataset.view) action(`view-${t.dataset.view}`, t, () => viewSession(t.dataset.view, t), '', 'Loading business details…');
+    if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); notice('Link copied.'); } catch { prompt('Copy this address', t.dataset.copy); } }
     if (t.dataset.plink) {
-      const out = $(`pl-${t.dataset.plink}`); t.disabled = true;
-      try {
+      action(`pilot-link-${t.dataset.plink}`, t, async () => {
+        const out = $(`pl-${t.dataset.plink}`);
         const { access } = await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.plink)}/link`, {});
         out.hidden = false;
         out.innerHTML = `<p class="sub">${access.email?.sent ? `Emailed to ${esc(access.email.to)}.` : `Not emailed: ${esc(String(access.email?.reason || 'email is off').replace(/\.$/, ''))}.`} Works once, until ${esc(when(access.expiresAt))} UTC.</p><div class="pil-url"><input class="mono" readonly value="${esc(access.url)}" aria-label="Sign-in link"><button class="linkbtn" type="button" data-copy="${esc(access.url)}">Copy link</button></div>`;
-      } catch (err) { alert(err.message); } finally { t.disabled = false; }
+      }, 'Sign-in link ready. Check delivery status on the pilot card.', 'Preparing sign-in link…');
     }
     if (t.dataset.credits && confirm(`Add 100 assistant messages for ${t.dataset.label}? That is about ${usd(D.assistantUsd100?.typical)} of AI use (at most ${usd(D.assistantUsd100?.worst)}).`)) {
-      try { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.credits)}/credits`, { add: 100 }); P = null; await load(); } catch (err) { alert(err.message); }
+      action(`credits-${t.dataset.credits}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.credits)}/credits`, { add: 100 }); P = null; await load({ throwOnFailure: true }); }, 'Added 100 assistant messages.');
     }
     if (t.dataset.preset && confirm(`Reset the password for ${t.dataset.label}? They will need a sign-in link to choose a new one.`)) {
-      try { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; render(); } catch (err) { alert(err.message); }
+      action(`password-${t.dataset.preset}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; await loadPilots({ throwOnFailure: true }); }, 'Password reset. Get a sign-in link so the owner can choose a new password.');
     }
   });
 }
 
+const inviteResult = result => result?.existing ? 'Existing invite recovered. No additional email was sent. Copy the link below.' : 'Invite created. Check delivery status and copy the link below.';
 async function createInvite(body) {
   const r = await api('/api/admin/invites', body);
-  await load();
+  let refreshError = null;
+  try { await load({ throwOnFailure: true }); } catch (err) { refreshError = err; }
   const out = $('invite-out');
-  if (!out) { alert(`Invite created: ${r.code}${r.email?.sent ? `, emailed to ${r.email.to}` : `\nLink: ${r.link}`}`); return; }
+  if (!out) { if (refreshError) throw refreshError; return r; }
   out.hidden = false;
-  const mailNote = r.email?.sent ? `<br><b>Emailed to ${esc(r.email.to)}.</b>` : r.email?.to ? `<br>Email was not sent (${esc(r.email.reason)}). Send the link yourself.` : '';
-  out.innerHTML = `Invite created: <b class="mono">${esc(r.code)}</b><br>Link to send: <span class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(r.link)}</span>${mailNote}`;
+  const mailNote = r.existing ? '<br>This request already has an invite. No additional email was sent. You can copy the existing link.' : r.email?.sent ? `<br><b>Emailed to ${esc(r.email.to)}.</b>` : r.email?.to ? `<br>Email was not sent (${esc(r.email.reason)}). Send the link yourself.` : '';
+  out.innerHTML = `${r.existing ? 'Existing invite' : 'Invite created'}: <b class="mono">${esc(r.code)}</b><br>Link to send: <span class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(r.link)}</span>${mailNote}<br><button class="linkbtn" type="button" data-copy="${esc(r.link)}">Copy invite link</button>`;
   out.scrollIntoView({ block: 'center' });
+  if (refreshError) throw refreshError;
+  return r;
 }
 
-async function viewSession(id) {
-  const s = await api(`/api/admin/sessions/${encodeURIComponent(id)}`);
-  $('dialog').innerHTML = `<h2>${esc(s.businessName || 'Onboarding')}</h2>
-    <p class="sub">Status ${esc(s.status)} · ${s.answers} answers · AI cost ${price(s.spentUsd)} over ${s.calls.length} calls</p>
-    <h3 style="margin-top:14px">Business map</h3>
-    <ul class="ticks">${s.sections.map(x => `<li><b>${esc(x.label)}</b> <span class="tag">${esc(x.status)}</span><br><span class="sub">${esc(x.summary || '–')}</span></li>`).join('')}</ul>
-    <h3 style="margin-top:14px">Conversation</h3>
-    <div class="thread">${s.messages.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${esc(m.content)}</div>`).join('')}</div>
-    ${s.framework ? `<h3 style="margin-top:14px">Plan v${s.framework.version}${s.framework.confirmed ? ' (confirmed)' : ''}</h3><pre style="white-space:pre-wrap;font-size:12px;background:var(--soft);padding:12px;border-radius:10px;overflow:auto">${esc(JSON.stringify(s.framework.data, null, 2))}</pre>` : ''}
-    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn ghost" id="close" type="button">Close</button><button class="btn ghost" id="sdel" type="button">Delete this onboarding</button></div>`;
-  $('overlay').hidden = false;
-  $('close').onclick = () => { $('overlay').hidden = true; };
-  $('sdel').onclick = async () => { if (confirm('Delete this onboarding and all its answers? Cost history is kept.')) { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, {}, 'DELETE'); $('overlay').hidden = true; load(); } };
+function closeDialog() {
+  if ($('overlay').hidden) return;
+  $('overlay').hidden = true;
+  document.querySelector('main').inert = false;
+  document.querySelector('header').inert = false;
+  document.body.style.overflow = '';
+  if (dialogTrigger?.isConnected) dialogTrigger.focus();
 }
-$('overlay').addEventListener('click', e => { if (e.target === $('overlay')) $('overlay').hidden = true; });
+
+function planSummary(plan) {
+  const text = value => typeof value === 'string' ? value : '';
+  const list = (title, items) => items?.length ? `<section class="adm-plan-section"><h4>${esc(title)}</h4><ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : '';
+  return `<div class="adm-plan"><p>${esc(text(plan.one_line))}</p>
+    ${plan.how_it_makes_money ? `<p class="sub">${esc(plan.how_it_makes_money)}</p>` : ''}
+    ${plan.first_workflow ? `<section class="adm-plan-section"><h4>First workflow: ${esc(plan.first_workflow.name)}</h4><p>${esc(plan.first_workflow.why_first)}</p><ol>${(plan.first_workflow.steps || []).map(step => `<li>${esc(step)}</li>`).join('')}</ol></section>` : ''}
+    ${list('Roles', (plan.roles || []).map(r => `${r.role}: ${r.responsibilities}`))}
+    ${list('Signals to watch', (plan.signals || []).map(s => `${s.name}: ${s.watch_for || ''} ${s.act_when || ''}`))}
+    ${list('Measures', (plan.measures || []).map(m => `${m.name}: ${m.how_to_measure || ''}`))}
+    ${list('Assumptions to confirm', plan.assumptions)}
+    <details><summary>Full plan data</summary><pre>${esc(JSON.stringify(plan, null, 2))}</pre></details></div>`;
+}
+
+async function viewSession(id, trigger) {
+  const s = await api(`/api/admin/sessions/${encodeURIComponent(id)}`);
+  $('dialog').innerHTML = `<div class="adm-dialog-head"><h2 id="dialog-title">${esc(s.businessName || 'Onboarding')}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
+    <p class="sub">Status ${esc(s.status)} · ${s.answers} answers · AI cost ${price(s.spentUsd)} over ${s.calls.length} calls</p>
+    ${s.framework ? `<h3 style="margin-top:14px">Plan v${s.framework.version}${s.framework.confirmed ? ' (confirmed)' : ''}</h3>${planSummary(s.framework.data)}` : ''}
+    <details class="adm-detail"${s.framework ? '' : ' open'}><summary>Business map</summary>
+    <ul class="adm-map">${s.sections.map(x => `<li><b>${esc(x.label)}</b> <span class="tag">${esc(x.status)}</span><br><span class="sub">${esc(x.summary || 'No details captured yet.')}</span></li>`).join('')}</ul></details>
+    <details class="adm-detail"${s.framework ? '' : ' open'}><summary>Conversation · ${s.answers} answers</summary>
+    <div class="thread">${s.messages.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${esc(m.content)}</div>`).join('')}</div></details>
+    <div class="adm-dialog-delete"><button class="linkbtn" id="sdel" type="button">Delete onboarding and workspace</button><p class="sub">Permanently removes this business’s answers, plans, pilot, workspace records and sign-in details. AI cost history stays.</p></div>`;
+  dialogTrigger = trigger || document.activeElement;
+  $('admin-status').hidden = true;
+  $('overlay').hidden = false;
+  document.querySelector('main').inert = true;
+  document.querySelector('header').inert = true;
+  document.body.style.overflow = 'hidden';
+  $('dialog').scrollTop = 0;
+  $('close').focus();
+  $('close').onclick = closeDialog;
+  $('sdel').onclick = () => {
+    if (confirm(`Permanently delete ${s.businessName || 'this business'} and its complete workspace? This removes answers, plans, pilot progress, business records and sign-in details. AI cost history stays. This cannot be undone.`)) {
+      action(`delete-${id}`, $('sdel'), async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, {}, 'DELETE'); closeDialog(); await load({ throwOnFailure: true }); }, 'Onboarding and workspace deleted.');
+    }
+  };
+}
+$('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
+document.addEventListener('keydown', e => {
+  if ($('overlay').hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
+  if (e.key !== 'Tab') return;
+  const controls = [...$('dialog').querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]')].filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length);
+  const first = controls[0] || $('dialog'), last = controls.at(-1) || first;
+  if (!controls.length || !$('dialog').contains(document.activeElement) || (e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
+    e.preventDefault(); (e.shiftKey ? last : first).focus();
+  }
+});
 
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
-  try { await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; load(); }
-  catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; }
+  if (pending.has('login')) return;
+  pending.add('login');
+  const button = $('login-form').querySelector('button');
+  button.disabled = true; button.textContent = 'Logging in…'; $('login-err').hidden = true;
+  try { await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true; await load(); }
+  catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
+  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Log in'; }
 });
-$('logout').addEventListener('click', async () => { await api('/api/admin/logout', {}); location.reload(); });
+$('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.reload(); }, '', 'Logging out…'));
 load();
 }

@@ -1,0 +1,1609 @@
+{
+  "checks": [
+    {
+      "name": "Assistant introduction does not take over first visit",
+      "passed": true
+    },
+    {
+      "name": "No document horizontal overflow at all tested workspace widths",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Currency preserves AED 1000.25 outstanding invoice",
+      "passed": true,
+      "detail": "Good to see you, QA Synthetic Business.\n\nEverything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.\n\nOpen tasks\n1\n1 late\nCustomers owe you\nAED 1,000.25\nAED 1,000.25 is late\nBills due in 14 days\nAED 70,000.00\n1 already late\nProfit this month\n-AED 68,999.75\nAED 1,000.25 revenue · AED 70,000.00 costs\nNeeds attention\n3\nTask late\nFollow up deposit for the Al Noor project\nOwner · 8 days late\nPayment late\nAl Noor Trading owes AED 1,000.25\n4 days late\nBill late\nMaterials supplier: AED 70,000.00\n5 days late\nYour plan\nOpen\n\nDeliver projects with clear ownership\n\n0 of 1 plan tasks done · 1 risks being watched\n\nRevenue and costs, last 6 months\nProfit & loss\n\nIncludes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.\n\nRevenue\nCosts\n0\n20k\n40k\n60k\n80k\nJul\nAug\nSept\nOct\nNov\nDec\nShow as a table"
+    },
+    {
+      "name": "Home explicitly explains unpaid revenue and costs",
+      "passed": true
+    },
+    {
+      "name": "P&L labels invoice revenue rather than cash received",
+      "passed": true,
+      "detail": "Money in\nMoney out\nProfit & loss\n\nProfit and loss compares invoiced revenue and recorded costs. It includes unpaid invoices and bills, plus other income and costs you enter. It is not a cash-flow report or your bank balance.\n\nThis month\nLast month\nThis quarter\nThis year\nAll time\nAdd other income\nAdd other cost\nRevenue · This month\nAED 1,000.25\nCosts · This month\nAED 70,000.00\nLoss\nAED 68,999.75\n-6898% of revenue\nRevenue by type\nInvoices\tAED 1,000.25\nTotal\tAED 1,000.25\nCosts by category\nMaterials\tAED 70,000.00\nTotal\tAED 70,000.00\nOther income and costs\n\nFor things without an invoice or bill, such as cash sales or bank fees.\n\nNone in this period."
+    },
+    {
+      "name": "New menu Escape survives Tab",
+      "passed": true
+    },
+    {
+      "name": "New menu restores actual opener",
+      "passed": true
+    },
+    {
+      "name": "Sheet focuses first field",
+      "passed": true
+    },
+    {
+      "name": "Sheet makes background inert",
+      "passed": true
+    },
+    {
+      "name": "Sheet Tab loops within dialog",
+      "passed": true
+    },
+    {
+      "name": "Sheet Shift+Tab loops",
+      "passed": true
+    },
+    {
+      "name": "Declining discard preserves draft",
+      "passed": true
+    },
+    {
+      "name": "Accepted discard closes sheet",
+      "passed": true
+    },
+    {
+      "name": "Sheet launched from New restores New",
+      "passed": true
+    },
+    {
+      "name": "Background restored after close",
+      "passed": true
+    },
+    {
+      "name": "Invalid email blocked before POST",
+      "passed": true
+    },
+    {
+      "name": "Invalid email identified and focused",
+      "passed": true
+    },
+    {
+      "name": "Pending sheet save cannot dismiss",
+      "passed": true
+    },
+    {
+      "name": "Pending fields and dismissal buttons disabled",
+      "passed": true
+    },
+    {
+      "name": "One save then dialog closes",
+      "passed": true
+    },
+    {
+      "name": "Focus after save is connected and sensible",
+      "passed": true
+    },
+    {
+      "name": "Failed save preserves draft and enables retry",
+      "passed": true
+    },
+    {
+      "name": "Alerts restores bell opener",
+      "passed": true
+    },
+    {
+      "name": "Assistant traps Tab",
+      "passed": true
+    },
+    {
+      "name": "Assistant traps reverse Tab",
+      "passed": true
+    },
+    {
+      "name": "Assistant preserves unsent draft across close",
+      "passed": true
+    },
+    {
+      "name": "Assistant actions disable while saving",
+      "passed": true
+    },
+    {
+      "name": "Assistant cannot close during save",
+      "passed": true
+    },
+    {
+      "name": "Repeated Assistant Add creates exactly one record",
+      "passed": true,
+      "detail": [
+        {
+          "path": "/api/ws/r/task",
+          "method": "POST",
+          "body": "{\"title\":\"Follow up unpaid invoice\",\"status\":\"todo\"}"
+        },
+        {
+          "path": "/api/assistant/action",
+          "method": "POST",
+          "body": "{\"key\":\"welcome\",\"index\":0,\"state\":\"done\"}"
+        },
+        {
+          "path": "/api/assistant/alerts",
+          "method": "GET",
+          "body": null
+        }
+      ]
+    },
+    {
+      "name": "Saved action restores focus to Saved status",
+      "passed": true
+    },
+    {
+      "name": "Escape works after assistant repaint",
+      "passed": true
+    },
+    {
+      "name": "Assistant load failure offers retry",
+      "passed": true
+    },
+    {
+      "name": "Assistant retry restores composer",
+      "passed": true
+    },
+    {
+      "name": "Assistant cannot close while sending",
+      "passed": true
+    },
+    {
+      "name": "Composer focused after response",
+      "passed": true
+    },
+    {
+      "name": "Assistant close restores Ask",
+      "passed": true
+    },
+    {
+      "name": "Sign-out reset releases workspace modal inert state",
+      "passed": true
+    }
+  ],
+  "out": [
+    {
+      "label": "workspace-home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        }
+      ],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-tasks",
+      "url": "http://127.0.0.1:8768/pilot.html#tasks",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-projects",
+      "url": "http://127.0.0.1:8768/pilot.html#projects",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\nAl Noor Trading\tAED 1,000.25\t4 day"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 401,
+          "left": 317,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 320,
+      "doc": 320,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\nMaterials supplier\tAED 70,000.0"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 333,
+          "left": 266,
+          "text": "Status"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Action"
+        },
+        {
+          "tag": "SPAN",
+          "cls": "vh",
+          "r": 341,
+          "left": 340,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 333,
+          "left": 266,
+          "text": "Late"
+        },
+        {
+          "tag": "SPAN",
+          "cls": "ws-chip bad",
+          "r": 325,
+          "left": 274,
+          "text": "Late"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 425,
+          "left": 341,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 248,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-plan",
+      "url": "http://127.0.0.1:8768/pilot.html#plan",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        }
+      ]
+    },
+    {
+      "label": "workspace-more",
+      "url": "http://127.0.0.1:8768/pilot.html#more",
+      "width": 320,
+      "doc": 320,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 425,
+          "left": 31,
+          "text": ""
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 425,
+          "left": 317,
+          "text": ""
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "A",
+          "label": "Open",
+          "width": 33,
+          "height": 19
+        }
+      ]
+    },
+    {
+      "label": "workspace-tasks",
+      "url": "http://127.0.0.1:8768/pilot.html#tasks",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 318,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-projects",
+      "url": "http://127.0.0.1:8768/pilot.html#projects",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 202,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 203,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\nAl Noor Trading\tAED 1,000.25\t4 day"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Customer\tAmount\tDue\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 409,
+          "left": 15,
+          "text": "Al Noor Trading\tAED 1,000.25\t4 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 409,
+          "left": 309,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 401,
+          "left": 317,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 318,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 390,
+      "doc": 390,
+      "overflow": [
+        {
+          "tag": "TABLE",
+          "cls": "ws-table ws-click",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\nMaterials supplier\tAED 70,000.0"
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction\n\n"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Supplier\tAmount\tPay by\tStatus\t\nAction"
+        },
+        {
+          "tag": "TH",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Action"
+        },
+        {
+          "tag": "TBODY",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "r": 433,
+          "left": 15,
+          "text": "Materials supplier\tAED 70,000.00\t5 days late\tLate\tMark paid"
+        },
+        {
+          "tag": "TD",
+          "cls": "",
+          "r": 433,
+          "left": 333,
+          "text": "Mark paid"
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "ws-btn small",
+          "r": 425,
+          "left": 341,
+          "text": "Mark paid"
+        }
+      ],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 189,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 225,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-plan",
+      "url": "http://127.0.0.1:8768/pilot.html#plan",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        }
+      ]
+    },
+    {
+      "label": "workspace-more",
+      "url": "http://127.0.0.1:8768/pilot.html#more",
+      "width": 390,
+      "doc": 390,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "A",
+          "label": "Open",
+          "width": 33,
+          "height": 19
+        },
+        {
+          "tag": "A",
+          "label": "Profit & loss",
+          "width": 73,
+          "height": 19
+        }
+      ]
+    },
+    {
+      "label": "workspace-tasks",
+      "url": "http://127.0.0.1:8768/pilot.html#tasks",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 241,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-projects",
+      "url": "http://127.0.0.1:8768/pilot.html#projects",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 580,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 581,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 401,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 479,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 603,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-plan",
+      "url": "http://127.0.0.1:8768/pilot.html#plan",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        }
+      ]
+    },
+    {
+      "label": "workspace-more",
+      "url": "http://127.0.0.1:8768/pilot.html#more",
+      "width": 768,
+      "doc": 768,
+      "overflow": [],
+      "smallVisibleControls": []
+    },
+    {
+      "label": "workspace-home",
+      "url": "http://127.0.0.1:8768/pilot.html#home",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "A",
+          "label": "Open",
+          "width": 33,
+          "height": 19
+        },
+        {
+          "tag": "A",
+          "label": "Profit & loss",
+          "width": 73,
+          "height": 19
+        }
+      ]
+    },
+    {
+      "label": "workspace-tasks",
+      "url": "http://127.0.0.1:8768/pilot.html#tasks",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 529,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-projects",
+      "url": "http://127.0.0.1:8768/pilot.html#projects",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 964,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-team",
+      "url": "http://127.0.0.1:8768/pilot.html#team",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 965,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-in",
+      "url": "http://127.0.0.1:8768/pilot.html#money-in",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 785,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-money-out",
+      "url": "http://127.0.0.1:8768/pilot.html#money-out",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 863,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-pnl",
+      "url": "http://127.0.0.1:8768/pilot.html#pnl",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-risks",
+      "url": "http://127.0.0.1:8768/pilot.html#risks",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 987,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-plan",
+      "url": "http://127.0.0.1:8768/pilot.html#plan",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "label": "workspace-settings",
+      "url": "http://127.0.0.1:8768/pilot.html#settings",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 1
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 1,
+          "height": 50
+        }
+      ]
+    },
+    {
+      "label": "workspace-more",
+      "url": "http://127.0.0.1:8768/pilot.html#more",
+      "width": 1440,
+      "doc": 1440,
+      "overflow": [],
+      "smallVisibleControls": [
+        {
+          "tag": "BUTTON",
+          "label": "Sign out",
+          "width": 187,
+          "height": 19
+        },
+        {
+          "tag": "INPUT",
+          "label": "",
+          "width": 308,
+          "height": 20
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "path": "/api/ws",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/pilot/login-details",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant/alerts",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/ws/r/task",
+      "method": "POST",
+      "body": "{\"title\":\"Saved task\",\"assignee\":\"\",\"due\":\"\",\"status\":\"todo\",\"priority\":\"medium\",\"project\":\"\",\"notes\":\"\"}"
+    },
+    {
+      "path": "/api/ws/r/task",
+      "method": "POST",
+      "body": "{\"title\":\"Retry this task\",\"assignee\":\"\",\"due\":\"\",\"status\":\"todo\",\"priority\":\"medium\",\"project\":\"\",\"notes\":\"\"}"
+    },
+    {
+      "path": "/api/assistant/alerts",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/ws/r/task",
+      "method": "POST",
+      "body": "{\"title\":\"Follow up unpaid invoice\",\"status\":\"todo\"}"
+    },
+    {
+      "path": "/api/assistant/action",
+      "method": "POST",
+      "body": "{\"key\":\"welcome\",\"index\":0,\"state\":\"done\"}"
+    },
+    {
+      "path": "/api/assistant/alerts",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant",
+      "method": "POST",
+      "body": "{\"text\":\"What needs attention?\"}"
+    },
+    {
+      "path": "/api/ws",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/pilot/login-details",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/assistant/alerts",
+      "method": "GET",
+      "body": null
+    }
+  ],
+  "log": []
+}

@@ -1,5 +1,5 @@
 /* Admin: one page per job, a simple tab menu, and every price in red so cost is easy to spot. */
-.adm-tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px 0;margin:0 0 18px;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:none}
+.adm-tabs{position:sticky;top:65px;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px 0;margin:0 0 18px;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:thin}
 .adm-tabs::-webkit-scrollbar{display:none}
 .adm-tabs a{flex:none;padding:8px 14px;border-radius:999px;color:var(--mute);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap;min-height:40px;display:inline-flex;align-items:center;gap:6px}
 .adm-tabs a:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}
@@ -47,3 +47,48 @@
 .pil-facts dd{margin:2px 0 0}
 .pil-act{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .pil-out{margin-top:10px;border-top:1px solid #262626;padding-top:10px}
+
+.admin-status{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line)}
+.admin-status .linkbtn{flex:none}
+.adm-actions{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.adm-page button:disabled,.adm-page select:disabled{opacity:.5;cursor:wait}
+.adm-dialog-head{position:sticky;top:-20px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;background:var(--bg);z-index:1;border-bottom:1px solid var(--line);margin-bottom:14px}
+.adm-dialog-head h2{margin:0}
+.adm-dialog-delete{border-top:1px solid var(--line);padding-top:14px;margin-top:24px}
+.adm-plan-section{margin-top:18px}
+.adm-plan h4{font-size:15px;margin:0 0 8px}
+.adm-plan ul,.adm-plan ol{padding-left:22px}
+.adm-plan li+li{margin-top:8px}
+.adm-plan details{margin-top:20px;color:var(--mute)}
+.adm-plan summary{cursor:pointer;min-height:44px;padding:10px 0}
+.adm-plan pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--soft);padding:12px;border-radius:10px}
+.adm-detail{border-top:1px solid var(--line);margin-top:20px}
+.adm-detail>summary{cursor:pointer;font-weight:600;min-height:48px;padding:12px 0}
+.adm-map{list-style:none;padding:0;margin:0}
+.adm-map li{padding:12px 0;border-bottom:1px solid var(--line)}
+.pil-url a{white-space:normal;overflow-wrap:anywhere}
+
+@media (min-width:760px){.adm-tabs{top:69px}}
+@media (max-width:640px){
+  .adm-tabs a{min-height:44px}
+  .adm-seg{display:flex;width:fit-content;max-width:100%}
+  .adm-seg button{min-height:44px;padding:6px 10px}
+  .tbl{overflow:visible;border:0;border-radius:0}
+  .tbl table,.tbl tbody{display:block;width:100%}
+  .tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .tbl tbody{display:grid;gap:12px}
+  .tbl tr{display:block;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px}
+  .tbl td{display:grid;grid-template-columns:100px minmax(0,1fr);gap:6px 12px;width:100%;min-width:0!important;padding:8px 0;border:0!important;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .tbl td::before{content:attr(data-label);font-family:Geist,system-ui,sans-serif;font-size:12px;line-height:1.7;color:var(--mute);font-weight:400}
+  .tbl td .mono,.tbl td .sub{white-space:normal;overflow-wrap:anywhere}
+  .tbl td[data-label="Actions"]{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;border-top:1px solid var(--line)!important;margin-top:4px;padding-top:12px}
+  .tbl td[data-label="Actions"]::before{flex-basis:100%}
+  .tbl td[data-label="Actions"]:has(.adm-cell:empty){display:none}
+  .tbl td[colspan]{display:block}
+  .tbl td[colspan]::before{display:none}
+  .tbl td select{grid-column:2;max-width:100%}
+  .tbl td .adm-actions{gap:16px}
+  .adm-dialog-head{top:-20px;gap:10px}
+  .adm-dialog-head h2{font-size:20px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

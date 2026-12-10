@@ -1,0 +1,35 @@
+{
+  "isolated": true,
+  "storage": "memory",
+  "ai": "mock",
+  "mail": "disabled",
+  "network": "loopback only",
+  "reproduced": true,
+  "evidence": [
+    {
+      "step": "initial",
+      "workspaceTaskStatus": "todo",
+      "pilotActionStatus": "pending"
+    },
+    {
+      "step": "after Tasks marks Done",
+      "workspaceTaskStatus": "done",
+      "pilotActionStatus": "pending",
+      "pilotProgress": {
+        "total": 2,
+        "completed": 0,
+        "percent": 0
+      },
+      "planMeasureViewStatus": "active"
+    },
+    {
+      "step": "after Update results changes same action",
+      "workspaceTaskStatus": "done",
+      "workspaceAssignee": "Owner",
+      "pilotActionStatus": "in_progress",
+      "pilotOwnerRole": "QA Site Lead",
+      "pilotNotes": "Updated in results editor"
+    }
+  ],
+  "fix": "Link seeded tasks to pilot action IDs and synchronize edits in both directions, or remove the duplicate action editor and use a single canonical task state."
+}

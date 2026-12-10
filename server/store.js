@@ -67,6 +67,27 @@ export async function createInvite(inv) {
   await kv.put({ pk: 'INVITE', sk: it.code, ...it }, { ifNotExists: true });
   return it;
 }
+/* Approving one request creates one code, including simultaneous clicks or retries. */
+export async function inviteRequest(requestId, details) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const request = await kv.get('REQ', String(requestId), { consistent: true });
+    if (!request) return { state: 'missing' };
+    if (request.invite_code) {
+      const invite = await kv.get('INVITE', request.invite_code, { consistent: true });
+      return invite ? { invite: strip(invite), created: false } : { state: 'unavailable' };
+    }
+    if (request.status !== 'new') return { state: request.status };
+    const invite = { code: inviteCode(), used_sessions: 0, revoked: false, created_at: now(), ...details, request_id: requestId };
+    try {
+      await kv.transact([
+        { pk: 'REQ', sk: String(requestId), set: { status: 'invited', invite_code: invite.code }, cond: [{ exists: true }, { attr: 'status', eq: 'new' }] },
+        { pk: 'INVITE', sk: invite.code, set: invite, cond: [{ attr: 'code', ne: invite.code }] },
+      ]);
+      return { invite, created: true };
+    } catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+  }
+  return { state: 'busy' };
+}
 export const getInvite = async code => { const it = await kv.get('INVITE', code); return it && strip(it); };
 export const listInvites = async () => (await kv.query('INVITE')).map(strip).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 200);
 export const revokeInvite = code => kv.update('INVITE', code, { set: { revoked: true } }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });

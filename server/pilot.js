@@ -312,7 +312,7 @@ export function installPilotAdminRoutes({ app, wrap, needAdmin, baseUrl }) {
   }));
   app.post('/api/admin/pilots/:id/link', needAdmin, wrap(async (req, res) => {
     const { owner, pilot } = await pilotFor(req.params.id);
-    res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req), 24 * 3600e3) });
+    res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req)) });
   }));
   app.post('/api/admin/pilots/:id/credits', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);

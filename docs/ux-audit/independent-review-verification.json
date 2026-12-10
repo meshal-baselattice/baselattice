@@ -1,0 +1,97 @@
+{
+  "review_date": "2026-12-09",
+  "scope": "Independent review of final working-tree invite-request transaction, admin approval idempotency, five-minute recovery policy, workspace/assistant modal and pending changes, financial presentation and admin UI changes. No source edits in this review.",
+  "conclusion": "No newly introduced blocking regression found in the reviewed changes. One existing P1 consistency defect is reproduced with real isolated APIs and should remain explicit in the audit.",
+  "verified_or_reviewed": [
+    {
+      "surface": "Request approvals",
+      "result": "Transaction atomically associates one request and invite; consistent reads recover the existing code on retries. Dynamo condition adapter correctly expands missing-or-not-equal for invite collisions. The endpoint returns missing request 404 and changed request 409. Delivery is attempted only by the creator."
+    },
+    {
+      "surface": "Pilot access duration",
+      "result": "Admin recovery now uses issuePilotAccess default PILOT_LINK_MS=5*60e3, matching owner access. Updated test asserts the five-minute upper/lower policy. Twelve-hour signed-in session remains separate."
+    },
+    {
+      "surface": "Workspace/assistant dialogs",
+      "result": "Reviewed shared focus scope, inert background, focus restoration, cleanup on sign-out, dirty-record discard confirmation, pending save protection, accessible mobile New label and assistant duplicate-click guard. First assistant introduction now uses a toast rather than an unsolicited modal."
+    },
+    {
+      "surface": "Financial presentation",
+      "result": "Revenue/cost terminology and unpaid-invoice explanation now match the existing accrual calculation; charts, table, tooltips and P&L headings are aligned. Currency formatting preserves the currency's usual decimal precision."
+    },
+    {
+      "surface": "Admin feedback",
+      "result": "Pending guards and local recovery are present. A modal error visibility issue found during this review was fixed concurrently by the admin agent: notice() now renders/focuses #dialog-status inside the dialog, with local retry."
+    },
+    {
+      "surface": "Whitespace and syntax hygiene",
+      "result": "Current git diff --check passed. Prior targeted frontdoor syntax and browser checks remain recorded in the customer audit artifacts."
+    }
+  ],
+  "findings": [
+    {
+      "id": "FR01",
+      "severity": "P1",
+      "introduced_by_patch": false,
+      "title": "The same plan action has independent task and pilot states",
+      "basis": "Reproduced using real isolated local APIs, in-memory storage, AI mock, mail disabled and .env skipped",
+      "evidence": [
+        "After setup: workspace task todo; corresponding pilot action pending.",
+        "After POST /api/ws/r/task/:id status=done: workspace task done; pilot action still pending; pilot progress still 0 of 2.",
+        "After POST /api/pilot/actions/:id status=in_progress and ownerRole=QA Site Lead: workspace task still done and assignee Owner; pilot action in_progress and owner QA Site Lead."
+      ],
+      "impact": "Tasks, Update results and admin pilot progress can contradict one another about the same approved action.",
+      "recommendation": "Keep one canonical plan-action record or link seeded workspace tasks to stable pilot action IDs and synchronize supported fields in both directions. Remove the duplicate action editor if measures can be edited separately.",
+      "files": [
+        "server/workspace.js:93",
+        "server/workspace.js:162",
+        "server/pilot.js:253",
+        "public/assets/workspace.js:454"
+      ],
+      "artifact": "/private/tmp/baselattice-ux-audit/task-divergence-result.json",
+      "driver": "/private/tmp/baselattice-ux-audit/reproduce-task-divergence.mjs"
+    },
+    {
+      "id": "FR02",
+      "severity": "P2",
+      "introduced_by_patch": false,
+      "title": "Assistant action application lacks an end-to-end idempotency guarantee",
+      "basis": "Source review; not failure-injected in this review",
+      "evidence": "Assistant act() first creates/updates a workspace record, then writes action history separately. New pending guards prevent repeat clicks in the current panel. If the record succeeds but the history request fails, local state says Saved and warns the owner; a later reload may receive the old new action and allow another Add.",
+      "impact": "A partial network/server failure can lead to duplicate records after reload despite the current double-click guard.",
+      "recommendation": "Apply an assistant action through one server endpoint keyed by message/action identity, making workspace persistence and action completion atomic or otherwise idempotent.",
+      "files": [
+        "public/assets/assistant.js:163",
+        "server/assistant.js"
+      ]
+    },
+    {
+      "id": "FR03",
+      "severity": "P2",
+      "introduced_by_patch": "feedback gap in the new success wrapper; underlying load behavior predates patch",
+      "title": "Admin refresh errors can be overwritten by a success notice",
+      "basis": "Source review; not failure-injected in this review",
+      "evidence": "load() catches an overview failure, calls notice(error,retry), and resolves rather than propagating it. An action task that awaits load() then resolves, so action() replaces the refresh error and retry with its success notice. The mutation can succeed while the displayed dashboard remains stale.",
+      "impact": "An operator can see a success message with stale row states and lose the explicit refresh recovery action.",
+      "recommendation": "Return or propagate refresh failure separately from mutation success, preserving a combined Saved, but refresh failed notice with a refresh-only retry. Avoid re-running non-idempotent mutations to recover a view refresh.",
+      "files": [
+        "public/assets/admin.js:39",
+        "public/assets/admin.js:83"
+      ],
+      "post_review_resolution": "Fixed locally and failure-injected after review: saved data stays saved; retries only refresh via GET, with no duplicate write. See admin-refresh-verification.json."
+    }
+  ],
+  "resolved_during_review": [
+    {
+      "title": "Admin modal errors were outside the inert focus scope",
+      "resolution": "Admin agent added dialog-local status and retry; independently re-read the final notice() implementation.",
+      "reported_test_artifact": "/private/tmp/baselattice-admin-modal-error-results.json"
+    }
+  ],
+  "limits": [
+    "No production invite redemption, production data access, provider AI calls, email delivery or AWS/DynamoDB calls.",
+    "Task divergence was validated through APIs; its corresponding UI surfaces were traced in source.",
+    "Dynamo transaction expression behavior was source-reviewed, not run against DynamoDB.",
+    "Other agents continued editing concurrently; findings describe the inspected final working-tree versions."
+  ]
+}

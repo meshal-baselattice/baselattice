@@ -1,0 +1,22 @@
+{
+  "checks": [
+    "Successful settings POST followed by overview503 keeps a combined saved/refresh-error notice",
+    "A failed refresh-only retry retains recovery and never repeats the mutation",
+    "A successful refresh-only retry fetches persisted settings and clears recovery",
+    "Successful invite followed by overview503 retains its created code and Copy link",
+    "Invite refresh-only retry does not create another invite"
+  ],
+  "settings": {
+    "writes": 1,
+    "reads": 3,
+    "retriedWrites": 0,
+    "successfulSavedValue": "78"
+  },
+  "invites": {
+    "writes": 1,
+    "reads": 2,
+    "retriedWrites": 0
+  },
+  "errors": [],
+  "productionMutation": false
+}

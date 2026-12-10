@@ -132,7 +132,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/ws/setup', needPilot, wrap(async (req, res) => {
     const data = validProfile(req.body || {}, false);
     const existing = await store.wsProfile(req.pilot.id);
-    const profile = { theme: 'dark', accent: 'green', currency: 'AED', teamSize: '2-5', logo: null, ...(existing || {}), ...data, setupDone: true };
+    const profile = { theme: 'dark', accent: 'mono', currency: 'AED', teamSize: '2-5', logo: null, ...(existing || {}), ...data, setupDone: true };
     await store.wsSaveProfile(req.pilot.id, profile);
     let records = await store.wsList(req.pilot.id);
     if (!records.length) {

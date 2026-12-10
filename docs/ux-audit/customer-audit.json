@@ -1,0 +1,259 @@
+{
+  "audit": "BaseLattice customer conversion and mobile UX",
+  "date": "2026-12-09",
+  "scope": "Live public homepage, access, sample, privacy and unauthenticated pilot; source review of interview, seven-part plan, pilot access, first-run workspace, forms, import and assistant. No supplied invite redemption, form submission, production data or live AI use.",
+  "screenshots": "/private/tmp/baselattice-ux-audit",
+  "measurements": "/private/tmp/baselattice-ux-audit/public-pages.json",
+  "positive_observations": [
+    "All eight public page variants returned HTTP 200 with no page JavaScript errors or horizontal overflow at 390px and 1440px.",
+    "The homepage clearly links a real project or sale to profit, cash and team action. Examples are openly labelled illustrative.",
+    "The primary homepage CTA is visible immediately on mobile. Sample plans and an existing-code route are available.",
+    "Inputs use 16px type and 50px height; request form has meaningful labels, autocomplete and inline error focus.",
+    "Privacy consent explains AI processing before interview, sent answers save on the server, and interrupted requests restore the typed answer.",
+    "Pilot access explains one-use five-minute links separately from the saved workspace. Password sign-in and link recovery now exist.",
+    "Assistant actions require explicit Add or Save change; chart has a table alternative and reduced-motion is considered in several animations."
+  ],
+  "findings": [
+    {
+      "id": "C01",
+      "severity": "P1",
+      "surface": "/start?code=... on a fresh mobile browser",
+      "basis": "live_observed",
+      "evidence": "At 390x844, Start now is y635\u2013685 while the cookie panel begins y662. The panel covers the centre and lower portion of the primary button. At the same time, the invited owner sees Request free access as the page title.",
+      "screenshot": "start-invited-mobile-viewport.png",
+      "reproduce": [
+        "Open /start?code=QA-NOT-REDEEMED in a fresh mobile context",
+        "Do not choose cookies",
+        "Inspect the code button and page title; do not submit"
+      ],
+      "impact": "An owner who already has an invitation must work around a consent overlay and request-access framing before starting.",
+      "fix": "Give invited owners a compact readiness introduction, prioritize the code card, collapse the new-request form behind a clear recovery action, and reserve layout space for cookie choices rather than overlaying the form.",
+      "source": [
+        "public/start.html",
+        "public/assets/onboarding-refresh.css",
+        "public/assets/consent.js"
+      ]
+    },
+    {
+      "id": "C02",
+      "severity": "P1",
+      "surface": "/start mobile request journey",
+      "basis": "live_observed",
+      "evidence": "At 390x844 the first request field starts at y1011, with no field visible initially. The intro, facts, pilot note, repeated request explanation and large privacy block precede the form. Even 1440x1000 places the first field at y550.",
+      "screenshot": "start-mobile-viewport.png",
+      "reproduce": [
+        "Open /start at 390x844",
+        "Measure #r-name before scrolling"
+      ],
+      "impact": "The primary conversion page asks the owner to read a full screen of repeated reassurance before they can act.",
+      "fix": "Reduce the intro to an outcome and compact time/free facts, shorten reassurance, and place the actual request fields earlier. Keep detailed expectations available after or beside the task.",
+      "source": [
+        "public/start.html",
+        "public/assets/onboarding-refresh.css"
+      ]
+    },
+    {
+      "id": "C03",
+      "severity": "P1",
+      "surface": "Workspace Tasks versus Plan & results / Update results",
+      "basis": "source_inferred_requires_fixture_confirmation",
+      "evidence": "seedFromPilot copies pilot actions into workspace tasks only when setup has no records. Ordinary /api/ws/r task writes save workspace records, while Update results opens the separate legacy pilot action editor. No synchronization was found in the reviewed workspace routes.",
+      "reproduce": [
+        "In an isolated fixture, mark a seeded plan task Done under Tasks",
+        "Open Plan & results then Update results",
+        "Compare the corresponding pilot action; repeat the other direction"
+      ],
+      "impact": "The same plan action may show contradictory states and owners across two surfaces, undermining confidence in business data.",
+      "fix": "Use one canonical action record or synchronize supported fields in both directions. Prefer a single place to edit plan tasks and measures.",
+      "source": [
+        "server/workspace.js:93",
+        "public/assets/workspace.js:406"
+      ]
+    },
+    {
+      "id": "C04",
+      "severity": "P1",
+      "surface": "Workspace Home chart and Profit & loss",
+      "basis": "source_observed_behavior_inferred",
+      "evidence": "pnl() counts every non-draft invoice and all bills in their issue period, including unpaid ones. Home presents the same values as Money in and out. Currency formatting sets maximumFractionDigits:0.",
+      "reproduce": [
+        "In an isolated fixture add a sent unpaid invoice and unpaid bill",
+        "Check Money in and out and Profit & loss",
+        "Enter values with cents and compare the recorded amount with displayed totals"
+      ],
+      "impact": "Business owners can read invoiced revenue as cash received; cents disappear from the displayed financial records.",
+      "fix": "Explicitly label invoiced income and costs for accrual views, or calculate cash received/paid using paid state and dates for cash views. Show currency precision in records and totals; abbreviate only summary charts.",
+      "source": [
+        "public/assets/workspace.js:94",
+        "public/assets/workspace.js:116",
+        "public/assets/workspace.js:377"
+      ]
+    },
+    {
+      "id": "C05",
+      "severity": "P1",
+      "surface": "First workspace opening, assistant and privacy messaging",
+      "basis": "source_observed",
+      "evidence": "Assistant attach automatically opens chat after 400ms for a new pilot. loadAlerts can POST a due weekly check-up without a direct owner action. Privacy explains the check-up, but the request card says information is never shared, while assistant wording says workspace records go to the AI provider.",
+      "impact": "An unexpected dialog interrupts first value; automatic processing and absolute reassurance send different messages about owner control.",
+      "fix": "Keep initial focus on the owner's first useful action; make Ask an optional helper. Explain provider processing consistently and present a clear choice or just-in-time disclosure for workspace AI check-ups.",
+      "source": [
+        "public/assets/assistant.js:26",
+        "public/assets/assistant.js:53",
+        "public/start.html:53",
+        "public/privacy.html"
+      ]
+    },
+    {
+      "id": "C06",
+      "severity": "P2",
+      "surface": "/privacy and company trust",
+      "basis": "live_observed",
+      "evidence": "The production privacy notice says Draft for review. Questions says contact us and we will help without a contact address or link. The about section supplies no named advisor or support channel.",
+      "screenshot": "privacy-mobile-full.png",
+      "impact": "Owners are asked for commercially sensitive answers and potentially staff/customer records before seeing a finished policy or a practical way to contact the company.",
+      "fix": "Publish an approved, accurate notice, identify the business and provide a real support/privacy contact. Name the advisor or explain how one is assigned without invented credentials or turnaround promises.",
+      "source": [
+        "public/privacy.html:27",
+        "public/index.html:108"
+      ]
+    },
+    {
+      "id": "C07",
+      "severity": "P2",
+      "surface": "First workspace setup",
+      "basis": "source_observed",
+      "evidence": "Four setup steps include company/logo, team/currency and theme/colour before the first project. Draft profile p is local to setup(), saved only after final submission. Default accent is green.",
+      "impact": "Optional appearance decisions delay the business outcome; a reload loses setup work. Green defaults also diverge from the agreed black-and-white direction.",
+      "fix": "Default to black and white, prefill existing business details, move appearance/logo to Settings, ask for the one useful project next, and save each completed setup step.",
+      "source": [
+        "public/assets/workspace.js:604",
+        "server/workspace.js:135"
+      ]
+    },
+    {
+      "id": "C08",
+      "severity": "P2",
+      "surface": "Workspace record sheets, settings and assistant dialogs",
+      "basis": "source_observed",
+      "evidence": "Record forms close on backdrop, Escape or Cancel without dirty-state protection. The generic sheet and assistant set aria-modal but do not trap focus or make the underlying workspace inert. Generic New menu does not lock body scroll or restore focus.",
+      "impact": "Mobile users can discard lengthy entries accidentally; keyboard and screen-reader users can navigate to controls behind a supposed modal.",
+      "fix": "Use a common dialog controller with focus trap, inert background, focus restoration and scroll locking. Preserve drafts and confirm discard only when a form is dirty.",
+      "source": [
+        "public/assets/workspace.js:499",
+        "public/assets/workspace.js:547",
+        "public/assets/assistant.js:69"
+      ]
+    },
+    {
+      "id": "C09",
+      "severity": "P2",
+      "surface": "Pilot sign-in on mobile",
+      "basis": "live_observed_and_source_observed",
+      "evidence": "The initial gate is a password form even for a new owner. First time and forgotten password share one long secondary button. Password fields have no show/hide control, including password setup.",
+      "screenshot": "pilot-login-mobile-viewport.png",
+      "impact": "A first-time owner with no password may try a route that cannot succeed; concealed typing on a phone makes creating and reusing a password harder.",
+      "fix": "Keep password login for return visits, make First time? Get a secure link clearly discoverable, provide show/hide password and a copyable stable workspace address after password setup.",
+      "source": [
+        "public/assets/pilot.js:54",
+        "public/assets/workspace.js:425"
+      ]
+    },
+    {
+      "id": "C10",
+      "severity": "P2",
+      "surface": "Plan Start here and assumption review",
+      "basis": "source_observed",
+      "evidence": "Workflow checkboxes, assumption answers and reading status are only stored in localStorage under plan version plus first 20 characters of business name. Confirm remains possible after Not quite without a correction. The checklist resembles operational task completion but does not update pilot tasks.",
+      "impact": "Device-specific checklist state can be mistaken for saved business progress, and known inaccuracies may be approved without a deliberate decision.",
+      "fix": "Separate Review these steps from actual task completion, use session/pilot identifiers for storage, persist meaningful review answers server-side, and clearly resolve or acknowledge Not quite items at confirmation.",
+      "source": [
+        "public/assets/onboard.js:410",
+        "public/assets/onboard.js:505",
+        "public/assets/onboard.js:527",
+        "public/assets/onboard.js:592"
+      ]
+    },
+    {
+      "id": "C11",
+      "severity": "P2",
+      "surface": "Import existing data",
+      "basis": "source_observed",
+      "evidence": "Move my existing data in opens a Settings request form and emails the team; there is no connector, upload, mapping or import status surface. Success alone promises follow-up within one working day.",
+      "impact": "A brand expecting an immediate migration may interpret a service request as completed or automated onboarding.",
+      "fix": "Call it Request help importing data, explain request \u2192 agreed file transfer \u2192 preview/approval \u2192 completed import, provide request status and keep unsupported response times out of the interface.",
+      "source": [
+        "public/assets/workspace.js:433",
+        "public/assets/workspace.js:450"
+      ]
+    },
+    {
+      "id": "C12",
+      "severity": "P2",
+      "surface": "Team and task assignment",
+      "basis": "source_observed",
+      "evidence": "Team records are names/roles/contact details; tasks store a free-text assignee rather than a member ID. There is no member invitation, account or permission UI in the reviewed customer workspace.",
+      "impact": "Business owner first is supported, but adding a person does not give that person access. Renaming an assigned person can disconnect task counts and leave stale assignments.",
+      "fix": "Clearly describe Team as the owner's team directory until actual invitation/role access exists. Assign by stable member ID while allowing unassigned role placeholders.",
+      "source": [
+        "public/assets/workspace.js:28",
+        "public/assets/workspace.js:329",
+        "public/assets/workspace.js:490"
+      ]
+    },
+    {
+      "id": "C13",
+      "severity": "P2",
+      "surface": "Request flow and pilot eligibility",
+      "basis": "source_observed",
+      "evidence": "The offer radio allows selecting construction/interiors advisor pilot for every selected sector. ?offer=pilot preselects Construction or interiors, so an existing non-construction requester can inherit an incorrect sector without choosing it.",
+      "impact": "The form can record the wrong sector or accept an offer that the business is not eligible for.",
+      "fix": "Ask for actual sector rather than assuming it, then reveal the advisor-pilot option for eligible sectors or clearly label an expression of interest.",
+      "source": [
+        "public/start.html:70",
+        "public/start.html:126"
+      ]
+    },
+    {
+      "id": "C14",
+      "severity": "P3",
+      "surface": "Brand language, sharing and microcopy",
+      "basis": "live_observed_and_source_observed",
+      "evidence": "Homepage uses founders where the target includes established business owners; title describes a project plan while Open Graph title still says We keep your strategy and risks on track. One-page plan becomes a seven-part scroll, and the sample page is 7373px tall on mobile.",
+      "impact": "Shared links and product naming give an inconsistent picture of who the service is for and what will be delivered.",
+      "fix": "Use business owner language consistently; synchronize metadata. Offer a concise printable summary and call the longer material the detailed plan. Keep examples progressively disclosed.",
+      "source": [
+        "public/index.html:7",
+        "public/index.html:12",
+        "public/assets/onboard.js:317",
+        "public/sample.html"
+      ]
+    }
+  ],
+  "implementation_handoff": "Root authorized this agent to fix C01/C02 in start.html, onboarding-refresh.css and consent.js after this evidence snapshot. Other findings are recommendations or delegated to root/other agents.",
+  "implemented_fixes": {
+    "files": [
+      "public/start.html",
+      "public/assets/onboarding-refresh.css",
+      "public/assets/consent.js"
+    ],
+    "status": "local only, not deployed",
+    "changes": [
+      "Invitation-specific welcome, code-first task and correct skip target",
+      "Collapsed access-request recovery for invitees",
+      "Shorter request preamble; reassurance moved next to consent",
+      "Access-page cookie choice rendered inline without blocking controls",
+      "Removed sector assumption from pilot offer links",
+      "Optional Google/Meta tags are suppressed on code-bearing /start URLs, including previously accepted consent; the cookie preference is retained"
+    ],
+    "verification": "/private/tmp/baselattice-ux-audit/frontdoor-verification.json",
+    "viewports": [
+      "320x568",
+      "390x844",
+      "1440x1000"
+    ],
+    "result": "Six request/invitation variants passed; no horizontal overflow or page JS errors. Tested local inline validation/focus, mocked expired invite retry, recovery expansion, request success focus, cookie refusal/reopen. No production submissions.",
+    "analytics_verification": "/private/tmp/baselattice-ux-audit/invite-analytics-verification.json",
+    "analytics_result": "Fresh consent acceptance and previously accepted consent both made zero Google/Meta requests on invitation pages. Two mocked failed redemptions preserved the same code and allowed retry."
+  }
+}

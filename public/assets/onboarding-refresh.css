@@ -432,4 +432,54 @@ body.chat-mode #view{flex:1;min-height:0;display:flex}
 .offer-pick{border:0;margin:0 0 4px;padding:0;display:grid;gap:8px}
 .offer-pick legend{font-weight:550;margin-bottom:8px;padding:0}
 .offer-pick .check{align-items:flex-start}
+
+/* Access starts with the owner's next action. Invitation links have their own compact state. */
+.access-page .access-layout{gap:22px;padding-top:16px}
+.access-page .access-intro .onboarding-eyebrow{margin-bottom:10px}
+.access-page .access-intro h1{font-size:34px;line-height:1.1;margin-bottom:12px}
+.access-page .access-facts{margin-top:16px;padding-top:12px}
+.access-page .pilot-scope{display:none}
+.access-page .access-card-heading>p{margin-bottom:18px}
+.access-page .req-top{align-items:center;gap:4px}
+.access-page .req-top .onboarding-eyebrow{display:none}
+.access-page .code-jump{min-height:44px}
+.access-page .privacy-card{gap:10px;margin:0 0 18px;padding:12px}
+.access-page .privacy-lock{width:28px;height:28px;border-radius:7px}
+.access-page .privacy-card h3{font-size:14px;margin-top:1px}
+.access-page .privacy-card p{font-size:13px}
+.access-page .privacy-card a{display:inline-flex;align-items:center;min-height:36px}
+.access-page .code-card{margin-top:20px}
+.access-page .code-reassurance{font-size:13px;line-height:1.5;color:var(--mute);margin:12px 0 0}
+.access-page #have-code:focus,.access-page #req-form:focus{outline:2px solid var(--accent);outline-offset:5px}
+.access-request-recovery{margin-top:16px;border-top:1px solid var(--line)}
+.access-request-recovery>summary{min-height:52px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;line-height:1.5;color:var(--mute);list-style:none;padding:12px 0}
+.access-request-recovery>summary::-webkit-details-marker{display:none}
+.access-request-recovery>summary::before{content:'+';font-size:20px;color:var(--ink);flex:none}
+.access-request-recovery[open]>summary::before{content:'−'}
+.access-request-recovery>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.access-invited .access-facts,.access-invited .access-expectations{display:none}
+.access-invited .code-card{margin-top:0}
+.access-invited .access-card h2{font-size:23px}
+.access-invited .access-privacy{margin-top:12px}
+@media(max-width:359px){
+  .access-page .onboarding-nav{padding:14px 16px;gap:10px}
+  .access-page .logo{height:29px}
+  .access-page .back-link{font-size:12px}
+  .access-page .access-layout{padding-inline:16px;gap:18px}
+  .access-page .access-card{padding:18px 16px}
+  .access-page .access-intro h1{font-size:30px}
+  .access-page .access-card-heading h2{font-size:23px}
+  .access-page .access-lead{font-size:15px;line-height:1.5}
+  .access-page .access-facts{gap:8px}
+  .access-page .access-facts dt{font-size:15px}
+  .access-page .code-inline{flex-wrap:wrap}
+  .access-page .code-inline input,.access-page .code-inline .btn{width:100%;flex-basis:100%}
+}
+@media(min-width:920px){
+  .access-page .access-layout{gap:64px;padding-top:36px}
+  .access-page .access-intro h1{font-size:54px;max-width:10ch;margin-bottom:20px}
+  .access-page .access-facts{margin-top:24px;padding-top:20px}
+  .access-page .pilot-scope{display:block}
+  .access-invited .access-intro h1{max-width:11ch}
+}
 .offer-pick b{font-weight:600}

@@ -4,6 +4,9 @@
    so they can change without editing pages. */
 (() => {
   const KEY = 'bl_consent';
+  // Invitation codes grant access. Keep their URLs away from optional third-party page tracking,
+  // even when this browser accepted analytics on an earlier public page.
+  const privateInvite = /^\/start(?:\.html)?\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('code');
   let cfg = null, loaded = false;
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
@@ -13,7 +16,7 @@
   const remember = v => { try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
 
   function load() {
-    if (loaded || !cfg) return;
+    if (loaded || !cfg || privateInvite) return;
     loaded = true;
     gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' });
     if (cfg.gtmId) {
@@ -51,12 +54,15 @@
     const css = document.createElement('style');
     css.textContent = `#bl-consent{position:fixed;left:12px;right:12px;bottom:12px;z-index:1000;max-width:560px;margin:0 auto;background:#0a0a0a;color:#f2f2f2;border:1px solid #2a2a2a;border-radius:12px;padding:16px 18px;font:14px/1.5 system-ui,-apple-system,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 #bl-consent p{margin:0 0 12px}#bl-consent a{color:#fff}#bl-consent .r{display:flex;gap:8px;flex-wrap:wrap}
-#bl-consent button{font:inherit;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1px solid #444;background:transparent;color:#fff;min-height:40px}
-#bl-consent button.y{background:#fff;color:#000;border-color:#fff}`;
+#bl-consent button{font:inherit;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1px solid #444;background:transparent;color:#fff;min-height:44px}
+#bl-consent button.y{background:#fff;color:#000;border-color:#fff}
+/* Access forms stay usable before a visitor makes an optional cookie choice. */
+.access-page #bl-consent{position:static;max-width:560px;width:calc(100% - 40px);margin:16px auto 24px;box-sizing:border-box;box-shadow:none}
+@media(max-width:359px){.access-page #bl-consent{width:calc(100% - 32px)}}`;
     document.head.appendChild(css);
     const el = document.createElement('div');
     el.id = 'bl-consent';
-    el.setAttribute('role', 'dialog');
+    el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'Cookie choice');
     el.innerHTML = `<p>We use cookies on our public pages to see which pages help visitors and to measure our ads (Google and Meta). Your onboarding answers are never shared with them. <a href="/privacy#cookies">Details</a></p>
       <div class="r"><button class="y" type="button" data-c="yes">Accept</button><button type="button" data-c="no">No thanks</button></div>`;

@@ -53,6 +53,57 @@
   let ctx, root, S, route = 'home', busy = false, searchQ = '';
   const ui = { taskView: matchMedia('(min-width: 900px)').matches ? 'board' : 'list', taskFilter: { q: '', project: '', who: '', mine: '' }, pnlPeriod: 'this_month', listQ: {}, invFilter: 'open', billFilter: 'open' };
 
+  // Shared by workspace sheets and the assistant. Inert backgrounds and a single
+  // focus boundary keep both pointer and keyboard interaction inside the dialog.
+  let activeModal = null;
+  function modal(container, { initial, dismiss, fallback, onRelease } = {}) {
+    const previous = activeModal;
+    const trigger = previous?.trigger || document.activeElement;
+    previous?.release(false);
+    const changed = [];
+    for (let node = container; node?.parentElement && node !== document.body; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (sibling !== node && !sibling.inert && sibling.getAttribute('role') !== 'status') { changed.push(sibling); sibling.inert = true; }
+      }
+    }
+    const controls = () => [...container.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]')]
+      .filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length);
+    const focus = () => {
+      const preferred = initial?.();
+      const first = (preferred && !preferred.disabled && preferred.getClientRects().length ? preferred : null) || controls()[0] || container.querySelector('[role=dialog]') || container;
+      if (first.tabIndex < 0 && !first.hasAttribute('tabindex')) first.tabIndex = -1;
+      first.focus({ preventScroll: true });
+    };
+    const restore = () => {
+      const target = trigger?.isConnected && !trigger.closest('[inert]') ? trigger : fallback?.() || root?.querySelector('#ws-main');
+      target?.focus({ preventScroll: true });
+    };
+    const key = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss?.(); }
+      if (e.key !== 'Tab') return;
+      const list = controls(), first = list[0], last = list[list.length - 1];
+      if (!list.length) { e.preventDefault(); focus(); }
+      else if (e.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
+    const guard = e => { if (!container.contains(e.target)) focus(); };
+    let released = false;
+    const release = (returnFocus = true) => {
+      if (released) return;
+      released = true;
+      document.removeEventListener('keydown', key, true); document.removeEventListener('focusin', guard, true);
+      changed.forEach(el => { el.inert = false; });
+      if (activeModal?.release === release) { activeModal = null; document.body.classList.remove('ws-locked'); }
+      onRelease?.();
+      if (returnFocus) restore();
+    };
+    activeModal = { trigger, release };
+    document.body.classList.add('ws-locked');
+    document.addEventListener('keydown', key, true); document.addEventListener('focusin', guard, true);
+    focus();
+    return { release, restore, focus };
+  }
+
   /* Placeholders come from the owner's own approved plan, never a made-up company. */
   const wfName = () => String(ctx?.pilot?.workflow?.name || '').trim();
   const projectExample = () => wfName() ? `A live job for: ${wfName()}` : 'Name of one live project or order';
@@ -73,7 +124,7 @@
   let fmtMoney;
   const money = v => fmtMoney.format(Number(v) || 0);
   const moneyShort = v => { const n = Math.abs(Number(v) || 0); const s = n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)); return (v < 0 ? '−' : '') + s; };
-  function setMoney() { fmtMoney = new Intl.NumberFormat('en', { style: 'currency', currency: S.profile?.currency || 'AED', maximumFractionDigits: 0 }); }
+  function setMoney() { fmtMoney = new Intl.NumberFormat('en', { style: 'currency', currency: S.profile?.currency || 'AED' }); }
 
   /* ---------- derived numbers ---------- */
   const isOverdueTask = t => t.status !== 'done' && t.due && t.due < today();
@@ -120,7 +171,7 @@
   /* ---------- shell ---------- */
   function applyTheme(el, profile) {
     el.dataset.theme = profile?.theme || 'dark';
-    el.dataset.accent = profile?.accent || 'green';
+    el.dataset.accent = profile?.accent || 'mono';
   }
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
@@ -138,7 +189,7 @@
           <a class="ws-top-brand" href="#home" aria-label="Home">${brandMark(p)}</a>
           <h1 class="ws-title" id="ws-title">Home</h1>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
-          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-haspopup="true">${icon('M12 5v14M5 12h14', 18)}<span>New</span></button>
+          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add new" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>New</span></button>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
@@ -178,11 +229,16 @@
   const lede = text => `<p class="ws-lede">${text}</p>`;
   const chip = (text, tone = '') => `<span class="ws-chip ${tone}">${esc(text)}</span>`;
   const empty = (text, type, extra = '') => `<div class="ws-empty"><p>${text}</p><div class="ws-row">${type ? `<button type="button" class="ws-btn primary" data-new="${type}">Add ${NAMES[type]}</button>` : ''}${extra}</div></div>`;
-  const importHint = '<a class="ws-btn ghost" href="#settings" data-import-link>Move my existing data in</a>';
+  const importHint = '<a class="ws-btn ghost" href="#settings" data-import-link>Request help importing data</a>';
   const moneyTabs = () => `<div class="ws-seg" role="tablist">${[['money-in', 'Money in'], ['money-out', 'Money out'], ['pnl', 'Profit & loss']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   const listSearch = (key, ph) => `<label class="ws-filter-q"><span class="vh">${ph}</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 16)}<input type="search" data-q="${key}" value="${esc(ui.listQ[key] || '')}" placeholder="${ph}"></label>`;
   const matchQ = (r, q) => !q || Object.values(r).some(v => typeof v === 'string' && v.toLowerCase().includes(q.toLowerCase())) || (r.project && projName(r.project).toLowerCase().includes(q.toLowerCase()));
-  const tile = (label, value, sub = '', tone = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="ws-tile ${tone}"><span>${label}</span><strong>${value}</strong>${sub ? `<small>${sub}</small>` : ''}</${href ? 'a' : 'div'}>`;
+  const tile = (label, value, sub = '', tone = '', href = '') => {
+    const currency = fmtMoney.formatToParts(0).find(p => p.type === 'currency')?.value;
+    const amount = typeof value === 'string' && currency && value.includes(currency) ? value.replace(currency, '').replace(/\s/g, '') : null;
+    const figure = amount ? `<strong class="ws-amount"><span class="ws-currency">${esc(currency)}</span><span class="ws-amount-value">${esc(amount)}</span></strong>` : `<strong>${value}</strong>`;
+    return `<${href ? `a href="${href}"` : 'div'} class="ws-tile ${tone}${amount?.length > 10 ? ' ws-tile-wide' : ''}"><span>${label}</span>${figure}${sub ? `<small>${sub}</small>` : ''}</${href ? 'a' : 'div'}>`;
+  };
   const dueText = (d, done) => { if (!d) return ''; if (done) return fmtDate(d); const n = daysBetween(today(), d); return n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(d); };
 
   /* ---------- pages ---------- */
@@ -207,14 +263,16 @@
     ];
     const months = lastMonths(6);
     const hasMoney = months.some(m => m.income || m.costs);
+    const hasInvoices = all('invoice').length > 0, hasBills = all('bill').length > 0;
+    const hasFigures = hasInvoices || hasBills || all('entry').length > 0;
     const nudge = S.login && !S.login.hasPassword ? `<section class="ws-card ws-nudge"><div><h3>Choose a password</h3><p class="ws-muted">Then you can sign in any time at <b>${esc(S.login.url.replace(/^https?:\/\//, ''))}</b> without waiting for an email link.</p></div><a class="ws-btn primary" href="#settings">Set password</a></section>` : '';
     return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(S.profile.companyName)}` : ''}.</h2>${lede('Everything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.')}</section>
       ${nudge}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} stuck` : 'None late', late.length ? 'bad' : '', '#tasks')}
-        ${tile('Customers owe you', money(sum(invs)), invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
-        ${tile('Bills due in 14 days', money(sum(billsSoon)), billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
-        ${tile('Profit this month', money(month.profit), `${money(month.income)} in · ${money(month.costs)} out`, month.profit < 0 ? 'bad' : '', '#pnl')}
+        ${tile('Customers owe you', hasInvoices ? money(sum(invs)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
+        ${tile('Bills due in 14 days', hasBills ? money(sum(billsSoon)) : '—', !hasBills ? 'No bills yet' : billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
+        ${tile('Profit this month', hasFigures ? money(month.profit) : '—', hasFigures ? `${money(month.income)} revenue · ${money(month.costs)} costs` : 'No figures yet', month.profit < 0 ? 'bad' : '', '#pnl')}
       </div>
       <div class="ws-grid2">
         <section class="ws-card"><div class="ws-card-head"><h3>Needs attention</h3>${attention.length ? chip(String(attention.length)) : ''}</div>
@@ -227,8 +285,9 @@
           ${hot.length ? `<p class="ws-small bad">${hot.length} risk${hot.length === 1 ? ' is' : 's are'} happening now. Check the agreed next step.</p>` : ''}
         </section>
       </div>
-      <section class="ws-card"><div class="ws-card-head"><h3>Money in and out, last 6 months</h3><a class="ws-link" href="#pnl">Profit & loss</a></div>
-        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add invoices and bills to see how much comes in and goes out each month.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
+      <section class="ws-card"><div class="ws-card-head"><h3>Revenue and costs, last 6 months</h3><a class="ws-link" href="#pnl">Profit & loss</a></div>
+        <p class="ws-small">Includes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.</p>
+        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add invoices and bills to compare revenue and costs each month.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
       </section>`;
   };
   after.home = main => {
@@ -251,19 +310,19 @@
     const bar = (x, v, cls) => { const yy = y(v), h = (H - padB) - yy; if (h <= 0.5) return ''; const r = Math.min(4, h, bw / 2); return `<path class="${cls}" d="M${x},${H - padB} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${H - padB} Z"/>`; };
     let grid = '';
     for (let v = 0; v <= top + 1e-9; v += step) grid += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end">${moneyShort(v)}</text>`;
-    const bars = months.map((m, i) => { const cx = padL + cw * i + cw / 2; return `<g>${bar(cx - bw - 1, m.income, 'inc')}${bar(cx + 1, m.costs, 'cost')}<text class="xl" x="${cx}" y="${H - 8}" text-anchor="middle">${m.label}</text><rect class="hit" data-m="${i}" x="${padL + cw * i}" y="0" width="${cw}" height="${H}" tabindex="0" aria-label="${esc(m.long)}: ${money(m.income)} in, ${money(m.costs)} out, ${m.profit < 0 ? 'loss' : 'profit'} ${money(Math.abs(m.profit))}"/></g>`; }).join('');
+    const bars = months.map((m, i) => { const cx = padL + cw * i + cw / 2; return `<g>${bar(cx - bw - 1, m.income, 'inc')}${bar(cx + 1, m.costs, 'cost')}<text class="xl" x="${cx}" y="${H - 8}" text-anchor="middle">${m.label}</text><rect class="hit" data-m="${i}" x="${padL + cw * i}" y="0" width="${cw}" height="${H}" tabindex="0" aria-label="${esc(m.long)}: ${money(m.income)} revenue, ${money(m.costs)} costs, ${m.profit < 0 ? 'loss' : 'profit'} ${money(Math.abs(m.profit))}"/></g>`; }).join('');
     return `<div class="ws-chart" data-months='${esc(JSON.stringify(months.map(m => [m.long, m.income, m.costs, m.profit])))}'>
-      <div class="ws-legend"><span><i class="inc"></i>Money in</span><span><i class="cost"></i>Money out</span></div>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Money in and out for the last 6 months"><g class="grid">${grid}</g>${bars}</svg>
+      <div class="ws-legend"><span><i class="inc"></i>Revenue</span><span><i class="cost"></i>Costs</span></div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and costs for the last 6 months, including unpaid invoices and bills"><g class="grid">${grid}</g>${bars}</svg>
       <div class="ws-charttip" hidden></div>
-      <details class="ws-table-toggle"><summary>Show as a table</summary><table class="ws-table"><thead><tr><th>Month</th><th>Money in</th><th>Money out</th><th>Profit</th></tr></thead><tbody>${months.map(m => `<tr><td>${esc(m.long)}</td><td>${money(m.income)}</td><td>${money(m.costs)}</td><td class="${m.profit < 0 ? 'bad' : ''}">${money(m.profit)}</td></tr>`).join('')}</tbody></table></details>
+      <details class="ws-table-toggle"><summary>Show as a table</summary><table class="ws-table"><thead><tr><th>Month</th><th>Revenue</th><th>Costs</th><th>Profit</th></tr></thead><tbody>${months.map(m => `<tr><td>${esc(m.long)}</td><td>${money(m.income)}</td><td>${money(m.costs)}</td><td class="${m.profit < 0 ? 'bad' : ''}">${money(m.profit)}</td></tr>`).join('')}</tbody></table></details>
     </div>`;
   }
   function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
   function wireChart(main) {
     const c = main.querySelector('.ws-chart'); if (!c) return;
     const data = JSON.parse(c.dataset.months); const tip = c.querySelector('.ws-charttip');
-    const show = el => { const [label, inc, cost, profit] = data[+el.dataset.m]; tip.innerHTML = `<strong>${esc(label)}</strong><span><i class="inc"></i>In ${money(inc)}</span><span><i class="cost"></i>Out ${money(cost)}</span><span>${profit < 0 ? 'Loss' : 'Profit'} ${money(Math.abs(profit))}</span>`; tip.hidden = false; const cr = c.getBoundingClientRect(), r = el.getBoundingClientRect(); tip.style.left = `${Math.min(cr.width - 170, Math.max(0, r.left - cr.left + r.width / 2 - 80))}px`; c.querySelectorAll('.hit').forEach(h => h.classList.toggle('on', h === el)); };
+    const show = el => { const [label, inc, cost, profit] = data[+el.dataset.m]; tip.innerHTML = `<strong>${esc(label)}</strong><span><i class="inc"></i>Revenue ${money(inc)}</span><span><i class="cost"></i>Costs ${money(cost)}</span><span>${profit < 0 ? 'Loss' : 'Profit'} ${money(Math.abs(profit))}</span>`; tip.hidden = false; const cr = c.getBoundingClientRect(), r = el.getBoundingClientRect(); tip.style.left = `${Math.min(cr.width - 170, Math.max(0, r.left - cr.left + r.width / 2 - 80))}px`; c.querySelectorAll('.hit').forEach(h => h.classList.toggle('on', h === el)); };
     const hide = () => { tip.hidden = true; c.querySelectorAll('.hit').forEach(h => h.classList.remove('on')); };
     c.querySelectorAll('.hit').forEach(h => { h.addEventListener('mouseenter', () => show(h)); h.addEventListener('focus', () => show(h)); h.addEventListener('click', () => show(h)); h.addEventListener('blur', hide); });
     c.querySelector('svg').addEventListener('mouseleave', hide);
@@ -326,8 +385,8 @@
   PAGES.team = () => {
     const q = ui.listQ.member || '';
     const list = all('member').filter(m => matchQ(m, q));
-    if (!all('member').length) return lede('Your team: the people who do the work. Add them so you can give them tasks.') + empty('No one added yet.', 'member');
-    return lede('Your team: the people who do the work. We started this list from the roles in your plan. Add names when you are ready.') + `<div class="ws-tools">${listSearch('member', 'Search team')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
+    if (!all('member').length) return lede('Your team directory: add people so you can assign work. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + empty('No one added yet.', 'member');
+    return lede('Your team directory: we started this list from the roles in your plan. Add names when you are ready. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + `<div class="ws-tools">${listSearch('member', 'Search team')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase()));
         return `<tr data-edit="${m.id}" tabindex="0"><td><span class="who">${esc(initials(m.name))}</span>${esc(m.name)}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
@@ -380,12 +439,12 @@
     const rows = obj => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${money(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="ws-muted">Nothing in this period</td></tr>';
     const projects = all('project').map(p => ({ p, ...pnl(from, to, p.id) })).filter(x => x.income || x.costs);
     const ents = all('entry').filter(e => e.date >= from && e.date <= to).sort((a, b) => b.date.localeCompare(a.date));
-    return moneyTabs() + lede('Profit and loss shows whether you made money. Money in comes from invoices you sent and other income. Money out comes from bills and other costs.') + `
+    return moneyTabs() + lede('Profit and loss compares invoiced revenue and recorded costs. It includes unpaid invoices and bills, plus other income and costs you enter. It is not a cash-flow report or your bank balance.') + `
       <div class="ws-tools"><select data-period aria-label="Period">${[['this_month', 'This month'], ['last_month', 'Last month'], ['this_quarter', 'This quarter'], ['this_year', 'This year'], ['all', 'All time']].map(([k, l]) => `<option value="${k}" ${ui.pnlPeriod === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn" data-new="entry" data-preset='{"kind":"income"}'>Add other income</button><button type="button" class="ws-btn" data-new="entry" data-preset='{"kind":"cost"}'>Add other cost</button></div>
-      <div class="ws-tiles three">${tile(`Money in · ${label}`, money(r.income))}${tile(`Money out · ${label}`, money(r.costs))}${tile(r.profit < 0 ? 'Loss' : 'Profit', money(Math.abs(r.profit)), r.income ? `${Math.round(r.profit / r.income * 100)}% of money in` : '', r.profit < 0 ? 'bad' : 'good')}</div>
-      <div class="ws-grid2"><section class="ws-card"><h3>Money in by type</h3><table class="ws-table">${rows(r.incCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.income)}</td></tr></tfoot></table></section>
-      <section class="ws-card"><h3>Money out by category</h3><table class="ws-table">${rows(r.costCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.costs)}</td></tr></tfoot></table></section></div>
-      ${projects.length ? `<section class="ws-card"><h3>By project</h3><div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th class="num">In</th><th class="num">Out</th><th class="num">Profit</th></tr></thead><tbody>${projects.map(x => `<tr><td>${esc(x.p.name)}</td><td class="num">${money(x.income)}</td><td class="num">${money(x.costs)}</td><td class="num ${x.profit < 0 ? 'bad' : ''}">${money(x.profit)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      <div class="ws-tiles three">${tile(`Revenue · ${label}`, money(r.income))}${tile(`Costs · ${label}`, money(r.costs))}${tile(r.profit < 0 ? 'Loss' : 'Profit', money(Math.abs(r.profit)), r.income ? `${Math.round(r.profit / r.income * 100)}% of revenue` : '', r.profit < 0 ? 'bad' : 'good')}</div>
+      <div class="ws-grid2"><section class="ws-card"><h3>Revenue by type</h3><table class="ws-table">${rows(r.incCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.income)}</td></tr></tfoot></table></section>
+      <section class="ws-card"><h3>Costs by category</h3><table class="ws-table">${rows(r.costCats)}<tfoot><tr><td>Total</td><td class="num">${money(r.costs)}</td></tr></tfoot></table></section></div>
+      ${projects.length ? `<section class="ws-card"><h3>By project</h3><div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Project</th><th class="num">Revenue</th><th class="num">Costs</th><th class="num">Profit</th></tr></thead><tbody>${projects.map(x => `<tr><td>${esc(x.p.name)}</td><td class="num">${money(x.income)}</td><td class="num">${money(x.costs)}</td><td class="num ${x.profit < 0 ? 'bad' : ''}">${money(x.profit)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
       <section class="ws-card"><div class="ws-card-head"><h3>Other income and costs</h3></div><p class="ws-small">For things without an invoice or bill, such as cash sales or bank fees.</p>
       ${ents.length ? `<div class="ws-table-wrap"><table class="ws-table ws-click"><tbody>${ents.map(e => `<tr data-edit="${e.id}" tabindex="0"><td>${fmtDate(e.date)}</td><td>${esc(e.category)}${e.note ? `<small>${esc(e.note)}</small>` : ''}</td><td>${chip(L.entry[e.kind])}</td><td class="num">${money(e.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">None in this period.</p>'}</section>`;
   };
@@ -430,7 +489,7 @@
       <div class="ws-row"><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form></section>` : '';
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     return (L && !L.hasPassword ? signin + business : business + signin) + `
-      <section class="ws-card" id="import"><h3>Move my existing data in</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you have and our team will move it in for you. Nothing is shared until you send us a file.</p>
+      <section class="ws-card" id="import"><h3>Request help importing data</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you want to move. Our team will review your request and agree the next steps by email. No data is imported by submitting this form.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Where is your data today?</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">What do you want moved?</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
         <div class="ws-f"><label for="im-size">Roughly how many records?</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
@@ -452,7 +511,7 @@
       const body = Object.fromEntries(new FormData(e.target));
       if (!body.systems.trim()) { e.target.querySelector('#im-sys').focus(); ctx.toast('Tell us where your data is today.'); return; }
       busy = true; const b = e.target.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
-      try { await call('/api/ws/import-request', body); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. We will email you within one working day to agree how to send your file.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
+      try { await call('/api/ws/import-request', body); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. Our team will review it and email you to agree the next steps. No data has been imported yet.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
       catch (err) { if (!err.quiet) ctx.toast(err.message); b.disabled = false; b.textContent = 'Send request'; } finally { busy = false; }
     });
     main.querySelector('#ws-password')?.addEventListener('submit', async e => {
@@ -499,32 +558,53 @@
       <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}<p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
-    sheet.hidden = false; document.body.classList.add('ws-locked');
+    sheet.hidden = false;
     const form = sheet.querySelector('form'), err = sheet.querySelector('.ws-err');
-    const close = () => { sheet.hidden = true; sheet.innerHTML = ''; document.body.classList.remove('ws-locked'); last?.focus?.(); };
-    const last = document.activeElement;
-    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
-    sheet.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    const original = JSON.stringify([...new FormData(form)]);
+    let saving = false;
+    const dirty = () => JSON.stringify([...new FormData(form)]) !== original;
+    const unload = e => { if (saving || dirty()) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', unload);
+    const close = (restore = true) => { focusScope.release(restore); sheet.hidden = true; sheet.innerHTML = ''; window.removeEventListener('beforeunload', unload); };
+    const dismiss = () => {
+      if (saving) { ctx.toast('Please wait until saving finishes.'); return; }
+      if (!dirty() || confirm('Discard your unsaved changes?')) close();
+    };
+    const focusScope = modal(sheet, { initial: () => form.querySelector('input,textarea,select'), dismiss, onRelease: () => window.removeEventListener('beforeunload', unload) });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', dismiss));
+    const setPending = pending => {
+      saving = pending; busy = pending; form.setAttribute('aria-busy', String(pending));
+      form.querySelectorAll('input,textarea,select,button').forEach(el => { el.disabled = pending; });
+      // Disabled fields leave the tab order; keep a visible focus target while saving.
+      if (pending) { form.tabIndex = -1; form.focus({ preventScroll: true }); }
+    };
+    const showError = (message, input) => {
+      err.id = 'ws-form-error'; err.textContent = message; err.hidden = false;
+      if (input) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'ws-form-error'); input.focus(); }
+    };
     const statusSel = form.querySelector('[name=status]'), paidOn = form.querySelector('[name=paid_on]');
     if (statusSel && paidOn) statusSel.addEventListener('change', () => { if (statusSel.value === 'paid' && !paidOn.value) paidOn.value = today(); });
-    setTimeout(() => form.querySelector('input,textarea')?.focus(), 30);
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
       const body = Object.fromEntries(new FormData(form));
+      form.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
       const missing = FIELDS[type].find(([k, , , req]) => req && !String(body[k] || '').trim());
-      if (missing) { err.textContent = `Please fill in “${missing[1]}”.`; err.hidden = false; form.querySelector(`[name=${missing[0]}]`).focus(); return; }
-      for (const [k, , kind] of FIELDS[type]) if (kind === 'money' && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { err.textContent = 'Enter the amount as a number, for example 1500.'; err.hidden = false; form.querySelector(`[name=${k}]`).focus(); return; }
-      busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
+      if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }
+      const invalidEmail = [...form.querySelectorAll('[type=email]')].find(el => !el.validity.valid);
+      if (invalidEmail) { showError('Enter a valid email address.', invalidEmail); return; }
+      for (const [k, , kind] of FIELDS[type]) if (kind === 'money' && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
+      err.hidden = true;
+      setPending(true); const b = form.querySelector('[type=submit]'); b.textContent = 'Saving…';
       try {
         const res = await call(rec ? `/api/ws/r/${type}/${rec.id}` : `/api/ws/r/${type}`, body);
-        upsert(res.record); close(); draw(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
-      } catch (x) { if (!x.quiet) { err.textContent = x.message; err.hidden = false; } } finally { busy = false; if (b.isConnected) { b.disabled = false; b.textContent = rec ? 'Save' : 'Add'; } }
+        upsert(res.record); close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
+      } catch (x) { if (!x.quiet) showError(x.message); } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
     });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {
       if (busy || !confirm(`Delete this ${NAMES[type]}? This cannot be undone.`)) return;
-      busy = true;
-      try { await call(`/api/ws/r/${type}/${rec.id}/delete`, {}); S.records = S.records.filter(r => r.id !== rec.id); if (type === 'project') S.records.forEach(r => { if (r.project === rec.id) r.project = null; }); close(); draw(); ctx.toast('Deleted.'); }
-      catch (x) { if (!x.quiet) { err.textContent = x.message; err.hidden = false; } } finally { busy = false; }
+      setPending(true);
+      try { await call(`/api/ws/r/${type}/${rec.id}/delete`, {}); S.records = S.records.filter(r => r.id !== rec.id); if (type === 'project') S.records.forEach(r => { if (r.project === rec.id) r.project = null; }); close(false); draw(); focusScope.restore(); ctx.toast('Deleted.'); }
+      catch (x) { if (!x.quiet) showError(x.message); } finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
     });
   }
   async function quickSave(type, id, body, msg) {
@@ -537,11 +617,10 @@
     const items = [['task', 'Task'], ['invoice', 'Invoice (money in)'], ['bill', 'Bill (money out)'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Team member'], ['risk', 'Risk']];
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><div class="ws-sheet ws-menu" role="dialog" aria-modal="true" aria-label="Add something new"><header><h2>Add new</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body">${items.map(([t, l]) => `<button type="button" class="ws-menu-item" data-pick="${t}">${l}</button>`).join('')}</div></div>`;
     sheet.hidden = false;
-    const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
+    const close = () => { focusScope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const focusScope = modal(sheet, { initial: () => sheet.querySelector('[data-pick]'), dismiss: close });
     sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
-    sheet.addEventListener('keydown', e => { if (e.key === 'Escape') close(); }, { once: true });
     sheet.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => openForm(b.dataset.pick)));
-    sheet.querySelector('[data-pick]').focus();
   }
 
   /* ---------- profile fields (setup and settings) ---------- */
@@ -555,7 +634,7 @@
       want('size') ? `<div class="ws-f"><label for="pf-size">How many people work in the business?</label><select id="pf-size" name="teamSize">${o.teamSizes.map(s => `<option value="${s}" ${p.teamSize === s ? 'selected' : ''}>${TEAM_LABEL[s] || s}</option>`).join('')}</select></div>` : '',
       want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` : '',
       want('theme') ? `<fieldset class="ws-f ws-choice"><legend>Look</legend>${['dark', 'light'].map(t => `<label><input type="radio" name="theme" value="${t}" ${(p.theme || 'dark') === t ? 'checked' : ''}><span class="sw sw-${t}"></span>${t === 'dark' ? 'Dark' : 'Light'}</label>`).join('')}</fieldset>
-        <fieldset class="ws-f ws-choice"><legend>Colour</legend>${o.accents.map(a => `<label><input type="radio" name="accent" value="${a}" ${(p.accent || 'green') === a ? 'checked' : ''}><span class="sw ac-${a}"></span>${ACCENT_LABEL[a]}</label>`).join('')}</fieldset>` : '',
+        <fieldset class="ws-f ws-choice"><legend>Colour</legend>${o.accents.map(a => `<label><input type="radio" name="accent" value="${a}" ${(p.accent || 'mono') === a ? 'checked' : ''}><span class="sw ac-${a}"></span>${ACCENT_LABEL[a]}</label>`).join('')}</fieldset>` : '',
     ].join('');
   }
   function readProfile(form) {
@@ -605,7 +684,7 @@
   /* ---------- first-time setup ---------- */
   function setup() {
     const o = S.options;
-    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'dark', accent: S.profile?.accent || 'green', logo: S.profile?.logo || null };
+    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'dark', accent: S.profile?.accent || 'mono', logo: S.profile?.logo || null };
     const pr = ctx.pilot.project || {};
     const needProject = ctx.pilot.status !== 'active';
     const steps = [
@@ -686,5 +765,5 @@
     }
     go();
   }
-  window.BLWorkspace = { start };
+  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false) };
 })();

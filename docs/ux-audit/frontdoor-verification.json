@@ -1,0 +1,305 @@
+[
+  {
+    "width": 320,
+    "invited": false,
+    "before": {
+      "width": 320,
+      "height": 568,
+      "scrollWidth": 320,
+      "title": "Request your free plan.",
+      "firstName": {
+        "x": 33,
+        "y": 513.8125,
+        "w": 254,
+        "h": 50,
+        "visible": true
+      },
+      "codeButton": {
+        "x": 33,
+        "y": 1795.09375,
+        "w": 254,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 16,
+        "y": 2100.875,
+        "w": 288,
+        "h": 195,
+        "visible": true
+      },
+      "hitCode": false
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "invited": true,
+    "before": {
+      "width": 320,
+      "height": 568,
+      "scrollWidth": 320,
+      "title": "Your plan starts here.",
+      "firstName": {
+        "x": 33,
+        "y": 789.84375,
+        "w": 254,
+        "h": 50,
+        "visible": false
+      },
+      "codeButton": {
+        "x": 33,
+        "y": 393.375,
+        "w": 254,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 16,
+        "y": 775.15625,
+        "w": 288,
+        "h": 195,
+        "visible": true
+      },
+      "requestOpen": false,
+      "hitCode": true
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/invite/redeem",
+        "body": {
+          "code": "QA-EXPIRED"
+        }
+      },
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "invited": false,
+    "before": {
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "title": "Request your free plan.",
+      "firstName": {
+        "x": 41,
+        "y": 556.171875,
+        "w": 308,
+        "h": 50,
+        "visible": true
+      },
+      "codeButton": {
+        "x": 235.65625,
+        "y": 1663.359375,
+        "w": 113.34375,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 20,
+        "y": 1953.640625,
+        "w": 350,
+        "h": 174,
+        "visible": true
+      },
+      "hitCode": false
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "invited": true,
+    "before": {
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "title": "Your plan starts here.",
+      "firstName": {
+        "x": 41,
+        "y": 718.421875,
+        "w": 308,
+        "h": 50,
+        "visible": false
+      },
+      "codeButton": {
+        "x": 235.65625,
+        "y": 345.453125,
+        "w": 113.34375,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 20,
+        "y": 699.734375,
+        "w": 350,
+        "h": 174,
+        "visible": true
+      },
+      "requestOpen": false,
+      "hitCode": true
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/invite/redeem",
+        "body": {
+          "code": "QA-EXPIRED"
+        }
+      },
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "invited": false,
+    "before": {
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "title": "Request your free plan.",
+      "firstName": {
+        "x": 773.1875,
+        "y": 320.375,
+        "w": 216.890625,
+        "h": 50,
+        "visible": true
+      },
+      "codeButton": {
+        "x": 1107.640625,
+        "y": 1286.359375,
+        "w": 113.34375,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 440,
+        "y": 1579.046875,
+        "w": 560,
+        "h": 153,
+        "visible": true
+      },
+      "hitCode": false
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "invited": true,
+    "before": {
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440,
+      "title": "Your plan starts here.",
+      "firstName": {
+        "x": 773.1875,
+        "y": 598.15625,
+        "w": 216.890625,
+        "h": 50,
+        "visible": false
+      },
+      "codeButton": {
+        "x": 1107.640625,
+        "y": 232.28125,
+        "w": 113.34375,
+        "h": 50,
+        "visible": true
+      },
+      "cookie": {
+        "x": 440,
+        "y": 588.96875,
+        "w": 560,
+        "h": 153,
+        "visible": true
+      },
+      "requestOpen": false,
+      "hitCode": true
+    },
+    "checks": "pass",
+    "requests": [
+      {
+        "path": "/api/invite/redeem",
+        "body": {
+          "code": "QA-EXPIRED"
+        }
+      },
+      {
+        "path": "/api/access-request",
+        "body": {
+          "name": "QA Owner",
+          "business": "QA Business",
+          "email": "qa-owner@example.com",
+          "sector": "Retail",
+          "offer": "plan",
+          "note": "",
+          "consent": true
+        }
+      }
+    ]
+  }
+]

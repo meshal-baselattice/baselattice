@@ -304,7 +304,8 @@ test('pilot address and owner-chosen password: hashed, email-bound, admin can li
   assert.ok(row.login.lastSignInAt);
   assert.equal(JSON.stringify(row).includes('s1$'), false, 'admin never receives the hash');
   const link = (await admin(`/api/admin/pilots/${f.sessionId}/link`, {})).body.access;
-  assert.ok(new Date(link.expiresAt) - Date.now() > 23 * 3600e3, 'admin link lasts a day');
+  assert.ok(new Date(link.expiresAt) - Date.now() > 299000, 'admin recovery link lasts five minutes');
+  assert.ok(new Date(link.expiresAt) - Date.now() <= 300000, 'admin recovery follows the owner link expiry policy');
   assert.equal((await client()('/api/pilot/access/redeem', { token: accessToken({ access: link }) })).status, 200);
   assert.equal((await admin(`/api/admin/pilots/${f.sessionId}/reset-password`, {})).status, 200);
   assert.equal((await client()('/api/pilot/login', { slug: details.slug, email: f.email, password: 'green tiles on site' })).status, 401, 'reset password stops working');

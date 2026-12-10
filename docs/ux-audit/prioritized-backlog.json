@@ -1,0 +1,146 @@
+[
+  {
+    "id": "B01",
+    "priority": "P1",
+    "owner": "Backend + product",
+    "title": "Use one source of truth for plan actions",
+    "problem": "Tasks and Update results edit separate copies. Completing a seeded task does not update pilot/admin progress; editing its owner in the legacy editor does not update Tasks.",
+    "change": "Use canonical action IDs and one storage/editing path, or transactionally synchronize status, owner, due date and notes. Migrate existing seeded records without matching only on display text.",
+    "accept": "Complete, reopen and reassign the same task from every surface. Tasks, Plan & results, owner dashboard and admin progress agree after reload and across two tabs."
+  },
+  {
+    "id": "B02",
+    "priority": "P1",
+    "owner": "Operations + QA",
+    "title": "Verify the complete production activation path",
+    "problem": "The supplied invite and live interview/plan work. Production confirmation/email and authenticated live admin were not verified in this audit.",
+    "change": "Use an authorized test inbox and valid admin access. Test request approval, email arrival, fresh/expired/reused links, safe resend, browser switching, password setup and first-project activation.",
+    "accept": "One request yields one valid invitation; one email link works once for exactly five minutes; expiry does not remove the pilot; another device can recover access; delivery failures show a useful next step."
+  },
+  {
+    "id": "B03",
+    "priority": "P1",
+    "owner": "Business owner + product",
+    "title": "Finish privacy and practical support information",
+    "problem": "The live policy is labeled Draft for review and tells owners to contact us without a contact address/link. The product requests commercially sensitive details.",
+    "change": "Publish an approved, factually accurate notice with the real entity and contact channel. Explain onboarding AI, workspace AI check-ups, retention and service requests consistently. Do not invent credentials, contact details or service levels.",
+    "accept": "Every privacy/support reference leads to a working approved contact route. Copy matches actual data use and link expiry behavior."
+  },
+  {
+    "id": "B04",
+    "priority": "P1 before team rollout",
+    "owner": "Product + backend",
+    "title": "Implement actual team access or keep the owner-only promise explicit",
+    "problem": "Adding a person records a name/role; it does not invite them or provide a sign-in account. Current tasks use free-text assignees.",
+    "change": "Define owner, manager, accounts and contributor permissions. If multi-user access is in scope, add invitations, member IDs, role checks and revocation. Keep the current directory clearly labeled until then.",
+    "accept": "A new member sees only permitted business records; owner-only settings/financial operations cannot be changed by a contributor; revoked members lose access. Renaming a person preserves their task assignments."
+  },
+  {
+    "id": "B05",
+    "priority": "P2",
+    "owner": "Frontend + product",
+    "title": "Shorten pilot setup and preserve unfinished setup",
+    "problem": "Owners complete four more steps after approving the plan, including optional logo/theme choices. Root reproduced losing the changed company name and team size on reload before final setup.",
+    "change": "Start with prefilled business/currency and one live project. Put logo/theme in Settings. Save completed setup steps and show Resume setup after reload.",
+    "accept": "An owner reaches one live project without uploading a logo or choosing colors. Reload/Back/session recovery preserve the last completed step and its values."
+  },
+  {
+    "id": "B06",
+    "priority": "P2",
+    "owner": "Frontend + product",
+    "title": "Make plan review decisive and brief",
+    "problem": "The live one-page plan is seven parts and 7501px tall at 390px. Checklists look like operational completion; assumption responses are device-local and Not quite can remain unresolved.",
+    "change": "Lead with one clear workflow, actions/owners, baseline/target and the decision required. Keep detail expandable. Separate Read/reviewed from Done. Require correction or explicit acknowledgment of disputed assumptions; persist meaningful review state.",
+    "accept": "The owner can identify the first action, responsible role and success measure from the initial summary. A marked error is resolved or deliberately acknowledged before confirmation; another device shows the same review state."
+  },
+  {
+    "id": "B07",
+    "priority": "P2",
+    "owner": "Frontend + accessibility",
+    "title": "Complete mobile drawer and real-device accessibility checks",
+    "problem": "The interview Map overlays the composer without a full modal keyboard pattern. Viewport emulation does not verify an actual mobile keyboard, screen reader or screen zoom.",
+    "change": "Give Map the same focus/inert/Escape/restore behavior as other dialogs. Test real Safari/iOS and Chrome/Android with keyboard open, 200% text, VoiceOver/TalkBack, reduced motion and long business names.",
+    "accept": "Focus cannot move to hidden chat controls; Escape/Back closes predictably; close restores Map focus; every input and CTA remains reachable with keyboard and large text."
+  },
+  {
+    "id": "B08",
+    "priority": "P2",
+    "owner": "Backend + admin UX",
+    "title": "Turn admin into an actionable business queue",
+    "problem": "Lists lack search/status filters/paging; needs-attention links drop the selected business context. Capped lists of 200 cannot support lifetime-funnel claims.",
+    "change": "Default to Waiting for action; add business/email search, status filters, pagination and record-specific links. Define funnel cohorts/time ranges and separate exact counters from sampled/listed rows.",
+    "accept": "Find and act on a named business without scanning every table. Counts remain accurate beyond 200 records and show their period/cohort."
+  },
+  {
+    "id": "B09",
+    "priority": "P2",
+    "owner": "Backend + operations",
+    "title": "Expose invitation and email delivery lifecycle",
+    "problem": "Copying existing links is fixed locally, but invitation delivery state, deliberate resend, bounces and complaints are not visible in the reviewed admin UI.",
+    "change": "Persist requested/sent/failed/bounced delivery outcomes and last attempt time. Add a guarded resend flow that explains whether a previous access link is replaced. Connect the appropriate operational notifications and suppression handling.",
+    "accept": "Admin can explain whether the owner received a usable link, recover without creating duplicate codes, and identify an undeliverable address. Inbox delivery is separately verified."
+  },
+  {
+    "id": "B10",
+    "priority": "P2",
+    "owner": "Product + frontend",
+    "title": "Clarify first-time login and account recovery",
+    "problem": "A fresh /pilot visit leads with a password owners may not have set. First-time and forgotten-password guidance share a long secondary control.",
+    "change": "Offer distinct First time? Get your secure link and returning-owner password paths. Add show/hide password and a stable copyable workspace address after setup.",
+    "accept": "A first-time owner reaches the link route without attempting a nonexistent password; a returning owner signs in and can copy the business address; recovery preserves the pilot."
+  },
+  {
+    "id": "B11",
+    "priority": "P2",
+    "owner": "Product + privacy",
+    "title": "Make workspace AI processing an intentional choice",
+    "problem": "Automatic assistant takeover is fixed locally. A due weekly check-up still sends workspace data to AI on load, potentially including business contacts, without a fresh in-context choice.",
+    "change": "Decide and clearly explain the check-up policy at pilot activation. Provide an understandable on/off choice and just-in-time explanation of which data is processed. Keep rule-based alerts available independently.",
+    "accept": "An owner can identify when AI processes records and control the optional check-up. Turning it off prevents a background check-up request while retaining non-AI workspace functions."
+  },
+  {
+    "id": "B12",
+    "priority": "P2",
+    "owner": "Product + data model",
+    "title": "Set the financial feature boundary",
+    "problem": "Cash/accrual labels and currency precision are fixed locally. The current invoice model still has whole-invoice paid states and no partial-payment, tax, credit-note or reconciliation workflow.",
+    "change": "Position this as a management tracker unless fuller accounting is built. Before broad financial adoption, define partial payments, tax handling, corrections, currency, paid/issue dates and import duplication rules with business users.",
+    "accept": "Owners understand the totals and limitations. Any supported partial payment or correction produces consistent outstanding balances, revenue/cost totals and audit history."
+  },
+  {
+    "id": "B13",
+    "priority": "P2",
+    "owner": "Product + operations",
+    "title": "Complete the manual import journey",
+    "problem": "Import is a service request, not a working connector or upload/import flow. Copy is clearer locally, but owners cannot follow status or approve a data preview.",
+    "change": "Show request received, file transfer agreed, preview ready, approved and complete. Define secure transfer, row mapping, duplicate detection, reconciliation and who resolves errors.",
+    "accept": "An owner can see what is requested versus imported, verify totals before acceptance, and recover from a rejected row without duplicate records."
+  },
+  {
+    "id": "B14",
+    "priority": "P2",
+    "owner": "Frontend + backend",
+    "title": "Enforce pilot eligibility and protect edits",
+    "problem": "The form no longer guesses sector, but unrelated sectors can still select the construction/interiors pilot. Workspace record writes also lack a revision/conflict contract comparable to pilot actions.",
+    "change": "Validate offer eligibility on both client and server. Add record versions or another explicit concurrency policy for business data, with preserved drafts when another tab changes a record.",
+    "accept": "Ineligible combinations explain the next available offer. Two tabs cannot silently overwrite one another; the second writer sees a conflict and retains their draft."
+  },
+  {
+    "id": "B15",
+    "priority": "P3",
+    "owner": "Content + design",
+    "title": "Unify business-owner language and sharing",
+    "problem": "Some copy addresses founders, metadata describes a different promise, and the sample plan is very long on mobile.",
+    "change": "Use business owner / your business consistently. Match page titles, social metadata and CTA outcomes. Provide a short printable plan summary and progressive detail; add a lightweight feedback route for professional reviewers.",
+    "accept": "A shared link, homepage, invitation and pilot all describe the same offer and next step. A reviewer can understand the product without creating operational records."
+  },
+  {
+    "id": "B16",
+    "priority": "P2",
+    "owner": "Backend + assistant",
+    "title": "Make assistant actions safe after partial failures",
+    "problem": "The frontend prevents double-click duplication, but record creation and marking an assistant suggestion as saved are separate requests. A successful create followed by failed history save can offer Add again after reload. This is a source-confirmed failure risk, not a reproduced production failure.",
+    "change": "Apply suggestions through a server endpoint keyed by message/action identity. Make the record change and completed-action marker atomic or otherwise idempotent. Return the existing result when retried.",
+    "accept": "Inject a failure after record persistence and before suggestion history persistence, then reload and retry. Exactly one business record exists and the suggestion shows the saved result."
+  }
+]

@@ -348,15 +348,19 @@ app.post('/api/admin/invites', needAdmin, wrap(async (req, res) => {
   let to = clean(b.email, 200), name = clean(b.name, 120), business = label;
   if (to && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return res.status(400).json({ error: 'That email address does not look right.' });
   const r = requestId ? await store.getRequest(requestId) : null;
+  if (requestId && !r) return res.status(404).json({ error: 'That access request was not found. Refresh the requests list.' });
   if (r) { to = r.email; name = r.name; business = r.business; }
-  const inv = await store.createInvite({
+  const details = {
     label, budget_usd: Number.isFinite(budget) ? budget : null,
     max_sessions: Math.min(20, Math.max(1, Number(b.max_sessions) || 1)),
     expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
     email: to || null, theme,
-  });
+  };
+  const result = r ? await store.inviteRequest(requestId, details) : { invite: await store.createInvite(details), created: true };
+  if (!result.invite) return res.status(409).json({ error: 'That request has changed. Refresh the requests list before inviting.' });
+  const inv = result.invite;
   const link = `${baseUrl(req)}/start?code=${inv.code}`;
-  if (r) await store.updateRequest(requestId, { status: 'invited', invite_code: inv.code });
+  if (!result.created) return res.json({ code: inv.code, link, existing: true, email: { sent: false, reason: 'This request already has an invite. No additional email was sent.', ...(to ? { to } : {}) } });
   let email = { sent: false, reason: 'No email address given.' };
   if (to) {
     email = await sendInvite({ to, name, business, code: inv.code, link, expiresAt: inv.expires_at, theme });

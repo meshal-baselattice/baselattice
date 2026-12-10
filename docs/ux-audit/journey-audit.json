@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-09",
+  "live": {
+    "url": "https://baselattice.com/start?code=[provided invite]",
+    "inviteRedeemed": true,
+    "answersSaved": 5,
+    "replyTimesMs": [
+      7214,
+      9184,
+      11355,
+      9250,
+      8410
+    ],
+    "planObservedByMs": 36444,
+    "planHeightPx": 7501,
+    "errors": [],
+    "httpErrors": []
+  },
+  "isolated": {
+    "handoff": true,
+    "tokenRemoved": true,
+    "firstProject": true,
+    "passwordSetup": true,
+    "passwordLogin": true,
+    "reloadPersistence": true,
+    "setupDraftLoss": true,
+    "liveAdminVerified": false,
+    "liveEmailTested": false
+  },
+  "limits": [
+    "Live admin credential was rejected once; authenticated admin tested with synthetic local records.",
+    "Production plan confirmation/email was not triggered; pilot handoff tested locally with email disabled.",
+    "Chrome viewport emulation; real iOS/Android, screen-reader, slow mobile networks and SES inbox delivery not verified."
+  ]
+}

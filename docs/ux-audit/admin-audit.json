@@ -1,0 +1,415 @@
+{
+  "project": "BaseLattice",
+  "date": "2026-12-09",
+  "scope": "Admin source plus hands-on sanitized local Chrome QA",
+  "production_mutations": false,
+  "environment": {
+    "source_snapshot": "/private/tmp/baselattice-admin-audit-tdgouotf",
+    "url": "http://127.0.0.1:3102",
+    "data": "synthetic only",
+    "ai": "mock",
+    "email": "disabled",
+    "aws": "disabled",
+    "viewports": [
+      [
+        1440,
+        1000
+      ],
+      [
+        390,
+        844
+      ]
+    ]
+  },
+  "findings": [
+    {
+      "id": "ADM-01",
+      "severity": "high",
+      "title": "Double-clicking Invite creates duplicate codes",
+      "evidence_level": "browser_observed",
+      "reproduction": "Requests: stall POST /api/admin/invites, double-click Invite, then release both calls.",
+      "observed": "Two POSTs were sent while the button stayed enabled; two different active codes were created for Cedar Interiors.",
+      "recommended_fix": "Guard each mutation while pending, disable controls and show progress. Add backend request-level idempotency to prevent duplicates across tabs/retries.",
+      "source": [
+        "public/assets/admin.js:208",
+        "server/app.js:341"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-requests.png"
+      ],
+      "resolution": "Fixed in UI; parent also added backend request idempotency."
+    },
+    {
+      "id": "ADM-02",
+      "severity": "high",
+      "title": "Failed invitation and AI pause actions give no visible feedback",
+      "evidence_level": "browser_observed",
+      "reproduction": "Fulfill either POST /api/admin/invites (request-row Invite) or POST /api/admin/settings with a synthetic 503 error.",
+      "observed": "Both produced an unhandled page error, zero visible error text, and zero alert dialogs. Pause button continued to say Pause all AI now.",
+      "recommended_fix": "Use one error boundary for every action with visible status, a safe retry and preserved form values. Handle expired authentication centrally.",
+      "source": [
+        "public/assets/admin.js:187",
+        "public/assets/admin.js:208"
+      ],
+      "screenshots": [],
+      "resolution": "Fixed: shared error/retry, pending state and authentication recovery. Modal failures stay inside active dialog."
+    },
+    {
+      "id": "ADM-03",
+      "severity": "medium",
+      "title": "Canceling import completion still saves Done",
+      "evidence_level": "browser_observed",
+      "reproduction": "Data imports: select Done and cancel the optional-note prompt.",
+      "observed": "The POST still saved status done. Native prompt cancel was converted to an empty string.",
+      "recommended_fix": "Treat null as cancel, restore the previous select value and do not issue a write. Replace prompt with a labeled inline editor.",
+      "source": [
+        "public/assets/admin.js:200"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-mobile-imports.png"
+      ],
+      "resolution": "Fixed: Cancel restores selection and makes no write."
+    },
+    {
+      "id": "ADM-04",
+      "severity": "high",
+      "title": "Onboarding dialog is inaccessible to keyboard and screen reader users",
+      "evidence_level": "browser_observed",
+      "reproduction": "Onboardings: activate View, press Tab, then Escape.",
+      "observed": "Focus remained on the background View button; Tab moved to another background View; Escape did not close. Dialog has no aria-labelledby.",
+      "recommended_fix": "Add a title/name, focus transfer, Tab containment, background inertness, Escape, close affordance near top and focus restoration.",
+      "source": [
+        "public/admin.html:32",
+        "public/assets/admin.js:241"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-dialog-keyboard.png"
+      ],
+      "resolution": "Fixed: name, focus, inert background, trap, Escape and restoration."
+    },
+    {
+      "id": "ADM-05",
+      "severity": "high",
+      "title": "Mobile actions are hidden far offscreen in dense tables",
+      "evidence_level": "browser_observed",
+      "reproduction": "Open Requests at 390 x 844.",
+      "observed": "The table is 944 px wide inside 356 px; action column starts around x868. Business, status and Invite require horizontal searching.",
+      "recommended_fix": "Use mobile record cards or stacked labeled rows with business, status and primary action visible; preserve semantic table view on desktop.",
+      "source": [
+        "public/assets/admin.js:61",
+        "public/assets/app.css:93"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-mobile-requests.png",
+        "/private/tmp/baselattice-ux-audit/admin-mobile-onboardings.png",
+        "/private/tmp/baselattice-ux-audit/admin-mobile-imports.png",
+        "/private/tmp/baselattice-ux-audit/admin-mobile-invites.png"
+      ],
+      "resolution": "Fixed: labeled mobile record cards at 320px/390px."
+    },
+    {
+      "id": "ADM-06",
+      "severity": "medium",
+      "title": "Existing invitation cannot be copied or resent from Invites",
+      "evidence_level": "source_and_browser_observed",
+      "reproduction": "Create an invite; navigate away; open Invites.",
+      "observed": "Only Code, For, Used, AI budget, Expires and Revoke are displayed. No existing link copy or delivery state exists.",
+      "recommended_fix": "Persist delivery outcome and show recipient, validity/usage status, Copy link and Resend. Resend should reuse the valid invitation and disclose when it invalidates an older one.",
+      "source": [
+        "public/assets/admin.js:86",
+        "server/app.js:352"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-invites.png"
+      ],
+      "resolution": "Partly fixed: Copy invite link, recipient and explicit ready/used/expired/revoked state. Persistent delivery logs/resend remain follow-up."
+    },
+    {
+      "id": "ADM-07",
+      "severity": "medium",
+      "title": "Admin pilot links last 24 hours despite the five-minute owner-link policy",
+      "evidence_level": "source_and_browser_observed",
+      "reproduction": "Inspect Pilots helper copy and POST /api/admin/pilots/:id/link.",
+      "observed": "Admin helper copy says 24 hours; route explicitly passes 24 hours. Default owner route uses five minutes.",
+      "recommended_fix": "Align all owner access links to the agreed five-minute validity, or explicitly document an intentional admin-recovery exception in product requirements and copy.",
+      "source": [
+        "public/assets/admin.js:133",
+        "server/pilot.js:315",
+        "server/pilot.js:7"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-mobile-pilots.png"
+      ],
+      "resolution": "Admin UI aligned to five minutes; parent aligned backend."
+    },
+    {
+      "id": "ADM-08",
+      "severity": "high",
+      "title": "Delete confirmation understates deletion scope",
+      "evidence_level": "source_observed",
+      "reproduction": "Open an onboarding detail and choose Delete this onboarding.",
+      "observed": "Confirmation names onboarding and answers, but store.deleteSession removes all S# records including pilot, password/login, assistant history, workspace profile and business records.",
+      "recommended_fix": "Name the business and the full workspace/pilot scope before deletion; require explicit confirmation and show which records remain.",
+      "source": [
+        "public/assets/admin.js:253",
+        "server/store.js:114"
+      ],
+      "screenshots": [],
+      "resolution": "Fixed confirmation copy and visible deletion scope; no production deletion performed."
+    },
+    {
+      "id": "ADM-09",
+      "severity": "medium",
+      "title": "Changing import status silently removes existing operator notes",
+      "evidence_level": "source_observed",
+      "reproduction": "Save a note for Done/Declined, then change status to In progress/New.",
+      "observed": "Handler sends an empty note for other statuses and route replaces admin_note with null.",
+      "recommended_fix": "Preserve the existing note unless the operator explicitly edits or clears it.",
+      "source": [
+        "public/assets/admin.js:200",
+        "server/app.js:337"
+      ],
+      "screenshots": [],
+      "resolution": "Fixed: changing nonterminal status preserves existing note."
+    },
+    {
+      "id": "ADM-10",
+      "severity": "medium",
+      "title": "Overview claims exact lifetime totals but lists are capped at 200",
+      "evidence_level": "source_observed",
+      "reproduction": "Load overview after more than 200 requests, invites or sessions exist.",
+      "observed": "Funnel totals use lengths of capped store lists; copy says every request and Activity says exact totals. Not reproduced at scale; source path verified.",
+      "recommended_fix": "Maintain aggregate counters or return count and paging metadata, with a visible date range and cohort definition.",
+      "source": [
+        "server/app.js:318",
+        "server/store.js:61",
+        "server/store.js:71",
+        "server/store.js:88",
+        "public/assets/admin.js:53"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-overview.png"
+      ],
+      "resolution": "Open: capped lists still need true counters and pagination."
+    },
+    {
+      "id": "ADM-11",
+      "severity": "medium",
+      "title": "AI pause promises immediate cancellation that the server does not perform",
+      "evidence_level": "source_observed",
+      "reproduction": "Pause while a live AI call is already in progress.",
+      "observed": "Copy says every AI call stops immediately; server checks aiEnabled before initiating a call, without aborting in-flight calls. No live AI used for this audit.",
+      "recommended_fix": "Say New AI requests are paused; calls already in progress may complete, or implement and verify cancellation.",
+      "source": [
+        "public/assets/admin.js:106",
+        "server/ai.js:44"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-cost.png"
+      ],
+      "resolution": "Fixed promise: new requests pause, in-flight requests may complete."
+    },
+    {
+      "id": "ADM-12",
+      "severity": "low",
+      "title": "Needs attention links lose the selected business context",
+      "evidence_level": "source_and_browser_observed",
+      "reproduction": "Select the Harbor Retail credit item in Overview.",
+      "observed": "Navigation goes to the general Pilots tab rather than opening or focusing that business.",
+      "recommended_fix": "Deep-link to a record with a stable ID and focus/highlight its action. Add search and filters as volume grows.",
+      "source": [
+        "public/assets/admin.js:38"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-overview.png"
+      ],
+      "resolution": "Open: record-specific deep links and queue filters."
+    },
+    {
+      "id": "ADM-13",
+      "severity": "medium",
+      "title": "Project status and start date can contradict one another",
+      "evidence_level": "browser_observed",
+      "reproduction": "Synthetic ready pilot has no project; synthetic active project has a future start date.",
+      "observed": "Ready cards say Not started yet show Started as creation date. Future-dated active project says Project running.",
+      "recommended_fix": "Separate Workspace created, Scheduled start and Actual start. Derive Scheduled/Running/Completed from real project dates/state.",
+      "source": [
+        "public/assets/admin.js:126"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-mobile-pilots.png"
+      ],
+      "resolution": "Open: scheduled/project start status needs refined model."
+    },
+    {
+      "id": "ADM-14",
+      "severity": "low",
+      "title": "Active mobile navigation item can remain clipped or invisible",
+      "evidence_level": "browser_observed",
+      "reproduction": "Open /admin#cost or /admin#pilots directly on mobile.",
+      "observed": "Horizontally scrollable tabs start at Overview, and active tab may be offscreen with no overflow cue.",
+      "recommended_fix": "Scroll the active tab into view and add an overflow affordance, or use a labeled compact navigation menu.",
+      "source": [
+        "public/assets/admin.css:2",
+        "public/assets/admin.js:173"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-mobile-pilots.png"
+      ],
+      "resolution": "Fixed: current tab scrolls into view, visible overflow bar, sticky tabs below header."
+    },
+    {
+      "id": "ADM-15",
+      "severity": "medium",
+      "title": "Admin plan review exposes raw JSON rather than a readable business plan",
+      "evidence_level": "source_and_browser_observed",
+      "reproduction": "View a confirmed onboarding and scroll to Plan.",
+      "observed": "All plan content is serialized JSON inside a pre element rather than the business-oriented sections owners see.",
+      "recommended_fix": "Render the same structured plan summary as the customer page with a separate optional technical/raw-data disclosure.",
+      "source": [
+        "public/assets/admin.js:249"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-dialog-keyboard.png"
+      ],
+      "resolution": "Improved: readable plan workflow/roles/signals/measures/assumptions; full JSON moved into a disclosure; map/conversation disclosures."
+    },
+    {
+      "id": "ADM-16",
+      "severity": "low",
+      "title": "Login validation is not announced and has no pending state",
+      "evidence_level": "source_observed",
+      "reproduction": "Submit a wrong admin password or submit repeatedly on a slow connection.",
+      "observed": "Login error div has no live-region role; button remains enabled during request.",
+      "recommended_fix": "Announce errors, disable submit during authentication and retain keyboard focus in the form.",
+      "source": [
+        "public/admin.html:26",
+        "public/assets/admin.js:257"
+      ],
+      "screenshots": [],
+      "resolution": "Fixed: announced login error and disabled pending submit."
+    },
+    {
+      "id": "ADM-17",
+      "severity": "medium",
+      "title": "No search, queue filters or pagination for operational lists",
+      "evidence_level": "source_and_browser_observed",
+      "reproduction": "Find one new request among existing invited/declined records.",
+      "observed": "New requests are mixed in chronological lists with no search or status filtering; all tabs cap records without paging.",
+      "recommended_fix": "Default actionable queues to waiting items, add status/search, show counts and paginate historical records.",
+      "source": [
+        "public/assets/admin.js:61",
+        "server/store.js:61"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-desktop-requests.png"
+      ],
+      "resolution": "Open: status/search filters and server pagination."
+    },
+    {
+      "id": "ADM-18",
+      "severity": "low",
+      "title": "System backup wording is inferred from storage type",
+      "evidence_level": "source_observed",
+      "reproduction": "Overview with DynamoDB store.",
+      "observed": "UI writes DynamoDB (backed up) based only on store name, without checking backup configuration.",
+      "recommended_fix": "Show DynamoDB, with a separate verified backup-health signal if available.",
+      "source": [
+        "public/assets/admin.js:55"
+      ],
+      "screenshots": [],
+      "resolution": "Fixed: storage label no longer asserts backups."
+    },
+    {
+      "id": "ADM-19",
+      "severity": "medium",
+      "title": "A successful mutation could hide a subsequent refresh failure",
+      "evidence_level": "browser_observed_and_fixed",
+      "reproduction": "Save spending limits successfully, then return 503 for GET /api/admin/overview.",
+      "observed": "Before the fix, load caught the GET error and action replaced the error/retry with success, leaving stale dashboard state.",
+      "recommended_fix": "Propagate refresh failure distinctly from mutation failure and offer a GET-only retry. Keep created invitation links available.",
+      "source": [
+        "public/assets/admin.js:50",
+        "public/assets/admin.js:85"
+      ],
+      "screenshots": [
+        "/private/tmp/baselattice-ux-audit/admin-fixed-refresh-failure.png"
+      ],
+      "resolution": "Fixed and tested: settings save plus two refresh failures made one POST and three GETs; invite save plus refresh failure made one POST and two GETs. No write repeated by refresh retry."
+    }
+  ],
+  "raw_browser_results": "/private/tmp/baselattice-admin-browser-results.json",
+  "changes_authorized_by_parent": [
+    "prevent duplicate mutations",
+    "visible errors/retry and preserve form values",
+    "cancel imports correctly",
+    "accessible dialog",
+    "mobile rows with visible actions"
+  ],
+  "note": "Source pointers refer to initial audited checkout before authorized fixes; findings are not claims that production holds identical data or deployment.",
+  "changes": {
+    "files": [
+      "public/admin.html",
+      "public/assets/admin.js",
+      "public/assets/admin.css"
+    ],
+    "production_deployed": false,
+    "tests": [
+      {
+        "path": "/private/tmp/baselattice-admin-regression-results.json",
+        "status": "passed",
+        "checks": [
+          "Dialog name, initial focus, forward/reverse trap, Escape, inert background and focus restoration",
+          "Cancel import update performs no write and restores previous status",
+          "Failed settings save visibly reports error, preserves limits and offers retry",
+          "Invitation error is visible; retry preserves payload and shows actual email delivery result with copy action",
+          "Idempotent existing-invite response is presented as recovery, with no additional delivery claimed",
+          "Expired-session action returns to login and restores unsaved limit values after authentication",
+          "Changing nonterminal import status preserves the existing operator note",
+          "Double-click request Invite issues exactly one POST and disables both row actions while pending",
+          "All six operator record views fit 320px and 390px with no page/table overflow and action buttons inside viewport",
+          "No uncaught page errors during exercised success/failure/keyboard flows"
+        ]
+      },
+      {
+        "path": "/private/tmp/baselattice-admin-modal-error-results.json",
+        "status": "passed",
+        "details": {
+          "check": "Failed delete is announced, focused, and retryable inside the active dialog; main remains inert",
+          "attempts": 2,
+          "errors": [],
+          "productionMutation": false,
+          "syntheticServerMutation": false
+        }
+      },
+      {
+        "path": "/private/tmp/baselattice-admin-refresh-error-results.json",
+        "status": "passed",
+        "details": {
+          "checks": [
+            "Successful settings POST followed by overview503 keeps a combined saved/refresh-error notice",
+            "A failed refresh-only retry retains recovery and never repeats the mutation",
+            "A successful refresh-only retry fetches persisted settings and clears recovery",
+            "Successful invite followed by overview503 retains its created code and Copy link",
+            "Invite refresh-only retry does not create another invite"
+          ],
+          "settings": {
+            "writes": 1,
+            "reads": 3,
+            "retriedWrites": 0,
+            "successfulSavedValue": "78"
+          },
+          "invites": {
+            "writes": 1,
+            "reads": 2,
+            "retriedWrites": 0
+          },
+          "errors": [],
+          "productionMutation": false
+        }
+      }
+    ],
+    "syntax_check": "node --check public/assets/admin.js passed",
+    "after_screenshots": "/private/tmp/baselattice-ux-audit/admin-fixed-*"
+  }
+}

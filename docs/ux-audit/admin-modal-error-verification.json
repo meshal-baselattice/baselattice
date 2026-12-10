@@ -1,0 +1,7 @@
+{
+  "check": "Failed delete is announced, focused, and retryable inside the active dialog; main remains inert",
+  "attempts": 2,
+  "errors": [],
+  "productionMutation": false,
+  "syntheticServerMutation": false
+}
