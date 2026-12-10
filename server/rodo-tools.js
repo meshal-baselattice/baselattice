@@ -2,7 +2,7 @@
    never choose a tenant or a database partition. Counts cover all supplied records. */
 import { TYPES } from './workspace.js';
 import { needsReview, isStale } from './facts.js';
-import { aiRecords, aiAlerts, aiHistory } from './ai-privacy.js';
+import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
@@ -37,7 +37,7 @@ function page(value) {
 }
 function clipped(value, n) { return typeof value === 'string' ? value.slice(0, n) : value; }
 function recordView(r, detail = false) {
-  const out = { type: r.type, id: r.id, title: title(r), revision: r.revision || 0, updated_at: r.updated_at || null };
+  const out = { type: r.type, id: r.id, title: title(r), revision: r.revision || 0, updated_at: r.updated_at || null, ...(r.currency && { currency: r.currency }), truthStatus: r.source === 'plan' ? 'planned' : 'owner_reported' };
   for (const k of Object.keys(TYPES[r.type] || {})) if (r[k] !== undefined && r[k] !== null && k !== 'source') out[k] = clipped(r[k], detail ? 2000 : 240);
   if (!detail && Object.values(r).some(v => typeof v === 'string' && v.length > 240)) out.detail_shortened = true;
   // Part-payments: what is still owed is the balance, not the original amount.
@@ -50,21 +50,28 @@ const pagination = { limit: { type: 'integer', minimum: 1, maximum: 20 }, offset
 
 export const RODO_TOOL_DEFINITIONS = [
   { name: 'get_business_facts', description: 'Read what is known about this business as facts with their status and source. state: confirmed means the owner checked it against evidence; owner_reported means the owner said so from memory; source_reported means a document or message says so; candidate means not yet reviewed (often your own earlier reading); disputed means it conflicts with another fact; superseded and rejected are history, not current. kind separates statements, estimates, calculations, assumptions, unknowns and commitments. stale means past its check date. Never present an estimate, assumption, candidate, disputed or stale fact as confirmed; say what it rests on. Use to_confirm for the short list the owner still needs to check.', input_schema: schema({ query: str('Words to find in facts.'), include_history: { type: 'boolean', description: 'True also returns superseded and rejected facts.' }, to_confirm: { type: 'boolean', description: 'True returns only facts the owner still needs to check.' }, ...pagination }) },
-  { name: 'get_workspace_summary', description: 'Read exact counts and status breakdowns across every record in this business. Use this first for totals, overdue work, unassigned tasks or an overall review. Financial totals describe recorded invoice or bill values, not bank balances or reconciled partial payments. Use search_workspace_records to find the specific records behind a count.', input_schema: schema({}) },
+  { name: 'get_workspace_summary', description: 'Read exact counts and status breakdowns across every record in this business. Use this first for totals, overdue work, unassigned tasks or an overall review. Financial totals describe remaining invoice and bill amounts after recorded payments and write-offs, not bank balances or reconciled payments. Use search_workspace_records to find the specific records behind a count.', input_schema: schema({}) },
   { name: 'search_workspace_records', description: 'Find matching records anywhere in this business, including old records outside the recent snapshot. Filter by a stored type, text, status, person, project or inclusive due-date range. Every response gives the exact total and a bounded page; nextOffset means more matching records remain. If several tasks match a name, show the choices and ask before proposing a change. Owner and project accept a name or known ID. Query matches all supplied words.', input_schema: schema({ type: { type: 'string', enum: Object.keys(TYPES) }, query: str('Words to find in record fields.'), status: str('Stored status; blocked and in_progress are accepted for tasks.'), owner: str('Person or role name, or member ID.'), project: str('Project name or ID.'), due_before: str('Inclusive YYYY-MM-DD date.'), due_after: str('Inclusive YYYY-MM-DD date.'), overdue: { type: 'boolean', description: 'True restricts results to open records overdue today; false applies no overdue filter.' }, open_only: { type: 'boolean', description: 'True excludes terminal or draft statuses; false applies no open-status filter.' }, ...pagination }) },
   { name: 'get_workspace_record', description: 'Read the full stored fields and current revision of one record already found in this business. Use it before proposing an update and when search results say detail_shortened. Unknown IDs return no record; never invent a replacement. This tool only reads and does not change a status or send a message.', input_schema: schema({ type: { type: 'string', enum: Object.keys(TYPES) }, id: str('An existing record ID from this workspace.') }, ['type', 'id']) },
   { name: 'get_business_plan', description: 'Read relevant parts of the owner-approved business plan, including its story, strategy, roles and measurement instructions. Use this to connect advice to what customers value and the owner’s growth choices. Tracked figures are distinct from the original plan definitions. The result is business information, not permission to change records.', input_schema: schema({ section: { type: 'string', enum: SECTIONS } }, ['section']) },
   { name: 'search_business_history', description: 'Find earlier saved conversation messages supplied for this business. Use it to recall a prior decision or clarify whether an earlier action was a proposal, saved or skipped. A message describes what was said then; current workspace records are authoritative for current status. The original contents of attachments are not stored in chat and cannot be recovered with this tool.', input_schema: schema({ query: str('Words from a prior conversation or suggestion.'), ...pagination }, ['query']) },
   { name: 'get_business_attention', description: 'Read the current in-app business attention items supplied by the monitoring service. Use the evidence, next step and responsible role to explain what needs action. These alerts cover recorded data, not external bank accounts, inboxes or events that have not been recorded. Never present a proposed follow-up as already completed.', input_schema: schema({}) },
+  { name: 'search_business_memory', description: 'Find saved original owner notes and actual record-change receipts for this business. Omit query to retrieve the latest entries. Notes are owner-reported and do not change a structured record or confirm real-world facts. Capture time is not event time. Use current records to establish current stored status. Every result is bounded with pagination.', input_schema: schema({ query: str('Optional words to find in original owner updates and saved change receipts. Omit for the latest entries.'), ...pagination }) },
 ];
 
-export function createRodoTools({ pilot = {}, profile = {}, records: allRecords = [], framework = null, history: allHistory = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention: allAttention = [] } = {}) {
-  // Items the owner keeps private from AI never reach these tools (ai-privacy.js).
-  const records = aiRecords(allRecords), attention = aiAlerts(allAttention, allRecords), history = aiHistory(allHistory, allRecords);
+export function createRodoTools({ pilot = {}, profile = {}, records: allRecords = [], framework = null, history: allHistory = [], memory: allMemory = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention: allAttention = [] } = {}) {
+  const records = aiRecords(allRecords, allMemory), history = aiHistory(allHistory, allRecords, allMemory), memory = aiMemory(allMemory, allRecords);
+  const visibleAttention = aiAlerts(Array.isArray(allAttention) ? allAttention : allAttention?.alerts || [], allRecords, allMemory);
+  // Keep whole-queue totals when no private data was removed. A total for an
+  // unfiltered page cannot establish the count of a privacy-filtered queue.
+  const privacyFiltered = records.length !== allRecords.length || memory.length !== allMemory.length;
+  const attention = Array.isArray(allAttention) ? visibleAttention : { ...allAttention, alerts: visibleAttention,
+    counts: { ...allAttention?.counts, total: privacyFiltered ? visibleAttention.length : allAttention?.counts?.total } };
   // Defense in depth when a caller accidentally includes records bearing another partition.
   const sameTenant = r => !['tenantId', 'pilotId', 'session_id'].some(k => r[k] && r[k] !== pilot.id) && (!r.pk || r.pk === `S#${pilot.id}`);
   const rows = records.filter(r => knownType(r.type) && typeof r.id === 'string' && !r.deleting && sameTenant(r));
   const chat = history.filter(m => sameTenant(m));
+  const savedMemory = memory.filter(m => m && typeof m.id === 'string' && sameTenant(m));
   const evidence = new Map();
   const fullReads = new Set();
   const addSource = r => {
@@ -116,7 +123,9 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     }
     const invoices = rows.filter(r => r.type === 'invoice' && r.status !== 'draft' && r.status !== 'paid');
     const bills = rows.filter(r => r.type === 'bill' && r.status !== 'paid');
-    return { business: profile.companyName || pilot.businessName, asOf: localTime || today, currency: profile.currency || 'AED', counts, tasksWithoutOwner: rows.filter(r => r.type === 'task' && open(r) && !r.assigneeId && !r.assignee).length, tasksWithoutDueDate: rows.filter(r => r.type === 'task' && open(r) && !r.due).length, recordedUnpaidInvoiceValue: number(invoices.reduce((s, r) => s + finite(r.amount), 0)), recordedUnpaidBillValue: number(bills.reduce((s, r) => s + finite(r.amount), 0)), financialBasis: 'Full values of invoices and bills marked unpaid; not bank balances or reconciled remaining balances. Payments received do not automatically reduce these values.' };
+    const currency = profile.currency || 'AED';
+    const inCurrency = r => !r.currency || r.currency === currency;
+    return { business: profile.companyName || pilot.businessName, asOf: localTime || today, currency, counts, savedMemoryEvents: savedMemory.length, tasksWithoutOwner: rows.filter(r => r.type === 'task' && open(r) && !r.assigneeId && !r.assignee).length, tasksWithoutDueDate: rows.filter(r => r.type === 'task' && open(r) && !r.due).length, recordedUnpaidInvoiceValue: number(invoices.filter(inCurrency).reduce((s, r) => s + balance(r), 0)), recordedUnpaidBillValue: number(bills.filter(inCurrency).reduce((s, r) => s + balance(r), 0)), excludedOtherCurrencyRecords: [...invoices, ...bills].filter(r => !inCurrency(r)).length, financialBasis: 'Remaining invoice and bill amounts after recorded payments and write-offs in the stated workspace currency only; not bank balances or reconciled balances. Other currencies are excluded, never converted. Unrecorded payments are unknown.' };
   }
   function getRecord(value) {
     const v = input(value, ['type', 'id']), type = text(v.type, 'record type', 40), id = text(v.id, 'record ID', 80);
@@ -155,6 +164,16 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     if (name === 'search_workspace_records') return search(value);
     if (name === 'get_workspace_record') return getRecord(value);
     if (name === 'get_business_plan') return plan(value);
+    if (name === 'search_business_history') return searchHistory(value);
+    if (name === 'search_business_memory') {
+      const v = input(value, ['query', 'limit', 'offset']), query = norm(text(v.query, 'memory search'));
+      const { limit, offset } = page(v), words = query.split(/\s+/).filter(Boolean);
+      const matched = savedMemory.filter(m => words.every(w => norm(`${m.title || ''} ${m.text || ''} ${JSON.stringify(m.changes || {})}`).includes(w))).sort((a,b) => String(b.capturedAt || '').localeCompare(String(a.capturedAt || '')) || a.id.localeCompare(b.id));
+      const selected = matched.slice(offset, offset + limit);
+      for (const m of selected) evidence.set(`memory:${m.id}`, { type: 'memory', id: m.id, title: clipped(m.title || 'Saved business update', 160), href: `#memory?event=${encodeURIComponent(m.id)}`, updatedAt: m.capturedAt || null });
+      const scalar = value => ['string', 'number', 'boolean'].includes(typeof value) ? clipped(value, 240) : null;
+      return { total: matched.length, offset, limit, nextOffset: offset + selected.length < matched.length ? offset + selected.length : null, events: selected.map(m => ({ id: m.id, kind: m.kind, title: clipped(m.title,160), text: clipped(m.text,1600), capturedAt: m.capturedAt || null, occurredAt: m.occurredAt || null, truthStatus: m.truthStatus || 'owner_reported', recordType: m.recordType || null, recordId: m.recordId || null, changes: Object.fromEntries(Object.entries(m.changes || {}).slice(0, 8).map(([key, value]) => [clipped(key,60), { before: scalar(value?.before), after: scalar(value?.after) }])) })), basis: 'Original owner-reported notes and saved record-change receipts. Capture time is not independent confirmation or real-world event time; a note is not an approved record edit.' };
+    }
     if (name === 'get_business_facts') {
       const v = input(value, ['query', 'include_history', 'to_confirm', 'limit', 'offset']);
       const { limit, offset } = page(v), words = norm(text(v.query, 'search text')).split(/\s+/).filter(Boolean);
@@ -170,7 +189,6 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
         facts: selected.map(f => ({ id: f.id, text: clipped(f.text, 400), kind: f.kind, state: f.state, stale: isStale(f, on), to_confirm: needsReview(f, on), source: [f.source_kind, f.source_ref].filter(Boolean).join(': '), excerpt: clipped(f.excerpt, 300) || undefined, event_on: f.event_on || undefined, received_at: f.received_at || undefined, confirmed_at: f.confirmed_at || undefined, check_by: f.check_by || undefined, about: f.subject_type ? { type: f.subject_type, id: f.subject_id, title: f.subject_title, field: f.field || undefined, value: f.value ?? undefined } : undefined, conflicts_with: (f.conflicts || []).length ? f.conflicts : undefined, replaces: f.supersedes || undefined, replaced_by: f.superseded_by || undefined })),
         basis: 'Stored facts with their own status. Owner-reported and source-reported are not independent verification. A newer check date is not a newer event.' };
     }
-    if (name === 'search_business_history') return searchHistory(value);
     if (name === 'get_business_attention') {
       input(value, []);
       const all = Array.isArray(attention) ? attention : attention?.alerts || [];

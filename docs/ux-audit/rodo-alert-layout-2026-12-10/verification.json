@@ -1,0 +1,49 @@
+{
+  "checkedAt": "2026-12-10T11:59:53.453Z",
+  "cause": "A 10px grid column was used for 36px icons, causing 12px overlap.",
+  "fix": "36px icon column; minmax(0,1fr) text column; long text wraps; existing controls preserved.",
+  "source": "/Users/meshal/Documents/MY-PROJECTS/BaseLattice-pilot/public/app/assets/workspace.css",
+  "changedFiles": [
+    "public/app/assets/workspace.css"
+  ],
+  "tests": {
+    "passed": 117,
+    "failed": 0
+  },
+  "browser": {
+    "scope": "Actual Pilot checkout scripts and stylesheet; synthetic in-memory alerts; no app/server writes",
+    "cases": 10,
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      320,
+      390,
+      768,
+      835,
+      1440
+    ],
+    "beforeMinimumGap": -12,
+    "afterMinimumGap": 14,
+    "longText": "passed",
+    "keyboardFocus": "passed",
+    "errors": []
+  },
+  "staging": {
+    "url": "https://dyfqaevkdgoel.cloudfront.net",
+    "status": 200,
+    "cache": "Miss from cloudfront",
+    "sha256": "9671baeae4bed77ea1d9d9a1aeb929e4f95c8e89390065cc6646288d9b39180d",
+    "matchesTestedFile": true,
+    "version": {
+      "app": "pilot",
+      "branch": "module/pilot",
+      "commit": "fcb79cb",
+      "uncommitted": true,
+      "at": "2026-12-10T11:59:18.325Z"
+    }
+  },
+  "production": "unchanged",
+  "commit": "not created"
+}

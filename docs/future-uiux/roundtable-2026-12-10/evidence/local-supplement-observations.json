@@ -1,0 +1,95 @@
+{
+  "scope": "LOCAL_MOCK_ONLY; synthetic memory; canned AI; email disabled",
+  "screens": [
+    {
+      "id": "business-summary",
+      "viewport": 375,
+      "screenshot": "local-business-summary-375.png",
+      "text": "Skip to your plan\nContinue later\n\nSTEP 3 OF 4: YOUR BUSINESS\n\nYour business summary\n0 of 9 parts captured\nWhat customers value\n\nYour business story, what you offer and why customers choose you\n\nYour choices for growth\n\nThe decisions that help you grow and the risks to review\n\nHow you earn and get paid\n\nYour prices, payment terms and when money arrives\n\nHow the work gets done\n\nThe steps from order or contract to finished delivery\n\nWhen things change\n\nChanges, returns, delays and how you respond\n\nCosts worth watching\n\nExtra work, discounts and costs you can identify\n\nWho does what\n\nResponsibilities, approvals and customer conversations\n\nThe records you keep\n\nQuotes, invoices, messages, spreadsheets and other records\n\nWhat you want to improve\n\nYour priorities for profit, cash flow, customers, growth and the way your team works\n\nRodo — Business Analyst\nGetting to know your business\nSummary\n\n One question at a time. Rough numbers are fine. Answers save when you send them. Use roles instead of customer or staff names.\n\nRodo\nWelcome. Let's start with the story of Synthetic supplementary business. What do customers choose your business for?\nYour answer\nLeave out names of customers or staff.",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "customers",
+      "viewport": 375,
+      "screenshot": "local-customers-375.png",
+      "text": "SS\nCustomers\n4\n\nKeep customer details together. Use contact roles and only the personal information you need.\n\nNo customers yet.\n\nAdd customer\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nKeep your next steps clear with Rodo. Review suggestions before saving.",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "suppliers",
+      "viewport": 375,
+      "screenshot": "local-suppliers-375.png",
+      "text": "SS\nSuppliers\n4\n\nThe businesses you buy from: materials, stock, services and subcontractors.\n\nNo suppliers yet.\n\nAdd supplier\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "sales-orders",
+      "viewport": 375,
+      "screenshot": "local-sales-orders-375.png",
+      "text": "SS\nSales orders\n4\n\nKeep customer orders moving. Record progress from confirmation to delivery and invoicing.\n\nNo sales orders yet.\n\nAdd sales order\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "purchase-orders",
+      "viewport": 375,
+      "screenshot": "local-purchase-orders-375.png",
+      "text": "SS\nPurchase orders\n4\n\nKeep supplier orders in view. Record arrival and billing separately as they happen.\n\nNo purchase orders yet.\n\nAdd purchase order\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "receipts",
+      "viewport": 375,
+      "screenshot": "local-receipts-375.png",
+      "text": "SS\nPayments received\n4\nCustomer invoices\nSupplier bills\nRevenue & costs\n\nKeep received payments in view. Log receipts here; update invoice status separately after full payment.\n\nNo payments recorded yet.\n\nAdd payment received\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "products",
+      "viewport": 375,
+      "screenshot": "local-products-375.png",
+      "text": "SS\nProduct catalogue\n4\n\nKeep product prices and recorded stock together. Quantities are manual snapshots; orders do not update them.\n\nAdd a product, or ask Rodo to review a price list.\n\nAdd product\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "contracts",
+      "viewport": 375,
+      "screenshot": "local-contracts-375.png",
+      "text": "SS\nContracts\n4\n\nKeep agreed terms and renewal dates in view. Customer and supplier agreements are recorded here.\n\nNo contracts yet.\n\nAdd contract\nAsk Rodo to add them\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    },
+    {
+      "id": "light-green-tasks",
+      "viewport": 375,
+      "screenshot": "local-light-green-tasks-375.png",
+      "text": "SS\nTasks\n4\n\nKeep work moving. Update each task as it progresses.\n\nSearch tasks\nAll projects\nEveryone\nHead baker\nOwner\nBoard\nList\nAdd task\nTo do\n4\n\nOwner agrees the order and terms.\n\nO\nHigh\nStatus\nTo do\nIn progress\nBlocked\nDone\n\nHead baker plans the bake.\n\nHB\nHigh\nStatus\nTo do\nIn progress\nBlocked\nDone\n\nOwner sends the invoice on delivery.\n\nO\nHigh\nStatus\nTo do\nIn progress\nBlocked\nDone\n\nOwner checks unpaid invoices every Monday.\n\nO\nHigh\nStatus\nTo do\nIn progress\nBlocked\nDone\nRodo\nToday\nWorkspace\nInsights\nMore\nAsk Rodo",
+      "scrollWidth": 375,
+      "width": 375
+    }
+  ],
+  "checks": [
+    {
+      "id": "LOCAL-SUMMARY",
+      "role": "dialog",
+      "modal": "true",
+      "focus": "map-close",
+      "afterEscapeFocus": "map-open"
+    },
+    {
+      "id": "LOCAL-LIGHT-CONTRAST",
+      "text": "Add task",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(26, 143, 64)",
+      "fontSize": "14px",
+      "fontWeight": "550"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,253 @@
+{
+  "prepared_date": "2026-12-10",
+  "timezone": "Asia/Dubai",
+  "method": "Targeted read-only inspection of public HTML snapshots, parent-captured desktop/mobile browser evidence and local source. No forms submitted, no production business data accessed, no live authenticated functionality tested.",
+  "baseline": "Fetched live HTML is canonical for current public copy. Local public/index.html contains different, unverified-for-deployment edits. Live homepage uses More projects. Less profit. and Get my free plan.",
+  "audit_scoring": "Clarity scores and perceived messages are structured expert hypotheses from inspection, not measured comprehension or customer reactions. Browser dimensions are observations at the stated viewport only.",
+  "responsive_evidence": {
+    "source": "evidence/live-browser-observations.json",
+    "desktop": "1440×900 financial card y261.23..730.75, within viewport.",
+    "mobile_390": "390×844 financial card starts y845, below initial view. Early-access eyebrow and email-code note hidden; Free · Private · No card needed visible.",
+    "mobile_320": "320×568 financial card starts y600.67, below initial view. Same access qualifiers hidden.",
+    "screenshots_inspected": [
+      "evidence/live-homepage-1440-viewport.png",
+      "evidence/live-homepage-390-viewport.png"
+    ]
+  },
+  "capabilities": [
+    {
+      "capability": "Business discovery conversation",
+      "status": "Local implementation; publicly described",
+      "evidence": [
+        "server/prompts.js:16",
+        "server/prompts.js:46",
+        "server/prompts.js:93",
+        "server/onboarding.js:89"
+      ],
+      "safe_claim": "Talk through your offer, strategy, operations and goals with Rodo.",
+      "limit": "Prompts and schema are implementation evidence, not proof of output quality or production parity."
+    },
+    {
+      "capability": "Business map and editable understanding",
+      "status": "Local implementation",
+      "evidence": [
+        "server/onboarding.js:41",
+        "server/onboarding.js:128"
+      ],
+      "safe_claim": "Review and correct the business summary.",
+      "limit": "Understanding depends on supplied information; do not imply omniscience or independently verified facts."
+    },
+    {
+      "capability": "Plan drafting/revision/approval",
+      "status": "Local implementation; public sample and terms",
+      "evidence": [
+        "server/prompts.js:101",
+        "server/prompts.js:146",
+        "server/onboarding.js:139",
+        "public/index.html:76"
+      ],
+      "safe_claim": "Review a practical action plan and ask for changes before approval.",
+      "limit": "Generation/revision limits exist; approval is an owner decision, not external verification."
+    },
+    {
+      "capability": "Contingency choices and alternatives",
+      "status": "Basic local plan playbooks; broader product ambition",
+      "evidence": [
+        "server/prompts.js:146"
+      ],
+      "safe_claim": "The plan can include what to try next and what to do if it does not work.",
+      "limit": "No dedicated validated scenario engine or quantitative Plan A/Plan B simulator was found in inspected sources."
+    },
+    {
+      "capability": "Owner workspace",
+      "status": "Local implementation; publicly described",
+      "evidence": [
+        "server/workspace.js:21",
+        "server/workspace.js:139",
+        "server/workspace.js:209"
+      ],
+      "safe_claim": "Keep projects, tasks, roles, invoices, bills, risks and reminders together.",
+      "limit": "Not evidence of ERP completeness, accounting reconciliation, transactional integrations or achieved outcomes."
+    },
+    {
+      "capability": "Personalised optional workspace modules",
+      "status": "Local implementation",
+      "evidence": [
+        "server/workspace.js:43",
+        "server/workspace.js:172",
+        "server/workspace.js:241"
+      ],
+      "safe_claim": "Workspace options can be selected around the business plan.",
+      "limit": "Do not describe an automatically evolving custom software system; module choices are bounded."
+    },
+    {
+      "capability": "Rodo workspace assistance",
+      "status": "Local implementation; live privacy describes a more limited snapshot",
+      "evidence": [
+        "server/assistant.js:30",
+        "server/assistant.js:54",
+        "server/rodo-tools.js:48"
+      ],
+      "safe_claim": "Ask Rodo about your recorded work and plan; review suggested record changes.",
+      "limit": "Production read-tool deployment not authenticated or tested. Explain basis and incomplete evidence."
+    },
+    {
+      "capability": "Saved business history retrieval",
+      "status": "Local implementation; deployment unverified",
+      "evidence": [
+        "server/rodo-tools.js:51",
+        "server/rodo-tools.js:136"
+      ],
+      "safe_claim": "Relevant saved conversation history can inform replies when this release is available.",
+      "limit": "Not all original attachment content is retained; bounded retrieval can be partial."
+    },
+    {
+      "capability": "Approval for record mutations",
+      "status": "Local implementation; live terms/privacy document",
+      "evidence": [
+        "server/assistant.js:419",
+        "server/assistant.js:441",
+        "public/privacy.html:35"
+      ],
+      "safe_claim": "Rodo proposes changes; you choose Add or Save change.",
+      "limit": "Conversation messages and suggestions are saved even when a proposed record mutation is skipped."
+    },
+    {
+      "capability": "Date/status alerts",
+      "status": "Local implementation; publicly disclosed",
+      "evidence": [
+        "server/rodo-watch.js:40",
+        "public/privacy.html:48"
+      ],
+      "safe_claim": "Recorded dates and statuses can flag work for review.",
+      "limit": "Not verification of physical work, bank balances, partial payments or unrecorded external events."
+    },
+    {
+      "capability": "Optional weekly AI review",
+      "status": "Local implementation; live privacy explicitly describes",
+      "evidence": [
+        "server/assistant.js:464",
+        "public/privacy.html:48",
+        "evidence/live-privacy.html:45"
+      ],
+      "safe_claim": "Optional AI check-ups are off by default and can be enabled in Settings.",
+      "limit": "At most weekly when workspace is used; subject to limits/availability. Do not say continuous monitoring."
+    },
+    {
+      "capability": "Scheduled Rodo watch",
+      "status": "Local implementation and configured schedule; live operation unverified",
+      "evidence": [
+        "server/rodo-agent.js:1",
+        "server/rodo-agent.js:70",
+        "server/assistant.js:407",
+        "infra/app.yaml:145",
+        "template.yaml:199",
+        "public/privacy.html:49"
+      ],
+      "safe_claim": "Only after deployed verification: optional scheduled checks review saved records and show in-app alerts.",
+      "limit": "Off by default; no emails/WhatsApp or autonomous changes; live fetched privacy/terms omit this feature. Configuration is not proof worker is running."
+    },
+    {
+      "capability": "Ongoing market research",
+      "status": "Ambition; no external research tool found in inspected assistant/watch tools",
+      "evidence": [
+        "server/rodo-tools.js:48",
+        "server/rodo-tools.js:52",
+        "server/rodo-agent.js:70"
+      ],
+      "safe_claim": "Describe the company philosophy of research; present wider market research as planned only if needed.",
+      "limit": "A Strategic Researcher character label does not prove internet browsing, fresh sources or a working research service."
+    },
+    {
+      "capability": "Three Rodo identities",
+      "status": "Local visual/role introduction",
+      "evidence": [
+        "public/app/assets/rodo-team.js:1",
+        "public/app/assets/rodo-team.js:6",
+        "public/app/assets/voice.js:12"
+      ],
+      "safe_claim": "One Rodo companion can be introduced through different roles.",
+      "limit": "Not three independent agents, staff members, permissions or specialised external research pipelines."
+    },
+    {
+      "capability": "Spreadsheet and image intake",
+      "status": "Local bounded implementation; live FAQ broadly describes uploads",
+      "evidence": [
+        "server/assistant.js:204",
+        "server/assistant.js:211",
+        "public/privacy.html:46"
+      ],
+      "safe_claim": "Supported spreadsheets and images can be used to propose records for review.",
+      "limit": "Text/image limits, truncation and partial results apply. Original attachment is not an archive retrievable in later turns."
+    },
+    {
+      "capability": "Migration/import help",
+      "status": "Request intake implemented; human work separately agreed",
+      "evidence": [
+        "server/workspace.js:294",
+        "public/app/assets/workspace.js:885",
+        "public/app/assets/workspace.js:888"
+      ],
+      "safe_claim": "Request import help.",
+      "limit": "No records are imported by submitting the request; no automated inbox/accounting/CRM sync found."
+    },
+    {
+      "capability": "Voice",
+      "status": "Browser speech interface implemented",
+      "evidence": [
+        "public/app/assets/voice.js:148",
+        "public/privacy.html:47"
+      ],
+      "safe_claim": "Type or use supported browser voice features.",
+      "limit": "Browser/provider support varies; no persistent call recording, passive listening or saved voice-note archive was found."
+    },
+    {
+      "capability": "Team collaboration",
+      "status": "Owner-managed records; no separate team accounts",
+      "evidence": [
+        "server/workspace.js:22",
+        "public/privacy.html:53",
+        "evidence/live-terms.html:26"
+      ],
+      "safe_claim": "Record people, roles and responsibilities. Share the approved plan.",
+      "limit": "Adding a person creates no sign-in account; no claim teammates receive messages, approve actions or collaborate in real time."
+    },
+    {
+      "capability": "Privacy/access/deletion",
+      "status": "Public policy plus local controls; not a security certification",
+      "evidence": [
+        "evidence/live-privacy.html:41",
+        "evidence/live-privacy.html:44",
+        "evidence/live-privacy.html:49",
+        "evidence/live-privacy.html:59",
+        "public/privacy.html:61"
+      ],
+      "safe_claim": "Link the privacy notice and describe conversations, operator/provider processing and control scope accurately.",
+      "limit": "Do not claim only plan use, complete deletion of all copies, end-to-end encryption, zero provider retention, certification or guaranteed confidentiality."
+    },
+    {
+      "capability": "Guided support",
+      "status": "Public interest/request offer; delivery and capacity not verified",
+      "evidence": [
+        "evidence/live-homepage.html:111",
+        "evidence/live-start.html:102",
+        "evidence/live-terms.html:28",
+        "public/start.html:77"
+      ],
+      "safe_claim": "Guided support needs separate agreement on availability, scope, timing and any cost.",
+      "limit": "Live says any business; local form narrows to construction/interiors. Resolve eligibility before publishing. No automatic booking or guaranteed advisor."
+    },
+    {
+      "capability": "Commercial access",
+      "status": "Public observed terms and request form",
+      "evidence": [
+        "evidence/live-start.html:80",
+        "evidence/live-start.html:117",
+        "evidence/live-terms.html:25",
+        "evidence/live-terms.html:31"
+      ],
+      "safe_claim": "Free during early access. No payment details. Requests reviewed before invitation.",
+      "limit": "Acceptance, ongoing access, future pricing, uninterrupted service and financial results are not guaranteed."
+    }
+  ]
+}

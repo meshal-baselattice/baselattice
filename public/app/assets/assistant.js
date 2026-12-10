@@ -26,6 +26,7 @@
   let dictating = false, talk = null;
   // Rodo lives in the main area on the Rodo page ("docked"). The pop-up panel is only used for alerts.
   let dockEl = null;
+  let rodoTeamPreview = null;
   let rodoCorner = null;
   const docked = () => Boolean(dockEl?.isConnected);
   const host = () => (docked() ? dockEl : panel());
@@ -38,14 +39,15 @@
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
   const guessKind = q => /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
-  const safeHref = value => typeof value === 'string' && /^#(?:rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
+  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
   const partialAttention = () => Number(st.attention?.counts?.total ?? st.attention?.total ?? 0) > (st.attention?.alerts || []).length;
   const coverageText = () => { const shown = (st.attention?.alerts || []).length; return `Showing ${shown} highest-priority alert${shown === 1 ? '' : 's'} of ${Number(st.attention?.counts?.total ?? st.attention?.total ?? 0)}. Your record pages show all saved records.`; };
   const timeLabel = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : ''; };
+  const notifyAttention = () => api?.app?.dispatchEvent(new CustomEvent('bl-attention'));
   function sourcesHtml(sources, { closePanel = false } = {}) {
-    const rows = (Array.isArray(sources) ? sources : []).slice(0, 12).flatMap(s => {
+    const rows = (Array.isArray(sources) ? sources : []).slice(0, 20).flatMap(s => {
       if (!s || typeof s !== 'object') return [];
       let href = safeHref(s.href || sourceRoute[s.type]); if (!href) return [];
       if (sourceRoute[s.type]) href = sourceRoute[s.type] + (s.type !== 'plan' && safeRecordId(s.id) ? `?record=${encodeURIComponent(s.id)}` : '');
@@ -81,8 +83,9 @@
     }
     paintBadge();
     loadAlerts();
+    loadChat();
     clearInterval(attentionTimer);
-    attentionTimer = setInterval(() => { if (!document.hidden && api?.app?.isConnected) loadAlerts(); }, 60000);
+    attentionTimer = setInterval(() => { if (!document.hidden && st.open !== 'alerts' && api?.app?.isConnected) loadAlerts(); }, 60000);
     if (st.open) paint();
     // The ask bar on Home introduces the assistant; no separate welcome message.
   }
@@ -102,7 +105,7 @@
         st.legacyAlerts = r.alerts || []; st.checkedAt = r.checkedAt; st.checkupEnabled = r.checkupEnabled === true;
       }
       syncAlerts();
-      paintBadge(); paint();
+      paintBadge(); paint(); notifyAttention();
       const r = legacy.status === 'fulfilled' ? legacy.value : null;
       if (r?.checkupEnabled === true && r.checkupDue && !checkupAsked) {
         checkupAsked = true;
@@ -112,6 +115,43 @@
       if (epoch === sessionEpoch) { st.loadingAlerts = false; if (st.alertRefreshQueued) { st.alertRefreshQueued = false; loadAlerts(); } }
     }
   }
+  async function loadMoreAlerts() {
+    const offset = st.attention?.nextOffset;
+    if (offset === null || offset === undefined || st.loadingMoreAlerts || st.loadingAlerts) return;
+    const epoch = sessionEpoch, activeApi = api, version = st.attention.queueVersion;
+    st.loadingMoreAlerts = true; paint();
+    try {
+      const page = await activeApi.call(`/api/assistant/attention?offset=${offset}&limit=100`);
+      if (epoch !== sessionEpoch) return;
+      if (version && page.queueVersion !== version) {
+        st.reviewNotice = 'The queue changed while you were reading it. Showing the latest first page; load more again to continue.';
+        await loadAlerts(); return;
+      }
+      const seen = new Set((st.attention.alerts || []).map(a => a.id));
+      const alerts = [...(st.attention.alerts || []), ...(page.alerts || []).filter(a => !seen.has(a.id))];
+      st.attention = { ...page, alerts, counts: { ...page.counts, shown: alerts.length, omitted: Math.max(0, page.counts.total - alerts.length) } };
+      syncAlerts(); paintBadge(); notifyAttention();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) st.reviewNotice = 'More checks could not load. Your loaded checks are still available; try again when connected.'; }
+    finally { if (epoch === sessionEpoch) { st.loadingMoreAlerts = false; paint(); } }
+  }
+  async function checkConversation() {
+    if (st.checkingConversation) return;
+    const epoch = sessionEpoch, activeApi = api;
+    st.checkingConversation = true;
+    try {
+      const result = await activeApi.call(st.retryOperationId ? `/api/assistant/requests/${encodeURIComponent(st.retryOperationId)}` : '/api/assistant');
+      if (epoch !== sessionEpoch) return;
+      st.messages = result.messages || []; st.credits = result.credits; st.enabled = result.enabled;
+      if (result.job?.status === 'failed') { st.retryOperationId = null; st.retryText = null; }
+      const saved = result.job?.status === 'done';
+      const activeJob = result.activeJob || (['queued','running'].includes(result.job?.status) ? result.job : null);
+      if (saved) { st.draft = ''; st.retryOperationId = null; st.retryText = null; }
+      st.jobError = result.job?.status === 'failed' ? result.job.error || 'The earlier request failed. Your credit was returned; you can send a new request.' : activeJob ? 'Your earlier request is still active. Waiting for its saved result.' : saved ? 'Your earlier message was saved. Review the conversation before sending another update.' : 'Saved conversation checked. Your draft is still available; you can retry when connected.';
+      if (activeJob) resumeJob(activeJob, activeApi, epoch);
+      st.thread = true; st.showAll = true; st.from = 0; notifyAttention();
+    } catch (error) { if (epoch === sessionEpoch && !error.quiet) st.jobError = 'The saved conversation could not be checked. Your draft is retained in this tab. Try checking again when connected.'; }
+    finally { if (epoch === sessionEpoch) { st.checkingConversation = false; paint(); } }
+  }
   function syncAlerts() {
     const managed = (st.attention?.alerts || []).map(a => ({ ...a, managed: true }));
     const legacy = (st.legacyAlerts || []).filter(a => !st.attention || a.source === 'ai').map(a => ({ ...a, state: 'open' }));
@@ -120,7 +160,7 @@
   function paintBadge() {
     const n = api?.app?.querySelector('.ws-bell-n');
     if (!n) return;
-    const alerts = st.alerts.filter(a => !snoozed(a)), count = alerts.length;
+    const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length;
     n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
     n.closest('.ws-bell').setAttribute('aria-label', count ? `Alerts: ${count}` : 'Alerts: none');
     n.closest('.ws-bell').classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
@@ -137,7 +177,7 @@
       if (r.activeJob?.id) resumeJob(r.activeJob, activeApi, epoch);
     }
     catch (e) { if (epoch === sessionEpoch) { st.loadError = true; if (!e.quiet) activeApi.toast(e.message); } }
-    finally { if (epoch === sessionEpoch) { st.loadingChat = false; paint(); } }
+    finally { if (epoch === sessionEpoch) { st.loadingChat = false; paint(); notifyAttention(); } }
   }
   async function waitForJob(job, activeApi, epoch) {
     if (!job?.id || !/^[a-zA-Z0-9_-]{1,100}$/.test(job.id)) throw new Error('Rodo couldn’t start this review. Try again.');
@@ -148,7 +188,7 @@
       const result = await activeApi.call(`/api/assistant/jobs/${encodeURIComponent(job.id)}`);
       if (epoch !== sessionEpoch) throw Object.assign(new Error('Sign-in changed.'), { quiet: true });
       if (result.job?.status === 'done') return result;
-      if (result.job?.status === 'failed') throw new Error(result.error || result.job.error || 'Rodo couldn’t finish that request. Please try again.');
+      if (result.job?.status === 'failed') throw Object.assign(new Error(result.error || result.job.error || 'Rodo couldn’t finish that request. Please try again.'), { status: 502 });
       if (!['queued', 'running'].includes(result.job?.status)) throw new Error('Rodo couldn’t confirm this request. Reload to check the latest conversation.');
       await new Promise(resolve => setTimeout(resolve, 2000));
     }
@@ -160,7 +200,7 @@
     try {
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
-      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits;
+      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo’s saved reply is available below. Review any suggested changes before saving.'; notifyAttention();
       loadAlerts();
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
@@ -198,8 +238,12 @@
 
   // Re-render a container, keeping focus, caret and scroll where the owner left them.
   function render(el, html) {
+    const oldTeam = el.querySelector('[data-rodo-team]');
+    const teamState = oldTeam ? { open: oldTeam.open, selected: oldTeam.dataset.selectedRole } : null;
+    if (el === dockEl) { rodoTeamPreview?.destroy(); rodoTeamPreview = null; }
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const identity = active ? { id: active.id, action: active.dataset.ai, key: active.dataset.k, index: active.dataset.i,
+      rodoRole: active.dataset.rodoRole, rodoSummary: active.matches('.rodo-team > summary'),
       statusKey: active.closest('[data-action-key]')?.dataset.actionKey, statusIndex: active.closest('[data-action-key]')?.dataset.actionIndex,
       start: active.selectionStart, end: active.selectionEnd } : null;
     const oldThread = el.querySelector('.ws-ai-thread');
@@ -209,8 +253,19 @@
     const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = atBottom ? th.scrollHeight : scroll;
     const ta = el.querySelector('#ws-ai-text'); if (ta) { ta.value = st.draft; grow(ta); }
     el.querySelectorAll('.rc-body').forEach(b => window.BLWorkspace?.wireChart?.(b));
+    if (el === dockEl && el.querySelector('[data-rodo-team]')) {
+      const team = el.querySelector('[data-rodo-team]');
+      rodoTeamPreview = window.RodoTeam?.bind(el) || null;
+      if (teamState) {
+        team.open = teamState.open;
+        rodoTeamPreview?.select(teamState.selected);
+        rodoTeamPreview?.setState('idle');
+      }
+    }
     if (identity) {
       let target = identity.id ? el.querySelector(`#${CSS.escape(identity.id)}`) : null;
+      if (!target && identity.rodoRole) target = el.querySelector(`[data-rodo-role="${CSS.escape(identity.rodoRole)}"]`);
+      if (!target && identity.rodoSummary) target = el.querySelector('.rodo-team > summary');
       if (!target && identity.action) target = [...el.querySelectorAll('[data-ai]')].find(x => x.dataset.ai === identity.action && x.dataset.k === identity.key && x.dataset.i === identity.index);
       if (!target && identity.statusKey) target = [...el.querySelectorAll('[data-action-key]')].find(x => x.dataset.actionKey === identity.statusKey && x.dataset.actionIndex === identity.statusIndex)?.querySelector('.s');
       if (!target || target.disabled) target = el.querySelector('#ws-ai-title') || el.querySelector('#ws-ai-text');
@@ -229,7 +284,7 @@
   function alertsView() {
     const filter = st.alertFilter || 'open';
     const list = st.alerts.map((a, i) => [a, i]).filter(([a]) => (a.managed ? a.state || 'open' : 'open') === filter);
-    const counts = name => st.alerts.filter(a => (a.managed ? a.state || 'open' : 'open') === name).length;
+    const counts = name => Number(st.attention?.counts?.[name] ?? st.alerts.filter(a => a.managed && (a.state || 'open') === name).length) + st.alerts.filter(a => !a.managed && name === 'open').length;
     const checked = timeLabel(st.attention?.checkedAt);
     const watch = st.attention?.watch;
     return `<div class="ws-ai-box">
@@ -240,7 +295,7 @@
         ${st.reviewNotice ? `<p class="ws-small" role="status">${esc(st.reviewNotice)}</p>` : ''}
         ${watch?.reviewUnavailable ? '<p class="ws-ai-error" role="status">The latest AI review couldn’t finish. Recorded-date and status checks remain available.</p>' : ''}
         ${st.attentionError ? `<p class="ws-ai-error" role="alert">The latest action checks couldn’t load.${st.attention ? ' Showing the last available checks.' : ''} <button type="button" class="ws-link" data-ai="refresh-alerts">Try again</button></p>` : ''}
-        ${partialAttention() ? `<p class="ws-small">${esc(coverageText())}</p>` : ''}
+        ${partialAttention() ? `<p class="ws-small">${esc(coverageText())}</p><button type="button" class="ws-btn" data-ai="load-more-alerts" ${st.loadingMoreAlerts ? 'disabled' : ''}>${st.loadingMoreAlerts ? 'Loading…' : 'Load more from the complete queue'}</button>` : ''}
         <div class="ws-ai-filters" role="group" aria-label="Filter alerts">${[['open', 'Open'], ['snoozed', 'Snoozed'], ['dismissed', 'Dismissed']].map(([key, label]) => `<button type="button" class="ws-btn ghost small" data-ai="alert-filter" data-k="${key}" aria-pressed="${filter === key}" ${pending() ? 'disabled' : ''}>${label} (${counts(key)})</button>`).join('')}</div>
         ${list.length ? `<ul class="ws-ai-alerts">${list.map(([a, i]) => `<li class="lvl-${a.level === 'bad' ? 'bad' : 'warn'}" data-alert-id="${esc(a.id)}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI review' : a.level === 'bad' ? 'Act now' : 'To review'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
@@ -248,7 +303,7 @@
           <div class="ws-ai-row">${safeHref(a.link) ? `<a class="ws-btn ghost small" href="${esc(safeHref(a.link))}" data-ai="go">Open records</a>` : ''}${a.managed && a.proposalAvailable && filter === 'open' ? `<button type="button" class="ws-btn primary small" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}" ${pending() ? 'disabled' : ''}>Review with ${NAME}</button></div>
           ${a.managed ? `<div class="ws-ai-row">${filter === 'open' ? `<button type="button" class="ws-link" data-ai="attention-snooze" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Snooze for a day</button><button type="button" class="ws-link" data-ai="attention-dismiss" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Dismiss</button>` : `<button type="button" class="ws-link" data-ai="attention-reopen" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Bring back</button>`}</div>` : ''}
           ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</li>`).join('')}</ul>`
-        : `<p class="ws-ai-empty">${st.loadingAlerts && !st.attention ? 'Checking your records…' : filter === 'snoozed' ? 'No snoozed alerts.' : filter === 'dismissed' ? 'No dismissed alerts.' : st.attentionError ? 'Your task and record pages remain available.' : 'Nothing needs action in these checks. Keep your dates and statuses current.'}</p>`}</div>
+        : `<p class="ws-ai-empty">${st.loadingAlerts && !st.attention ? 'Checking your records…' : filter === 'snoozed' ? 'No snoozed alerts.' : filter === 'dismissed' ? 'No dismissed alerts.' : st.attentionError ? 'Your task and record pages remain available.' : 'No open items in the loaded checks. Events and changes not shared here remain unknown.'}</p>`}</div>
     </div>`;
   }
 
@@ -288,7 +343,7 @@
         ${dictating ? `<p class="rz-note" role="status">${R.PRIVACY}</p>` : ''}
       </form>`;
   }
-  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, files, recent chat and relevant plan or workspace records go to our AI provider. Chat is saved. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
+  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
 
   function nudgeCard(a, i) {
     const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date());
@@ -299,41 +354,34 @@
       <div class="rd-row">${a.managed && a.proposalAvailable ? `<button type="button" class="rc-pill on" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : safeHref(a.link) ? `<a class="rc-pill on" href="${esc(safeHref(a.link))}" data-ai="nudge-show" data-i="${i}">Show me</a>` : `<button type="button" class="rc-pill on" data-ai="ask-about" data-i="${i}">Show me</button>`}<button type="button" class="rc-pill" data-ai="later" data-i="${i}" ${pending() ? 'disabled' : ''}>Later</button></div></div></section>`;
   }
   function homeView() {
-    const list = st.alerts.map((a, i) => [a, i]).filter(([a]) => !snoozed(a));
-    const [first, ...rest] = list;
-    const track = window.BLWorkspace?.insight?.('track');
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
-    const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-    // The entrance plays once, after the data has loaded, so later refreshes stay still.
-    const loading = st.messages === null, enter = !loading && !st.homeShown;
-    if (enter) st.homeShown = true;
-    const away = [
-      ...rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-dot ${a.level === 'bad' ? 'bad' : 'warn'}" aria-hidden="true"></span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}${a.link ? `<a class="ws-link" href="${esc(a.link)}">Open</a>` : ''}</div></li>`),
-      ...(track ? [`<li><span class="rd-dot" aria-hidden="true"></span><div><b>${esc(track.text.split('.')[0])}.</b><p>${esc(track.text.split('.').slice(1).join('.').trim())}</p><button type="button" class="ws-link" data-ai="quick" data-k="track">See the plan</button></div></li>`] : []),
-    ];
-    return `<div class="rd-home${loading ? ' rd-loading' : enter ? ' rd-enter' : ''}">
-      <div class="rd-hero">
-        <div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div>
-        <p class="rd-date">${date}</p>
-        <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${esc(greet())}</h2>
-        <p class="rd-sub">${esc(subLine())}</p>
-      </div>
+    return `<div class="rd-home">
+      <div class="rd-hero"><div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div><p class="rd-date">Rodo · your business companion</p>
+      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">Tell me what changed.</h2>
+      <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p></div>
       ${composer(true)}
-      <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${loading ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
-      ${first ? nudgeCard(first[0], first[1]) : ''}
-      ${st.attentionError ? '<p class="ws-ai-error" role="alert">Your latest action checks couldn’t load. <button type="button" class="ws-link" data-ai="refresh-alerts">Try again</button></p>' : ''}
-      <section class="rd-away"><div class="rd-away-head"><h3>From your workspace records</h3><span>${rest.length + (track ? 1 : 0)} update${rest.length + (track ? 1 : 0) === 1 ? '' : 's'}</span></div>
-        <ul>${rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-ic ${a.level === 'bad' ? 'bad' : ''}">${svg('M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0')}</span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}<button type="button" class="ws-link" data-ai="ask-about" data-i="${i}">Review with ${NAME}</button></div></li>`).join('')}
-        ${track ? `<li><span class="rd-ic">${svg('M9 4h6l1 2h3v15H5V6h3zM9 11h6M9 15h4')}</span><div><b>Your plan: ${esc(track.text.split('.')[0])}.</b><p>${esc(track.text.split('.').slice(1).join('.').trim())}</p><button type="button" class="ws-link" data-ai="quick" data-k="track">Review with ${NAME}</button></div></li>` : ''}</ul>
-        <div class="ws-ai-row"><button type="button" class="ws-btn ghost small" data-ai="alerts" ${pending() ? 'disabled' : ''}>${list.length ? `View ${partialAttention() ? '' : 'all '}${list.length} ${partialAttention() ? 'priority ' : ''}alert${list.length === 1 ? '' : 's'}` : 'Review your next actions'}</button><button type="button" class="ws-link" data-ai="review-now" ${pending() ? 'disabled' : ''}>${st.reviewing ? 'Reviewing…' : 'Review now'}</button></div>
-        ${partialAttention() ? `<p class="ws-small">${esc(coverageText())}</p>` : ''}
-        <p class="ws-small rd-watch-state">${st.attention?.watch?.enabled ? 'Scheduled reviews are on. Alerts stay here for your next visit.' : 'Scheduled reviews are off.'} <a href="#settings">Review settings</a>.</p>
-        ${st.reviewNotice ? `<p class="ws-small" role="status">${esc(st.reviewNotice)}</p>` : ''}
-      </section>
-      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View conversation history</button>` : ''}
-      <p class="rd-foot">${NAME} · Executive Assistant${creditLine() ? ` · ${creditLine()}` : ''}</p>
+      <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
+      ${window.RodoTeam?.html({ compact: true, selected: 'assistant' }) || ''}
+      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
+      <p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>
       ${NOTE()}
     </div>`;
+  }
+  const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
+  function proposalValue(value, key, action) {
+    if (value === null || value === undefined || value === '') return 'Not set';
+    if (['project', 'assigneeId'].includes(key)) {
+      const record = api?.records?.().find(r => r.id === value);
+      if (record) return record.name || record.title || String(value);
+    }
+    if (['amount', 'value', 'cost', 'price'].includes(key)) return `${action.currency || api?.profile?.().currency || 'AED'} ${value}`;
+    return ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', unpaid: 'Unpaid', paid: 'Paid' }[value] || String(value).replace(/_/g, ' '));
+  }
+  function proposalReview(action) {
+    if (action.state !== 'new') return '';
+    const fields = Object.entries(action.fields || {});
+    return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary><dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;
   }
   function msgHtml(m, mi) {
     const who = m.role === 'user' ? '' : `<div class="rd-who">${R ? R.avatar(30, 'idle') : ''}<b>${NAME}</b></div>`;
@@ -341,8 +389,8 @@
       ${m.role !== 'user' && R?.canSpeak ? `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>` : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved' : 'Skipped'}</span>`}</div>`).join('')}</div>` : ''}</div>`;
+      ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved after your approval' : 'Skipped; no record change'}</span>${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -358,9 +406,10 @@
     }
     return `<div class="rd-chat">
       <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button><span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
-      <div class="ws-ai-thread" aria-live="polite">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
-        ${st.sending ? `<div class="ws-ai-say ai typing" role="status">${R ? R.avatar(32, 'thinking') : ''}<span class="ws-muted">${file || st.sendingFile ? 'Reading your file…' : st.jobId ? 'Reviewing your business records… You can return to this conversation later.' : 'Thinking…'}</span></div>` : ''}
-        ${st.jobError ? `<p class="ws-ai-error" role="alert">${esc(st.jobError)}</p>` : ''}</div>
+      <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
+      <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
+        ${st.sending ? `<div class="ws-ai-say ai typing" role="status">${R ? R.avatar(32, 'thinking') : ''}<span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
+        ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
       <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick summaries use no AI credits. Messages use 1 AI credit. Conversations are saved. Review suggestions before choosing Add or Save change. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
@@ -389,21 +438,22 @@
     const attached = file;
     if ((!text && !attached) || pending() || st.messages === null || !st.enabled || st.credits?.left <= 0) return;
     const epoch = sessionEpoch, activeApi = api;
+    if (!attached && (st.retryText !== text || !st.retryOperationId)) { st.retryOperationId = window.crypto?.randomUUID?.() || `request-${Date.now()}-${Math.random().toString(36).slice(2)}`; st.retryText = text; }
     if (dictating) { R?.abort(); dictating = false; }
     startThread();
-    st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = '';
+    st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = '';
     st.messages = [...(st.messages || []), { role: 'user', content: attached ? `Attached: ${attached.name}\n${text}` : text, actions: [] }];
     file = null;
     paint(); toLatest();
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
     try {
-      const body = { text, now: nowLocal() };
+      const body = { text, now: nowLocal(), ...(!attached && { operationId: st.retryOperationId }) };
       if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text, cut: attached.cut === true } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
       let r = await activeApi.call('/api/assistant', body);
       if (epoch !== sessionEpoch) return;
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
-      st.messages = r.messages; st.credits = r.credits;
+      st.messages = r.messages; st.credits = r.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied. Review the response and any suggested changes below.'; notifyAttention();
       const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
       return st.messages.at(-1)?.content || '';
@@ -411,7 +461,8 @@
       if (epoch !== sessionEpoch) return;
       st.messages = st.messages.slice(0, -1); st.draft = text; file = attached;
       if (e.status === 402) st.credits = { ...(st.credits || {}), left: e.message.includes('file') ? st.credits?.left : 0 };
-      if (!e.quiet) activeApi.toast(e.message);
+      if (e.status && e.status !== 409) { st.retryOperationId = null; st.retryText = null; }
+      if (!e.quiet) { st.jobError = e.status || e.code !== 'network' ? e.message : attached ? 'The connection was interrupted. Your file and draft are retained in this tab. Check the saved conversation before choosing to resend a file.' : 'The connection was interrupted. Your draft is retained in this tab. Check the saved conversation, or retry this text message without creating a duplicate request.'; activeApi.toast(st.jobError); }
       if (voice) throw e;
     } finally { if (epoch === sessionEpoch) { st.sending = false; st.sendingFile = false; st.jobId = null; paint(); toLatest(); if (!talk) host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); } }
   }
@@ -596,7 +647,7 @@
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
-      a.state = result.action.state; saved = true;
+      a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
       if (apply) loadAlerts();
     } catch (e) {
       if (!e.quiet) { a.error = e.status ? e.message : 'We could not confirm the save. Try again; retrying this suggestion will not create a duplicate.'; api.toast(a.error); }
@@ -623,6 +674,8 @@
     else if (k.startsWith('attention-')) attentionAction(t.dataset.k, k.slice(10));
     else if (k === 'alert-filter') { st.alertFilter = t.dataset.k; paint(); }
     else if (k === 'refresh-alerts') loadAlerts();
+    else if (k === 'load-more-alerts') loadMoreAlerts();
+    else if (k === 'check-conversation') checkConversation();
     else if (k === 'review-now') reviewNow();
     else if (k === 'nudge-show') { /* the link navigates */ }
     else if (k === 'alerts') open('alerts');
@@ -660,6 +713,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlerts(); });
 
   // A new sign-in (another business) must not show the previous thread.
-  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
-  window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts };
+  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
+  window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

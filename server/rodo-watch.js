@@ -29,7 +29,7 @@ const money = (value, currency) => `${currency} ${value.toLocaleString('en-US', 
  * counts covers every detected condition; alerts contains the requested top
  * results (20 by default, at most 200). counts.omitted makes partial output clear.
  */
-export function buildAttention({ pilot = {}, profile = {}, records = [], today, now, limit = DEFAULT_LIMIT } = {}) {
+export function buildAttention({ pilot = {}, profile = {}, records = [], today, now, limit = DEFAULT_LIMIT, offset = 0, includeAll = false } = {}) {
   const localNow = localDateTime(now);
   const localToday = date(today) || localNow?.slice(0, 10);
   if (!localToday) throw new TypeError('Attention checks need a valid local date.');
@@ -39,6 +39,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
   const people = new Map(of('member').map(row => [row.id, row]));
   const openTasks = of('task').filter(row => row.status !== 'done');
   const shownLimit = Number.isInteger(limit) ? Math.max(1, Math.min(MAX_LIMIT, limit)) : DEFAULT_LIMIT;
+  const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
   const currency = /^[A-Z]{3}$/.test(profile.currency || '') ? profile.currency : 'AED';
   const alerts = [];
 
@@ -225,9 +226,13 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
   }
 
   alerts.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1) || a._rank - b._rank || a._due.localeCompare(b._due) || a.id.localeCompare(b.id));
+  // The authenticated service may need the complete queue for state counts and
+  // exact-ID lookup. Public responses still page and cap this collection.
+  const selected = includeAll ? alerts : alerts.slice(start, start + shownLimit);
   return {
-    alerts: alerts.slice(0, shownLimit).map(({ _rank, _due, ...alert }) => alert),
-    counts: { total: alerts.length, shown: Math.min(alerts.length, shownLimit), omitted: Math.max(0, alerts.length - shownLimit), bad: alerts.filter(alert => alert.level === 'bad').length, warn: alerts.filter(alert => alert.level === 'warn').length },
+    alerts: selected.map(({ _rank, _due, ...alert }) => alert),
+    counts: { total: alerts.length, shown: Math.max(0, Math.min(alerts.length - start, shownLimit)), omitted: Math.max(0, alerts.length - shownLimit), bad: alerts.filter(alert => alert.level === 'bad').length, warn: alerts.filter(alert => alert.level === 'warn').length },
+    offset: start, nextOffset: start + shownLimit < alerts.length ? start + shownLimit : null,
     checkedAt: localNow || `${localToday}T00:00`,
   };
 }

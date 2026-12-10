@@ -76,6 +76,11 @@ export async function sessionState(s) {
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
     review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
     generationError: s.gen_error || null,
+    // Only expose actual persisted lifecycle state. No inferred research/verification phases.
+    generation: {
+      status: s.status === 'generating' ? 'in_progress' : s.gen_error ? 'failed' : fw ? 'ready' : 'idle',
+      startedAt: s.status === 'generating' && Number.isFinite(s.gen_started) ? new Date(s.gen_started).toISOString() : null,
+    },
     pilot: pilotView(await store.getPilot(s.id)),
   };
 }
@@ -228,7 +233,7 @@ export function installOnboardingRoutes({ app }) {
 
   app.post('/api/session/generate', needSession, wrap(async (req, res) => {
     const { messages, frameworks } = await store.sessionData(req.s.id);
-    const answered = messages.filter(m => m.role === 'user').length;
+    const answered = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
     if (answered < 5 && !(req.s.ready && answered >= 3)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
     if (frameworks.length) return res.json(await sessionState(req.s));
     return startGeneration(req, res, null);
@@ -276,8 +281,8 @@ export function installOnboardingRoutes({ app }) {
     const st = await sessionState(req.s);
     const { frameworks } = await store.sessionData(req.s.id);
     res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-    const [wsProfile, wsRecords, assistant, watch, attention] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null), store.rodoWatchState(req.s.id), store.attentionStates(req.s.id)]);
-    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], sources: m.sources || [], at: m.created_at })) : null, rodo: { watch, alertChoices: attention } });
+    const [wsProfile, wsRecords, assistant, watch, attention, businessMemory] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null), store.rodoWatchState(req.s.id), store.attentionStates(req.s.id), store.wsMemoryList(req.s.id)]);
+    res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, businessMemory: businessMemory.map(({ fingerprint, ...event }) => event), assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], sources: m.sources || [], at: m.created_at })) : null, rodo: { watch, alertChoices: attention } });
   }));
 
   app.post('/api/session/delete', needSession, wrap(async (req, res) => {

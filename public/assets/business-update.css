@@ -1,0 +1,18 @@
+/* The daily-business example retains the site's monochrome brand and Geist. */
+.marketing .daily-case{padding:22px 18px}
+.marketing .update-records{display:grid;gap:0;margin:0 0 18px}
+.marketing .update-records>div{padding:10px 0;border-block-start:1px solid #363636}
+.marketing .update-records dt,.marketing .update-caption{font:500 11px/1.5 "Geist Mono",ui-monospace,monospace;letter-spacing:.02em;color:#b8b8b8}
+.marketing .update-records dd{margin:4px 0 0;color:#f5f5f5;font-size:14px;font-variant-numeric:tabular-nums}
+.marketing .update-label{display:block;margin:0 0 8px;color:#ddd;font-size:13px}
+.marketing #example-update{width:100%;min-height:48px;padding:10px 12px;background:#181818;color:#fff;border:1px solid #777;border-radius:7px;font:400 16px/1.4 Geist,system-ui,sans-serif;text-overflow:ellipsis}
+.marketing .update-next{margin:16px 0 4px;padding:14px;border:1px solid #777;border-inline-start:3px solid #eee;border-radius:7px;background:#141414}
+.marketing .update-next p{margin:7px 0 0;font-size:14px;line-height:1.6;color:#eee}
+.marketing .update-evidence summary{display:flex;align-items:center;min-height:44px;padding:10px 0;cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:4px;color:#ddd}
+.marketing .update-evidence p{font-size:13px;color:#bcbcbc;line-height:1.6;margin:0 0 10px}
+.marketing .daily-case .case-footnote{font-size:12px;color:#aaa;margin-block:10px}
+.marketing .hero2-note{display:block!important;color:#b3b3b3}
+.marketing .daily-case:focus-visible,.marketing .daily-case :focus-visible{outline:2px solid #fff;outline-offset:4px}
+@media(min-width:640px){.marketing .daily-case{padding:26px}}
+@media(max-width:380px){.marketing .daily-case{padding:18px 14px}.marketing .update-records dd{font-size:13px}}
+@media(forced-colors:active){.marketing .update-next,.marketing #example-update{border-color:CanvasText}}

@@ -1,0 +1,190 @@
+[
+  {
+    "file": "15_first_viewport_prototype.html",
+    "title": "BaseLattice | Proposed homepage review prototype",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "scrollWidth": 1440,
+    "h1s": 1,
+    "primary": [
+      {
+        "text": "Request free access",
+        "href": "https://baselattice.com/start",
+        "bounds": {
+          "x": 132,
+          "y": 625.5625,
+          "width": 199.140625,
+          "height": 48.796875,
+          "top": 625.5625,
+          "right": 331.140625,
+          "bottom": 674.359375,
+          "left": 132
+        }
+      }
+    ],
+    "qualifier": [
+      {
+        "text": "Free during early access. No payment details. We review requests and email a code if approved.",
+        "bounds": {
+          "x": 132,
+          "y": 690.359375,
+          "width": 442.171875,
+          "height": 41.59375,
+          "top": 690.359375,
+          "right": 574.171875,
+          "bottom": 731.953125,
+          "left": 132
+        }
+      }
+    ],
+    "sampleTop": 327.953125,
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "15_first_viewport_prototype.html",
+    "title": "BaseLattice | Proposed homepage review prototype",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "h1s": 1,
+    "primary": [
+      {
+        "text": "Request free access",
+        "href": "https://baselattice.com/start",
+        "bounds": {
+          "x": 24,
+          "y": 565.34375,
+          "width": 342,
+          "height": 48.796875,
+          "top": 565.34375,
+          "right": 366,
+          "bottom": 614.140625,
+          "left": 24
+        }
+      }
+    ],
+    "qualifier": [
+      {
+        "text": "Free during early access. No payment details. We review requests and email a code if approved.",
+        "bounds": {
+          "x": 24,
+          "y": 676.140625,
+          "width": 342,
+          "height": 37.1875,
+          "top": 676.140625,
+          "right": 366,
+          "bottom": 713.328125,
+          "left": 24
+        }
+      }
+    ],
+    "sampleTop": 866,
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "15_first_viewport_prototype.html",
+    "title": "BaseLattice | Proposed homepage review prototype",
+    "viewport": {
+      "width": 320,
+      "height": 568
+    },
+    "scrollWidth": 320,
+    "h1s": 1,
+    "primary": [
+      {
+        "text": "Request free access",
+        "href": "https://baselattice.com/start",
+        "bounds": {
+          "x": 18,
+          "y": 371.953125,
+          "width": 284,
+          "height": 48.796875,
+          "top": 371.953125,
+          "right": 302,
+          "bottom": 420.75,
+          "left": 18
+        }
+      }
+    ],
+    "qualifier": [
+      {
+        "text": "Free during early access. No payment details. We review requests and email a code if approved.",
+        "bounds": {
+          "x": 18,
+          "y": 480.75,
+          "width": 284,
+          "height": 37.1875,
+          "top": 480.75,
+          "right": 302,
+          "bottom": 517.9375,
+          "left": 18
+        }
+      }
+    ],
+    "sampleTop": 571.9375,
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "11_consolidated_recommendation.html",
+    "title": "A clearer first introduction to BaseLattice",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "scrollWidth": 1440,
+    "h1s": 1,
+    "primary": [],
+    "qualifier": [],
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "11_consolidated_recommendation.html",
+    "title": "A clearer first introduction to BaseLattice",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "h1s": 1,
+    "primary": [],
+    "qualifier": [],
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "14_final_website_copy.html",
+    "title": "Website copy ready for implementation",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "h1s": 1,
+    "primary": [],
+    "qualifier": [],
+    "missingAlt": 0,
+    "pageErrors": []
+  },
+  {
+    "file": "13_implementation_brief.html",
+    "title": "Developer implementation brief",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "h1s": 1,
+    "primary": [],
+    "qualifier": [],
+    "missingAlt": 0,
+    "pageErrors": []
+  }
+]

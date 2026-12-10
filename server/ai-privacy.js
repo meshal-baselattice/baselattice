@@ -9,27 +9,39 @@ import { PilotError } from './pilot.js';
 
 export const isAiPrivate = record => record?.ai_private === true;
 
+function privacyRecords(records, events = []) {
+  const current = new Set(records.map(r => `${r.type}:${r.id}`));
+  return [...records, ...events.filter(event => event.recordType && event.recordId && !current.has(`${event.recordType}:${event.recordId}`) &&
+    (event.ai_private === true || event.changes?.ai_private?.before === true || event.changes?.ai_private?.after === true))
+    .map(event => ({ type: event.recordType, id: event.recordId, title: event.text, ai_private: true }))];
+}
+
 /* Keys of hidden items: private ones, plus items that only exist because of a private
    one (facts about it, tasks inside a private project or from a private decision). */
 export function hiddenKeys(records = []) {
   const hidden = new Set(records.filter(isAiPrivate).map(r => `${r.type}:${r.id}`));
-  for (const r of records) {
-    if (hidden.has(`${r.type}:${r.id}`)) continue;
-    if (r.type === 'fact' && r.subject_type && hidden.has(`${r.subject_type}:${r.subject_id}`)) hidden.add(`${r.type}:${r.id}`);
-    else if (r.project && hidden.has(`project:${r.project}`)) hidden.add(`${r.type}:${r.id}`);
-    else if (r.decisionId && hidden.has(`decision:${r.decisionId}`)) hidden.add(`${r.type}:${r.id}`);
-  }
+  // Dependencies may appear before their parent in the stored record order.
+  let previousSize;
+  do {
+    previousSize = hidden.size;
+    for (const r of records) {
+      if (hidden.has(`${r.type}:${r.id}`)) continue;
+      if (r.type === 'fact' && r.subject_type && hidden.has(`${r.subject_type}:${r.subject_id}`)) hidden.add(`${r.type}:${r.id}`);
+      else if (r.project && hidden.has(`project:${r.project}`)) hidden.add(`${r.type}:${r.id}`);
+      else if (r.decisionId && hidden.has(`decision:${r.decisionId}`)) hidden.add(`${r.type}:${r.id}`);
+    }
+  } while (hidden.size !== previousSize);
   return hidden;
 }
 
 /* The records an AI provider may see. References to hidden items are blanked, so a task
    assigned to a private team member does not reveal that person's name. */
-export function aiRecords(records = []) {
-  const hidden = hiddenKeys(records);
+export function aiRecords(records = [], events = []) {
+  const privacy = privacyRecords(records, events), hidden = hiddenKeys(privacy);
   if (!hidden.size) return records;
   const hiddenIds = new Set([...hidden].map(key => key.slice(key.indexOf(':') + 1)));
   // Invoices and bills name a customer or supplier as text, so a private customer's name is blanked too.
-  const names = new Set(records.filter(r => isAiPrivate(r) && ['customer', 'supplier', 'member'].includes(r.type) && r.name).map(r => r.name.trim().toLowerCase()));
+  const names = new Set(privacy.filter(r => isAiPrivate(r) && ['customer', 'supplier', 'member'].includes(r.type) && (r.name || r.title)).map(r => (r.name || r.title).trim().toLowerCase()));
   return records.filter(r => !hidden.has(`${r.type}:${r.id}`)).map(r => {
     let out = r;
     const blank = (key, value) => { out = out === r ? { ...r } : out; out[key] = value; };
@@ -43,10 +55,10 @@ export function aiRecords(records = []) {
 }
 
 /* Alerts that point at a hidden item are not passed to AI (their titles name it). */
-export function aiAlerts(alerts = [], records = []) {
-  const hidden = hiddenKeys(records);
+export function aiAlerts(alerts = [], records = [], events = []) {
+  const privacy = privacyRecords(records, events), hidden = hiddenKeys(privacy);
   if (!hidden.size) return alerts;
-  const labels = hiddenLabels(records, hidden);
+  const labels = hiddenLabels(privacy, hidden);
   const refs = alert => [...(alert.sources || []), ...(alert.evidence || []), ...(alert.refs || [])];
   return alerts.filter(alert => !refs(alert).some(ref => ref && hidden.has(`${ref.type}:${ref.id}`)) && !mentions(JSON.stringify(alert), labels));
 }
@@ -65,12 +77,27 @@ const mentions = (text, labels) => { const t = String(text).toLowerCase(); retur
 
 /* Saved conversation messages that point at a hidden item (prepared alerts, suggested
    changes, cited sources) are left out of what AI reads back. */
-export function aiHistory(history = [], records = []) {
-  const hidden = hiddenKeys(records);
+export function aiHistory(history = [], records = [], events = []) {
+  const privacy = privacyRecords(records, events), hidden = hiddenKeys(privacy);
   if (!hidden.size) return history;
-  const labels = hiddenLabels(records, hidden);
+  const labels = hiddenLabels(privacy, hidden);
   const refs = m => [...(m.sources || []), ...(m.actions || []), ...(m.attention?.sources || [])];
   return history.filter(m => !refs(m).some(ref => ref && ref.id && hidden.has(`${ref.type}:${ref.id}`)) && !mentions(`${m.content || ''} ${JSON.stringify(m.actions || [])}`, labels));
+}
+
+/* Memory is an owner archive, but its provider-facing view follows the same
+   privacy boundary. Receipts retain privacy and references when a record is
+   removed, so deletion cannot make its old fields visible to AI again. */
+export function aiMemory(events = [], records = []) {
+  const privacy = privacyRecords(records, events), hidden = hiddenKeys(privacy);
+  const key = event => `${event.recordType}:${event.recordId}`;
+  const labels = hiddenLabels(privacy, hidden);
+  for (const event of events) if (hidden.has(key(event)) && typeof event.text === 'string' && event.text.trim().length >= 3) labels.push(event.text.trim().toLowerCase());
+  const hiddenIds = [...hidden].map(value => value.slice(value.indexOf(':') + 1)).filter(value => value.length >= 3);
+  const privateText = [...labels, ...hiddenIds];
+  return events.filter(event => event.ai_private !== true && !hidden.has(key(event)) &&
+    !(event.recordRefs || []).some(ref => hidden.has(`${ref.type}:${ref.id}`)) &&
+    !mentions(JSON.stringify(event), privateText));
 }
 
 const fail = (status, message) => { throw new PilotError(status, message); };

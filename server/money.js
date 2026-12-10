@@ -19,7 +19,7 @@ export const writtenOff = r => cents((r?.payments || []).filter(p => p.kind === 
 export const balance = r => r?.status === 'paid' ? 0 : Math.max(0, cents((Number(r?.amount) || 0) - paidSoFar(r) - writtenOff(r)));
 export const isPartPaid = r => r?.status !== 'paid' && paidSoFar(r) > 0 && balance(r) > 0;
 
-const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 const isoDay = t => new Date(t).toISOString().slice(0, 10);
 const newId = () => `pay-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 

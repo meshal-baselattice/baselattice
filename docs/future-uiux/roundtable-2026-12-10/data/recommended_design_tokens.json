@@ -1,0 +1,128 @@
+{
+  "status": "PROPOSED TOKENS; actual component/process verification still required",
+  "light": {
+    "canvas": "#F4F3EF",
+    "surface": "#FFFFFF",
+    "text": "#17201F",
+    "secondaryText": "#4D5C58",
+    "action": "#18594D",
+    "onAction": "#FFFFFF",
+    "uncertaintyText": "#805000",
+    "uncertaintySurface": "#FFF5DC",
+    "focus": "#235BD1"
+  },
+  "dark": {
+    "canvas": "#141C19",
+    "surface": "#202A25",
+    "text": "#EDF4EE",
+    "secondaryText": "#B2C1B8",
+    "action": "#94DFBE",
+    "onAction": "#132219",
+    "uncertaintyText": "#FFE0A1",
+    "uncertaintySurface": "#392D18",
+    "focus": "#9BC2FF"
+  },
+  "spacingPx": [
+    4,
+    8,
+    16,
+    24,
+    32,
+    48
+  ],
+  "bodyAndInputPx": 16,
+  "lineHeight": 1.5,
+  "internalControlTargetPx": 44,
+  "cardRadiusPx": [
+    12,
+    16
+  ],
+  "motionMs": [
+    120,
+    180
+  ],
+  "reducedMotion": "Static status text; no essential animation",
+  "note": "44px is an internal usability goal; WCAG minimum/exception tests are separate. No colour alone for status. Required UI boundaries must meet applicable contrast at the actual component.",
+  "pairChecks": [
+    {
+      "theme": "light",
+      "foreground": "text",
+      "background": "surface",
+      "contrastRatio": 16.63,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "foreground": "secondaryText",
+      "background": "surface",
+      "contrastRatio": 7.03,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "foreground": "onAction",
+      "background": "action",
+      "contrastRatio": 8.16,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "foreground": "uncertaintyText",
+      "background": "uncertaintySurface",
+      "contrastRatio": 6.31,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "foreground": "focus",
+      "background": "canvas",
+      "contrastRatio": 5.42,
+      "threshold": 3,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "foreground": "text",
+      "background": "surface",
+      "contrastRatio": 13.23,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "foreground": "secondaryText",
+      "background": "surface",
+      "contrastRatio": 7.9,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "foreground": "onAction",
+      "background": "action",
+      "contrastRatio": 10.67,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "foreground": "uncertaintyText",
+      "background": "uncertaintySurface",
+      "contrastRatio": 10.51,
+      "threshold": 4.5,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "foreground": "focus",
+      "background": "canvas",
+      "contrastRatio": 9.55,
+      "threshold": 3,
+      "pass": true
+    }
+  ]
+}

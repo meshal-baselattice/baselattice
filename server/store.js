@@ -126,7 +126,8 @@ export async function updateSession(id, set, extraCond = [], remove = []) {
 }
 /* Messages, plan drafts and call records of one session, in order. */
 export async function sessionData(id) {
-  const items = await kv.query(`S#${id}`);
+  // Consent, answer and generation routes immediately read their own writes.
+  const items = await kv.query(`S#${id}`, { consistent: true });
   return {
     messages: items.filter(i => i.sk.startsWith('M#')).map(({ role, content, section, sk }) => ({ key: sk, role, content, section: section ?? null })),
     frameworks: items.filter(i => i.sk.startsWith('F#')).map(strip),
@@ -360,15 +361,44 @@ export async function prepareAttentionMessage(id, alert, message) {
 
 /* Text agent runs are queued on AWS so read-tool rounds outlive the HTTP timeout.
    Claims and completion are atomic; replayed worker events cannot duplicate actions. */
+const assistantOperationKey = operationId => {
+  if (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId)) throw new WorkspaceConflict('This message needs a valid request identifier. Start a new message.');
+  return `A#REQUEST#${sha256(operationId)}`;
+};
+export async function assistantRequestJob(id, operationId) {
+  if (operationId === undefined || operationId === null) return null;
+  const marker = await kv.get(`S#${id}`, assistantOperationKey(operationId), { consistent: true });
+  if (!marker) return null;
+  const job = await getAssistantJob(id, marker.job_id);
+  if (!job) throw new WorkspaceConflict('This request was already received, but its result is unavailable. Reload your conversation before starting a new message.');
+  return { ...job, requestFingerprint: marker.fingerprint };
+}
 export async function createAssistantJob(id, request, cost) {
+  const operationId = request?.operationId;
+  const operationKey = operationId === undefined || operationId === null ? null : assistantOperationKey(operationId);
+  // The first request owns its local clock. A later transport retry may arrive in
+  // another minute but cannot reinterpret the original message or charge again.
+  const fingerprint = operationKey ? sha256(JSON.stringify({ text: request.text, cost })) : null;
+  const existingRequest = async () => {
+    const job = operationKey ? await assistantRequestJob(id, operationId) : null;
+    if (!job) return null;
+    if (job.requestFingerprint !== fingerprint) throw new WorkspaceConflict('This request identifier was already used for another message. Start a new message.');
+    return { id: job.id, status: job.status, existing: true };
+  };
+  const existing = await existingRequest();
+  if (existing) return existing;
   const jobId = seq();
   try {
     await tenantTransact(id, [
       { pk: `S#${id}`, sk: 'A#CREDITS', add: { left: -cost, used: cost }, cond: [{ exists: true }, { attr: 'left', gt: cost - 1 }] },
       { pk: `S#${id}`, sk: 'A#JOB_LOCK', set: { job_id: jobId, until: Date.now() + 6 * 60000 }, cond: [{ attr: 'until', missingOrLte: Date.now() }] },
       { pk: `S#${id}`, sk: `A#JOB#${jobId}`, set: { id: jobId, status: 'queued', request, cost, created_at: now() }, cond: [{ attr: 'id', ne: jobId }] },
+      ...(operationKey ? [{ pk: `S#${id}`, sk: operationKey, set: { job_id: jobId, fingerprint, created_at: now() }, cond: [{ attr: 'job_id', missingOrLte: '' }] }] : []),
     ]);
-  } catch (error) { if (error instanceof ConditionFailed) return null; throw error; }
+  } catch (error) {
+    if (!(error instanceof ConditionFailed)) throw error;
+    return await existingRequest();
+  }
   return { id: jobId, status: 'queued' };
 }
 export async function getAssistantJob(id, jobId) { const row = await kv.get(`S#${id}`, `A#JOB#${jobId}`, { consistent: true }); return row && strip(row); }
@@ -474,13 +504,27 @@ export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: tr
 /* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
    details and the logo; W#R#<type>#<id> holds one record each. */
-export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, rodoWatchEnabled: false, watchTimeZone: null, ...strip(it) }; };
-export const wsSaveProfile = (id, profile) => tenantTransact(id, [
-  { pk: `S#${id}`, sk: 'W#PROFILE', set: { ...profile, updated_at: now() } },
-  ...(Object.hasOwn(profile, 'rodoWatchEnabled') ? [profile.rodoWatchEnabled === true
-    ? { pk: 'RODO_WATCH', sk: id, set: { session_id: id, enabled_at: now() } }
-    : { pk: 'RODO_WATCH', sk: id, delete: true }] : []),
-]);
+export const wsProfile = async id => { const it = await kv.get(`S#${id}`, 'W#PROFILE', { consistent: true }); return it && { aiCheckupEnabled: false, rodoWatchEnabled: false, watchCadence: 'daily', watchTimeZone: null, ...strip(it) }; };
+const MONEY_FIELDS = { decision: ['at_stake'], invoice: ['amount'], bill: ['amount'], entry: ['amount'], receipt: ['amount'], sales_order: ['amount'], purchase_order: ['amount'], project: ['value'], contract: ['value'], product: ['price', 'cost'] };
+const recordedAmount = value => value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value));
+export const hasMonetaryAmount = record => (MONEY_FIELDS[record.type] || []).some(k => recordedAmount(record[k])) ||
+  (record.type === 'decision' && [record.review, ...(record.reviews || [])].some(review => recordedAmount(review?.confirmed_amount)));
+const currencyRevision = profile => Number.isInteger(profile?.currency_revision) ? profile.currency_revision : 0;
+const currencyCondition = profile => currencyRevision(profile) ? [{ attr: 'currency_revision', eq: profile.currency_revision }] : [{ attr: 'currency_revision', missingOrLte: 0 }];
+export async function wsSaveProfile(id, profile) {
+  const current = await wsProfile(id);
+  const changing = Object.hasOwn(profile, 'currency') && profile.currency !== (current?.currency || 'AED');
+  if (changing && (await wsRawList(id)).some(hasMonetaryAmount)) throw new WorkspaceConflict(`Your recorded amounts use ${current?.currency || 'AED'}. Keep this currency while those amounts are recorded. No amounts were converted.`);
+  const fields = { ...profile, updated_at: now(), ...(Object.hasOwn(profile, 'currency') && { currency_revision: currencyRevision(current) + 1 }) };
+  try {
+    await tenantTransact(id, [
+      { pk: `S#${id}`, sk: 'W#PROFILE', set: fields, ...(Object.hasOwn(profile, 'currency') && { cond: currencyCondition(current) }) },
+      ...(Object.hasOwn(profile, 'rodoWatchEnabled') ? [profile.rodoWatchEnabled === true
+        ? { pk: 'RODO_WATCH', sk: id, set: { session_id: id, enabled_at: now() } }
+        : { pk: 'RODO_WATCH', sk: id, delete: true }] : []),
+    ]);
+  } catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict('The currency or recorded amounts changed in another window. Reload before saving.'); throw err; }
+}
 const wsRawList = async id => (await kv.query(`S#${id}`, { begins: 'W#R#', consistent: true })).map(strip);
 const wsRawGet = async (id, type, rid) => { const it = await kv.get(`S#${id}`, `W#R#${type}#${rid}`, { consistent: true }); return it && strip(it); };
 const recordRevision = record => Number.isInteger(record?.revision) ? record.revision : 0;
@@ -503,11 +547,15 @@ function withAssignee(record, members) {
   return member ? { ...record, assignee: member.name } : record;
 }
 export async function wsList(id) {
-  const rows = await wsRawList(id), members = rows.filter(r => r.type === 'member');
-  return rows.map(r => withAssignee(r, members));
+  // Read the legacy unit before records: a simultaneous deletion followed by a
+  // default change must not relabel a record from the earlier snapshot.
+  const profile = await wsProfile(id), rows = await wsRawList(id), members = rows.filter(r => r.type === 'member');
+  return rows.map(r => withAssignee(hasMonetaryAmount(r) && !r.currency ? { ...r, currency: profile?.currency || 'AED', currencyBasis: 'Workspace currency of legacy record; no conversion performed' } : r, members));
 }
 export async function wsGet(id, type, rid) {
-  const record = await wsRawGet(id, type, rid);
+  const profile = MONEY_FIELDS[type] ? await wsProfile(id) : null;
+  let record = await wsRawGet(id, type, rid);
+  if (record && hasMonetaryAmount(record) && !record.currency) record = { ...record, currency: profile?.currency || 'AED', currencyBasis: 'Workspace currency of legacy record; no conversion performed' };
   return record?.type === 'task' ? withAssignee(record, (await wsRawList(id)).filter(r => r.type === 'member')) : record;
 }
 /* Raw put is for fixtures and explicit seeding only. User edits use the revisioned helpers. */
@@ -521,6 +569,34 @@ export async function wsPutIfMissing(id, rec) {
 }
 export const wsSetupDraft = async id => { const row = await kv.get(`S#${id}`, 'W#SETUP', { consistent: true }); return row && strip(row); };
 export const wsSaveSetupDraft = async (id, data) => { await tenantTransact(id, [{ pk: `S#${id}`, sk: 'W#SETUP', set: { ...data, updated_at: now() } }]); return wsSetupDraft(id); };
+
+/* Original owner notes and atomic record-change receipts. The session partition is
+   the authority boundary; complete session deletion also removes this memory. */
+export const wsMemoryList = async (id, limit = null) => (await kv.query(`S#${id}`, { begins: 'W#MEM#E#', desc: true, ...(limit && { limit }), consistent: true })).map(strip);
+export async function wsCaptureMemory(id, text, operationId) {
+  if (typeof text !== 'string' || !text.trim() || text.trim().length > 4000) throw new WorkspaceConflict('Share an update of 1 to 4,000 characters.');
+  if (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId)) throw new WorkspaceConflict('This update needs a valid request identifier. Reload and try again.');
+  const content = text.trim(), fingerprint = sha256(content), memoryId = `note-${sha256(operationId).slice(0, 32)}`, sk = `W#MEM#E#${memoryId}`;
+  const existing = await kv.get(`S#${id}`, sk, { consistent: true });
+  if (existing) {
+    if (existing.fingerprint !== fingerprint) throw new WorkspaceConflict('This request was already used for another update. Start a new update.');
+    return { item: strip(existing), existing: true };
+  }
+  const item = { id: memoryId, kind: 'note', title: 'Business update', text: content, capturedAt: now(), occurredAt: null, source: 'owner', truthStatus: 'owner_reported', fingerprint };
+  try {
+    await tenantTransact(id, [
+      { pk: `S#${id}`, sk, set: item, cond: [{ attr: 'id', ne: memoryId }] },
+      { pk: `S#${id}`, sk: 'W#MEM#COUNT', add: { notes: 1 }, cond: [{ attr: 'notes', missingOrLt: 2000 }] },
+    ]);
+    return { item, existing: false };
+  } catch (err) {
+    if (!(err instanceof ConditionFailed)) throw err;
+    const saved = await kv.get(`S#${id}`, sk, { consistent: true });
+    if (saved?.fingerprint === fingerprint) return { item: strip(saved), existing: true };
+    if (saved) throw new WorkspaceConflict('This request was already used for another update. Start a new update.');
+    throw new WorkspaceConflict('Your memory has reached its 2,000-note limit. Export your memory or contact us for help.');
+  }
+}
 
 function projectAction(action, task, members = []) {
   const resolved = withAssignee(task, members);
@@ -567,6 +643,13 @@ async function workspaceMutation(id, { type, rid, data = {}, revision, create = 
   if (!create) assertRecordRevision(previous, revision);
   const record = remove ? null : { ...(previous || {}), ...data, type, id: rid, revision: recordRevision(previous) + 1, created_at: previous?.created_at || now(), updated_at: now() };
   const operations = [remove ? { pk: `S#${id}`, sk: `W#R#${type}#${rid}`, delete: true, cond: revisionCondition(previous) } : recordOperation(id, record, previous)];
+  if (record && hasMonetaryAmount(record)) {
+    const profile = await wsProfile(id), currency = previous?.currency || profile?.currency || 'AED';
+    if (data.currency && data.currency !== currency) throw new WorkspaceConflict('A recorded amount’s original currency cannot be changed. No conversion was performed.');
+    record.currency = currency;
+    // Shares a revision lock with profile currency updates, including the first amount.
+    operations.push({ pk: `S#${id}`, sk: 'W#PROFILE', set: { currency_revision: currencyRevision(profile) + 1 }, cond: currencyCondition(profile) });
+  }
   if (record?.project && (create || data.project !== undefined)) {
     const project = await wsRawGet(id, 'project', record.project);
     if (!project || project.deleting) throw new WorkspaceConflict('That project is being deleted. Choose another project.');
@@ -591,6 +674,14 @@ async function workspaceMutation(id, { type, rid, data = {}, revision, create = 
     }), revision: pilot.revision + 1, updatedAt: now() };
     operations.push(pilotOperation(id, next, pilot.revision));
   }
+  const capturedAt = now(), memoryId = `change-${seq()}-${crypto.randomBytes(3).toString('hex')}`;
+  const label = (record || previous)?.title || (record || previous)?.name || (record || previous)?.number || (record || previous)?.customer || (record || previous)?.supplier || type;
+  const fields = remove ? [] : Object.keys(data).filter(k => !['id', 'type', 'currency', 'revision'].includes(k));
+  const recordRefs = [...new Map([previous, record].filter(Boolean).flatMap(row => [
+    row.project && { type: 'project', id: row.project }, row.assigneeId && { type: 'member', id: row.assigneeId },
+    row.decisionId && { type: 'decision', id: row.decisionId }, row.subject_type && row.subject_id && { type: row.subject_type, id: row.subject_id },
+  ].filter(Boolean)).map(ref => [`${ref.type}:${ref.id}`, ref])).values()];
+  operations.push({ pk: `S#${id}`, sk: `W#MEM#E#${memoryId}`, set: { id: memoryId, kind: 'record_change', title: `${remove ? 'Removed' : create ? 'Added' : 'Updated'} ${type.replaceAll('_', ' ')}`, text: String(label).slice(0, 300), capturedAt, occurredAt: null, source: 'workspace', truthStatus: 'recorded_action', recordType: type, recordId: rid, ...((record?.ai_private === true || previous?.ai_private === true) && { ai_private: true }), recordRefs, revision: record?.revision || recordRevision(previous), changes: Object.fromEntries(fields.map(k => [k, { before: previous?.[k] ?? null, after: record?.[k] ?? null }])) }, cond: [{ attr: 'id', ne: memoryId }] });
   operations.push(tenantOperation(id));
   return { record, operations };
 }

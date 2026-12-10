@@ -1,0 +1,101 @@
+{
+  "testedAt": "2026-12-10T13:22:36.495Z",
+  "scope": "Actual local app; synthetic in-memory fixtures; mock AI; headless installed Chrome, viewport emulation only; no production/physical-device/live-AI or AT claims.",
+  "checks": [
+    {
+      "name": "Keyboard apply unobscured at320",
+      "pass": false,
+      "top": 768.078125,
+      "bottom": 812.078125,
+      "centerHit": "SPAN",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 548.8125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at320",
+      "pass": false,
+      "top": 768.078125,
+      "bottom": 812.078125,
+      "centerHit": "A",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 548.8125
+    },
+    {
+      "name": "Last review field readable at320",
+      "pass": true,
+      "top": 430.78125,
+      "bottom": 451.578125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Keyboard apply unobscured at375",
+      "pass": false,
+      "top": 768.078125,
+      "bottom": 812.078125,
+      "centerHit": "A",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 566.8125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at375",
+      "pass": false,
+      "top": 768.078125,
+      "bottom": 812.078125,
+      "centerHit": "A",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 566.8125
+    },
+    {
+      "name": "Last review field readable at375",
+      "pass": true,
+      "top": 430.78125,
+      "bottom": 451.578125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Keyboard apply unobscured at1366",
+      "pass": false,
+      "top": 657.453125,
+      "bottom": 701.453125,
+      "centerHit": "TEXTAREA",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 648.8125
+    },
+    {
+      "name": "Keyboard dismiss unobscured at1366",
+      "pass": false,
+      "top": 657.453125,
+      "bottom": 701.453125,
+      "centerHit": "TEXTAREA",
+      "centerHitClass": "",
+      "uncovered": false,
+      "footerTop": 648.8125
+    },
+    {
+      "name": "Last review field readable at1366",
+      "pass": true,
+      "top": 430.90625,
+      "bottom": 451.703125,
+      "uncovered": true,
+      "hit": ""
+    },
+    {
+      "name": "Focus checks have no runtime errors",
+      "pass": true
+    }
+  ],
+  "screenshots": [
+    "rodo-focus-review-320.png",
+    "rodo-focus-review-375.png",
+    "rodo-focus-review-1366.png"
+  ],
+  "errors": [],
+  "fixture": "Synthetic QA Interiors"
+}

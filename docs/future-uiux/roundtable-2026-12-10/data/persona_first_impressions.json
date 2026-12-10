@@ -1,0 +1,57 @@
+{
+  "round": 1,
+  "status": "LOCKED before concept/debate review",
+  "evidence_scope": "Source-based only. A factual workspace navigation pointer from root was checked in source before lock; no team/concept opinions were reviewed.",
+  "entries": [
+    {
+      "persona_id": "P01",
+      "impression": "The margin example is recognisable, but will I have to update another job tracker?",
+      "independent_question": "Do not interpret a proposed variation as approved revenue"
+    },
+    {
+      "persona_id": "P02",
+      "impression": "The code gate is an obstacle; show what fresh company context adds beyond my existing AI tools.",
+      "independent_question": "Do not call recorded invoice totals bank runway"
+    },
+    {
+      "persona_id": "P03",
+      "impression": "The per-order example helps; I need refunds and ad spend together without retyping orders.",
+      "independent_question": "Do not infer a bank payment from an order status"
+    },
+    {
+      "persona_id": "P04",
+      "impression": "I want one useful answer before a long business interview.",
+      "independent_question": "Never send a member message or change a class automatically"
+    },
+    {
+      "persona_id": "P05",
+      "impression": "Will Rodo understand equipment dependencies or just add general tasks?",
+      "independent_question": "Never collect home access codes or customer network passwords"
+    },
+    {
+      "persona_id": "P06",
+      "impression": "Tasks may duplicate our existing system; I want commitments recovered from conversations.",
+      "independent_question": "Keep one client conversation outside another client workspace"
+    },
+    {
+      "persona_id": "P07",
+      "impression": "The business promise is broad; show how it helps tomorrow’s service.",
+      "independent_question": "Never infer food safety advice or settle supplier bills"
+    },
+    {
+      "persona_id": "P08",
+      "impression": "I need interrupted updates to survive bad signal; a planning dashboard alone will not help.",
+      "independent_question": "No driver tracking without explicit scope and permission"
+    },
+    {
+      "persona_id": "P09",
+      "impression": "The approval wording is reassuring; tell me what context leaves the business.",
+      "independent_question": "Do not leak a private partner assessment into the shared plan"
+    },
+    {
+      "persona_id": "P10",
+      "impression": "What does Pilot mean, and can I say one thing without learning a system?",
+      "independent_question": "Do not expose finances on a shared phone or merge people by first name"
+    }
+  ]
+}

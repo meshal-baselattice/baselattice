@@ -238,7 +238,7 @@ export function installDecisionRoutes({ app, wrap, needPilot, limited, validate,
     const fallback = { options: MOCK_OPTIONS[d.kind] || MOCK_OPTIONS.other, unknowns: [] };
     let out;
     try {
-      out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant', system: SUGGEST_SYSTEM, schema: SUGGEST_SCHEMA, messages: [{ role: 'user', content: `Decision record:\n${decisionText(d, profile?.currency || 'AED')}` }], mock: () => fallback });
+      out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant', system: SUGGEST_SYSTEM, schema: SUGGEST_SCHEMA, messages: [{ role: 'user', content: `Decision record:\n${decisionText(d, d.currency || profile?.currency || 'AED')}` }], mock: () => fallback });
     } catch (err) {
       await store.refundAssistantCredit(req.pilot.id, 1);
       console.error('decision suggest failed', err?.message);

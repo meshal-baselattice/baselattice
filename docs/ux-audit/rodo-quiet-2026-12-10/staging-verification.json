@@ -1,0 +1,29 @@
+{
+  "checkedAt": "2026-12-10T12:16:11.720Z",
+  "url": "https://dyfqaevkdgoel.cloudfront.net",
+  "passed": true,
+  "files": [
+    {
+      "file": "rodo-team.js",
+      "status": 200,
+      "matchesTestedFile": true,
+      "cache": "Miss from cloudfront"
+    },
+    {
+      "file": "rodo-team.css",
+      "status": 200,
+      "matchesTestedFile": true,
+      "cache": "Miss from cloudfront"
+    }
+  ],
+  "changes": [
+    "No greeting or wave on hover, focus or initial load",
+    "Click/tap greetings retained",
+    "Transparent group with no outer pill, shadow or filled hover tile",
+    "Slow head motion preserved"
+  ],
+  "tests": {
+    "passed": 121
+  },
+  "interfaceChecks": 452
+}

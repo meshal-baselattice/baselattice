@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 Object.assign(process.env, { AWS_LAMBDA_FUNCTION_NAME: 'rodo-tools-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', ADMIN_PASSWORD: 'rodo-tools-test-admin', SESSION_SECRET: 't'.repeat(40) });
 const { createRodoTools, RodoToolError } = await import('../server/rodo-tools.js');
 const { runToolConversation, assistantCall } = await import('../server/ai.js');
+const { replySources } = await import('../server/assistant.js');
 const old = { type: 'task', id: 'old-blocked', title: 'Confirm the old handover', status: 'stuck', due: '2026-01-01', project: 'project-a', assigneeId: 'member-a', assignee: 'Site lead', notes: 'Waiting for the customer approval.', updated_at: '2026-01-01T10:00:00Z', revision: 4 };
 const data = [old, ...Array.from({ length: 120 }, (_, i) => ({ type: 'task', id: `task-${i}`, title: `New task ${i}`, status: i < 90 ? 'done' : 'doing', due: '2026-12-20', updated_at: '2026-12-09T10:00:00Z' })), { type: 'member', id: 'member-a', name: 'Site lead', role: 'Project lead' }, { type: 'project', id: 'project-a', name: 'Palm Office', status: 'active' }];
 const tools = extra => createRodoTools({ pilot: { id: 'business-a', businessName: 'Maple Studio' }, profile: { currency: 'AED' }, records: data, today: '2026-12-10', ...extra });
@@ -16,6 +17,18 @@ test('retrieval finds old tasks outside recent snapshots and counts every stored
   const summary = await t.execute('get_workspace_summary', {});
   assert.deepEqual(summary.counts.task, { total: 121, statuses: { stuck: 1, done: 90, doing: 30 }, open: 31, overdue: 1 });
   assert.ok(t.sources().some(s => s.id === 'old-blocked' && s.href === '#tasks'));
+});
+
+test('mixed record advice retains inspectable original-note and fact citations', async () => {
+  const t = tools({ records: [...data, { type: 'fact', id: 'source-fact', text: 'Owner says customer approval is pending', kind: 'statement', state: 'owner_reported' }], memory: [{ id: 'source-note', kind: 'note', text: 'Original update about customer approval', capturedAt: '2026-12-10T09:00:00Z' }] });
+  await t.execute('get_workspace_record', { type: 'task', id: old.id });
+  await t.execute('get_business_facts', { query: 'approval' });
+  await t.execute('search_business_memory', { query: 'Original update' });
+  const sources = replySources(t.sources());
+  assert.ok(sources.some(source => source.type === 'task' && source.id === old.id));
+  assert.ok(sources.some(source => source.type === 'summary' && source.id === 'facts' && source.href === '#facts'));
+  assert.ok(sources.some(source => source.type === 'memory' && source.id === 'source-note' && source.href === '#memory?event=source-note'));
+  assert.ok(replySources([...t.sources(), ...Array.from({ length: 30 }, (_, i) => ({ type: 'memory', id: 'note-'+i }))]).length <= 20);
 });
 
 test('record queries combine person, project, open status and inclusive date filters', async () => {
@@ -96,7 +109,7 @@ test('the provider loop executes read tools and sends correctly paired tool_resu
   const t = tools(); let n = 0;
   const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [{ role: 'user', content: 'Check my old handover task.' }], request: async ({ messages, toolChoice }) => {
     n++;
-    if (n === 1) { assert.equal(toolChoice.type, 'any'); return use('search_workspace_records', { type: 'task', query: 'old handover' }); }
+    if (n === 1) { assert.equal(toolChoice.type, 'auto'); return use('search_workspace_records', { type: 'task', query: 'old handover' }); }
     assert.equal(toolChoice.type, 'auto'); assert.equal(messages.at(-2).content[1].type, 'tool_use');
     const result = messages.at(-1).content[0]; assert.equal(result.type, 'tool_result'); assert.equal(result.tool_use_id, 'tool-1');
     assert.equal(JSON.parse(result.content).records[0].id, old.id);
@@ -135,8 +148,48 @@ test('tool round and payload limits stop loops without returning actions', async
   assert.equal(tooLarge.actions.length, 0);
 });
 
+test('the final bounded request uses verified evidence and disables additional lookups', async () => {
+  const t = tools(); let calls = 0, reads = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: async (name, value) => { reads++; return t.execute(name, value); }, messages: [], maxToolRounds: 1, request: async ({ messages, toolChoice }) => {
+    if (++calls === 1) {
+      assert.equal(toolChoice.type, 'auto');
+      return use('get_workspace_record', { type: 'task', id: old.id });
+    }
+    assert.equal(toolChoice.type, 'none', 'a repeated lookup cannot consume another tool round');
+    assert.equal(JSON.parse(messages.at(-1).content[0].content).record.id, old.id);
+    return answer('The saved task is blocked.');
+  } });
+  assert.equal(calls, 2); assert.equal(reads, 1);
+  assert.equal(out.message, 'The saved task is blocked.');
+  assert.ok(t.hasReadFull('task', old.id));
+});
+
 test('mock assistant exercises read tools without a provider request', async () => {
   const t = tools(); let read = false;
   const out = await assistantCall({ pilotId: 'business-a', system: 'Read-only test', schema: {}, messages: [], tools: t.definitions, executeTool: async (name, value) => { read = true; return t.execute(name, value); }, mock: async ({ executeTool }) => { const r = await executeTool('search_workspace_records', { type: 'task', status: 'stuck' }); return { message: `${r.total} blocked task`, actions: [] }; } });
   assert.ok(read); assert.equal(out.message, '1 blocked task');
+});
+
+test('server-selected preflight grounds auto tool choice without forcing an unsupported provider mode', async () => {
+  const t = tools(); let reads = 0, calls = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: async (name, value) => { reads++; return t.execute(name, value); }, initialLookup: { name: 'get_workspace_summary', input: {} }, messages: [{ role: 'user', content: 'Summarise my recorded tasks.' }], request: async ({ messages, toolChoice }) => {
+    calls++;
+    assert.equal(toolChoice.type, 'auto');
+    const use = messages.at(-2).content[0], result = messages.at(-1).content[0];
+    assert.equal(use.type, 'tool_use'); assert.equal(use.name, 'get_workspace_summary');
+    assert.equal(result.type, 'tool_result'); assert.equal(result.tool_use_id, use.id);
+    assert.equal(JSON.parse(result.content).counts.task.total, 121);
+    return answer('Your saved records contain 121 tasks.');
+  } });
+  assert.equal(reads, 1); assert.equal(calls, 1); assert.equal(out.actions.length, 0);
+  assert.equal(t.hasReadFull('task', old.id), false, 'summary grounding never authorises an exact-record update');
+});
+
+test('preflight failure cannot reach the provider or accept a caller-supplied evidence assertion', async () => {
+  const t = tools(); let calls = 0;
+  const args = { tools: t.definitions, messages: [], request: async () => { calls++; return answer('Done', [{ op: 'add' }]); }, initialLookup: { name: 'get_workspace_summary', input: {} } };
+  await assert.rejects(runToolConversation({ ...args, executeTool: async () => { throw new Error('Synthetic unavailable store'); } }), /could not verify the initial business context/);
+  await assert.rejects(runToolConversation({ ...args, executeTool: t.execute, initialLookup: { name: 'get_workspace_summary', input: { tenantId: 'other' } } }), /initial lookup is not valid/);
+  await assert.rejects(runToolConversation({ ...args, executeTool: async () => ({ text: 'x'.repeat(25000) }) }), /initial lookup exceeds/);
+  assert.equal(calls, 0);
 });

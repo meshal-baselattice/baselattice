@@ -27,7 +27,7 @@
   const chip = (t, tone = '') => `<span class="ws-chip ${tone}">${esc(t)}</span>`;
   const statusChip = d => chip(STATUS[d.status] || STATUS.open, d.status === 'closed' ? 'good' : d.status === 'decided' ? '' : 'warn');
   const stateChip = s => `<span class="dc-state s-${esc(s || 'unknown')}">${STATE[s] || STATE.unknown}</span>`;
-  const amount = d => d.at_stake == null ? '' : `${A.money(d.at_stake)} ${stateChip(d.at_stake_state)}`;
+  const amount = d => d.at_stake == null ? '' : `${A.money(d.at_stake, d.currency)} ${stateChip(d.at_stake_state)}`;
 
   /* ---------- questions, one at a time ---------- */
   const field = (name, label, input, hint = '') => `<div class="ws-f ${input.startsWith('<textarea') ? 'wide' : ''}"><label for="dc-${name}">${label}</label>${input}${hint ? `<small>${hint}</small>` : ''}</div>`;
@@ -48,7 +48,7 @@
       form: d => field('decide_by', 'Decide by', dateIn('decide_by', d.decide_by), 'A date keeps this from drifting.'),
       read: f => ({ decide_by: f.decide_by.value }) },
     { key: 'at_stake', q: 'How much money is at stake?', done: d => d.at_stake != null,
-      form: d => field('at_stake', `Amount (${esc(A.S.profile?.currency || 'AED')})`, textIn('at_stake', d.at_stake ?? '', 20, '', 'inputmode="decimal"'), 'Only what this decision affects, counted once.') + `<div class="ws-f"><span class="dc-label">How sure is this?</span>${stateIn('at_stake_state', d.at_stake_state === 'unknown' && d.at_stake == null ? 'estimate' : d.at_stake_state)}<small>Confirmed means you can see it in an invoice, contract or message.</small></div>`,
+      form: d => field('at_stake', `Amount (${esc(d.currency || A.S.profile?.currency || 'AED')})`, textIn('at_stake', d.at_stake ?? '', 20, '', 'inputmode="decimal"'), 'Only what this decision affects, counted once.') + `<div class="ws-f"><span class="dc-label">How sure is this?</span>${stateIn('at_stake_state', d.at_stake_state === 'unknown' && d.at_stake == null ? 'estimate' : d.at_stake_state)}<small>Confirmed means you can see it in an invoice, contract or message.</small></div>`,
       read: f => ({ at_stake: f.at_stake.value, at_stake_state: f.at_stake_state.value }) },
     { key: 'goal', q: 'What matters most to you here?', done: d => !!d.goal,
       form: d => field('goal', 'What matters most', areaIn('goal', d.goal, 600, 'For example: keep this customer, and protect cash this month.', 2)) + field('effect', 'What could this do to the business?', areaIn('effect', d.effect, 600, 'For example: we cannot pay salaries on time if it slips past the 25th.', 2), 'Optional.'),
@@ -102,13 +102,13 @@
   function reviewCard(d) {
     if (d.status === 'closed') {
       const r = d.review || {};
-      return `<section class="ws-card dc-step"><h3>Result reviewed</h3><p>${chip(RESULT[r.result] || 'Reviewed', r.result === 'resolved' ? 'good' : r.result === 'not_resolved' ? 'bad' : '')} ${r.at ? `on ${esc(fmtDate(r.at.slice(0, 10)))}` : ''}</p>${r.note ? `<p class="ws-muted">${esc(r.note)}</p>` : ''}${r.confirmed_amount != null ? `<p class="ws-small">Confirmed: ${A.money(r.confirmed_amount)}</p>` : ''}<div class="ws-row"><button type="button" class="ws-btn ghost" data-dc-reopen>Reopen</button></div></section>`;
+      return `<section class="ws-card dc-step"><h3>Result reviewed</h3><p>${chip(RESULT[r.result] || 'Reviewed', r.result === 'resolved' ? 'good' : r.result === 'not_resolved' ? 'bad' : '')} ${r.at ? `on ${esc(fmtDate(r.at.slice(0, 10)))}` : ''}</p>${r.note ? `<p class="ws-muted">${esc(r.note)}</p>` : ''}${r.confirmed_amount != null ? `<p class="ws-small">Confirmed: ${A.money(r.confirmed_amount, d.currency)}</p>` : ''}<div class="ws-row"><button type="button" class="ws-btn ghost" data-dc-reopen>Reopen</button></div></section>`;
     }
     if (!d.chosen) return `<section class="ws-card dc-step"><h3>Choose an action when you are ready</h3><p class="ws-muted">You skipped some questions. Answer them any time from the sections below.</p><div class="ws-row"><button type="button" class="ws-btn primary" data-dc-goto="choose">Choose an action</button><button type="button" class="ws-btn ghost" data-dc-unskip>Show skipped questions</button></div></section>`;
     return `<section class="ws-card dc-step" aria-labelledby="dc-rq"><h3 id="dc-rq">How did it turn out?</h3><p class="ws-muted">This decision stays open until you review the real result. Finishing the task alone does not close it.</p>
       <form class="ws-form dc-form" data-dc-review novalidate><div class="dc-seg wrap" role="radiogroup" aria-label="Result">${Object.entries(RESULT).map(([k, l]) => `<label><input type="radio" name="result" value="${k}"><span>${l}</span></label>`).join('')}</div>
       ${field('note', 'What happened', areaIn('note', '', 600, 'For example: they paid 30,000 on 2 Dec and promised the rest by 20 Dec.', 2))}
-      ${field('confirmed_amount', `Money confirmed (${esc(A.S.profile?.currency || 'AED')})`, textIn('confirmed_amount', '', 20, '', 'inputmode="decimal"'), 'Only money you can see in your account or records. Leave empty if none.')}
+      ${field('confirmed_amount', `Money confirmed (${esc(d.currency || A.S.profile?.currency || 'AED')})`, textIn('confirmed_amount', '', 20, '', 'inputmode="decimal"'), 'Only money you can see in your account or records. Leave empty if none.')}
       <p class="ws-err" role="alert" ${ui.err ? '' : 'hidden'}>${esc(ui.err)}</p><div class="ws-row"><button type="submit" class="ws-btn primary">Save the result</button></div></form>
       ${d.reviews?.length ? `<p class="ws-small">Earlier checks: ${d.reviews.map(r => `${RESULT[r.result]} (${fmtDate(r.at.slice(0, 10))})`).map(esc).join(' · ')}</p>` : ''}</section>`;
   }
@@ -157,7 +157,7 @@
     const line = d.next_action ? `Next: ${d.next_action.text}${d.next_action.due ? ` · ${when(d.next_action.due)}` : ''}` : n ? `Next question: ${n.q}` : 'Choose an action';
     return `<a class="ws-card dc-card" href="#decisions?id=${encodeURIComponent(d.id)}"><div class="ws-card-head"><h3>${esc(d.title)}</h3>${statusChip(d)}</div>
       <p class="dc-line">${esc(line)}</p>${b.action ? `<p class="ws-small">Plan B: ${esc(b.action)}${b.review_on ? ` · review ${esc(when(b.review_on))}` : ''}</p>` : ''}
-      <p class="ws-small">${esc(KIND_SHORT[d.kind] || '')}${d.at_stake != null ? ` · ${A.money(d.at_stake)} at stake` : ''}${d.decide_by && d.status === 'open' ? ` · decide by ${esc(when(d.decide_by))}` : ''}</p></a>`;
+      <p class="ws-small">${esc(KIND_SHORT[d.kind] || '')}${d.at_stake != null ? ` · ${A.money(d.at_stake, d.currency)} at stake` : ''}${d.decide_by && d.status === 'open' ? ` · decide by ${esc(when(d.decide_by))}` : ''}</p></a>`;
   }
   const sortKey = d => d.next_action?.due || d.decide_by || d.plan_b?.review_on || '9999';
   function list() {

@@ -1,0 +1,199 @@
+{
+  "reviewedAt": "2026-12-10T12:28:50.139Z",
+  "productionScope": "Public GET navigation and client-side validation only. All production writes blocked. No private customer account accessed.",
+  "localScope": "Isolated process; in-memory synthetic business; canned AI; no email, analytics, deployment or source mutation.",
+  "capabilities": [
+    {
+      "capability": "Public marketing and samples",
+      "status": "production-observed",
+      "scope": "Accessible without authentication; concrete fit-out and retail samples",
+      "evidence": "production-observations.json"
+    },
+    {
+      "capability": "Access request with manual review",
+      "status": "production-observed",
+      "scope": "Request reviewed before invitation code is emailed; no request submitted",
+      "evidence": "production-start-375.html"
+    },
+    {
+      "capability": "Invitation code entry",
+      "status": "production-observed gate; local mock exercised",
+      "scope": "No approved production invite provided",
+      "evidence": "production-observations.json; local-invite-code-375.png"
+    },
+    {
+      "capability": "Email/password workspace sign-in",
+      "status": "production-observed form; not authenticated",
+      "scope": "Recovery option visible; no email triggered",
+      "evidence": "production-pilot-375.png"
+    },
+    {
+      "capability": "Conversational business discovery",
+      "status": "local-mock-observed; production private unverified",
+      "scope": "Informal text accepted by UI; mock cannot establish model understanding",
+      "evidence": "local-observations.json"
+    },
+    {
+      "capability": "Voice language selection / dictation",
+      "status": "source/UI-present; not exercised",
+      "scope": "No physical microphone or speech test",
+      "evidence": "public/app/assets/voice.js"
+    },
+    {
+      "capability": "Plan generation",
+      "status": "local-mock-observed",
+      "scope": "Mock business plan; no real generation quality measurement",
+      "evidence": "local-generation-375.png"
+    },
+    {
+      "capability": "Assumption review and owner approval",
+      "status": "local-mock-observed",
+      "scope": "Confirm disabled before reviewed assumptions",
+      "evidence": "local-observations.json LOCAL-REVIEW"
+    },
+    {
+      "capability": "Sent answer continuity",
+      "status": "local-mock-observed",
+      "scope": "Reload within same browser restored sent answer",
+      "evidence": "local-observations.json LOCAL-RESUME"
+    },
+    {
+      "capability": "Rodo conversation and saved history",
+      "status": "local-mock-observed",
+      "scope": "No streaming/model-quality benchmark",
+      "evidence": "local-rodo-task-proposal-375.png"
+    },
+    {
+      "capability": "Read-only internal tools",
+      "status": "source-implemented; not live executed",
+      "scope": "Six tools: summary, search records, read record, plan, history, attention",
+      "evidence": "server/rodo-tools.js:46-52"
+    },
+    {
+      "capability": "Human-approved suggested record edits",
+      "status": "local-mock-observed",
+      "scope": "Task proposal saved after explicit apply",
+      "evidence": "local-observations.json LOCAL-APPROVAL"
+    },
+    {
+      "capability": "Work, money, risk and reminder records",
+      "status": "local-mock-observed",
+      "scope": "Management tracker; no bank balance inference",
+      "evidence": "local-workspace-375.png; local-settings-375.png"
+    },
+    {
+      "capability": "In-app attention and evidence links",
+      "status": "local-mock-observed",
+      "scope": "Shows record check time, rule basis and actions; source age not equivalent",
+      "evidence": "local-attention-375.png"
+    },
+    {
+      "capability": "Scheduled saved-record reviews",
+      "status": "source/UI-implemented; scheduler deployment unverified",
+      "scope": "Opt-in shown; source says hourly recorded checks and one daily AI review while away",
+      "evidence": "local-settings-375.png; server/rodo-agent.js"
+    },
+    {
+      "capability": "On-open optional weekly AI review",
+      "status": "source/UI-implemented; live execution untested",
+      "scope": "Separate opt-in; no inference of continuous external research",
+      "evidence": "local-settings-375.png"
+    },
+    {
+      "capability": "File attachments",
+      "status": "source/UI-present; uploads not exercised",
+      "scope": "Accepts text/CSV/TSV/XLSX and listed images; PDF absent from input accept; not universal document ingestion",
+      "evidence": "public/app/assets/assistant.js:296"
+    },
+    {
+      "capability": "Customer invoice aging",
+      "status": "local-mock-observed with defect",
+      "scope": "Missing due date incorrectly placed in late tile",
+      "evidence": "local-observations.json LOCAL-NO-DUE"
+    },
+    {
+      "capability": "Reporting currency",
+      "status": "local-mock-observed with defect",
+      "scope": "Profile change relabels stored amounts; no currency conversion demonstrated",
+      "evidence": "local-observations.json LOCAL-CURRENCY"
+    },
+    {
+      "capability": "Partial payment / bank reconciliation / tax accounting",
+      "status": "not implemented in reviewed management tracker",
+      "scope": "Settings explicitly excludes VAT/GST, reconciliation and partial-payment workflows",
+      "evidence": "local-settings-375.png"
+    },
+    {
+      "capability": "Team directory",
+      "status": "local-mock-observed; production terms confirmed",
+      "scope": "Roles and responsibilities; one owner account",
+      "evidence": "local-team-375.png; production-terms-375.html"
+    },
+    {
+      "capability": "Multi-user collaboration / scoped member login",
+      "status": "planned/new work; not current directory capability",
+      "scope": "No current employee/advisor sign-ins established",
+      "evidence": "production-terms-375.html"
+    },
+    {
+      "capability": "Import help request",
+      "status": "source/UI-implemented; request not sent",
+      "scope": "Requests help by email; explicitly not import pipeline",
+      "evidence": "local-settings-375.png"
+    },
+    {
+      "capability": "Automatic external integrations",
+      "status": "planned/new work; unavailable in audited tools",
+      "scope": "No inbox/bank/calendar connector execution observed",
+      "evidence": "server/rodo-tools.js"
+    },
+    {
+      "capability": "External market/news research",
+      "status": "planned/new work for Rodo toolset reviewed",
+      "scope": "No web/news tool in enumerated current tool definitions",
+      "evidence": "server/rodo-tools.js:46-52"
+    },
+    {
+      "capability": "Background reminders/push",
+      "status": "partly unavailable; no device execution test",
+      "scope": "Reminder screen says run while workspace open; scheduled reviews are separate",
+      "evidence": "local-reminders-375.png"
+    },
+    {
+      "capability": "Workspace export",
+      "status": "source/UI-implemented; download output not validated",
+      "scope": "Separate onboarding export includes conversation/plan/assistant history",
+      "evidence": "local-settings-375.png; server/onboarding.js:208-213"
+    },
+    {
+      "capability": "Account deletion",
+      "status": "source/UI-implemented; not executed",
+      "scope": "Retention disclosures remain important; no destructive test performed",
+      "evidence": "server/onboarding.js:216-219; local-settings-375.png"
+    },
+    {
+      "capability": "Billing/subscription payment",
+      "status": "not exercised; current early access free",
+      "scope": "No payment details in current public terms; not a tested paid flow",
+      "evidence": "production-terms-375.html"
+    },
+    {
+      "capability": "Adaptive contextual views",
+      "status": "proposed/new product architecture",
+      "scope": "Not demonstrated by current fixed routes and summaries",
+      "evidence": "proposal only"
+    },
+    {
+      "capability": "One-day/week/month freshness recovery",
+      "status": "not longitudinally tested",
+      "scope": "Actual check timestamps observed; source-level business freshness policy still needed",
+      "evidence": "local-attention-375.png"
+    },
+    {
+      "capability": "Multiple simultaneous businesses",
+      "status": "not validated",
+      "scope": "Current source warns to sign out first before opening different workspace",
+      "evidence": "public/app/assets/workspace.js:1167"
+    }
+  ]
+}

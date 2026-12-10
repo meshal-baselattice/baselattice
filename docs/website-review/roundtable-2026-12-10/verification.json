@@ -1,0 +1,218 @@
+{
+  "prepared_date": "2026-12-10",
+  "client_timezone": "Asia/Dubai",
+  "verified_at_utc": "2026-12-10T12:14:06.138039+00:00",
+  "status": "passed",
+  "required_csv_count": 10,
+  "required_csv_rows": 311,
+  "supplementary_score_rows": 65,
+  "csv_rows": {
+    "01_expert_independent_reviews.csv": 65,
+    "02_customer_first_impressions.csv": 15,
+    "03_website_content_audit.csv": 75,
+    "04_hero_component_evaluation.csv": 11,
+    "05_expert_disagreements.csv": 18,
+    "06_homepage_concept_comparison.csv": 5,
+    "07_final_content_decisions.csv": 32,
+    "08_final_website_copy.csv": 44,
+    "09_customer_validation_plan.csv": 12,
+    "10_research_references.csv": 34,
+    "12_concept_scorecard.csv": 65
+  },
+  "expert_ids": "E01–E65, unique and ordered",
+  "all_seven_audit_actions": true,
+  "encoding": "UTF-8 with BOM; all fields quoted; CRLF; round-trip checked",
+  "formula_leading_cells": [],
+  "frozen_blind_files_unchanged": true,
+  "local_document_links_checked": 72,
+  "missing_local_links": [],
+  "browser_checks": {
+    "documents_and_sizes": 7,
+    "no_horizontal_overflow": true,
+    "no_page_errors": true,
+    "prototype_primary_and_full_access_note_fit_tested_normal_viewports": true,
+    "limits": "Normal-size static document rendering only; production consent, enlarged text, keyboard and full accessibility verification remain implementation tasks."
+  },
+  "files": {
+    "01_expert_independent_reviews.csv": {
+      "bytes": 73866,
+      "sha256": "3b8db9f9fb50744ee4913ff466fe14fc1d6c14d135930e046b77691fc9d73eb2"
+    },
+    "02_customer_first_impressions.csv": {
+      "bytes": 16542,
+      "sha256": "073f1a7f4fa2761616d7580560063d896ecba840c7a6e6fdb576ef6756d56ee6"
+    },
+    "03_website_content_audit.csv": {
+      "bytes": 32080,
+      "sha256": "ba020e8f8ebf24c1c34c3d54c28614d2d32dea9baf91fc85b8207c6c27b6d97a"
+    },
+    "04_hero_component_evaluation.csv": {
+      "bytes": 5425,
+      "sha256": "8ff235f2bf70a4e39bedbc849a2a9d0c203e270b74b35a3df1d02319538ab43b"
+    },
+    "05_expert_disagreements.csv": {
+      "bytes": 12725,
+      "sha256": "8c3aaf441ba271632ccd1716572f85ddeccb43fb0adcf90af9aab18aa3ad43f6"
+    },
+    "06_homepage_concept_comparison.csv": {
+      "bytes": 3401,
+      "sha256": "cf6102bb30d2dc9dd0612bda223f71010d2ee5402fedfc14c99d5c8dc51c6f43"
+    },
+    "07_final_content_decisions.csv": {
+      "bytes": 10736,
+      "sha256": "90ba74ba37e9309b982c5a365dd617d64da7f5e5a4a097de54bbb8b96f8ba244"
+    },
+    "08_final_website_copy.csv": {
+      "bytes": 14710,
+      "sha256": "6a95a99e414c7a6c41a52972aead4349378956dd8df8e14eba074205b6b6be3a"
+    },
+    "09_customer_validation_plan.csv": {
+      "bytes": 12247,
+      "sha256": "468ac14ed5873d2abf4d371bb8d216d8b16ad7ff52ec017e852853d8b220c003"
+    },
+    "10_research_references.csv": {
+      "bytes": 15447,
+      "sha256": "0440e865eb73b7e2caf7c9743d912437d4ab8a4f4512fe3e9680be7976593385"
+    },
+    "11_consolidated_recommendation.html": {
+      "bytes": 73677,
+      "sha256": "1aca1e2497a8e233995f7f7efefbdcf3666d534d5e6bdc7237761ac2ae9693b4"
+    },
+    "12_concept_scorecard.csv": {
+      "bytes": 14375,
+      "sha256": "07bd5630ed5b4e14548f52e90b55fb6f074866ea1291eebb77b426c9969af7cc"
+    },
+    "13_implementation_brief.html": {
+      "bytes": 12134,
+      "sha256": "e2fe7847c0cfda82cccfb80f07d938128b274eff0a65cb755ae845b54c91d6c9"
+    },
+    "14_final_website_copy.html": {
+      "bytes": 25981,
+      "sha256": "a693867494dba88c9f16c23d671767afabaa841bdf85e8d334e7ce5719590577"
+    },
+    "15_first_viewport_prototype.html": {
+      "bytes": 10285,
+      "sha256": "7d5d5909b5112755576ee80801c6addefe83d31a211a967dbef7a7c27d0a8b92"
+    },
+    "README.txt": {
+      "bytes": 4854,
+      "sha256": "f7bc652d9d04244bbd5b183521c4f5fb34500bd304698e6a0a7eb287e7d57ee7"
+    },
+    "evidence/blind-first-impressions.json": {
+      "bytes": 29316,
+      "sha256": "af288c450380975c5abed6362ebd71a89036627631547df4f27fd7bcff89ff5e"
+    },
+    "evidence/build_content_audit.py": {
+      "bytes": 46483,
+      "sha256": "143ca06b21dc162ad7ae53e42e96475462be1e41812603dca43ddb1cc7c595e8"
+    },
+    "evidence/capability-audit.json": {
+      "bytes": 11730,
+      "sha256": "912d8f0d510a345c0b7c6f66003af8f4c1b9a56a247df3a0b15fbc4b76eeec2d"
+    },
+    "evidence/concepts-and-scores.json": {
+      "bytes": 25411,
+      "sha256": "7a4fb927fd2761808e7e5e6e7d2d0f4ab0839cf816fc2c8142ffc17e77a65a18"
+    },
+    "evidence/customer-expert-rows.json": {
+      "bytes": 28813,
+      "sha256": "67b7d720900b0c469994b7bf05e7b961903e8d615e421c40d7813587f4ebe6b7"
+    },
+    "evidence/customer-informed-alignment.csv": {
+      "bytes": 19682,
+      "sha256": "344d88c95c28a6c5625f508e8e3a8f497d5f7a939dcdec349f34691fb51df966"
+    },
+    "evidence/customer-informed-review-notes.json": {
+      "bytes": 8912,
+      "sha256": "5f251f0fb16bd9a7d65e3678248b1c46744be63f004a527b576a9d9e5da31e7a"
+    },
+    "evidence/document-browser-checks.json": {
+      "bytes": 4351,
+      "sha256": "2931c1ed937cfbb6c9e8ca2cc15afebe0ac9be3f46dc33a32ee9dd6314db1c03"
+    },
+    "evidence/live-browser-observations.json": {
+      "bytes": 24208,
+      "sha256": "6cba823b325116b29ca8f973411683ee7db84f19032103f460dcbc1991b2bc4a"
+    },
+    "evidence/live-homepage-1440-full.png": {
+      "bytes": 473913,
+      "sha256": "d50bc97553a74895c0317186fcdadbddeb77fb51d8ca34d0b7b93a9d915bc226"
+    },
+    "evidence/live-homepage-1440-viewport.png": {
+      "bytes": 136731,
+      "sha256": "acb3114587e8da11c4106be31123f6d0109c5c25377a93281af71e19be36c2ab"
+    },
+    "evidence/live-homepage-320-viewport.png": {
+      "bytes": 50234,
+      "sha256": "9c3860107b788a25b7aef56d08f67a2929919c67ce000153d76ab8f125f522b4"
+    },
+    "evidence/live-homepage-390-full.png": {
+      "bytes": 379980,
+      "sha256": "7e5a8d1f2295abe9175037f8e10e440bf5103d47bd80c55558bee6cd066f0675"
+    },
+    "evidence/live-homepage-390-viewport.png": {
+      "bytes": 68047,
+      "sha256": "9c4de994d6b94298f01ec3fc4163265c328022ef30b7d7f9772b70fd36dc5fe1"
+    },
+    "evidence/live-homepage.html": {
+      "bytes": 17853,
+      "sha256": "20c2d0e4592c15a8227b0d44c78878b73c8712ac1d3598bb0a5604076e38c562"
+    },
+    "evidence/live-privacy.html": {
+      "bytes": 8755,
+      "sha256": "c46b37e5877d83c9b5db05fe7d6e9abbbafc8085af6f844b1bec43d442d213a0"
+    },
+    "evidence/live-sample.html": {
+      "bytes": 17503,
+      "sha256": "1930d1699889b229f7f3bcb2851d6f87882b067b5049750f7a135763acda04c2"
+    },
+    "evidence/live-start.html": {
+      "bytes": 28413,
+      "sha256": "a8b1224de5939d1974ff706e5398c6c1d575c21ea8f7fb74ff05021462563114"
+    },
+    "evidence/live-terms.html": {
+      "bytes": 4283,
+      "sha256": "a720cfd7911761461d5233ba9c6f24e115bc25db9ed86a97eb1214864d170778"
+    },
+    "evidence/local-homepage.html": {
+      "bytes": 14804,
+      "sha256": "7b53a172fd463eb3efb029e6f4deba1f091ec713f91d418b81348b82d43600b7"
+    },
+    "evidence/onboarding-alignment.json": {
+      "bytes": 4765,
+      "sha256": "99242ee75a2d3dad63c6a24e0b3c21483ed1f46e2544d2045568433f152d1281"
+    },
+    "evidence/panel-methodology.json": {
+      "bytes": 1350,
+      "sha256": "cffb6ab36a37cde517507f6155177034a977f451cd4f2a82b86197e34c460633"
+    },
+    "evidence/proposed-viewport-1440.png": {
+      "bytes": 107813,
+      "sha256": "357838b62cc53c410304a00f534deed4299fba0142253a52bd52817bc91f1b70"
+    },
+    "evidence/proposed-viewport-320.png": {
+      "bytes": 43375,
+      "sha256": "553549fb960442c41f0002195950033f2c9dc2257bb8f863175da5686ed51515"
+    },
+    "evidence/proposed-viewport-390.png": {
+      "bytes": 51892,
+      "sha256": "ed6f72302c6849ae0e4872d504784a9aa6f881ec0e26b296651763cbe9925ce5"
+    },
+    "evidence/report-1440.png": {
+      "bytes": 122242,
+      "sha256": "6eea6b70db81abb5667d5e81d7fcabd84cf67afcdb519431e2040343c869cb75"
+    },
+    "evidence/report-390.png": {
+      "bytes": 72159,
+      "sha256": "693806c6049e140a2b8b0b199342ca890b0e5dab25f863d25c5f2783adced0ba"
+    },
+    "evidence/review-resolutions.json": {
+      "bytes": 1047,
+      "sha256": "1ca15962af6ae9fba49554de9b14821f3d90d4f4a64ef9c92113325ea7671e8a"
+    },
+    "verify_artifacts.py": {
+      "bytes": 7839,
+      "sha256": "f2a344ee60225de6398ff34a975ee8372eff0a0259775fcea353f9480ac36883"
+    }
+  }
+}

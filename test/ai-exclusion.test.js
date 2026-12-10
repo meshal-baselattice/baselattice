@@ -126,6 +126,8 @@ async function seeded() {
   ok(await p('/api/ws/ai-private', { type: 'decision', id: decision.id, private: true }));
   await store.addAssistantMessage(f.sessionId, { role: 'user', content: 'Please chase client zebra-c about the payment.' });
   await store.addAssistantMessage(f.sessionId, { role: 'user', content: 'Plain message about paint.' });
+  await store.wsCaptureMemory(f.sessionId, 'Owner update about Client ZEBRA-C and the private payment.', 'private-memory-note');
+  await store.wsCaptureMemory(f.sessionId, 'Public update about ordering paint.', 'public-memory-note');
   const pilot = await store.getPilot(f.sessionId);
   return { ...f, pilot: p, pilotRecord: pilot, project, member, customer, invoice, decision };
 }
@@ -134,6 +136,8 @@ test('private items and what reveals them are removed from every AI-bound read',
   const s = await seeded();
   const data = await loadRodoContext(s.pilotRecord);
   assert.ok(data.records.some(r => SECRET.test(JSON.stringify(r))), 'the owner still sees their private records');
+  assert.match(JSON.stringify((await s.pilot('/api/ws/memory')).body), SECRET, 'owner memory keeps original private evidence');
+  assert.match(JSON.stringify((await s.pilot('/api/ws/export')).body.memory), SECRET, 'owner export retains private receipts');
   // Weekly check-up prompt.
   const prompt = contextText(s.pilotRecord, data.profile, data.records, '2026-12-10');
   assert.doesNotMatch(prompt, SECRET);
@@ -153,10 +157,13 @@ test('private items and what reveals them are removed from every AI-bound read',
     await tools.execute('get_business_attention', {}),
     await tools.execute('search_business_history', { query: 'ZEBRA' }),
     await tools.execute('search_business_history', { query: 'chase' }),
+    await tools.execute('search_business_memory', { query: 'ZEBRA' }),
+    await tools.execute('search_business_memory', { limit: 20 }),
   ];
   for (const read of reads) assert.doesNotMatch(JSON.stringify(read), SECRET);
   assert.match(JSON.stringify(reads[2]), /Public task is visible/);
   assert.match(JSON.stringify(await tools.execute('search_business_history', { query: 'paint' })), /Plain message about paint/);
+  assert.match(JSON.stringify(await tools.execute('search_business_memory', { query: 'Public update' })), /Public update about ordering paint/);
   assert.ok(!tools.hasRead('invoice', s.invoice.id), 'Rodo cannot propose a change to a record it may not read');
 });
 
@@ -167,6 +174,16 @@ test('decisions kept private are not sent for suggestions and no credit is used'
   assert.equal(r.status, 409);
   assert.match(r.body.error, /private from AI/);
   assert.equal((await store.assistantCredits(s.sessionId))?.used ?? 0, before);
+});
+
+test('removing a private record does not expose its retained change receipts to AI', async () => {
+  const s = await seeded();
+  const current = await store.wsGet(s.sessionId, 'invoice', s.invoice.id);
+  await store.wsDelete(s.sessionId, 'invoice', current.id, current.revision);
+  const data = await loadRodoContext(s.pilotRecord);
+  const tools = createRodoTools(data);
+  assert.doesNotMatch(JSON.stringify(await tools.execute('search_business_memory', { query: 'ZEBRA-I' })), /ZEBRA-I/);
+  assert.match(JSON.stringify((await s.pilot('/api/ws/export')).body.memory), /ZEBRA-I/, 'owner retains the deleted record evidence');
 });
 
 test('only the owner can set the flag: AI suggestions cannot, and allowing AI again restores access', async () => {
@@ -200,4 +217,13 @@ test('hidden keys cover facts, tasks in a private project and decision tasks; na
   assert.equal(visible[0].assignee, ''); assert.equal(visible[0].assigneeId, '');
   assert.equal(visible[1].customer, '(private)');
   assert.equal(rows[6].assignee, 'Mo', 'the stored record is not changed');
+  const nested = [
+    { type: 'fact', id: 'f', subject_type: 'task', subject_id: 't', text: 'Private project detail' },
+    { type: 'task', id: 't', project: 'p', title: 'Private task' },
+    { type: 'project', id: 'p', ai_private: true, name: 'Private Project' },
+  ];
+  for (const ordered of [nested, [...nested].reverse()]) {
+    assert.deepEqual([...hiddenKeys(ordered)].sort(), ['fact:f', 'project:p', 'task:t']);
+    assert.deepEqual(aiRecords(ordered), [], 'dependent privacy is independent of DynamoDB row order');
+  }
 });

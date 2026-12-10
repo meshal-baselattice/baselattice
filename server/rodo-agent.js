@@ -22,21 +22,24 @@ export function businessClock(profile, at = new Date()) {
   return { today, localTime: `${today}T${parts.hour}:${parts.minute}`, timeZone };
 }
 export async function loadRodoContext(pilot, at = new Date()) {
-  const [profile, records, framework, chat, planning] = await Promise.all([
+  const [profile, records, framework, chat, planning, memory] = await Promise.all([
     store.wsProfile(pilot.id), store.wsList(pilot.id), store.approvedBusinessFramework(pilot.id, pilot.planVersion),
-    store.assistantMessages(pilot.id, null), store.planningHistory(pilot.id),
+    store.assistantMessages(pilot.id, null), store.planningHistory(pilot.id), store.wsMemoryList(pilot.id),
   ]);
-  return { pilot, profile: profile || {}, records, framework, history: [...planning, ...chat], ...businessClock(profile, at) };
+  return { pilot, profile: profile || {}, records, framework, memory, history: [...planning, ...chat], ...businessClock(profile, at) };
 }
 
 function evidenceMatches(alert, records) {
   return Array.isArray(alert.evidence) && alert.evidence.length > 0 && alert.evidence.every(ref => records.some(record => record.type === ref.type && record.id === ref.id && (record.revision || 0) === ref.revision && (record.updated_at || '') === ref.updated_at));
 }
-export async function attentionFor(pilot, { at = new Date(), context } = {}) {
+function allRecordedAttention(data) {
+  return buildAttention({ ...data, now: data.localTime, limit: 200, includeAll: true });
+}
+export async function attentionFor(pilot, { at = new Date(), context, offset = 0, limit = 100 } = {}) {
   const data = context || await loadRodoContext(pilot, at);
   const [saved, states] = await Promise.all([store.rodoWatchState(pilot.id), store.attentionStates(pilot.id)]);
-  const rules = buildAttention({ ...data, now: data.localTime, limit: 100 });
-  const ai = data.profile.rodoWatchEnabled === true && saved?.workspace_fingerprint === workspaceFingerprint(pilot, data.profile, data.records) && saved?.last_ai_at && at.getTime() - Date.parse(saved.last_ai_at) < DAY
+  const rules = allRecordedAttention(data);
+  const ai = data.profile.rodoWatchEnabled === true && saved?.workspace_fingerprint === workspaceFingerprint(pilot, data.profile, data.records) && saved?.last_ai_at && at.getTime() - Date.parse(saved.last_ai_at) < (data.profile.watchCadence === 'weekly' ? 7 : 1) * DAY
     ? (saved.ai_alerts || []).filter(alert => evidenceMatches(alert, data.records)) : [];
   const alerts = [...rules.alerts, ...ai].sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1)).map(alert => {
     const choice = states.find(state => state.alert_id === alert.id && state.fingerprint === alert.fingerprint);
@@ -44,17 +47,21 @@ export async function attentionFor(pilot, { at = new Date(), context } = {}) {
     const { proposal, evidence, ...view } = alert;
     return { ...view, state, ...(state === 'snoozed' && { until: choice.until }), proposalAvailable: Boolean(proposal) };
   });
+  const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
+  const size = Number.isInteger(limit) ? Math.max(1, Math.min(200, limit)) : 100;
+  const page = alerts.slice(start, start + size);
   return {
-    alerts, checkedAt: at.toISOString(),
-    counts: { ...rules.counts, total: rules.counts.total + ai.length, shown: alerts.length, open: alerts.filter(alert => alert.state === 'open').length, bad: alerts.filter(alert => alert.state === 'open' && alert.level === 'bad').length, warn: alerts.filter(alert => alert.state === 'open' && alert.level !== 'bad').length },
-    watch: { enabled: data.profile.rodoWatchEnabled === true, timeZone: data.timeZone, lastRunAt: saved?.completed_at || null, lastAiAt: saved?.last_ai_at || null, reviewUnavailable: Boolean(saved?.ai_error), nextReviewAt: saved?.last_ai_attempt_at ? new Date(Date.parse(saved.last_ai_attempt_at) + DAY).toISOString() : null },
+    alerts: page, checkedAt: at.toISOString(), offset: start, nextOffset: start + page.length < alerts.length ? start + page.length : null, queueVersion: store.sha256(JSON.stringify([alerts.map(alert => [alert.id, alert.fingerprint, alert.state])])).slice(0, 24),
+    counts: { ...rules.counts, total: alerts.length, shown: page.length, omitted: alerts.length - page.length, open: alerts.filter(alert => alert.state === 'open').length, snoozed: alerts.filter(alert => alert.state === 'snoozed').length, dismissed: alerts.filter(alert => alert.state === 'dismissed').length, bad: alerts.filter(alert => alert.state === 'open' && alert.level === 'bad').length, warn: alerts.filter(alert => alert.state === 'open' && alert.level !== 'bad').length },
+    coverage: { records: data.records.length, lastRecordUpdate: data.records.reduce((last, record) => String(record.updated_at || record.created_at || '') > last ? String(record.updated_at || record.created_at || '') : last, '') || null, basis: 'Checks cover saved records only. Record update and review times do not confirm real-world events. No bank or inbox is connected.' },
+    watch: { enabled: data.profile.rodoWatchEnabled === true, cadence: data.profile.watchCadence === 'weekly' ? 'weekly' : 'daily', timeZone: data.timeZone, lastRunAt: saved?.completed_at || null, lastAiAt: saved?.last_ai_at || null, reviewUnavailable: Boolean(saved?.ai_error), nextReviewAt: saved?.last_ai_attempt_at ? new Date(Date.parse(saved.last_ai_attempt_at) + (data.profile.watchCadence === 'weekly' ? 7 : 1) * DAY).toISOString() : null },
   };
 }
 export async function currentAttention(pilot, id, at = new Date()) {
   const data = await loadRodoContext(pilot, at);
-  const rules = buildAttention({ ...data, now: data.localTime, limit: 200 });
+  const rules = allRecordedAttention(data);
   const saved = await store.rodoWatchState(pilot.id);
-  const ai = data.profile.rodoWatchEnabled && saved?.workspace_fingerprint === workspaceFingerprint(pilot, data.profile, data.records) && saved?.last_ai_at && at.getTime() - Date.parse(saved.last_ai_at) < DAY ? (saved.ai_alerts || []).filter(alert => evidenceMatches(alert, data.records)) : [];
+  const ai = data.profile.rodoWatchEnabled && saved?.workspace_fingerprint === workspaceFingerprint(pilot, data.profile, data.records) && saved?.last_ai_at && at.getTime() - Date.parse(saved.last_ai_at) < (data.profile.watchCadence === 'weekly' ? 7 : 1) * DAY ? (saved.ai_alerts || []).filter(alert => evidenceMatches(alert, data.records)) : [];
   return { alert: [...rules.alerts, ...ai].find(alert => alert.id === id), data };
 }
 
@@ -80,14 +87,14 @@ export async function runRodoWatch(id, { at = new Date(), manual = false } = {})
   const rules = buildAttention({ ...data, now: data.localTime, limit: 100 });
   await store.saveRodoWatchState(id, { completed_at: stamp, rule_count: rules.counts.total, rule_alerts: rules.alerts.slice(0, 20) });
   let aiRan = false;
-  if (await aiEnabled() && await store.claimRodoWatch(id, 'last_ai_attempt_at', new Date(at.getTime() - DAY).toISOString(), stamp)) {
+  if (await aiEnabled() && await store.claimRodoWatch(id, 'last_ai_attempt_at', new Date(at.getTime() - (profile.watchCadence === 'weekly' ? 7 : 1) * DAY).toISOString(), stamp)) {
     // Consent is checked again immediately before the provider call. Opting out
     // hides any result already in flight; deletion fences every later write.
     if ((await store.wsProfile(id))?.rodoWatchEnabled !== true) return { ran: true, aiRan: false };
     const tools = createRodoTools({ ...data, attention: rules.alerts });
     try {
       const out = await assistantCall({ pilotId: id, purpose: 'checkup', system: WATCH_SYSTEM, schema: WATCH_SCHEMA, tools: tools.definitions, executeTool: tools.execute,
-        messages: [{ role: 'user', content: `Review the business as of ${data.localTime} in ${data.timeZone}. Ordinary alerts already shown: ${JSON.stringify(aiVisibleAlerts(rules.alerts, data.records).map(alert => ({ id: alert.id, title: alert.title, sources: alert.sources })))}. Look up the relevant plan and records before proposing additional attention items.` }],
+        messages: [{ role: 'user', content: `Review the business as of ${data.localTime} in ${data.timeZone}. Ordinary alerts already shown: ${JSON.stringify(aiVisibleAlerts(rules.alerts, data.records, data.memory).map(alert => ({ id: alert.id, title: alert.title, sources: alert.sources })))}. Look up the relevant plan and records before proposing additional attention items.` }],
         mock: () => ({ message: 'Recorded checks reviewed.', actions: [], alerts: [] }),
       });
       const aiAlerts = [];

@@ -65,25 +65,28 @@
     ['contracts', 'Contracts', 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', 'contracts'],
     ['pnl', 'Revenue & costs', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     ['risks', 'Risks', 'M12 3l10 18H2zM12 10v4M12 17.5v.5'],
+    ['decisions', 'Decisions', 'M4 5h6v6H4zM14 13h6v6h-6zM10 8h4v8M14 16h-4'],
+    ['facts', 'What Rodo knows', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
     ['plan', 'Your plan', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3'],
     ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
   ];
-  // AI-first menu: Rodo is the front door; every record page lives under Workspace.
+  // Three stable places. Existing detail routes and records remain accessible.
   const SIDE = [
+    ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
-    ['home', 'Today', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'],
-    ['workspace', 'Workspace', 'M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5'],
-    ['insights', 'Insights', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
-    ['strategy', 'Your plan', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2'],
+    ['memory', 'Memory', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
   ];
-  const TABS = [['rodo', 'Rodo'], ['home', 'Today'], ['workspace', 'Workspace'], ['insights', 'Insights'], ['more', 'More']];
-  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks', 'decisions', 'facts'].includes(r) ? 'strategy' : 'workspace';
+  const TABS = SIDE.map(([key, label]) => [key, label]);
+  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
   const iconOf = key => ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
-  let ctx, root, S, route = 'rodo', busy = false, searchQ = '';
+  let ctx, root, S, route = 'now', busy = false, searchQ = '';
+  const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
+  let returnVisitDays = 0, captureDraft = '', captureOperationId = null;
+  const fmtStamp = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : 'Date not recorded'; };
   const ui = { taskView: matchMedia('(min-width: 900px)').matches ? 'board' : 'list', taskFilter: { q: '', project: '', who: '', mine: '' }, pnlPeriod: 'this_month', listQ: {}, invFilter: 'open', billFilter: 'open' };
 
   // Shared by workspace sheets and the assistant. Inert backgrounds and a single
@@ -149,20 +152,22 @@
       const current = S?.records?.find(r => r.type === recordPath[1] && r.id === recordPath[2]);
       if (current?.revision !== undefined) body = { ...body, revision: current.revision };
     }
-    const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    let r;
+    try { r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
+    catch { throw Object.assign(new Error('The connection was interrupted. Your changes could not be confirmed. Try again when you are online.'), { code: 'network' }); }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
     if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status, body: data });
     if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
-    if (data.records && S && path !== '/api/ws') S.records = data.records;
+    if (data.records && S && path !== '/api/ws') { S.records = data.records; memoryState.items = null; }
     return data;
   }
   const all = type => S.records.filter(r => r.type === type);
   const byId = id => S.records.find(r => r.id === id);
   const projName = id => byId(id)?.name || '';
-  const upsert = rec => { const i = S.records.findIndex(r => r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); };
+  const upsert = rec => { const i = S.records.findIndex(r => r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; };
   let fmtMoney;
-  const money = v => fmtMoney.format(Number(v) || 0);
+  const money = (v, currency) => currency && currency !== S.profile?.currency ? new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-AE', { style: 'currency', currency }).format(Number(v) || 0) : fmtMoney.format(Number(v) || 0);
   const moneyShort = v => { const n = Math.abs(Number(v) || 0); const s = n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)); return (v < 0 ? '−' : '') + s; };
   function setMoney() { const currency = S.profile?.currency || 'AED'; fmtMoney = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-AE', { style: 'currency', currency }); }
 
@@ -223,7 +228,7 @@
   }
   function shell() {
     const p = S.profile;
-    root.innerHTML = `<div class="ws-app">
+    root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
         <nav class="ws-nav">${SIDE.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span><a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a></nav>
@@ -231,9 +236,11 @@
       </aside>
       <div class="ws-body">
         <header class="ws-top">
-          <a class="ws-top-brand" href="#rodo" aria-label="Rodo">${brandMark(p)}</a>
-          <h1 class="ws-title" id="ws-title">Rodo</h1>
+          <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
+          <button type="button" class="ws-btn ws-update" data-act="capture" aria-label="Share a business update">${icon('M12 5v14M5 12h14', 18)}<span>Update</span></button>
+          <a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
           <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
@@ -243,34 +250,39 @@
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
     applyTheme(root, p);
+    root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
     window.BLAssistant?.attach({
       app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
-      saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
+      profile: () => S.profile, records: () => S.records,
+      saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
+    root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Your plan', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
     const r = searchQ.length >= 2 ? 'search' : route;
-    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Rodo';
+    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Now';
     const g = groupOf(route);
     root.querySelector('.ws-app').dataset.route = route;
     root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-    const group = ['strategy', 'settings'].includes(g) ? 'more' : g;
+    const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-    main.innerHTML = (PAGES[r] || PAGES.home)();
+    main.innerHTML = (PAGES[r] || PAGES.now)();
     after[r]?.(main);
   }
   function go() {
-    const hash = (location.hash || '#rodo').slice(1), queryAt = hash.indexOf('?');
+    const hash = (location.hash || '#now').slice(1), queryAt = hash.indexOf('?');
     let h = queryAt < 0 ? hash : hash.slice(0, queryAt);
     const query = new URLSearchParams(queryAt < 0 ? '' : hash.slice(queryAt + 1));
+    if (h === 'home') h = 'now';
     if (h === 'insights') h = 'pnl';
     if (h === 'strategy') h = 'decisions';
-    route = TITLES[h] ? h : 'rodo';
+    route = TITLES[h] ? h : 'now';
+    ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
     draw();
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
@@ -280,6 +292,11 @@
       const record = typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && type ? S.records.find(r => r.type === type && r.id === id) : null;
       if (record) openForm(type, record);
       else ctx.toast('This record wasn’t found in this view.');
+    }
+    if (route === 'memory' && query.has('event')) {
+      const id = query.get('event');
+      if (typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id)) openMemoryEvent(id);
+      else ctx.toast('This memory link is not valid.');
     }
   }
 
@@ -305,6 +322,164 @@
 
   PAGES.rodo = () => '<div id="rodo-dock" class="rodo-dock"></div>';
   after.rodo = main => window.BLAssistant?.dock(main.querySelector('#rodo-dock'));
+
+  /* A short brief is a view over saved records, not a claim that we can see
+     everything happening inside the business. The full queue stays inspectable. */
+  function attentionItems() {
+    const shared = window.BLAssistant?.attention?.();
+    if (Array.isArray(shared?.alerts)) {
+      const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
+        const refs = alert.sources || [];
+        const record = refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
+        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo review of saved records' : 'Saved-record check', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+      });
+      items.total = shared.counts?.open ?? items.length;
+      items.shared = true;
+      return items;
+    }
+    const out = [];
+    const add = (record, label, detail, priority) => out.push({ record, label, detail, priority });
+    for (const r of all('risk').filter(r => r.status === 'triggered')) add(r, 'Risk reported as happening', r.next_step || 'Review the agreed next step and what is still unknown.', 0);
+    for (const r of all('task').filter(r => r.status !== 'done' && (r.status === 'stuck' || isOverdueTask(r)))) add(r, r.status === 'stuck' ? 'Work is blocked' : 'Task date has passed', `${r.assignee || 'Owner not assigned'}${r.due ? ` · recorded date ${fmtDate(r.due)}` : ' · no due date recorded'}`, 1);
+    for (const r of all('invoice').filter(invLate)) add(r, 'Recorded payment date has passed', `${money(bal(r), r.currency)} still recorded as owed · expected ${fmtDate(r.due)}. Actual payment needs checking.`, 2);
+    for (const r of all('bill').filter(billLate)) add(r, 'Recorded bill date has passed', `${money(bal(r), r.currency)} still recorded as owed · due ${fmtDate(r.due)}. Check its current status.`, 2);
+    for (const r of all('reminder').filter(r => r.status !== 'done' && r.at && r.at <= nowLocal())) add(r, 'Reminder is due', fmtWhen(r.at), 3);
+    for (const r of all('project').filter(r => r.status === 'active' && r.end && r.end < today())) add(r, 'Project end date has passed', `Recorded end ${fmtDate(r.end)}. Check whether the work or date has changed.`, 4);
+    for (const r of all('invoice').filter(r => invOpen(r) && !r.due)) add(r, 'Payment date is missing', `${money(bal(r), r.currency)} recorded as unpaid; this cannot be classified as late without a due date.`, 5);
+    for (const r of all('bill').filter(r => billOpen(r) && !r.due)) add(r, 'Bill date is missing', `${money(bal(r), r.currency)} recorded as unpaid; agree the date before relying on it.`, 5);
+    return out.sort((a, b) => a.priority - b.priority || String(a.record.due || a.record.at || '').localeCompare(String(b.record.due || b.record.at || '')));
+  }
+  const recordTitle = r => r.title || r.name || r.text || r.customer || r.supplier || r.party || r.category || 'Saved record';
+  const recordHref = r => r.type === 'fact' ? `#facts?fact=${encodeURIComponent(r.id)}` : r.type === 'decision' ? `#decisions?id=${encodeURIComponent(r.id)}` : `#${Object.entries(RECORD_ROUTE_TYPES).find(([, type]) => type === r.type)?.[0] || 'workspace'}?record=${encodeURIComponent(r.id)}`;
+  function coverageText() {
+    const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
+    return `${S.records.length} saved record${S.records.length === 1 ? '' : 's'}${dates.length ? ` · latest record edit ${fmtStamp(dates.at(-1))}` : ''}. Record dates are not independent confirmation. No bank, inbox or live business feed is connected.`;
+  }
+  PAGES.now = () => {
+    const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
+    const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
+    const returnText = returnVisitDays >= 30 ? 'It has been at least a month since this workspace was opened on this device. Check whether your plan and commitments still apply.' : returnVisitDays >= 7 ? 'It has been over a week since this workspace was opened on this device. Recheck important dates before relying on old information.' : returnVisitDays >= 1 ? 'Review what changed since your last visit. Events that were not shared here remain unknown.' : '';
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · owner workspace</p><h2>${total ? 'A clearer next step starts here.' : 'What changed in your business?'}</h2><p class="ws-lede">${total ? 'A short brief from your saved records. You decide what needs action.' : 'Share an update, ask Rodo a question, or return to a previous decision.'}</p></section>
+      ${returnText ? `<aside class="ws-context-notice"><strong>Check the latest context</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+      <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share a business update</button><a class="ws-btn ghost" href="#rodo">Think it through with Rodo</a></div>
+      <p class="ws-coverage">${esc(coverageText())}</p>
+      ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
+      <div class="ws-now-layout"><div class="ws-now-primary"><section class="ws-card ws-brief"><div class="ws-card-head"><h3>${ui.fullQueue ? 'Saved-record review queue' : 'Worth a closer look'}</h3>${chip(`${shown.length} of ${total}`)}</div>
+      <p class="ws-small">${items.shared ? 'Uses the same review queue as the bell, with urgent recorded conditions first.' : 'Based on records loaded in this workspace. Open Rodo’s reviews to check the full review queue.'} These are recorded signals, not a complete business health assessment.</p>
+      ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Check source</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">Inspect review</button>'}</div><p class="ws-small">${a.ai ? 'AI-generated suggestion · based on saved records' + (a.reviewedAt ? ' · AI review ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Plan intention · not evidence of completed work' : 'Based on owner-reported records'}${a.record ? ` · record edited ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'More reviews are available in the full queue below.' : 'No open signals in these saved-record checks. Changes outside this workspace are unknown.'}</p>`}
+      <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">View ${total <= items.length ? 'all ' + total : 'more'} checks</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Return to short brief</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `Open full queue · ${total} checks` : 'Open Rodo’s reviews'}</button></div></section></div>
+      <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Your approval is needed</p><h3>${pending} recent suggestion${pending === 1 ? '' : 's'} awaiting review</h3><p class="ws-muted">These proposals have not changed your business records. Review the details before saving a change.</p><a class="ws-btn" href="#rodo">Review recent suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Keep the original context</p><h3>Your business memory</h3><p class="ws-muted">Save a short note without organising it into a form. Notes remain owner-reported; changing a task or payment still needs a separate reviewed action.</p><a class="ws-btn" href="#memory">Find notes and changes</a></section>
+      <section class="ws-card"><p class="ws-eyebrow">When you need the detail</p><div class="ws-context-links"><a href="#workspace">Browse all records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your agreed plan <span aria-hidden="true">→</span></a><a href="#pnl">Recorded revenue and costs <span aria-hidden="true">→</span></a><a href="#settings">Account, review preferences and data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
+  };
+  after.now = () => {};
+
+  function safeMemoryHref(href) {
+    return typeof href === 'string' && /^#[a-z-]+(?:\?(?:record|event|id|fact)=[a-zA-Z0-9_%-]+)?$/.test(href) ? href : '';
+  }
+  PAGES.memory = () => {
+    const list = memoryState.items || [];
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">Evidence, notes and changes</p><h2>Your business memory</h2><p class="ws-lede">Find what was shared, inspect saved records and see the actions that changed them.</p></section>
+      <div class="ws-memory-tools"><form id="ws-memory-search" class="ws-memory-search"><label for="ws-memory-q" class="vh">Search business memory</label><input type="search" id="ws-memory-q" maxlength="200" placeholder="Find a note, customer or decision…" value="${esc(memoryState.query)}"><button class="ws-btn" type="submit">Search</button></form><button type="button" class="ws-btn primary" data-act="capture">Save an update</button></div>
+      <nav class="ws-memory-links" aria-label="Business detail"><a href="#decisions">Decisions &amp; Plan B</a><a href="#facts">Facts &amp; sources</a><a href="#workspace">All records</a><button type="button" class="ws-btn small ghost" data-act="new-menu">Add a record</button><a href="#plan">Your plan</a><a href="#pnl">Recorded figures</a><a href="#settings">Data &amp; privacy</a><a href="/api/ws/export" download>Export business memory</a></nav>
+      <p class="ws-coverage">Notes are owner-reported. Rodo’s replies are AI-generated guidance. A saved action records what changed here; it does not independently verify a real-world event.</p>
+      ${memoryState.error ? `<div class="ws-context-notice" role="alert"><p>${esc(memoryState.error)}</p><button class="ws-btn" type="button" data-act="memory-retry">Try again</button></div>` : ''}
+      ${memoryState.loading && !memoryState.items ? '<p role="status" class="ws-muted">Loading saved business memory…</p>' : ''}
+      ${list.length ? `<p class="ws-small">Showing ${list.length} of ${memoryState.total} matching entries</p><ol class="ws-memory-list">${list.map(item => { const href = safeMemoryHref(item.href); const source = item.source === 'rodo' ? 'Rodo conversation' : item.source === 'workspace' ? 'Workspace record or action' : 'Owner update'; return `<li class="ws-card"><div class="ws-card-head"><span class="ws-eyebrow">${source}</span>${chip(({ recorded_action: 'Saved action', planned: 'Plan intention', ai_generated: 'AI-generated', owner_reported: 'Owner-reported', source_reported: 'Source-reported', confirmed: 'Owner checked', candidate: 'Not checked', disputed: 'Conflicting', superseded: 'Replaced', rejected: 'Rejected' }[item.truthStatus] || 'Saved context'))}</div><h3>${esc(item.title || (item.kind === 'note' ? 'Business update' : 'Saved context'))}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small"><time datetime="${esc(item.capturedAt || '')}">${esc(fmtStamp(item.capturedAt))}</time>${item.occurredAt ? ` · event date ${esc(fmtStamp(item.occurredAt))}` : ' · event date not independently confirmed'}</p>${['note', 'record_change'].includes(item.kind) ? `<a href="#memory?event=${encodeURIComponent(item.id)}" class="ws-btn small">Inspect original ${item.kind === 'note' ? 'update' : 'saved change'}</a>` : href ? `<a href="${href}" class="ws-btn small">Inspect source record</a>` : ''}</li>`; }).join('')}</ol>` : !memoryState.loading && !memoryState.error ? '<section class="ws-empty"><p>No matching entries yet. Save a business update or change the search.</p><button type="button" class="ws-btn primary" data-act="capture">Save a first update</button></section>' : ''}
+      ${memoryState.nextCursor ? `<button type="button" class="ws-btn" data-act="memory-more" ${memoryState.loading ? 'disabled' : ''}>${memoryState.loading ? 'Loading…' : 'Show more entries'}</button>` : ''}`;
+  };
+  after.memory = main => {
+    main.querySelector('#ws-memory-search')?.addEventListener('submit', e => { e.preventDefault(); memoryState.query = main.querySelector('#ws-memory-q').value.trim(); memoryState.items = null; loadMemory(); });
+    if (!memoryState.items && !memoryState.loading && !memoryState.error) loadMemory();
+  };
+  async function loadMemory(more = false) {
+    if (memoryState.loading) return;
+    const epoch = memoryState.epoch, pilotId = ctx.pilot.id;
+    memoryState.loading = true; memoryState.error = '';
+    if (route === 'memory') draw();
+    try {
+      const query = new URLSearchParams({ q: memoryState.query, limit: '30' });
+      if (more && memoryState.nextCursor) query.set('cursor', memoryState.nextCursor);
+      const result = await call(`/api/ws/memory?${query}`);
+      if (epoch !== memoryState.epoch || pilotId !== ctx.pilot.id) return;
+      memoryState.items = more ? [...(memoryState.items || []), ...(result.items || [])] : result.items || [];
+      memoryState.total = result.total ?? memoryState.items.length; memoryState.nextCursor = result.nextCursor || null;
+    } catch (error) { if (epoch === memoryState.epoch && !error.quiet) memoryState.error = 'Your saved memory couldn’t load. Try again when the connection is available.'; }
+    finally { if (epoch === memoryState.epoch) { memoryState.loading = false; if (route === 'memory') draw(); } }
+  }
+
+  async function openMemoryEvent(id) {
+    const sheet = root.querySelector('#ws-sheet'); if (!sheet) return;
+    const epoch = memoryState.epoch, pilotId = ctx.pilot.id;
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><section class="ws-sheet ws-memory-source" role="dialog" aria-modal="true" aria-labelledby="ws-memory-source-title"><header><h2 id="ws-memory-source-title">Original business memory</h2><button type="button" class="ws-x" data-close aria-label="Close original memory">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body" id="ws-memory-source-body"><p role="status" class="ws-muted">Loading this saved source…</p></div><footer><button type="button" class="ws-btn" data-close>Return to memory</button></footer></section>`;
+    sheet.hidden = false;
+    let closed = false;
+    const close = () => {
+      closed = true; scope.release(); sheet.hidden = true; sheet.innerHTML = '';
+      if (location.hash.startsWith('#memory?event=')) history.replaceState(history.state, '', location.pathname + location.search + '#memory');
+    };
+    const scope = modal(sheet, { initial: () => sheet.querySelector('[data-close]'), dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    try {
+      const result = await call(`/api/ws/memory/event/${encodeURIComponent(id)}`);
+      if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
+      const item = result.item;
+      const value = v => v === null || v === undefined ? 'Not recorded' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      const changes = item.changes && typeof item.changes === 'object' ? Object.entries(item.changes) : [];
+      const title = item.kind === 'record_change' ? 'Original saved change' : 'Original owner update';
+      sheet.querySelector('#ws-memory-source-title').textContent = title;
+      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-eyebrow">${item.truthStatus === 'recorded_action' ? 'Record-change receipt' : 'Owner-reported information'}</p><h3>${esc(item.title || 'Saved business context')}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small">Captured ${esc(fmtStamp(item.capturedAt))}. ${item.occurredAt ? `Reported event time ${esc(fmtStamp(item.occurredAt))}.` : 'The real-world event time is not independently confirmed.'}</p>${changes.length ? `<h3>Values saved in this change</h3><dl class="ws-source-diff">${changes.map(([key, change]) => `<div><dt>${esc(FIELDS[item.recordType]?.find(field => field[0] === key)?.[1] || key.replace(/_/g, ' '))}</dt><dd><span class="ws-small">Before</span><span>${esc(value(change.before))}</span><span class="ws-small">After</span><span>${esc(value(change.after))}</span></dd></div>`).join('')}</dl>` : ''}<p class="ws-coverage">${esc(result.basis || 'This is the saved source in your business memory. Capturing a note or a record change does not independently verify what happened outside this workspace.')}</p>`;
+    } catch (error) {
+      if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
+      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-err" role="alert">${esc(error.status === 404 ? 'This source was not found in this business memory. Your other notes and records remain available.' : 'This saved source could not load. Close this view and open the source again when the connection is available.')}</p>`;
+    }
+  }
+
+  function captureUpdate(prefill) {
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet) return;
+    if (typeof prefill === 'string') { captureDraft = prefill; captureOperationId = null; }
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet ws-capture" role="dialog" aria-modal="true" aria-labelledby="ws-capture-title"><header><h2 id="ws-capture-title">Share a business update</h2><button type="button" class="ws-x" data-close aria-label="Close update">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body"><p class="ws-muted" id="ws-capture-help">Keep the important part in your own words. Saving keeps an owner-reported note in business memory; it does not change an invoice, task or other record.</p><div class="ws-f"><label for="ws-capture-text">What changed?</label><textarea id="ws-capture-text" name="text" maxlength="4000" rows="5" required aria-describedby="ws-capture-help ws-capture-draft">${esc(captureDraft)}</textarea></div><p class="ws-small" id="ws-capture-draft">No AI credits are used. An unsent draft stays in this tab until you reload or sign out. Review any record changes separately with Rodo.</p><p class="ws-err" role="alert" hidden></p></div><footer><button class="ws-btn ghost" type="button" data-close>Continue later</button><span class="sp"></span><button class="ws-btn primary" type="submit">Save original update</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), input = form.querySelector('textarea'), error = form.querySelector('[role=alert]');
+    let saving = false;
+    const close = () => { if (saving) return; captureDraft = input.value; scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const scope = modal(sheet, { initial: () => input, dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    input.addEventListener('input', () => { captureDraft = input.value; captureOperationId = null; error.hidden = true; });
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (saving) return;
+      const text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      captureOperationId ||= window.crypto?.randomUUID?.() || `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      saving = true; error.hidden = true; input.readOnly = true;
+      const button = form.querySelector('[type=submit]'); button.disabled = true; button.textContent = 'Saving original update…';
+      try {
+        const result = await call('/api/ws/memory', { text, operationId: captureOperationId });
+        captureDraft = ''; captureOperationId = null; memoryState.items = null; memoryState.error = '';
+        scope.release(); sheet.hidden = true; sheet.innerHTML = '';
+        if (route === 'memory') draw();
+        ctx.toast(result.receipt?.message || 'Original update saved. No business records changed.');
+      } catch (x) {
+        if (!x.quiet) { error.textContent = x.status === 409 ? x.message : 'Your update could not be confirmed as saved. Keep the draft and try again; the same save will not be duplicated.'; error.hidden = false; }
+      } finally { saving = false; if (form.isConnected) { input.readOnly = false; button.disabled = false; button.textContent = 'Save original update'; } }
+    });
+  }
+
+  function decisionView(id) {
+    const record = byId(id); if (!record) return;
+    const sheet = root.querySelector('#ws-sheet'); if (!sheet) return;
+    const moneyRecord = ['invoice', 'bill'].includes(record.type);
+    const optionA = moneyRecord ? 'Confirm the current payment timing' : record.type === 'risk' ? 'Check the reported trigger' : 'Clarify the blocker and owner';
+    const optionB = moneyRecord ? 'Review the other commitments before deciding' : 'Review the recorded next step or date';
+    const helpA = moneyRecord ? 'Check with the relevant person whether this recorded date still applies. No message is sent from this view.' : 'Check the original situation with the responsible person. An old status alone does not explain the latest circumstances.';
+    sheet.innerHTML = `<div class="ws-scrim" data-close></div><section class="ws-sheet ws-decision" role="dialog" aria-modal="true" aria-labelledby="ws-decision-title"><header><h2 id="ws-decision-title">Compare next steps</h2><button type="button" class="ws-x" data-close aria-label="Close decision view">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body"><p class="ws-small">Based on one saved record · owner-reported · no AI prediction</p><h3>${esc(recordTitle(record))}</h3><p class="ws-muted">${moneyRecord ? `${esc(money(record.amount, record.currency))} · ` : ''}${record.due ? `Recorded due date ${esc(fmtDate(record.due))}.` : 'No due date recorded.'} Record edited ${esc(fmtStamp(record.updated_at || record.created_at))}.</p><article class="ws-decision-option"><h3>${optionA}</h3><p>${helpA}</p><button type="button" class="ws-btn small" data-choice="${esc(optionA)}">Keep this as a decision note</button></article><article class="ws-decision-option"><h3>${optionB}</h3><p>Check related records and agree any changes before updating them. ${moneyRecord ? 'This view does not establish bank cash, complete financial coverage or an agreed extension.' : 'No task status, responsibility or date will change automatically.'}</p><button type="button" class="ws-btn small" data-choice="${esc(optionB)}">Keep this as a decision note</button></article><details class="ws-evidence"><summary>Evidence and missing information</summary><p>${esc(record.notes || record.note || 'No additional source note is recorded.')}</p><p>Only the saved record is available here. Current real-world status and any unshared developments remain unknown.</p></details></div><footer><a href="${recordHref(record)}" class="ws-btn" data-source>Inspect source record</a><span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Close</button></footer></section>`;
+    sheet.hidden = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const scope = modal(sheet, { initial: () => sheet.querySelector('[data-close]'), dismiss: close });
+    sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    sheet.querySelector('[data-source]').addEventListener('click', close);
+    sheet.querySelectorAll('[data-choice]').forEach(button => button.addEventListener('click', () => { const text = `Decision to review: ${button.dataset.choice}. Related record: ${recordTitle(record)}. Current outcome is not yet confirmed.`; scope.release(false); captureUpdate(text); }));
+  }
 
   const HUB = [
     ['Work', ['projects', 'tasks', 'reminders', 'team']],
@@ -381,8 +556,8 @@
     const rows = [
       ...due.slice(0, 5).map(x => [x.due < t ? 'bad' : '', x.due < t ? 'Late task' : 'Due today', esc(x.title), esc(x.assignee || 'No one assigned')]),
       ...rems.slice(0, 3).map(r => ['', 'Reminder', esc(r.title), esc(String(r.at).slice(11, 16))]),
-      ...lateInv.slice(0, 3).map(i => ['bad', 'Payment late', `${esc(i.customer)} owes ${money(i.amount)}`, dueText(i.due)]),
-      ...soonBills.slice(0, 3).map(b => ['', 'Bill due', `${esc(b.supplier)}: ${money(b.amount)}`, dueText(b.due)]),
+      ...lateInv.slice(0, 3).map(i => ['bad', 'Payment late', `${esc(i.customer)} owes ${money(bal(i), i.currency)}`, dueText(i.due)]),
+      ...soonBills.slice(0, 3).map(b => ['', 'Bill due', `${esc(b.supplier)}: ${money(bal(b), b.currency)}`, dueText(b.due)]),
     ];
     const parts = [due.length && `${due.length} task${due.length === 1 ? '' : 's'} due`, rems.length && `${rems.length} reminder${rems.length === 1 ? '' : 's'}`, lateInv.length && `${lateInv.length} late payment${lateInv.length === 1 ? '' : 's'}`, soonBills.length && `${soonBills.length} bill${soonBills.length === 1 ? '' : 's'} due this week`].filter(Boolean);
     return { text: parts.length ? `Here’s today: ${parts.join(', ')}.` : 'No items flagged by today’s checks. Choose your next step.', html: rows.length ? `<ul class="rc-list">${rows.map(([tone, k, v, sub]) => `<li><span class="ws-chip ${tone}">${k}</span><b>${v}</b><small>${sub}</small></li>`).join('')}</ul>${rcLinks([['#home', 'Open Today'], ['#tasks', 'Tasks']])}` : rcLinks([['#plan', 'See my plan'], ['#tasks', 'Tasks']]) };
@@ -400,8 +575,8 @@
     const attention = [
       ...late.map(t => ({ tone: 'bad', label: 'Task late', text: t.title, sub: `${t.assignee || 'No one assigned'} · ${dueText(t.due)}`, edit: t })),
       ...stuck.filter(t => !isOverdueTask(t)).map(t => ({ tone: 'warn', label: 'Blocked', text: t.title, sub: t.assignee || 'No one assigned', edit: t })),
-      ...invLateL.map(i => ({ tone: 'bad', label: 'Payment late', text: `${i.customer} owes ${money(i.amount)}`, sub: dueText(i.due), edit: i })),
-      ...billsLate.map(b => ({ tone: 'bad', label: 'Bill late', text: `${b.supplier}: ${money(b.amount)}`, sub: dueText(b.due), edit: b })),
+      ...invLateL.map(i => ({ tone: 'bad', label: 'Payment late', text: `${i.customer} owes ${money(bal(i), i.currency)}`, sub: dueText(i.due), edit: i })),
+      ...billsLate.map(b => ({ tone: 'bad', label: 'Bill late', text: `${b.supplier}: ${money(bal(b), b.currency)}`, sub: dueText(b.due), edit: b })),
       ...hot.map(r => ({ tone: 'warn', label: 'Risk happening', text: r.title, sub: r.next_step || 'Agree the next step', edit: r })),
     ];
     const months = lastMonths(6);
@@ -543,9 +718,14 @@
       }).join('')}</tbody></table></div>`;
   };
 
-  function aging(list, dateOf) {
-    const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0]];
-    for (const r of list) { const d = r.due ? daysBetween(r.due, today()) : (dateOf(r) ? daysBetween(dateOf(r), today()) - 30 : 0); b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += bal(r); }
+  function aging(list) {
+    const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0], ['Unknown due date', 0]];
+    for (const r of list) {
+      if (!r.due) { b[4][1] += bal(r); continue; }
+      const d = daysBetween(r.due, today());
+      if (!Number.isFinite(d)) { b[4][1] += bal(r); continue; }
+      b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += bal(r);
+    }
     return b;
   }
   /* Next 14 days from recorded balances. A payment-planning view, not a bank balance or forecast. */
@@ -564,12 +744,12 @@
   PAGES['money-in'] = () => {
     const invs = all('invoice'), open = invs.filter(invOpen);
     const q = ui.listQ.invoice || '', f = ui.invFilter;
-    const list = invs.filter(i => matchQ(i, q) && (f === 'all' || (f === 'open' ? invOpen(i) : f === 'late' ? invLate(i) : i.status === f))).sort((a, b) => (a.due || a.issued || '9999').localeCompare(b.due || b.issued || '9999'));
+    const list = invs.filter(i => matchQ(i, q) && (f === 'all' || (f === 'open' ? invOpen(i) : f === 'late' ? invLate(i) : f === 'unknown' ? invOpen(i) && !i.due : i.status === f))).sort((a, b) => (a.due || a.issued || '9999').localeCompare(b.due || b.issued || '9999'));
     const head = moneyTabs() + lede('Keep what customers owe in view. Record each payment as it arrives; an invoice is marked paid when nothing is left.');
     if (!invs.length) return head + empty('Record a customer invoice to track what’s owed.', 'invoice', importHint);
-    const ag = aging(open, invDate);
-    return head + nextDaysCard() + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
-      <div class="ws-tools">${listSearch('invoice', 'Search customers or numbers')}<select data-flt="invFilter" aria-label="Show">${[['open', 'Waiting for payment'], ['late', 'Late'], ['paid', 'Paid'], ['draft', 'Draft'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="invoice">Add invoice</button></div>
+    const ag = aging(open);
+    return head + nextDaysCard() + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i === 4 && v ? 'warn' : i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
+      <div class="ws-tools">${listSearch('invoice', 'Search customers or numbers')}<select data-flt="invFilter" aria-label="Show invoices">${[['open', 'Waiting for payment'], ['late', 'Late'], ['unknown', 'Unknown due date'], ['paid', 'Paid'], ['draft', 'Draft'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="invoice">Add invoice</button></div>
       ${moneyTable(list, 'invoice')}`;
   };
   PAGES['money-out'] = () => {
@@ -588,7 +768,7 @@
     const inv = type === 'invoice';
     return `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>${inv ? 'Customer' : 'Supplier'}</th><th class="num">Amount</th><th>${inv ? 'Due' : 'Pay by'}</th><th class="hide-s">${inv ? 'Project' : 'Category'}</th><th>Status</th><th><span class="vh">Action</span></th></tr></thead><tbody>${list.map(r => {
       const late = inv ? invLate(r) : billLate(r), paid = r.status === 'paid';
-      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount)}${partPaid(r) ? `<small>${money(bal(r))} left</small>` : ''}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? (partPaid(r) ? 'Part paid · late' : 'Late') : partPaid(r) ? 'Part paid' : L[type][r.status], paid ? 'good' : late ? 'bad' : partPaid(r) ? 'warn' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-pay="${r.id}">Record payment</button>`}</td></tr>`;
+      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount, r.currency)}${partPaid(r) ? `<small>${money(bal(r), r.currency)} left</small>` : ''}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? (partPaid(r) ? 'Part paid · late' : 'Late') : partPaid(r) ? 'Part paid' : L[type][r.status], paid ? 'good' : late ? 'bad' : partPaid(r) ? 'warn' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-pay="${r.id}">Record payment</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   after['money-in'] = after['money-out'] = main => {
@@ -648,7 +828,7 @@
   PAGES.facts = () => stratTabs() + (window.BLFacts ? BLFacts.page(decisionApi()) : '<p class="ws-muted">This page could not load. Reload the page.</p>');
   after.facts = main => window.BLFacts?.after(main, decisionApi());
 
-  PAGES.more = () => `<nav class="ws-more">${[...SIDE.filter(([k]) => k === 'strategy'), ...navList().filter(([k]) => ['settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
+  PAGES.more = () => `<nav class="ws-more">${[...navList().filter(([k]) => ['decisions', 'facts', 'plan', 'settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
 
   PAGES.settings = () => {
     const p = S.profile, o = S.options;
@@ -663,7 +843,7 @@
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     const ai = `<section class="ws-card"><h3>Optional AI review</h3><p class="ws-muted" id="ai-checkup-help">Enable an AI review of your plan and workspace records, at most once a week when you open the app. Your messages to Rodo also use these records. Checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the optional AI review</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
     const watchZone = p.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const watch = `<section class="ws-card" id="rodo-watch"><h3>Keep your next actions in view</h3><p class="ws-muted" id="rodo-watch-help">Let Rodo check saved dates and statuses hourly, and send your plan and relevant records to our AI provider for one review each day, even while you’re away. Alerts appear inside your workspace when you return. Suggested record changes still need your approval.</p><form id="ws-watch-preference" class="ws-form"><label class="ws-row ws-check"><input type="checkbox" id="rodo-watch-enabled" aria-describedby="rodo-watch-help rodo-watch-zone" ${p.rodoWatchEnabled === true ? 'checked' : ''}> Enable scheduled Rodo reviews</label><p class="ws-small" id="rodo-watch-zone">Review day follows ${esc(watchZone)}. This setting is separate from the weekly review below.</p><div class="ws-row"><button class="ws-btn" type="submit">Save review preference</button><button class="ws-btn ghost" type="button" id="ws-watch-review">Review now</button></div><p class="ws-small" role="status" id="watch-preference-status"></p></form><p class="ws-small">Review now sends your plan and relevant records for an AI review. Alerts stay in this app. <a href="/privacy">How your information is used</a>.</p></section>`;
+    const watch = `<section class="ws-card" id="rodo-watch"><h3>Choose when Rodo reviews records</h3><p class="ws-muted" id="rodo-watch-help">Scheduled reviews are optional. When enabled, saved dates and statuses are checked hourly and your plan and relevant records are sent to our AI provider at the cadence you choose. Findings stay inside this workspace; this setting does not send email or phone notifications. Suggested record changes still need your approval.</p><form id="ws-watch-preference" class="ws-form"><label class="ws-row ws-check"><input type="checkbox" id="rodo-watch-enabled" aria-describedby="rodo-watch-help rodo-watch-zone" ${p.rodoWatchEnabled === true ? 'checked' : ''}> Enable scheduled Rodo reviews</label><div class="ws-f"><label for="ws-watch-cadence">AI review cadence when enabled</label><select id="ws-watch-cadence"><option value="weekly" ${p.watchCadence === 'weekly' ? 'selected' : ''}>Weekly</option><option value="daily" ${p.watchCadence !== 'weekly' ? 'selected' : ''}>Daily</option></select></div><p class="ws-small" id="rodo-watch-zone">Review day follows ${esc(watchZone)}. Leave scheduled reviews off for on-demand use of your saved-record checks in Now.</p><div class="ws-row"><button class="ws-btn" type="submit">Save review preference</button><button class="ws-btn ghost" type="button" id="ws-watch-review">Review now</button></div><p class="ws-small" role="status" id="watch-preference-status"></p></form><p class="ws-small">Review now requests an AI review when scheduled reviews are enabled. You can turn scheduling off again at any time. <a href="/privacy">How your information is used</a>.</p></section>`;
     const on = new Set(p.modules || []);
     const modules = `<section class="ws-card" id="modules"><h3>Keep your workspace focused</h3><p class="ws-muted">${window.Voice ? Voice.NAME : 'We'} suggested these from your plan. Tasks, projects, people, invoices, bills, revenue and costs, risks and reminders stay available. Hiding a module does not delete its records.</p>
       <form id="ws-modules" class="ws-form">${Object.entries(o.modules || {}).map(([k, label]) => `<label class="ws-row ws-check"><input type="checkbox" name="m" value="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
@@ -681,7 +861,7 @@
         <div class="ws-f"><label for="im-det">Additional details</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
         <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
       <section class="ws-card"><h3>Know what the figures include</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST or reconcile bank transactions. Part-payments are recorded by you on each invoice or bill. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your workspace profile and business records here. Your onboarding page also exports your conversation, action plans and assistant history. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn" href="/onboard">Plan and data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your business memory, workspace records, onboarding conversations, plans and Rodo history in one file. Original notes and saved actions are included. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Export my business memory</a><a class="ws-btn" href="/onboard">Plan and data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
     main.querySelectorAll('[data-ai-allow]').forEach(b => b.addEventListener('click', async () => {
@@ -710,8 +890,8 @@
       const enabled = main.querySelector('#rodo-watch-enabled').checked;
       const watchTimeZone = S.profile.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       try {
-        S.profile = (await call('/api/ws/profile', { rodoWatchEnabled: enabled, watchTimeZone })).profile;
-        status.textContent = S.profile.rodoWatchEnabled ? 'Scheduled reviews enabled. Your next actions will appear in this app.' : 'Scheduled reviews disabled. You can still review records while using the app.';
+        S.profile = (await call('/api/ws/profile', { rodoWatchEnabled: enabled, watchTimeZone, watchCadence: main.querySelector('#ws-watch-cadence').value })).profile;
+        status.textContent = S.profile.rodoWatchEnabled ? 'Scheduled ' + (S.profile.watchCadence || 'daily') + ' AI reviews enabled. Findings appear in this app.' : 'Scheduled reviews are off. Your saved-record checks remain available on demand in Now.';
         window.BLAssistant?.refresh();
       } catch (error) { if (!error.quiet) status.textContent = error.message; }
       finally { busy = false; button.disabled = false; }
@@ -770,7 +950,7 @@
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${cols.map(([l, , c]) => `<th class="${c || ''}">${l}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-edit="${r.id}" tabindex="0">${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="ws-muted">Nothing matches your search.</td></tr>`}</tbody></table></div>`;
   }
   const byDate = k => (a, b) => String(b[k] || b.created_at || '').localeCompare(String(a[k] || a.created_at || ''));
-  const amt = r => (r.amount != null ? money(r.amount) : '–');
+  const amt = r => (r.amount != null ? money(r.amount, r.currency) : '–');
 
   PAGES.customers = () => listPage({ type: 'customer', intro: 'Keep customer details together. Use contact roles and only the personal information you need.', emptyText: 'No customers yet.', add: 'Add customer', rows: all('customer').sort((a, b) => a.name.localeCompare(b.name)),
     cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o, bal)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
@@ -819,7 +999,7 @@
       + (open.length ? `<ul class="ws-rems">${open.map(row).join('')}</ul>` : '<div class="ws-empty"><p>Add a reminder, or tell Rodo what you need to remember.</p></div>')
       + (done.length ? `<h3 class="ws-h3">Done</h3><ul class="ws-rems">${done.map(row).join('')}</ul>` : '');
   };
-  /* Reminders fire while the workspace is open: a message on screen, a sound and, if allowed, a notification. */
+  /* Reminders appear while the workspace is open. Device notifications require permission and omit private text. */
   let remTimer = null;
   function watchReminders() {
     clearInterval(remTimer);
@@ -834,11 +1014,11 @@
         // Only alert for reminders that came due in the last 12 hours; older ones simply show as due.
         if (Date.parse(r.at) < Date.now() - 12 * 3600e3) continue;
         ctx.toast(`Reminder: ${r.title}`);
-        try { if ('Notification' in window && Notification.permission === 'granted') new Notification(`Reminder: ${r.title}`, { body: fmtWhen(r.at), tag: r.id }); } catch { /* some browsers only allow this from a service worker */ }
-        try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.15, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.6); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.6); } catch { /* no sound */ }
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification('A BaseLattice reminder is due', { body: 'Open your workspace to see the details.', tag: r.id }); } catch { /* some browsers only allow this from a service worker */ }
+        // Quiet by default. The visible status and optional device notification carry the reminder.
       }
       try { localStorage.setItem(key, JSON.stringify([...fired].slice(-200))); } catch { /* private mode */ }
-      if (due.length && ['home', 'reminders'].includes(route)) draw();
+      if (due.length && ['now', 'home', 'reminders'].includes(route)) draw();
     };
     check();
     remTimer = setInterval(check, 20000);
@@ -933,7 +1113,7 @@
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
     const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
     const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
-    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
+    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
   };
 
   /* ---------- forms ---------- */
@@ -945,7 +1125,7 @@
     if (kind === 'area') input = `<textarea id="${id}" name="${key}" rows="3" ${r}>${esc(v)}</textarea>`;
     else if (kind === 'select') input = `<select id="${id}" name="${key}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     else if (kind === 'project') input = `<select id="${id}" name="${key}"><option value="">None</option>${all('project').map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
+    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(rec.currency || S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
     else if (kind === 'person') input = `<input id="${id}" name="${key}" list="ws-people" value="${esc(v)}" autocomplete="off">`;
     else if (kind === 'category') input = `<input id="${id}" name="${key}" list="ws-cats" value="${esc(v)}" ${r} autocomplete="off">`;
     else if (['customer', 'supplier', 'party'].includes(kind)) input = `<input id="${id}" name="${key}" list="ws-${kind}s" value="${esc(v)}" ${r} maxlength="160" autocomplete="off">`;
@@ -960,8 +1140,8 @@
     const left = bal(rec), list = [...(rec.payments || [])].sort((a, b) => b.date.localeCompare(a.date));
     const manual = rec.status === 'paid' && !list.length;
     return `<section class="ws-pay wide" aria-labelledby="ws-pay-h"><h3 id="ws-pay-h">Payments</h3>
-      <p class="ws-small">${manual ? `Marked paid${rec.paid_on ? ` on ${esc(fmtDate(rec.paid_on))}` : ''}.` : `${money(paidSoFar(rec))} paid · <b>${money(left)} left</b>${rec.status === 'paid' ? ' · Paid in full' : ''}`}</p>
-      ${list.length ? `<ul class="ws-pay-list">${list.map(p => `<li><span>${esc(fmtDate(p.date))}</span><span class="num">${p.kind === 'write_off' ? 'Written off ' : ''}${money(p.amount)}</span><small>${esc(p.kind === 'write_off' ? (p.note || 'Discount or fee') : [L.method?.[p.method] || p.method, p.note].filter(Boolean).join(' · '))}</small><button type="button" class="ws-link" data-pay-remove="${esc(p.id)}">Remove</button></li>`).join('')}</ul>` : ''}
+      <p class="ws-small">${manual ? `Marked paid${rec.paid_on ? ` on ${esc(fmtDate(rec.paid_on))}` : ''}.` : `${money(paidSoFar(rec), rec.currency)} paid · <b>${money(left, rec.currency)} left</b>${rec.status === 'paid' ? ' · Paid in full' : ''}`}</p>
+      ${list.length ? `<ul class="ws-pay-list">${list.map(p => `<li><span>${esc(fmtDate(p.date))}</span><span class="num">${p.kind === 'write_off' ? 'Written off ' : ''}${money(p.amount, rec.currency)}</span><small>${esc(p.kind === 'write_off' ? (p.note || 'Discount or fee') : [L.method?.[p.method] || p.method, p.note].filter(Boolean).join(' · '))}</small><button type="button" class="ws-link" data-pay-remove="${esc(p.id)}">Remove</button></li>`).join('')}</ul>` : ''}
       ${left > 0 && !manual ? `<div class="ws-pay-new"><div class="ws-f"><label for="pay-amt">Amount ${type === 'invoice' ? 'received' : 'paid'}</label><input id="pay-amt" inputmode="decimal" value="${left}" autocomplete="off"></div>
         <div class="ws-f"><label for="pay-date">Date</label><input id="pay-date" type="date" value="${today()}" max="${today()}"></div>
         <div class="ws-f"><label for="pay-method">How</label><select id="pay-method">${Object.entries(L.method || { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' }).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
@@ -1063,7 +1243,7 @@
         catch (x) { if (x.status === 409 && x.body?.duplicate && confirm(x.message)) res = await call(path, { ...body, revision: rec.revision, confirm_duplicate: true }); else throw x; }
         if (!res) return;
         upsert(res.record); close(false); draw(); focusScope.restore();
-        ctx.toast(body.payment_id ? 'Payment removed.' : res.balance > 0 ? `Payment saved. ${money(res.balance)} left.` : 'Payment saved. Paid in full.');
+        ctx.toast(body.payment_id ? 'Payment removed.' : res.balance > 0 ? `Payment saved. ${money(res.balance, rec.currency)} left.` : 'Payment saved. Paid in full.');
         window.blLog?.('ws_payment', { s: type });
       } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && !x.body?.duplicate) showConflict(); } }
       finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
@@ -1113,7 +1293,7 @@
       want('name') ? `<div class="ws-f"><label for="pf-name">Company name</label><input id="pf-name" name="companyName" maxlength="120" value="${esc(p.companyName || '')}" required autocomplete="organization"></div>` : '',
       want('logo') ? `<div class="ws-f"><span class="lab">Logo <span class="opt">optional</span></span><div class="ws-logo-pick"><span class="ws-logo-prev">${brandMark(p)}</span><label class="ws-btn small" for="pf-logo">Upload logo</label><input id="pf-logo" type="file" accept="image/png,image/jpeg,image/webp" class="vh"><button type="button" class="ws-btn small ghost" data-logo-clear ${p.logo ? '' : 'hidden'}>Remove</button><input type="hidden" name="logo" value="${esc(p.logo || '')}"></div><small>PNG or JPG. We shrink it to fit.</small></div>` : '',
       want('size') ? `<div class="ws-f"><label for="pf-size">How many people work in the business?</label><select id="pf-size" name="teamSize">${o.teamSizes.map(s => `<option value="${s}" ${p.teamSize === s ? 'selected' : ''}>${TEAM_LABEL[s] || s}</option>`).join('')}</select></div>` : '',
-      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` : '',
+      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select><small>Existing monetary records keep their original currency. Changing the default is blocked while money amounts are recorded.</small></div>` : '',
       want('theme') ? `<fieldset class="ws-f ws-choice"><legend>Look</legend>${['dark', 'light'].map(t => `<label><input type="radio" name="theme" value="${t}" ${(p.theme || 'dark') === t ? 'checked' : ''}><span class="sw sw-${t}"></span>${t === 'dark' ? 'Dark' : 'Light'}</label>`).join('')}</fieldset>
         <fieldset class="ws-f ws-choice"><legend>Colour</legend>${o.accents.map(a => `<label><input type="radio" name="accent" value="${a}" ${(p.accent || 'mono') === a ? 'checked' : ''}><span class="sw ac-${a}"></span>${ACCENT_LABEL[a]}</label>`).join('')}</fieldset>` : '',
     ].join('');
@@ -1241,6 +1421,15 @@
     root = c.mount;
     root.classList.add('ws');
     window.BLAssistant?.reset();
+    window.BLBrief?.reset();
+    memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
+    captureDraft = ''; captureOperationId = null;
+    try {
+      const key = 'bl-workspace-last-open-' + c.pilot.id;
+      const previous = Number(localStorage.getItem(key));
+      returnVisitDays = previous > 0 ? Math.max(0, Math.floor((Date.now() - previous) / 86400000)) : 0;
+      localStorage.setItem(key, String(Date.now()));
+    } catch { returnVisitDays = 0; }
     root.innerHTML = '<div class="ws-loading">Opening your workspace…</div>';
     try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
@@ -1266,6 +1455,10 @@
         else if (t.dataset.act === 'signout') ctx.signOut();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
+        else if (t.dataset.act === 'capture') captureUpdate();
+        else if (t.dataset.act === 'decision') decisionView(t.dataset.record);
+        else if (t.dataset.act === 'memory-retry') { memoryState.items = null; memoryState.error = ''; loadMemory(); }
+        else if (t.dataset.act === 'memory-more') loadMemory(true);
         else if (t.dataset.act === 'notify') { Notification.requestPermission?.().then(() => draw()).catch(() => {}); }
         else if ('importLink' in t.dataset) { ui.jumpImport = true; if (route === 'settings') { e.preventDefault(); draw(); } }
       });
@@ -1274,7 +1467,7 @@
     }
     go();
     watchReminders();
-    setTimeout(() => { if (root.isConnected && S?.profile?.setupDone) offerMove(); }, 1200);
+    // Import help and password setup remain in Settings; do not interrupt the first useful task.
   }
   window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
 })();

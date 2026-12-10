@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
+import { businessMemory } from './business-memory.js';
 import { installDecisionRoutes } from './decisions.js';
 import { installFactRoutes, syncInterviewFacts } from './facts.js';
 import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
@@ -67,7 +68,7 @@ export function validDateTime(v) {
 
 /* Check one record against its type. Partial updates only check the fields sent. */
 export function validate(type, body, { partial = false, refs = {} } = {}) {
-  const schema = TYPES[type];
+  const schema = Object.hasOwn(TYPES, type) ? TYPES[type] : null;
   if (!schema) fail(404, 'That kind of record does not exist.');
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send the record details.');
   const unknown = Object.keys(body).filter(k => !(k in schema));
@@ -117,12 +118,13 @@ function validProfile(body, partial) {
   if (has('moveOffered')) { if (body.moveOffered !== true) fail(400, 'Check the request.'); out.moveOffered = true; }
   if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI review.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
   if (has('rodoWatchEnabled')) { if (typeof body.rodoWatchEnabled !== 'boolean') fail(400, 'Choose whether to enable Rodo watch.'); out.rodoWatchEnabled = body.rodoWatchEnabled; }
+  if (has('watchCadence')) { if (!['daily', 'weekly'].includes(body.watchCadence)) fail(400, 'Choose a daily or weekly review.'); out.watchCadence = body.watchCadence; }
   if (has('watchTimeZone')) {
     if (typeof body.watchTimeZone !== 'string' || body.watchTimeZone.length > 80) fail(400, 'Choose a valid time zone.');
     try { new Intl.DateTimeFormat('en', { timeZone: body.watchTimeZone }).format(); } catch { fail(400, 'Choose a valid time zone.'); }
     out.watchTimeZone = body.watchTimeZone;
   }
-  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchTimeZone', 'modules', 'moveOffered'].includes(k));
+  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered'].includes(k));
   if (extra.length) fail(400, `Unknown field: ${extra[0]}.`);
   return out;
 }
@@ -212,6 +214,24 @@ const planSummary = pilot => ({
 });
 
 export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
+  app.get('/api/ws/memory', needPilot, wrap(async (req, res) => {
+    const query = req.query.q ?? '', cursor = req.query.cursor ?? '0', limit = req.query.limit ?? '30';
+    if (typeof query !== 'string' || query.length > 200 || typeof cursor !== 'string' || !/^\d{1,6}$/.test(cursor) || typeof limit !== 'string' || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) fail(400, 'Use a short search and a page size from 1 to 100.');
+    const [events, records, messages] = await Promise.all([store.wsMemoryList(req.pilot.id), store.wsList(req.pilot.id), store.assistantMessages(req.pilot.id, 300)]);
+    res.json(businessMemory({ events, records, messages, query, cursor: Number(cursor), limit: Number(limit) }));
+  }));
+
+  app.post('/api/ws/memory', needPilot, wrap(async (req, res) => {
+    if (await limited(req, 'memory-capture', 120, 3600e3)) fail(429, 'You have saved many updates recently. Try again in a little while.');
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !['text', 'operationId'].includes(k))) fail(400, 'Send your update text and request identifier.');
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.trim().length > 4000) fail(400, 'Share an update of 1 to 4,000 characters.');
+    if (typeof body.operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(body.operationId)) fail(400, 'This update needs a valid request identifier. Reload and try again.');
+    const result = await store.wsCaptureMemory(req.pilot.id, body.text, body.operationId);
+    const { fingerprint, ...item } = result.item;
+    res.json({ item, existing: result.existing, receipt: { id: item.id, status: 'saved', message: 'Original note saved. No business records changed.' } });
+  }));
+
   installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
   installFactRoutes({ app, wrap, needPilot, TYPES, validate });
   installAiPrivacyRoutes({ app, wrap, needPilot, TYPES });
@@ -268,10 +288,17 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     await store.wsSaveProfile(req.pilot.id, validProfile(req.body || {}, true));
     res.json({ profile: await store.wsProfile(req.pilot.id) });
   }));
+  app.get('/api/ws/memory/event/:eventId', needPilot, wrap(async (req, res) => {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(req.params.eventId)) fail(400, 'Choose a saved memory entry.');
+    const item = (await store.wsMemoryList(req.pilot.id)).find(event => event.id === req.params.eventId);
+    if (!item) fail(404, 'This original memory entry was not found in your business.');
+    const { fingerprint, ...view } = item;
+    res.json({ item: view, basis: 'Original saved evidence in this owner workspace. Capture time is not independent confirmation of a business event.' });
+  }));
 
   app.post('/api/ws/r/:type', needPilot, wrap(async (req, res) => {
     const { type } = req.params;
-    if (!TYPES[type]) fail(404, 'That kind of record does not exist.');
+    if (!Object.hasOwn(TYPES, type)) fail(404, 'That kind of record does not exist.');
     const records = await store.wsList(req.pilot.id);
     if (records.filter(r => r.type === type).length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} ${type} records. Ask us about moving to a larger plan.`);
     const { ai_private: aiPrivate, ...fields } = req.body || {};
@@ -299,15 +326,15 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
 
   app.post('/api/ws/r/:type/:rid/delete', needPilot, wrap(async (req, res) => {
     const { type, rid } = req.params;
-    if (!TYPES[type]) fail(404, 'That kind of record does not exist.');
+    if (!Object.hasOwn(TYPES, type)) fail(404, 'That kind of record does not exist.');
     await write(store.wsDelete(req.pilot.id, type, String(rid).slice(0, 40), req.body?.revision));
     res.json({ ok: true, pilot: await store.getPilot(req.pilot.id) });
   }));
 
   app.get('/api/ws/export', needPilot, wrap(async (req, res) => {
-    const [profile, records] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id)]);
+    const [profile, records, memory, messages, session] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsMemoryList(req.pilot.id), store.assistantMessages(req.pilot.id, null), store.sessionData(req.pilot.id)]);
     res.setHeader('Content-Disposition', 'attachment; filename="baselattice-workspace.json"');
-    res.json({ exported_at: stamp(), profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records });
+    res.json({ exported_at: stamp(), business: req.pilot.businessName, profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records, pilot: req.pilot, memory: memory.map(({ fingerprint, ...item }) => item), conversation: session.messages, frameworks: session.frameworks.map(f => ({ version: f.version, plan: JSON.parse(f.json), created_at: f.created_at, confirmed_at: f.confirmed_at || null })), assistant: messages.map(({ role, content, created_at, actions = [], sources = [] }) => ({ role, content, at: created_at, actions, sources })) });
   }));
 
   app.post('/api/ws/import-request', needPilot, wrap(async (req, res) => {

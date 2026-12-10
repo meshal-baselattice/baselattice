@@ -149,6 +149,7 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
     } });
   }
   return runToolConversation({ messages, tools, executeTool, maxToolRounds,
+    initialLookup: tools.some(tool => tool.name === 'get_workspace_summary') ? { name: 'get_workspace_summary', input: {} } : null,
     request: ({ messages: current, toolChoice }) => callClaude({ ...args, messages: current, tools, toolChoice, rawResponse: true }),
   });
 }
@@ -156,14 +157,32 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
 /* Bounded read/observe loop. Only the final structured response may propose
    writes; the application still requires the owner's existing approval flow.
    request is injected so the actual provider protocol can be tested offline. */
-export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3 }) {
+export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3, initialLookup = null }) {
   if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('Rodo lookup settings are not valid.');
   const names = new Set(tools.map(t => t.name));
   const transcript = [...messages], seen = new Set();
-  let rounds = 0, totalTools = 0, resultChars = 0, lookupFailed = false;
+  let rounds = 0, totalTools = 0, resultChars = 0, lookupFailed = false, verifiedRead = false;
+  // Current 5.5 models reject forced `any`/`tool` selection (Claude API primer:
+  // https://platform.claude.com/docs/en/claude_api_primer). Perform the
+  // authenticated summary read ourselves, then give the provider its actual
+  // paired result. This is server-chosen context, never a client assertion that
+  // a lookup happened. Exact record updates still require a full current read.
+  if (initialLookup !== null) {
+    if (initialLookup.name !== 'get_workspace_summary' || !names.has(initialLookup.name) || !initialLookup.input || typeof initialLookup.input !== 'object' || Array.isArray(initialLookup.input) || Object.keys(initialLookup.input).length) throw new Error('Rodo initial lookup is not valid.');
+    let content;
+    try { content = JSON.stringify(await executeTool(initialLookup.name, initialLookup.input)) ?? 'null'; }
+    catch { throw new Error('Rodo could not verify the initial business context. Please try again.'); }
+    if (content.length > 24000) throw new Error('Rodo initial lookup exceeds the verified context limit.');
+    const id = 'server_preflight_summary';
+    seen.add(id); totalTools = 1; resultChars = content.length; verifiedRead = true;
+    transcript.push({ role: 'assistant', content: [{ type: 'tool_use', id, name: initialLookup.name, input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] });
+  }
   for (;;) {
     if (JSON.stringify(transcript).length > 2000000) throw new Error('This conversation is too large for a verified lookup. Start a shorter request.');
-    const response = await request({ messages: transcript, toolChoice: { type: rounds === 0 ? 'any' : 'auto' } });
+    // Once the read budget is used, spend the existing final request on an
+    // answer from verified results. A provider that still asks for tools is
+    // rejected below; this never expands the call, read or payload limits.
+    const response = await request({ messages: transcript, toolChoice: { type: rounds >= maxToolRounds || totalTools >= 8 ? 'none' : 'auto' } });
     if (!response || !Array.isArray(response.content)) throw new Error('Rodo returned an unreadable lookup response.');
     if (['refusal', 'max_tokens'].includes(response.stop_reason)) throw new Error('Rodo could not finish a verified answer.');
     const calls = response.content.filter(b => b.type === 'tool_use');
@@ -180,6 +199,7 @@ export async function runToolConversation({ messages, tools, executeTool, reques
           const content = JSON.stringify(await executeTool(call.name, call.input)) ?? 'null';
           if (content.length > 24000 || resultChars + content.length > 80000) throw new Error('Lookup output exceeds limit');
           resultChars += content.length;
+          verifiedRead = true;
           results.push({ type: 'tool_result', tool_use_id: call.id, content });
         } catch {
           lookupFailed = true;
@@ -190,7 +210,7 @@ export async function runToolConversation({ messages, tools, executeTool, reques
       rounds++;
       continue;
     }
-    if (!rounds || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
+    if ((!verifiedRead && !lookupFailed) || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
     let out;
     try { out = JSON.parse(response.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch { throw new Error('Rodo returned an unreadable answer.'); }
     if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('Rodo returned an invalid answer.');

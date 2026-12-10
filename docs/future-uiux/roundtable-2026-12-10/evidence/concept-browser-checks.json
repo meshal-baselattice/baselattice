@@ -1,0 +1,79 @@
+{
+  "tested_at_utc": "2026-12-10T12:37:07.428Z",
+  "scope": "Local code-native conceptual research wireframes loaded from file://. Real installed headless Chrome; emulated viewport sizes only. No real-device, live-AI, physical touch or screen-reader claim.",
+  "checks": [
+    {
+      "width": 320,
+      "concepts": 10,
+      "figures": 20,
+      "mobile": 10,
+      "desktop": 10,
+      "details": 20,
+      "pageOverflow": false,
+      "documentWidth": 320,
+      "viewport": 320,
+      "staticAppAffordances": 0,
+      "unlabelledDiagrams": 0,
+      "keyboard": {
+        "skipFocused": true,
+        "skipTarget": true,
+        "detailsOpened": true,
+        "detailsClosed": true,
+        "navToConcept": true
+      },
+      "screenshots": [
+        "concept-capture-320.png",
+        "concept-generative-320.png"
+      ]
+    },
+    {
+      "width": 375,
+      "concepts": 10,
+      "figures": 20,
+      "mobile": 10,
+      "desktop": 10,
+      "details": 20,
+      "pageOverflow": false,
+      "documentWidth": 375,
+      "viewport": 375,
+      "staticAppAffordances": 0,
+      "unlabelledDiagrams": 0,
+      "keyboard": {
+        "skipFocused": true,
+        "skipTarget": true,
+        "detailsOpened": true,
+        "detailsClosed": true,
+        "navToConcept": true
+      },
+      "screenshots": [
+        "concept-capture-375.png",
+        "concept-generative-375.png"
+      ]
+    },
+    {
+      "width": 1366,
+      "concepts": 10,
+      "figures": 20,
+      "mobile": 10,
+      "desktop": 10,
+      "details": 20,
+      "pageOverflow": false,
+      "documentWidth": 1366,
+      "viewport": 1366,
+      "staticAppAffordances": 0,
+      "unlabelledDiagrams": 0,
+      "keyboard": {
+        "skipFocused": true,
+        "skipTarget": true,
+        "detailsOpened": true,
+        "detailsClosed": true,
+        "navToConcept": true
+      },
+      "screenshots": [
+        "concept-capture-1366.png",
+        "concept-generative-1366.png"
+      ]
+    }
+  ],
+  "passed": true
+}
