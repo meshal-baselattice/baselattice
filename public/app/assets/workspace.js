@@ -152,7 +152,7 @@
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
-    if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status, body: data });
     if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
     if (data.records && S && path !== '/api/ws') S.records = data.records;
     return data;
@@ -173,6 +173,11 @@
   const billOpen = b => b.status === 'unpaid';
   const billLate = b => billOpen(b) && b.due && b.due < today();
   const sum = (list, f = r => r.amount) => list.reduce((a, r) => a + (Number(f(r)) || 0), 0);
+  /* Part-payments (roundtable step 4): what is still owed. Same rule as server/money.js. */
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const paidSoFar = r => r2((r.payments || []).filter(p => p.kind !== 'write_off').reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const bal = r => r.status === 'paid' ? 0 : Math.max(0, r2((Number(r.amount) || 0) - sum(r.payments || [])));
+  const partPaid = r => r.status !== 'paid' && paidSoFar(r) > 0 && bal(r) > 0;
   const invDate = i => i.issued || i.created_at?.slice(0, 10);
   const billDate = b => b.date || b.created_at?.slice(0, 10);
 
@@ -415,8 +420,8 @@
       ${remCard}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} blocked` : 'None late', late.length ? 'bad' : '', '#tasks')}
-        ${tile('Customers owe you', hasInvoices ? money(sum(invs)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
-        ${tile('Bills due in 14 days', hasBills ? money(sum(billsSoon)) : '—', !hasBills ? 'No bills yet' : billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
+        ${tile('Customers owe you', hasInvoices ? money(sum(invs, bal)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL, bal))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
+        ${tile('Bills due in 14 days', hasBills ? money(sum(billsSoon, bal)) : '—', !hasBills ? 'No bills yet' : billsLate.length ? `${billsLate.length} already late` : `${billsSoon.length} bill${billsSoon.length === 1 ? '' : 's'}`, billsLate.length ? 'bad' : '', '#money-out')}
         ${tile('Recorded result this month', hasFigures ? money(month.profit) : '—', hasFigures ? `${money(month.income)} revenue · ${money(month.costs)} costs` : 'No figures yet', month.profit < 0 ? 'bad' : '', '#pnl')}
       </div>
       <div class="ws-grid2">
@@ -540,17 +545,30 @@
 
   function aging(list, dateOf) {
     const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0]];
-    for (const r of list) { const d = r.due ? daysBetween(r.due, today()) : (dateOf(r) ? daysBetween(dateOf(r), today()) - 30 : 0); b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += Number(r.amount) || 0; }
+    for (const r of list) { const d = r.due ? daysBetween(r.due, today()) : (dateOf(r) ? daysBetween(dateOf(r), today()) - 30 : 0); b[d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : 3][1] += bal(r); }
     return b;
+  }
+  /* Next 14 days from recorded balances. A payment-planning view, not a bank balance or forecast. */
+  function nextDaysCard() {
+    const t = today(), end = addDays(t, 14);
+    const invs = all('invoice').filter(i => invOpen(i) && bal(i) > 0), bills = all('bill').filter(b => billOpen(b) && bal(b) > 0);
+    if (!invs.length && !bills.length) return '';
+    const inSoon = sum(invs.filter(i => i.due && i.due >= t && i.due <= end), bal), inLate = sum(invs.filter(invLate), bal);
+    const outSoon = sum(bills.filter(b => b.due && b.due <= end), bal);
+    const gap = inSoon - outSoon;
+    return `<section class="ws-card ws-next14" aria-labelledby="n14-h"><div class="ws-card-head"><h3 id="n14-h">Next 14 days</h3><span class="ws-small">to ${esc(fmtDate(end))}</span></div>
+      <dl class="ws-n14"><div><dt>Customers due to pay</dt><dd>${money(inSoon)}</dd></div><div><dt>Bills to pay${bills.some(billLate) ? ', including late' : ''}</dt><dd>${money(outSoon)}</dd></div><div class="${gap < 0 ? 'bad' : ''}"><dt>${gap < 0 ? 'Bills exceed expected payments by' : 'Expected payments exceed bills by'}</dt><dd>${money(Math.abs(gap))}</dd></div></dl>
+      ${inLate ? `<p class="ws-small">Also ${money(inLate)} is already late from customers and not counted above.</p>` : ''}
+      <p class="ws-small">From the amounts left on your recorded invoices and bills. This is not your bank balance, and customers may pay late.</p></section>`;
   }
   PAGES['money-in'] = () => {
     const invs = all('invoice'), open = invs.filter(invOpen);
     const q = ui.listQ.invoice || '', f = ui.invFilter;
     const list = invs.filter(i => matchQ(i, q) && (f === 'all' || (f === 'open' ? invOpen(i) : f === 'late' ? invLate(i) : i.status === f))).sort((a, b) => (a.due || a.issued || '9999').localeCompare(b.due || b.issued || '9999'));
-    const head = moneyTabs() + lede('Keep what customers owe in view. Record invoices here and mark them paid after full payment.');
+    const head = moneyTabs() + lede('Keep what customers owe in view. Record each payment as it arrives; an invoice is marked paid when nothing is left.');
     if (!invs.length) return head + empty('Record a customer invoice to track what’s owed.', 'invoice', importHint);
     const ag = aging(open, invDate);
-    return head + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
+    return head + nextDaysCard() + `<div class="ws-tiles">${ag.map(([l, v], i) => tile(l, money(v), '', i >= 2 && v ? 'bad' : i === 1 && v ? 'warn' : '')).join('')}</div>
       <div class="ws-tools">${listSearch('invoice', 'Search customers or numbers')}<select data-flt="invFilter" aria-label="Show">${[['open', 'Waiting for payment'], ['late', 'Late'], ['paid', 'Paid'], ['draft', 'Draft'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="invoice">Add invoice</button></div>
       ${moneyTable(list, 'invoice')}`;
   };
@@ -558,10 +576,10 @@
     const bills = all('bill'), open = bills.filter(billOpen);
     const q = ui.listQ.bill || '', f = ui.billFilter;
     const list = bills.filter(b => matchQ(b, q) && (f === 'all' || (f === 'open' ? billOpen(b) : f === 'late' ? billLate(b) : b.status === f))).sort((a, b) => (a.due || a.date || '9999').localeCompare(b.due || b.date || '9999'));
-    const head = moneyTabs() + lede('Keep upcoming costs in view. Record bills here and mark them paid after full payment.');
+    const head = moneyTabs() + lede('Keep upcoming costs in view. Record each payment you make; a bill is marked paid when nothing is left.');
     if (!bills.length) return head + empty('Add a bill to keep upcoming payments in view.', 'bill', importHint);
     const s7 = addDays(today(), 7), s30 = addDays(today(), 30);
-    return head + `<div class="ws-tiles">${tile('Late', money(sum(open.filter(billLate))), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7))))}${tile('Due in 30 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30))))}${tile('All unpaid', money(sum(open)))}</div>
+    return head + nextDaysCard() + `<div class="ws-tiles">${tile('Late', money(sum(open.filter(billLate), bal)), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7), bal)))}${tile('Due in 30 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30), bal)))}${tile('All unpaid', money(sum(open, bal)))}</div>
       <div class="ws-tools">${listSearch('bill', 'Search suppliers or categories')}<select data-flt="billFilter" aria-label="Show">${[['open', 'Not paid yet'], ['late', 'Late'], ['paid', 'Paid'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="bill">Add bill</button></div>
       ${moneyTable(list, 'bill')}`;
   };
@@ -570,12 +588,12 @@
     const inv = type === 'invoice';
     return `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>${inv ? 'Customer' : 'Supplier'}</th><th class="num">Amount</th><th>${inv ? 'Due' : 'Pay by'}</th><th class="hide-s">${inv ? 'Project' : 'Category'}</th><th>Status</th><th><span class="vh">Action</span></th></tr></thead><tbody>${list.map(r => {
       const late = inv ? invLate(r) : billLate(r), paid = r.status === 'paid';
-      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount)}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? 'Late' : L[type][r.status], paid ? 'good' : late ? 'bad' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-paid="${r.id}">Mark paid</button>`}</td></tr>`;
+      return `<tr data-edit="${r.id}" tabindex="0"><td><strong>${esc(inv ? r.customer : r.supplier)}</strong>${r.number ? `<small>#${esc(r.number)}</small>` : ''}</td><td class="num">${money(r.amount)}${partPaid(r) ? `<small>${money(bal(r))} left</small>` : ''}</td><td class="${late ? 'bad' : ''}">${esc(paid ? (r.paid_on ? `Paid ${fmtDate(r.paid_on)}` : 'Paid') : dueText(r.due) || '–')}</td><td class="hide-s">${esc(inv ? projName(r.project) : r.category || '')}</td><td>${chip(late ? (partPaid(r) ? 'Part paid · late' : 'Late') : partPaid(r) ? 'Part paid' : L[type][r.status], paid ? 'good' : late ? 'bad' : partPaid(r) ? 'warn' : '')}</td><td>${paid || r.status === 'draft' ? '' : `<button type="button" class="ws-btn small" data-pay="${r.id}">Record payment</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   after['money-in'] = after['money-out'] = main => {
     main.querySelectorAll('[data-flt]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.flt] = s.value; draw(); }));
-    main.querySelectorAll('[data-paid]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const r = byId(b.dataset.paid); quickSave(r.type, r.id, { status: 'paid', paid_on: today() }, 'Marked as paid.'); }));
+    main.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const r = byId(b.dataset.pay); if (r) openForm(r.type, r, {}, { pay: true }); }));
   };
 
   PAGES.pnl = () => {
@@ -662,7 +680,7 @@
         <div class="ws-f"><label for="im-size">Approximate record count</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
         <div class="ws-f"><label for="im-det">Additional details</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
         <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
-      <section class="ws-card"><h3>Know what the figures include</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST, reconcile bank transactions or provide partial-payment workflows. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
+      <section class="ws-card"><h3>Know what the figures include</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST or reconcile bank transactions. Part-payments are recorded by you on each invoice or bill. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
       <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your workspace profile and business records here. Your onboarding page also exports your conversation, action plans and assistant history. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn" href="/onboard">Plan and data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
@@ -755,9 +773,9 @@
   const amt = r => (r.amount != null ? money(r.amount) : '–');
 
   PAGES.customers = () => listPage({ type: 'customer', intro: 'Keep customer details together. Use contact roles and only the personal information you need.', emptyText: 'No customers yet.', add: 'Add customer', rows: all('customer').sort((a, b) => a.name.localeCompare(b.name)),
-    cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+    cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o, bal)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
   PAGES.suppliers = () => listPage({ type: 'supplier', intro: 'The businesses you buy from: materials, stock, services and subcontractors.', emptyText: 'No suppliers yet.', add: 'Add supplier', rows: all('supplier').sort((a, b) => a.name.localeCompare(b.name)),
-    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o)) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o, bal)) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
   PAGES['sales-orders'] = () => {
     const open = all('sales_order').filter(o => ['draft', 'confirmed', 'delivered'].includes(o.status));
     const late = open.filter(o => o.deliver_by && o.deliver_by < today() && o.status !== 'delivered');
@@ -936,7 +954,23 @@
     else input = `<input id="${id}" name="${key}" type="${kind === 'date' ? 'date' : kind === 'email' ? 'email' : kind === 'tel' ? 'tel' : 'text'}" value="${esc(v)}" ${r} ${kind === 'email' ? 'autocomplete="off"' : ''}>`;
     return `<div class="ws-f ${kind === 'area' ? 'wide' : ''}">${lab}${input}${hint ? `<small>${hint}</small>` : ''}</div>`;
   }
-  function openForm(type, rec, preset = {}) {
+  /* Payments on an invoice or bill. Inputs have no name, so the record form ignores them. */
+  function paymentsHtml(type, rec) {
+    if (!rec || !['invoice', 'bill'].includes(type)) return '';
+    const left = bal(rec), list = [...(rec.payments || [])].sort((a, b) => b.date.localeCompare(a.date));
+    const manual = rec.status === 'paid' && !list.length;
+    return `<section class="ws-pay wide" aria-labelledby="ws-pay-h"><h3 id="ws-pay-h">Payments</h3>
+      <p class="ws-small">${manual ? `Marked paid${rec.paid_on ? ` on ${esc(fmtDate(rec.paid_on))}` : ''}.` : `${money(paidSoFar(rec))} paid · <b>${money(left)} left</b>${rec.status === 'paid' ? ' · Paid in full' : ''}`}</p>
+      ${list.length ? `<ul class="ws-pay-list">${list.map(p => `<li><span>${esc(fmtDate(p.date))}</span><span class="num">${p.kind === 'write_off' ? 'Written off ' : ''}${money(p.amount)}</span><small>${esc(p.kind === 'write_off' ? (p.note || 'Discount or fee') : [L.method?.[p.method] || p.method, p.note].filter(Boolean).join(' · '))}</small><button type="button" class="ws-link" data-pay-remove="${esc(p.id)}">Remove</button></li>`).join('')}</ul>` : ''}
+      ${left > 0 && !manual ? `<div class="ws-pay-new"><div class="ws-f"><label for="pay-amt">Amount ${type === 'invoice' ? 'received' : 'paid'}</label><input id="pay-amt" inputmode="decimal" value="${left}" autocomplete="off"></div>
+        <div class="ws-f"><label for="pay-date">Date</label><input id="pay-date" type="date" value="${today()}" max="${today()}"></div>
+        <div class="ws-f"><label for="pay-method">How</label><select id="pay-method">${Object.entries(L.method || { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' }).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+        <div class="ws-f wide"><label for="pay-note">Note <span class="opt">optional</span></label><input id="pay-note" maxlength="300" placeholder="For example: first instalment"></div>
+        <label class="ws-row ws-check wide"><input type="checkbox" id="pay-writeoff"> Write off whatever is left after this payment (a discount or bank fee)</label>
+        <div class="ws-row wide"><button type="button" class="ws-btn primary small" data-pay-save>Save payment</button><small class="ws-small">Only record money that has actually ${type === 'invoice' ? 'arrived' : 'left'}.</small></div></div>` : ''}
+    </section>`;
+  }
+  function openForm(type, rec, preset = {}, opts = {}) {
     const sheet = root.querySelector('#ws-sheet');
     const people = [...new Set([...all('member').flatMap(m => [m.name, m.role]), ...all('task').map(t => t.assignee)].filter(Boolean))];
     const cats = [...new Set([...all('bill').map(b => b.category), ...all('entry').map(e => e.category), 'Salaries', 'Rent', 'Materials', 'Software', 'Marketing', 'Transport', 'Cash sale'].filter(Boolean))];
@@ -945,6 +979,7 @@
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
       <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}
         <div class="ws-f wide ws-priv"><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
+        ${paymentsHtml(type, rec)}
         <p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       ${[['customers', partyNames('customer')], ['suppliers', partyNames('supplier')], ['partys', [...partyNames('customer'), ...partyNames('supplier')]]].map(([k, list]) => `<datalist id="ws-${k}">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
@@ -1017,6 +1052,31 @@
         upsert(res.record); close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
       } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && rec) showConflict(); } } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
     });
+    // Payments save on their own; other unsaved edits must be saved first so nothing is lost.
+    const payCall = async (path, body) => {
+      if (busy) return;
+      if (dirty()) { showError('Save or discard your other changes first, then record the payment.'); return; }
+      setPending(true);
+      try {
+        let res;
+        try { res = await call(path, { ...body, revision: rec.revision }); }
+        catch (x) { if (x.status === 409 && x.body?.duplicate && confirm(x.message)) res = await call(path, { ...body, revision: rec.revision, confirm_duplicate: true }); else throw x; }
+        if (!res) return;
+        upsert(res.record); close(false); draw(); focusScope.restore();
+        ctx.toast(body.payment_id ? 'Payment removed.' : res.balance > 0 ? `Payment saved. ${money(res.balance)} left.` : 'Payment saved. Paid in full.');
+        window.blLog?.('ws_payment', { s: type });
+      } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && !x.body?.duplicate) showConflict(); } }
+      finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
+    };
+    form.querySelector('[data-pay-save]')?.addEventListener('click', () => {
+      const amount = form.querySelector('#pay-amt').value.trim().replace(/,/g, '');
+      if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { showError('Enter the amount as a number, for example 1500.', form.querySelector('#pay-amt')); return; }
+      payCall(`/api/ws/payments/${type}/${rec.id}`, { amount: Number(amount), date: form.querySelector('#pay-date').value, method: form.querySelector('#pay-method').value, note: form.querySelector('#pay-note').value, write_off_rest: form.querySelector('#pay-writeoff').checked });
+    });
+    form.querySelectorAll('[data-pay-remove]').forEach(b => b.addEventListener('click', () => {
+      if (confirm('Remove this payment? The amount left goes back up.')) payCall(`/api/ws/payments/${type}/${rec.id}/remove`, { payment_id: b.dataset.payRemove });
+    }));
+    if (opts.pay) requestAnimationFrame(() => { const a = form.querySelector('#pay-amt'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); a.select(); } });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {
       if (busy || !confirm(`Delete this ${NAMES[type]}? This cannot be undone.`)) return;
       setPending(true);

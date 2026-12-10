@@ -9,8 +9,8 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = day => { if (!day) return ''; const d = new Date(`${day}T12:00:00`); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
   const ago = day => { if (!day) return ''; const n = Math.round((new Date(`${localDay()}T12:00:00`) - new Date(`${day}T12:00:00`)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
-  const LABELS = { open: 'Open the decision', later: 'Move the date a week', not_now: 'Not now', paid: 'Yes, paid', not_yet: 'Not yet', dont_know: 'Don’t know', done: 'Yes, done', right: 'Still right', changed: 'It changed' };
-  const DONE_TEXT = { paid: 'Marked paid.', done: 'Marked done.', right: 'Kept as right.', later: 'Decision date moved a week.', dont_know: 'Noted. Rodo will ask again later.', not_yet: 'Noted. Rodo will check again in a few days.', not_now: 'No problem. It can wait.', changed: 'Correct it below.', open: '' };
+  const LABELS = { open: 'Open the decision', later: 'Move the date a week', not_now: 'Not now', paid: 'Yes, paid', part: 'Part of it', not_yet: 'Not yet', dont_know: 'Don’t know', done: 'Yes, done', right: 'Still right', changed: 'It changed' };
+  const DONE_TEXT = { paid: 'Marked paid.', done: 'Marked done.', right: 'Kept as right.', later: 'Decision date moved a week.', dont_know: 'Noted. Rodo will ask again later.', not_yet: 'Noted. Rodo will check again in a few days.', not_now: 'No problem. It can wait.', changed: 'Correct it below.', open: '', part: 'Record what arrived.' };
   const KIND_LINK = { task: '#tasks', invoice: '#money-in', bill: '#money-out', decision: '#decisions', fact: '#facts', reminder: '#reminders' };
 
   const link = i => i.kind === 'decision' ? `#decisions?id=${encodeURIComponent(i.id)}` : i.kind === 'fact' ? '#facts' : `${KIND_LINK[i.kind] || '#home'}?record=${encodeURIComponent(i.id)}`;
@@ -42,7 +42,7 @@
     }
     return `<section class="ws-card br-q" aria-labelledby="br-q-h"><div class="ws-card-head"><h3 id="br-q-h">Today’s question</h3><span class="ws-small">1 a day</span></div>
       <p class="br-text">${esc(q.text)}</p>
-      <p class="ws-small">${esc(q.why)}${q.last_updated ? ` Last updated ${esc(ago(q.last_updated))}.` : ''}</p>
+      <p class="ws-small">${esc(q.why)}${q.balance != null && q.balance !== q.amount ? ` ${esc(A.money(q.balance))} left of ${esc(A.money(q.amount))}.` : ''}${q.last_updated ? ` Last updated ${esc(ago(q.last_updated))}.` : ''}</p>
       <div class="ws-row br-answers">${q.answers.map((a, i) => `<button type="button" class="ws-btn small ${i === 0 ? 'primary' : 'ghost'}" data-brief="answer" data-answer="${a}" ${busy ? 'disabled' : ''}>${LABELS[a]}</button>`).join('')}</div></section>`;
   }
 
@@ -58,7 +58,8 @@
   async function apply(q, answer) {
     const r = find(q.type, q.rid);
     if (!r) return true;
-    if (q.type === 'invoice' && answer === 'paid') put((await A.call(`/api/ws/r/invoice/${encodeURIComponent(r.id)}`, { status: 'paid', paid_on: localDay(), revision: r.revision })).record);
+    // A full payment is recorded as a payment of what is left, so the history shows it.
+    if (q.type === 'invoice' && answer === 'paid') put((await A.call(`/api/ws/payments/invoice/${encodeURIComponent(r.id)}`, { amount: q.balance ?? r.amount, date: localDay(), method: 'bank', note: 'Confirmed in today’s question', revision: r.revision })).record);
     else if (q.type === 'task' && answer === 'done') put((await A.call(`/api/ws/r/task/${encodeURIComponent(r.id)}`, { status: 'done', revision: r.revision })).record);
     else if (q.type === 'fact' && answer === 'right') { const out = await A.call(`/api/ws/facts/${encodeURIComponent(r.id)}/confirm`, { how: 'memory', revision: r.revision }); if (out.records) A.S.records = out.records; }
     else if (q.type === 'fact' && answer === 'dont_know') { const out = await A.call(`/api/ws/facts/${encodeURIComponent(r.id)}/defer`, { days: 7, revision: r.revision }); if (out.records) A.S.records = out.records; }
@@ -83,6 +84,7 @@
       window.blLog?.('brief_answered', { s: `${q.kind}:${answer}` });
       if (answer === 'open') location.hash = `#decisions?id=${encodeURIComponent(q.rid)}`;
       else if (answer === 'changed') location.hash = '#facts';
+      else if (answer === 'part') location.hash = `#money-in?record=${encodeURIComponent(q.rid)}`;
       else A.draw();
       if (DONE_TEXT[answer]) A.toast(DONE_TEXT[answer]);
     } catch (x) {

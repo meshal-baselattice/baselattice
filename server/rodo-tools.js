@@ -3,6 +3,7 @@
 import { TYPES } from './workspace.js';
 import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory } from './ai-privacy.js';
+import { balance, paidSoFar, writtenOff } from './money.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -39,6 +40,8 @@ function recordView(r, detail = false) {
   const out = { type: r.type, id: r.id, title: title(r), revision: r.revision || 0, updated_at: r.updated_at || null };
   for (const k of Object.keys(TYPES[r.type] || {})) if (r[k] !== undefined && r[k] !== null && k !== 'source') out[k] = clipped(r[k], detail ? 2000 : 240);
   if (!detail && Object.values(r).some(v => typeof v === 'string' && v.length > 240)) out.detail_shortened = true;
+  // Part-payments: what is still owed is the balance, not the original amount.
+  if (r.type === 'invoice' || r.type === 'bill') { out.paid_so_far = paidSoFar(r); out.balance_due = balance(r); if (writtenOff(r)) out.written_off = writtenOff(r); if (detail && (r.payments || []).length) out.payments = r.payments.slice(-20).map(p => ({ kind: p.kind, amount: p.amount, date: p.date, method: p.method })); }
   return out;
 }
 const schema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });

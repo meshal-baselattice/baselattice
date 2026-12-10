@@ -14,6 +14,7 @@ import { notifyAdminOfCredits } from './mail.js';
 import { needSession } from './onboarding.js';
 import { createRodoTools } from './rodo-tools.js';
 import { aiRecords, aiHistory } from './ai-privacy.js';
+import { balance, paidSoFar } from './money.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -140,9 +141,9 @@ export function ruleAlerts(records, profile, today = todayIso()) {
   const cur = profile?.currency || 'AED';
   const of = t => records.filter(r => r.type === t);
   const out = [];
-  for (const i of of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due < today)) {
+  for (const i of of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due < today && balance(i) > 0)) {
     const late = daysBetween(i.due, today);
-    out.push({ id: `inv-${i.id}`, level: late > 14 ? 'bad' : 'warn', title: `${i.customer} is ${late} day${late === 1 ? '' : 's'} late paying`, detail: `${fmt(num(i.amount), cur)}${i.number ? `, invoice ${i.number}` : ''}, was due ${i.due}.`, link: '#money-in', source: 'rule' });
+    out.push({ id: `inv-${i.id}`, level: late > 14 ? 'bad' : 'warn', title: `${i.customer} is ${late} day${late === 1 ? '' : 's'} late paying`, detail: `${fmt(balance(i), cur)}${paidSoFar(i) > 0 ? ` left of ${fmt(num(i.amount), cur)}` : ''}${i.number ? `, invoice ${i.number}` : ''}, was due ${i.due}.`, link: '#money-in', source: 'rule' });
   }
   const tasks = of('task').filter(t => t.status !== 'done');
   const late = tasks.filter(t => t.due && t.due < today);

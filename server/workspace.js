@@ -11,6 +11,7 @@ import { installDecisionRoutes } from './decisions.js';
 import { installFactRoutes, syncInterviewFacts } from './facts.js';
 import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
 import { installBriefRoutes, noteVisit } from './brief.js';
+import { installMoneyRoutes } from './money.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -215,6 +216,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installFactRoutes({ app, wrap, needPilot, TYPES, validate });
   installAiPrivacyRoutes({ app, wrap, needPilot, TYPES });
   installBriefRoutes({ app, wrap, needPilot });
+  installMoneyRoutes({ app, wrap, needPilot });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.

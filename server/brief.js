@@ -8,6 +8,7 @@
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { needsReview, isStale } from './facts.js';
+import { balance, paidSoFar } from './money.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 const DAY = 864e5;
@@ -39,13 +40,14 @@ export function questions(records = [], today) {
       text: left < 0 ? `You planned to decide “${label(d)}” by ${d.decide_by}. Is it still open?` : `You planned to decide “${label(d)}” by ${d.decide_by}. Ready to choose?`,
       why: 'A decision date is close.', answers: ['open', 'later', 'not_now'] });
   }
-  for (const i of active.filter(r => r.type === 'invoice' && r.status === 'sent' && r.due)) {
+  for (const i of active.filter(r => r.type === 'invoice' && r.status === 'sent' && r.due && balance(r) > 0)) {
     const left = daysBetween(today, i.due);
     if (left > 3) continue;
-    out.push({ id: `paid:${i.id}:${i.due}`, kind: 'invoice', type: 'invoice', rid: i.id, amount: Number(i.amount) || 0, weight: (left < 0 ? 80 : 60) + Math.min(15, Math.log10((Number(i.amount) || 0) + 1) * 3),
-      text: `Has ${i.customer || 'the customer'} paid${i.number ? ` invoice ${i.number}` : ' this invoice'}?`,
+    const owed = balance(i), part = paidSoFar(i) > 0;
+    out.push({ id: `paid:${i.id}:${i.due}:${owed}`, kind: 'invoice', type: 'invoice', rid: i.id, amount: Number(i.amount) || 0, balance: owed, weight: (left < 0 ? 80 : 60) + Math.min(15, Math.log10(owed + 1) * 3),
+      text: part ? `Has ${i.customer || 'the customer'} paid the rest of${i.number ? ` invoice ${i.number}` : ' this invoice'}?` : `Has ${i.customer || 'the customer'} paid${i.number ? ` invoice ${i.number}` : ' this invoice'}?`,
       why: left < 0 ? `It was due ${-left} day${left === -1 ? '' : 's'} ago.` : left === 0 ? 'It is due today.' : `It is due in ${left} day${left === 1 ? '' : 's'}.`,
-      answers: ['paid', 'not_yet', 'dont_know'] });
+      answers: ['paid', 'part', 'not_yet', 'dont_know'] });
   }
   for (const t of active.filter(r => r.type === 'task' && r.status !== 'done' && r.due && r.due < today && r.priority === 'high')) {
     out.push({ id: `done:${t.id}:${t.due}`, kind: 'task', type: 'task', rid: t.id, weight: 50 + Math.min(10, daysBetween(t.due, today)),
@@ -100,7 +102,7 @@ export async function noteVisit(pilotId, profile, now = Date.now()) {
   return { ...profile, lastSeenAt: stamp, ...away };
 }
 
-const ANSWERS = new Set(['open', 'later', 'not_now', 'paid', 'not_yet', 'dont_know', 'done', 'right', 'changed']);
+const ANSWERS = new Set(['open', 'later', 'not_now', 'paid', 'part', 'not_yet', 'dont_know', 'done', 'right', 'changed']);
 
 export function installBriefRoutes({ app, wrap, needPilot }) {
   const brief = async (req, profile) => {

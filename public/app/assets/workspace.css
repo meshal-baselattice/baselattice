@@ -709,3 +709,25 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-priv .ws-check { display: flex; align-items: center; gap: 10px; font-weight: 500; }
 .ws-priv input[type=checkbox] { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--ink); }
 .dc-priv { margin: 8px 0 0; }
+
+/* Part-payments and the next 14 days (roundtable step 4). */
+.ws-pay { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 6px; display: grid; gap: 8px; grid-column: 1 / -1; }
+.ws-pay h3 { margin: 0; font-size: 15px; }
+.ws-pay-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ws-pay-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.ws-pay-list li .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ws-pay-list li small { grid-column: 1 / 3; color: var(--mute); }
+.ws-pay-list li button { grid-row: 1 / 3; grid-column: 3; align-self: center; }
+.ws-pay-new { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; border: 1px dashed var(--line2); border-radius: 12px; }
+.ws-pay-new .wide { grid-column: 1 / -1; }
+.ws-pay-new .ws-check input { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; }
+.ws-next14 { margin-bottom: 14px; }
+.ws-n14 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+.ws-n14 div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ws-n14 dt { font-size: 12px; color: var(--mute); }
+.ws-n14 dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ws-n14 .bad dd { color: var(--bad); }
+.ws-table td.num small { display: block; color: var(--warn); font-size: 12px; }
+@media (max-width: 640px) { .ws-n14 { grid-template-columns: 1fr; } .ws-pay-new { grid-template-columns: 1fr; } }
+.ws-pay-new .ws-check { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.ws-pay-new .ws-check input { margin-top: 2px; }

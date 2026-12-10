@@ -1,6 +1,7 @@
 /* Read-only attention checks over one business's saved workspace records.
    This module does not call AI, send messages, or save the suggested follow-ups. */
 import { createHash } from 'node:crypto';
+import { balance, paidSoFar } from './money.js';
 
 const DAY = 864e5;
 const DEFAULT_LIMIT = 20;
@@ -115,7 +116,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
       evidence: [project.name, project.status, end, tasks.map(task => [task.id, task.status]).sort()] });
   }
 
-  const invoices = of('invoice').filter(row => row.status === 'sent' && amount(row.amount) > 0);
+  const invoices = of('invoice').filter(row => row.status === 'sent' && balance(row) > 0);
   for (const invoice of invoices) {
     const due = date(invoice.due);
     if (!due || due >= localToday) continue;
@@ -124,13 +125,13 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     const label = invoice.number ? `Invoice ${text(invoice.number, 60)}` : 'The invoice';
     add({ condition: 'invoice-overdue', record: invoice, level: days >= 14 ? 'bad' : 'warn', rank: 15, due,
       title: `Follow up ${name}’s payment`,
-      detail: `${label} for ${money(invoice.amount, currency)} is ${days} day${days === 1 ? '' : 's'} overdue. It is still marked waiting for payment.`,
+      detail: paidSoFar(invoice) > 0 ? `${label} has ${money(balance(invoice), currency)} left to pay of ${money(invoice.amount, currency)} and is ${days} day${days === 1 ? '' : 's'} overdue.` : `${label} for ${money(invoice.amount, currency)} is ${days} day${days === 1 ? '' : 's'} overdue. It is still marked waiting for payment.`,
       next_step: 'Confirm any payment received, then agree a payment date for the balance.', link: '#money-in',
-      evidence: [invoice.customer, invoice.number, invoice.amount, due, invoice.status],
+      evidence: [invoice.customer, invoice.number, invoice.amount, balance(invoice), due, invoice.status],
       proposal: followup(`Follow up payment from ${name}`, `Check invoice ${invoice.number || invoice.id}, due ${due}. Confirm any payment already received before agreeing the next step.`, days >= 14 ? 'high' : 'medium') });
   }
 
-  const bills = of('bill').filter(row => row.status !== 'paid' && amount(row.amount) > 0);
+  const bills = of('bill').filter(row => row.status !== 'paid' && balance(row) > 0);
   for (const bill of bills) {
     const due = date(bill.due);
     if (!due || due > addDays(localToday, 3)) continue;
@@ -138,24 +139,24 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     const name = text(bill.supplier || 'the supplier');
     add({ condition: 'bill-due', record: bill, level: past ? 'bad' : 'warn', rank: past ? 18 : 45, due,
       title: `Review the payment to ${name}`,
-      detail: `${money(bill.amount, currency)} is ${past ? 'past its recorded due date' : 'due'} ${due}. The bill is not marked paid.`,
+      detail: `${money(balance(bill), currency)}${paidSoFar(bill) > 0 ? ` left of ${money(bill.amount, currency)}` : ''} is ${past ? 'past its recorded due date' : 'due'} ${due}. The bill is not marked paid.`,
       next_step: 'Confirm whether it has been paid and agree the next step with the supplier.', link: '#money-out',
-      evidence: [bill.supplier, bill.number, bill.amount, due, bill.status],
+      evidence: [bill.supplier, bill.number, bill.amount, balance(bill), due, bill.status],
       proposal: followup(`Review payment to ${name}`, `Check supplier bill ${bill.number || bill.id}, due ${due}. Confirm payment status and available cash before acting.`, past ? 'high' : 'medium') });
   }
 
   const horizon = addDays(localToday, 14);
   const upcomingBills = bills.filter(row => date(row.due) && row.due <= horizon);
   const upcomingInvoices = invoices.filter(row => date(row.due) && row.due >= localToday && row.due <= horizon);
-  const dueOut = upcomingBills.reduce((sum, row) => sum + amount(row.amount), 0);
-  const dueIn = upcomingInvoices.reduce((sum, row) => sum + amount(row.amount), 0);
+  const dueOut = upcomingBills.reduce((sum, row) => sum + balance(row), 0);
+  const dueIn = upcomingInvoices.reduce((sum, row) => sum + balance(row), 0);
   if (dueOut > dueIn) {
     add({ condition: 'cash-dates', level: 'warn', rank: 30, due: localToday,
       title: 'Review the next payment dates',
       detail: `Recorded supplier bills due by ${horizon}, including overdue bills, total ${money(dueOut, currency)}. Customer invoices due from ${localToday} to ${horizon} total ${money(dueIn, currency)}. This is not your bank balance or a cash forecast.`,
       next_step: 'Check available cash and expected payment dates before committing to payments.', link: '#money-out',
       sources: [...upcomingBills.slice(0, 5), ...upcomingInvoices.slice(0, 5)].map(source),
-      evidence: [currency, dueOut, dueIn, upcomingBills.map(row => [row.id, row.due, row.amount]).sort(), upcomingInvoices.map(row => [row.id, row.due, row.amount]).sort()],
+      evidence: [currency, dueOut, dueIn, upcomingBills.map(row => [row.id, row.due, balance(row)]).sort(), upcomingInvoices.map(row => [row.id, row.due, balance(row)]).sort()],
       proposal: followup('Review upcoming payments and available cash', `Compare unpaid bills due by ${horizon} with customer payment dates. Recorded due amounts do not establish the bank balance or a cash forecast.`) });
   }
 
