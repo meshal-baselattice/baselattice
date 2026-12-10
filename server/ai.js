@@ -34,6 +34,19 @@ export const effectiveLimits = async () => ({ ...config.limits, ...(await store.
 // Rough token estimate (about 3.5 characters per token) used only for the worst-case check.
 const estTokens = s => Math.ceil(String(s).length / 3.5);
 
+/* Provider exceptions can quote request fragments. Retained usage metadata must
+   contain fixed classifications and a numeric status, never raw exception text. */
+export function aiErrorMetadata(err) {
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null;
+  let error = 'ai_request_failed';
+  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding'].includes(err.code)) error = `limit_${err.code}`;
+  else if (err instanceof Anthropic.RateLimitError) error = 'provider_rate_limited';
+  else if (err instanceof Anthropic.AuthenticationError) error = 'provider_authentication_failed';
+  else if (err instanceof Anthropic.APIConnectionError) error = 'provider_connection_failed';
+  else if (err instanceof Anthropic.APIError) error = 'provider_request_failed';
+  return { error, ...(status !== null && { http_status: status }) };
+}
+
 /* Every call: take the session lock, then reserve the worst case (all input uncached and every
    output token used) against the monthly, daily and per-onboarding limits. The reservation is
    atomic, so the limits hold even with many servers. After the call the real cost replaces it. */
@@ -84,8 +97,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
       const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
       try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
     } catch (err) {
-      row.ok = 0;
-      row.error = String(err?.message || err).slice(0, 500);
+      Object.assign(row, { ok: 0, ...aiErrorMetadata(err) });
       if (err instanceof Anthropic.RateLimitError) throw new LimitError('busy', 'The AI service is busy. Please try again in a minute.');
       if (err instanceof Anthropic.AuthenticationError) throw new Error('AI is not configured correctly (authentication failed).');
       if (err instanceof Anthropic.APIConnectionError) throw new Error('Could not reach the AI service. Please try again.');

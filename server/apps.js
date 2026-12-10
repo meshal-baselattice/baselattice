@@ -57,7 +57,8 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
   app.use((err, req, res, next) => {
-    if (err.ownerMessage && !res.headersSent) return res.status(err.status).json({ error: err.message });
+    // Errors written for the owner (pilot rules, a workspace record changed in another window).
+    if ((err.ownerMessage || err instanceof store.WorkspaceConflict) && !res.headersSent) return res.status(err.status).json({ error: err.message });
     console.error(err);
     if (res.headersSent) return next(err);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });

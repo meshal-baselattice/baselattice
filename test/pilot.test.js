@@ -76,7 +76,9 @@ async function fixture({ confirmed = false, withPlan = true, email = true } = {}
     if (confirmed) await store.updateFramework(session.id, 1, { confirmed_at: new Date().toISOString() });
   }
   await store.updateSession(session.id, { status: confirmed ? 'confirmed' : withPlan ? 'framework' : 'interview', business_name: name });
-  return { owner: client({ bl_s: token }), sessionId: session.id, name, email: address, token };
+  const owner = client({ bl_s: token });
+  if (withPlan && !confirmed) assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'right' } })).status, 200);
+  return { owner, sessionId: session.id, name, email: address, token };
 }
 
 const accessToken = result => new URL(result.access.url).searchParams.get('token');

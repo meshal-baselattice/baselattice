@@ -1,0 +1,77 @@
+{
+  "scope": "Local synthetic data; in-memory persistence; mock AI; email and AWS data calls disabled. No deployment, production edits or live invitation redemption.",
+  "implemented": [
+    "Shared closed telemetry schema: registered event/page pairs, fixed action/section/type enums and bounded counters; no arbitrary text, URLs, UTM strings, raw errors or private DOM labels.",
+    "Secure random 32-character hexadecimal tab visit IDs; first-party reporting accepts new IDs and safely normalized legacy IDs. Legacy text is filtered before report output.",
+    "Optional Google/Meta conversion forwarding accepts known event names only, with no caller parameters; code-bearing invitation URLs remain excluded.",
+    "Retained AI usage errors contain a fixed classification and optional numeric HTTP status instead of exception text.",
+    "Single assistant action API validates stored suggestions and commits record+action state atomically through coordinated store helpers. Same-action retries, parallel requests and result deletion cannot recreate records.",
+    "Assistant update suggestions capture record revisions. Responses return current record plus synchronized pilot state/revision so results views stay current.",
+    "Weekly AI check-ups require explicit boolean opt-in, checked on the server; off by default, cached AI alerts hidden after opt-out, concurrent weekly attempts claim one request.",
+    "Chat/record-saving disclosures corrected; business action plan terminology aligned; privacy notice dated 10 December 2026 explains provider processing, operator access, stored chat, export/deletion scope and confirmed hello@baselattice.com contact."
+  ],
+  "tests": {
+    "targetedPrivacyAndAssistantSuites": {
+      "tests": 21,
+      "passed": 21,
+      "command": "node --test test/analytics.test.js test/telemetry-client.test.js test/consent-privacy.test.js test/ai-privacy.test.js test/assistant.test.js"
+    },
+    "finalAssistantAfterLinkedPilotResponse": {
+      "tests": 11,
+      "passed": 11,
+      "command": "node --test test/assistant.test.js"
+    },
+    "uniqueTargetedTestsAtFinalState": 22,
+    "checks": [
+      "Syntax checks passed for assistant, ai, analytics, track and telemetry schema.",
+      "git diff --check passed for owned files."
+    ],
+    "covered": [
+      "Private label/name/text/error/UTM rejection in server and real logger script",
+      "32-character hexadecimal events stored and visible in admin report",
+      "Consent forwarding cannot include arbitrary business parameters",
+      "No optional marketing tags on invitation URLs",
+      "Fixed AI error metadata even for failed mock calls with private exception content",
+      "Same-action and sibling-action concurrency",
+      "Apply versus dismissal atomic winner",
+      "Stale revisions and deleted references leave no partial records/actions",
+      "Retry after updated/deleted result",
+      "Owner scoping and client field tampering",
+      "Off by default/strictboolean opt-in and opt-out enforcement",
+      "One concurrent weekly claim",
+      "Linked plan task response includes synchronized action state and revision"
+    ]
+  },
+  "files": [
+    "public/assets/track.js",
+    "public/assets/telemetry-schema.js",
+    "server/analytics.js",
+    "public/assets/assistant.js",
+    "server/assistant.js",
+    "server/ai.js",
+    "public/assets/consent.js",
+    "public/privacy.html",
+    "test/analytics.test.js",
+    "test/assistant.test.js",
+    "test/telemetry-client.test.js",
+    "test/consent-privacy.test.js",
+    "test/ai-privacy.test.js"
+  ],
+  "coordinatedInterfaces": {
+    "storeOwner": "ux_admin_audit",
+    "storeHelpers": [
+      "getAssistantMessage",
+      "applyAssistantAction",
+      "dismissAssistantAction",
+      "claimAssistantCheckup"
+    ],
+    "profile": "aiCheckupEnabled boolean, false by default",
+    "frontendOwner": "root workspace settings and pilot state adoption"
+  },
+  "remainingReleaseFacts": [
+    "Historical raw telemetry/provider-error rows were not removed from production; assess and clean existing retained records separately. Reports suppress unsafe legacy text.",
+    "A legal operator identity and jurisdictional policy review remain facts to confirm; no registration, team, advisor credential or legal approval was invented.",
+    "Provider-managed retention and deletion are separate from BaseLattice application deletion.",
+    "Tests used in-memory KV; this run did not exercise a deployed DynamoDB transaction backend."
+  ]
+}

@@ -288,7 +288,7 @@
 .plan .chk.change{border-color:#5a2420}
 .plan .chk-b{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .plan .ck{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid #333;border-radius:999px;padding:7px 14px;min-height:38px;cursor:pointer}
-.plan .ck[data-v=ok].on{background:var(--go);border-color:var(--go);color:#04210c}
+.plan .ck[data-v=right].on{background:var(--go);border-color:var(--go);color:#04210c}
 .plan .ck[data-v=change].on{background:var(--warn);border-color:var(--warn);color:#2a0705}
 .plan .ready{font-size:14px;color:var(--mute);width:100%}
 .plan .actions{border-top:0;padding-top:0}
@@ -443,6 +443,7 @@ body.chat-mode #view{flex:1;min-height:0;display:flex}
 .access-page .req-top{align-items:center;gap:4px}
 .access-page .req-top .onboarding-eyebrow{display:none}
 .access-page .code-jump{min-height:44px}
+.access-page .onboarding-footer{flex-wrap:wrap}
 .access-page .privacy-card{gap:10px;margin:0 0 18px;padding:12px}
 .access-page .privacy-lock{width:28px;height:28px;border-radius:7px}
 .access-page .privacy-card h3{font-size:14px;margin-top:1px}

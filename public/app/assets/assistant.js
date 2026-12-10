@@ -1,5 +1,5 @@
-/* Workspace assistant and alerts. The workspace calls BLAssistant.attach(api) each time it draws its
-   frame. Suggestions are saved only when the owner taps Add, through the normal workspace routes. */
+/* Chat history is stored. Suggested record changes require owner confirmation
+   through the server's atomic action endpoint. Weekly AI checks are opt-in. */
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
@@ -44,9 +44,9 @@
     st.loadingAlerts = true;
     try {
       const r = await api.call('/api/assistant/alerts');
-      st.alerts = r.alerts || []; st.checkedAt = r.checkedAt;
+      st.alerts = r.alerts || []; st.checkedAt = r.checkedAt; st.checkupEnabled = r.checkupEnabled === true;
       paintBadge(); if (st.open === 'alerts') paint();
-      if (r.checkupDue && !checkupAsked) {
+      if (r.checkupEnabled === true && r.checkupDue && !checkupAsked) {
         checkupAsked = true;
         api.call('/api/assistant/checkup', {}).then(c => { if (c.ran) { st.alerts = c.alerts || st.alerts; st.checkedAt = new Date().toISOString(); paintBadge(); if (st.open === 'alerts') paint(); } }).catch(() => {});
       }
@@ -116,8 +116,8 @@
   function alertsView() {
     const list = st.alerts;
     return `<div class="ws-ai-box">
-      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Alerts</h2><p>${st.checkedAt ? `Weekly AI check-up: ${esc(new Date(st.checkedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}` : 'Checked every time you open your workspace'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
-      <div class="ws-ai-thread">${list.length ? `<ul class="ws-ai-alerts">${list.map((a, i) => `<li class="lvl-${a.level}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI check-up' : a.level === 'bad' ? 'Act now' : 'Watch'}</span>
+      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Alerts</h2><p>${st.checkupEnabled ? st.checkedAt ? `Weekly AI check-up: ${esc(new Date(st.checkedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}` : 'Weekly AI check-ups enabled' : 'Rule checks only · weekly AI check-ups are off'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
+      <div class="ws-ai-thread"><p class="ws-ai-note">Rule checks use your recorded dates and statuses without AI. <a href="#settings" data-ai="go">Manage optional AI check-ups in Settings</a>.</p>${list.length ? `<ul class="ws-ai-alerts">${list.map((a, i) => `<li class="lvl-${a.level}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI check-up' : a.level === 'bad' ? 'Act now' : 'Watch'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
           <div class="ws-ai-row">${a.link ? `<a class="ws-btn ghost small" href="${esc(a.link)}" data-ai="go">Open</a>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}">Ask about this</button></div></li>`).join('')}</ul>`
         : '<p class="ws-ai-empty">Nothing needs your attention right now. We check late payments, late or stuck tasks, risks that are happening, and bills due before money comes in.</p>'}</div>
@@ -132,13 +132,13 @@
       <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Assistant</h2><p>${c ? `${c.left} of ${c.granted} messages left` : 'Loading…'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
       <div class="ws-ai-thread" aria-live="polite">${msgs === null ? st.loadError ? '<div class="ws-ai-empty"><p>We could not open the assistant. Your workspace is still available.</p><button type="button" class="ws-btn" data-ai="retry">Try again</button></div>' : '<p class="ws-ai-empty">Opening…</p>' : msgs.map(m => `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}"><span class="vh">${m.role === 'user' ? 'You' : 'Assistant'}:</span>${esc(m.content).replace(/\n/g, '<br>')}
         ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>
-          ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved' : 'Skipped'}</span>`}</div>`).join('')}</div>` : ''}</div>`).join('')}
+          ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved' : 'Skipped'}</span>`}</div>`).join('')}</div>` : ''}</div>`).join('')}
         ${st.sending ? '<div class="ws-ai-say ai typing" role="status"><i></i><i></i><i></i><span class="vh">Thinking</span></div>' : ''}</div>
       <div class="ws-ai-foot">
         ${out ? `<div class="ws-ai-out"><p>You have used all ${c.granted} assistant messages.${c.requestedAt ? ' We have your request and will top you up soon.' : ''}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for more messages</button>'}</div>`
         : !st.enabled ? '<p class="ws-ai-note">The assistant is paused just now. Your workspace still works as usual.</p>'
         : `<form class="ws-ai-form" data-ai-form><label for="ws-ai-text" class="vh">Message the assistant</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="Ask, or tell me what to add…" ${pending() || msgs === null ? 'disabled' : ''}></textarea><button type="submit" class="ws-ai-send" aria-label="Send" ${pending() || msgs === null ? 'disabled' : ''}>${ICON.send}</button></form>`}
-        <p class="ws-ai-note">Each message uses one credit. To answer, your message and workspace records go to our AI provider. Nothing is saved until you tap Add.</p>
+        <p class="ws-ai-note">Each message uses one credit. Messages and replies are saved as chat history. Your message, recent chat, plan and a snapshot of workspace records go to our AI provider. Suggested records change only when you choose Add or Save change. <a href="/privacy">Privacy notice</a>.</p>
       </div>
     </div>`;
   }
@@ -166,20 +166,20 @@
     const m = st.messages.find(x => x.key === key); const a = m?.actions?.[i];
     if (!a || a.state !== 'new') return;
     st.pendingAction = `${key}:${i}`;
+    delete a.error;
     paint();
     let saved = false;
     try {
+      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
       if (apply) {
-        const path = a.op === 'update' ? `/api/ws/r/${a.type}/${encodeURIComponent(a.id)}` : `/api/ws/r/${a.type}`;
-        const { record } = await api.call(path, a.fields);
-        api.saved(record);
+        if (result.record) api.saved(result.record);
+        else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
-      a.state = apply ? 'done' : 'dismissed'; saved = true;
-      await api.call('/api/assistant/action', { key, index: i, state: a.state });
+      a.state = result.action.state; saved = true;
       if (apply) loadAlerts();
     } catch (e) {
-      if (!e.quiet) api.toast(saved ? 'Your change is saved, but assistant history could not update. Avoid adding it again.' : e.message);
+      if (!e.quiet) { a.error = e.status ? e.message : 'We could not confirm the save. Try again; retrying this suggestion will not create a duplicate.'; api.toast(a.error); }
     } finally {
       st.pendingAction = null;
       paint();

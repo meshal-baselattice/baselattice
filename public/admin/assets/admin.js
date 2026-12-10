@@ -66,10 +66,33 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
-  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Pilots'], ['activity', 'Activity'],
+  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
   ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'],
 ];
-const tab = () => { const h = location.hash.slice(1); return TABS.some(t => t[0] === h) ? h : 'overview'; };
+const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
+const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
+const queueState = name => queues[name] ||= { q: '', status: ['requests', 'imports'].includes(name) ? 'new' : 'all', page: 1, record: '' };
+const inviteState = i => i.revoked ? 'revoked' : Date.parse(i.expires_at) <= Date.now() ? 'expired' : i.used_sessions >= i.max_sessions ? 'used' : 'ready';
+function queueRows(name, records) {
+  const state = queueState(name), q = state.q.toLowerCase();
+  const filtered = records.filter(r => (!state.record || r.id === state.record) && (state.status === 'all' || (name === 'invites' ? inviteState(r) : r.status) === state.status) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)); state.page = Math.min(pages, Math.max(1, state.page));
+  queueCounts[name] = { total: records.length, filtered: filtered.length, pages };
+  return filtered.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
+}
+function queueTools(name, records, statuses = []) {
+  queueRows(name, records); const state = queueState(name), count = queueCounts[name];
+  return `<form class="adm-queue" data-queue="${name}"><div class="field"><label for="queue-${name}">Find a business or contact</label><input id="queue-${name}" type="search" name="q" value="${esc(state.q)}" maxlength="160" placeholder="Business, name, email or code"></div>${statuses.length ? `<div class="field"><label for="status-${name}">Status</label><select id="status-${name}" name="status"><option value="all">All statuses</option>${statuses.map(([key, label]) => `<option value="${key}"${state.status === key ? ' selected' : ''}>${label}</option>`).join('')}</select></div>` : ''}<button class="btn sm" type="submit">Search</button><button class="linkbtn" type="button" data-queue-clear="${name}">Clear filters</button><p class="sub" role="status">${count.filtered} matching of ${count.total} retained records${state.record ? ' · selected business' : ''}.</p></form>`;
+}
+function queuePagination(name) {
+  const count = queueCounts[name], state = queueState(name);
+  return `<nav class="adm-pagination" aria-label="${name} pages"><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="-1" ${state.page === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.page} of ${count.pages}</span><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="1" ${state.page === count.pages ? 'disabled' : ''}>Next</button></nav>`;
+}
+function applyRecordLink() {
+  const state = queueState(tab()), record = new URLSearchParams(location.hash.split('?')[1] || '').get('record') || '';
+  state.record = record; if (record) { state.status = 'all'; state.page = 1; }
+}
+applyRecordLink();
 
 async function api(url, body, method) {
   const opts = body === undefined && !method ? {} : { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
@@ -101,9 +124,9 @@ const PAGES = {
     const L = D.limits, sp = D.spend;
     const newReq = D.requests.filter(r => r.status === 'new'), newImp = (D.imports || []).filter(r => r.status === 'new');
     const todo = [
-      ...newReq.map(r => `<li><a href="#requests"><span class="tag">Access request</span> ${esc(r.business)} · ${esc(r.name)}</a></li>`),
-      ...newImp.map(r => `<li><a href="#imports"><span class="tag">Data import</span> ${esc(r.business || '')} · ${esc(r.systems)}</a></li>`),
-      ...(D.creditRequests || []).map(r => `<li><a href="#pilots"><span class="tag">More assistant messages</span> ${esc(r.business || '')} · used ${int(r.used)}</a></li>`),
+      ...newReq.map(r => `<li><a href="#requests?record=${encodeURIComponent(r.id)}"><span class="tag">Access request</span> ${esc(r.business)} · ${esc(r.name)}</a></li>`),
+      ...newImp.map(r => `<li><a href="#imports?record=${encodeURIComponent(r.id)}"><span class="tag">Data import</span> ${esc(r.business || '')} · ${esc(r.systems)}</a></li>`),
+      ...(D.creditRequests || []).map(r => `<li><a href="#pilots?record=${encodeURIComponent(r.id)}"><span class="tag">More assistant messages</span> ${esc(r.business || '')} · used ${int(r.used)}</a></li>`),
     ];
     return `<h1 class="adm-h1">Overview</h1>
       <p class="sub">Mode: <b>${D.aiMode === 'live' ? 'Live (real AI calls, real cost)' : 'Mock (test answers, no cost)'}</b> · AI is <b class="${D.aiEnabled ? '' : 'price'}">${D.aiEnabled ? 'on' : 'paused'}</b> · Dates in UTC</p>
@@ -114,15 +137,15 @@ const PAGES = {
         ${stat('Cost per onboarding', price(D.avgPerOnboardingUsd), `${D.onboardingsLeftThisMonth ?? '–'} more fit this month`)}
       </div>
       <section class="adm-sec"><h2>Needs your attention</h2>${todo.length ? `<ul class="adm-todo">${todo.join('')}</ul>` : '<p class="sub">Nothing waiting. New requests appear here.</p>'}</section>
-      <section class="adm-sec"><h2>Onboarding funnel</h2><p class="sub">From our own records of every request and onboarding. Website visits and clicks are under Activity.</p>
+      <section class="adm-sec"><h2>Onboarding stages</h2><p class="sub">${esc(D.recordScope || "All retained records, current stages; these are not a single conversion cohort.")} Website visits and clicks are under Activity.</p>
         <div class="hbars">${[['Code requests', D.funnel.requests], ['Codes created', D.funnel.invites], ['Codes used', D.funnel.started], ['Started interview', D.funnel.interviewing], ['Plans created', D.funnel.plans], ['Plans confirmed', D.funnel.confirmed]].map(([k, v]) => hbar(k, v, Math.max(1, D.funnel.requests, D.funnel.invites, D.funnel.started))).join('')}</div></section>
       <p class="sub adm-sys">System: data ${esc(D.store === 'dynamodb' ? 'DynamoDB' : 'in memory (test only, lost on restart)')} · Email ${D.email ? 'on' : '<b>off</b>'} · Google Tag Manager ${D.analytics.gtm ? 'on' : 'off'} · Meta Pixel ${D.analytics.meta ? 'on' : 'off'}</p>`;
   },
 
   requests() {
     return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. Delivery status and a link to send yourself appear below.</p>
-      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', D.requests.map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
-        <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No requests yet.', 7)}
+      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', queueRows('requests', D.requests).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
+        <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No matching requests.', 7)}
       <section class="adm-sec"><h2>Create an invite yourself</h2>
         <form id="invite" class="formrow">
           <div class="field"><label for="i-theme">Email message</label><select id="i-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></div>
@@ -139,23 +162,23 @@ const PAGES = {
 
   onboardings() {
     return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. “View” shows the conversation and plan. AI cost is in red.</p>
-      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', D.sessions.map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button></td></tr>`).join(''), 'No onboardings yet.', 8)}`;
+      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button></td></tr>`).join(''), 'No matching onboardings.', 8)}`;
   },
 
   invites() {
     return `<h1 class="adm-h1">Invites</h1><p class="sub">Codes created so far. Revoke a code to stop unused ones working.</p>
-      ${table('<th>Code</th><th>For</th><th class="n">Used</th><th class="n">AI budget</th><th>Expires</th><th>Actions</th>', D.invites.map(i => {
+      ${table('<th>Code</th><th>For</th><th class="n">Used</th><th class="n">AI budget</th><th>Expires</th><th>Actions</th>', queueRows('invites', D.invites).map(i => {
         const expired = new Date(i.expires_at).getTime() <= Date.now(), used = i.used_sessions >= i.max_sessions;
         const state = i.revoked ? 'Revoked' : expired ? 'Expired' : used ? 'Used' : 'Ready to send';
         const link = `${location.origin}/start?code=${encodeURIComponent(i.code)}`;
-        return `<tr><td class="mono">${esc(i.code)}</td><td>${esc(i.label)}${i.email ? `<br><span class="sub">${esc(i.email)}</span>` : ''}</td><td class="n">${i.used_sessions} of ${i.max_sessions}</td><td class="n">${i.budget_usd == null ? 'default' : price(i.budget_usd)}</td><td class="mono">${when(i.expires_at)}</td><td><span class="tag">${state}</span>${!i.revoked && !expired && !used ? `<div class="adm-actions"><button class="linkbtn" data-copy="${esc(link)}" type="button">Copy invite link</button><button class="linkbtn" data-revoke="${esc(i.code)}" type="button">Revoke</button></div>` : ''}</td></tr>`;
-      }).join(''), 'No invites yet.', 6)}`;
+        return `<tr><td class="mono">${esc(i.code)}</td><td>${esc(i.label)}${i.email ? `<br><span class="sub">${esc(i.email)}</span>` : ''}${i.delivery ? `<br><span class="sub">${i.delivery.sent ? 'Accepted for sending' : 'Email not sent'} · ${when(i.delivery.at)} UTC${i.delivery.reason ? ` · ${esc(i.delivery.reason)}` : ''}</span>` : '<br><span class="sub">No saved email outcome</span>'}</td><td class="n">${i.used_sessions} of ${i.max_sessions}</td><td class="n">${i.budget_usd == null ? 'default' : price(i.budget_usd)}</td><td class="mono">${when(i.expires_at)}</td><td><span class="tag">${state}</span>${!i.revoked && !expired && !used ? `<div class="adm-actions"><button class="linkbtn" data-copy="${esc(link)}" type="button">Copy invite link</button>${i.email ? `<button class="linkbtn" data-resend="${esc(i.code)}" type="button">Resend invitation</button>` : ''}<button class="linkbtn" data-revoke="${esc(i.code)}" type="button">Revoke</button></div>` : ''}</td></tr>`;
+      }).join(''), 'No matching invitations.', 6)}`;
   },
 
   imports() {
     return `<h1 class="adm-h1">Data imports</h1><p class="sub">Owners ask us to move their existing data (Excel, Zoho, QuickBooks…) into their workspace. Reply by email to agree how they send the file, then set the status.</p>
-      ${table('<th>Received</th><th>Business</th><th>Where the data is</th><th>What to move</th><th>Size</th><th style="min-width:200px">Details</th><th>Status</th>', (D.imports || []).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.business || '')}<br><span class="sub">${esc(r.email || '')}</span></td><td>${esc(r.systems)}</td><td>${esc(r.what)}</td><td>${esc(r.size)}</td><td>${esc(r.details)}${r.admin_note ? `<br><span class="sub">Note: ${esc(r.admin_note)}</span>` : ''}</td>
-        <td><select data-import="${esc(r.id)}" data-previous="${esc(r.status)}" data-note="${esc(r.admin_note || '')}" aria-label="Import status for ${esc(r.business || r.email || 'this business')}">${[['new', 'New'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join(''), 'No import requests yet.', 7)}`;
+      ${table('<th>Received</th><th>Business</th><th>Where the data is</th><th>What to move</th><th>Size</th><th style="min-width:200px">Details</th><th>Status</th>', queueRows('imports', D.imports || []).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.business || '')}<br><span class="sub">${esc(r.email || '')}</span></td><td>${esc(r.systems)}</td><td>${esc(r.what)}</td><td>${esc(r.size)}</td><td>${esc(r.details)}${r.admin_note ? `<br><span class="sub">Note: ${esc(r.admin_note)}</span>` : ''}</td>
+        <td><select data-import="${esc(r.id)}" data-previous="${esc(r.status)}" data-note="${esc(r.admin_note || '')}" aria-label="Import status for ${esc(r.business || r.email || 'this business')}">${[['new', 'New'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join(''), 'No matching import requests.', 7)}`;
   },
 
   cost() {
@@ -190,16 +213,16 @@ const PAGES = {
   },
 
   pilots() {
-    const head = `<h1 class="adm-h1">Pilots</h1><p class="sub">Owners with a confirmed plan. Each pilot has its own sign-in address. The owner signs in with their onboarding email and a password they choose in their workspace settings. You never see the password.</p>`;
+    const head = `<h1 class="adm-h1">Workspaces</h1><p class="sub">Owners with a confirmed plan. Each pilot has its own sign-in address. The owner signs in with their onboarding email and a password they choose in their workspace settings. You never see the password.</p>`;
     if (!P) return head + '<p class="sub" id="pil-loading">Loading…</p>';
     const live = P.filter(x => x.login.lastSignInAt || x.status === 'active').length, withPw = P.filter(x => x.login.hasPassword).length;
-    return head + `<div class="stats">${stat('Pilots', int(P.length))}${stat('Active', int(live), 'project started or signed in')}${stat('Password set', int(withPw), `${P.length - withPw} still use email links`)}</div>
-      <div class="pil-list">${P.length ? P.map(x => `<article class="pil">
-        <div class="pil-top"><div><h2>${esc(x.businessName)}</h2><p class="sub">${esc(x.ownerEmail || 'No email on file')}${x.project ? ` · ${esc(x.project)}` : ''}</p></div><span class="tag">${x.status === 'active' ? 'Project running' : 'Not started'}</span></div>
+    return head + `<div class="stats">${stat('Workspaces', int(P.length))}${stat('Active', int(live), 'project started or signed in')}${stat('Password set', int(withPw), `${P.length - withPw} still use email links`)}</div>
+      <div class="pil-list">${P.length ? queueRows('pilots', P).map(x => `<article class="pil" id="pilot-${esc(x.id)}">
+        <div class="pil-top"><div><h2>${esc(x.businessName)}</h2><p class="sub">${esc(x.ownerEmail || 'No email on file')}${x.project ? ` · ${esc(x.project)}` : ''}</p></div><span class="tag">${!x.project ? 'Workspace ready' : x.startDate > new Date().toISOString().slice(0, 10) ? 'Scheduled' : x.endDate && x.endDate < new Date().toISOString().slice(0, 10) ? 'Review due' : 'Project active'}</span></div>
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
-        <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Started</dt><dd>${x.startDate || when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
+        <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
         <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
-        <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. A pilot appears here once an owner confirms their plan.</p>'}</div>
+        <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
       <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
   },
 
@@ -237,10 +260,22 @@ async function loadActivity() {
 
 function render() {
   const t = tab();
+  const drafts = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
+  const lists = {
+    requests: [D.requests, [['new', 'Waiting for review'], ['invited', 'Invited'], ['declined', 'Declined']]],
+    onboardings: [D.sessions, [['consent', 'Privacy pending'], ['interview', 'Conversation'], ['generating', 'Creating plan'], ['framework', 'Plan ready'], ['confirmed', 'Confirmed']]],
+    invites: [D.invites, [['ready', 'Ready'], ['used', 'Used'], ['expired', 'Expired'], ['revoked', 'Revoked']]],
+    imports: [D.imports || [], [['new', 'Waiting for review'], ['in_progress', 'In progress'], ['done', 'Done'], ['declined', 'Declined']]],
+    pilots: [P || [], []],
+  };
+  const tools = lists[t] ? queueTools(t, ...lists[t]) : '';
+  const content = PAGES[t]();
+  const pageContent = tools ? content.replace('</p>', `</p>${tools}`) : content;
   $('dash').hidden = false;
   const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
   $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
-    <div class="adm-page">${PAGES[t]()}</div>`;
+    <div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
+  Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   $('dash').querySelectorAll('table').forEach(table => {
     const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim() || 'Actions');
     table.querySelectorAll('tbody tr').forEach(row => [...row.cells].forEach((cell, i) => {
@@ -257,7 +292,7 @@ function render() {
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
 }
-addEventListener('hashchange', () => { if (D) { $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
   catch (e) {
@@ -268,6 +303,14 @@ async function loadPilots({ throwOnFailure = false } = {}) {
 
 let dashBound = false;
 function bind() {
+  $('dash').querySelectorAll('[data-queue]').forEach(form => {
+    form.addEventListener('submit', event => {
+      event.preventDefault(); const state = queueState(form.dataset.queue), values = new FormData(form);
+      state.q = String(values.get('q') || '').trim(); state.status = String(values.get('status') || 'all'); state.record = ''; state.page = 1;
+      history.replaceState(null, '', `#${tab()}`); render(); $(`queue-${form.dataset.queue}`)?.focus();
+    });
+    form.querySelector('select')?.addEventListener('change', () => form.requestSubmit());
+  });
   $('toggle-ai')?.addEventListener('click', () => {
     const enabled = !D.aiEnabled;
     action('ai-toggle', () => $('toggle-ai'), async () => { await api('/api/admin/settings', { ai_enabled: enabled }); await load({ throwOnFailure: true }); }, enabled ? 'AI requests are enabled.' : 'New AI requests are paused.');
@@ -303,10 +346,16 @@ function bind() {
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.queuePage) { queueState(t.dataset.queuePage).page += Number(t.dataset.offset); render(); $('dash').querySelector('.adm-queue input')?.focus(); return; }
+    if (t.dataset.queueClear) { const state = queueState(t.dataset.queueClear); Object.assign(state, { q: '', status: 'all', page: 1, record: '' }); history.replaceState(null, '', `#${tab()}`); render(); return; }
     if (t.dataset.days) { activityDays = Number(t.dataset.days); render(); return; }
     if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
     if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
     if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) action(`revoke-${t.dataset.revoke}`, t, async () => { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); await load({ throwOnFailure: true }); }, 'Invite revoked.');
+    if (t.dataset.resend && confirm('Resend this existing invitation to its registered recipient? The code and expiry stay the same.')) action(`resend-${t.dataset.resend}`, t.closest('tr'), async () => {
+      const result = await api(`/api/admin/invites/${encodeURIComponent(t.dataset.resend)}/resend`, {});
+      await load({ throwOnFailure: true }); return result;
+    }, result => result.email.sent ? `Invitation accepted for sending to ${result.email.to}. Inbox delivery is not confirmed.` : `Email was not sent: ${result.email.reason || 'unavailable'}. Copy the existing link to send it yourself.`, 'Resending invitation…');
     if (t.dataset.view) action(`view-${t.dataset.view}`, t, () => viewSession(t.dataset.view, t), '', 'Loading business details…');
     if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); notice('Link copied.'); } catch { prompt('Copy this address', t.dataset.copy); } }
     if (t.dataset.plink) {
@@ -372,7 +421,7 @@ async function viewSession(id, trigger) {
     <ul class="adm-map">${s.sections.map(x => `<li><b>${esc(x.label)}</b> <span class="tag">${esc(x.status)}</span><br><span class="sub">${esc(x.summary || 'No details captured yet.')}</span></li>`).join('')}</ul></details>
     <details class="adm-detail"${s.framework ? '' : ' open'}><summary>Conversation · ${s.answers} answers</summary>
     <div class="thread">${s.messages.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${esc(m.content)}</div>`).join('')}</div></details>
-    <div class="adm-dialog-delete"><button class="linkbtn" id="sdel" type="button">Delete onboarding and workspace</button><p class="sub">Permanently removes this business’s answers, plans, pilot, workspace records and sign-in details. AI cost history stays.</p></div>`;
+    <div class="adm-dialog-delete"><button class="linkbtn" id="sdel" type="button">Delete onboarding and workspace</button><p class="sub">Permanently removes this business’s answers, plans, pilot, workspace records and sign-in details. Separate access requests, import requests, invitations and usage/cost records remain.</p></div>`;
   dialogTrigger = trigger || document.activeElement;
   $('admin-status').hidden = true;
   $('overlay').hidden = false;
@@ -383,7 +432,7 @@ async function viewSession(id, trigger) {
   $('close').focus();
   $('close').onclick = closeDialog;
   $('sdel').onclick = () => {
-    if (confirm(`Permanently delete ${s.businessName || 'this business'} and its complete workspace? This removes answers, plans, pilot progress, business records and sign-in details. AI cost history stays. This cannot be undone.`)) {
+    if (confirm(`Permanently delete ${s.businessName || 'this business'} and its complete workspace? This removes answers, plans, pilot progress, business records and sign-in details. Separate access requests, import requests, invitations and usage/cost records remain. This cannot be undone.`)) {
       action(`delete-${id}`, $('sdel'), async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, {}, 'DELETE'); closeDialog(); await load({ throwOnFailure: true }); }, 'Onboarding and workspace deleted.');
     }
   };

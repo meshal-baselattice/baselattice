@@ -72,16 +72,19 @@ export function memoryKV() {
     },
     async transact(list) {
       list.forEach((u, i) => { if (!holds(t.get(u.pk)?.get(u.sk), u.cond)) throw new ConditionFailed(i); });
-      for (const u of list) part(u.pk).set(u.sk, apply(t.get(u.pk)?.get(u.sk), u.pk, u.sk, u));
+      for (const u of list) {
+        if (u.delete) t.get(u.pk)?.delete(u.sk);
+        else part(u.pk).set(u.sk, apply(t.get(u.pk)?.get(u.sk), u.pk, u.sk, u));
+      }
     },
   };
 }
 
 /* ---------- DynamoDB ---------- */
-export async function dynamoKV(table) {
+export async function dynamoKV(table, { documentClient } = {}) {
   const { DynamoDBClient } = await import('@aws-sdk/client-dynamodb');
   const D = await import('@aws-sdk/lib-dynamodb');
-  const doc = D.DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
+  const doc = documentClient || D.DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 
   function expr({ set = {}, add = {}, remove = [] } = {}, cond = []) {
     const names = {}, values = {};
@@ -119,7 +122,7 @@ export async function dynamoKV(table) {
         await doc.send(new D.PutCommand({ TableName: table, Item: item, ...(ifNotExists && { ConditionExpression: 'attribute_not_exists(pk)' }) }));
       } catch (e) { if (e.name === 'ConditionalCheckFailedException') throw new ConditionFailed(); throw e; }
     },
-    async query(pk, { begins = '', desc = false, limit } = {}) {
+    async query(pk, { begins = '', desc = false, limit, consistent = false } = {}) {
       const out = [];
       let start;
       do {
@@ -128,6 +131,7 @@ export async function dynamoKV(table) {
           KeyConditionExpression: begins ? 'pk = :pk AND begins_with(sk, :b)' : 'pk = :pk',
           ExpressionAttributeValues: { ':pk': pk, ...(begins && { ':b': begins }) },
           ScanIndexForward: !desc,
+          ConsistentRead: consistent,
           ...(limit && { Limit: limit - out.length }),
           ExclusiveStartKey: start,
         }));
@@ -147,7 +151,9 @@ export async function dynamoKV(table) {
     },
     async transact(list) {
       try {
-        await doc.send(new D.TransactWriteCommand({ TransactItems: list.map(u => ({ Update: { TableName: table, Key: { pk: u.pk, sk: u.sk }, ...expr(u, u.cond) } })) }));
+        await doc.send(new D.TransactWriteCommand({ TransactItems: list.map(u => u.delete
+          ? { Delete: { TableName: table, Key: { pk: u.pk, sk: u.sk }, ...expr({}, u.cond) } }
+          : { Update: { TableName: table, Key: { pk: u.pk, sk: u.sk }, ...expr(u, u.cond) } }) }));
       } catch (e) {
         if (e.name === 'TransactionCanceledException') {
           const i = (e.CancellationReasons || []).findIndex(r => r.Code === 'ConditionalCheckFailed');

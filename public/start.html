@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#050505">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Start your free onboarding | BaseLattice</title>
-<meta name="description" content="Get a clearer plan for your business. Request free BaseLattice onboarding to identify what protects your profit, improves cash collection and gives your team clear next steps.">
+<title>Request your free business action plan | BaseLattice</title>
+<meta name="description" content="Request your free business action plan. Share your business story and strategy, understand the risks and build a practical framework for your team. BaseLattice is in early access.">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,28 +22,28 @@
 <body class="onboarding-page access-page">
 <a class="skip-link" id="access-skip" href="#req-form">Skip to the request form</a>
 <header class="nav onboarding-nav">
-  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
+  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"></a>
   <a class="back-link" href="/">Back to website</a>
 </header>
 <main class="access-layout">
   <div class="access-intro">
-    <p class="onboarding-eyebrow" id="access-eyebrow">Free business planning</p>
+    <p class="onboarding-eyebrow" id="access-eyebrow">Business planning · Early access</p>
     <h1 id="access-title">Request your free plan.</h1>
-    <p class="access-lead" id="access-lead">Protect profit, collect cash and give your team clear next steps. Start with one real project or sale.</p>
+    <p class="access-lead" id="access-lead">Share your business story, the choices behind your strategy and where you want to grow. Build a practical framework for risks, responsibilities and measurable progress.</p>
     <dl class="access-facts">
-      <div><dt>Free</dt><dd>onboarding</dd></div>
-      <div><dt>20–30 min</dt><dd>guided chat</dd></div>
+      <div><dt>Free</dt><dd>action plan</dd></div>
+      <div><dt>Your pace</dt><dd>save and return</dd></div>
       <div><dt>1 clear plan</dt><dd>for your business</dd></div>
     </dl>
     <div class="access-expectations">
       <h2>What happens next</h2>
       <ol>
-        <li><b>Request your code</b><span>We review each request and email you a code to start.</span></li>
-        <li><b>Tell us how you work</b><span>Answer short questions in your own words. Save and return whenever you need.</span></li>
-        <li><b>Review your one-page plan</b><span>See what to watch, who takes action and how to measure progress.</span></li>
+        <li><b>Request your code</b><span>Requests are reviewed. If approved, an invitation code is emailed to you.</span></li>
+        <li><b>Tell your business story</b><span>Explain your offer, strategic choices and recurring challenges in your own words. Sent answers save as you go.</span></li>
+        <li><b>Confirm your business action plan</b><span>Check the risks, warning signs, responses and responsibilities. Request corrections before approving it.</span></li>
       </ol>
     </div>
-    <p class="pilot-scope">Construction or interiors business? You can also request our free 3-month advisor pilot.</p>
+    <p class="pilot-scope">Construction or interiors business? You can also register interest in a three-month guided pilot. Support is confirmed separately.</p>
   </div>
   <div class="access-forms">
     <div id="note" class="msg" role="alert" hidden></div>
@@ -51,7 +51,7 @@
       <div class="access-card-heading">
         <div class="req-top"><span class="onboarding-eyebrow">Your first step</span><a class="code-jump" href="#have-code">Already have a code?</a></div>
         <h2 id="h-req">Your business details</h2>
-        <p>We review your request and email you a code to start.</p>
+        <p>Requests are reviewed before an invitation code is emailed.</p>
       </div>
       <aside class="privacy-card" aria-labelledby="h-priv">
         <span class="privacy-lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg></span>
@@ -72,24 +72,26 @@
             <option value="" disabled selected>Select your business type</option><option>Construction or interiors</option><option>Distribution or wholesale</option><option>Retail</option><option>Professional services</option><option>Manufacturing</option><option>Other</option>
           </select><span class="field-error" id="r-sector-error" hidden></span></div>
         <fieldset class="field offer-pick"><legend>What are you requesting?</legend>
-          <label class="check"><input type="radio" name="offer" value="plan" checked><span><b>Free one-page plan</b> · any industry</span></label>
-          <label class="check"><input type="radio" name="offer" value="pilot"><span><b>Free plan and the 3-month advisor pilot</b> · construction and interiors</span></label>
+          <label class="check"><input type="radio" name="offer" value="plan" checked><span><b>Free business action plan</b> · any industry</span></label>
+          <label class="check"><input type="radio" name="offer" value="pilot" aria-describedby="pilot-eligibility"><span><b>Free plan + interest in a three-month guided pilot</b> · construction and interiors; advisor support is agreed separately</span></label>
+          <p class="form-reassurance" id="pilot-eligibility" aria-live="polite">Select your business type above. Guided-pilot interest is for construction and interiors.</p>
         </fieldset>
         <details class="optional-details">
           <summary>Add a business challenge <span>Optional</span></summary>
-          <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: extra work goes unpaid, or final payments take too long."></textarea></div>
+          <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: grow without losing margin, make responsibilities clearer, or reduce recurring payment delays."></textarea></div>
         </details>
         <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about onboarding, as described in the <a href="/privacy">privacy notice</a>.</span></label>
         <span class="field-error consent-error" id="r-consent-error" hidden></span>
         <div id="req-err" class="msg err" role="alert" hidden></div>
-        <button class="btn block" type="submit" data-idle="Request free access" data-busy="Sending your request…">Request free access</button>
+        <button class="btn block" type="submit" data-idle="Request your free plan" data-busy="Sending your request…">Request your free plan</button>
         <p class="form-reassurance">Free to start. No payment details. Nothing to install.</p>
       </form>
       <div id="req-ok" class="request-success" tabindex="-1" role="status" hidden>
         <span class="success-icon" aria-hidden="true">✓</span>
-        <h3>Your request is in.</h3>
-        <p>We have your request for <b id="success-business"></b>. We will email your onboarding code to <b id="success-email"></b>. When it arrives, enter it under “Already have a code?” on this page, or use the link in the email.</p>
-        <div class="success-next"><b>While you wait</b><p>Think of a recent project or sale: how you won it, what went well and where your team had to chase. That is all you need to begin.</p></div>
+        <h3>Your request has been received.</h3>
+        <p>Your plan request for <b id="success-business"></b> is awaiting review. If approved, an invitation code will be emailed to <b id="success-email"></b>. Use the link in that email or enter the code on this page to begin.</p>
+        <p id="success-advisor" hidden>Your interest in guided support has also been recorded. Availability, scope, timing and any cost are agreed separately. This is not a booking.</p>
+        <div class="success-next"><b>Think about your business story</b><p>What do customers value, which choices help you win work and where do you want to grow? Bring examples of what works and where unexpected changes create cost or extra work. Approximate figures are enough to begin.</p></div>
         <a class="btn ghost block" href="/">Back to BaseLattice</a>
       </div>
     </section>
@@ -103,14 +105,14 @@
             <button class="btn" type="submit" data-idle="Start now" data-busy="Checking…">Start now</button>
           </div>
           <div id="code-err" class="msg err" role="alert" hidden></div>
-          <p class="code-reassurance">20–30 minutes. Your sent answers save as you go.</p>
+          <p class="code-reassurance">Go at your own pace. Your sent answers save as you go.</p>
         </form>
       </div>
     </section>
     <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Your information is never sold or used to train AI. <a href="/privacy">Privacy notice</a></p>
   </div>
 </main>
-<footer class="onboarding-footer">© 2026 BaseLattice <span>Strategy &amp; research for growing businesses.</span> <a href="#" data-cookie-settings>Cookie settings</a></footer>
+<footer class="onboarding-footer">© 2026 BaseLattice <a href="mailto:hello@baselattice.com">Contact</a> <a href="/terms">Early-access terms</a> <a href="#" data-cookie-settings>Cookie settings</a></footer>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -123,8 +125,8 @@ const codeFirst = () => {
   $('access-eyebrow').textContent = 'Your invitation';
   $('access-title').textContent = 'Your plan starts here.';
   $('access-lead').textContent = params.get('code')
-    ? 'Your code is filled in. Start a private conversation about one real project or sale.'
-    : 'Use the code from your email to start a private conversation about one real project or sale.';
+    ? 'Your code is filled in. Start a guided conversation about your business story, strategy and risks.'
+    : 'Use the code from your email to start a guided conversation about your business story, strategy and risks.';
   $('h-code').textContent = 'Start your onboarding';
   document.querySelector('label[for=code]').textContent = 'Your invitation code';
   $('access-skip').href = '#have-code';
@@ -142,6 +144,18 @@ const goToCode = () => requestAnimationFrame(() => { $('have-code').scrollIntoVi
 if (params.get('offer') === 'pilot') {
   document.querySelector('input[name=offer][value=pilot]').checked = true;
 }
+const updatePilotEligibility = () => {
+  const sector = $('r-sector').value, option = document.querySelector('input[name=offer][value=pilot]');
+  const unavailable = Boolean(sector) && sector !== 'Construction or interiors';
+  option.disabled = unavailable;
+  if (unavailable && option.checked) document.querySelector('input[name=offer][value=plan]').checked = true;
+  $('pilot-eligibility').textContent = unavailable
+    ? 'Guided-pilot interest is currently for construction and interiors. You can still request your free business action plan.'
+    : sector ? 'Advisor availability, scope, timing and any cost are agreed separately. This request does not book support.'
+    : 'Select your business type above. Guided-pilot interest is for construction and interiors.';
+};
+$('r-sector').addEventListener('change', updatePilotEligibility);
+updatePilotEligibility();
 if (params.get('code')) { $('code').value = params.get('code'); codeFirst(); }
 if (params.get('invite') === '1') codeFirst();
 if (params.get('resume') === 'invalid') { $('note').textContent = 'That resume link is no longer valid. Use your invite code below or request a new invite.'; $('note').hidden = false; codeFirst(); }
@@ -181,7 +195,7 @@ $('req-form').addEventListener('submit', async e => {
     ['r-name', !body.name ? 'Enter your name.' : ''],
     ['r-business', !body.business ? 'Enter your business name.' : ''],
     ['r-email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? 'Enter a valid email so we can send your invite.' : ''],
-    ['r-sector', !body.sector ? 'Select your business type.' : ''],
+    ['r-sector', !body.sector ? 'Select your business type.' : body.offer === 'pilot' && body.sector !== 'Construction or interiors' ? 'Guided-pilot interest is for construction and interiors. Choose the free plan for your business type.' : ''],
     ['r-consent', !body.consent ? 'Please agree to the privacy notice to continue.' : '']
   ];
   errors.forEach(([id, message]) => fieldError(id, message));
@@ -193,6 +207,7 @@ $('req-form').addEventListener('submit', async e => {
     window.blTrack?.('lead_submitted', { sector: body.sector, offer: body.offer });
     $('success-business').textContent = body.business;
     $('success-email').textContent = body.email;
+    $('success-advisor').hidden = body.offer !== 'pilot';
     f.hidden = true;
     document.querySelector('.access-card-heading').hidden = true;
     $('req-ok').hidden = false;

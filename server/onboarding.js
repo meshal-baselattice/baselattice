@@ -39,6 +39,7 @@ export async function sessionState(s) {
   // A skipped question is not an answer.
   const answers = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
   return {
+    id: s.id,
     status: s.status,
     businessName: s.business_name || null,
     sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
@@ -51,6 +52,7 @@ export async function sessionState(s) {
     turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
+    review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
     generationError: s.gen_error || null,
     pilot: pilotView(await store.getPilot(s.id)),
   };
@@ -139,12 +141,13 @@ export function installOnboardingRoutes({ app }) {
      back every few seconds until the draft is ready. */
   async function startGeneration(req, res, feedback) {
     const s = req.s;
+    if (s.status === 'confirmed') return res.status(409).json({ error: 'This action plan is already confirmed. Contact support before changing the approved plan.' });
     const L = await effectiveLimits();
     const { frameworks } = await store.sessionData(s.id);
-    if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used all plan revisions. Our team will help with further changes.' });
+    if (frameworks.length >= L.maxFrameworkVersions) return res.status(429).json({ error: 'You have used the available plan revisions. Contact hello@baselattice.com to discuss further corrections.' });
     if (feedback && !frameworks.length) return res.status(409).json({ error: 'Create your plan first.' });
     if (s.status === 'generating') return res.json(await sessionState(s));
-    const started = await store.updateSession(s.id, { status: 'generating', gen_prev_status: s.status, gen_started: Date.now(), gen_feedback: feedback || null }, [{ attr: 'status', ne: 'generating' }], ['gen_error']);
+    const started = await store.updateSession(s.id, { status: 'generating', gen_prev_status: s.status, gen_started: Date.now(), gen_feedback: feedback || null }, [{ attr: 'status', eq: s.status }], ['gen_error']);
     if (started) {
       try { await dispatchGeneration(s.id); }
       catch (err) {
@@ -170,13 +173,25 @@ export function installOnboardingRoutes({ app }) {
     return startGeneration(req, res, feedback);
   }));
 
+  app.post('/api/session/review', needSession, wrap(async (req, res) => {
+    const { frameworks } = await store.sessionData(req.s.id);
+    const fw = frameworks.at(-1);
+    if (!fw || req.s.status === 'generating' || fw.confirmed_at || req.body?.version !== fw.version) return res.status(409).json({ error: 'This plan has changed. Reload the latest draft before reviewing it.' });
+    const checks = req.body?.checks;
+    const assumptions = JSON.parse(fw.json).assumptions || [];
+    if (!checks || typeof checks !== 'object' || Array.isArray(checks) || Object.entries(checks).some(([key, value]) => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= assumptions.length || !['right', 'change'].includes(value))) return res.status(400).json({ error: 'Choose whether each assumption is right or needs a change.' });
+    if (!(await store.updateFrameworkReview(req.s.id, fw, checks))) return res.status(409).json({ error: 'The plan or its review changed in another window. Reload before reviewing it again.' });
+    res.json({ review: { version: fw.version, checks } });
+  }));
+
   app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
     const { frameworks } = await store.sessionData(req.s.id);
     const fw = frameworks.at(-1);
     if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'No plan to confirm yet.' });
+    const assumptions = JSON.parse(fw.json).assumptions || [];
+    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before confirming your plan.' });
     const confirmedAt = fw.confirmed_at || new Date().toISOString();
-    await store.updateFramework(req.s.id, fw.version, { confirmed_at: confirmedAt });
-    await store.updateSession(req.s.id, { status: 'confirmed' });
+    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before confirming.' });
     const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
     const response = await stateOf(req.s.id);
     response.pilot = pilotView(pilot);
@@ -194,7 +209,7 @@ export function installOnboardingRoutes({ app }) {
     const st = await sessionState(req.s);
     const { frameworks } = await store.sessionData(req.s.id);
     res.set('Content-Disposition', 'attachment; filename="baselattice-my-data.json"');
-    const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, 1000)]);
+    const [wsProfile, wsRecords, assistant] = await Promise.all([store.wsProfile(req.s.id), store.wsList(req.s.id), store.assistantMessages(req.s.id, null)]);
     res.json({ exported_at: new Date().toISOString(), business: st.businessName, map: st.sections, conversation: st.messages, frameworks: frameworks.map(f => ({ version: f.version, json: JSON.parse(f.json), feedback: f.feedback || null, confirmed_at: f.confirmed_at || null, created_at: f.created_at })), pilot: st.pilot, workspace: wsProfile || wsRecords.length ? { profile: wsProfile, records: wsRecords } : null, assistant: assistant.length ? assistant.map(m => ({ role: m.role, content: m.content, suggestions: m.actions || [], at: m.created_at })) : null });
   }));
 

@@ -101,6 +101,8 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
   assert.equal(res.location, '/onboard');
   assert.equal((await other('/api/session')).body.framework.version, 2);
 
+  assert.equal((await owner('/api/session/confirm', {})).status, 409, 'assumptions require review');
+  await owner('/api/session/review', { version: s.framework.version, checks: Object.fromEntries(s.framework.data.assumptions.map((_, index) => [index, 'right'])) });
   s = (await owner('/api/session/confirm', {})).body;
   assert.equal(s.status, 'confirmed');
   assert.equal(s.framework.confirmed, true);
@@ -189,9 +191,10 @@ test('opening question uses the request; skipped questions are not counted as an
   const inv = await store.createInvite({ label: 'Cedar Fitouts', request_id: req.id, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
   await owner('/api/invite/redeem', { code: inv.code });
   let s = (await owner('/api/session/consent', { agree: true })).body;
-  assert.match(s.messages[0].content, /^Hi Layla, thanks for making the time\./);
-  assert.match(s.messages[0].content, /recent project at Cedar Fitouts/);
-  assert.match(s.messages[0].content, /once work started on site\?$/);
+  assert.match(s.messages[0].content, /Layla/);
+  assert.match(s.messages[0].content, /story of Cedar Fitouts/);
+  assert.match(s.messages[0].content, /What do customers choose your business for\?/);
+  assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
   s = (await owner('/api/session/answer', { skip: true })).body;
@@ -208,5 +211,5 @@ test('clean addresses: old .html links move to the same page without .html, keep
   assert.equal((await v('/index.html')).location, '/');
   const page = await fetch(`${base}/start`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Request free/);
+  assert.match(await page.text(), /Request your free plan/);
 });

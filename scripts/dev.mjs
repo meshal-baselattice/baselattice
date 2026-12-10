@@ -42,6 +42,9 @@ await store.addFramework(doneSession.id, 1, JSON.stringify(SAMPLE_PLAN));
 await store.updateSession(doneSession.id, { status: 'framework', business_name: 'Sara Bakes' });
 
 const server = app.listen(port, async () => {
+  // The owner checks every assumption before confirming; the sample owner says each one is right.
+  const checks = Object.fromEntries(SAMPLE_PLAN.assumptions.map((_, i) => [i, 'right']));
+  await fetch(`http://localhost:${port}/api/session/review`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `bl_s=${doneToken}` }, body: JSON.stringify({ version: 1, checks }) });
   const r = await fetch(`http://localhost:${port}/api/session/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `bl_s=${doneToken}` }, body: '{}' });
   // Sign in once with the one-use link and set a fixed password, so the pilot can sign in any time.
   const token = new URL((await r.json()).access.url).searchParams.get('token');

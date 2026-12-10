@@ -50,6 +50,10 @@
 
 .admin-status{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line)}
 .admin-status .linkbtn{flex:none}
+.adm-queue{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px}
+.adm-queue .field{flex:1 1 220px;margin:0}.adm-queue .field label{display:block}.adm-queue .field input,.adm-queue .field select{width:100%;min-width:0}.adm-queue>p{flex-basis:100%;margin:0}
+.adm-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0;font-size:14px}.adm-pagination button{min-height:44px}
+@media(max-width:400px){.adm-queue{padding:12px}.adm-pagination{font-size:12px}}
 .adm-actions{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 .adm-page button:disabled,.adm-page select:disabled{opacity:.5;cursor:wait}
 .adm-dialog-head{position:sticky;top:-20px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;background:var(--bg);z-index:1;border-bottom:1px solid var(--line);margin-bottom:14px}

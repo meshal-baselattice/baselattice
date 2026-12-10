@@ -111,10 +111,17 @@
 
   /* ---------- data ---------- */
   async function call(path, body) {
+    const recordPath = path.match(/^\/api\/ws\/r\/([^/]+)\/([^/]+)(?:\/delete)?$/);
+    if (body !== undefined && recordPath && body.revision === undefined) {
+      const current = S?.records?.find(r => r.type === recordPath[1] && r.id === recordPath[2]);
+      if (current?.revision !== undefined) body = { ...body, revision: current.revision };
+    }
     const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Pilot-Id': ctx.pilot.id }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
     if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status });
+    if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
+    if (data.records && S && path !== '/api/ws') S.records = data.records;
     return data;
   }
   const all = type => S.records.filter(r => r.type === type);
@@ -124,7 +131,7 @@
   let fmtMoney;
   const money = v => fmtMoney.format(Number(v) || 0);
   const moneyShort = v => { const n = Math.abs(Number(v) || 0); const s = n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)); return (v < 0 ? '−' : '') + s; };
-  function setMoney() { fmtMoney = new Intl.NumberFormat('en', { style: 'currency', currency: S.profile?.currency || 'AED' }); }
+  function setMoney() { const currency = S.profile?.currency || 'AED'; fmtMoney = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-AE', { style: 'currency', currency }); }
 
   /* ---------- derived numbers ---------- */
   const isOverdueTask = t => t.status !== 'done' && t.due && t.due < today();
@@ -279,7 +286,7 @@
           ${attention.length ? `<ul class="ws-attn">${attention.slice(0, 8).map((a, i) => `<li><button type="button" data-attn="${i}"><span class="ws-chip ${a.tone}">${a.label}</span><span class="t">${esc(a.text)}</span><small>${esc(a.sub)}</small></button></li>`).join('')}</ul>` : '<p class="ws-ok">Nothing is late or stuck. Nice.</p>'}
         </section>
         <section class="ws-card"><div class="ws-card-head"><h3>Your plan</h3><a class="ws-link" href="#plan">Open</a></div>
-          <p class="ws-muted">${esc(S.plan.workflow?.name || 'Your one-page plan')}</p>
+          <p class="ws-muted">${esc(S.plan.workflow?.name || 'Your action plan')}</p>
           <div class="ws-meter" role="img" aria-label="${planDone} of ${planT.length} plan tasks done"><i style="width:${planT.length ? Math.round(planDone / planT.length * 100) : 0}%"></i></div>
           <p class="ws-small">${planDone} of ${planT.length} plan tasks done · ${risks.filter(r => r.status !== 'handled').length} risks being watched</p>
           ${hot.length ? `<p class="ws-small bad">${hot.length} risk${hot.length === 1 ? ' is' : 's are'} happening now. Check the agreed next step.</p>` : ''}
@@ -388,7 +395,7 @@
     if (!all('member').length) return lede('Your team directory: add people so you can assign work. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + empty('No one added yet.', 'member');
     return lede('Your team directory: we started this list from the roles in your plan. Add names when you are ready. Only the business owner can sign in; adding a person does not give them an account or workspace access.') + `<div class="ws-tools">${listSearch('member', 'Search team')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
-        const open = all('task').filter(t => t.status !== 'done' && t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase()));
+        const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
         return `<tr data-edit="${m.id}" tabindex="0"><td><span class="who">${esc(initials(m.name))}</span>${esc(m.name)}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
       }).join('')}</tbody></table></div>`;
   };
@@ -470,7 +477,7 @@
 
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
-    return lede('Your one-page plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
+    return lede('Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
       <section class="ws-card"><div class="ws-card-head"><h3>${esc(p.workflow?.name || 'Your plan')}</h3>${chip(`Version ${p.planVersion || 1}`)}</div>${p.workflow?.why ? `<p class="ws-muted">${esc(p.workflow.why)}</p>` : ''}
         <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard">Read the full plan</a></div></section>
       <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
@@ -482,22 +489,41 @@
   PAGES.settings = () => {
     const p = S.profile, o = S.options;
     const L = S.login;
+    const importLabels = { new: 'Request received', in_progress: 'Being reviewed / in progress', done: 'Request closed', declined: 'Not proceeding' };
+    const imports = (S.imports || []).map(r => `<li><strong>${esc(r.systems || 'Import help')}</strong><br><span class="ws-small">${esc(importLabels[r.status] || r.status)} · ${esc(fmtDate(r.created_at?.slice(0, 10)))}</span>${r.what ? `<p>${esc(r.what)}</p>` : ''}</li>`).join('');
     const signin = L ? `<section class="ws-card" id="signin"><h3>Sign-in</h3>
-      <p class="ws-muted">Your pilot address: <b>${esc(L.url.replace(/^https?:\/\//, ''))}</b>. ${L.hasPassword ? 'A password is set. You can change it here.' : 'Choose a password so you can sign in there without an email link.'}</p>
+      <p class="ws-muted">Your workspace address: <b>${esc(L.url.replace(/^https?:\/\//, ''))}</b>. ${L.hasPassword ? 'A password is set. You can change it here.' : 'Choose a password so you can sign in there without an email link.'}</p>
       <form id="ws-password" class="ws-form"><div class="ws-f"><label for="pw-email">Email</label><input id="pw-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
       <div class="ws-f"><label for="pw-new">${L.hasPassword ? 'New password' : 'Password'}</label><input id="pw-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pw-hint"><small class="ws-small" id="pw-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
-      <div class="ws-row"><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form></section>` : '';
+      <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button></section>` : '';
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + `
+    const ai = `<section class="ws-card"><h3>Optional AI check-up</h3><p class="ws-muted" id="ai-checkup-help">If you enable this, a weekly check-up sends your plan and workspace records to our AI provider to suggest what needs attention. Your messages to the assistant also use those records. Fixed checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the weekly AI check-up</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + ai + `
       <section class="ws-card" id="import"><h3>Request help importing data</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you want to move. Our team will review your request and agree the next steps by email. No data is imported by submitting this form.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Where is your data today?</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">What do you want moved?</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
         <div class="ws-f"><label for="im-size">Roughly how many records?</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
         <div class="ws-f"><label for="im-det">Anything else we should know?</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
-        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form></section>
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Your workspace is private to your business. You can download everything at any time. To delete everything, use “Delete my data” on your onboarding page.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import-help requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
+      <section class="ws-card"><h3>Financial records in early access</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST, reconcile bank transactions or provide partial-payment workflows. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>
+      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your workspace profile and business records here. Your onboarding page also exports your conversation, action plans and assistant history. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Download my workspace</a><a class="ws-btn" href="/onboard">Onboarding and full data controls</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
   };
   after.settings = main => {
+    main.querySelector('[data-password-toggle]')?.addEventListener('click', e => {
+      const input = main.querySelector('#pw-new'), show = input.type === 'password';
+      input.type = show ? 'text' : 'password'; e.currentTarget.textContent = show ? 'Hide password' : 'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show));
+    });
+    main.querySelector('[data-copy-address]')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(S.login.url); ctx.toast('Workspace address copied.'); }
+      catch { prompt('Copy your workspace address', S.login.url); }
+    });
+    main.querySelector('#ws-ai-preference').addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const button = e.target.querySelector('button'), status = e.target.querySelector('[role=status]'); button.disabled = true; status.textContent = 'Saving…';
+      try { S.profile = (await call('/api/ws/profile', { aiCheckupEnabled: main.querySelector('#ai-checkup-enabled').checked })).profile; status.textContent = S.profile.aiCheckupEnabled ? 'Weekly AI check-up enabled.' : 'Weekly AI check-up disabled. Fixed alerts remain available.'; }
+      catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; button.disabled = false; }
+    });
     wireProfileFields(main.querySelector('#ws-profile'), true);
     main.querySelector('#ws-profile').addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
@@ -511,7 +537,7 @@
       const body = Object.fromEntries(new FormData(e.target));
       if (!body.systems.trim()) { e.target.querySelector('#im-sys').focus(); ctx.toast('Tell us where your data is today.'); return; }
       busy = true; const b = e.target.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
-      try { await call('/api/ws/import-request', body); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. Our team will review it and email you to agree the next steps. No data has been imported yet.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
+      try { const sent = await call('/api/ws/import-request', body); S.imports ||= []; S.imports.unshift({ id: sent.id, ...body, status: 'new', created_at: new Date().toISOString() }); main.querySelector('#owner-import-empty')?.remove(); main.querySelector('#owner-import-requests').insertAdjacentHTML('afterbegin', `<li><strong>${esc(body.systems)}</strong><br><span class="ws-small">Request received</span></li>`); const d = e.target.querySelector('#im-done'); d.textContent = 'Request sent. Our team will review it and email you to agree the next steps. No data has been imported yet.'; d.hidden = false; b.textContent = 'Request sent'; window.blTrack?.('import_request'); }
       catch (err) { if (!err.quiet) ctx.toast(err.message); b.disabled = false; b.textContent = 'Send request'; } finally { busy = false; }
     });
     main.querySelector('#ws-password')?.addEventListener('submit', async e => {
@@ -582,11 +608,28 @@
       err.id = 'ws-form-error'; err.textContent = message; err.hidden = false;
       if (input) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'ws-form-error'); input.focus(); }
     };
+    const showConflict = () => {
+      const reload = document.createElement('button'); reload.type = 'button'; reload.className = 'ws-btn small'; reload.textContent = 'Reload saved record';
+      err.append(document.createElement('br'), reload);
+      reload.addEventListener('click', async () => {
+        if (dirty() && !confirm('Your current draft has not been saved. Discard it and load the latest saved record?')) return;
+        reload.disabled = true;
+        try { const latest = await call('/api/ws'); const current = latest.records.find(r => r.type === type && r.id === rec.id); S.records = latest.records; close(false); if (current) openForm(type, current); else { draw(); ctx.toast('This record was deleted in another window.'); } }
+        catch (error) { if (!error.quiet) showError(error.message); }
+        finally { reload.disabled = false; }
+      });
+    };
     const statusSel = form.querySelector('[name=status]'), paidOn = form.querySelector('[name=paid_on]');
     if (statusSel && paidOn) statusSel.addEventListener('change', () => { if (statusSel.value === 'paid' && !paidOn.value) paidOn.value = today(); });
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
       const body = Object.fromEntries(new FormData(form));
+      if (type === 'task') {
+        const matches = all('member').filter(m => [m.name, m.role].some(v => v && v.toLowerCase() === String(body.assignee || '').trim().toLowerCase()));
+        const linked = matches.find(m => m.id === rec?.assigneeId);
+        body.assigneeId = linked?.id || (matches.length === 1 ? matches[0].id : null);
+      }
+      if (rec?.revision !== undefined) body.revision = rec.revision;
       form.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
       const missing = FIELDS[type].find(([k, , , req]) => req && !String(body[k] || '').trim());
       if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }
@@ -598,19 +641,19 @@
       try {
         const res = await call(rec ? `/api/ws/r/${type}/${rec.id}` : `/api/ws/r/${type}`, body);
         upsert(res.record); close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
-      } catch (x) { if (!x.quiet) showError(x.message); } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
+      } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && rec) showConflict(); } } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
     });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {
       if (busy || !confirm(`Delete this ${NAMES[type]}? This cannot be undone.`)) return;
       setPending(true);
       try { await call(`/api/ws/r/${type}/${rec.id}/delete`, {}); S.records = S.records.filter(r => r.id !== rec.id); if (type === 'project') S.records.forEach(r => { if (r.project === rec.id) r.project = null; }); close(false); draw(); focusScope.restore(); ctx.toast('Deleted.'); }
-      catch (x) { if (!x.quiet) showError(x.message); } finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
+      catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409) showConflict(); } } finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
     });
   }
   async function quickSave(type, id, body, msg) {
     if (busy) return; busy = true;
     try { upsert((await call(`/api/ws/r/${type}/${id}`, body)).record); draw(); ctx.toast(msg); }
-    catch (x) { if (!x.quiet) { ctx.toast(x.message); draw(); } } finally { busy = false; }
+    catch (x) { if (!x.quiet) { if (x.status === 409) { try { const latest = await call('/api/ws'); S.records = latest.records; S.plan = latest.plan; } catch { /* preserve current view until a retry succeeds */ } } ctx.toast(x.message); draw(); } } finally { busy = false; }
   }
   function newMenu() {
     const sheet = root.querySelector('#ws-sheet');
@@ -684,16 +727,25 @@
   /* ---------- first-time setup ---------- */
   function setup() {
     const o = S.options;
-    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'dark', accent: S.profile?.accent || 'mono', logo: S.profile?.logo || null };
+    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'dark', accent: S.profile?.accent || 'mono', logo: S.profile?.logo || null, ...(S.setupDraft || {}) };
     const pr = ctx.pilot.project || {};
     const needProject = ctx.pilot.status !== 'active';
     const steps = [
-      ['Your business', 'This sets up your private workspace. It takes about a minute.', ['name', 'logo']],
-      ['Team and currency', 'So we can show money in your currency and suggest the right setup.', ['size', 'cur']],
-      ['Choose a look', 'Pick what is easiest on your eyes. You can change it later.', ['theme']],
+      ['Your business', 'Confirm these details, then choose one project. Logo and appearance can be changed later in Settings.', ['name', 'size', 'cur']],
       ...(needProject ? [['Your first project', 'Pick one real piece of work to run with your plan, such as an order or a contract.', ['project']]] : []),
     ];
-    let i = 0;
+    let i = Math.min(steps.length - 1, Math.max(0, Number(S.setupDraft?.step) || 0)), draftTimer, draftQueue = Promise.resolve();
+    const persistDraft = () => {
+      clearTimeout(draftTimer);
+      const snapshot = { companyName: p.companyName, teamSize: p.teamSize, currency: p.currency, projectName: p.projectName || '', startDate: p.startDate || '', step: i };
+      const save = draftQueue.catch(() => {}).then(async () => {
+        const status = root.querySelector('#setup-save'); if (status) status.textContent = 'Saving setup…';
+        const response = await call('/api/ws/setup-draft', snapshot); S.setupDraft = response.setupDraft;
+        const current = root.querySelector('#setup-save'); if (current) current.textContent = 'Setup saved. You can return on this device or use your sign-in link.';
+      });
+      draftQueue = save;
+      return save;
+    };
     applyTheme(root, p);
     const paint = () => {
       const [title, sub, part] = steps[i];
@@ -701,28 +753,38 @@
         <div class="ws-steps" aria-hidden="true">${steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
         <p class="ws-kicker">Step ${i + 1} of ${steps.length}</p><h1>${title}</h1><p class="ws-muted">${sub}</p>
         <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
-        <p class="ws-err" role="alert" hidden></p>
+        <p class="ws-small" id="setup-save" role="status">${S.setupDraft ? 'Your saved setup is ready to continue.' : 'Your setup is saved as you go.'}</p><p class="ws-err" role="alert" hidden></p>
         <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span><button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
-        <p class="ws-small ws-center">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 14)} Only your business can see this workspace.</p>
+        <p class="ws-small ws-center">Private owner workspace. <a href="/privacy">How your information is used</a>.</p>
       </form></div>`;
       const form = root.querySelector('form'), err = form.querySelector('.ws-err');
       wireProfileFields(form, root);
-      form.querySelector('[data-back]')?.addEventListener('click', () => { Object.assign(p, readProfileLoose(form)); i--; paint(); });
+      const collect = () => Object.assign(p, readProfileLoose(form));
+      form.addEventListener('input', () => {
+        collect(); clearTimeout(draftTimer);
+        const status = root.querySelector('#setup-save'); status.textContent = 'Unsaved changes…';
+        draftTimer = setTimeout(() => persistDraft().catch(error => { if (!error.quiet && root.querySelector('#setup-save')) root.querySelector('#setup-save').textContent = 'Setup could not be saved. Keep this page open and try Continue again.'; }), 500);
+      });
+      form.querySelector('[data-back]')?.addEventListener('click', async () => {
+        if (busy) return; busy = true; collect(); i--;
+        try { await persistDraft(); paint(); } catch (error) { i++; if (!error.quiet) { err.textContent = error.message; err.hidden = false; } } finally { busy = false; }
+      });
       form.addEventListener('submit', async e => {
         e.preventDefault(); if (busy) return;
         Object.assign(p, readProfileLoose(form));
         if (part.includes('name') && !p.companyName.trim()) { err.textContent = 'Add your company name.'; err.hidden = false; form.querySelector('#pf-name').focus(); return; }
         if (part[0] === 'project' && (!String(p.projectName || '').trim() || !p.startDate)) { err.textContent = 'Add a project name and start date.'; err.hidden = false; return; }
-        applyTheme(root, p);
-        if (i < steps.length - 1) { i++; paint(); return; }
         busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Setting up…';
         try {
+          await persistDraft();
+          if (i < steps.length - 1) { const previous = i; i++; try { await persistDraft(); } catch (error) { i = previous; throw error; } busy = false; paint(); return; }
           if (needProject) ctx.adopt((await call('/api/pilot/setup', { projectName: p.projectName.trim(), startDate: p.startDate, revision: ctx.pilot.revision })).pilot);
           const res = await call('/api/ws/setup', { companyName: p.companyName.trim(), logo: p.logo || null, teamSize: p.teamSize, currency: p.currency, theme: p.theme, accent: p.accent });
+          if (res.pilot) ctx.adopt(res.pilot);
           S.profile = res.profile; S.records = res.records; busy = false;
           window.blTrack?.('workspace_setup');
           await ctx.reload();
-        } catch (x) { busy = false; if (!x.quiet) { err.textContent = x.message; err.hidden = false; b.disabled = false; b.textContent = 'Open my workspace'; } }
+        } catch (x) { busy = false; if (!x.quiet) { err.textContent = x.message; err.hidden = false; b.disabled = false; b.textContent = i === steps.length - 1 ? 'Open my workspace' : 'Continue'; } }
       });
       setTimeout(() => form.querySelector('input:not([type=hidden]):not([type=file]),select')?.focus(), 30);
     };

@@ -40,7 +40,7 @@ export function installAdminRoutes({ app }) {
 
   app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
-      effectiveLimits(), store.spend(), store.listSessions(), store.listInvites(), store.listRequests(), store.callsThisMonth(), aiEnabled(), store.listImportRequests(),
+      effectiveLimits(), store.spend(), store.listSessions(null), store.listInvites(null), store.listRequests(null), store.callsThisMonth(), aiEnabled(), store.listImportRequests(null),
     ]);
     const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
     const creditRequests = (await Promise.all(sessions.filter(s => s.status === 'confirmed').map(async s => {
@@ -72,6 +72,7 @@ export function installAdminRoutes({ app }) {
       },
       byPurpose, sessions: rows,
       mockCalls: sp.all.mock,
+      recordScope: 'All retained records. Counts show current stages, not a single conversion cohort; deleted onboardings are excluded.',
       invites, requests, imports, creditRequests,
       // What 100 assistant messages cost: a typical message, and the worst case the limits allow for.
       assistantUsd100: { typical: 100 * costOf(config.models.assistant, { input_tokens: 8000, output_tokens: 600 }), worst: 100 * costOf(config.models.assistant, { input_tokens: 20000, output_tokens: config.maxTokens.assistant }) },
@@ -114,7 +115,22 @@ export function installAdminRoutes({ app }) {
       email = await sendInvite({ to, name, business, code: inv.code, link, expiresAt: inv.expires_at, theme });
       email.to = to;
     }
+    await store.updateInviteDelivery(inv.code, email);
     res.json({ code: inv.code, link, email });
+  }));
+  app.post('/api/admin/invites/:code/resend', needAdmin, wrap(async (req, res) => {
+    const code = clean(req.params.code, 20).toUpperCase();
+    const inv = await store.getInvite(code);
+    if (!inv) return res.status(404).json({ error: 'That invitation was not found.' });
+    if (inv.revoked || inv.used_sessions >= inv.max_sessions || Date.parse(inv.expires_at) <= Date.now()) return res.status(409).json({ error: 'This invitation is no longer usable. Review the business request before issuing a new invitation.' });
+    if (!inv.email) return res.status(409).json({ error: 'No recipient is registered for this invitation. Copy the link to send it yourself.' });
+    if (!(await store.rateLimit(`invite-resend:${code}`, 1, 60000))) return res.status(429).json({ error: 'An invitation was just resent. Wait one minute before trying again.' });
+    const request = inv.request_id ? await store.getRequest(inv.request_id) : null;
+    const link = `${baseUrl(req)}/start?code=${encodeURIComponent(code)}`;
+    const email = await sendInvite({ to: inv.email, name: request?.name || inv.name || '', business: request?.business || inv.label, code, link, expiresAt: inv.expires_at, theme: inv.theme || 'request' });
+    email.to = inv.email;
+    await store.updateInviteDelivery(code, email);
+    res.json({ code, link, existing: true, email });
   }));
   app.post('/api/admin/invites/:code/revoke', needAdmin, wrap(async (req, res) => {
     await store.revokeInvite(clean(req.params.code, 20));
@@ -160,7 +176,7 @@ function installPilotAdminRoutes({ app }) {
   };
   app.get('/api/admin/pilots', needAdmin, wrap(async (req, res) => {
     const rows = [];
-    for (const s of (await store.listSessions()).filter(x => x.status === 'confirmed')) {
+    for (const s of (await store.listSessions(null)).filter(x => x.status === 'confirmed')) {
       const pilot = await store.getPilot(s.id);
       if (!pilot) continue;
       const login = await ensurePilotLogin(pilot);

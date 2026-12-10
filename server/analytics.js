@@ -1,28 +1,17 @@
-/* Our own anonymous usage log and the admin activity report.
-   Events hold a page, an event name, and optionally a short button label, a section or step, and a number.
-   They never hold anything typed into a form or the chat, and no names, emails or business details. */
+/* Limited usage log and admin activity report. The browser and server share a
+   closed schema: no text labels, URLs, referrer hosts, campaign values or errors. */
 import * as store from './store.js';
-
-const PAGES = new Set(['home', 'start', 'onboard', 'pilot', 'privacy', 'sample', 'story']);
-const clean = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : undefined);
-// Anything that looks like an email or a long number is dropped from labels, in case a page ever shows one.
-const safeLabel = v => { const s = clean(v, 60); return s && !/@|\d{6,}/.test(s) ? s : undefined; };
+import { sanitizeEvent, ACTION_LABELS } from '../public/shared/telemetry-schema.js';
 
 export function cleanEvents(body) {
   const b = body && typeof body === 'object' ? body : {};
-  const v = clean(b.v, 16);
-  if (!v || !/^[a-z0-9]{4,16}$/.test(v)) return null;
+  const v = b.v;
+  if (typeof v !== 'string' || !/^[a-f0-9]{32}$/.test(v)) return null;
   const list = Array.isArray(b.events) ? b.events.slice(0, 30) : [];
   const events = [];
   for (const e of list) {
-    if (!e || typeof e.e !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(e.e)) continue;
-    const p = clean(e.p, 20);
-    if (!PAGES.has(p)) continue;
-    const out = { e: e.e, p };
-    const l = safeLabel(e.l); if (l) out.l = l;
-    const s = clean(e.s, 40); if (s && /^[\w -]+$/.test(s)) out.s = s;
-    if (Number.isFinite(e.n) && Math.abs(e.n) < 1e7) out.n = Math.round(e.n);
-    events.push(out);
+    const out = sanitizeEvent(e);
+    if (out) events.push(out);
   }
   return { v, d: b.d === 'd' ? 'd' : 'm', events };
 }
@@ -31,6 +20,13 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const top = (map, n) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
 
 export function buildReport(events, days) {
+  // Apply the current policy to older rows too. Legacy text labels must never
+  // reappear in reports merely because they were accepted by an older release.
+  events = events.flatMap(row => {
+    const safe = sanitizeEvent(row);
+    return safe && typeof row.v === 'string' && /^(?:[a-f0-9]{32}|[a-z0-9]{4,16})$/.test(row.v)
+      ? [{ ...safe, v: row.v, d: row.d === 'd' ? 'd' : 'm', day: /^\d{4}-\d{2}-\d{2}$/.test(row.day || '') ? row.day : 'unknown' }] : [];
+  });
   const byVisit = new Map();
   for (const e of events) { if (!byVisit.has(e.v)) byVisit.set(e.v, []); byVisit.get(e.v).push(e); }
   const has = (list, f) => list.some(f);
@@ -47,10 +43,9 @@ export function buildReport(events, days) {
       return row;
     });
   };
-  const ctaRe = /request free (access|onboarding)/i;
   const website = funnel([
     step('Visited the home page', e => e.e === 'page_view' && e.p === 'home'),
-    step('Clicked “Request free access”', e => e.e === 'click' && ctaRe.test(e.l || '')),
+    step('Clicked “Request a free plan”', e => e.e === 'click' && e.l === 'request_plan'),
     step('Opened the request page', e => e.e === 'page_view' && e.p === 'start'),
     step('Started filling in the form', e => e.e === 'form_start'),
     step('Sent a request', e => e.e === 'lead_submitted'),
@@ -105,7 +100,7 @@ export function buildReport(events, days) {
     website, onboarding,
     chatStops: [...stops.entries()].sort((a, b) => (parseInt(a[0], 10) || 99) - (parseInt(b[0], 10) || 99)).map(([after, visits]) => ({ after, visits })),
     pages,
-    clicks: top(clicks, 30).map(([k, n]) => { const [page, label, area] = k.split('\u0001'); return { page, label, area, clicks: n }; }),
+    clicks: top(clicks, 30).map(([k, n]) => { const [page, action, area] = k.split('\u0001'); return { page, action, label: ACTION_LABELS[action], area, clicks: n }; }),
     homeSections: top(homeSeen, 20).map(([section, n]) => ({ section, visits: pct(n, homeVisits.length) })),
     scroll,
     sources: top(sources, 12).map(([source, n]) => ({ source, visits: n })),
