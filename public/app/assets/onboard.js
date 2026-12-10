@@ -31,6 +31,7 @@ function stepper(now) {
   $('stepper').innerHTML = STEPS.map((t, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${t}</li>`).join('');
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
   document.body.classList.toggle('chat-mode', now === 2);
+  $('nav-tools')?.toggleAttribute('hidden', now !== 2);
 }
 
 function render() {
@@ -162,17 +163,19 @@ const chime = (() => {
 })();
 let shownMsgs = -1;
 let mapPanel = false;   // phone: business map panel open over the chat
-const mobileMap = matchMedia('(max-width: 899px)');
+// Business notes sit beside the conversation from 1200px wide; below that they open as a drawer
+// (laptops) or a bottom sheet (phones) over the conversation, and take the focus while open.
+const mobileMap = matchMedia('(max-width: 1199px)');
 let mapFocusCleanup = null;
 function releaseMapFocus(restore = true) { mapFocusCleanup?.(restore); mapFocusCleanup = null; }
 function syncMapFocus(focus = true) {
   releaseMapFocus(false);
   const app = $('chat-app'), side = $('chat-side'), button = $('map-open');
   if (!app || !side) return;
-  const open = mapPanel && mobileMap.matches;
+  const open = mapPanel;
   app.classList.toggle('show-map', open);
   button?.setAttribute('aria-expanded', String(open));
-  if (!open) { side.removeAttribute('role'); side.removeAttribute('aria-modal'); side.removeAttribute('aria-labelledby'); return; }
+  if (!open || !mobileMap.matches) { side.removeAttribute('role'); side.removeAttribute('aria-modal'); side.removeAttribute('aria-labelledby'); return; }
   side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.setAttribute('aria-labelledby', 'map-heading');
   const changed = [];
   for (let node = side; node?.parentElement && node !== document.body; node = node.parentElement) {
@@ -199,56 +202,98 @@ function syncMapFocus(focus = true) {
   };
   if (focus) first();
 }
-mobileMap.addEventListener('change', () => {
-  const wasOpen = mapPanel;
-  if (!mobileMap.matches) mapPanel = false;
-  syncMapFocus(false);
-  if (wasOpen && !mobileMap.matches) $('answer')?.focus({ preventScroll: true });
-});
+mobileMap.addEventListener('change', () => syncMapFocus(false));
 const SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
 
+/* Business notes: what Rodo has understood, grouped, and marked by where each point comes from. */
+const NOTE_GROUPS = [['understanding', 'Business understanding'], ['advantage', 'Why customers choose you'], ['decision', 'Commercial decisions'], ['figure', 'Figures'], ['risk', 'Potential risks'], ['operations', 'How the work gets done'], ['opportunity', 'Opportunities']];
+// Confirmed facts, estimates and unknowns are kept apart, so nothing looks more certain than it is.
+const NOTE_KIND = { fact: 'You said', estimate: 'Your estimate', calculation: 'Calculated', interpretation: 'Rodo’s read', assumption: 'To confirm', unknown: 'Not confirmed' };
+let noteEditing = null;      // note id being corrected
+let freshTurn = -1;          // notes from this turn are new
+let freshSeen = true;        // the owner has seen the newest notes
+let notesClosedByOwner = false;
+let wasWelcome = null;
+let savedAt = 0;
+let helpOpen = false;
+let entryMode = 'story';  // welcome: start from the business story, or from what has changed
+const ENTRY = {
+  story: { q: 'What made your last customer say yes?', sub: 'One detail is enough.', starter: 'My last customer said yes because ', tip: 'Who they were, what they needed, and why they picked you.', switch: 'Something has changed? Start there' },
+  change: { q: 'What has changed, and when do you need to decide?', sub: 'For example, a customer is paying late, asked for extra work, or a contract now costs more.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
+};
+const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
+const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// Rodo on the welcome screen: the waving picture with eyelids that blink now and then.
+const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><svg class="iv-lids" viewBox="0 0 436 520" focusable="false"><defs><filter id="ivsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g filter="url(#ivsoft)"><g class="lid"><ellipse cx="147" cy="174.5" rx="18" ry="19.5" fill="#dacab5"/><path d="M132 177.5 Q147 186.59 162 177.5" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g><g class="lid"><ellipse cx="279.7" cy="175.4" rx="18.5" ry="20" fill="#c7b39b"/><path d="M264.2 178.4 Q279.7 187.8 295.2 178.4" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g></g></svg></span></div>`;
+const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>` : `<span class="iv-priv" id="iv-status">${LOCK}Private · saved as you go</span>`);
+
+function notesHtml() {
+  const notes = S.notes || [];
+  const groups = NOTE_GROUPS.map(([g, label]) => {
+    const list = notes.filter(n => n.group === g);
+    if (!list.length) return '';
+    return `<section class="ng"><h3>${label}</h3><ul>${list.map(n => `<li class="note k-${n.kind}${n.turn === freshTurn && !freshSeen ? ' fresh' : ''}">${noteEditing === n.id
+      ? `<form data-note-save="${esc(n.id)}"><label class="vh" for="ned">Correct this note</label><textarea id="ned" maxlength="240">${esc(n.text)}</textarea><p class="msg err" data-note-error role="alert" hidden></p><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn sm ghost" type="button" data-note-cancel>Cancel</button><button class="btn sm ghost" type="button" data-note-remove="${esc(n.id)}">Remove</button></div></form>`
+      : `<span class="tag">${NOTE_KIND[n.kind] || ''}${n.edited ? ' · corrected by you' : ''}</span><p>${esc(n.text)}</p><div class="note-acts">${S.messages[n.source]?.role === 'user' ? `<button type="button" data-src="${n.source}">See where</button>` : ''}<button type="button" data-note-edit="${esc(n.id)}" ${sending ? 'disabled' : ''}>Correct</button></div>`}</li>`).join('')}</ul></section>`;
+  }).join('');
+  const insight = S.insight ? `<section class="ng"><h3>Early read</h3><ul><li class="note k-interpretation"><span class="tag">Rodo’s read</span><p>${esc(S.insight)}</p></li></ul></section>` : '';
+  return insight || groups ? insight + groups : `<p class="notes-empty">Notes appear here as ${Voice.NAME} learns about your business. You can correct anything.</p>`;
+}
+
 function renderInterview() {
   releaseMapFocus(false);
   stepper(2);
+  // Welcome until the first answer; then the conversation.
+  const welcome = !S.messages.some(m => m.role === 'user');
+  const entering = wasWelcome === true && !welcome;
+  wasWelcome = welcome;
   if (shownMsgs < 0) shownMsgs = S.messages.length;
-  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : `<span class="who vh">${Voice.NAME}</span>`}${esc(m.content)}</div>`).join('');
+  const lastAi = S.messages.map(m => m.role).lastIndexOf('assistant');
+  const msgs = S.messages.map((m, i) => {
+    const pop = i >= shownMsgs ? ' pop' : '';
+    if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
+    const who = `<span class="who vh">${Voice.NAME}</span>`;
+    return i === lastAi && !sending
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
+      : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
+  }).join('');
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
-  // Count every part with something captured; the ring also gives half credit to partial parts.
   const done = S.sections.filter(x => x.status === 'done').length;
-  const captured = S.sections.filter(x => x.status === 'done' || x.status === 'partial').length;
-  const mapPct = Math.round(((done + (captured - done) * 0.5) / S.sections.length) * 100);
-  const status = sending ? 'thinking…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Ready to draft your action plan' : 'Getting to know your business';
+  const started = S.sections.filter(x => x.status === 'partial').length;
   const gen = S.canGenerate ? `<div class="gen gen-ai">
       ${Voice.avatar(54, 'idle')}
       <p><b>${S.ready || S.turnsLeft === 0 ? 'I have the full picture of your business.' : 'I understand your business well enough to draft your action plan.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'I can build it now with AI.' : 'Each extra answer makes it more specific.'}</span></p>
       <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Generate my action plan</button>
     </div>` : '';
   const canVoice = Voice.canListen && canType;
-  view.innerHTML = `<div class="chat-app${mapPanel ? ' show-map' : ''}" id="chat-app">
-    <aside class="chat-side" id="chat-side" tabindex="-1" aria-label="Your business summary">
-      <header class="side-head">
-        <button class="icon-btn side-back" id="map-close" type="button" aria-label="Back to the conversation"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div><b id="map-heading">Your business summary</b><span>${captured} of ${S.sections.length} parts captured${captured ? `, ${done} complete` : ''}</span><span class="side-bar" aria-hidden="true"><i style="width:${mapPct}%"></i></span></div>
-      </header>
-      <div class="side-body">
-        ${S.insight ? `<div class="insight"><p class="k">Early insight</p><p>${esc(S.insight)}</p></div>` : ''}
-        ${mapHtml()}
-      </div>
-    </aside>
+  const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
+  const hello = `<div class="iv-hello">
+      ${WELCOME_RODO}
+      <p class="iv-hi">Hi${name ? ` ${esc(name)}` : ''}, I’m ${Voice.NAME}.</p>
+      <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
+      <p class="iv-sub">${ENTRY[entryMode].sub}</p>
+      <button class="iv-switch" id="entry-switch" type="button" ${canType ? '' : 'disabled'}>${ENTRY[entryMode].switch}</button>
+    </div>`;
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'A quick example is perfect…' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
+  const left = welcome
+    ? `<button class="iv-help" id="help-start" type="button" ${canType ? '' : 'disabled'}>${SPARK}Help me start</button>`
+    : canType && S.messages.length > 1 ? `<button class="skip-q" id="skip-q" type="button">Skip this question</button>` : '<span></span>';
+  const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
+
+  // One header: the logo on the left; notes, sound and "Continue later" on the right.
+  let tools = $('nav-tools');
+  if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
+  tools.hidden = false;
+  tools.innerHTML = `<button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
+    <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
+
+  view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      <header class="chat-head">
-        ${Voice.avatar(46, sending ? 'thinking' : 'idle')}
-        <div class="who-box"><b>${Voice.NAME}</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
-        <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel && mobileMap.matches}" aria-label="Open business summary, ${captured} of ${S.sections.length} parts captured"><span class="ring" style="--p:${mapPct}" aria-hidden="true"></span>Summary</button>
-        <button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
-      </header>
-      <div class="thread" id="thread" aria-label="Your conversation">
-        <p class="sys"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg> Private to your business. One question at a time, rough numbers are fine, and each answer is saved when you send it. Leave out names of customers or staff.</p>
-        ${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}
-      </div>
+      ${welcome ? hello : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         <div id="err" class="msg err" role="alert" hidden></div>
@@ -256,17 +301,29 @@ function renderInterview() {
           <label for="answer" class="vh">Your answer</label>
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
-            <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
+            <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             ${canVoice ? `<button class="rz-btn${dictating ? ' on' : ''}" id="dictate" type="button" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate your answer'}">${Voice.ICONS.MIC}</button>` : ''}
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
             ${canVoice ? `<button class="rz-btn rz-go" id="talk" type="button" aria-label="Talk with ${Voice.NAME} by voice" ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.TALK}</button>` : ''}
           </div>
           ${dictating ? `<p class="rz-note" role="status">${Voice.PRIVACY}</p>` : ''}
-          ${canType && S.messages.length > 1 ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip this question, ask me something else'}</button>` : ''}
+          ${helpOpen && welcome ? `<p class="iv-tip">${ENTRY[entryMode].tip}</p>` : ''}
+          <div class="iv-under">${left}${savedHtml()}</div>
         </form>
       </div>
     </section>
+    <aside class="chat-side" id="chat-side" tabindex="-1" aria-label="Business notes">
+      <header class="side-head">
+        <div><b id="map-heading">Business notes</b><span>What ${Voice.NAME} has understood so far</span></div>
+        <button class="icon-btn side-back" id="map-close" type="button" aria-label="Close business notes">${CLOSE_ICON}</button>
+      </header>
+      <div class="side-body">
+        ${notesHtml()}
+        <details class="topics" id="topics"${welcome ? ' open' : ''}><summary><span>View all ${S.sections.length} topics</span><span class="tc">${done} covered${started ? ` · ${started} started` : ''}</span></summary>${mapHtml()}</details>
+      </div>
+    </aside>
   </div>`;
+  if (mapPanel) freshSeen = true;
   bindInterview();
 }
 
@@ -312,19 +369,66 @@ function bindInterview() {
     if (on) chime.receive();
   });
   $('map-open').addEventListener('click', () => {
-    mapPanel = true; mapOpen = true;
-    const d = $('mapbox'); if (!d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); }
-    syncMapFocus();
+    if (mapPanel) { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(false); renderInterview(); return; }
+    mapPanel = true; mapOpen = true; freshSeen = true;
+    renderInterview();
+    if (mobileMap.matches) syncMapFocus();
   });
-  $('map-close').addEventListener('click', () => { mapPanel = false; releaseMapFocus(); syncMapFocus(false); });
+  $('map-close').addEventListener('click', () => { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(); syncMapFocus(false); renderInterview(); });
+  $('help-start')?.addEventListener('click', () => {
+    helpOpen = true;
+    if (!answerDraft.trim()) answerDraft = ENTRY[entryMode].starter;
+    renderInterview();
+    const a = $('answer'); a.focus(); a.setSelectionRange(a.value.length, a.value.length);
+  });
+  $('entry-switch')?.addEventListener('click', () => {
+    const starter = ENTRY[entryMode].starter;
+    entryMode = entryMode === 'story' ? 'change' : 'story';
+    if (answerDraft === starter) answerDraft = helpOpen ? ENTRY[entryMode].starter : '';
+    renderInterview();
+    $('answer')?.focus();
+  });
+  bindNotes();
   $('generate')?.addEventListener('click', generate);
   $('dictate')?.addEventListener('click', toggleDictation);
   talkBtn?.addEventListener('click', startTalk);
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
-  t.scrollTop = t.scrollHeight;
-  answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+  if (t) {
+    t.scrollTop = t.scrollHeight;
+    answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+  }
   syncMapFocus(mapPanel);
+}
+
+/* Notes: see the answer a note came from, correct a note, or remove it. No AI call. */
+function bindNotes() {
+  const side = $('chat-side');
+  side.addEventListener('click', e => {
+    const src = e.target.closest('[data-src]'), ed = e.target.closest('[data-note-edit]'), rm = e.target.closest('[data-note-remove]');
+    if (src) {
+      if (mobileMap.matches) { mapPanel = false; releaseMapFocus(false); syncMapFocus(false); renderInterview(); }
+      const el = $(`m-${src.dataset.src}`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    } else if (ed) { noteEditing = ed.dataset.noteEdit; renderInterview(); $('ned')?.focus(); }
+    else if (e.target.closest('[data-note-cancel]')) { noteEditing = null; renderInterview(); }
+    else if (rm) saveNote(rm.closest('form'), rm.dataset.noteRemove, '');
+  });
+  side.addEventListener('submit', e => {
+    const form = e.target.closest('[data-note-save]');
+    if (!form) return;
+    e.preventDefault();
+    saveNote(form, form.dataset.noteSave, $('ned').value.trim());
+  });
+}
+async function saveNote(form, id, text) {
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const error = form.querySelector('[data-note-error]');
+  form.setAttribute('aria-busy', 'true'); form.querySelectorAll('button').forEach(b => { b.disabled = true; }); error.hidden = true;
+  try { S = { ...S, ...(await api('/api/session/note', { id, text })) }; noteEditing = null; renderInterview(); }
+  catch (err) { error.textContent = err.message; error.hidden = false; form.setAttribute('aria-busy', 'false'); form.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
 }
 
 /* While the AI replies (often 10-15 seconds), say what is happening so the wait feels shorter. */
@@ -383,17 +487,23 @@ async function send(skip = false, spoken = null) {
   renderInterview();
   startWaitNotes();
   try {
-    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true } : { text })) };
-    sending = false;
+    const first = !S.messages.slice(0, -1).some(m => m.role === 'user');
+    const route = first && entryMode === 'change' ? { route: 'change' } : {};
+    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true, ...route } : { text, ...route })) };
+    sending = false; helpOpen = false;
+    savedAt = Date.now();
+    if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }
+    if (!mobileMap.matches && !notesClosedByOwner && (S.notes || []).length) mapPanel = true;
     chime.receive();
     renderInterview();
     $('answer').focus();
+    setTimeout(() => { const el = $('iv-status'); if (el && Date.now() - savedAt >= 3400) el.outerHTML = savedHtml(); }, 3600);
   } catch (err) {
     sending = false;
     S.messages = S.messages.slice(0, -1);
     if (!skip && !spoken) answerDraft = text;
     renderInterview();
-    showErr(err.message);
+    showErr(skip || spoken ? err.message : `${err.message} Your answer is still in the box, so you can send it again.`);
     $('answer').focus();
     if (spoken) throw err;
   }

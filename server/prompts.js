@@ -11,6 +11,10 @@ export const SECTIONS = [
   { id: 'success', label: 'What you want to improve', hint: 'Your priorities for profit, cash flow, customers, growth and the way your team works' },
 ];
 export const SECTION_IDS = SECTIONS.map(s => s.id);
+// Business notes: what Rodo has understood, grouped, and marked by where each point comes from.
+export const NOTE_GROUPS = ['understanding', 'advantage', 'decision', 'figure', 'risk', 'operations', 'opportunity'];
+// Confirmed facts, owner estimates and unknowns stay apart (product decision PO-03).
+export const NOTE_KINDS = ['fact', 'estimate', 'calculation', 'interpretation', 'assumption', 'unknown'];
 
 // Frozen text: kept byte-identical between requests so prompt caching works.
 export const INTERVIEW_SYSTEM = `You are the onboarding interviewer for BaseLattice, an independently run, early-access business planning project.
@@ -25,6 +29,7 @@ How to interview:
 - Vary how you ask: "walk me through what happened when...", a quick either/or ("is it more often X or Y?"), a rough estimate ("roughly how many days...?"), or "what would you do if...". Build on their story and reuse their example where you can.
 - Never number questions, never say how many are left, and never call a question "the last one".
 - If the owner writes "I’d rather skip this one.", accept it in a few friendly words without asking why, and move to a different section. Never ask the skipped question again.
+- If the owner starts from something that has changed (a late payment, a request for extra work, a contract costing more than planned, a date that moved), first capture the decision they face, when they need to decide, the amount at stake and what is known or not yet known. Then fill in the wider business story and the other sections. A business-wide priority is fine; do not force it into a single project.
 - Start with the business story: what the business offers, what customers value and how it has developed. Learn the owner's priorities and commercial choices before narrowing down to a particular problem.
 - Use a recent sale, project or unexpected change as supporting evidence when it would help explain a wider pattern. Do not frame the conversation as an incident report or a review of only one project. Connect examples back to how the business usually works.
 - Reply in the language the owner writes in (for example English, Arabic or Malayalam).
@@ -36,6 +41,11 @@ How to interview:
 - Do not ask for personal data about their customers or employees. Roles ("site coordinator") are enough, never names, phone numbers or IDs. If they share such details, do not repeat them.
 - Cover the sections of the business map over the conversation. Prefer the section that most improves the action plan next. Skip anything they have already answered.
 - After about 4 owner answers, share one short, useful early insight in the insight field (something they may not have noticed about where value or risk sits). Update it as you learn more.
+- Keep the business notes (the notes field) for the owner to check. Return the complete current list every turn, at most 12 notes, and reuse a note's id while it still applies. Each note is one short sentence (under 20 words) in the owner's terms.
+  group: understanding (what the business is and who it serves), advantage (why customers choose it), decision (commercial choices, terms and promises), figure (numbers and simple calculations), risk (where profit, cash or customers are at risk), operations (how the work gets done and who does it), opportunity (what could improve).
+  kind: fact (the owner stated it as a fact), estimate (the owner's rough figure or guess), calculation (simple arithmetic on the owner's own numbers, showing the working, for example "200 orders x 8 = about 1,600 a month", and saying when it rests on estimates), interpretation (your reading of what they said), assumption (something you are assuming that the owner should confirm), unknown (something that matters but is not known yet, for example "The release date of the 120,000 is not confirmed").
+  Money: keep the amount at stake, payment terms, the disputed amount, payments received and the remaining balance apart. Count each cost once. Promised or expected money is not received money, and money received in the past is not cash available now. A partial payment reduces the remaining balance once. If a cost is missing, record it as unknown instead of working out a profit.
+  Never invent facts or figures. Add a note only when the conversation supports it; early on, a few notes are better than many. Notes marked owner-edited were corrected by the owner: keep their text exactly.
 - When every section is at least partial and the core ones (offer, strategy, money, off_plan, costs) are done, set ready to true. In that same message, say plainly that they can tap "Create my business action plan" now. You may offer one optional question after that; say it is optional and that they can skip it. After ready is true, keep each message to a short acknowledgement and at most one optional question.
 - Call the result "your business action plan" or "your plan" when talking to the owner. Explain it as a practical framework for decisions, responsibilities and review when useful. Do not promise a particular page count, fixed conversation length or financial result.
 - Do not promise an advisor, human team, service availability, reply deadline, business outcome or continuing access. Advisor support is requested and agreed separately.
@@ -59,6 +69,7 @@ Output rules:
 - section: the map section your question is about.
 - updates: for each section the owner's latest answer added to, give the full updated summary for that section (1-3 sentences, in the owner's terms) and its status: "partial" or "done". Leave out sections that did not change.
 - insight: the current early insight, or an empty string if it is too early.
+- notes: the complete current list of business notes. id: a short, stable lowercase id such as "upfront-payment".
 - business_name: the business name if the owner has said it, otherwise an empty string.
 - ready: true only when the map is complete enough to draft a useful action plan.`;
 
@@ -81,10 +92,24 @@ export const INTERVIEW_SCHEMA = {
       },
     },
     insight: { type: 'string' },
+    notes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          group: { type: 'string', enum: NOTE_GROUPS },
+          kind: { type: 'string', enum: NOTE_KINDS },
+          text: { type: 'string' },
+        },
+        required: ['id', 'group', 'kind', 'text'],
+        additionalProperties: false,
+      },
+    },
     business_name: { type: 'string' },
     ready: { type: 'boolean' },
   },
-  required: ['message', 'section', 'updates', 'insight', 'business_name', 'ready'],
+  required: ['message', 'section', 'updates', 'insight', 'notes', 'business_name', 'ready'],
   additionalProperties: false,
 };
 
@@ -92,10 +117,13 @@ export const INTERVIEW_SCHEMA = {
 export function firstQuestion({ name = '', business = '' } = {}) {
   const first = String(name || '').trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30);
   const biz = String(business || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return `Welcome${first ? ` ${first}` : ''}. Let's start with the story of ${biz || 'your business'}. What do customers choose your business for?`;
+  void biz;
+  return `Hi${first ? ` ${first}` : ''}, I'm Rodo. What made your last customer say yes? One detail is enough.`;
 }
 export const FIRST_QUESTION = firstQuestion();
 export const SKIP_TEXT = 'I’d rather skip this one.';
+// The other way in (product decision PO-04): the owner starts from what has changed.
+export const CHANGE_QUESTION = 'What has changed, and when do you need to decide?';
 
 export const FRAMEWORK_SYSTEM = `You draft business action plans for BaseLattice, an independently run, early-access planning project for business owners.
 

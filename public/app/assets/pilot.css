@@ -218,3 +218,123 @@
   .onboarding-page .consent-bar .check{font-size:14px;margin-bottom:10px}
   .onboarding-page .consent-bar .btn{min-height:52px;border-radius:999px}
 }
+
+
+/* ---------- Interview: welcome → conversation → business notes ----------
+   Near-black, no grid, no boxes. Mint is used sparingly for focus, "Saved" and new notes. */
+.interview-page{--mint:#9ed8cc;--mint-soft:rgba(158,216,204,.12)}
+body.chat-mode .lattice-background{display:none}
+body.chat-mode{background:#050505}
+body.chat-mode .onboarding-nav{max-width:none;padding:12px clamp(16px,3vw,32px)}
+.interview-page .onboarding-nav #save-exit{margin-left:0}
+.nav-tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+.nav-tools[hidden]{display:none}
+.interview-page .nav-tools .map-btn{display:inline-flex!important;gap:6px;padding:0 14px;min-height:38px;border-color:#2a2a2a;font-size:14px}
+.interview-page .nav-tools .map-btn[aria-expanded="true"]{background:#161616;border-color:#3a3a3a}
+.nav-tools .nb{font-size:11px;font-weight:600;line-height:1;padding:3px 6px;border-radius:999px;background:var(--mint);color:#062520}
+@media(max-width:599px){.nav-tools .sound{display:none}}
+
+.interview-page .iv{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;border:0;border-radius:0;overflow:hidden;background:transparent;height:100%}
+body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
+.interview-page .iv .chat-pane{min-width:0}
+.interview-page .iv .chat-head{display:none}
+.interview-page .iv .chat-foot{background:transparent;border:0;width:100%;max-width:760px;margin:0 auto;padding:8px 20px max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+.interview-page .iv .thread{background:none;padding:28px max(20px,calc((100% - 720px)/2)) 24px;gap:18px}
+
+/* Welcome: Rodo, one question, the composer right beneath it. */
+.iv-welcome .chat-pane{justify-content:center;padding-bottom:6vh}
+.iv-hello{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px}
+.iv-rodo{position:relative;width:clamp(104px,15vh,150px);aspect-ratio:436/520;margin-bottom:18px}
+.iv-glow{position:absolute;left:50%;top:55%;width:260%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(158,216,204,.16),rgba(158,216,204,.05) 55%,transparent 75%);animation:iv-glow 9s ease-in-out infinite alternate;pointer-events:none}
+.iv-fig{position:relative;display:block;width:100%;height:100%;transform-origin:50% 100%;animation:iv-breathe 4.8s ease-in-out infinite}
+.iv-fig img,.iv-lids{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.iv-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0;animation:iv-blink 9s linear 1.6s infinite}
+.iv-hi{margin:0 0 10px;font-size:16px;color:#a9a9a9}
+.iv-q{margin:0;max-width:16ch;font-size:clamp(30px,4.4vw,46px);line-height:1.08;font-weight:600;letter-spacing:-.025em;color:#f4f4f4;text-wrap:balance}
+.iv-sub{margin:12px 0 0;font-size:17px;color:#9a9a9a}
+.iv-welcome .chat-foot{padding-top:28px}
+.iv-welcome .composer .rz{min-height:60px;border-radius:20px;padding:6px 8px}
+.iv-welcome .composer .rz textarea{font-size:16.5px}
+
+/* The composer: quiet, with help on the left and privacy or "Saved" on the right. */
+.interview-page .iv .composer .rz{background:#111;border:1px solid #262626;transition:border-color .2s,box-shadow .2s}
+.interview-page .iv .composer .rz:focus-within{border-color:rgba(158,216,204,.5);box-shadow:0 0 0 4px rgba(158,216,204,.07)}
+.iv-under{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;margin-top:8px;font-size:12.5px;color:#8a8a8a}
+.iv-help{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #2a2a2a;border-radius:999px;background:transparent;color:#cfcfcf;font:inherit;font-size:13px;cursor:pointer}
+.iv-help:hover{border-color:#444;color:#fff}
+.iv-help svg{width:14px;height:14px;color:var(--mint)}
+.iv .skip-q{margin:0}
+.iv-priv,.iv-saved{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.iv-saved{color:var(--mint);animation:iv-fade .3s ease-out}
+.iv-tip{margin:10px 4px 0;font-size:13.5px;color:#a9a9a9}
+
+/* The conversation: Rodo's words on the background, the owner's in charcoal bubbles,
+   and the current question larger. */
+.iv-enter .thread{animation:iv-rise .5s cubic-bezier(.2,.8,.25,1) both}
+.interview-page .iv .say{font-size:15.5px;line-height:1.6}
+.interview-page .iv .say.ai{color:#9d9d9d;max-width:100%}
+.interview-page .iv .say.ai.now{display:flex;align-items:flex-start;gap:14px;color:#f4f4f4;font-size:clamp(18px,1.6vw,21px);line-height:1.5;padding-top:6px}
+.interview-page .iv .say.ai.now p{margin:4px 0 0}
+.interview-page .iv .say.ai.now .rodo{flex:0 0 auto}
+.interview-page .iv .say.me{background:#1a1a1a;border:0;color:#ececec;border-radius:18px 18px 6px 18px;max-width:min(560px,82%)}
+.interview-page .iv .say.flash{animation:iv-flash 1.6s ease-out}
+
+/* Business notes: beside the conversation on wide screens, a drawer on laptops, a sheet on phones. */
+.interview-page .iv .chat-side{display:none;background:#0a0a0a;flex-direction:column;min-height:0}
+.interview-page .iv .side-head{background:transparent;border-bottom:1px solid #161616;justify-content:space-between;padding:14px 16px 14px 20px}
+.interview-page .iv .side-back{display:grid!important;order:2}
+.interview-page .iv .side-body{padding:6px 20px 28px;display:block}
+.notes-empty{margin:18px 0;color:#8a8a8a;font-size:14px;line-height:1.6}
+.ng h3{margin:20px 0 8px;font-size:11.5px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:#7d7d7d}
+.ng ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.note{padding:12px 14px;border-radius:12px;background:#121212}
+.note p{margin:5px 0 0;font-size:14.5px;line-height:1.5;color:#e9e9e9}
+.note .tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#9a9a9a}
+.note .tag::before{content:"";width:6px;height:6px;border-radius:50%;background:#e9e9e9}
+.note.k-calculation .tag::before{background:var(--mint)}
+.note.k-interpretation .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a}
+.note.k-interpretation p{color:#c9c9c9}
+.note.k-assumption{background:transparent;box-shadow:inset 0 0 0 1px #2c2c2c}
+.note.k-assumption .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a;border-radius:1px}
+.note.k-estimate .tag::before{background:linear-gradient(90deg,#e9e9e9 50%,transparent 50%);box-shadow:inset 0 0 0 1.5px #e9e9e9}
+.note.k-unknown{background:transparent;box-shadow:inset 0 0 0 1px #2c2c2c}
+.note.k-unknown .tag::before{background:transparent;box-shadow:inset 0 0 0 1.5px #9a9a9a}
+.note.k-unknown p{color:#bdbdbd}
+.iv-switch{margin-top:14px;padding:0;border:0;background:none;color:#9a9a9a;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#3a3a3a}
+.iv-switch:hover{color:#fff}
+.note-acts{display:flex;gap:16px;margin-top:8px}
+.note-acts button{padding:0;border:0;background:none;color:#8f8f8f;font:inherit;font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#3a3a3a}
+.note-acts button:hover{color:#fff}
+.note textarea{width:100%;min-height:76px;box-sizing:border-box;margin-top:2px}
+.note .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.note.fresh{animation:iv-note 2.2s ease-out}
+.topics{margin-top:24px;border-top:1px solid #1a1a1a;padding-top:14px}
+.topics>summary{display:flex;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;font-size:14px;color:#d4d4d4}
+.topics>summary::-webkit-details-marker{display:none}
+.topics>summary .tc{color:#7d7d7d;font-size:12.5px}
+.topics .mapbox{margin-top:8px}
+@media(min-width:1200px){
+  .interview-page .iv.show-map{grid-template-columns:minmax(0,1fr) minmax(340px,30%)}
+  .interview-page .iv.show-map .chat-side{display:flex;position:static;border-left:1px solid #161616;animation:iv-in-right .25s ease-out}
+}
+@media(min-width:900px) and (max-width:1199px){
+  .interview-page .iv.show-map .chat-side{display:flex;position:fixed;top:0;right:0;bottom:0;left:auto;width:min(420px,88vw);z-index:40;border-left:1px solid #1c1c1c;box-shadow:-24px 0 60px rgba(0,0,0,.6);animation:iv-in-right .22s ease-out}
+}
+@media(max-width:899px){
+  .interview-page .iv.show-map .chat-side{display:flex;position:fixed;left:0;right:0;bottom:0;top:auto;height:min(82dvh,720px);z-index:40;border-radius:18px 18px 0 0;border-top:1px solid #222;animation:iv-in-up .25s ease-out}
+  .interview-page .iv .side-head::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#333}
+  .interview-page .iv .side-head{position:relative;padding-top:18px}
+  .iv-welcome .chat-pane{padding-bottom:2vh}
+}
+@media(max-width:1199px){.interview-page .iv.show-map::after{content:"";position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.55);pointer-events:none}}
+
+@keyframes iv-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.022)}}
+@keyframes iv-blink{0%,44%{transform:scaleY(0)}45.4%{transform:scaleY(1)}46.8%,92%{transform:scaleY(0)}93.2%{transform:scaleY(1)}94.4%{transform:scaleY(0)}95.6%{transform:scaleY(1)}96.8%,100%{transform:scaleY(0)}}
+@keyframes iv-glow{from{opacity:.7;transform:translate(-50%,-50%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
+@keyframes iv-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes iv-fade{from{opacity:0}to{opacity:1}}
+@keyframes iv-flash{0%{box-shadow:0 0 0 2px rgba(158,216,204,.7)}100%{box-shadow:0 0 0 2px transparent}}
+@keyframes iv-note{0%{background:rgba(158,216,204,.16);box-shadow:inset 0 0 0 1px rgba(158,216,204,.6)}100%{background:#121212;box-shadow:inset 0 0 0 1px transparent}}
+@keyframes iv-in-right{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes iv-in-up{from{transform:translateY(40px)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.iv-fig,.iv-glow,.iv-lids .lid,.iv-enter .thread,.iv-saved,.note.fresh,.iv .say.flash,.interview-page .iv.show-map .chat-side{animation:none!important}}
