@@ -11,6 +11,7 @@ import { PilotError } from './pilot.js';
 import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './workspace.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
+import { needSession } from './onboarding.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -23,6 +24,31 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const MAX_TABLE_CHARS = 40000, MAX_IMAGE_CHARS = 1500000;
 
 const FIELD_LIST = Object.entries(TYPES).map(([t, f]) => `- ${t}: ${Object.entries(f).filter(([k]) => k !== 'source').map(([k, d]) => `${k}${d.req ? '*' : ''}${d.k === 'enum' ? ` (${d.vals.join('|')})` : d.k === 'num' ? ' (number)' : d.k === 'date' ? ' (YYYY-MM-DD)' : d.k === 'ref' ? ` (${d.type} id)` : ''}`).join(', ')}`).join('\n');
+
+/* Rodo's spoken voice: Google Cloud Text-to-Speech turns a reply into natural speech.
+   The key (GOOGLE_TTS_KEY) is read from Parameter Store; without it the browser's own voice is used.
+   Cost cap: 900 characters per request and SPEAK_PER_DAY requests per pilot or interview a day. */
+const SPEAK_MAX_CHARS = 900, SPEAK_PER_DAY = 150;
+const TTS_LANGS = { en: 'en-US', ar: 'ar-XA', ml: 'ml-IN' };
+// The language is taken from the text itself, so "Auto" and a mixed conversation both work.
+export const speechLang = text => /[\u0D00-\u0D7F]/.test(text) ? 'ml' : /[\u0600-\u06FF]/.test(text) ? 'ar' : 'en';
+const noVoice = new Set();
+async function synthesize(text) {
+  const key = process.env.GOOGLE_TTS_KEY;
+  if (!key) return null;
+  const languageCode = TTS_LANGS[speechLang(text)];
+  const name = `${languageCode}-Chirp3-HD-${process.env.GOOGLE_TTS_VOICE || 'Achird'}`;
+  const call = voice => fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
+    method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ input: { text }, voice, audioConfig: { audioEncoding: 'MP3', speakingRate: 1.0 } }),
+  });
+  // Prefer the most natural (Chirp 3 HD) voice; if a language has none, let Google pick its default.
+  let r = noVoice.has(languageCode) ? null : await call({ languageCode, name });
+  if (!r || r.status === 400) { if (r) noVoice.add(languageCode); r = await call({ languageCode }); }
+  if (!r.ok) { console.warn('Text-to-speech failed', r.status, (await r.text()).slice(0, 300)); return null; }
+  return (await r.json()).audioContent || null;
+}
 
 // Frozen text, kept identical between calls so prompt caching works.
 export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: team, projects, tasks, money in (invoices: what customers owe), money out (bills: what they owe suppliers), other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
@@ -252,6 +278,18 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     const [profile, records] = await Promise.all([store.wsProfile(pilot.id), store.wsList(pilot.id)]);
     return { profile, records };
   };
+
+  const speak = who => wrap(async (req, res) => {
+    const text = clip(req.body?.text, SPEAK_MAX_CHARS).replace(/\(Test mode\)\s*/g, '');
+    if (!process.env.GOOGLE_TTS_KEY) return res.json({ enabled: false }); // not set up: the browser's voice is used
+    if (!text) return res.status(400).json({ error: 'Nothing to say.' });
+    if (await limited(req, `speak:${who(req)}`, SPEAK_PER_DAY, DAY)) return res.json({ enabled: false, reason: 'limit' });
+    const audio = await synthesize(text).catch(e => { console.warn('Text-to-speech error', e?.message); return null; });
+    if (!audio) return res.status(502).json({ error: 'The voice did not load.' });
+    res.set('cache-control', 'no-store').json({ audio, type: 'audio/mpeg' });
+  });
+  app.post('/api/assistant/speak', needPilot, speak(req => req.pilot.id));
+  app.post('/api/session/speak', needSession, speak(req => req.s.id));
 
   app.get('/api/assistant', needPilot, wrap(async (req, res) => {
     const credits = await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);

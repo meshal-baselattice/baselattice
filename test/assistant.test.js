@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 const { app } = await import('../server/app.js');
 const store = await import('../server/store.js');
-const { ruleAlerts, cleanActions, welcomeText } = await import('../server/assistant.js');
+const { ruleAlerts, cleanActions, welcomeText, speechLang } = await import('../server/assistant.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -265,4 +265,34 @@ test('applying a linked plan task returns the synchronized pilot state and revis
   assert.equal(retry.status, 200);
   assert.equal(retry.body.existing, true);
   assert.equal(retry.body.pilot.revision, applied.body.pilot.revision, 'retry returns the synchronized state without another write');
+});
+
+test('natural voice: needs a sign-in, falls back without a key, sends Google the right language, never spends credits', async () => {
+  assert.equal(speechLang('Your invoice is late.'), 'en');
+  assert.equal(speechLang('فاتورتك متأخرة'), 'ar');
+  assert.equal(speechLang('നിങ്ങളുടെ ബിൽ'), 'ml');
+  const anon = client();
+  assert.equal((await anon('/api/assistant/speak', { text: 'Hi' })).status, 401);
+  assert.equal((await anon('/api/session/speak', { text: 'Hi' })).status, 401);
+  const { p, owner } = await pilotClient();
+  const off = await p('/api/assistant/speak', { text: 'Hi' });
+  assert.equal(off.status, 200); assert.equal(off.body.enabled, false);
+  const realFetch = globalThis.fetch, sent = [];
+  process.env.GOOGLE_TTS_KEY = 'test-key';
+  globalThis.fetch = async (url, opts) => {
+    if (!String(url).startsWith('https://texttospeech.googleapis.com/')) return realFetch(url, opts);
+    sent.push({ key: opts.headers['x-goog-api-key'], body: JSON.parse(opts.body) });
+    return new Response(JSON.stringify({ audioContent: 'QUJD' }), { status: 200 });
+  };
+  try {
+    const before = (await p('/api/assistant')).body.credits.left;
+    const r = await p('/api/assistant/speak', { text: '(Test mode) مرحبا، كيف أساعدك؟' });
+    assert.equal(r.status, 200); assert.equal(r.body.audio, 'QUJD');
+    assert.equal(sent[0].key, 'test-key');
+    assert.equal(sent[0].body.voice.languageCode, 'ar-XA');
+    assert.equal(sent[0].body.input.text, 'مرحبا، كيف أساعدك؟');
+    assert.equal((await p('/api/assistant')).body.credits.left, before, 'voice costs no credits');
+    assert.equal((await owner('/api/session/speak', { text: 'x'.repeat(5000) })).status, 200);
+    assert.equal(sent.at(-1).body.input.text.length, 900, 'long text is capped');
+  } finally { globalThis.fetch = realFetch; delete process.env.GOOGLE_TTS_KEY; }
 });

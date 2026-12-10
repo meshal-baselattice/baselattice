@@ -81,20 +81,21 @@ function renderGenerating() {
 function renderConsent() {
   stepper(1);
   view.innerHTML = `<div class="consent-layout"><section class="consent-card" aria-labelledby="consent-title">
-    <p class="onboarding-eyebrow">Your business. Your control.</p>
-    <h1 id="consent-title">Before you describe your business.</h1>
-    <p class="lead">Your answers are used to draft a business action plan. Review how the information is processed before continuing.</p>
+    <h1 id="consent-title">Your business stays yours.</h1>
+    <p class="lead">A few promises before we start.</p>
     <ul class="ticks">
-      <li><b>Access and processing.</b> The privacy notice explains how the BaseLattice operator and service providers process your answers and plan.</li>
-      <li><b>AI helps draft your plan.</b> Our AI provider processes your answers to ask follow-up questions and prepare your plan. They are not used to train AI models.</li>
+      <li><b>Private.</b> Your answers are only used to build your plan.</li>
+      <li><b>AI helps, never trains.</b> Our AI provider reads your answers to ask good questions and draft your plan. They are not used to train AI models.</li>
       <li><b>Never sold.</b> We do not sell your business information.</li>
-      <li>Please leave out names and contact details of customers or staff. Roles are enough.</li>
-      <li><b>You stay in control.</b> Download or delete your information whenever you choose.</li>
+      <li><b>Roles, not names.</b> Leave out names and contact details of customers or staff.</li>
+      <li><b>Yours to keep or delete,</b> whenever you choose.</li>
     </ul>
-    <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
-    <div id="err" class="msg err" role="alert" hidden></div>
-    <button class="btn block" id="go" type="button">Begin the guided conversation</button>
-    <p class="form-reassurance">Go at your own pace. Your sent answers save as you go.</p>
+    <p class="consent-more">How it all works, including who processes your answers: <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>.</p>
+    <div class="consent-bar">
+      <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I’ve read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+      <div id="err" class="msg err" role="alert" hidden></div>
+      <button class="btn block" id="go" type="button">Begin the guided conversation</button>
+    </div>
   </section></div>`;
   $('go').addEventListener('click', async () => {
     if ($('go').disabled) return;

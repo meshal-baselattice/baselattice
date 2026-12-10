@@ -89,10 +89,54 @@
   }
   if (canSpeak) { voice = pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { voice = pickVoice(); }); }
 
+  /* Natural voice: the server turns a reply into speech with Google's voices (English, Arabic and
+     Malayalam). If it is not set up, fails or hits its daily cap, the device's own voice is used. */
+  let natural = typeof Audio === 'function', speakId = 0;
+  const player = natural ? new Audio() : null;
+  const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  const speakUrl = () => /^\/pilot/.test(location.pathname) ? '/api/assistant/speak' : '/api/session/speak';
+  // Call during a tap (opening the voice view) so phones allow the audio that follows.
+  function unlock() { if (player && !player.dataset.ok) { player.dataset.ok = '1'; player.src = SILENT; player.play().catch(() => {}); } }
+  async function clip(text) {
+    const r = await fetch(speakUrl(), { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (r.status === 404) { natural = false; return null; }
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (j.enabled === false) { natural = false; return null; }
+    return j.audio ? `data:${j.type || 'audio/mpeg'};base64,${j.audio}` : null;
+  }
+  // Up to ~800 characters per piece, split at sentence ends.
+  function pieces(text) {
+    const out = [];
+    for (const p of text.match(/[^.!?؟।]+[.!?؟।]*\s*/g) || [text]) { if (out.length && (out.at(-1) + p).length <= 800) out[out.length - 1] += p; else out.push(p.slice(0, 800)); }
+    return out.map(p => p.trim()).filter(Boolean);
+  }
+  async function speakNatural(text, onEnd, fallback) {
+    const id = ++speakId, parts = pieces(text);
+    let next = clip(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      const src = await next.catch(() => null);
+      if (id !== speakId) return;
+      if (!src) { if (i === 0) return fallback(); onEnd?.(); return; }
+      if (i + 1 < parts.length) next = clip(parts[i + 1]);
+      const ok = await new Promise(res => { player.onended = () => res(true); player.onerror = () => res(false); player.src = src; player.play().then(null, () => res(false)); });
+      if (id !== speakId) return;
+      if (!ok) { if (i === 0) return fallback(); break; }
+    }
+    onEnd?.();
+  }
+
   /* Read text aloud. Long replies are split into sentences so mobile browsers do not cut them off. */
   function speak(text, { onEnd } = {}) {
+    hush();
+    if (!String(text || '').trim()) { onEnd?.(); return; }
+    const device = () => speakDevice(text, { onEnd });
+    if (natural) { speakNatural(String(text).replace(/\(Test mode\)\s*/g, ''), onEnd, device); return; }
+    device();
+  }
+  function speakDevice(text, { onEnd } = {}) {
     // Never read Arabic or Malayalam with an English voice: show the text only.
-    if (!canSpeak || !String(text || '').trim() || !hasVoice()) { onEnd?.(); return; }
+    if (!canSpeak || !hasVoice()) { onEnd?.(); return; }
     speechSynthesis.cancel();
     const clean = String(text).replace(/\(Test mode\)\s*/g, '').replace(/[“”]/g, '"').replace(/\s*\n+\s*/g, '. ').replace(/\.\s*\./g, '.');
     const parts = clean.match(/[^.!?؟।]+[.!?؟।]*\s*/g) || [clean];
@@ -107,7 +151,7 @@
     // Some browsers never fire onend: do not leave the owner waiting.
     setTimeout(finish, Math.min(60000, 1500 + clean.length * 75));
   }
-  const hush = () => { if (canSpeak) speechSynthesis.cancel(); };
+  function hush() { speakId++; if (player) { player.onended = player.onerror = null; player.pause(); } if (canSpeak) speechSynthesis.cancel(); }
 
   const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
   const TALK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></svg>';
@@ -123,6 +167,7 @@
   /* Voice conversation: a full-screen layer with the avatar. The host supplies:
      intro() -> text to read first (or ''), send(text) -> Promise<reply text>, onClose(). */
   function conversation({ title = NAME, intro, send, onClose, placeholder = `Message ${NAME}` }) {
+    unlock();
     let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null;
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
@@ -144,7 +189,7 @@
     const paint = () => {
       setState(layer, state === 'idle' ? 'wave' : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (reply && canSpeak && !hasVoice() ? 'No voice for this language on this device, so replies show as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (reply && !natural && canSpeak && !hasVoice() ? 'No voice for this language on this device, so replies show as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
@@ -221,5 +266,5 @@
     return { close };
   }
 
-  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();

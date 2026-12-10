@@ -63,9 +63,16 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
   assert.equal((await owner('/api/session')).status, 401);
   assert.equal((await owner('/api/invite/redeem', { code: 'NOPE-NOPE' })).status, 400);
+  assert.deepEqual((await owner('/api/invite/check?code=NOPE-NOPE')).body, { state: 'invalid' });
+  assert.equal((await owner(`/api/invite/check?code=${inv.code.toLowerCase()}`)).body.state, 'ok', 'checking does not use the code');
   const red = await owner('/api/invite/redeem', { code: inv.code.toLowerCase() });
   assert.equal(red.status, 200);
-  assert.equal((await client()('/api/invite/redeem', { code: inv.code })).status, 400, 'single-use code');
+  const again = await client()('/api/invite/redeem', { code: inv.code });
+  assert.equal(again.status, 400, 'single-use code');
+  assert.equal(again.body.state, 'used');
+  assert.deepEqual((await owner(`/api/invite/check?code=${inv.code}`)).body, { state: 'used', started: { status: 'consent' } }, 'this browser can carry on');
+  assert.deepEqual((await client()(`/api/invite/check?code=${inv.code}`)).body, { state: 'used' }, 'another browser cannot');
+  assert.deepEqual((await client()('/api/invite/check')).body, { state: 'none' });
 
   let s = (await owner('/api/session')).body;
   assert.equal(s.status, 'consent');
@@ -212,4 +219,13 @@ test('clean addresses: old .html links move to the same page without .html, keep
   const page = await fetch(`${base}/start`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Request your free plan/);
+});
+
+test('invite check: expired codes and the first name of the invited person', async () => {
+  const owner = client();
+  const store = await import('../server/store.js');
+  const old = await store.createInvite({ label: 'Old', name: 'Ola Old', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() - 1000).toISOString() });
+  assert.deepEqual((await owner(`/api/invite/check?code=${old.code}`)).body, { state: 'expired' });
+  const named = await store.createInvite({ label: 'Named', name: 'Mona Saleh', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
+  assert.deepEqual((await owner(`/api/invite/check?code=${named.code}`)).body, { state: 'ok', name: 'Mona' }, 'first name only');
 });

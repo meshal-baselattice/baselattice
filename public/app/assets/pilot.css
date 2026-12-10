@@ -188,7 +188,7 @@
 @media (max-width:640px){.onboarding-page .chat-foot .gen.gen-ai p{flex:1 1 calc(100% - 52px)}}
 .gen-screen .rodo,.build-box .rodo{margin-bottom:4px}
 
-.gen.gen-ai,.flow-note{border-color:rgba(195,214,213,.35)!important;background:linear-gradient(100deg,#1c2729,#121212 70%)!important}
+.gen.gen-ai,.flow-note{border-color:#333!important;background:#141414!important}
 
 .interview-page .chat-head .rodo{margin:-6px 4px -6px 0}
 .gen.gen-ai .rodo{align-self:flex-end;margin-bottom:-4px}
@@ -196,7 +196,7 @@
 
 /* Notifications: a small dark card with a soft blue-grey mark, instead of a bright white bar. */
 .pilot-toast{display:flex;align-items:flex-start;gap:10px;width:max-content;max-width:min(420px,calc(100vw - 32px));margin:0 auto;padding:12px 16px 12px 14px;background:#1a1f20;color:#eef1f1;border:1px solid #2d3638;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:14px;line-height:1.45;text-align:left;animation:toast-in .22s ease-out}
-.pilot-toast::before{content:"";flex:0 0 8px;height:8px;margin-top:6px;border-radius:50%;background:#95b2b1;box-shadow:0 0 0 4px rgba(149,178,177,.18)}
+.pilot-toast::before{content:"";flex:0 0 8px;height:8px;margin-top:6px;border-radius:50%;background:#f4f4f4;box-shadow:0 0 0 4px rgba(255,255,255,.12)}
 .pilot-toast[hidden]{display:none}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){.pilot-toast{animation:none}}
@@ -205,3 +205,16 @@
 .access-gate h1{letter-spacing:-.02em}
 .access-gate input:-webkit-autofill,.access-gate input:-webkit-autofill:hover,.access-gate input:-webkit-autofill:focus{-webkit-text-fill-color:#f4f4f4;-webkit-box-shadow:0 0 0 1000px #0b0b0b inset;caret-color:#f4f4f4;transition:background-color 9999s}
 .access-gate .gate-secondary{justify-content:center}
+
+/* Privacy step: short promises; on phones the agreement and button stay in reach at the bottom. */
+.onboarding-page .consent-card .ticks li{padding-block:9px}
+.onboarding-page .consent-more{margin:0 0 20px;font-size:13px;color:var(--mute)}
+.onboarding-page .consent-bar .check{margin-bottom:12px}
+@media (max-width:639px){
+  .onboarding-page .consent-layout{padding-bottom:170px}
+  .onboarding-page .consent-card{border:0;background:transparent;padding:4px 0 0}
+  .onboarding-page .consent-card h1{font-size:30px}
+  .onboarding-page .consent-bar{position:fixed;z-index:20;left:0;right:0;bottom:0;padding:14px 20px max(14px,env(safe-area-inset-bottom));background:rgba(8,8,8,.96);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid #1f1f1f}
+  .onboarding-page .consent-bar .check{font-size:14px;margin-bottom:10px}
+  .onboarding-page .consent-bar .btn{min-height:52px;border-radius:999px}
+}

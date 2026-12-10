@@ -176,9 +176,8 @@
   // The second line says what Rodo noticed, so it is useful as well as friendly.
   function subLine() {
     const n = st.alerts.filter(a => !snoozed(a)).length;
-    if (n) return `${n === 1 ? 'One thing needs' : `${n} things need`} your attention. Let’s sort ${n === 1 ? 'it' : 'them'} out.`;
-    const track = window.BLWorkspace?.insight?.('track')?.text;
-    return track ? `Everything looks calm. ${track.split('.')[0]}.` : 'I’ve been keeping an eye on your tasks, money and risks.';
+    if (n) return `${n === 1 ? 'One thing needs' : `${n} things need`} you today.`;
+    return 'All calm today. I’m keeping an eye on things.';
   }
   const laterKey = a => `bl-later-${a.id || a.title}`;
   const snoozed = a => { try { return Number(localStorage.getItem(laterKey(a))) > Date.now(); } catch { return false; } };
@@ -192,7 +191,7 @@
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
         ${file ? `<div class="rz-file">${ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>` : ''}
-        <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="${big ? 2 : 1}" maxlength="2000" placeholder="${file ? 'Add a note about the file, or just send' : `Ask ${NAME} anything about your business…`}" ${off ? 'disabled' : ''}></textarea>
+        <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Add a note about the file, or just send' : (big ? `Ask ${NAME} anything…` : `Ask ${NAME} anything about your business…`)}" ${off ? 'disabled' : ''}></textarea>
         <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-label="Attach a spreadsheet or picture" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
@@ -215,20 +214,26 @@
     const track = window.BLWorkspace?.insight?.('track');
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
     const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-    return `<div class="rd-home">
-      <p class="rd-date">${date}</p>
-      <div class="rd-face">${R ? R.avatar(120, 'wave') : ''}</div>
-      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${esc(greet())}</h2>
-      <p class="rd-sub">${esc(subLine())}</p>
+    // The entrance plays once, after the data has loaded, so later refreshes stay still.
+    const loading = st.messages === null, enter = !loading && !st.homeShown;
+    if (enter) st.homeShown = true;
+    const away = [
+      ...rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-dot ${a.level === 'bad' ? 'bad' : 'warn'}" aria-hidden="true"></span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}${a.link ? `<a class="ws-link" href="${esc(a.link)}">Open</a>` : ''}</div></li>`),
+      ...(track ? [`<li><span class="rd-dot" aria-hidden="true"></span><div><b>${esc(track.text.split('.')[0])}.</b><p>${esc(track.text.split('.').slice(1).join('.').trim())}</p><button type="button" class="ws-link" data-ai="quick" data-k="track">See the plan</button></div></li>`] : []),
+    ];
+    return `<div class="rd-home${loading ? ' rd-loading' : enter ? ' rd-enter' : ''}">
+      <div class="rd-hero">
+        <div class="rd-live">${R ? R.avatar(150, 'wave') : ''}</div>
+        <p class="rd-date">${date}</p>
+        <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${esc(greet())}</h2>
+        <p class="rd-sub">${esc(subLine())}</p>
+      </div>
       ${composer(true)}
-      <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${loading ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${first ? nudgeCard(first[0], first[1]) : ''}
-      <section class="rd-away"><div class="rd-away-head"><h3>While you were away</h3><span>${rest.length + (track ? 1 : 0)} update${rest.length + (track ? 1 : 0) === 1 ? '' : 's'}</span></div>
-        <ul>${rest.slice(0, 4).map(([a, i]) => `<li><span class="rd-ic ${a.level === 'bad' ? 'bad' : ''}">${svg('M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0')}</span><div><b>${esc(nice(a.title))}</b>${a.detail ? `<p>${esc(nice(a.detail))}</p>` : ''}<button type="button" class="ws-link" data-ai="ask-about" data-i="${i}">Review with ${NAME}</button></div></li>`).join('')}
-        ${track ? `<li><span class="rd-ic">${svg('M9 4h6l1 2h3v15H5V6h3zM9 11h6M9 15h4')}</span><div><b>Your plan: ${esc(track.text.split('.')[0])}.</b><p>${esc(track.text.split('.').slice(1).join('.').trim())}</p><button type="button" class="ws-link" data-ai="quick" data-k="track">Review with ${NAME}</button></div></li>` : ''}</ul>
-      </section>
+      ${away.length ? `<section class="rd-away"><h3>While you were away</h3><ul>${away.join('')}</ul></section>` : ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">See our earlier conversation</button>` : ''}
-      <p class="rd-foot">${NAME} · Your business companion${creditLine() ? ` · ${creditLine()}` : ''}</p>
+      ${creditLine() ? `<p class="rd-foot">${creditLine()}</p>` : ''}
       ${NOTE()}
     </div>`;
   }

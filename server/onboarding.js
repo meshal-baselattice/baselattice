@@ -58,16 +58,39 @@ export async function sessionState(s) {
   };
 }
 const stateOf = async id => sessionState(await store.getSession(id));
+// ok | used | expired | invalid (unknown or withdrawn codes look the same).
+export function inviteState(inv) {
+  if (!inv || inv.revoked) return 'invalid';
+  if (inv.expires_at && inv.expires_at < new Date().toISOString()) return 'expired';
+  if ((inv.used_sessions || 0) >= (inv.max_sessions || 1)) return 'used';
+  return 'ok';
+}
+const INVITE_PROBLEM = {
+  invalid: 'We could not find that invitation. Check the code in your email.',
+  expired: 'This invitation has expired.',
+  used: 'This invitation has already been used.',
+};
 
 export function installOnboardingRoutes({ app }) {
+  /* Look at an invitation without using it, so the start page can greet the owner or explain a problem.
+     Gives only the state and the invited person's first name; rate limited like redeeming. */
+  app.get('/api/invite/check', wrap(async (req, res) => {
+    if (await limited(req, 'code-check', 20, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const code = clean(req.query?.code, 20).toUpperCase();
+    const inv = code ? await store.getInvite(code) : null;
+    const state = code ? inviteState(inv) : 'none';
+    // started: this browser already has a conversation (its own private cookie), so it can carry on.
+    const s = await loadSession(req).catch(() => null);
+    res.set('cache-control', 'no-store').json({ state, ...(state === 'ok' && inv.name ? { name: clean(inv.name, 60).split(/\s+/)[0] } : {}), ...(s ? { started: { status: s.status } } : {}) });
+  }));
+
   app.post('/api/invite/redeem', wrap(async (req, res) => {
     if (await limited(req, 'code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
     const code = clean(req.body?.code, 20).toUpperCase();
     const inv = code ? await store.getInvite(code) : null;
-    const expired = inv?.expires_at && inv.expires_at < new Date().toISOString();
-    const bad = () => res.status(400).json({ error: 'That invite code is not valid or has already been used.' });
-    if (!inv || inv.revoked || expired) return bad();
-    if (!(await store.useInvite(code))) return bad();
+    const bad = (state = inviteState(inv)) => res.status(400).json({ error: INVITE_PROBLEM[state] || INVITE_PROBLEM.invalid, state: state === 'ok' ? 'used' : state });
+    if (inviteState(inv) !== 'ok') return bad();
+    if (!(await store.useInvite(code))) return bad('used');
     const token = randomToken();
     // An invite made from an access request carries the business name the owner gave us.
     const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
