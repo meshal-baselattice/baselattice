@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BaseLattice — applied wording update</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#080808;color:#f4f4f4;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:40px 24px 80px}h1,h2{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(32px,6vw,52px)}h2{margin-top:40px;font-size:26px}p,li{color:#bdbdbd}a{color:#fff}small{color:#999}.status,.example{padding:22px;border:1px solid #333;border-radius:14px}.status strong{color:#fff}.example h2{margin-top:0}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px 10px;border-bottom:1px solid #333;vertical-align:top}th{font-weight:600}td{color:#bdbdbd}figure{margin:0}figure img{display:block;width:100%;border:1px solid #333;border-radius:12px}figcaption{color:#aaa;margin-top:10px}.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}@media(max-width:650px){.screens{grid-template-columns:1fr}figure{max-width:390px}}
+</style>
+<main>
+  <small>10 December 2026 · implementation record</small>
+  <h1>Clearer words across the journey.</h1>
+  <p class="status"><strong>Applied in the local checkout.</strong> These changes have not been committed, pushed or deployed. The earlier wording-recommendations report records proposals; this page records the implemented update.</p>
+  <section class="example">
+    <small>Current homepage copy</small>
+    <h2>More time to grow your business.</h2>
+    <p>Know what matters, who’s responsible and what comes next.</p>
+    <p><strong>Request free access</strong> · See a sample plan</p>
+  </section>
+  <h2>What changed across the product</h2>
+  <table>
+    <thead><tr><th>Area</th><th>Applied changes</th></tr></thead>
+    <tbody>
+      <tr><td>Public website</td><td>Benefit-led homepage, example plans and story; shorter headings, descriptions, navigation and CTAs. The fit-out example now opens with “Keep growth profitable.” Financial examples retain their assumptions.</td></tr>
+      <tr><td>Access requests</td><td>Clear request, invitation and success messages. Access remains subject to review; submission does not promise acceptance.</td></tr>
+      <tr><td>Planning and approval</td><td>Business story, growth choices, risks and responsibilities remain central. Consent, conversation, drafting, review, approval and workspace handoff use consistent wording.</td></tr>
+      <tr><td>Workspace and Rodo</td><td>Shorter greetings, suggestions, labels, forms, empty states and settings. Financial sections use “Customer invoices”, “Supplier bills” and “Revenue &amp; costs”. Team information uses “People &amp; roles”.</td></tr>
+      <tr><td>Emails and errors</td><td>Invitation, request acknowledgement and workspace access emails match the website. Recovery and limit messages give clear next steps without invented service deadlines.</td></tr>
+      <tr><td>Privacy and terms</td><td>Plain-language wording retains saved-chat, AI processing, voice, file, access, export and deletion details. Advisor support remains separately agreed.</td></tr>
+      <tr><td>Admin consistency</td><td>Standard sign-in wording and analytics display labels aligned with the new customer CTAs. Tracking identifiers remain unchanged.</td></tr>
+    </tbody>
+  </table>
+  <h2>One action at each step</h2>
+  <table>
+    <thead><tr><th>Step</th><th>Primary wording</th></tr></thead>
+    <tbody>
+      <tr><td>Public request</td><td>Request free access</td></tr>
+      <tr><td>Invitation</td><td>Start my plan</td></tr>
+      <tr><td>Generate draft</td><td>Create my plan</td></tr>
+      <tr><td>Approve reviewed draft</td><td>Approve my plan</td></tr>
+      <tr><td>Workspace handoff</td><td>Open my workspace</td></tr>
+    </tbody>
+  </table>
+  <h2>The important details remain clear</h2>
+  <ul>
+    <li>Single-use workspace sign-in links expire after five minutes. Saved workspace records persist.</li>
+    <li>The owner signs in. Adding people or roles does not grant accounts or access.</li>
+    <li>Conversations are saved. Suggested workspace-record changes require approval.</li>
+    <li>Early access is free. Guided support and future paid services require separate agreement.</li>
+    <li>Financial figures describe recorded data and illustrative assumptions, with no guaranteed business result.</li>
+  </ul>
+  <h2>Verification completed locally</h2>
+  <p><strong>69 automated tests passed. 199 browser checks passed. No JavaScript page errors were observed.</strong></p>
+  <p>The browser journey covered the public pages at 320, 390 and 1440 pixels; access request; invitation; business-story conversation; plan generation; review and approval; workspace sign-in and setup; 23 workspace destinations at each width; language selection; and an assistant suggestion saved only after approval. Customer email templates were rendered locally.</p>
+  <p>Checks used synthetic records, mock AI and disabled email. They do not verify live AI output, outgoing delivery, microphone recognition, production configuration or legal compliance. Product layout, CSS, calculations, authentication and stored-record schemas were not changed by this wording update. Shared mail, error and telemetry display wording is included in the local changes.</p>
+  <p><a href="verification/results.json">Browser check record</a> · <a href="verification/api-tests.log">Automated test log</a></p>
+  <h2>Mobile views from the update</h2>
+  <div class="screens">
+    <figure><a href="verification/home-390.png"><img src="verification/home-390.png" alt="Updated homepage with benefit-led headline and free-access CTA"></a><figcaption>Homepage</figcaption></figure>
+    <figure><a href="verification/rodo-390.png"><img src="verification/rodo-390.png" alt="Rodo with concise greeting and suggested next steps"></a><figcaption>Rodo</figcaption></figure>
+    <figure><a href="verification/workspace-390.png"><img src="verification/workspace-390.png" alt="Workspace with clear work and money labels"></a><figcaption>Workspace</figcaption></figure>
+  </div>
+</main>
+</html>

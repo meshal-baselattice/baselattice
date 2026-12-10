@@ -9,8 +9,8 @@
 
   const SCENES = [
     {
-      tag: 'Business story',
-      text: 'Sara wants to grow her bakery through repeat office orders. Convenient ordering and reliable delivery are central to her customer promise.',
+      tag: 'How the business grows',
+      text: 'Sara grows her bakery through repeat office orders. Customers value easy ordering and reliable delivery.',
       art: `<g class="s-in d1">
           <path d="M100 70h120v80H100z" ${line}/>
           <path d="M92 70l12-26h112l12 26z" ${line}/>
@@ -22,8 +22,8 @@
         <text class="s-in d3" x="160" y="36" text-anchor="middle" fill="${W}" font-size="12" font-weight="600">Sara's Bakery</text>`,
     },
     {
-      tag: 'Strategic choice',
-      text: 'She offers payment 30 days after delivery to win office accounts. That choice supports her growth strategy, while the business funds production before collecting payment.',
+      tag: 'The choice behind the offer',
+      text: 'Customers can pay 30 days after delivery. That helps win office accounts, but the bakery pays production costs before the money arrives.',
       art: `<g class="s-in d1"><rect x="70" y="40" width="96" height="112" rx="6" ${line}/>
           <path d="M86 64h64M86 80h64M86 96h40" stroke="${M}" stroke-width="2" stroke-linecap="round"/>
           <rect x="86" y="114" width="64" height="22" rx="11" fill="${W}"/><text x="118" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="#0a0a0a">Pay in 30 days</text></g>
@@ -31,8 +31,8 @@
         <text class="s-in d3" x="226" y="146" text-anchor="middle" fill="${G}" font-size="11" font-weight="600">More orders</text>`,
     },
     {
-      tag: 'Commercial risks',
-      text: 'Some invoices are paid after the agreed date. Last-minute changes also create additional production costs.',
+      tag: 'Risks to watch',
+      text: 'Some customers pay late. Last-minute order changes add production costs.',
       art: `<g class="s-in d1"><path d="M60 150h120" ${line}/>
           <rect x="70" y="120" width="18" height="30" fill="${G}" class="grow"/><rect x="100" y="100" width="18" height="50" fill="${G}" class="grow"/>
           <rect x="130" y="76" width="18" height="74" fill="${G}" class="grow"/><rect x="160" y="52" width="18" height="98" fill="${G}" class="grow"/></g>
@@ -43,8 +43,8 @@
           <text x="237" y="158" text-anchor="middle" font-size="9" fill="${R}">9:40 pm</text></g>`,
     },
     {
-      tag: 'Responsibilities to agree',
-      text: 'Without agreed approval and follow-up responsibilities, the cost of changes and overdue invoices can be harder to control.',
+      tag: 'Clear roles and decisions',
+      text: 'Sara needs someone to approve extra work and someone to follow up payments. The plan makes those responsibilities clear.',
       art: `<g class="s-in d1"><path d="M126 52h68M122 52c-8 14-12 30-12 48 0 30 22 48 50 48s50-18 50-48c0-18-4-34-12-48" ${line}/>
           <path d="M116 108c10 4 26 6 44 6s34-2 44-6v12c-6 16-24 26-44 26s-38-10-44-26z" fill="${G}" opacity=".85"/>
           <text x="160" y="92" text-anchor="middle" font-size="11" fill="${M}">profit</text></g>
@@ -52,16 +52,16 @@
         <g class="s-in d2"><text x="62" y="72" font-size="18" fill="${M}">?</text><text x="250" y="66" font-size="22" fill="${M}">?</text><text x="262" y="122" font-size="16" fill="${M}">?</text><text x="52" y="126" font-size="20" fill="${M}">?</text></g>`,
     },
     {
-      tag: 'Business action plan',
-      text: 'Her action plan sets out the trigger to act, the person responsible, the agreed response and the measure to review.',
+      tag: 'A plan to follow',
+      text: 'Each warning sign has a next step, a responsible person and a measure to review.',
       art: `<g class="s-in d1"><rect x="44" y="24" width="232" height="136" rx="8" ${line}/><path d="M44 54h232" stroke="${M}" stroke-width="1.5"/>
           <text x="60" y="44" fill="${W}" font-size="12" font-weight="600">Business action plan</text></g>
-        <g class="s-in d2" fill="${W}" font-size="10"><text x="60" y="78">Trigger</text><text x="60" y="100">Responsibility</text><text x="60" y="122">Action</text><text x="60" y="144">Measure</text></g>
+        <g class="s-in d2" fill="${W}" font-size="10"><text x="60" y="78">When to act</text><text x="60" y="100">Who acts</text><text x="60" y="122">Next step</text><text x="60" y="144">What to measure</text></g>
         <g class="s-in d3" stroke="${M}" stroke-width="3" stroke-linecap="round"><path d="M154 74h100M154 96h78M154 118h96M154 140h85"/></g>`,
     },
     {
-      tag: 'Example workflow',
-      text: 'In this example, an invoice five days overdue triggers an accounts reminder. Additional work is priced and approved before production begins.',
+      tag: 'The plan in practice',
+      text: 'Accounts follows up invoices five days after they fall due. The team agrees the price of extra work before production starts.',
       art: `<g class="s-in d1"><rect x="30" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="46" cy="70" r="5" fill="${R}"/>
           <text x="56" y="74" font-size="9" font-weight="700" fill="${M}">WATCH</text><text x="40" y="98" font-size="10" fill="${W}">Payment</text><text x="40" y="112" font-size="10" fill="${W}">5 days late</text></g>
         <g class="s-in d2"><rect x="120" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="136" cy="70" r="5" fill="${W}"/>
@@ -70,8 +70,8 @@
           <text x="236" y="74" font-size="9" font-weight="700" fill="${G}">REVIEW</text><text x="220" y="98" font-size="10" fill="${W}">Days</text><text x="220" y="112" font-size="10" fill="${W}">overdue</text></g>`,
     },
     {
-      tag: 'Review progress',
-      text: 'Sara keeps the 30-day terms and reviews payment delays and change approvals. BaseLattice helps draft the plan; the owner checks it and decides what to put into practice.',
+      tag: 'Review and adjust',
+      text: 'Sara reviews payment delays and change approvals. She checks what worked and decides the next steps.',
       art: `<g class="s-in d1"><rect x="42" y="28" width="236" height="124" rx="8" ${line}/><text x="58" y="51" fill="${W}" font-size="12" font-weight="600">Owner review</text><path d="M42 62h236" stroke="${M}"/></g>
         <g class="s-in d2" fill="${W}" font-size="11"><text x="60" y="88">Payment delays</text><text x="60" y="113">Changes approved</text><text x="60" y="138">Next action and owner</text></g>
         <g class="s-in d3" stroke="${M}" stroke-width="2" stroke-linecap="round"><path d="M208 84h48M208 109h48M208 134h48"/></g>`,

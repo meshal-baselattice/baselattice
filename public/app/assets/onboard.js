@@ -11,6 +11,7 @@ let answerDraft = '';
 let dialogTrigger = null;
 let pilotLinkBusy = false;
 let pilotAccessTimer = null;
+let rodoTeamIntro = null;
 
 /* Anonymous step events for our own usage report. Only the step and counts, never what was typed. */
 const STEP_EVENTS = { consent: 'privacy_accepted', answer: 'chat_message', map: 'map_edited', generate: 'plan_requested', revise: 'plan_revised', confirm: 'plan_confirmed', 'pilot-link': 'pilot_link', delete: 'data_deleted' };
@@ -36,6 +37,7 @@ function stepper(now) {
 
 function render() {
   if (!S) return;
+  rodoTeamIntro?.destroy(); rodoTeamIntro = null;
   releaseMapFocus(false);
   planObserver?.disconnect(); planChipObserver?.disconnect();
   view.setAttribute('aria-busy', 'false');
@@ -53,7 +55,7 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', fit); fit();
 }
 /* What Rodo does while drafting. Shown one after another while the draft runs in the background. */
-const GEN_STEPS = ['Reading your answers', 'Finding where you could lose money', 'Choosing what to fix first', 'Deciding who acts, and when', 'Setting measures you can track', 'Checking the plan against your numbers'];
+const GEN_STEPS = ['Bringing your answers together', 'Identifying business risks', 'Finding your priorities', 'Suggesting actions and responsibilities', 'Choosing measures of progress', 'Preparing your draft for review'];
 let genStarted = 0;
 function renderGenerating() {
   stepper(3);
@@ -62,11 +64,11 @@ function renderGenerating() {
   if (!genStarted) genStarted = Date.now();
   const at = Math.min(GEN_STEPS.length - 1, Math.floor((Date.now() - genStarted) / 14000));
   view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
-    ${Voice.avatar(180, 'thinking')}
-    <p class="onboarding-eyebrow">${Voice.NAME} is working on it</p>
+    ${Voice.avatar(180, 'thinking', 'researcher')}
+    <p class="onboarding-eyebrow">${Voice.getRoleMeta('researcher').fullLabel}</p>
     <h1 id="gen-h">${redraft ? 'Updating' : 'Building'} your action plan</h1>
     <ol class="gen-steps" role="status" aria-label="Progress">${GEN_STEPS.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${t}</li>`).join('')}</ol>
-    <p class="sub">This usually takes one to two minutes. You can keep this page open, or come back later with your private resume link.</p>
+    <p class="sub">Your draft is being prepared. You can return later using your private planning link.</p>
   </section>`;
   clearTimeout(pollTimer);
   pollTimer = setTimeout(async () => {
@@ -82,22 +84,25 @@ function renderGenerating() {
 function renderConsent() {
   stepper(1);
   view.innerHTML = `<div class="consent-layout"><section class="consent-card" aria-labelledby="consent-title">
-    <h1 id="consent-title">Your business stays yours.</h1>
-    <p class="lead">A few promises before we start.</p>
+    <p class="onboarding-eyebrow">Your business. Your control.</p>
+    <h1 id="consent-title">Before we get started.</h1>
+    <p class="lead">Your answers help Rodo draft your plan. Read how your information is used before you begin.</p>
+    ${window.RodoTeam?.html({ compact: true, selected: 'analyst' }) || ''}
     <ul class="ticks">
-      <li><b>Private.</b> Your answers are only used to build your plan.</li>
-      <li><b>AI helps, never trains.</b> Our AI provider reads your answers to ask good questions and draft your plan. They are not used to train AI models.</li>
+      <li><b>How your information is used.</b> The privacy notice explains access by the BaseLattice operator and service providers.</li>
+      <li><b>Rodo drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
       <li><b>Never sold.</b> We do not sell your business information.</li>
-      <li><b>Roles, not names.</b> Leave out names and contact details of customers or staff.</li>
-      <li><b>Yours to keep or delete,</b> whenever you choose.</li>
+      <li>Please leave out names and contact details of customers or staff. Roles are enough.</li>
+      <li><b>Your data controls.</b> Download or delete your planning and workspace records. The privacy notice explains which separate records remain.</li>
     </ul>
-    <p class="consent-more">How it all works, including who processes your answers: <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>.</p>
+    <p class="consent-more">Go at your own pace. Your sent answers save as you go.</p>
     <div class="consent-bar">
-      <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I’ve read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+      <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
       <div id="err" class="msg err" role="alert" hidden></div>
-      <button class="btn block" id="go" type="button">Begin the guided conversation</button>
+      <button class="btn block" id="go" type="button">Start my plan</button>
     </div>
   </section></div>`;
+  rodoTeamIntro = window.RodoTeam?.bind(view) || null;
   $('go').addEventListener('click', async () => {
     if ($('go').disabled) return;
     if (!$('agree').checked) { $('err').textContent = 'Please agree to the privacy notice to continue.'; $('err').hidden = false; $('agree').setAttribute('aria-invalid', 'true'); $('agree').focus(); return; }
@@ -107,7 +112,7 @@ function renderConsent() {
     $('go').textContent = 'Opening your conversation…';
     view.setAttribute('aria-busy', 'true');
     try { S = { ...S, ...(await api('/api/session/consent', { agree: true })) }; render(); window.scrollTo(0, 0); }
-    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Begin the guided conversation'; }
+    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Start my plan'; }
   });
 }
 
@@ -124,8 +129,8 @@ function mapHtml() {
   </li>`).join('');
   return `<details class="mapbox" id="mapbox" ${mapOpen ? 'open' : ''}>
     <summary><div class="maphead"><span>Your business summary</span><span>${done} of ${S.sections.length} parts complete</span></div>
-      <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Business map progress"><i style="width:${pct}%"></i></div>
-      <span class="sub">${mapOpen ? 'Tap to hide' : 'Tap to see what we have captured so far'}</span></summary>
+      <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Business summary progress"><i style="width:${pct}%"></i></div>
+      <span class="sub">${mapOpen ? 'Hide summary' : 'See what we have so far'}</span></summary>
     <ul class="secs">${items}</ul>
   </details>`;
 }
@@ -257,7 +262,7 @@ function renderInterview() {
     if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
     const who = `<span class="who vh">${Voice.NAME}</span>`;
     return i === lastAi && !sending
-      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle', 'analyst')}<p>${who}${esc(m.content)}</p></div>`
       : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
   }).join('');
   shownMsgs = S.messages.length;
@@ -265,9 +270,9 @@ function renderInterview() {
   const done = S.sections.filter(x => x.status === 'done').length;
   const started = S.sections.filter(x => x.status === 'partial').length;
   const gen = S.canGenerate ? `<div class="gen gen-ai">
-      ${Voice.avatar(54, 'idle')}
-      <p><b>${S.ready || S.turnsLeft === 0 ? 'I have the full picture of your business.' : 'I understand your business well enough to draft your action plan.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'I can build it now with AI.' : 'Each extra answer makes it more specific.'}</span></p>
-      <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Generate my action plan</button>
+      ${Voice.avatar(54, 'idle', 'analyst')}
+      <p><b>${S.ready || S.turnsLeft === 0 ? 'Your answers are ready for a draft.' : 'You can create your first draft now.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'Review it and make it yours.' : 'Add more detail, or review a draft first.'}</span></p>
+      <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
     </div>` : '';
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
@@ -293,13 +298,13 @@ function renderInterview() {
 
   view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? hello : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
+      ${welcome ? hello : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking', 'analyst')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         <div id="err" class="msg err" role="alert" hidden></div>
         <form class="composer" id="composer">
           <label for="answer" class="vh">Your answer</label>
-          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan.' : 'Leave out names of customers or staff.'}</span>
+          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your plan from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             ${canVoice ? `<button class="rz-btn${dictating ? ' on' : ''}" id="dictate" type="button" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate your answer'}">${Voice.ICONS.MIC}</button>` : ''}
@@ -329,7 +334,7 @@ function renderInterview() {
 
 function bindInterview() {
   const box = $('mapbox');
-  box.addEventListener('toggle', () => { mapOpen = box.open; box.querySelector('summary .sub').textContent = mapOpen ? 'Tap to hide' : 'Tap to see what we have captured so far'; });
+  box.addEventListener('toggle', () => { mapOpen = box.open; box.querySelector('summary .sub').textContent = mapOpen ? 'Hide summary' : 'See what we have so far'; });
   box.addEventListener('click', e => {
     const ed = e.target.closest('[data-edit]');
     if (ed) { editing = ed.dataset.edit; renderInterview(); $(`ed-${editing}`)?.focus(); }
@@ -468,8 +473,9 @@ function startTalk() {
   window.blLog?.('voice_talk');
   const lastAi = () => [...S.messages].reverse().find(m => m.role === 'assistant')?.content || '';
   Voice.conversation({
+    role: 'analyst', title: Voice.getRoleMeta('analyst').fullLabel,
     intro: lastAi,
-    send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Generate my action plan.`; return lastAi(); },
+    send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Create my plan.`; return lastAi(); },
     onClose: ({ draft }) => { if (draft) answerDraft = draft; renderInterview(); $('answer')?.focus(); },
   });
 }
@@ -542,19 +548,19 @@ function pilotReadyHtml() {
   const active = S.pilot?.status === 'active';
   const until = valid ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date(access.expires)) + ' UAE time' : '';
   const delivery = valid && access.email?.sent
-    ? `A sign-in link was sent${access.email.to ? ` to ${esc(access.email.to)}` : ' to your email'}.`
+    ? `Check ${access.email.to ? esc(access.email.to) : 'your email'} for your sign-in link.`
     : valid ? 'Email could not be sent. Use your private link below.' : '';
   return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
     <p class="onboarding-eyebrow">Step 3 · Your workspace</p>
-    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved. Prepare your workspace.'}</h2>
-    <p>${active ? 'Your project, responsibilities and progress are saved in your workspace.' : 'Your approved workflow, roles and measures are prepared. Open the workspace and choose one live project to begin.'}</p>
+    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved.'}</h2>
+    <p>${active ? 'Your project, responsibilities and progress are saved.' : 'Your tasks, roles and measures are ready. Add a live project to put your plan to work.'}</p>
     ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
     ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my workspace</a><button class="btn ghost" id="pilot-copy" type="button">Copy sign-in link</button></div>
-      <p class="pilot-access-note">The sign-in link works once, until ${esc(until)}. Expiry of the link does not delete your saved workspace.</p>
+      <p class="pilot-access-note">Sign-in links work once and expire after five minutes. This one expires at ${esc(until)}. Your workspace stays saved.</p>
       <button class="linkbtn" id="pilot-new" type="button">Get a new sign-in link</button>`
-      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Prepare my workspace'}</button></div>
-      <p class="pilot-access-note">${access ? 'That sign-in link has expired. Get a new one to open your saved workspace.' : 'A private sign-in link gives you access to the workspace prepared from this plan.'}</p>`}
-    <p class="pilot-access-note">Workspace access does not confirm advisor support. For support or an advisor enquiry, contact <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
+      : `<div class="pilot-ready-actions"><button class="btn" id="pilot-new" type="button">${prepared ? 'Get sign-in link' : 'Set up my workspace'}</button></div>
+      <p class="pilot-access-note">${access ? 'This link has expired. Get a new one to open your saved workspace.' : 'Get a private sign-in link to open your workspace.'}</p>`}
+    <p class="pilot-access-note">Advisor support requires separate confirmation. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
     <p class="sub" id="pilot-copy-status" role="status" hidden></p>
     <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
   </section>`;
@@ -581,7 +587,7 @@ function bindPilotAccess() {
     const button = e.currentTarget;
     const original = button.textContent;
     button.disabled = true;
-    button.textContent = 'Preparing your secure link…';
+    button.textContent = 'Preparing your sign-in link…';
     $('pilot-access-error').hidden = true;
     document.querySelector('.pilot-ready').setAttribute('aria-busy', 'true');
     try {
@@ -601,10 +607,10 @@ function bindPilotAccess() {
     if (!current || current.expires <= Date.now()) { refreshPilotCard(); return; }
     try {
       await navigator.clipboard.writeText(current.url);
-      $('pilot-copy-status').textContent = 'Link copied. Keep it private; it lasts 5 minutes.';
+      $('pilot-copy-status').textContent = 'Link copied. Keep it private; use it before its expiry.';
       $('pilot-copy-status').hidden = false;
     } catch {
-      openDialog(`<h2 id="dlg-h">Copy your workspace access link</h2><p>This private link signs you in once and lasts 5 minutes.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private workspace access link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
+      openDialog(`<h2 id="dlg-h">Copy your sign-in link</h2><p>Keep this link private. It works once; the five-minute expiry still applies.</p><input class="pilot-link-fallback" id="pilot-copy-url" readonly aria-label="Private workspace sign-in link" value="${esc(current.url)}"><div class="row"><button class="btn ghost" type="button" data-close>Done</button></div>`);
       $('pilot-copy-url').select();
     }
   });
@@ -638,7 +644,7 @@ function renderFramework() {
       <div class="watch-b">
         ${p ? `<div class="do"><p class="k">What to do</p><p class="do-t">${esc(p.next_move)}</p>
           <p class="chips"><span>Who: <b>${esc(p.owner_role)}</b></span><span>By when: <b>${esc(p.due)}</b></span></p></div>` : ''}
-        ${hasMsg ? `<div><p class="k">Message to send</p><p class="bubble">${esc(p.customer_message)}</p>${p.approved_by ? `<p class="approve">Approved by: <b>${esc(p.approved_by.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim())}</b></p>` : ''}
+        ${hasMsg ? `<div><p class="k">Draft customer message</p><p class="bubble">${esc(p.customer_message)}</p>${p.approved_by ? `<p class="approve">For review by: <b>${esc(p.approved_by.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim())}</b></p>` : ''}
           <button class="linkbtn copy" type="button" data-copy="${esc(p.customer_message)}">Copy message</button></div>` : ''}
         <details class="play-more"><summary>Why it matters and your limits</summary>
           <ul class="facts">
@@ -675,12 +681,12 @@ function renderFramework() {
     </div></nav>
 
     <ol class="flow-strip" aria-label="Where you are">
-      <li class="done"><span>1</span>We understood your business</li>
+      <li class="done"><span>1</span>Your business story</li>
       <li class="${confirmed ? 'done' : 'now'}"${confirmed ? '' : ' aria-current="step"'}><span>2</span>${confirmed ? 'Action plan approved' : 'Review your action plan'}</li>
       <li class="${confirmed ? 'now' : ''}"${confirmed ? ' aria-current="step"' : ''}><span>3</span>Your workspace</li>
     </ol>
 
-    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave')}<p><b>${Voice.NAME} drafted this plan from your answers.</b> Check it, then approve it to build your workspace.</p></div>`}
+    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave', 'researcher')}<p><b>${Voice.getRoleMeta('researcher').fullLabel}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
 
     <section class="part" id="p-glance" aria-labelledby="h-glance">
       <p class="onboarding-eyebrow">Your business action plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>
@@ -692,11 +698,11 @@ function renderFramework() {
         <a class="g-tile go" href="#p-start"><span class="k">Start with</span><b>${esc(f.first_workflow.name)}</b></a>
       </div>
       <p class="g-money"><span class="k">How you make money</span>${esc(f.how_it_makes_money)}</p>
-      ${confirmed ? '' : `<p class="sub">Review the decisions and assumptions before confirming. Request corrections where the draft does not reflect your business.${S.status === 'interview' ? ' Use Request changes to include details added since this draft.' : ''}</p>`}
+      ${confirmed ? '' : `<p class="sub">Check that the decisions and assumptions reflect your business. Request changes before approving.${S.status === 'interview' ? ' Use Request changes to include details added since this draft.' : ''}</p>`}
     </section>
 
     <section class="part" id="p-strategy" aria-labelledby="h-strategy">
-      ${head('strategy', 1, 'Your strategy', 'The risk you take on purpose to win customers.')}
+      ${head('strategy', 1, 'What makes your business work', 'The choices behind your customer offer, and the risks to review.')}
       <blockquote class="quote">${esc(f.strategy.name)}</blockquote>
       <div class="rows">
         <div class="row"><p class="k">What you offer</p><p>${esc(f.strategy.what_you_offer)}</p></div>
@@ -706,41 +712,41 @@ function renderFramework() {
     </section>
 
     <section class="part" id="p-journey" aria-labelledby="h-journey">
-      ${head('journey', 2, 'Your journey', 'Each step, the value it creates, and the moment to watch.')}
+      ${head('journey', 2, 'See how work moves', 'What each step delivers, and what needs attention.')}
       <ol class="journey">${f.stages.map((st, i) => `<li><span class="j-n">${i + 1}</span><div><b>${esc(st.name)}</b><p class="sub">${esc(st.what_happens)}</p>
         <p class="vr good"><i aria-hidden="true"></i><span class="vh">Value: </span>${esc(st.value_created)}</p><p class="vr bad"><i aria-hidden="true"></i><span class="vh">Watch: </span>${esc(st.risk)}</p></div></li>`).join('')}</ol>
     </section>
 
     <section class="part" id="p-watch" aria-labelledby="h-watch">
-      ${head('watch', 3, 'Watch list', `${f.signals.length} moments that protect your profit, cash and customers. Tap each one to see what to do.`)}
+      ${head('watch', 3, 'Be ready when things change', `${f.signals.length} warning signs to review. Open each one for the proposed next step.`)}
       <div class="watches">${watch}</div>
     </section>
 
     <section class="part" id="p-numbers" aria-labelledby="h-numbers">
-      ${head('numbers', 4, 'Measures of progress', 'Review each proposed measure and how it is calculated. Process indicators, such as approvals completed, are different from financial results.')}
+      ${head('numbers', 4, 'See what is changing', 'Check each measure and its calculation. Completed actions show progress; they do not prove a financial result.')}
       <div class="tiles">${numbers}</div>
     </section>
 
     <section class="part" id="p-start" aria-labelledby="h-start">
       ${head('start', 5, 'Start here', esc(f.first_workflow.why_first))}
       <p class="start-name">${esc(f.first_workflow.name)}</p>
-      <p class="sub">Use this checklist to review the proposed steps. Track completion of real work in your workspace.</p>
+      <p class="sub">Review the proposed steps here. Track completed work in your workspace.</p>
       <ol class="todo">${f.first_workflow.steps.map((st, i) => `<li><label><input type="checkbox" data-step="${i}" aria-label="Reviewed step ${i + 1}: ${esc(st)}" ${saved.steps.includes(i) ? 'checked' : ''}><span>${esc(st)}</span></label></li>`).join('')}</ol>
       <h3 class="roles-h">Who does what</h3>
       <ul class="roles">${f.roles.map(r => `<li><b>${esc(r.role)}</b><span>${esc(r.responsibilities)}</span></li>`).join('')}</ul>
     </section>
 
     <section class="part" id="p-check" aria-labelledby="h-check">
-      ${head('check', 6, confirmed ? 'Assumptions reviewed' : 'Check and confirm', confirmed ? '' : 'Review every assumption. Mark anything inaccurate or uncertain as Needs a change, then request the corrections together before confirming.')}
+      ${head('check', 6, confirmed ? 'Your assumptions are reviewed' : 'Make the plan yours', confirmed ? '' : 'Check every assumption. Mark anything inaccurate or uncertain as Needs a change, then request the corrections before approving.')}
       ${checks ? `<ul class="checks">${checks}</ul>` : ''}
       <div class="actions">
         ${confirmed ? '' : `<p class="ready" id="ready" aria-live="polite"></p>
         <div class="msg err" id="review-error" role="alert" hidden></div>
-        <button class="btn ghost" id="review-retry" type="button" hidden>Save review again</button>
+        <button class="btn ghost" id="review-retry" type="button" hidden>Retry saving review</button>
         <p class="sub" id="review-support" hidden>No automatic revisions remain. Keep this plan as a draft and email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the correction. Sending an enquiry does not confirm advisor support.</p>
-        <button class="btn" id="confirm" type="button">${SPARK}Approve and build my workspace</button>
-        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Ask for changes (${S.revisionsLeft} left)</button>
-        <p class="sub next-note">Next: ${Voice.NAME} sets up your workspace from this plan. You can still add and change everything there.</p>`}
+        <button class="btn" id="confirm" type="button">${SPARK}Approve my plan</button>
+        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>
+        <p class="sub next-note">Next, your plan becomes tasks, roles and measures in your workspace. You can edit those records.</p>`}
         <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
       </div>
       <div id="err" class="msg err" role="alert" hidden style="margin-top:14px"></div>
@@ -760,17 +766,17 @@ function renderFramework() {
     const change = f.assumptions.filter((_, i) => reviewChecks[i] === 'change').length;
     const open = f.assumptions.filter((_, i) => !['right', 'change'].includes(reviewChecks[i])).length;
     el.textContent = reviewPending ? 'Saving your assumption review…'
-      : reviewError ? 'Your latest review has not been saved. Resolve this before confirming.'
-      : change ? `${change} assumption${change === 1 ? ' needs' : 's need'} a correction. Request the changes together before confirming.`
-      : open ? `Review ${open} remaining assumption${open === 1 ? '' : 's'} before confirming.`
-      : 'Your assumptions are reviewed and saved. Confirm when the plan accurately reflects your business.';
+      : reviewError ? 'Your latest review has not been saved. Resolve this before approving.'
+      : change ? `${change} assumption${change === 1 ? ' needs' : 's need'} a correction. Request the changes together before approving.`
+      : open ? `Review ${open} remaining assumption${open === 1 ? '' : 's'} before approving.`
+      : 'Your assumptions are reviewed and saved. Approve when the plan accurately reflects your business.';
     $('confirm').disabled = !canConfirm();
     $('revise').disabled = !S.revisionsLeft || reviewPending;
     $('review-error').textContent = reviewError;
     $('review-error').hidden = !reviewError;
     $('review-retry').hidden = !reviewError;
     $('review-retry').disabled = reviewPending;
-    $('review-retry').textContent = reviewReload ? 'Reload the latest plan' : 'Save review again';
+    $('review-retry').textContent = reviewReload ? 'Reload the latest plan' : 'Retry saving review';
     $('review-support').hidden = !change || Boolean(S.revisionsLeft);
   };
   const flushReview = async () => {
@@ -888,7 +894,7 @@ function showBuilding() {
   const el = document.createElement('div');
   el.className = 'build-layer';
   el.setAttribute('role', 'status');
-  const steps = ['Saving your approved plan', 'Adding your first workflow as tasks', 'Adding your team roles', 'Adding the moments to watch', 'Preparing your private sign-in'];
+  const steps = ['Saving your approved plan', 'Preparing your first tasks', 'Adding your roles and responsibilities', 'Adding your warning signs', 'Preparing your private sign-in'];
   el.innerHTML = `<div class="build-box">${Voice.avatar(160, 'thinking')}<h2>Building your workspace</h2><ol class="gen-steps">${steps.map((t, i) => `<li class="${i === 0 ? 'now' : ''}">${t}</li>`).join('')}</ol></div>`;
   document.body.appendChild(el);
   const items = [...el.querySelectorAll('li')];
@@ -939,38 +945,38 @@ document.addEventListener('keydown', e => {
 });
 
 function reviseDialog(prefill = '') {
-  openDialog(`<h2 id="dlg-h">What should we change?</h2>
-    <p class="sub">Describe what is wrong or missing. We will redraft your plan. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
+  openDialog(`<h2 id="dlg-h">Make your changes clear</h2>
+    <p class="sub">Describe what is wrong or missing. Rodo will prepare a new draft. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
     <label for="fb">Your changes</label><textarea id="fb" maxlength="2000" placeholder="For example: the final payment is due on handover, not 7 days after.">${esc(prefill)}</textarea>
     <div id="dlg-err" class="msg err" role="alert" hidden></div>
-    <div class="row"><button class="btn" id="fb-go" type="button">Update my business action plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
+    <div class="row"><button class="btn" id="fb-go" type="button">Update my plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
   $('fb-go').addEventListener('click', async () => {
     const feedback = $('fb').value.trim();
     if (!feedback) { $('dlg-err').textContent = 'Please describe the change.'; $('dlg-err').hidden = false; return; }
     $('fb-go').disabled = true; $('fb-go').textContent = 'Starting…';
     try { S = { ...S, ...(await api('/api/session/revise', { feedback })) }; closeDialog(); window.scrollTo(0, 0); render(); }
-    catch (e) { $('dlg-err').textContent = e.message; $('dlg-err').hidden = false; $('fb-go').disabled = false; $('fb-go').textContent = 'Update my business action plan'; }
+    catch (e) { $('dlg-err').textContent = e.message; $('dlg-err').hidden = false; $('fb-go').disabled = false; $('fb-go').textContent = 'Update my plan'; }
   });
 }
 
 function deleteDialog() {
-  openDialog(`<h2 id="dlg-h">Delete your onboarding and workspace?</h2>
+  openDialog(`<h2 id="dlg-h">Delete your plan and workspace</h2>
     <p>This removes your answers, business summary, plans, workspace records and sign-in details. It cannot be undone. Download your data first if you need a copy. Separate requests, invitation and usage records are retained as explained in the <a href="/privacy">privacy notice</a>.</p>
     <div class="row"><button class="btn" id="del-go" type="button">Delete onboarding and workspace</button><button class="btn ghost" type="button" data-close>Keep my data</button></div>`);
   $('del-go').addEventListener('click', async () => {
     $('del-go').disabled = true; $('del-go').textContent = 'Deleting…';
     try { await api('/api/session/delete', {}); closeDialog(); S = null; $('save-exit').hidden = true; $('stepper').innerHTML = ''; $('where').textContent = '';
-      view.innerHTML = `<div class="narrow card"><h2>Your onboarding and workspace have been deleted.</h2><p>Separate request and usage records are retained as explained in the <a href="/privacy">privacy notice</a>. For questions, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p><a class="btn" href="/">Back to the website</a></div>`; }
+      view.innerHTML = `<div class="narrow card"><h2>Your plan and workspace are deleted.</h2><p>Separate request, invitation and usage records remain as explained in the <a href="/privacy">privacy notice</a>. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p><a class="btn" href="/">Back to the website</a></div>`; }
     catch (e) { closeDialog(); showErr(e.message); }
   });
 }
 
 $('save-exit').addEventListener('click', () => {
-  openDialog(`<h2 id="dlg-h">Continue later</h2>
-    <p>Your sent answers are saved. On this device, just come back to this page. On another device, use your private resume link:</p>
+  openDialog(`<h2 id="dlg-h">Pick up where you left off</h2>
+    <p>Your sent answers are saved. Return to this page on this device, or use your private planning link on another device:</p>
     ${S?.status === 'interview' && answerDraft.trim() ? '<p class="msg">You have an unsent answer. Choose “Keep going” and send it before leaving to save it.</p>' : ''}
-    <div class="copyrow"><input id="rl" readonly value="${esc(S?.resumeUrl || '')}" aria-label="Resume link"><button class="btn sm" id="cp" type="button">Copy</button></div>
-    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your onboarding.</p>
+    <div class="copyrow"><input id="rl" readonly value="${esc(S?.resumeUrl || '')}" aria-label="Private planning link"><button class="btn sm" id="cp" type="button">Copy link</button></div>
+    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your saved planning conversation.</p>
     <div class="row"><a class="btn ghost" href="/">Go to the website</a><button class="btn ghost" type="button" data-close>Keep going</button></div>`);
   $('cp').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('rl').value); $('cp').textContent = 'Copied'; } catch { $('rl').select(); }
@@ -981,7 +987,7 @@ $('save-exit').addEventListener('click', () => {
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>We could not find your onboarding</h2><p>${esc(err.status === 401 ? 'Use your invite code to start, or open your resume link.' : err.message)}</p><a class="btn" href="/start">Go to the start page</a></div>`;
+  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start">Continue with your code</a></div>`;
 });
 }
 

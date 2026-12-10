@@ -29,6 +29,31 @@
 @keyframes rd-think{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(-3.5deg)}}
 @media (prefers-reduced-motion:reduce){.rodo,.rodo::after,.rodo .rd-head{animation:none!important}}
 
+/* New Rodo companions. Background positioning selects whole, aligned frames;
+   steps(1,end) prevents any neighbouring frame from sliding through the crop. */
+.rodo-role{width:calc(var(--s) * var(--role-ratio,1));overflow:visible;isolation:isolate}
+.rodo-role .rd-role-frame{display:block;position:relative;z-index:1;width:100%;height:100%;background-image:var(--rodo-sheet);background-repeat:no-repeat;background-size:300% 200%;background-position:0 0;transform-origin:50% 100%}
+.rodo-role[data-state=idle]{animation:rd-role-breathe 4.8s ease-in-out infinite}
+.rodo-role[data-state=idle] .rd-role-frame{animation:rd-role-blink 6.8s steps(1,end) infinite}
+.rodo-role[data-state=blink]{animation:none}
+.rodo-role[data-state=blink] .rd-role-frame{background-position:50% 0}
+.rodo-role[data-state=listening]{animation:rd-role-listen 3.6s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=listening] .rd-role-frame{animation:rd-role-blink 8.2s steps(1,end) infinite}
+.rodo-role[data-state=wave]{animation:rd-role-wave 2.5s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=wave] .rd-role-frame{background-position:100% 0;animation:rd-role-wave-frames .85s steps(1,end) infinite}
+.rodo-role[data-state=thinking]{animation:rd-role-think 4.6s ease-in-out infinite;transform-origin:50% 100%}
+.rodo-role[data-state=thinking] .rd-role-frame{background-position:50% 100%}
+.rodo-role[data-state=speaking]{animation:rd-role-breathe 2.2s ease-in-out infinite}
+.rodo-role[data-state=speaking] .rd-role-frame{background-position:100% 100%;animation:rd-role-speak-frames .76s steps(1,end) infinite}
+@keyframes rd-role-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes rd-role-blink{0%,45%,48%,100%{background-position:0 0}46%,47%{background-position:50% 0}}
+@keyframes rd-role-listen{0%,100%{transform:rotate(1deg)}50%{transform:rotate(1.8deg) translateY(-1px)}}
+@keyframes rd-role-wave{0%,100%{transform:rotate(-.7deg)}50%{transform:rotate(.7deg)}}
+@keyframes rd-role-wave-frames{0%,49.99%{background-position:100% 0}50%,100%{background-position:0 100%}}
+@keyframes rd-role-think{0%,100%{transform:rotate(-.5deg)}50%{transform:rotate(-1.2deg) translateY(-1px)}}
+@keyframes rd-role-speak-frames{0%,49.99%{background-position:100% 100%}50%,100%{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.rodo-role,.rodo-role::after,.rodo-role .rd-role-frame{animation:none!important;transition:none!important}}
+
 /* The glowing "Ask Rodo" pill */
 .rodo-pill{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--rodo-2);border-radius:999px;background:#141414;color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 0 18px var(--rodo-glow),inset 0 0 12px rgba(255,255,255,.06);transition:box-shadow .2s,transform .2s}
 .rodo-pill:hover{box-shadow:0 0 28px var(--rodo-glow),inset 0 0 14px rgba(255,255,255,.1);transform:translateY(-1px)}

@@ -1,0 +1,33 @@
+{
+  "passed": 20,
+  "checks": [
+    "Old blocked task appears in current attention",
+    "Alert panel fits 320",
+    "Alert panel fits 390",
+    "Alert panel fits 1440",
+    "Snooze saved on server",
+    "Snoozed alert survives full page reload",
+    "Prepared follow-up needs approval",
+    "Approval creates one follow-up task",
+    "Rodo retrieves task older than latest sixty",
+    "Rodo displays record evidence",
+    "Scheduled watch requires explicit saved opt-in",
+    "Watch saves owner timezone",
+    "Manual review persists scheduled review status",
+    "Watch runs without an open workspace",
+    "Background text request queued",
+    "Reload resumes and completes queued request",
+    "Opt-out removes scheduled registry",
+    "Opted-out watch does not run",
+    "Export contains alert choices and review results",
+    "No browser JavaScript errors"
+  ],
+  "screens": [
+    "attention-390.png",
+    "prepare-390.png",
+    "task-query-390.png",
+    "watch-settings-390.png"
+  ],
+  "errors": [],
+  "mode": "Integrated local app; mock AI; synthetic records; email disabled; no microphone"
+}

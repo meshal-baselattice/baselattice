@@ -378,6 +378,20 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-ai-alerts p { margin: 0; color: var(--mute); }
 .ws-ai-alerts .ns span { color: var(--ink); font-weight: 600; }
 .ws-ai-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ws-ai-watch { display: flex; align-items: flex-start; gap: 12px; }
+.ws-ai-watch > p { flex: 1; }
+.ws-ai-watch > button { flex-shrink: 0; }
+.ws-ai-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-ai-filters [aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.ws-ai-error { margin: 0; padding: 12px; border: 1px solid var(--line2); border-radius: var(--r); color: var(--mute); font-size: 13px; }
+.ws-ai-sources { display: grid; gap: 5px; margin-top: 8px; font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.ws-ai-sources > span { font-weight: 600; }
+.ws-ai-sources ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.ws-ai-sources li { display: grid; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; }
+.ws-ai-sources a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.ws-ai-sources small { display: block; font-size: 11px; color: var(--faint); }
+.rd-nudge .rd-next b { font-size: 12px; }
+.rd-away .rd-watch-state { margin: 10px 0 0; }
 @media (min-width: 900px) {
   .ws-ai-fab { bottom: 24px; right: 24px; }
   .ws-ai-box { width: 440px; border-left: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -427,6 +441,8 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-rem.done .ws-rem-t b { color: var(--mute); text-decoration: line-through; font-weight: 500; }
 .ws-h3 { margin: 22px 0 8px; font-size: 15px; color: var(--mute); }
 .ws-check { gap: 10px; align-items: center; }
+.ws .ws-form label:has(> input[type=checkbox]) { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.ws .ws-form input[type=checkbox] { appearance: auto; width: 20px; height: 20px; min-height: 20px; padding: 0; margin: 0; flex: 0 0 20px; accent-color: var(--accent); }
 .ws-move { max-width: 520px; }
 .ws-move-body { display: grid; gap: 12px; justify-items: start; }
 .ws-move-body h2 { margin: 4px 0 0; font-size: 22px; }

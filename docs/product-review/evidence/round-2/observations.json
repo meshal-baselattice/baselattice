@@ -1,0 +1,224 @@
+{
+  "reviewedOn": "2026-12-10",
+  "worktree": "/Users/meshal/Documents/MY-PROJECTS/BaseLattice-pilot",
+  "mode": "Isolated local app; synthetic records; mock AI; disabled email; microphone and Notification simulated; no real audio captured",
+  "routes": [
+    {
+      "route": "rodo",
+      "title": "Rodo",
+      "fits": true
+    },
+    {
+      "route": "home",
+      "title": "Today",
+      "fits": true
+    },
+    {
+      "route": "workspace",
+      "title": "Workspace",
+      "fits": true
+    },
+    {
+      "route": "insights",
+      "title": "Profit & loss",
+      "fits": true
+    },
+    {
+      "route": "strategy",
+      "title": "Plan & results",
+      "fits": true
+    },
+    {
+      "route": "tasks",
+      "title": "Tasks",
+      "fits": true
+    },
+    {
+      "route": "team",
+      "title": "Team",
+      "fits": true
+    },
+    {
+      "route": "customers",
+      "title": "Customers",
+      "fits": true
+    },
+    {
+      "route": "suppliers",
+      "title": "Suppliers",
+      "fits": true
+    },
+    {
+      "route": "sales-orders",
+      "title": "Sales orders",
+      "fits": true
+    },
+    {
+      "route": "purchase-orders",
+      "title": "Purchase orders",
+      "fits": true
+    },
+    {
+      "route": "receipts",
+      "title": "Payments received",
+      "fits": true
+    },
+    {
+      "route": "products",
+      "title": "Products & stock",
+      "fits": true
+    },
+    {
+      "route": "contracts",
+      "title": "Contracts",
+      "fits": true
+    },
+    {
+      "route": "reminders",
+      "title": "Reminders",
+      "fits": true
+    },
+    {
+      "route": "risks",
+      "title": "Risks",
+      "fits": true
+    },
+    {
+      "route": "settings",
+      "title": "Settings",
+      "fits": true
+    }
+  ],
+  "observations": [
+    {
+      "id": "PAY-01",
+      "title": "Receipt register does not allocate partial payment to invoice",
+      "visible": "Money in\nMoney out\nProfit & loss\n\nPayments that have actually reached you: bank transfers, cash, cards and cheques. This is cash in, not what customers owe.\n\nReceived this month\nAED\n300.00\n1 payment\nCustomers still owe\nAED\n1,000.00\nSearch payment receiveds\nAdd payment received\nDate\tFrom\tAmount\n10 Dec\tAcme\tAED 300.00",
+      "storedInvoice": {
+        "type": "invoice",
+        "customer": "Acme",
+        "number": "QA-INV-1",
+        "amount": 1000,
+        "issued": "2026-12-01",
+        "due": "2026-12-01",
+        "status": "sent",
+        "id": "68871898852c33a8",
+        "revision": 1,
+        "created_at": "2026-12-10T07:19:49.885Z",
+        "updated_at": "2026-12-10T07:19:49.885Z"
+      }
+    },
+    {
+      "id": "PARTY-01",
+      "title": "Customer rename loses financial balance association",
+      "before": "The businesses and people you sell to. Roles are enough for contacts; leave out personal details you do not need.\n\nSearch customers\nAdd customer\nCustomer\tOwes you\nAAcme\tAED 1,000.00 Late",
+      "after": "The businesses and people you sell to. Roles are enough for contacts; leave out personal details you do not need.\n\nSearch customers\nAdd customer\nCustomer\tOwes you\nALAcme LLC\t–"
+    },
+    {
+      "id": "CONTRACT-01",
+      "title": "Customer and supplier contract values are summed together",
+      "visible": "Agreements with customers and suppliers: what was agreed, payment terms, and when each one ends or needs a renewal decision.\n\nActive\n2\nDecide in the next 45 days\n0\nActive contract value\nAED\n180,000.00\nSearch contracts\nAdd contract\nContract\tWith\tEnds\nCustomer agreement\tAcme LLC\nWith a customer\t–\nSupplier agreement\tExample Supplier\nWith a supplier\t–"
+    },
+    {
+      "id": "PO-01",
+      "title": "Draft purchase order counted as waiting to arrive",
+      "visible": "What you have ordered from suppliers. Mark it received when it arrives, then billed when the supplier’s bill comes in.\n\nWaiting to arrive\n1\nValue on order\nAED\n5,000.00\nReceived, not billed\n0\nSearch purchase orders\nAdd purchase order\nSupplier\tValue\tStatus\nExample Supplier\tAED 5,000.00\tDraft"
+    },
+    {
+      "id": "RODO-01",
+      "title": "Project answer reports only four projects as total and says on track despite an omitted overdue project",
+      "actualOpenProjects": 5,
+      "omittedProject": "Review project 5",
+      "answer": {
+        "text": "You have 4 open projects. They all look on track.",
+        "html": "<article class=\"rc-proj\"><div class=\"rc-proj-top\"><div><b>Review project 1</b><span>No customer set</span><em class=\"good\">On track</em></div><strong>0%</strong></div>\n          <div class=\"ws-meter\"><i style=\"width:0%\"></i></div>\n          <dl class=\"rc-dl\"><div><dt>Value</dt><dd>AED 250,000.00</dd></div><div><dt>Profit so far</dt><dd class=\"\">AED 0.00</dd></div><div><dt>Tasks</dt><dd>0 / 0</dd></div></dl>\n          </article><article class=\"rc-proj\"><div class=\"rc-proj-top\"><div><b>Review project 2</b><span>No customer set</span><em class=\"good\">On track</em></div><strong>0%</strong></div>\n          <div class=\"ws-meter\"><i style=\"width:0%\"></i></div>\n          <dl class=\"rc-dl\"><div><dt>Value</dt><dd>AED 250,000.00</dd></div><div><dt>Profit so far</dt><dd class=\"\">AED 0.00</dd></div><div><dt>Tasks</dt><dd>0 / 0</dd></div></dl>\n          </article><article class=\"rc-proj\"><div class=\"rc-proj-top\"><div><b>Review project 3</b><span>No customer set</span><em class=\"good\">On track</em></div><strong>0%</strong></div>\n          <div class=\"ws-meter\"><i style=\"width:0%\"></i></div>\n          <dl class=\"rc-dl\"><div><dt>Value</dt><dd>AED 250,000.00</dd></div><div><dt>Profit so far</dt><dd class=\"\">AED 0.00</dd></div><div><dt>Tasks</dt><dd>0 / 0</dd></div></dl>\n          </article><article class=\"rc-proj\"><div class=\"rc-proj-top\"><div><b>Review project 4</b><span>No customer set</span><em class=\"good\">On track</em></div><strong>0%</strong></div>\n          <div class=\"ws-meter\"><i style=\"width:0%\"></i></div>\n          <dl class=\"rc-dl\"><div><dt>Value</dt><dd>AED 250,000.00</dd></div><div><dt>Profit so far</dt><dd class=\"\">AED 0.00</dd></div><div><dt>Tasks</dt><dd>0 / 0</dd></div></dl>\n          </article><div class=\"rc-links\"><a class=\"rc-pill\" href=\"#projects\">Open projects</a><a class=\"rc-pill\" href=\"#tasks\">View tasks</a></div>"
+      }
+    },
+    {
+      "id": "RODO-02",
+      "title": "Cash-flow quick answer is an invoice-based revenue/cost summary",
+      "answer": {
+        "text": "This month you’ve invoiced AED 1,000.00 and recorded AED 0.00 in costs, so a profit of AED 1,000.00. Customers owe you AED 1,000.00, and AED 1,000.00 of that is late.",
+        "chart": true,
+        "html": "<div class=\"rc-stats\"><div class=\"rc-stat\"><span>Revenue</span><b class=\"\">AED 1,000.00</b><small class=\"\">this month</small></div><div class=\"rc-stat\"><span>Costs</span><b class=\"\">AED 0.00</b><small class=\"\">this month</small></div><div class=\"rc-stat\"><span>Customers owe you</span><b class=\"bad\">AED 1,000.00</b><small class=\"bad\">1 late</small></div></div>\n        <p class=\"rc-cap\">Revenue and costs, last 6 months</p><div class=\"ws-chart\" data-months='[[&quot;July 2026&quot;,0,0,0],[&quot;August 2026&quot;,0,0,0],[&quot;September 2026&quot;,0,0,0],[&quot;October 2026&quot;,0,0,0],[&quot;November 2026&quot;,0,0,0],[&quot;December 2026&quot;,1000,0,1000]]'>\n      <div class=\"ws-legend\"><span><i class=\"inc\"></i>Revenue</span><span><i class=\"cost\"></i>Costs</span></div>\n      <svg viewBox=\"0 0 356 200\" role=\"img\" aria-label=\"Revenue and costs for the last 6 months, including unpaid invoices and bills\"><g class=\"grid\"><line x1=\"44\" x2=\"356\" y1=\"174\" y2=\"174\"/><text x=\"36\" y=\"178\" text-anchor=\"end\">0</text><line x1=\"44\" x2=\"356\" y1=\"92\" y2=\"92\"/><text x=\"36\" y=\"96\" text-anchor=\"end\">500</text><line x1=\"44\" x2=\"356\" y1=\"10\" y2=\"10\"/><text x=\"36\" y=\"14\" text-anchor=\"end\">1.0k</text></g><g><text class=\"xl\" x=\"70\" y=\"192\" text-anchor=\"middle\">Jul</text><rect class=\"hit\" data-m=\"0\" x=\"44\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"July 2026: AED 0.00 revenue, AED 0.00 costs, profit AED 0.00\"/></g><g><text class=\"xl\" x=\"122\" y=\"192\" text-anchor=\"middle\">Aug</text><rect class=\"hit\" data-m=\"1\" x=\"96\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"August 2026: AED 0.00 revenue, AED 0.00 costs, profit AED 0.00\"/></g><g><text class=\"xl\" x=\"174\" y=\"192\" text-anchor=\"middle\">Sept</text><rect class=\"hit\" data-m=\"2\" x=\"148\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"September 2026: AED 0.00 revenue, AED 0.00 costs, profit AED 0.00\"/></g><g><text class=\"xl\" x=\"226\" y=\"192\" text-anchor=\"middle\">Oct</text><rect class=\"hit\" data-m=\"3\" x=\"200\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"October 2026: AED 0.00 revenue, AED 0.00 costs, profit AED 0.00\"/></g><g><text class=\"xl\" x=\"278\" y=\"192\" text-anchor=\"middle\">Nov</text><rect class=\"hit\" data-m=\"4\" x=\"252\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"November 2026: AED 0.00 revenue, AED 0.00 costs, profit AED 0.00\"/></g><g><path class=\"inc\" d=\"M312.75,174 V14 Q312.75,10 316.75,10 H325 Q329,10 329,14 V174 Z\"/><text class=\"xl\" x=\"330\" y=\"192\" text-anchor=\"middle\">Dec</text><rect class=\"hit\" data-m=\"5\" x=\"304\" y=\"0\" width=\"52\" height=\"200\" tabindex=\"0\" aria-label=\"December 2026: AED 1,000.00 revenue, AED 0.00 costs, profit AED 1,000.00\"/></g></svg>\n      <div class=\"ws-charttip\" hidden></div>\n      <details class=\"ws-table-toggle\"><summary>Show as a table</summary><table class=\"ws-table\"><thead><tr><th>Month</th><th>Revenue</th><th>Costs</th><th>Profit</th></tr></thead><tbody><tr><td>July 2026</td><td>AED 0.00</td><td>AED 0.00</td><td class=\"\">AED 0.00</td></tr><tr><td>August 2026</td><td>AED 0.00</td><td>AED 0.00</td><td class=\"\">AED 0.00</td></tr><tr><td>September 2026</td><td>AED 0.00</td><td>AED 0.00</td><td class=\"\">AED 0.00</td></tr><tr><td>October 2026</td><td>AED 0.00</td><td>AED 0.00</td><td class=\"\">AED 0.00</td></tr><tr><td>November 2026</td><td>AED 0.00</td><td>AED 0.00</td><td class=\"\">AED 0.00</td></tr><tr><td>December 2026</td><td>AED 1,000.00</td><td>AED 0.00</td><td class=\"\">AED 1,000.00</td></tr></tbody></table></details>\n    </div><div class=\"rc-links\"><a class=\"rc-pill\" href=\"#pnl\">Open insights</a><a class=\"rc-pill\" href=\"#money-in\">Money in</a><a class=\"rc-pill\" href=\"#money-out\">Money out</a></div>"
+      }
+    },
+    {
+      "id": "RODO-03",
+      "title": "Overall track answer ignores a blocked plan task without a due date",
+      "answer": {
+        "text": "You’ve finished 0 of 4 plan tasks. 2 risks are being watched, none happening now.",
+        "html": "<article class=\"rc-proj\"><div class=\"rc-proj-top\"><div><b>Cafe orders on 30-day terms</b><span>Your first workflow</span><em class=\"good\">On track</em></div><strong>0%</strong></div>\n        <div class=\"ws-meter\"><i style=\"width:0%\"></i></div>\n        <dl class=\"rc-dl\"><div><dt>Plan tasks</dt><dd>0 / 4</dd></div><div><dt>Risks watched</dt><dd>2</dd></div><div><dt>Happening now</dt><dd class=\"\">0</dd></div></dl>\n        </article><div class=\"rc-links\"><a class=\"rc-pill\" href=\"#plan\">Open strategy</a><a class=\"rc-pill\" href=\"#risks\">Risks</a></div>"
+      }
+    },
+    {
+      "id": "NAV-01",
+      "title": "Workspace hub has no direct Risks entry",
+      "riskLinks": 0,
+      "visible": "Everything your business runs on. Or just ask Rodo to add or find something.\n\nWORK\nProjects\n5 active\nTasks\n5 open · 1 late\nReminders\n0 coming up\nTeam\n2 people\nMONEY\nMoney in\n1 unpaid · 1 late\nMoney out\n0 to pay\nPayments received\n1 recorded\nSELLING\nCustomers\n1 customers\nSales orders\n0 orders\nBUYING\nSuppliers\n0 suppliers\nPurchase orders\n1 orders\nSTOCK AND CONTRACTS\nProducts & stock\n0 products\nContracts\n2 contracts"
+    },
+    {
+      "id": "VOICE-01",
+      "title": "Voice modal permits keyboard focus to escape to background",
+      "focusEscaped": true,
+      "focused": [
+        {
+          "inside": false,
+          "name": "\n  Skip to your workspace\n  \n    \n    Your pilot workspace\n "
+        },
+        {
+          "inside": false,
+          "name": "Rodo"
+        },
+        {
+          "inside": false,
+          "name": "Alerts: 3"
+        },
+        {
+          "inside": false,
+          "name": "Add something: a task, customer, bill and more"
+        },
+        {
+          "inside": false,
+          "name": "Projects5 active"
+        },
+        {
+          "inside": false,
+          "name": "Tasks5 open · 1 late"
+        },
+        {
+          "inside": false,
+          "name": "Reminders0 coming up"
+        },
+        {
+          "inside": false,
+          "name": "Team2 people"
+        }
+      ]
+    },
+    {
+      "id": "REM-01",
+      "title": "Reminder interval can emit previous owner information after sign-out",
+      "gate": "Welcome back",
+      "notifications": [
+        {
+          "title": "Reminder: PRIVATE QA reminder after logout",
+          "options": {
+            "body": "Today, 12:20",
+            "tag": "6887221182adc2f9"
+          }
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "sourceHashes": {
+    "server/workspace.js": "60409fd47ee936c78ba3e40e7d245ee592241f3fe6a374d7779eedb1368fd1c3",
+    "server/assistant.js": "d4cff52f2955c41d0361fe30ece09ad5bea74f1394e7e34367bcd255e6053cd5",
+    "server/store.js": "05476f55c812bdd0cbfd905350b244bdb71752ea2329004000ff6090066ffd38",
+    "public/app/assets/workspace.js": "e047f95595e81e577a7975757238a98c988430b436c465275b6f4bc84da2563d",
+    "public/app/assets/assistant.js": "aa63e864d643c0ccc28ea10055eb259bd84e3c5e36ccbdc7045bf97359fd4780",
+    "public/app/assets/voice.js": "17f1d227be3e373d122bcd3832ca186768726ae53a046dcd21a5f13df453cd56"
+  },
+  "changedDuringReview": []
+}

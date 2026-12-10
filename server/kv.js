@@ -109,7 +109,7 @@ export async function dynamoKV(table, { documentClient } = {}) {
     return {
       ...(update && { UpdateExpression: update }),
       ...(condition && { ConditionExpression: condition }),
-      ExpressionAttributeNames: names,
+      ...(Object.keys(names).length && { ExpressionAttributeNames: names }),
       ...(Object.keys(values).length && { ExpressionAttributeValues: values }),
     };
   }

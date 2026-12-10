@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-10",
+  "tool_mode": "Built-in image_gen; transparent_background: true; one call per character",
+  "reference_image": "/Users/meshal/Downloads/Gemini_Generated_Image_f51raff51raff51r.png",
+  "reference_role": "Character identity, mint and cream palette, plush material, props and proportions. The existing website Rodo remains Executive Assistant instead of the reference mouse.",
+  "layout": {
+    "width": 1536,
+    "height": 1024,
+    "columns": 3,
+    "rows": 2,
+    "frames_in_reading_order": [
+      "idle",
+      "blink",
+      "wave A",
+      "wave B",
+      "thinking",
+      "speaking"
+    ]
+  },
+  "prompt_set": [
+    {
+      "role": "Rodo — Business Analyst",
+      "prompt_specification": "Create a production sprite sheet for the Business Analyst rabbit in the supplied reference. Use a regular three-column, two-row grid of six equal square cells, 1536 by 1024 overall. Only this rabbit appears. Preserve the mint plush fur, long ears, cream face and belly, circular mint glasses, teal waistcoat, diagonal satchel, R badge, clipboard with simple chart icons and magnifying glass. Match the reference's soft tactile 3D finish. All six frames use the same front camera, scale, head proportions, lighting and foot baseline, with transparent padding around each whole character. Frame order: top-left calm idle; top-middle same pose with eyes gently closed for a blink; top-right friendly right-paw wave A, clipboard held in left paw and magnifier secured on strap; bottom-left matching wave B with the paw at a slightly different angle; bottom-middle thoughtful expression checking clipboard with magnifier; bottom-right small open-mouth speaking expression. Keep the character's identity consistent across all six frames. Genuine transparent background, no scene, text, labels, borders or grid lines.",
+      "generated_master": "/Users/meshal/.codex/generated_images/01a259dd-f4b1-7002-8e00-f4b02dc8f798/exec-e841812f-2774-46bd-aaf7-28b83bce5a92.png",
+      "project_asset": "public/app/assets/rodo-analyst-sprite.webp"
+    },
+    {
+      "role": "Rodo — Strategic Researcher",
+      "prompt_specification": "Create a production sprite sheet for the Strategic Researcher bear in the supplied reference. Use a regular three-column, two-row grid of six equal square cells, 1536 by 1024 overall. Only this bear appears. Preserve the mint plush round-eared bear hood, goggles on forehead, cream face and belly, brown nose, teal explorer vest, compass, diagonal satchel, rolled blueprint and small cyan planning tablet. Match the reference's soft tactile 3D finish. All six frames use the same front camera, scale, head proportions, lighting and foot baseline, with transparent padding around each whole character. Frame order: top-left calm idle; top-middle same pose with eyes gently closed for a blink; top-right friendly right-paw wave A, tablet in left paw and blueprint secured; bottom-left matching wave B with the paw at a slightly different angle; bottom-middle thoughtful expression looking at the tablet with a stylus; bottom-right small open-mouth speaking expression. Keep the character's identity consistent across all six frames. Genuine transparent background, no scene, text, labels, borders or grid lines, no words on the tablet.",
+      "generated_master": "/Users/meshal/.codex/generated_images/01a259dd-f4b1-7002-8e00-f4b02dc8f798/exec-82298fc5-0d0d-48a7-a8fc-4bd3ea159453.png",
+      "project_asset": "public/app/assets/rodo-researcher-sprite.webp"
+    }
+  ],
+  "existing_artwork_preserved": [
+    "public/app/assets/rodo.webp",
+    "public/app/assets/rodo-wave.webp",
+    "public/app/assets/rodo-note.webp"
+  ],
+  "integration": {
+    "business_conversation": "analyst",
+    "plan_preparation_and_review": "researcher",
+    "workspace_assistant": "assistant",
+    "scope": "Visual identities and role introductions use the existing workflows. No independent agent permissions, data access or external research services are introduced."
+  },
+  "runtime_optimization": "Full-resolution WebP copies encoded at quality 0.95 with alpha. Original generated PNG masters are preserved at the generated_master paths. No artwork changes."
+}

@@ -1,0 +1,142 @@
+/* Retrieval and the actual tool_use/tool_result protocol, without provider calls. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+Object.assign(process.env, { AWS_LAMBDA_FUNCTION_NAME: 'rodo-tools-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', ADMIN_PASSWORD: 'rodo-tools-test-admin', SESSION_SECRET: 't'.repeat(40) });
+const { createRodoTools, RodoToolError } = await import('../server/rodo-tools.js');
+const { runToolConversation, assistantCall } = await import('../server/ai.js');
+const old = { type: 'task', id: 'old-blocked', title: 'Confirm the old handover', status: 'stuck', due: '2026-01-01', project: 'project-a', assigneeId: 'member-a', assignee: 'Site lead', notes: 'Waiting for the customer approval.', updated_at: '2026-01-01T10:00:00Z', revision: 4 };
+const data = [old, ...Array.from({ length: 120 }, (_, i) => ({ type: 'task', id: `task-${i}`, title: `New task ${i}`, status: i < 90 ? 'done' : 'doing', due: '2026-12-20', updated_at: '2026-12-09T10:00:00Z' })), { type: 'member', id: 'member-a', name: 'Site lead', role: 'Project lead' }, { type: 'project', id: 'project-a', name: 'Palm Office', status: 'active' }];
+const tools = extra => createRodoTools({ pilot: { id: 'business-a', businessName: 'Maple Studio' }, profile: { currency: 'AED' }, records: data, today: '2026-12-10', ...extra });
+
+test('retrieval finds old tasks outside recent snapshots and counts every stored status exactly', async () => {
+  const t = tools();
+  const result = await t.execute('search_workspace_records', { type: 'task', status: 'blocked' });
+  assert.equal(result.total, 1);
+  assert.equal(result.records[0].id, 'old-blocked');
+  const summary = await t.execute('get_workspace_summary', {});
+  assert.deepEqual(summary.counts.task, { total: 121, statuses: { stuck: 1, done: 90, doing: 30 }, open: 31, overdue: 1 });
+  assert.ok(t.sources().some(s => s.id === 'old-blocked' && s.href === '#tasks'));
+});
+
+test('record queries combine person, project, open status and inclusive date filters', async () => {
+  const t = tools();
+  const found = await t.execute('search_workspace_records', { type: 'task', owner: 'Project lead', project: 'Palm', due_after: '2026-01-01', due_before: '2026-01-01', open_only: true, overdue: true });
+  assert.equal(found.total, 1);
+  assert.equal(found.records[0].id, old.id);
+  assert.equal((await t.execute('search_workspace_records', { query: 'old handover' })).total, 1);
+  assert.equal((await t.execute('search_workspace_records', { type: 'task', status: 'in_progress' })).total, 30);
+});
+
+test('updates can require a full current record read rather than a shortened search result', async () => {
+  const t = tools();
+  await t.execute('search_workspace_records', { type: 'task', query: 'old handover' });
+  assert.equal(t.hasRead('task', old.id), true); assert.equal(t.hasReadFull('task', old.id), false);
+  await t.execute('get_workspace_record', { type: 'task', id: old.id });
+  assert.equal(t.hasReadFull('task', old.id), true);
+  await t.execute('get_workspace_record', { type: 'task', id: 'missing' });
+  assert.equal(t.hasReadFull('task', 'missing'), false);
+  assert.equal(t.hasReadFull('summary', 'task'), false);
+});
+
+test('pages preserve exact totals and communicate when more matches remain', async () => {
+  const t = tools();
+  const one = await t.execute('search_workspace_records', { type: 'task', status: 'doing', limit: 20 });
+  assert.equal(one.total, 30); assert.equal(one.records.length, 20); assert.equal(one.nextOffset, 20);
+  const two = await t.execute('search_workspace_records', { type: 'task', status: 'doing', limit: 20, offset: one.nextOffset });
+  assert.equal(two.total, 30); assert.equal(two.records.length, 10); assert.equal(two.nextOffset, null);
+  assert.equal(new Set([...one.records, ...two.records].map(r => r.id)).size, 30);
+});
+
+test('lookups reject arbitrary tenant identifiers, invalid dates, unknown keys and unsafe filters', async () => {
+  const t = tools();
+  for (const v of [{ type: 'task', tenantId: 'other' }, { type: '__proto__' }, { type: 'task', status: 'invented' }, { due_before: '2026-02-30' }, { overdue: 'true' }, { limit: 100 }, { offset: -1 }, { query: '' }, { due_after: '2026-12-20', due_before: '2026-12-10' }]) await assert.rejects(t.execute('search_workspace_records', v), RodoToolError);
+  await assert.rejects(t.execute('run_sql', {}), RodoToolError);
+  await assert.rejects(t.execute('get_workspace_record', { type: 'task' }), RodoToolError);
+});
+
+test('the supplied business boundary cannot be changed and internal fields are not exposed', async () => {
+  const t = tools({ records: [...data, { type: 'task', id: 'foreign', title: 'Other owner secret', tenantId: 'business-b' }, { type: 'task', id: 'foreign-pk', title: 'Other partition', pk: 'S#business-b' }, { type: 'task', id: 'mine', title: 'My task', pk: 'S#business-a', sk: 'W#task#mine', internalSecret: 'not-a-field', revision: 2 }] });
+  assert.deepEqual(await t.execute('get_workspace_record', { type: 'task', id: 'foreign' }), { record: null, found: false, message: 'No matching record exists in this business.' });
+  assert.equal((await t.execute('get_workspace_record', { type: 'task', id: 'foreign-pk' })).found, false);
+  const mine = (await t.execute('get_workspace_record', { type: 'task', id: 'mine' })).record;
+  assert.equal(mine.revision, 2); assert.ok(!('pk' in mine)); assert.ok(!('internalSecret' in mine));
+  assert.equal((await t.execute('search_workspace_records', { query: 'Other' })).total, 0);
+});
+
+test('history preserves proposed, saved and skipped states; plan retrieval includes strategy and responsibilities', async () => {
+  const t = tools({ framework: { business_name: 'Maple Studio', one_line: 'Fast office fit-outs.', how_it_makes_money: 'Agreed project prices.', strategy: { name: 'Fast delivery' }, roles: [{ role: 'Site lead', responsibilities: 'Approve site readiness.' }], measures: [{ name: 'Changes agreed', how_to_measure: 'Compare approval times.', starting_point: 'Record first week.' }] }, history: ['new', 'done', 'dismissed'].map((state, i) => ({ key: `message-${i}`, role: 'assistant', content: 'Suggested handover task', created_at: `2026-12-0${i + 1}`, actions: [{ op: 'add', type: 'task', summary: 'Handover', fields: { title: 'Handover' }, state, revision: i }] })) });
+  const history = await t.execute('search_business_history', { query: 'handover' });
+  assert.deepEqual(history.messages.map(m => m.actions[0].state), ['dismissed', 'done', 'new']);
+  assert.equal(history.messages[0].actions[0].revision, 2);
+  const plan = (await t.execute('get_business_plan', { section: 'all' })).data;
+  assert.equal(plan.overview.story, 'Fast office fit-outs.'); assert.equal(plan.strategy.name, 'Fast delivery');
+  assert.equal(plan.roles[0].responsibilities, 'Approve site readiness.'); assert.match(plan.measures.definitions[0].how_to_measure, /approval/);
+});
+
+test('financial summaries state their unreconciled basis and do not invent bank balances', async () => {
+  const t = tools({ records: [{ type: 'invoice', id: 'i1', customer: 'C', amount: 100, status: 'sent' }, { type: 'invoice', id: 'i2', customer: 'C', amount: 999, status: 'draft' }, { type: 'receipt', id: 'r1', customer: 'C', amount: 40 }, { type: 'bill', id: 'b1', supplier: 'S', amount: 70.2, status: 'unpaid' }] });
+  const s = await t.execute('get_workspace_summary', {});
+  assert.equal(s.recordedUnpaidInvoiceValue, 100); assert.equal(s.recordedUnpaidBillValue, 70.2);
+  assert.match(s.financialBasis, /not bank balances/); assert.ok(!('bankBalance' in s));
+});
+
+test('attention retrieval keeps busy workspaces bounded and leaves record updates unverified', async () => {
+  const t = tools({ attention: { counts: { total: 130 }, alerts: Array.from({ length: 100 }, (_, i) => ({ id: `alert-${i}`, level: 'bad', title: `Review ${i}`, detail: 'Long detail '.repeat(200), next_step: 'Long step '.repeat(200), state: i < 20 ? 'dismissed' : 'open', proposal: { fields_json: 'x'.repeat(2000) }, evidence: 'x'.repeat(2000), sources: Array.from({ length: 8 }, () => ({ type: 'task', id: old.id, label: 'x'.repeat(200) })) })) } });
+  const a = await t.execute('get_business_attention', {});
+  assert.equal(a.total, 130); assert.equal(a.shown, 10); assert.equal(a.omitted, 120);
+  assert.equal(a.alerts[0].state, 'open'); assert.ok(JSON.stringify(a).length < 24000);
+  assert.ok(a.alerts.every(alert => !('proposal' in alert) && !('evidence' in alert)));
+  assert.equal(t.hasRead('task', old.id), false, 'an alert reference does not replace reading a record');
+});
+
+const use = (name, input = {}, id = 'tool-1') => ({ role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'text', text: 'I’ll check the recorded tasks.' }, { type: 'tool_use', id, name, input }] });
+const answer = (message = 'The recorded task is blocked.', actions = []) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ message, actions }) }] });
+
+test('the provider loop executes read tools and sends correctly paired tool_result blocks', async () => {
+  const t = tools(); let n = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [{ role: 'user', content: 'Check my old handover task.' }], request: async ({ messages, toolChoice }) => {
+    n++;
+    if (n === 1) { assert.equal(toolChoice.type, 'any'); return use('search_workspace_records', { type: 'task', query: 'old handover' }); }
+    assert.equal(toolChoice.type, 'auto'); assert.equal(messages.at(-2).content[1].type, 'tool_use');
+    const result = messages.at(-1).content[0]; assert.equal(result.type, 'tool_result'); assert.equal(result.tool_use_id, 'tool-1');
+    assert.equal(JSON.parse(result.content).records[0].id, old.id);
+    return answer();
+  } });
+  assert.equal(n, 2); assert.equal(out.message, 'The recorded task is blocked.');
+});
+
+test('a failed or unknown tool cannot produce a record-changing suggestion', async () => {
+  const t = tools(); let n = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async ({ messages }) => {
+    if (!n++) return use('delete_everything', {});
+    assert.equal(messages.at(-1).content[0].is_error, true);
+    return answer('I made the change.', [{ op: 'update', type: 'task', id: old.id }]);
+  } });
+  assert.deepEqual(out.actions, []); assert.match(out.message, /couldn’t verify/);
+});
+
+test('a failed lookup also suppresses proactive alerts in the final watch output', async () => {
+  const t = tools(); let n = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async () => {
+    if (!n++) return use('get_workspace_record', { type: 'task', id: old.id });
+    if (n === 2) return use('not_a_lookup', {}, 'tool-2');
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ message: 'Review needed.', actions: [], alerts: [{ title: 'Unverified cross-record claim', refs: [{ type: 'task', id: old.id }] }] }) }] };
+  } });
+  assert.ok(t.hasRead('task', old.id)); assert.deepEqual(out.actions, []); assert.deepEqual(out.alerts, []);
+});
+
+test('tool round and payload limits stop loops without returning actions', async () => {
+  const t = tools(); let n = 0;
+  await assert.rejects(runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], maxToolRounds: 2, request: async () => use('get_workspace_summary', {}, `tool-${++n}`) }), /lookup limit/);
+  assert.equal(n, 3);
+  await assert.rejects(runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async () => answer('Done', [{ op: 'add' }]) }), /did not finish a verified lookup/);
+  let round = 0;
+  const tooLarge = await runToolConversation({ tools: t.definitions, executeTool: async () => ({ secret: 'x'.repeat(30000) }), messages: [], request: async () => !round++ ? use('get_workspace_summary') : answer('Saved', [{ op: 'add' }]) });
+  assert.equal(tooLarge.actions.length, 0);
+});
+
+test('mock assistant exercises read tools without a provider request', async () => {
+  const t = tools(); let read = false;
+  const out = await assistantCall({ pilotId: 'business-a', system: 'Read-only test', schema: {}, messages: [], tools: t.definitions, executeTool: async (name, value) => { read = true; return t.execute(name, value); }, mock: async ({ executeTool }) => { const r = await executeTool('search_workspace_records', { type: 'task', status: 'stuck' }); return { message: `${r.total} blocked task`, actions: [] }; } });
+  assert.ok(read); assert.equal(out.message, '1 blocked task');
+});
