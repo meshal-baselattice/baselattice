@@ -77,7 +77,7 @@
     ['strategy', 'Strategy', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2'],
   ];
   const TABS = [['rodo', 'Rodo'], ['home', 'Today'], ['workspace', 'Workspace'], ['insights', 'Insights'], ['more', 'More']];
-  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks'].includes(r) ? 'strategy' : 'workspace';
+  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks', 'decisions'].includes(r) ? 'strategy' : 'workspace';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -244,7 +244,7 @@
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
     });
   }
-  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Strategy', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'Team', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Products & stock', contracts: 'Contracts', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', plan: 'Plan & results', settings: 'Settings', more: 'More' };
+  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Strategy', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'Team', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Products & stock', contracts: 'Contracts', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', decisions: 'Decisions', plan: 'Plan & results', settings: 'Settings', more: 'More' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
@@ -261,7 +261,7 @@
   function go() {
     let h = (location.hash || '#rodo').slice(1).split('?')[0];
     if (h === 'insights') h = 'pnl';
-    if (h === 'strategy') h = 'plan';
+    if (h === 'strategy') h = 'decisions';
     route = TITLES[h] ? h : 'rodo';
     window.blLog?.('ws_view', { s: route });
     draw();
@@ -400,6 +400,7 @@
     const remCard = rems.length ? `<section class="ws-card"><div class="ws-card-head"><h3>Reminders</h3><a class="ws-link" href="#reminders">All</a></div><ul class="ws-rems">${rems.map(r => `<li class="ws-rem ${r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="Mark “${esc(r.title)}” done"></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.at < nowLocal() ? ' · due' : ''}</span></button></li>`).join('')}</ul></section>` : '';
     return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(String(S.profile.companyName).replace(/[.\s]+$/, ''))}` : ''}.</h2>${lede('Here’s what needs you today.')}</section>
       ${ask}
+      ${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}
       ${remCard}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} stuck` : 'None late', late.length ? 'bad' : '', '#tasks')}
@@ -601,7 +602,7 @@
   };
   after.risks = main => main.querySelectorAll('[data-risk]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quickSave('risk', b.dataset.risk, { status: b.dataset.to, ...(b.dataset.to === 'triggered' ? { last_seen: today() } : {}) }, b.dataset.to === 'triggered' ? 'Marked as happening. Follow the next step.' : 'Risk updated.'); }));
 
-  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['plan', 'Plan & results'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
+  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['plan', 'Plan & results'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
     return stratTabs() + lede('Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
@@ -610,6 +611,11 @@
       <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
       ${p.roles?.length ? `<section class="ws-card"><h3>Who does what</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
   };
+
+  /* Decisions live in decisions.js; this passes the few workspace helpers they need. */
+  const decisionApi = () => ({ S, call, draw, money, toast: ctx.toast });
+  PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
+  after.decisions = main => window.BLDecisions?.after(main, decisionApi());
 
   PAGES.more = () => `<nav class="ws-more">${[...SIDE.filter(([k]) => k === 'strategy'), ...navList().filter(([k]) => ['settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
 

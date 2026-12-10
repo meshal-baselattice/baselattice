@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
+import { installDecisionRoutes } from './decisions.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -201,6 +202,7 @@ const planSummary = pilot => ({
 });
 
 export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
+  installDecisionRoutes({ app, wrap, needPilot, limited, validate, refsOf, resolveAssignee });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
