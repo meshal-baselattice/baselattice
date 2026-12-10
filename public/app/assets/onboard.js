@@ -51,18 +51,27 @@ if (window.visualViewport) {
   const fit = () => document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`);
   visualViewport.addEventListener('resize', fit); fit();
 }
+/* What Rodo does while drafting. Shown one after another while the draft runs in the background. */
+const GEN_STEPS = ['Reading your answers', 'Finding where you could lose money', 'Choosing what to fix first', 'Deciding who acts, and when', 'Setting measures you can track', 'Checking the plan against your numbers'];
+let genStarted = 0;
 function renderGenerating() {
   stepper(3);
   view.setAttribute('aria-busy', 'true');
   const redraft = !!S.framework;
-  view.innerHTML = `<div class="narrow card strong" style="text-align:left">
-    <p class="onboarding-eyebrow">Turning your answers into action</p><h2>${redraft ? 'Updating' : 'Building'} your business action plan.</h2>
-    <p class="sub">Your business story, strategic choices and risks are being brought together into proposed actions, responsibilities and measures. You can keep this page open or return using your private resume link.</p>
-    <span class="typing" role="status" aria-label="Creating your business action plan"><i></i><i></i><i></i></span></div>`;
+  if (!genStarted) genStarted = Date.now();
+  const at = Math.min(GEN_STEPS.length - 1, Math.floor((Date.now() - genStarted) / 14000));
+  view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
+    ${Voice.avatar(180, 'thinking')}
+    <p class="onboarding-eyebrow">${Voice.NAME} is working on it</p>
+    <h1 id="gen-h">${redraft ? 'Updating' : 'Building'} your action plan</h1>
+    <ol class="gen-steps" role="status" aria-label="Progress">${GEN_STEPS.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${t}</li>`).join('')}</ol>
+    <p class="sub">This usually takes one to two minutes. You can keep this page open, or come back later with your private resume link.</p>
+  </section>`;
   clearTimeout(pollTimer);
   pollTimer = setTimeout(async () => {
     try { S = { ...S, ...(await api('/api/session')) }; } catch { /* network blip: try again */ }
     if (S.status === 'generating') return renderGenerating();
+    genStarted = 0;
     window.scrollTo(0, 0);
     render();
   }, 4000);
@@ -195,6 +204,7 @@ mobileMap.addEventListener('change', () => {
   syncMapFocus(false);
   if (wasOpen && !mobileMap.matches) $('answer')?.focus({ preventScroll: true });
 });
+const SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
 
@@ -202,18 +212,20 @@ function renderInterview() {
   releaseMapFocus(false);
   stepper(2);
   if (shownMsgs < 0) shownMsgs = S.messages.length;
-  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : '<span class="who vh">BaseLattice AI</span>'}${esc(m.content)}</div>`).join('');
+  const msgs = S.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= shownMsgs ? ' pop' : ''}">${m.role === 'user' ? '<span class="who vh">You</span>' : `<span class="who vh">${Voice.NAME}</span>`}${esc(m.content)}</div>`).join('');
   shownMsgs = S.messages.length;
   const canType = !sending && S.turnsLeft !== 0;
   // Count every part with something captured; the ring also gives half credit to partial parts.
   const done = S.sections.filter(x => x.status === 'done').length;
   const captured = S.sections.filter(x => x.status === 'done' || x.status === 'partial').length;
   const mapPct = Math.round(((done + (captured - done) * 0.5) / S.sections.length) * 100);
-  const status = sending ? 'typing…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Plan ready to create' : 'Getting to know your business';
-  const gen = S.canGenerate ? `<div class="gen">
-      <p><b>${S.ready ? 'Your plan is ready to create.' : 'You can create your plan now.'}</b><span class="gen-more"> ${S.ready ? 'Or keep answering to add detail.' : 'More answers make it more specific.'}</span></p>
-      <button class="btn sm ${S.ready ? '' : 'ghost'}" id="generate" type="button" ${sending ? 'disabled' : ''}>Create my business action plan</button>
+  const status = sending ? 'thinking…' : S.turnsLeft === 0 ? 'Questions complete' : S.canGenerate ? 'Ready to draft your action plan' : 'Getting to know your business';
+  const gen = S.canGenerate ? `<div class="gen gen-ai">
+      ${Voice.avatar(54, 'idle')}
+      <p><b>${S.ready || S.turnsLeft === 0 ? 'I have the full picture of your business.' : 'I understand your business well enough to draft your action plan.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'I can build it now with AI.' : 'Each extra answer makes it more specific.'}</span></p>
+      <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Generate my action plan</button>
     </div>` : '';
+  const canVoice = Voice.canListen && canType;
   view.innerHTML = `<div class="chat-app${mapPanel ? ' show-map' : ''}" id="chat-app">
     <aside class="chat-side" id="chat-side" tabindex="-1" aria-label="Your business summary">
       <header class="side-head">
@@ -227,14 +239,14 @@ function renderInterview() {
     </aside>
     <section class="chat-pane" aria-label="Interview">
       <header class="chat-head">
-        <span class="avatar" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 7.5h14M4 11h14M4 14.5h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-        <div class="who-box"><b>BaseLattice AI</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
+        ${Voice.avatar(46, sending ? 'thinking' : 'idle')}
+        <div class="who-box"><b>${Voice.NAME}</b><span class="${sending ? 'is-typing' : ''}" aria-live="polite">${status}</span></div>
         <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel && mobileMap.matches}" aria-label="Open business summary, ${captured} of ${S.sections.length} parts captured"><span class="ring" style="--p:${mapPct}" aria-hidden="true"></span>Summary</button>
         <button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
       </header>
       <div class="thread" id="thread" aria-label="Your conversation">
         <p class="sys"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg> Private to your business. One question at a time, rough numbers are fine, and each answer is saved when you send it. Leave out names of customers or staff.</p>
-        ${msgs}${sending ? '<div class="say ai pop typing-say" role="status"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note">Reading your answer…</span></div>' : ''}
+        ${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}
       </div>
       <div class="chat-foot">
         ${gen}
@@ -242,10 +254,13 @@ function renderInterview() {
         <form class="composer" id="composer">
           <label for="answer" class="vh">Your answer</label>
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Your questions are complete. Create your plan.' : 'Leave out names of customers or staff.'}</span>
-          <div class="cbar">
-            <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
-            <button class="send${sending ? ' busy' : ''}" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'}>${SEND_ICON}</button>
+          <div class="rz">
+            <textarea id="answer" rows="1" maxlength="3000" placeholder="${S.turnsLeft === 0 ? 'Your questions are complete' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…'}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
+            ${canVoice ? `<button class="rz-btn${dictating ? ' on' : ''}" id="dictate" type="button" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate your answer'}">${Voice.ICONS.MIC}</button>` : ''}
+            <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
+            ${canVoice ? `<button class="rz-btn rz-go" id="talk" type="button" aria-label="Talk with ${Voice.NAME} by voice" ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.TALK}</button>` : ''}
           </div>
+          ${dictating ? `<p class="rz-note" role="status">${Voice.PRIVACY}</p>` : ''}
           ${canType && S.messages.length > 1 ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip this question, ask me something else'}</button>` : ''}
         </form>
       </div>
@@ -273,12 +288,13 @@ function bindInterview() {
   });
   $('composer').addEventListener('submit', async e => { e.preventDefault(); send(); });
   $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
-  const answer = $('answer'), sendBtn = $('composer').querySelector('.send');
+  const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
   const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
   grow();
   answer.addEventListener('input', e => {
     answerDraft = e.target.value;
     sendBtn.disabled = sending || S.turnsLeft === 0 || !answerDraft.trim();
+    if (talkBtn) { talkBtn.hidden = Boolean(answerDraft.trim()); sendBtn.hidden = !answerDraft.trim(); }
     grow();
   });
   // Enter sends on a computer (Shift+Enter for a new line). On a phone Enter adds a line; tap the arrow to send.
@@ -301,6 +317,8 @@ function bindInterview() {
   });
   $('map-close').addEventListener('click', () => { mapPanel = false; releaseMapFocus(); syncMapFocus(false); });
   $('generate')?.addEventListener('click', generate);
+  $('dictate')?.addEventListener('click', toggleDictation);
+  talkBtn?.addEventListener('click', startTalk);
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
   t.scrollTop = t.scrollHeight;
@@ -324,11 +342,39 @@ function startWaitNotes() {
 
 function showErr(msg) { const el = $('err'); if (el) { el.textContent = msg; el.hidden = false; } }
 
+/* Dictation: speech fills the answer box; the owner reads it and sends as usual. */
+let dictating = false;
+function toggleDictation() {
+  if (dictating) { Voice.stop(); return; }
+  const base = answerDraft.trim() ? `${answerDraft.trim()} ` : '';
+  const ok = Voice.listen({
+    onText: (f, i) => { answerDraft = base + f + (i ? ` ${i}` : ''); const a = $('answer'); if (a) { a.value = answerDraft; a.dispatchEvent(new Event('input')); } },
+    onEnd: () => { dictating = false; renderInterview(); $('answer')?.focus(); },
+    onError: code => { dictating = false; renderInterview(); showErr(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
+  });
+  if (ok) { dictating = true; window.blLog?.('voice_dictate'); renderInterview(); }
+}
+
+/* Voice conversation: Rodo reads the question, listens, sends the answer and reads the next question. */
+function startTalk() {
+  if (sending || S.turnsLeft === 0) return;
+  if (dictating) Voice.abort();
+  dictating = false;
+  window.blLog?.('voice_talk');
+  const lastAi = () => [...S.messages].reverse().find(m => m.role === 'assistant')?.content || '';
+  Voice.conversation({
+    intro: lastAi,
+    send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Generate my action plan.`; return lastAi(); },
+    onClose: ({ draft }) => { if (draft) answerDraft = draft; renderInterview(); $('answer')?.focus(); },
+  });
+}
+
 const SKIP_TEXT = 'I’d rather skip this one.';
-async function send(skip = false) {
-  const typed = $('answer').value.trim();
+async function send(skip = false, spoken = null) {
+  const typed = spoken ?? $('answer').value.trim();
   const text = skip ? SKIP_TEXT : typed;
   if (!text || sending || generating || S.turnsLeft === 0) return;
+  if (dictating) { Voice.abort(); dictating = false; }
   sending = true;
   if (!skip) answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
@@ -344,10 +390,11 @@ async function send(skip = false) {
   } catch (err) {
     sending = false;
     S.messages = S.messages.slice(0, -1);
-    if (!skip) answerDraft = text;
+    if (!skip && !spoken) answerDraft = text;
     renderInterview();
     showErr(err.message);
     $('answer').focus();
+    if (spoken) throw err;
   }
 }
 
@@ -387,8 +434,8 @@ function pilotReadyHtml() {
     ? `A sign-in link was sent${access.email.to ? ` to ${esc(access.email.to)}` : ' to your email'}.`
     : valid ? 'Email could not be sent. Use your private link below.' : '';
   return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
-    <p class="onboarding-eyebrow">Your owner workspace</p>
-    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is confirmed. Prepare your workspace.'}</h2>
+    <p class="onboarding-eyebrow">Step 3 · Your workspace</p>
+    <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved. Prepare your workspace.'}</h2>
     <p>${active ? 'Your project, responsibilities and progress are saved in your workspace.' : 'Your approved workflow, roles and measures are prepared. Open the workspace and choose one live project to begin.'}</p>
     ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
     ${valid ? `<div class="pilot-ready-actions"><a class="btn" id="pilot-open" href="${esc(access.url)}">Open my workspace</a><button class="btn ghost" id="pilot-copy" type="button">Copy sign-in link</button></div>
@@ -516,7 +563,13 @@ function renderFramework() {
       <ol class="plan-chips">${PARTS.map(([id, t], i) => `<li><a href="#p-${id}" data-part="${id}"><span>${num(i)}</span>${t}</a></li>`).join('')}</ol>
     </div></nav>
 
-    ${confirmed ? pilotReadyHtml() : ''}
+    <ol class="flow-strip" aria-label="Where you are">
+      <li class="done"><span>1</span>We understood your business</li>
+      <li class="${confirmed ? 'done' : 'now'}"${confirmed ? '' : ' aria-current="step"'}><span>2</span>${confirmed ? 'Action plan approved' : 'Review your action plan'}</li>
+      <li class="${confirmed ? 'now' : ''}"${confirmed ? ' aria-current="step"' : ''}><span>3</span>Your workspace</li>
+    </ol>
+
+    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave')}<p><b>${Voice.NAME} drafted this plan from your answers.</b> Check it, then approve it to build your workspace.</p></div>`}
 
     <section class="part" id="p-glance" aria-labelledby="h-glance">
       <p class="onboarding-eyebrow">Your business action plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>
@@ -574,8 +627,9 @@ function renderFramework() {
         <div class="msg err" id="review-error" role="alert" hidden></div>
         <button class="btn ghost" id="review-retry" type="button" hidden>Save review again</button>
         <p class="sub" id="review-support" hidden>No automatic revisions remain. Keep this plan as a draft and email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the correction. Sending an enquiry does not confirm advisor support.</p>
-        <button class="btn" id="confirm" type="button">Confirm my business action plan</button>
-        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Request changes (${S.revisionsLeft} left)</button>`}
+        <button class="btn" id="confirm" type="button">${SPARK}Approve and build my workspace</button>
+        <button class="btn ghost" id="revise" type="button" ${S.revisionsLeft ? '' : 'disabled'}>Ask for changes (${S.revisionsLeft} left)</button>
+        <p class="sub next-note">Next: ${Voice.NAME} sets up your workspace from this plan. You can still add and change everything there.</p>`}
         <button class="btn ghost" id="print" type="button">Print or save as PDF</button>
       </div>
       <div id="err" class="msg err" role="alert" hidden style="margin-top:14px"></div>
@@ -687,9 +741,16 @@ function renderFramework() {
   $('confirm')?.addEventListener('click', async e => {
     const button = e.currentTarget;
     if (button.disabled || !canConfirm()) { ready(); return; }
-    button.disabled = true; button.textContent = 'Confirming your plan…';
-    try { S = { ...S, ...(await api('/api/session/confirm', {})) }; window.scrollTo(0, 0); render(); }
-    catch (err) { showErr(err.message); button.textContent = 'Confirm my business action plan'; ready(); }
+    button.disabled = true;
+    const building = showBuilding();
+    try { S = { ...S, ...(await api('/api/session/confirm', {})) }; }
+    catch (err) { building.remove(); showErr(err.message); button.disabled = false; ready(); return; }
+    // Prepare the workspace straight away, so the next step is one tap.
+    let linkError = '';
+    try { S = { ...S, ...(await api('/api/session/pilot-link', {})) }; } catch (err) { linkError = err.message; }
+    await building.done();
+    window.scrollTo(0, 0); render();
+    if (linkError) { const el = $('pilot-access-error'); if (el) { el.textContent = linkError; el.hidden = false; } }
   });
   $('review-retry')?.addEventListener('click', async () => {
     if (reviewPending) return;
@@ -709,6 +770,31 @@ function renderFramework() {
   $('del').addEventListener('click', deleteDialog);
   ready();
   if (confirmed) bindPilotAccess();
+}
+
+/* While the plan is approved and the workspace prepared, show what Rodo is setting up. */
+function showBuilding() {
+  const el = document.createElement('div');
+  el.className = 'build-layer';
+  el.setAttribute('role', 'status');
+  const steps = ['Saving your approved plan', 'Adding your first workflow as tasks', 'Adding your team roles', 'Adding the moments to watch', 'Preparing your private sign-in'];
+  el.innerHTML = `<div class="build-box">${Voice.avatar(160, 'thinking')}<h2>Building your workspace</h2><ol class="gen-steps">${steps.map((t, i) => `<li class="${i === 0 ? 'now' : ''}">${t}</li>`).join('')}</ol></div>`;
+  document.body.appendChild(el);
+  const items = [...el.querySelectorAll('li')];
+  let i = 0;
+  const tick = setInterval(() => { if (i < items.length - 1) { items[i].className = 'done'; items[++i].className = 'now'; } }, 700);
+  const started = Date.now();
+  return {
+    remove: () => { clearInterval(tick); el.remove(); },
+    done: async () => {
+      // Let the steps finish so the owner sees what was set up (about three seconds at most).
+      const wait = Math.max(0, items.length * 700 - (Date.now() - started));
+      await new Promise(r => setTimeout(r, Math.min(wait, 3000)));
+      clearInterval(tick); items.forEach(li => { li.className = 'done'; }); Voice.setState(el, 'wave');
+      await new Promise(r => setTimeout(r, 450));
+      el.remove();
+    },
+  };
 }
 
 /* ---------- dialogs ---------- */

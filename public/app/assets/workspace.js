@@ -19,8 +19,15 @@
     bill: { unpaid: 'Not paid yet', paid: 'Paid' },
     entry: { income: 'Money in', cost: 'Money out' },
     risk: { watching: 'Watching', triggered: 'Happening now', handled: 'Handled' },
+    sales_order: { draft: 'Draft', confirmed: 'Confirmed', delivered: 'Delivered', invoiced: 'Invoiced', cancelled: 'Cancelled' },
+    purchase_order: { draft: 'Draft', sent: 'Sent to supplier', received: 'Received', billed: 'Billed', cancelled: 'Cancelled' },
+    method: { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' },
+    product: { active: 'Selling', paused: 'Paused' },
+    contract: { draft: 'Draft', active: 'Active', ended: 'Ended' },
+    side: { customer: 'With a customer', supplier: 'With a supplier' },
+    reminder: { open: 'Open', done: 'Done' },
   };
-  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk' };
+  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder' };
   // [key, label, kind, required, options, hint]
   const FIELDS = {
     member: [['name', 'Name', 'text', 1], ['role', 'Role', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['notes', 'Notes', 'area']],
@@ -29,28 +36,54 @@
     invoice: [['customer', 'Customer', 'text', 1], ['amount', 'Amount', 'money', 1], ['status', 'Status', 'select', 0, L.invoice], ['issued', 'Date sent', 'date'], ['due', 'Payment due by', 'date'], ['paid_on', 'Paid on', 'date'], ['number', 'Invoice number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
     bill: [['supplier', 'Supplier', 'text', 1], ['amount', 'Amount', 'money', 1], ['category', 'Category', 'category', 0, null, 'For example rent, salaries, materials, software.'], ['status', 'Status', 'select', 0, L.bill], ['date', 'Bill date', 'date'], ['due', 'Pay by', 'date'], ['paid_on', 'Paid on', 'date'], ['number', 'Bill number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
     entry: [['kind', 'Type', 'select', 0, L.entry], ['category', 'Category', 'category', 1, null, 'For example cash sale, salaries, rent.'], ['amount', 'Amount', 'money', 1], ['date', 'Date', 'date', 1], ['project', 'Project', 'project'], ['note', 'Note', 'text']],
+    customer: [['name', 'Customer name', 'text', 1], ['contact_role', 'Contact (role)', 'text', 0, null, 'For example “Purchasing manager”. Roles are enough.'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['payment_terms', 'Payment terms', 'text', 0, null, 'For example 30 days after invoice.'], ['notes', 'Notes', 'area']],
+    supplier: [['name', 'Supplier name', 'text', 1], ['contact_role', 'Contact (role)', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['payment_terms', 'Payment terms', 'text', 0, null, 'For example 50% upfront, rest on delivery.'], ['notes', 'Notes', 'area']],
+    sales_order: [['customer', 'Customer', 'customer', 1], ['amount', 'Order value', 'money', 1], ['items', 'What was ordered', 'area'], ['status', 'Status', 'select', 0, L.sales_order], ['date', 'Order date', 'date'], ['deliver_by', 'Deliver by', 'date'], ['number', 'Order number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
+    purchase_order: [['supplier', 'Supplier', 'supplier', 1], ['amount', 'Order value', 'money', 1], ['items', 'What you ordered', 'area'], ['status', 'Status', 'select', 0, L.purchase_order], ['date', 'Order date', 'date'], ['expected', 'Expected by', 'date'], ['number', 'PO number', 'text'], ['project', 'Project', 'project'], ['notes', 'Notes', 'area']],
+    receipt: [['customer', 'Received from', 'customer', 1], ['amount', 'Amount', 'money', 1], ['date', 'Date received', 'date', 1], ['method', 'How it was paid', 'select', 0, L.method], ['invoice_number', 'For invoice number', 'text', 0, null, 'Optional. Mark the invoice as paid in Money in.'], ['project', 'Project', 'project'], ['notes', 'Note', 'text']],
+    product: [['name', 'Product name', 'text', 1], ['price', 'Selling price', 'money'], ['cost', 'What it costs you', 'money'], ['stock', 'In stock', 'number'], ['reorder_at', 'Reorder when stock is at', 'number'], ['unit', 'Unit', 'text', 0, null, 'For example piece, box, kg.'], ['sku', 'SKU or code', 'text'], ['status', 'Status', 'select', 0, L.product], ['notes', 'Notes', 'area']],
+    contract: [['title', 'Contract', 'text', 1], ['party', 'With', 'party', 1, null, 'The customer or supplier.'], ['side', 'Type', 'select', 0, L.side], ['value', 'Contract value', 'money'], ['start', 'Starts', 'date'], ['end', 'Ends', 'date'], ['renew_by', 'Decide on renewal by', 'date'], ['payment_terms', 'Payment terms', 'text'], ['status', 'Status', 'select', 0, L.contract], ['notes', 'Notes', 'area']],
+    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
     risk: [['title', 'What could go wrong', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'What we do then', 'area'], ['owner', 'Who watches it', 'person'], ['likelihood', 'How likely', 'select', 0, LV], ['impact', 'How much it would hurt', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last seen', 'date'], ['notes', 'Notes', 'area']],
   };
-  const DEFAULTS = { task: { status: 'todo', priority: 'medium' }, project: { status: 'active' }, invoice: { status: 'sent' }, bill: { status: 'unpaid' }, entry: { kind: 'cost' }, risk: { status: 'watching', likelihood: 'medium', impact: 'medium' } };
+  const DEFAULTS = { task: { status: 'todo', priority: 'medium' }, project: { status: 'active' }, invoice: { status: 'sent' }, bill: { status: 'unpaid' }, entry: { kind: 'cost' }, risk: { status: 'watching', likelihood: 'medium', impact: 'medium' }, sales_order: { status: 'confirmed' }, purchase_order: { status: 'sent' }, receipt: { method: 'bank' }, product: { status: 'active' }, contract: { status: 'active', side: 'customer' }, reminder: { status: 'open' } };
 
-  const NAV = [
+  const NAV_ALL = [
     ['home', 'Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
     ['tasks', 'Tasks', 'M4 6h16M4 12h16M4 18h10M18 16l2 2 3-4'],
+    ['reminders', 'Reminders', 'M12 8v4l2.5 2.5M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16M5 3 2.5 5.5M19 3l2.5 2.5'],
     ['projects', 'Projects', 'M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
     ['team', 'Team', 'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6'],
+    ['customers', 'Customers', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', 'sales'],
+    ['sales-orders', 'Sales orders', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', 'sales'],
     ['money-in', 'Money in', 'M12 4v12M7 11l5 5 5-5M5 20h14'],
+    ['receipts', 'Payments received', 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6 10v4M18 10v4', 'sales'],
+    ['suppliers', 'Suppliers', 'M3 21V9l9-6 9 6v12M9 21v-6h6v6', 'purchasing'],
+    ['purchase-orders', 'Purchase orders', 'M4 4h2l2.5 11h10L21 7H7M10 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2', 'purchasing'],
     ['money-out', 'Money out', 'M12 20V8M7 13l5-5 5 5M5 4h14'],
+    ['products', 'Products & stock', 'M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8', 'catalog'],
+    ['contracts', 'Contracts', 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', 'contracts'],
     ['pnl', 'Profit & loss', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     ['risks', 'Risks', 'M12 3l10 18H2zM12 10v4M12 17.5v.5'],
     ['plan', 'Plan & results', 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3'],
     ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
   ];
-  const TABS = [['home', 'Home'], ['tasks', 'Tasks'], ['money-in', 'Money'], ['risks', 'Risks'], ['more', 'More']];
+  // AI-first menu: Rodo is the front door; every record page lives under Workspace.
+  const SIDE = [
+    ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+    ['home', 'Today', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'],
+    ['workspace', 'Workspace', 'M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5'],
+    ['insights', 'Insights', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+    ['strategy', 'Strategy', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2'],
+  ];
+  const TABS = [['rodo', 'Rodo'], ['home', 'Today'], ['workspace', 'Workspace'], ['insights', 'Insights'], ['more', 'More']];
+  const groupOf = r => r === 'rodo' || r === 'home' || r === 'settings' || r === 'more' ? r : r === 'pnl' ? 'insights' : ['plan', 'risks'].includes(r) ? 'strategy' : 'workspace';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  const iconOf = key => (NAV.find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
+  const iconOf = key => ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
-  let ctx, root, S, route = 'home', busy = false, searchQ = '';
+  let ctx, root, S, route = 'rodo', busy = false, searchQ = '';
   const ui = { taskView: matchMedia('(min-width: 900px)').matches ? 'board' : 'list', taskFilter: { q: '', project: '', who: '', mine: '' }, pnlPeriod: 'this_month', listQ: {}, invFilter: 'open', billFilter: 'open' };
 
   // Shared by workspace sheets and the assistant. Inert backgrounds and a single
@@ -188,19 +221,19 @@
     root.innerHTML = `<div class="ws-app">
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${NAV.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${icon(d)}<span>${label}</span></a>`).join('')}</nav>
+        <nav class="ws-nav">${SIDE.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span><a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a></nav>
         <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}Private to your business</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
       </aside>
       <div class="ws-body">
         <header class="ws-top">
-          <a class="ws-top-brand" href="#home" aria-label="Home">${brandMark(p)}</a>
-          <h1 class="ws-title" id="ws-title">Home</h1>
+          <a class="ws-top-brand" href="#rodo" aria-label="Rodo">${brandMark(p)}</a>
+          <h1 class="ws-title" id="ws-title">Rodo</h1>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
-          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add new" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>New</span></button>
+          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${TABS.map(([k, label]) => `<a href="#${k}" data-tab="${k}">${icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${TABS.map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
@@ -211,21 +244,25 @@
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); draw(); },
     });
   }
-  const TITLES = { home: 'Home', tasks: 'Tasks', projects: 'Projects', team: 'Team', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', plan: 'Plan & results', settings: 'Settings', more: 'More' };
+  const TITLES = { rodo: 'Rodo', workspace: 'Workspace', insights: 'Insights', strategy: 'Strategy', home: 'Today', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'Team', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Products & stock', contracts: 'Contracts', 'money-in': 'Money in', 'money-out': 'Money out', pnl: 'Profit & loss', risks: 'Risks', plan: 'Plan & results', settings: 'Settings', more: 'More' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
     const r = searchQ.length >= 2 ? 'search' : route;
-    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Home';
-    root.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === route));
-    const group = ['money-in', 'money-out', 'pnl'].includes(route) ? 'money-in' : ['home', 'tasks', 'risks'].includes(route) ? route : 'more';
+    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Rodo';
+    const g = groupOf(route);
+    root.querySelector('.ws-app').dataset.route = route;
+    root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+    const group = ['strategy', 'settings'].includes(g) ? 'more' : g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     main.innerHTML = (PAGES[r] || PAGES.home)();
     after[r]?.(main);
   }
   function go() {
-    const h = (location.hash || '#home').slice(1).split('?')[0];
-    route = TITLES[h] ? h : 'home';
+    let h = (location.hash || '#rodo').slice(1).split('?')[0];
+    if (h === 'insights') h = 'pnl';
+    if (h === 'strategy') h = 'plan';
+    route = TITLES[h] ? h : 'rodo';
     window.blLog?.('ws_view', { s: route });
     draw();
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
@@ -252,6 +289,91 @@
   const PAGES = {};
   const after = {};
 
+  PAGES.rodo = () => '<div id="rodo-dock" class="rodo-dock"></div>';
+  after.rodo = main => window.BLAssistant?.dock(main.querySelector('#rodo-dock'));
+
+  const HUB = [
+    ['Work', ['projects', 'tasks', 'reminders', 'team']],
+    ['Money', ['money-in', 'money-out', 'receipts']],
+    ['Selling', ['customers', 'sales-orders']],
+    ['Buying', ['suppliers', 'purchase-orders']],
+    ['Stock and contracts', ['products', 'contracts']],
+  ];
+  function hubCount(k) {
+    const n = (t, f = () => true) => all(t).filter(f).length;
+    const tasksOpen = all('task').filter(t => t.status !== 'done');
+    return {
+      projects: [n('project', p => p.status === 'active'), 'active'], tasks: [tasksOpen.length, tasksOpen.some(isOverdueTask) ? `open · ${tasksOpen.filter(isOverdueTask).length} late` : 'open'],
+      reminders: [n('reminder', r => r.status !== 'done'), 'coming up'], team: [n('member'), 'people'],
+      'money-in': [n('invoice', invOpen), all('invoice').some(invLate) ? `unpaid · ${n('invoice', invLate)} late` : 'unpaid'], 'money-out': [n('bill', billOpen), 'to pay'], receipts: [n('receipt'), 'recorded'],
+      customers: [n('customer'), 'customers'], 'sales-orders': [n('sales_order'), 'orders'], suppliers: [n('supplier'), 'suppliers'], 'purchase-orders': [n('purchase_order'), 'orders'],
+      products: [n('product'), 'products'], contracts: [n('contract'), 'contracts'],
+    }[k] || [0, ''];
+  }
+  PAGES.workspace = () => {
+    const have = new Set(navList().map(n => n[0]));
+    const label = k => (NAV_ALL.find(n => n[0] === k) || [k, k])[1];
+    return lede(`Everything your business runs on. Or just ask ${window.Voice ? Voice.NAME : 'the assistant'} to add or find something.`) + HUB.map(([title, keys]) => {
+      const ks = keys.filter(k => have.has(k)); if (!ks.length) return '';
+      return `<section class="ws-hub"><h3>${title}</h3><div class="ws-hub-grid">${ks.map(k => { const [c, sub] = hubCount(k); return `<a class="ws-hub-tile" href="#${k}">${icon(iconOf(k), 22)}<span class="t">${label(k)}</span><span class="n">${c} <small>${esc(sub)}</small></span></a>`; }).join('')}</div></section>`;
+    }).join('');
+  };
+
+  /* ---------- Rodo's answer cards: built from the owner's own records, no AI and no credits ---------- */
+  const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+  const rcStat = (k, v, sub = '', tone = '') => `<div class="rc-stat"><span>${k}</span><b class="${tone}">${v}</b>${sub ? `<small class="${tone}">${sub}</small>` : ''}</div>`;
+  const rcLinks = links => `<div class="rc-links">${links.map(([h, l]) => `<a class="rc-pill" href="${h}">${l}</a>`).join('')}</div>`;
+  function insight(kind) {
+    const t = today(), tasks = all('task'), open = tasks.filter(x => x.status !== 'done');
+    if (kind === 'cash') {
+      const [mf, mt] = periodRange('this_month'), [lf, lt] = periodRange('last_month');
+      const m = pnl(mf, mt), l = pnl(lf, lt), owed = all('invoice').filter(invOpen), late = owed.filter(invLate);
+      const months = lastMonths(6), has = months.some(x => x.income || x.costs);
+      if (!has && !owed.length) return { text: 'I can’t see any invoices or bills yet. Add a few, or give me a spreadsheet, and I’ll show you how money is moving.', html: rcLinks([['#money-in', 'Add an invoice'], ['#money-out', 'Add a bill']]) };
+      const change = l.income ? Math.round((m.income - l.income) / l.income * 100) : null;
+      const text = `This month you’ve invoiced ${money(m.income)} and recorded ${money(m.costs)} in costs${m.income || m.costs ? `, so ${m.profit < 0 ? 'a loss' : 'a profit'} of ${money(Math.abs(m.profit))}` : ''}. Customers owe you ${money(sum(owed))}${late.length ? `, and ${money(sum(late))} of that is late` : ''}.`;
+      return { text, chart: true, html: `<div class="rc-stats">${rcStat('Revenue', money(m.income), change == null ? 'this month' : `${change >= 0 ? '↑' : '↓'} ${Math.abs(change)}% vs last month`, change == null ? '' : change >= 0 ? 'good' : 'bad')}${rcStat('Costs', money(m.costs), 'this month')}${rcStat('Customers owe you', money(sum(owed)), late.length ? `${late.length} late` : `${owed.length} unpaid`, late.length ? 'bad' : '')}</div>
+        ${has ? `<p class="rc-cap">Revenue and costs, last 6 months</p>${barChart(months)}` : ''}${rcLinks([['#pnl', 'Open insights'], ['#money-in', 'Money in'], ['#money-out', 'Money out']])}` };
+    }
+    if (kind === 'projects') {
+      const ps = all('project').filter(p => p.status !== 'done').slice(0, 4);
+      if (!ps.length) return { text: 'You don’t have any projects yet. Tell me about one and I’ll set it up for you to approve.', html: rcLinks([['#projects', 'Add a project']]) };
+      let needs = 0;
+      const cards = ps.map(p => {
+        const ts = tasks.filter(x => x.project === p.id), done = ts.filter(x => x.status === 'done').length, lateT = ts.filter(isOverdueTask), stuckT = ts.filter(x => x.status === 'stuck');
+        const lateInv = all('invoice').filter(i => i.project === p.id && invLate(i)), f = pnl('1900-01-01', '2200-12-31', p.id);
+        const issue = lateT.length ? `${lateT.length} task${lateT.length === 1 ? ' is' : 's are'} late: ${lateT.slice(0, 2).map(x => `“${esc(x.title)}”`).join(', ')}.` : stuckT.length ? `${stuckT.length} task${stuckT.length === 1 ? ' is' : 's are'} stuck: “${esc(stuckT[0].title)}”.` : lateInv.length ? `${esc(lateInv[0].customer)} is late paying ${money(sum(lateInv))}.` : '';
+        if (issue) needs++;
+        return `<article class="rc-proj"><div class="rc-proj-top"><div><b>${esc(p.name)}</b><span>${esc(p.customer || 'No customer set')}${p.end ? ` · ends ${fmtDate(p.end)}` : ''}</span><em class="${issue ? 'warn' : 'good'}">${issue ? 'Needs attention' : 'On track'}</em></div><strong>${pct(done, ts.length)}%</strong></div>
+          <div class="ws-meter"><i style="width:${pct(done, ts.length)}%"></i></div>
+          <dl class="rc-dl"><div><dt>Value</dt><dd>${p.value != null ? money(p.value) : '–'}</dd></div><div><dt>Profit so far</dt><dd class="${f.profit < 0 ? 'bad' : ''}">${money(f.profit)}</dd></div><div><dt>Tasks</dt><dd>${done} / ${ts.length}</dd></div></dl>
+          ${issue ? `<div class="rc-alert"><b>Needs a decision</b><p>${issue}</p></div>` : ''}</article>`;
+      }).join('');
+      return { text: `You have ${ps.length} open project${ps.length === 1 ? '' : 's'}. ${needs ? `${needs} need${needs === 1 ? 's' : ''} your attention.` : ps.length === 1 ? 'It looks on track.' : 'They all look on track.'}`, html: cards + rcLinks([['#projects', 'Open projects'], ['#tasks', 'View tasks']]) };
+    }
+    if (kind === 'track') {
+      const planT = tasks.filter(x => x.source === 'plan'), done = planT.filter(x => x.status === 'done').length;
+      const risks = all('risk'), live = risks.filter(r => r.status !== 'handled'), hot = live.filter(r => r.status === 'triggered');
+      const text = `${planT.length ? `You’ve finished ${done} of ${planT.length} plan tasks.` : 'Your plan has no tasks yet.'} ${live.length} risk${live.length === 1 ? ' is' : 's are'} being watched${hot.length ? `, and ${hot.length} ${hot.length === 1 ? 'is' : 'are'} happening now` : ', none happening now'}.`;
+      return { text, html: `<article class="rc-proj"><div class="rc-proj-top"><div><b>${esc(S.plan.workflow?.name || 'Your action plan')}</b><span>Your first workflow</span><em class="${hot.length || planT.some(isOverdueTask) ? 'warn' : 'good'}">${hot.length || planT.some(isOverdueTask) ? 'Needs attention' : 'On track'}</em></div><strong>${pct(done, planT.length)}%</strong></div>
+        <div class="ws-meter"><i style="width:${pct(done, planT.length)}%"></i></div>
+        <dl class="rc-dl"><div><dt>Plan tasks</dt><dd>${done} / ${planT.length}</dd></div><div><dt>Risks watched</dt><dd>${live.length}</dd></div><div><dt>Happening now</dt><dd class="${hot.length ? 'bad' : ''}">${hot.length}</dd></div></dl>
+        ${hot.length ? `<div class="rc-alert"><b>Happening now</b><p>${esc(hot[0].title)}${hot[0].next_step ? `. Agreed step: ${esc(hot[0].next_step)}` : ''}</p></div>` : ''}</article>${rcLinks([['#plan', 'Open strategy'], ['#risks', 'Risks']])}` };
+    }
+    // brief: what needs the owner today
+    const due = open.filter(x => x.due && x.due <= t).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+    const rems = all('reminder').filter(r => r.status !== 'done' && String(r.at || '').slice(0, 10) <= t);
+    const lateInv = all('invoice').filter(invLate), soonBills = all('bill').filter(b => billOpen(b) && b.due && b.due <= addDays(t, 7));
+    const rows = [
+      ...due.slice(0, 5).map(x => [x.due < t ? 'bad' : '', x.due < t ? 'Late task' : 'Due today', esc(x.title), esc(x.assignee || 'No one assigned')]),
+      ...rems.slice(0, 3).map(r => ['', 'Reminder', esc(r.title), esc(String(r.at).slice(11, 16))]),
+      ...lateInv.slice(0, 3).map(i => ['bad', 'Payment late', `${esc(i.customer)} owes ${money(i.amount)}`, dueText(i.due)]),
+      ...soonBills.slice(0, 3).map(b => ['', 'Bill due', `${esc(b.supplier)}: ${money(b.amount)}`, dueText(b.due)]),
+    ];
+    const parts = [due.length && `${due.length} task${due.length === 1 ? '' : 's'} due`, rems.length && `${rems.length} reminder${rems.length === 1 ? '' : 's'}`, lateInv.length && `${lateInv.length} late payment${lateInv.length === 1 ? '' : 's'}`, soonBills.length && `${soonBills.length} bill${soonBills.length === 1 ? '' : 's'} due this week`].filter(Boolean);
+    return { text: parts.length ? `Here’s today: ${parts.join(', ')}.` : 'Nothing urgent today. A good day to move your plan forward.', html: rows.length ? `<ul class="rc-list">${rows.map(([tone, k, v, sub]) => `<li><span class="ws-chip ${tone}">${k}</span><b>${v}</b><small>${sub}</small></li>`).join('')}</ul>${rcLinks([['#home', 'Open Today'], ['#tasks', 'Tasks']])}` : rcLinks([['#plan', 'See my plan'], ['#tasks', 'Tasks']]) };
+  }
+
   PAGES.home = () => {
     const tasks = all('task'), open = tasks.filter(t => t.status !== 'done');
     const late = open.filter(isOverdueTask), stuck = open.filter(t => t.status === 'stuck');
@@ -272,9 +394,13 @@
     const hasMoney = months.some(m => m.income || m.costs);
     const hasInvoices = all('invoice').length > 0, hasBills = all('bill').length > 0;
     const hasFigures = hasInvoices || hasBills || all('entry').length > 0;
-    const nudge = S.login && !S.login.hasPassword ? `<section class="ws-card ws-nudge"><div><h3>Choose a password</h3><p class="ws-muted">Then you can sign in any time at <b>${esc(S.login.url.replace(/^https?:\/\//, ''))}</b> without waiting for an email link.</p></div><a class="ws-btn primary" href="#settings">Set password</a></section>` : '';
-    return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(S.profile.companyName)}` : ''}.</h2>${lede('Everything for running your business in one place. Start with what needs attention, then keep tasks, money and risks up to date.')}</section>
-      ${nudge}
+    const rems = all('reminder').filter(r => r.status !== 'done').sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 3);
+    const R = window.Voice;
+    const ask = R ? `<div class="ws-askbar"><button type="button" class="ws-askbar-main" data-ai="open">${R.avatar(40, 'idle')}<span>Ask ${R.NAME} anything, or say “remind me…”</span></button>${R ? `<button type="button" class="ws-askbar-ic" data-ai="talk" aria-label="Talk with ${R.NAME}">${R.ICONS.TALK}</button>` : ''}</div>` : '';
+    const remCard = rems.length ? `<section class="ws-card"><div class="ws-card-head"><h3>Reminders</h3><a class="ws-link" href="#reminders">All</a></div><ul class="ws-rems">${rems.map(r => `<li class="ws-rem ${r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="Mark “${esc(r.title)}” done"></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.at < nowLocal() ? ' · due' : ''}</span></button></li>`).join('')}</ul></section>` : '';
+    return `<section class="ws-hello"><h2>Good to see you${S.profile.companyName ? `, ${esc(String(S.profile.companyName).replace(/[.\s]+$/, ''))}` : ''}.</h2>${lede('Here’s what needs you today.')}</section>
+      ${ask}
+      ${remCard}
       <div class="ws-tiles">
         ${tile('Open tasks', open.length, late.length ? `${late.length} late` : stuck.length ? `${stuck.length} stuck` : 'None late', late.length ? 'bad' : '', '#tasks')}
         ${tile('Customers owe you', hasInvoices ? money(sum(invs)) : '—', !hasInvoices ? 'No invoices yet' : invLateL.length ? `${money(sum(invLateL))} is late` : `${invs.length} unpaid invoice${invs.length === 1 ? '' : 's'}`, invLateL.length ? 'bad' : '', '#money-in')}
@@ -293,8 +419,8 @@
         </section>
       </div>
       <section class="ws-card"><div class="ws-card-head"><h3>Revenue and costs, last 6 months</h3><a class="ws-link" href="#pnl">Profit & loss</a></div>
-        <p class="ws-small">Includes invoices sent and bills recorded, even when unpaid. This shows profit, not your bank balance. “Customers owe you” and “Bills due” show outstanding amounts.</p>
-        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add invoices and bills to compare revenue and costs each month.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
+        <p class="ws-small">Based on invoices and bills, paid or not. This is profit, not your bank balance.</p>
+        ${hasMoney ? barChart(months) : `<p class="ws-muted">Add an invoice or a bill to see this chart.</p><div class="ws-row"><button type="button" class="ws-btn" data-new="invoice">Add invoice</button><button type="button" class="ws-btn" data-new="bill">Add bill</button>${importHint}</div>`}
       </section>`;
   };
   after.home = main => {
@@ -462,7 +588,7 @@
     const risks = all('risk'), live = risks.filter(r => r.status !== 'handled');
     const q = ui.listQ.risk || '';
     const list = risks.filter(r => matchQ(r, q)).sort((a, b) => ({ triggered: 0, watching: 1, handled: 2 }[a.status] - { triggered: 0, watching: 1, handled: 2 }[b.status]) || (LVI[b.impact] * 3 + LVI[b.likelihood]) - (LVI[a.impact] * 3 + LVI[a.likelihood]));
-    const head = lede('Risks are things that could hurt the business. For each one, agree the early sign to watch for and what you will do. Your plan already added the main ones.');
+    const head = stratTabs() + lede('Risks are things that could hurt the business. For each one, agree the early sign to watch for and what you will do. Your plan already added the main ones.');
     if (!risks.length) return head + empty('No risks added yet.', 'risk');
     const cell = (li, im) => { const n = live.filter(r => LVI[r.likelihood] === li && LVI[r.impact] === im).length; return `<div class="c lv${li + im}" role="gridcell" aria-label="${['Low', 'Medium', 'High'][li]} likelihood, ${['low', 'medium', 'high'][im]} impact: ${n}"><b>${n || ''}</b></div>`; };
     return head + `<div class="ws-grid2 risk-top"><section class="ws-card"><h3>Risk map</h3><p class="ws-small">Stronger colour means watch more closely. Numbers show how many risks sit in each square.</p>
@@ -475,16 +601,17 @@
   };
   after.risks = main => main.querySelectorAll('[data-risk]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quickSave('risk', b.dataset.risk, { status: b.dataset.to, ...(b.dataset.to === 'triggered' ? { last_seen: today() } : {}) }, b.dataset.to === 'triggered' ? 'Marked as happening. Follow the next step.' : 'Risk updated.'); }));
 
+  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['plan', 'Plan & results'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
-    return lede('Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
+    return stratTabs() + lede('Your action plan and the results you agreed to track. The workspace keeps the plan’s tasks and risks up to date.') + `
       <section class="ws-card"><div class="ws-card-head"><h3>${esc(p.workflow?.name || 'Your plan')}</h3>${chip(`Version ${p.planVersion || 1}`)}</div>${p.workflow?.why ? `<p class="ws-muted">${esc(p.workflow.why)}</p>` : ''}
         <div class="ws-row"><button type="button" class="ws-btn primary" data-act="legacy">Update results</button><a class="ws-btn ghost" href="/onboard">Read the full plan</a></div></section>
       <section class="ws-card"><h3>Results you are tracking</h3>${ms.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>Measure</th><th class="num">Start</th><th class="num">Now</th><th class="hide-s">How to measure</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(m.name)}</td><td class="num">${m.baseline ?? '–'}${m.baseline != null && m.unit ? ' ' + esc(m.unit) : ''}</td><td class="num">${m.actual ?? '–'}</td><td class="hide-s">${esc(m.howToMeasure || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="ws-muted">No measures in your plan.</p>'}<p class="ws-small">Tap “Update results” to record your starting and current figures.</p></section>
       ${p.roles?.length ? `<section class="ws-card"><h3>Who does what</h3><dl class="ws-roles">${p.roles.map(r => `<div><dt>${esc(r.role)}</dt><dd>${esc(r.responsibilities)}</dd></div>`).join('')}</dl></section>` : ''}`;
   };
 
-  PAGES.more = () => `<nav class="ws-more">${NAV.map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
+  PAGES.more = () => `<nav class="ws-more">${[...SIDE.filter(([k]) => k === 'strategy'), ...navList().filter(([k]) => ['settings'].includes(k))].map(([k, l, d]) => `<a href="#${k}">${icon(d)}<span>${l}</span></a>`).join('')}<button type="button" data-act="signout">${icon('M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3')}<span>Sign out</span></button></nav>`;
 
   PAGES.settings = () => {
     const p = S.profile, o = S.options;
@@ -498,7 +625,11 @@
       <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button></section>` : '';
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     const ai = `<section class="ws-card"><h3>Optional AI check-up</h3><p class="ws-muted" id="ai-checkup-help">If you enable this, a weekly check-up sends your plan and workspace records to our AI provider to suggest what needs attention. Your messages to the assistant also use those records. Fixed checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the weekly AI check-up</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + ai + `
+    const on = new Set(p.modules || []);
+    const modules = `<section class="ws-card" id="modules"><h3>What your workspace shows</h3><p class="ws-muted">${window.Voice ? Voice.NAME : 'We'} chose these from your plan. Tasks, projects, team, money in and out, profit, risks and reminders are always on. Turning a module off hides it; nothing is deleted.</p>
+      <form id="ws-modules" class="ws-form">${Object.entries(o.modules || {}).map(([k, label]) => `<label class="ws-row ws-check"><input type="checkbox" name="m" value="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}
+      <div class="ws-row"><button class="ws-btn" type="submit">Save</button></div><p class="ws-small" role="status" id="modules-status"></p></form></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + modules + ai + `
       <section class="ws-card" id="import"><h3>Request help importing data</h3><p class="ws-muted">Keep your customers, invoices or tasks in Excel, Zoho, QuickBooks, Tally or another system? Tell us what you want to move. Our team will review your request and agree the next steps by email. No data is imported by submitting this form.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Where is your data today?</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">What do you want moved?</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
@@ -523,6 +654,13 @@
       try { S.profile = (await call('/api/ws/profile', { aiCheckupEnabled: main.querySelector('#ai-checkup-enabled').checked })).profile; status.textContent = S.profile.aiCheckupEnabled ? 'Weekly AI check-up enabled.' : 'Weekly AI check-up disabled. Fixed alerts remain available.'; }
       catch (error) { if (!error.quiet) status.textContent = error.message; }
       finally { busy = false; button.disabled = false; }
+    });
+    main.querySelector('#ws-modules').addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const status = e.target.querySelector('[role=status]'); status.textContent = 'Saving…';
+      try { S.profile = (await call('/api/ws/profile', { modules: [...e.target.querySelectorAll('[name=m]:checked')].map(i => i.value) })).profile; shell(); draw(); ctx.toast('Saved. Your menu is updated.'); }
+      catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; }
     });
     wireProfileFields(main.querySelector('#ws-profile'), true);
     main.querySelector('#ws-profile').addEventListener('submit', async e => {
@@ -551,11 +689,182 @@
     if (location.hash.includes('import') || ui.jumpImport) { ui.jumpImport = false; main.querySelector('#import').scrollIntoView({ block: 'start' }); }
   };
 
+  /* ---------- optional modules: sales, purchasing, catalog, contracts; and reminders ---------- */
+  const partyNames = type => all(type).map(r => r.name).filter(Boolean);
+  const nowLocal = () => { const d = new Date(); return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fmtWhen = v => { if (!v) return ''; const d = new Date(v); if (Number.isNaN(d.getTime())) return ''; const day = v.slice(0, 10) === today() ? 'Today' : v.slice(0, 10) === addDays(today(), 1) ? 'Tomorrow' : fmtDate(v.slice(0, 10)); return `${day}, ${new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(d)}`; };
+  /* A searchable table for one record type. cols: [label, row => html, className]. */
+  function listPage({ type, intro, emptyText, add, cols, rows, tools = '', tiles = '' }) {
+    const q = ui.listQ[type] || '';
+    const list = rows.filter(r => matchQ(r, q));
+    if (!all(type).length) return lede(intro) + tiles + empty(emptyText, type, '<button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo to add them</button>');
+    return lede(intro) + tiles + `<div class="ws-tools">${listSearch(type, `Search ${NAMES[type]}s`)}${tools}<button type="button" class="ws-btn primary" data-new="${type}">${add}</button></div>
+      <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${cols.map(([l, , c]) => `<th class="${c || ''}">${l}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-edit="${r.id}" tabindex="0">${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="ws-muted">Nothing matches your search.</td></tr>`}</tbody></table></div>`;
+  }
+  const byDate = k => (a, b) => String(b[k] || b.created_at || '').localeCompare(String(a[k] || a.created_at || ''));
+  const amt = r => (r.amount != null ? money(r.amount) : '–');
+
+  PAGES.customers = () => listPage({ type: 'customer', intro: 'The businesses and people you sell to. Roles are enough for contacts; leave out personal details you do not need.', emptyText: 'No customers yet.', add: 'Add customer', rows: all('customer').sort((a, b) => a.name.localeCompare(b.name)),
+    cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+  PAGES.suppliers = () => listPage({ type: 'supplier', intro: 'The businesses you buy from: materials, stock, services and subcontractors.', emptyText: 'No suppliers yet.', add: 'Add supplier', rows: all('supplier').sort((a, b) => a.name.localeCompare(b.name)),
+    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o)) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+  PAGES['sales-orders'] = () => {
+    const open = all('sales_order').filter(o => ['draft', 'confirmed', 'delivered'].includes(o.status));
+    const late = open.filter(o => o.deliver_by && o.deliver_by < today() && o.status !== 'delivered');
+    return listPage({ type: 'sales_order', intro: 'Orders customers have placed. Move each one along: confirmed, delivered, then invoiced.', emptyText: 'No sales orders yet.', add: 'Add sales order', rows: all('sales_order').sort(byDate('date')),
+      tiles: all('sales_order').length ? `<div class="ws-tiles">${tile('Open orders', String(open.length))}${tile('Open order value', money(sum(open)))}${tile('Late to deliver', String(late.length), '', late.length ? 'bad' : '')}${tile('Delivered, not invoiced', String(all('sales_order').filter(o => o.status === 'delivered').length), '', '')}</div>` : '',
+      cols: [['Customer', r => esc(r.customer)], ['Value', amt], ['Status', r => chip(L.sales_order[r.status] || r.status, r.status === 'cancelled' ? '' : r.status === 'invoiced' ? 'good' : '')], ['Deliver by', r => esc(dueText(r.deliver_by, ['delivered', 'invoiced', 'cancelled'].includes(r.status))), 'hide-s'], ['Number', r => esc(r.number || ''), 'hide-s']] });
+  };
+  PAGES['purchase-orders'] = () => {
+    const open = all('purchase_order').filter(o => ['draft', 'sent'].includes(o.status));
+    return listPage({ type: 'purchase_order', intro: 'What you have ordered from suppliers. Mark it received when it arrives, then billed when the supplier’s bill comes in.', emptyText: 'No purchase orders yet.', add: 'Add purchase order', rows: all('purchase_order').sort(byDate('date')),
+      tiles: all('purchase_order').length ? `<div class="ws-tiles">${tile('Waiting to arrive', String(open.length))}${tile('Value on order', money(sum(open)))}${tile('Received, not billed', String(all('purchase_order').filter(o => o.status === 'received').length))}</div>` : '',
+      cols: [['Supplier', r => esc(r.supplier)], ['Value', amt], ['Status', r => chip(L.purchase_order[r.status] || r.status, r.status === 'billed' ? 'good' : '')], ['Expected', r => esc(dueText(r.expected, ['received', 'billed', 'cancelled'].includes(r.status))), 'hide-s'], ['PO number', r => esc(r.number || ''), 'hide-s']] });
+  };
+  PAGES.receipts = () => {
+    const [from, to] = periodRange('this_month'), month = all('receipt').filter(r => r.date >= from && r.date <= to);
+    return moneyTabs() + listPage({ type: 'receipt', intro: 'Payments that have actually reached you: bank transfers, cash, cards and cheques. This is cash in, not what customers owe.', emptyText: 'No payments recorded yet.', add: 'Add payment received', rows: all('receipt').sort(byDate('date')),
+      tiles: all('receipt').length ? `<div class="ws-tiles">${tile('Received this month', money(sum(month)), `${month.length} payment${month.length === 1 ? '' : 's'}`, 'good')}${tile('Customers still owe', money(sum(all('invoice').filter(invOpen))), '', '', '#money-in')}</div>` : '',
+      cols: [['Date', r => esc(fmtDate(r.date))], ['From', r => esc(r.customer)], ['Amount', amt], ['How', r => esc(L.method[r.method] || ''), 'hide-s'], ['Invoice', r => esc(r.invoice_number || ''), 'hide-s']] });
+  };
+  PAGES.products = () => {
+    const low = all('product').filter(p => p.status !== 'paused' && p.stock != null && p.reorder_at != null && Number(p.stock) <= Number(p.reorder_at));
+    const value = all('product').reduce((a, p) => a + (Number(p.stock) || 0) * (Number(p.cost) || 0), 0);
+    return listPage({ type: 'product', intro: 'What you sell, at what price, and how many you have. Set a reorder level to see when stock runs low.', emptyText: 'No products yet. Attach your price list to Rodo to add them in one go.', add: 'Add product', rows: all('product').sort((a, b) => a.name.localeCompare(b.name)),
+      tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${tile('Stock value at cost', money(value))}</div>` : '',
+      cols: [['Product', r => `${esc(r.name)}${r.sku ? `<br><span class="ws-small">${esc(r.sku)}</span>` : ''}`], ['Price', r => (r.price != null ? money(r.price) : '–')], ['Margin', r => (r.price != null && r.cost != null && Number(r.price) ? `${Math.round((r.price - r.cost) / r.price * 100)}%` : '–'), 'hide-s'], ['In stock', r => (r.stock != null ? `${Number(r.stock).toLocaleString('en-GB')} ${esc(r.unit || '')}${low.includes(r) ? ' ' + chip('Reorder', 'warn') : ''}` : '–')]] });
+  };
+  PAGES.contracts = () => {
+    const soon = addDays(today(), 45);
+    const due = all('contract').filter(c => c.status === 'active' && ((c.renew_by && c.renew_by <= soon) || (c.end && c.end <= soon)));
+    return listPage({ type: 'contract', intro: 'Agreements with customers and suppliers: what was agreed, payment terms, and when each one ends or needs a renewal decision.', emptyText: 'No contracts yet.', add: 'Add contract', rows: all('contract').sort((a, b) => String(a.end || '9').localeCompare(String(b.end || '9'))),
+      tiles: all('contract').length ? `<div class="ws-tiles">${tile('Active', String(all('contract').filter(c => c.status === 'active').length))}${tile('Decide in the next 45 days', String(due.length), due.slice(0, 2).map(c => esc(c.title)).join(', '), due.length ? 'warn' : '')}${tile('Active contract value', money(sum(all('contract').filter(c => c.status === 'active'), c => c.value)))}</div>` : '',
+      cols: [['Contract', r => esc(r.title)], ['With', r => `${esc(r.party)}<br><span class="ws-small">${esc(L.side[r.side] || '')}</span>`], ['Value', r => (r.value != null ? money(r.value) : '–'), 'hide-s'], ['Ends', r => (r.end ? esc(fmtDate(r.end)) : '–') + (due.includes(r) ? ' ' + chip('Decide soon', 'warn') : '')], ['Status', r => chip(L.contract[r.status] || r.status, r.status === 'active' ? 'good' : ''), 'hide-s']] });
+  };
+  PAGES.reminders = () => {
+    const rs = all('reminder').sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const open = rs.filter(r => r.status !== 'done'), done = rs.filter(r => r.status === 'done').reverse().slice(0, 20);
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const row = r => `<li class="ws-rem ${r.status === 'done' ? 'done' : r.at < nowLocal() ? 'due' : ''}"><button type="button" class="ws-rem-check" data-rem-done="${r.id}" aria-label="${r.status === 'done' ? 'Done' : `Mark “${esc(r.title)}” done`}" ${r.status === 'done' ? 'disabled' : ''}></button><button type="button" class="ws-rem-t" data-edit="${r.id}"><b>${esc(r.title)}</b><span>${esc(fmtWhen(r.at))}${r.status !== 'done' && r.at < nowLocal() ? ' · due' : ''}</span></button></li>`;
+    return lede(`Ask Rodo (“remind me to call the supplier tomorrow at 9”) or add one here. Reminders pop up while your workspace is open${perm === 'granted' ? ', and as a notification on this device' : ''}.`)
+      + `<div class="ws-tools">${perm === 'default' ? '<button type="button" class="ws-btn ghost" data-act="notify">Allow notifications on this device</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo</button><button type="button" class="ws-btn primary" data-new="reminder" data-preset='${esc(JSON.stringify({ at: `${addDays(today(), 1)}T09:00` }))}'>Add reminder</button></div>`
+      + (open.length ? `<ul class="ws-rems">${open.map(row).join('')}</ul>` : '<div class="ws-empty"><p>No reminders. Tell Rodo what you need to remember.</p></div>')
+      + (done.length ? `<h3 class="ws-h3">Done</h3><ul class="ws-rems">${done.map(row).join('')}</ul>` : '');
+  };
+  /* Reminders fire while the workspace is open: a message on screen, a sound and, if allowed, a notification. */
+  let remTimer = null;
+  function watchReminders() {
+    clearInterval(remTimer);
+    const key = `bl_rem_fired_${ctx.pilot.id}`;
+    const check = () => {
+      if (!S?.records) return;
+      let fired; try { fired = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { fired = new Set(); }
+      const now = nowLocal();
+      const due = all('reminder').filter(r => r.status !== 'done' && r.at && r.at <= now && !fired.has(`${r.id}@${r.at}`));
+      for (const r of due) {
+        fired.add(`${r.id}@${r.at}`);
+        // Only alert for reminders that came due in the last 12 hours; older ones simply show as due.
+        if (Date.parse(r.at) < Date.now() - 12 * 3600e3) continue;
+        ctx.toast(`Reminder: ${r.title}`);
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification(`Reminder: ${r.title}`, { body: fmtWhen(r.at), tag: r.id }); } catch { /* some browsers only allow this from a service worker */ }
+        try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.15, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.6); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.6); } catch { /* no sound */ }
+      }
+      try { localStorage.setItem(key, JSON.stringify([...fired].slice(-200))); } catch { /* private mode */ }
+      if (due.length && ['home', 'reminders'].includes(route)) draw();
+    };
+    check();
+    remTimer = setInterval(check, 20000);
+  }
+
+  /* After setup: offer to move existing projects and tasks in. Asked once; the request reaches our team by email and in admin. */
+  // Ask once for a password in a popup, not a card that fills the home page. "Remind me later" saves a reminder
+  // for tomorrow morning and the popup stays away until then.
+  const PW_LATER = () => `bl-pw-later-${S.login?.url || ''}`;
+  function offerPassword() {
+    const L = S.login;
+    if (!L || L.hasPassword || root.querySelector('.ws-pw')) return;
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet || !sheet.hidden) return;
+    try { if (Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
+    const addr = esc(L.url.replace(/^https?:\/\//, ''));
+    sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move ws-pw" role="dialog" aria-modal="true" aria-labelledby="ws-pw-h" novalidate>
+      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'idle') : ''}
+        <h2 id="ws-pw-h">Choose a password</h2>
+        <p class="ws-muted">Sign in any time without waiting for an email link. Your workspace address:</p><p class="ws-addr">${addr}</p>
+        <div class="ws-f"><label for="pwm-email">Email</label><input id="pwm-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
+        <div class="ws-f"><label for="pwm-new">Password</label><input id="pwm-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pwm-hint"><small class="ws-small" id="pwm-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
+        <p class="ws-err" role="alert" hidden></p>
+      </div>
+      <footer><button type="button" class="ws-btn ghost" data-pw="later">Remind me later</button><span class="sp"></span><button type="submit" class="ws-btn primary">Save password</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), err = form.querySelector('.ws-err');
+    let busy = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
+    const later = async () => {
+      if (busy) return; busy = true; close();
+      const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0);
+      try { localStorage.setItem(PW_LATER(), String(at.getTime())); } catch { /* fine */ }
+      const when = `${iso(at)}T09:00`;
+      try {
+        const res = await call('/api/ws/r/reminder', { title: 'Choose a password for your workspace', at: when, status: 'open', notes: 'Settings → Sign in. Then you can sign in without an email link.' });
+        upsert(res.record); draw(); ctx.toast('Reminder set for tomorrow at 9:00.');
+      } catch (x) { if (!x.quiet) ctx.toast('Okay. You can set a password any time in Settings.'); }
+      window.blLog?.('password_offer', { l: 'later' });
+    };
+    const scope = modal(sheet, { initial: () => form.querySelector(L.emailLocked || L.email ? '#pwm-new' : '#pwm-email'), dismiss: () => { if (!busy) close(); } });
+    form.querySelector('[data-pw=later]').addEventListener('click', later);
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return;
+      const body = { password: form.password.value }; if (!L.emailLocked) body.email = form.email.value.trim();
+      if (!L.emailLocked && !form.email.validity.valid) { err.textContent = 'Enter a valid email address.'; err.hidden = false; form.email.focus(); return; }
+      if (body.password.length < 10) { err.textContent = 'Use a password of at least 10 characters.'; err.hidden = false; form.password.focus(); return; }
+      busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
+      try {
+        S.login = (await call('/api/pilot/password', body)).login; close(); draw();
+        window.blLog?.('pilot_password_set'); ctx.toast('Password saved. Sign in at ' + S.login.url.replace(/^https?:\/\//, ''));
+      } catch (x) { busy = false; b.disabled = false; b.textContent = 'Save password'; if (!x.quiet) { err.textContent = x.message; err.hidden = false; } }
+    });
+  }
+
+  function offerMove() {
+    if (S.profile.moveOffered || (S.imports || []).length || root.querySelector('.ws-move')) return offerPassword();
+    const sheet = root.querySelector('#ws-sheet');
+    if (!sheet || !sheet.hidden) return;
+    sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move" role="dialog" aria-modal="true" aria-labelledby="ws-move-h" novalidate>
+      <div class="ws-sheet-body ws-move-body">${window.Voice ? Voice.avatar(120, 'wave') : ''}
+        <h2 id="ws-move-h">Your workspace is ready</h2>
+        <p class="ws-muted">Want help bringing your existing projects and tasks across? Tell us where they are and our team will move them for you. Or attach a spreadsheet or photo to ${window.Voice ? Voice.NAME : 'the assistant'} and add them yourself.</p>
+        <div class="ws-f"><label for="mv-sys">Where are they now?</label><input id="mv-sys" name="systems" maxlength="300" placeholder="For example Excel, Trello, WhatsApp or paper"></div>
+        <div class="ws-f"><label for="mv-size">Roughly how many?</label><select id="mv-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
+        <p class="ws-err" role="alert" hidden></p>
+      </div>
+      <footer><button type="button" class="ws-btn ghost" data-move="no">Not now</button><span class="sp"></span><button type="submit" class="ws-btn primary">Yes, request help moving</button></footer></form>`;
+    sheet.hidden = false;
+    const form = sheet.querySelector('form'), err = form.querySelector('.ws-err');
+    let sending = false;
+    const close = () => { scope.release(); sheet.hidden = true; sheet.innerHTML = ''; setTimeout(offerPassword, 900); };
+    const done = async () => { try { S.profile = (await call('/api/ws/profile', { moveOffered: true })).profile; } catch { /* ask again next time */ } };
+    const scope = modal(sheet, { initial: () => form.querySelector('#mv-sys'), dismiss: () => { if (!sending) { close(); done(); } } });
+    form.querySelector('[data-move=no]').addEventListener('click', () => { if (sending) return; close(); done(); window.blLog?.('move_offer', { l: 'no' }); });
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (sending) return;
+      const systems = form.systems.value.trim();
+      if (!systems) { err.textContent = 'Tell us where your projects and tasks are today.'; err.hidden = false; form.systems.focus(); return; }
+      sending = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sending…';
+      try {
+        const sent = await call('/api/ws/import-request', { systems, what: 'All existing projects and tasks (offered after workspace setup)', size: form.size.value });
+        S.imports = [{ id: sent.id, systems, what: 'All existing projects and tasks', status: 'new', created_at: new Date().toISOString() }, ...(S.imports || [])];
+        await done(); close(); window.blLog?.('move_offer', { l: 'yes' });
+        ctx.toast('Request sent. Our team will email you to agree how to move your projects and tasks.');
+      } catch (x) { sending = false; b.disabled = false; b.textContent = 'Yes, request help moving'; if (!x.quiet) { err.textContent = x.message; err.hidden = false; } }
+    });
+  }
+
   PAGES.search = () => {
     const q = searchQ.toLowerCase();
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
-    const title = r => r.title || r.name || r.customer || r.supplier || r.category;
-    const where = { member: 'Team', project: 'Project', task: 'Task', invoice: 'Money in', bill: 'Money out', entry: 'Other income or cost', risk: 'Risk' };
+    const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
+    const where = { member: 'Team', project: 'Project', task: 'Task', invoice: 'Money in', bill: 'Money out', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
     return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
   };
 
@@ -571,6 +880,9 @@
     else if (kind === 'money') input = `<div class="ws-money"><span>${esc(S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
     else if (kind === 'person') input = `<input id="${id}" name="${key}" list="ws-people" value="${esc(v)}" autocomplete="off">`;
     else if (kind === 'category') input = `<input id="${id}" name="${key}" list="ws-cats" value="${esc(v)}" ${r} autocomplete="off">`;
+    else if (['customer', 'supplier', 'party'].includes(kind)) input = `<input id="${id}" name="${key}" list="ws-${kind}s" value="${esc(v)}" ${r} maxlength="160" autocomplete="off">`;
+    else if (kind === 'number') input = `<input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off">`;
+    else if (kind === 'datetime') input = `<input id="${id}" name="${key}" type="datetime-local" value="${esc(v)}" ${r}>`;
     else input = `<input id="${id}" name="${key}" type="${kind === 'date' ? 'date' : kind === 'email' ? 'email' : kind === 'tel' ? 'tel' : 'text'}" value="${esc(v)}" ${r} ${kind === 'email' ? 'autocomplete="off"' : ''}>`;
     return `<div class="ws-f ${kind === 'area' ? 'wide' : ''}">${lab}${input}${hint ? `<small>${hint}</small>` : ''}</div>`;
   }
@@ -583,6 +895,7 @@
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
       <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}<p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      ${[['customers', partyNames('customer')], ['suppliers', partyNames('supplier')], ['partys', [...partyNames('customer'), ...partyNames('supplier')]]].map(([k, list]) => `<datalist id="ws-${k}">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
       <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
     sheet.hidden = false;
     const form = sheet.querySelector('form'), err = sheet.querySelector('.ws-err');
@@ -635,7 +948,7 @@
       if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }
       const invalidEmail = [...form.querySelectorAll('[type=email]')].find(el => !el.validity.valid);
       if (invalidEmail) { showError('Enter a valid email address.', invalidEmail); return; }
-      for (const [k, , kind] of FIELDS[type]) if (kind === 'money' && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
+      for (const [k, , kind] of FIELDS[type]) if ((kind === 'money' || kind === 'number') && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
       err.hidden = true;
       setPending(true); const b = form.querySelector('[type=submit]'); b.textContent = 'Saving…';
       try {
@@ -657,7 +970,11 @@
   }
   function newMenu() {
     const sheet = root.querySelector('#ws-sheet');
-    const items = [['task', 'Task'], ['invoice', 'Invoice (money in)'], ['bill', 'Bill (money out)'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Team member'], ['risk', 'Risk']];
+    const on = new Set(S.profile.modules || []);
+    const items = [['task', 'Task'], ['reminder', 'Reminder'], ['invoice', 'Invoice (money in)'], ['bill', 'Bill (money out)'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Team member'], ['risk', 'Risk'],
+      ...(on.has('sales') ? [['customer', 'Customer'], ['sales_order', 'Sales order'], ['receipt', 'Payment received']] : []),
+      ...(on.has('purchasing') ? [['supplier', 'Supplier'], ['purchase_order', 'Purchase order']] : []),
+      ...(on.has('catalog') ? [['product', 'Product']] : []), ...(on.has('contracts') ? [['contract', 'Contract']] : [])];
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><div class="ws-sheet ws-menu" role="dialog" aria-modal="true" aria-label="Add something new"><header><h2>Add new</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body">${items.map(([t, l]) => `<button type="button" class="ws-menu-item" data-pick="${t}">${l}</button>`).join('')}</div></div>`;
     sheet.hidden = false;
     const close = () => { focusScope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
@@ -806,6 +1123,12 @@
     root.innerHTML = '<div class="ws-loading">Opening your workspace…</div>';
     try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>We could not open your workspace just now.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
+    // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
+    if (S?.login?.slug) {
+      const inUrl = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1];
+      if (inUrl !== S.login.slug) history.replaceState(history.state, '', `/pilot/${S.login.slug}${location.hash}`);
+      if (inUrl && inUrl !== S.login.slug) setTimeout(() => ctx.toast(`You are signed in to ${S.profile?.companyName || 'another workspace'}. To open a different business, sign out first.`), 600);
+    }
     setMoney();
     if (!S.profile?.setupDone) { setup(); return; }
     shell();
@@ -813,6 +1136,8 @@
       wired = true;
       window.addEventListener('hashchange', () => { if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
       root.addEventListener('click', e => {
+        const done = e.target.closest('[data-rem-done]');
+        if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
         if (!t || !root.contains(t)) return;
         if (t.dataset.new) { e.preventDefault(); openForm(t.dataset.new, null, t.dataset.preset ? JSON.parse(t.dataset.preset) : {}); }
@@ -820,12 +1145,15 @@
         else if (t.dataset.act === 'signout') ctx.signOut();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
+        else if (t.dataset.act === 'notify') { Notification.requestPermission?.().then(() => draw()).catch(() => {}); }
         else if ('importLink' in t.dataset) { ui.jumpImport = true; if (route === 'settings') { e.preventDefault(); draw(); } }
       });
       root.addEventListener('keydown', e => { const t = e.target.closest?.('tr[data-edit],article[data-edit]'); if (t && e.key === 'Enter' && e.target === t) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); } });
       root.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; if (k === 'task') ui.taskFilter.q = e.target.value; ui.listQ[k] = e.target.value; const pos = e.target.selectionStart; draw(); const n = root.querySelector(`[data-q="${k}"]`); n?.focus(); try { n?.setSelectionRange(pos, pos); } catch {} });
     }
     go();
+    watchReminders();
+    setTimeout(() => { if (root.isConnected && S?.profile?.setupDone) offerMove(); }, 1200);
   }
-  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false) };
+  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
 })();

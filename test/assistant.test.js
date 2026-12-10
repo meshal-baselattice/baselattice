@@ -55,7 +55,7 @@ test('welcome is free, messages use credits, run-out asks admin, admin tops up',
   assert.equal((await p('/api/ws/setup', { companyName: 'Assist Co', teamSize: '2-5', currency: 'AED', theme: 'dark', accent: 'green' })).status, 200);
   const first = (await p('/api/assistant')).body;
   assert.equal(first.messages.length, 1);
-  assert.match(first.messages[0].content, /Welcome to your workspace, Assist Co/);
+  assert.match(first.messages[0].content, /Your workspace is ready, Assist Co/);
   assert.match(first.messages[0].content, /Extras approved first/);
   assert.deepEqual([first.credits.left, first.credits.granted], [3, 3]);
   const r1 = (await p('/api/assistant', { text: 'add task: Send pre-handover summary' })).body;
@@ -163,8 +163,8 @@ test('weekly AI check-up requires explicit opt-in, runs once a week, and costs n
 
 test('welcome text uses only the plan and workspace', () => {
   const t = welcomeText({ businessName: 'B', workflow: { name: 'Flow' } }, { companyName: 'C' }, [{ type: 'task', id: 'x', title: 'a' }]);
-  assert.match(t, /Welcome to your workspace, C/);
-  assert.match(t, /1\. Give each of your 1 first-workflow tasks an owner/);
+  assert.match(t, /Your workspace is ready, C/);
+  assert.match(t, /1\. Give your 1 plan task an owner/);
   assert.doesNotMatch(t, /Al Noor|Cafe/);
 });
 
