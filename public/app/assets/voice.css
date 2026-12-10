@@ -90,3 +90,11 @@ body.voice-on{overflow:hidden}
 .rv-orb{display:grid;place-items:center;margin-bottom:4px}
 .voice-layer .rodo,.voice-layer .rodo::after{animation:none!important}
 .voice-layer .rodo img{filter:none}
+
+/* Voice language picker, top right of the voice view */
+.rv-lang{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#d9e4e3;font-size:14px}
+.rv-lang:focus-within{border-color:var(--rodo,#95b2b1)}
+.rv-lang select{appearance:none;-webkit-appearance:none;height:34px;min-height:0;width:auto;margin:0;padding:0 22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center;color:#f4f4f4;font:inherit;font-size:14px;cursor:pointer}
+.rv-lang select:focus{outline:none}
+.rv-lang option{background:#171717;color:#f4f4f4}
+.voice-layer .vh,.rv-lang .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

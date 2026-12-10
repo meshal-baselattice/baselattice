@@ -30,7 +30,16 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canListen = Boolean(SR) && window.isSecureContext !== false;
   const canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
-  const lang = () => navigator.language || 'en-GB';
+  /* Voice language: Auto follows the device; the owner can pick one, remembered on this device. */
+  const LANGS = [
+    { id: 'auto', label: 'Auto', short: 'Auto' },
+    { id: 'en-GB', label: 'English', short: 'EN' },
+    { id: 'ar-AE', label: 'العربية', short: 'ع' },
+    { id: 'ml-IN', label: 'മലയാളം', short: 'മ' },
+  ];
+  const LKEY = 'bl-voice-lang';
+  const getLang = () => { try { const v = localStorage.getItem(LKEY); return LANGS.some(l => l.id === v) ? v : 'auto'; } catch { return 'auto'; } };
+  const lang = () => { const v = getLang(); return v === 'auto' ? (navigator.language || 'en-GB') : v; };
   let rec = null;
 
   /* Listen once. onText(finalSoFar, interim) while speaking; onEnd(finalText) when the browser
@@ -72,14 +81,21 @@
       || pool.find(v => /natural|neural|premium|enhanced|samantha|google uk english female|google us english/i.test(v.name))
       || pool.find(v => v.lang?.toLowerCase() === want) || pool[0];
   }
+  // True when the device has a voice for the chosen language (Malayalam voices are missing on many devices).
+  const hasVoice = () => Boolean(voice && voice.lang?.toLowerCase().startsWith(lang().toLowerCase().split('-')[0]));
+  function setLang(id) {
+    try { if (id === 'auto') localStorage.removeItem(LKEY); else localStorage.setItem(LKEY, id); } catch { /* private mode */ }
+    voice = pickVoice();
+  }
   if (canSpeak) { voice = pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { voice = pickVoice(); }); }
 
   /* Read text aloud. Long replies are split into sentences so mobile browsers do not cut them off. */
   function speak(text, { onEnd } = {}) {
-    if (!canSpeak || !String(text || '').trim()) { onEnd?.(); return; }
+    // Never read Arabic or Malayalam with an English voice: show the text only.
+    if (!canSpeak || !String(text || '').trim() || !hasVoice()) { onEnd?.(); return; }
     speechSynthesis.cancel();
     const clean = String(text).replace(/\(Test mode\)\s*/g, '').replace(/[“”]/g, '"').replace(/\s*\n+\s*/g, '. ').replace(/\.\s*\./g, '.');
-    const parts = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
+    const parts = clean.match(/[^.!?؟।]+[.!?؟।]*\s*/g) || [clean];
     let left = parts.length, done = false;
     const finish = () => { if (!done) { done = true; onEnd?.(); } };
     parts.forEach(p => {
@@ -111,9 +127,10 @@
     const layer = document.createElement('div');
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
-    layer.innerHTML = `<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave')}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard"></p><div class="rv-reply" aria-live="polite"></div><div class="rv-extra"></div></div>
+    const langPick = canListen || canSpeak ? `<label class="rv-lang"><span class="vh">Voice language</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-rv="lang">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.label}</option>`).join('')}</select></label>` : '';
+    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave')}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto" aria-live="polite"></div><div class="rv-extra"></div></div>
       <form class="rv-bar" novalidate>
-        <input class="rv-input" type="text" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
+        <input class="rv-input" type="text" dir="auto" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
         <button type="button" class="rv-btn rv-icon rv-end" data-rv="end" aria-label="Close">${CLOSE}</button>
@@ -127,7 +144,7 @@
     const paint = () => {
       setState(layer, state === 'idle' ? 'wave' : state);
       layer.dataset.mode = state;
-      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
+      $('.rv-state').textContent = { listening: 'Listening…', thinking: 'Thinking…', speaking: `${title} is speaking` }[state] || (reply && canSpeak && !hasVoice() ? 'No voice for this language on this device, so replies show as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : '');
       $('.rv-heard').textContent = state === 'listening' || state === 'thinking' ? said() : (heard ? `You: ${heard}` : '');
       $('.rv-reply').textContent = state === 'thinking' ? '' : reply;
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
@@ -176,6 +193,13 @@
     // Typing pauses the microphone so the two don't mix.
     input.addEventListener('focus', () => { if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
     input.addEventListener('input', paint);
+    // Changing the language restarts listening in the new language.
+    $('[data-rv=lang]')?.addEventListener('change', e => {
+      setLang(e.target.value);
+      const wasListening = state === 'listening';
+      abort(); hush(); heard = ''; interim = '';
+      if (wasListening || (!muted && state !== 'thinking')) { restarts = 0; hear(); } else { state = 'idle'; paint(); }
+    });
     $('.rv-bar').addEventListener('submit', e => {
       e.preventDefault();
       const t = input.value.trim();
@@ -197,5 +221,5 @@
     return { close };
   }
 
-  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { NAME, avatar, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();
