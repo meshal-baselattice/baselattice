@@ -92,9 +92,8 @@ test('invitation resend reuses the code and recipient, records the outcome and g
   assert.equal((await client()(`/api/admin/invites/${code}/resend`, {})).status, 401);
 });
 
-test('advisor interest cannot silently accept an ineligible sector', async () => {
+test('any kind of business can ask for hands-on help', async () => {
   const visitor = client();
   const details = { name: 'QA Owner', email: 'qa-interest@example.com', business: 'QA Retail', sector: 'Retail', offer: 'pilot', consent: true };
-  assert.equal((await visitor('/api/access-request', details)).status, 400);
-  assert.equal((await visitor('/api/access-request', { ...details, offer: 'plan' })).status, 200);
+  assert.equal((await visitor('/api/access-request', details)).status, 200);
 });
