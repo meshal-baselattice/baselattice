@@ -23,8 +23,72 @@ function isAdmin(req) {
 }
 export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
 
+/* ---------- Page text: the wording on the website and onboarding pages ----------
+   The admin page lists every piece of text, the admin edits a CSV and uploads it as a draft, previews
+   it, then publishes. Stored as one setting: the live wording, an optional draft and the earlier
+   versions. Only changed text is stored, as { original: new }. public/shared/text.js applies it. */
+const TEXT_KEEP = 4;                    // earlier versions kept besides the live one
+const TEXT_MAX_ENTRIES = 1500, TEXT_MAX_CHARS = 2000, TEXT_MAX_BYTES = 50e3;
+const textClean = v => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+function textMap(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return [null, 'The upload is empty.'];
+  const entries = Object.entries(input);
+  if (entries.length > TEXT_MAX_ENTRIES) return [null, `Too many changes at once (${entries.length}). Keep it under ${TEXT_MAX_ENTRIES}.`];
+  const map = {};
+  for (const [k, v] of entries) {
+    const from = textClean(k), to = textClean(v);
+    if (!from || !to || from === to) continue;
+    if (from.length > TEXT_MAX_CHARS || to.length > TEXT_MAX_CHARS) return [null, `One text is longer than ${TEXT_MAX_CHARS} characters: "${from.slice(0, 60)}…"`];
+    map[from] = to;
+  }
+  if (JSON.stringify(map).length > TEXT_MAX_BYTES) return [null, 'The changes are too large to save in one version. Split them into two uploads.'];
+  return [map, null];
+}
+const pageText = async () => ({ live: { v: 0, at: null, map: {} }, draft: null, history: [], next: 1, ...(await store.getSetting('page_text', {})) });
+function installTextRoutes({ app }) {
+  app.get('/api/admin/text', needAdmin, wrap(async (req, res) => res.json(await pageText())));
+  app.post('/api/admin/text/draft', needAdmin, wrap(async (req, res) => {
+    const [map, problem] = textMap(req.body?.map);
+    if (!map) return res.status(400).json({ error: problem });
+    const t = await pageText();
+    t.draft = { token: store.randomToken(18), at: new Date().toISOString(), map, note: clean(req.body?.note, 120) };
+    await store.setSetting('page_text', t);
+    res.json(t);
+  }));
+  const publish = (t, map, note) => {
+    t.history = [t.live, ...t.history].filter(h => h && (h.v > 0 || Object.keys(h.map || {}).length)).slice(0, TEXT_KEEP);
+    t.live = { v: t.next, at: new Date().toISOString(), map, note };
+    t.next += 1;
+    return t;
+  };
+  app.post('/api/admin/text/publish', needAdmin, wrap(async (req, res) => {
+    const t = await pageText();
+    if (!t.draft) return res.status(409).json({ error: 'There is no uploaded wording to publish. Upload a CSV first.' });
+    publish(t, t.draft.map, t.draft.note || 'Uploaded');
+    t.draft = null;
+    await store.setSetting('page_text', t);
+    res.json(t);
+  }));
+  app.post('/api/admin/text/discard', needAdmin, wrap(async (req, res) => {
+    const t = await pageText();
+    t.draft = null;
+    await store.setSetting('page_text', t);
+    res.json(t);
+  }));
+  // Restoring makes a new version, so nothing is lost: v 0 is the original wording of the pages.
+  app.post('/api/admin/text/restore', needAdmin, wrap(async (req, res) => {
+    const v = Number(req.body?.v), t = await pageText();
+    const from = v === 0 ? { map: {} } : t.history.find(h => h.v === v);
+    if (!from) return res.status(404).json({ error: 'That version is no longer kept. Refresh and try again.' });
+    publish(t, from.map || {}, v === 0 ? 'Back to the original wording' : `Restored version ${v}`);
+    await store.setSetting('page_text', t);
+    res.json(t);
+  }));
+}
+
 export function installAdminRoutes({ app }) {
   installActivityRoutes({ app, wrap, needAdmin });
+  installTextRoutes({ app });
   installPilotAdminRoutes({ app });
 
   app.post('/api/admin/login', wrap(async (req, res) => {

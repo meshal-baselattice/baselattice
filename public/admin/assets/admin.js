@@ -67,7 +67,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
   ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'],
 ];
 const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
 const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
@@ -120,6 +120,11 @@ const table = (head, rows, empty, cols) => `<div class="tbl"><table><thead><tr>$
 const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class="hl">${esc(label)}</span><span class="ht"><i style="width:${max ? Math.max(value ? 2 : 0, Math.round(value / max * 100)) : 0}%"></i></span><b class="mono">${value}${suffix}</b></div>`;
 
 const PAGES = {
+  text() {
+    return `<h1 class="adm-h1">Page text</h1>
+      <p class="sub">Every piece of text on the website, the invite page and onboarding. Download it, change the <b>new_text</b> column in Excel or Google Sheets, upload it, check the preview, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
+      <div id="text-app"><p class="sub">Reading the pages…</p></div>`;
+  },
   overview() {
     const L = D.limits, sp = D.spend;
     const newReq = D.requests.filter(r => r.status === 'new'), newImp = (D.imports || []).filter(r => r.status === 'new');
@@ -258,6 +263,180 @@ async function loadActivity() {
   catch (e) { const n = $('act-loading'); if (n) n.textContent = `Could not load activity: ${e.message}`; }
 }
 
+
+/* ---------- Page text ----------
+   The list of texts is read from the live pages and their scripts each time, so it always matches
+   what visitors see. Only changed text is stored, as { original: new }; public/shared/text.js applies it. */
+const TEXT_KEEP = 4;
+const TEXT_SOURCES = [
+  ['/', 'Home'], ['/start', 'Invite and request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy notice'], ['/terms', 'Early-access terms'], ['/onboard', 'Onboarding and interview'],
+  ['/assets/consent.js', 'Cookie banner'], ['/assets/site.js', 'Website'], ['/assets/story.js', 'Story'], ['/assets/calc.js', 'Home'],
+  ['/app/assets/onboard.js', 'Onboarding and interview'], ['/app/assets/voice.js', 'Voice conversation'],
+];
+const TEXT_PREVIEW = [['/', 'Home'], ['/start?invite=1', 'Invite page'], ['/start', 'Request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy'], ['/onboard', 'Onboarding']];
+let TXT = null, INV = null, UPLOAD = null;
+const tnorm = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+const SKIP_EL = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'svg', 'SVG']);
+const TEXT_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+
+function textInventory() {
+  const found = new Map();
+  const add = (raw, where) => {
+    const t = tnorm(raw);
+    if (!t || !/\p{L}/u.test(t) || t.includes('\u0001')) return;
+    if (!found.has(t)) found.set(t, new Set());
+    found.get(t).add(where);
+  };
+  const fromDoc = (root, where) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 1 && SKIP_EL.has(n.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 3) add(n.nodeValue, where);
+      else TEXT_ATTRS.forEach(a => n.hasAttribute(a) && add(n.getAttribute(a), where));
+    }
+  };
+  const fromHtml = (html, where) => fromDoc(new DOMParser().parseFromString(html, 'text/html').documentElement, where);
+  // Script strings people read: sentences and labels, not class names, selectors, URLs or code.
+  const looksHuman = t => /\p{L}/u.test(t) && !/[{}<>;=\\|`]|=>|https?:|\.(js|css|png|webp|svg|html)\b|^[#.[]|^[a-z]+[A-Z]\w*$/.test(t) && !/^[a-z0-9 _:-]+$/.test(t) && (t.includes(' ') || /^\p{Lu}/u.test(t) || /[.!?…:]$/.test(t)) && t.length > 1;
+  const fromString = (str, where) => {
+    if (/<[a-z][^>]*>/i.test(str)) return fromHtml(`<body>${str}</body>`, where);
+    if (!str.includes('\u0001') && looksHuman(tnorm(str))) add(str, where);
+  };
+  // A small reader for JavaScript: skips comments, finds '…', "…" and `…` (with ${…} marked as \u0001).
+  const fromJs = (code, where) => {
+    const unesc = v => v.replace(/\\u\{?([0-9a-f]{4,6})\}?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\([\s\S])/g, (_, c) => ({ n: '\n', t: '\t' }[c] || c));
+    let i = 0;
+    const tpl = () => {
+      let out = ''; i++;
+      while (i < code.length && code[i] !== '`') {
+        if (code[i] === '\\') { out += code.slice(i, i + 2); i += 2; continue; }
+        if (code[i] === '$' && code[i + 1] === '{') { i += 2; let depth = 1; while (i < code.length && depth) { const c = code[i]; if (c === '`') { const inner = tpl(); fromString(unesc(inner), where); continue; } if (c === '\'' || c === '"') { str(c); continue; } if (c === '{') depth++; else if (c === '}') depth--; i++; } out += '\u0001'; continue; }
+        out += code[i++];
+      }
+      i++; return out;
+    };
+    const str = q => { let out = ''; i++; while (i < code.length && code[i] !== q && code[i] !== '\n') { if (code[i] === '\\') { out += code.slice(i, i + 2); i += 2; } else out += code[i++]; } i++; fromString(unesc(out), where); };
+    while (i < code.length) {
+      const c = code[i], d = code[i + 1];
+      if (c === '/' && d === '/') { while (i < code.length && code[i] !== '\n') i++; }
+      else if (c === '/' && d === '*') { const e = code.indexOf('*/', i + 2); i = e < 0 ? code.length : e + 2; }
+      else if (c === '\'' || c === '"') str(c);
+      else if (c === '`') fromString(unesc(tpl()), where);
+      else i++;
+    }
+  };
+  return Promise.all(TEXT_SOURCES.map(async ([url, where]) => {
+    const r = await fetch(url, { cache: 'no-store', credentials: 'omit' }).catch(() => null);
+    if (!r?.ok) return;
+    const body = await r.text();
+    if (url.endsWith('.js')) return fromJs(body, where);
+    fromHtml(body, where);
+    const doc = new DOMParser().parseFromString(body, 'text/html');
+    doc.querySelectorAll('script:not([src])').forEach(sc => { if (!/json/i.test(sc.type)) fromJs(sc.textContent, where); });
+  })).then(() => [...found].map(([text, where]) => ({ text, where: [...where].join(' | ') })));
+}
+
+const csvCell = v => /[",\r\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+function textCsv(map) {
+  const rows = [['id', 'page', 'original', 'new_text']];
+  INV.forEach((x, i) => rows.push([i + 1, x.where, x.text, map[x.text] || '']));
+  return '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+function parseCsv(src) {
+  const rows = []; let row = [], cell = '', q = false;
+  src = src.replace(/^\ufeff/, '');
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ',' || c === ';' && !src.slice(0, 200).includes(',')) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && src[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+function download(name, content) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const changesCount = map => Object.keys(map || {}).length;
+
+async function textTab() {
+  try {
+    [TXT, INV] = await Promise.all([api('/api/admin/text'), INV ? INV : textInventory()]);
+    paintText();
+  } catch (e) { const n = $('text-app'); if (n) n.innerHTML = `<p class="msg err">Could not load the page text: ${esc(e.message)}</p>`; }
+}
+function paintText() {
+  const n = $('text-app'); if (!n || !TXT) return;
+  const live = TXT.live.map || {}, draft = TXT.draft;
+  const diff = draft ? [...new Set([...Object.keys(live), ...Object.keys(draft.map)])].filter(k => live[k] !== draft.map[k]).map(k => ({ k, now: live[k] || k, next: draft.map[k] || k, back: !draft.map[k] })) : [];
+  const versions = [TXT.live, ...TXT.history].filter(v => v.v > 0);
+  n.innerHTML = `
+    <section class="adm-sec"><h2>Live wording</h2>
+      <p class="sub">${TXT.live.v ? `Version ${TXT.live.v}, published ${esc(when(TXT.live.at))} · ${int(changesCount(live))} texts changed from the original` : 'The original wording of the pages. Nothing changed yet.'} · ${int(INV.length)} texts found on the pages.</p>
+      <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
+        <button class="btn sm" id="text-down" type="button">Download CSV</button>
+        <label class="btn sm ghost" for="text-file" style="cursor:pointer">Upload edited CSV</label>
+        <input id="text-file" type="file" accept=".csv,text/csv" hidden>
+      </div>
+      <p class="sub" style="margin-top:10px">Change only the <b>new_text</b> column. Leave it empty to keep the original. Don't change the <b>original</b> column: it is how each text is found on the page.</p>
+      <div id="text-msg" class="msg" role="status" hidden></div>
+    </section>
+    ${draft ? `<section class="adm-sec card strong"><h2>Uploaded, not published yet</h2>
+      <p class="sub">Uploaded ${esc(when(draft.at))} · ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'} from the live wording. Open the pages to check them; a mint label shows you are in preview.</p>
+      <p style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0">${TEXT_PREVIEW.map(([u, l]) => `<a href="${u}${u.includes('?') ? '&' : '?'}text-preview=${encodeURIComponent(draft.token)}" target="_blank" rel="noopener">${l}</a>`).join('')}</p>
+      ${UPLOAD?.unknown?.length ? `<p class="msg err">${int(UPLOAD.unknown.length)} ${UPLOAD.unknown.length === 1 ? 'row was' : 'rows were'} left out because the original text was not found on the pages: ${UPLOAD.unknown.slice(0, 5).map(x => `“${esc(x.slice(0, 60))}”`).join(', ')}${UPLOAD.unknown.length > 5 ? '…' : ''}</p>` : ''}
+      <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">
+        <button class="btn sm" id="text-publish" type="button">Publish ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'}</button>
+        <button class="btn sm ghost" id="text-discard" type="button">Discard upload</button>
+      </div>
+      ${table('<th>Now</th><th>New</th>', diff.slice(0, 300).map(x => `<tr><td class="sub">${esc(x.now)}</td><td>${x.back ? `<i class="sub">back to original:</i> ${esc(x.next)}` : esc(x.next)}</td></tr>`).join(''), 'No changes.', 2)}
+      ${diff.length > 300 ? `<p class="sub">Showing the first 300 of ${int(diff.length)}.</p>` : ''}
+    </section>` : ''}
+    <section class="adm-sec"><h2>Versions</h2>
+      ${table('<th>Version</th><th>Published</th><th class="n">Texts changed</th><th>Note</th><th></th>', [
+        ...versions.map((v, i) => `<tr><td>${i === 0 ? `<b>${v.v}</b> <span class="tag">Live</span>` : v.v}</td><td class="mono">${esc(when(v.at))}</td><td class="n">${int(changesCount(v.map))}</td><td class="sub">${esc(v.note || '')}</td><td><button class="linkbtn" type="button" data-text-get="${v.v}">Download</button>${i ? ` · <button class="linkbtn" type="button" data-text-restore="${v.v}">Restore</button>` : ''}</td></tr>`),
+        `<tr><td>Original</td><td class="sub">The wording in the page files</td><td class="n">0</td><td></td><td><button class="linkbtn" type="button" data-text-get="0">Download</button>${TXT.live.v && changesCount(live) ? ' · <button class="linkbtn" type="button" data-text-restore="0">Restore</button>' : ''}</td></tr>`,
+      ].join(''), '', 5)}
+    </section>`;
+  const say = (text, err) => { const m = $('text-msg'); m.textContent = text; m.className = `msg${err ? ' err' : ''}`; m.hidden = false; };
+  $('text-down').addEventListener('click', () => download(`baselattice-page-text-v${TXT.live.v}-${new Date().toISOString().slice(0, 10)}.csv`, textCsv(live)));
+  $('text-file').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = parseCsv(await file.text());
+      const head = rows[0].map(h => h.trim().toLowerCase()), oi = head.indexOf('original'), ni = head.indexOf('new_text');
+      if (oi < 0 || ni < 0) throw new Error('This file has no "original" and "new_text" columns. Start from a downloaded CSV.');
+      const known = new Set(INV.map(x => x.text)), map = {}, unknown = [];
+      for (const r of rows.slice(1)) {
+        const o = tnorm(r[oi]), v = tnorm(r[ni]);
+        if (!o || !v || o === v) continue;
+        if (!known.has(o)) { unknown.push(o); continue; }
+        map[o] = v;
+      }
+      const same = Object.keys(map).length === changesCount(live) && Object.entries(map).every(([k, v]) => live[k] === v);
+      if (same) { say(unknown.length ? `No usable changes: ${unknown.length} rows did not match any text on the pages.` : 'No changes found compared with the live wording.', unknown.length > 0); return; }
+      UPLOAD = { unknown };
+      TXT = await api('/api/admin/text/draft', { map, note: file.name.slice(0, 120) });
+      paintText();
+    } catch (err) { say(err.message || 'Could not read this file.', true); }
+  });
+  $('text-publish')?.addEventListener('click', () => action('text-publish', () => $('text-publish'), async () => { TXT = await api('/api/admin/text/publish', {}); UPLOAD = null; paintText(); }, 'Published. Visitors see the new wording on their next page load.', 'Publishing…'));
+  $('text-discard')?.addEventListener('click', () => action('text-discard', () => $('text-discard'), async () => { TXT = await api('/api/admin/text/discard', {}); UPLOAD = null; paintText(); }, 'Upload discarded.', 'Discarding…'));
+  n.querySelectorAll('[data-text-get]').forEach(b => b.addEventListener('click', () => {
+    const v = Number(b.dataset.textGet), ver = v === 0 ? { map: {} } : [TXT.live, ...TXT.history].find(x => x.v === v);
+    download(`baselattice-page-text-${v ? `v${v}` : 'original'}.csv`, textCsv(ver?.map || {}));
+  }));
+  n.querySelectorAll('[data-text-restore]').forEach(b => b.addEventListener('click', () => {
+    const v = Number(b.dataset.textRestore);
+    if (!confirm(v ? `Make version ${v} the live wording again?` : 'Go back to the original wording of the pages?')) return;
+    action(`text-restore-${v}`, () => b, async () => { TXT = await api('/api/admin/text/restore', { v }); paintText(); }, v ? `Version ${v} is live again.` : 'The original wording is live again.', 'Restoring…');
+  }));
+}
 function render() {
   const t = tab();
   const drafts = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
@@ -291,6 +470,7 @@ function render() {
   bind();
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
+  if (t === 'text') textTab();
 }
 addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
