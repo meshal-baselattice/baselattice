@@ -1,9 +1,9 @@
 {
-  "prepared_at_utc": "2026-12-10T18:58:00.399937+00:00",
+  "prepared_at_utc": "2026-12-10T19:03:49.408999+00:00",
   "scope": "Preflight record; deployment confirmation is a separate post-release check.",
   "branch": "plan-chat-pilot",
   "regression_tests": {
-    "passed": 171,
+    "passed": 172,
     "failed": 0
   },
   "templates": [
@@ -64,16 +64,22 @@
     "Memory searches fact text with its own status, source and separate event/review dates; source links open native fact/decision details; mixed Rodo replies retain bounded original note and fact citations."
   ],
   "staging_baseline": {
-    "commit": "c33fb07",
-    "passed": 61,
+    "commit": "4e8bdc3",
+    "passed": 65,
     "failed": 0,
-    "scope": "Deployed DynamoDB and asynchronous Lambda end-to-end; final source-link fixes require final committed redeploy"
+    "scope": "Deployed DynamoDB, asynchronous Lambda, onboarding, payments, facts, decisions, Memory and native exact source links"
   },
-  "application_code_baseline": "4e8bdc3; subsequent release changes are privacy/terms HTML and this preflight record only",
+  "application_code_baseline": "Pilot and shared application behavior from 4e8bdc3; final website additionally preserves its live public Page text API and runtime",
   "production_website_disclosures_preserved": {
     "source_commit": "e720d8a",
     "reviewed": true,
     "scope": "Facts, decisions, recorded payments, daily answers/visits, Google speech, AI privacy and owner Memory/export; wording reconciled with actual daily/weekly behavior",
     "launch_readiness_checks_passed": 5
+  },
+  "website_page_text_preserved": {
+    "source_branch": "module/website",
+    "public_api": "/api/text",
+    "draft_token_checked": true,
+    "published_wording_runtime": "Existing shared text.js retained on all six public pages"
   }
 }
