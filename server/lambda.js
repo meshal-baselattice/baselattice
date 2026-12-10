@@ -6,7 +6,7 @@
    Secrets live in SSM Parameter Store (SecureString) and are read once per cold start. */
 import { SSMClient, GetParametersCommand } from '@aws-sdk/client-ssm';
 
-const SECRETS = { anthropic_api_key: 'ANTHROPIC_API_KEY', admin_password: 'ADMIN_PASSWORD', session_secret: 'SESSION_SECRET' };
+const SECRETS = { anthropic_api_key: 'ANTHROPIC_API_KEY', admin_password: 'ADMIN_PASSWORD', session_secret: 'SESSION_SECRET', google_tts_key: 'GOOGLE_TTS_KEY' };
 
 async function loadSecrets() {
   if (process.env.SKIP_SSM === '1') return; // local tests of the bundle pass secrets as variables
