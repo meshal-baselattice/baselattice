@@ -30,6 +30,9 @@
   const ui = { adding: false, correcting: null, open: null, filter: 'current', err: '', busy: false };
   const facts = () => A.S.records.filter(r => r.type === 'fact');
   const byId = id => facts().find(f => f.id === id);
+  const requestedFact = () => { const id = new URLSearchParams(location.hash.split('?')[1] || '').get('fact'); return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) ? id : null; };
+  let linkedFact = null, pendingSourceFocus = null;
+  window.addEventListener('hashchange', () => { if (location.hash.split('?')[0] !== '#facts') { linkedFact = null; pendingSourceFocus = null; } });
   const inbox = () => facts().filter(f => needsReview(f)).sort((a, b) => rank(a) - rank(b) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   const chip = (t, tone = '') => `<span class="ws-chip ${tone}">${esc(t)}</span>`;
   const stateChip = f => `<span class="fx-state s-${esc(f.state)}">${STATE[f.state] || f.state}</span>`;
@@ -108,13 +111,16 @@
 
   function page() {
     const box = inbox(), all = facts(), on = all.filter(ACTIVE), old = all.filter(f => !ACTIVE(f));
+    const requested = requestedFact(), selected = requested && byId(requested);
+    const shownBox = box.slice(0, ui.allBox ? 50 : 3);
+    if (selected && box.includes(selected) && !shownBox.includes(selected)) shownBox.unshift(selected);
     const list = (ui.filter === 'history' ? old : on.filter(f => !box.includes(f))).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
     const counts = { confirmed: on.filter(f => f.state === 'confirmed').length, said: on.filter(f => ['owner_reported', 'source_reported'].includes(f.state)).length };
-    return `<p class="ws-lede">What Rodo knows about your business, where each fact came from, and how sure it is. Rodo treats “you said” differently from “checked”, and asks again when a fact gets old.</p>
+    return `${requested && !selected ? '<p class="ws-err" role="alert">That fact was not found in this business. Your other facts remain available.</p>' : ''}<p class="ws-lede">What Rodo knows about your business, where each fact came from, and how sure it is. Rodo treats “you said” differently from “checked”, and asks again when a fact gets old.</p>
       <div class="ws-tiles three fx-tiles"><div class="ws-tile ${box.length ? 'warn' : ''}"><span>To confirm</span><strong>${box.length}</strong></div><div class="ws-tile"><span>Checked</span><strong>${counts.confirmed}</strong></div><div class="ws-tile"><span>You said or from a source</span><strong>${counts.said}</strong></div></div>
       ${ui.adding ? addForm() : '<div class="ws-tools"><span class="sp"></span><button type="button" class="ws-btn primary" data-fx="add">Add a fact</button></div>'}
       <section class="fx-sec" aria-labelledby="fx-box-h"><h3 id="fx-box-h">To confirm${box.length ? ` (${box.length})` : ''}</h3>
-        ${box.length ? `<div class="fx-list">${box.slice(0, ui.allBox ? 50 : 3).map(f => card(f, { review: true })).join('')}</div>${box.length > 3 && !ui.allBox ? `<button type="button" class="ws-link" data-fx="all-box">Show all ${box.length}</button>` : ''}` : '<p class="ws-muted">Nothing to confirm right now.</p>'}</section>
+        ${box.length ? `<div class="fx-list">${shownBox.map(f => card(f, { review: true })).join('')}</div>${box.length > 3 && !ui.allBox ? `<button type="button" class="ws-link" data-fx="all-box">Show all ${box.length}</button>` : ''}` : '<p class="ws-muted">Nothing to confirm right now.</p>'}</section>
       <section class="fx-sec" aria-labelledby="fx-all-h"><div class="fx-sec-head"><h3 id="fx-all-h">${ui.filter === 'history' ? 'Replaced and rejected' : 'Known facts'}</h3><div class="ws-seg" role="tablist">${[['current', 'Current'], ['history', 'History']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${ui.filter === k}" class="${ui.filter === k ? 'on' : ''}" data-fx="filter" data-k="${k}">${l}</button>`).join('')}</div></div>
         ${list.length ? `<div class="fx-list">${list.map(f => card(f)).join('')}</div>` : `<p class="ws-muted">${ui.filter === 'history' ? 'No replaced or rejected facts.' : all.length ? 'Everything current is in “To confirm”.' : 'No facts yet. Add one, or they will come from your interview.'}</p>`}</section>`;
   }
@@ -185,9 +191,25 @@
   }
 
   window.BLFacts = {
-    page(api) { A = api; return page(); },
+    page(api) {
+      A = api;
+      const id = requestedFact();
+      if (id && id !== linkedFact) {
+        const f = byId(id);
+        ui.open = id; ui.filter = f && !ACTIVE(f) ? 'history' : 'current';
+        pendingSourceFocus = id;
+      }
+      linkedFact = id;
+      return page();
+    },
     after(main, api) {
       A = api;
+      const sourceId = pendingSourceFocus; pendingSourceFocus = null;
+      if (sourceId) requestAnimationFrame(() => {
+        if (requestedFact() !== sourceId || !main.isConnected) return;
+        const target = main.querySelector(`#fx-${CSS.escape(sourceId)}`);
+        if (target) { target.tabIndex = -1; target.scrollIntoView({ block: 'start', behavior: 'auto' }); target.focus({ preventScroll: true }); }
+      });
       if (!main.dataset.fxWired) {
         main.dataset.fxWired = '1';
         main.addEventListener('click', e => { if (location.hash.startsWith('#facts')) onClick(e, main); });

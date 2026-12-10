@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 Object.assign(process.env, { AWS_LAMBDA_FUNCTION_NAME: 'rodo-tools-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', ADMIN_PASSWORD: 'rodo-tools-test-admin', SESSION_SECRET: 't'.repeat(40) });
 const { createRodoTools, RodoToolError } = await import('../server/rodo-tools.js');
 const { runToolConversation, assistantCall } = await import('../server/ai.js');
+const { replySources } = await import('../server/assistant.js');
 const old = { type: 'task', id: 'old-blocked', title: 'Confirm the old handover', status: 'stuck', due: '2026-01-01', project: 'project-a', assigneeId: 'member-a', assignee: 'Site lead', notes: 'Waiting for the customer approval.', updated_at: '2026-01-01T10:00:00Z', revision: 4 };
 const data = [old, ...Array.from({ length: 120 }, (_, i) => ({ type: 'task', id: `task-${i}`, title: `New task ${i}`, status: i < 90 ? 'done' : 'doing', due: '2026-12-20', updated_at: '2026-12-09T10:00:00Z' })), { type: 'member', id: 'member-a', name: 'Site lead', role: 'Project lead' }, { type: 'project', id: 'project-a', name: 'Palm Office', status: 'active' }];
 const tools = extra => createRodoTools({ pilot: { id: 'business-a', businessName: 'Maple Studio' }, profile: { currency: 'AED' }, records: data, today: '2026-12-10', ...extra });
@@ -16,6 +17,18 @@ test('retrieval finds old tasks outside recent snapshots and counts every stored
   const summary = await t.execute('get_workspace_summary', {});
   assert.deepEqual(summary.counts.task, { total: 121, statuses: { stuck: 1, done: 90, doing: 30 }, open: 31, overdue: 1 });
   assert.ok(t.sources().some(s => s.id === 'old-blocked' && s.href === '#tasks'));
+});
+
+test('mixed record advice retains inspectable original-note and fact citations', async () => {
+  const t = tools({ records: [...data, { type: 'fact', id: 'source-fact', text: 'Owner says customer approval is pending', kind: 'statement', state: 'owner_reported' }], memory: [{ id: 'source-note', kind: 'note', text: 'Original update about customer approval', capturedAt: '2026-12-10T09:00:00Z' }] });
+  await t.execute('get_workspace_record', { type: 'task', id: old.id });
+  await t.execute('get_business_facts', { query: 'approval' });
+  await t.execute('search_business_memory', { query: 'Original update' });
+  const sources = replySources(t.sources());
+  assert.ok(sources.some(source => source.type === 'task' && source.id === old.id));
+  assert.ok(sources.some(source => source.type === 'summary' && source.id === 'facts' && source.href === '#facts'));
+  assert.ok(sources.some(source => source.type === 'memory' && source.id === 'source-note' && source.href === '#memory?event=source-note'));
+  assert.ok(replySources([...t.sources(), ...Array.from({ length: 30 }, (_, i) => ({ type: 'memory', id: 'note-'+i }))]).length <= 20);
 });
 
 test('record queries combine person, project, open status and inclusive date filters', async () => {

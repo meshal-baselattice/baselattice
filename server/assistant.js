@@ -306,13 +306,19 @@ async function rodoReply(pilot, text, file, now) {
     action.summary = clip(`${label}${project ? ` (${project.name})` : ''}: ${status ? `set status to ${status}` : action.summary}`, 200);
   }
   const content = (out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.';
-  const allSources = tools.sources();
-  const recordSources = allSources.filter(source => Object.hasOwn(TYPES, source.type));
-  const sources = recordSources.length ? [...recordSources.slice(-10), ...allSources.filter(source => source.type === 'summary' && ['plan', 'history'].includes(source.id))] : allSources.slice(-10);
+  const sources = replySources(tools.sources());
   return [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
     { role: 'assistant', content, actions, sources },
   ];
+}
+
+export function replySources(allSources) {
+  const records = allSources.filter(source => Object.hasOwn(TYPES, source.type));
+  if (!records.length) return allSources.slice(-12);
+  const summaries = allSources.filter(source => source.type === 'summary' && ['plan', 'history', 'facts', 'attention'].includes(source.id));
+  const memory = allSources.filter(source => source.type === 'memory');
+  return [...records.slice(-10), ...summaries.slice(-4), ...memory.slice(-6)];
 }
 
 export async function runAssistantJob(id, jobId) {

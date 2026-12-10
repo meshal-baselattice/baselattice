@@ -47,7 +47,7 @@
   const timeLabel = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) : ''; };
   const notifyAttention = () => api?.app?.dispatchEvent(new CustomEvent('bl-attention'));
   function sourcesHtml(sources, { closePanel = false } = {}) {
-    const rows = (Array.isArray(sources) ? sources : []).slice(0, 12).flatMap(s => {
+    const rows = (Array.isArray(sources) ? sources : []).slice(0, 20).flatMap(s => {
       if (!s || typeof s !== 'object') return [];
       let href = safeHref(s.href || sourceRoute[s.type]); if (!href) return [];
       if (sourceRoute[s.type]) href = sourceRoute[s.type] + (s.type !== 'plan' && safeRecordId(s.id) ? `?record=${encodeURIComponent(s.id)}` : '');
