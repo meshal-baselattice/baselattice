@@ -1,5 +1,7 @@
 /* AWS Lambda entry points.
-   - api:    every /api/* and /resume/* request, through API Gateway (HTTP API).
+   - api:    the /api/* and /resume/* requests of one app, through API Gateway (HTTP API).
+             APP_NAME picks the app (website, pilot or admin); without it all three run together
+             (the original single-server setup, kept until every app has moved to its own stack).
    - worker: drafts a plan in the background (invoked by api, may run for several minutes).
    Secrets live in SSM Parameter Store (SecureString) and are read once per cold start. */
 import { SSMClient, GetParametersCommand } from '@aws-sdk/client-ssm';
@@ -18,9 +20,18 @@ async function loadSecrets() {
 let ready;
 const boot = () => (ready ||= (async () => {
   await loadSecrets();
-  const [{ app }, { runGeneration }, { default: serverless }] = await Promise.all([import('./app.js'), import('./generate.js'), import('serverless-http')]);
+  const name = process.env.APP_NAME;
+  const [{ createApp, APP_NAMES }, { runGeneration }, { default: serverless }] = await Promise.all([import('./apps.js'), import('./generate.js'), import('serverless-http')]);
+  const app = name ? createApp([name]) : createApp(APP_NAMES, { pages: true });
   return { http: serverless(app), runGeneration };
-})().catch(err => { ready = null; throw err; }));
+})().catch(err => {
+  // Settings are read once when the code loads, so a server that started without them (for
+  // example before a secret was stored) cannot recover in place. Exit after replying, and AWS
+  // starts a fresh server for the next request, which reads the secrets again.
+  console.error('Startup failed; a fresh server will start for the next request.', err.message);
+  setTimeout(() => process.exit(1), 100);
+  throw err;
+}));
 
 export async function api(event, context) {
   const res = await (await boot()).http(event, context);

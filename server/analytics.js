@@ -113,7 +113,8 @@ export function buildReport(events, days) {
   };
 }
 
-export function installAnalyticsRoutes({ app, wrap, limited, needAdmin }) {
+// Website: visitors' anonymous page events.
+export function installTrackingRoutes({ app, wrap, limited }) {
   app.post('/api/t', wrap(async (req, res) => {
     const data = cleanEvents(req.body);
     if (!data || !data.events.length) return res.status(204).end();
@@ -121,6 +122,10 @@ export function installAnalyticsRoutes({ app, wrap, limited, needAdmin }) {
     await store.logEvents(data.v, data.d, data.events);
     res.status(204).end();
   }));
+}
+
+// Admin: the activity report built from those events.
+export function installActivityRoutes({ app, wrap, needAdmin }) {
   app.get('/api/admin/activity', needAdmin, wrap(async (req, res) => {
     const days = [1, 7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
     res.json(buildReport(await store.listEvents(days), days));

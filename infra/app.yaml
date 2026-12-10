@@ -1,0 +1,207 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  One BaseLattice app (website, pilot or admin) as its own stack: its API server on Lambda +
+  HTTP API, and for the pilot app the background plan writer. The front door, database and
+  pages bucket live in the core stack (template.yaml). Deploy with npm run deploy:<app>.
+
+Parameters:
+  AppName:
+    Type: String
+    AllowedValues: [website, pilot, admin]
+  TableName:
+    Type: String
+    Description: The core stack's DynamoDB table (shared by all apps).
+  SecretsPrefix:
+    Type: String
+    Default: /baselattice
+  PublicUrl:
+    Type: String
+    Default: ''
+    Description: https://baselattice.com, or empty to use the address the visitor came in on.
+  AiMode:
+    Type: String
+    Default: live
+    AllowedValues: [live, mock]
+  MailFrom:
+    Type: String
+    Default: ''
+  MailReplyTo:
+    Type: String
+    Default: ''
+  MailAdminTo:
+    Type: String
+    Default: ''
+  GtmId:
+    Type: String
+    Default: ''
+  MetaPixelId:
+    Type: String
+    Default: ''
+  AlarmEmail:
+    Type: String
+    Default: ''
+  BudgetMonthlyUsd:
+    Type: Number
+    Default: 50
+  BudgetDailyUsd:
+    Type: Number
+    Default: 10
+  BudgetPerOnboardingUsd:
+    Type: Number
+    Default: 3
+
+Conditions:
+  IsPilot: !Equals [!Ref AppName, pilot]
+  HasMailFrom: !Not [!Equals [!Ref MailFrom, '']]
+  HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
+  PilotAlarm: !And [!Condition IsPilot, !Condition HasAlarm]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Environment:
+      Variables:
+        NODE_OPTIONS: --enable-source-maps
+        APP_NAME: !Ref AppName
+        TABLE_NAME: !Ref TableName
+        SECRETS_PREFIX: !Ref SecretsPrefix
+        PUBLIC_URL: !Ref PublicUrl
+        AI_MODE: !Ref AiMode
+        MAIL_FROM: !If [HasMailFrom, !Sub 'BaseLattice <${MailFrom}>', '']
+        MAIL_REPLY_TO: !Ref MailReplyTo
+        MAIL_ADMIN_TO: !Ref MailAdminTo
+        GTM_ID: !Ref GtmId
+        META_PIXEL_ID: !Ref MetaPixelId
+        BUDGET_MONTHLY_USD: !Ref BudgetMonthlyUsd
+        BUDGET_DAILY_USD: !Ref BudgetDailyUsd
+        BUDGET_PER_ONBOARDING_USD: !Ref BudgetPerOnboardingUsd
+
+Resources:
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 20
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ..
+      Handler: lambda.api
+      Timeout: 29
+      Environment:
+        Variables:
+          WORKER_FUNCTION: !If [IsPilot, !Ref WorkerFunction, '']
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TableName }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretsPrefix}/*'
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: '*'
+              Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
+            - Effect: Allow
+              Action: [ses:SendEmail, ses:SendRawEmail]
+              Resource: '*'
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-*'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: '/api/{proxy+}', Method: ANY }
+        Resume:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: '/resume/{token}', Method: GET }
+    Metadata: &esbuild
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: es2022
+        Platform: node
+        Sourcemap: true
+        EntryPoints: [server/lambda.js]
+        OutExtension: [.js=.mjs]
+        Banner: ["js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);"]
+
+  # Pilot app only: drafts plans in the background (about a minute; up to 5 allowed). Not
+  # retried, so a failure never bills twice; the owner sees a message and can try again.
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Condition: IsPilot
+    Properties:
+      CodeUri: ..
+      Handler: lambda.worker
+      Timeout: 300
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TableName }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretsPrefix}/*'
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: '*'
+              Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
+    Metadata: *esbuild
+
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${ApiFunction}', RetentionInDays: 30 }
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: IsPilot
+    Properties: { LogGroupName: !Sub '/aws/lambda/${WorkerFunction}', RetentionInDays: 30 }
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarm
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlarmEmail }]
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasAlarm
+    Properties:
+      AlarmDescription: !Sub 'The BaseLattice ${AppName} app had errors in the last 5 minutes.'
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ApiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  WorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: PilotAlarm
+    Properties:
+      AlarmDescription: Plan drafting failed or timed out in the last 5 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref WorkerFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+Outputs:
+  ApiDomain:
+    Description: The core stack's front door sends this app's addresses here.
+    Value: !Sub '${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  ApiFunctionName:
+    Value: !Ref ApiFunction

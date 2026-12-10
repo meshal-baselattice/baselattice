@@ -8,7 +8,7 @@ import { sha256 } from './store.js';
 import { aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
 import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
-import { installAnalyticsRoutes } from './analytics.js';
+import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
 import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
 
@@ -24,7 +24,7 @@ function isAdmin(req) {
 export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
 
 export function installAdminRoutes({ app }) {
-  installAnalyticsRoutes({ app, wrap, limited, needAdmin });
+  installActivityRoutes({ app, wrap, needAdmin });
   installPilotAdminRoutes({ app });
 
   app.post('/api/admin/login', wrap(async (req, res) => {

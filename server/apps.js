@@ -1,0 +1,66 @@
+/* The three standalone apps. Each one runs as its own server in production (its own AWS stack,
+   chosen by APP_NAME); locally and in tests all three run together in one server (app.js).
+     website            → site.js (+ visitor tracking in analytics.js)
+     pilot & interview  → onboarding.js, pilot.js, workspace.js, assistant.js
+     admin              → admin.js (+ activity report in analytics.js)
+   Shared file: change it only for something every app needs. See CLAUDE.md. */
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { config, checkConfig } from './config.js';
+import * as store from './store.js';
+import { installPilotRoutes } from './pilot.js';
+import { installWorkspaceRoutes } from './workspace.js';
+import { installAssistantRoutes } from './assistant.js';
+import { installSiteRoutes, installStaticSite } from './site.js';
+import { installOnboardingRoutes, needSession } from './onboarding.js';
+import { installAdminRoutes } from './admin.js';
+import { wrap, baseUrl, limited, cookieOpts } from './http.js';
+
+export const APP_NAMES = ['website', 'pilot', 'admin'];
+
+const INSTALL = {
+  website: app => installSiteRoutes({ app }),
+  pilot: app => {
+    installOnboardingRoutes({ app });
+    const { needPilot } = installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
+    installWorkspaceRoutes({ app, wrap, needPilot, limited });
+    installAssistantRoutes({ app, wrap, needPilot, limited });
+  },
+  admin: app => installAdminRoutes({ app }),
+};
+
+/* names: which apps this server runs. pages: also serve the pages from public/ (local runs;
+   on AWS the pages come from S3 through CloudFront). */
+export function createApp(names = APP_NAMES, { pages = false } = {}) {
+  const problems = checkConfig();
+  if (problems.length) throw new Error('Configuration problems:\n- ' + problems.join('\n- '));
+  const unknown = names.filter(n => !INSTALL[n]);
+  if (unknown.length) throw new Error(`Unknown app: ${unknown.join(', ')}`);
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+  // Workspace setup and profile carry a small logo image; every other request stays small.
+  const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' });
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) ? jsonLogo : jsonSmall)(req, res, next));
+  app.use(cookieParser());
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
+    if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Every app answers its own health check (deploys use it to confirm the app came up).
+  app.get('/api/health', (req, res) => res.json({ ok: true, apps: names, store: store.storeKind, ai: config.aiMode }));
+  for (const name of names) INSTALL[name](app);
+  if (pages) installStaticSite({ app });
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+  app.use((err, req, res, next) => {
+    if (err.ownerMessage && !res.headersSent) return res.status(err.status).json({ error: err.message });
+    console.error(err);
+    if (res.headersSent) return next(err);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  });
+  return app;
+}

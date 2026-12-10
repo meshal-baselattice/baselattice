@@ -10,7 +10,7 @@ const COOKIE = 'bl_p';
 const clip = (value, max) => String(value ?? '').trim().slice(0, max);
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export class PilotError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message) { super(message); this.status = status; this.ownerMessage = true; }
 }
 export const fail = (status, message) => { throw new PilotError(status, message); };
 

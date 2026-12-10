@@ -1,8 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  BaseLattice website and AI onboarding. Static pages on S3 + CloudFront, API on Lambda +
-  HTTP API, data in DynamoDB, secrets in SSM Parameter Store, email through SES.
+  BaseLattice core: the front door (CloudFront at the domain), the pages bucket, the shared
+  database and email identity. Each app (website, pilot, admin) runs its own API in its own
+  stack (infra/app.yaml); the front door sends each app's addresses to it. Until an app has
+  its own stack, its addresses go to the original all-in-one API kept here (KeepLegacyApi).
   Deploy in us-east-1 (CloudFront certificates must live there).
 
 Parameters:
@@ -58,6 +60,23 @@ Parameters:
     Type: String
     Default: /baselattice
     Description: SSM path holding anthropic_api_key, admin_password and session_secret (SecureString).
+  WebsiteApi:
+    Type: String
+    Default: ''
+    Description: The website app stack's ApiDomain. Empty = the original API answers its addresses.
+  PilotApi:
+    Type: String
+    Default: ''
+    Description: The pilot app stack's ApiDomain. Empty = the original API answers its addresses.
+  AdminApi:
+    Type: String
+    Default: ''
+    Description: The admin app stack's ApiDomain. Empty = the original API answers its addresses.
+  KeepLegacyApi:
+    Type: String
+    Default: 'yes'
+    AllowedValues: ['yes', 'no']
+    Description: Keep the original all-in-one API. Set to no only once all three apps have their own stack.
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, '']]
@@ -69,6 +88,11 @@ Conditions:
   HasMailDomain: !And [!Condition HasDomain, !Condition HasMailFrom]
   HasMailDkimRecords: !And [!Condition HasMailDomain, !Condition HasZone]
   HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
+  HasWebsiteApi: !Not [!Equals [!Ref WebsiteApi, '']]
+  HasPilotApi: !Not [!Equals [!Ref PilotApi, '']]
+  HasAdminApi: !Not [!Equals [!Ref AdminApi, '']]
+  Legacy: !Equals [!Ref KeepLegacyApi, 'yes']
+  LegacyAlarm: !And [!Condition Legacy, !Condition HasAlarm]
 
 Globals:
   Function:
@@ -109,8 +133,9 @@ Resources:
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
       SSESpecification: { SSEEnabled: true }
 
-  # ---------- API ----------
+  # ---------- original all-in-one API (only while KeepLegacyApi = yes) ----------
   HttpApi:
+    Condition: Legacy
     Type: AWS::Serverless::HttpApi
     Properties:
       DefaultRouteSettings:
@@ -118,6 +143,7 @@ Resources:
         ThrottlingRateLimit: 20
 
   ApiFunction:
+    Condition: Legacy
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
@@ -161,6 +187,7 @@ Resources:
   # Drafts plans in the background (about a minute; up to 5 allowed). Not retried, so a
   # failure never bills twice; the owner sees a message and can try again.
   WorkerFunction:
+    Condition: Legacy
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
@@ -181,9 +208,11 @@ Resources:
     Metadata: *esbuild
 
   ApiLogs:
+    Condition: Legacy
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${ApiFunction}', RetentionInDays: 30 }
   WorkerLogs:
+    Condition: Legacy
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${WorkerFunction}', RetentionInDays: 30 }
 
@@ -289,9 +318,30 @@ Resources:
             DomainName: !GetAtt SiteBucket.RegionalDomainName
             OriginAccessControlId: !GetAtt SiteOAC.Id
             S3OriginConfig: { OriginAccessIdentity: '' }
-          - Id: api
-            DomainName: !Sub '${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
-            CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+          - !If
+            - Legacy
+            - Id: api
+              DomainName: !Sub '${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+              CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+            - !Ref AWS::NoValue
+          - !If
+            - HasWebsiteApi
+            - Id: website-api
+              DomainName: !Ref WebsiteApi
+              CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+            - !Ref AWS::NoValue
+          - !If
+            - HasPilotApi
+            - Id: pilot-api
+              DomainName: !Ref PilotApi
+              CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+            - !Ref AWS::NoValue
+          - !If
+            - HasAdminApi
+            - Id: admin-api
+              DomainName: !Ref AdminApi
+              CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+            - !Ref AWS::NoValue
         DefaultCacheBehavior:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https
@@ -300,9 +350,55 @@ Resources:
           ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
           FunctionAssociations:
             - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+        # Each app's addresses go to that app's API (first match wins; /api/* last).
         CacheBehaviors:
-          - PathPattern: /api/*
-            TargetOriginId: api
+          - PathPattern: /api/admin*
+            TargetOriginId: !If [HasAdminApi, admin-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/session*
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/invite*
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/pilot*
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/ws*
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/assistant*
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
@@ -311,10 +407,21 @@ Resources:
             FunctionAssociations:
               - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
           - PathPattern: /resume/*
-            TargetOriginId: api
+            TargetOriginId: !If [HasPilotApi, pilot-api, api]
             ViewerProtocolPolicy: redirect-to-https
-            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
             OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/*
+            TargetOriginId: !If [HasWebsiteApi, website-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
             FunctionAssociations:
               - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
 
@@ -367,7 +474,7 @@ Resources:
 
   ApiErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
-    Condition: HasAlarm
+    Condition: LegacyAlarm
     Properties:
       AlarmDescription: The BaseLattice API had errors in the last 5 minutes.
       Namespace: AWS/Lambda
@@ -383,7 +490,7 @@ Resources:
 
   WorkerErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
-    Condition: HasAlarm
+    Condition: LegacyAlarm
     Properties:
       AlarmDescription: Plan drafting failed or timed out in the last 5 minutes.
       Namespace: AWS/Lambda
@@ -410,4 +517,5 @@ Outputs:
   TableName:
     Value: !Ref Table
   ApiFunctionName:
+    Condition: Legacy
     Value: !Ref ApiFunction
