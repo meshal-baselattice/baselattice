@@ -82,3 +82,6 @@
 
 /* Hint under the optional note (roundtable 2026-12-10). */
 .field-hint{display:block;margin-top:6px;font-size:12.5px;line-height:1.45;color:#8f8f8f}
+
+/* Larger tick boxes and radio buttons (24px target size, WCAG 2.2). */
+.check input{width:24px;height:24px;margin-top:0}
