@@ -943,3 +943,107 @@
   .marketing .hero2 h1{font-size:36px}
   .marketing .hero2-text{margin:10px auto 20px}
 }
+
+/* Phones, first screen order (founder direction 11 Dec 2026): the headline first, then Rodo,
+   then the copy left-aligned with the button and note on the same column edge. The copy wrapper
+   lets its children join the hero's column so they can be ordered around the picture. */
+@media (max-width:639px){
+  .marketing .hero2{align-items:stretch;gap:0}
+  .marketing .hero2-copy{display:contents}
+  .marketing .hero2 h1{order:1;max-width:none;margin:0;text-align:left}
+  .marketing .rodo-hero-portrait{order:2;margin:20px 0 4px}
+  .marketing .hero2-text{order:3;max-width:none;margin:16px 0 24px;text-align:left;text-wrap:pretty}
+  .marketing .hero2-actions{order:4;width:100%;max-width:none;align-items:stretch}
+  .marketing .hero2-actions .primary-cta{width:100%}
+  .marketing .hero2-actions .hero2-link{align-self:flex-start;padding-inline:0}
+  .marketing .hero2-note{order:5;max-width:none;margin:2px 0 0;text-align:left}
+}
+@media (max-width:639px) and (max-height:700px){
+  .marketing .rodo-hero-portrait{margin:12px 0 0}
+  .marketing .hero2-text{margin:12px 0 18px}
+}
+
+/* Phones (founder direction 11 Dec 2026, second pass): "Meet Rodo." centred on top, Rodo, then
+   "Grow together." smaller and left-aligned, the copy and a square button with a paper plane.
+   The heading keeps both lines for screen readers and search; on phones the visible second
+   line is a decorative copy placed under Rodo. */
+.marketing .hero2-benefit,.marketing .cta-plane{display:none}
+@media (max-width:639px){
+  .marketing .hero2 h1{order:1;text-align:center}
+  .marketing .rodo-hero-name{font-size:clamp(44px,12.5vw,54px);line-height:1.02;letter-spacing:-.045em}
+  .marketing .rodo-hero-benefit{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+  .marketing .rodo-hero-portrait{order:2;margin:18px 0 6px}
+  .marketing .hero2-benefit{order:3;display:block;margin:10px 0 0;font-size:clamp(26px,7.4vw,32px);font-weight:600;line-height:1.1;letter-spacing:-.03em;color:var(--ink,#f5f5f5);text-align:left}
+  .marketing .hero2-text{order:4;margin:10px 0 24px}
+  .marketing .hero2-actions{order:5}
+  .marketing .hero2-note{order:6}
+  .marketing .hero2-actions .primary-cta{border-radius:0;justify-content:center;gap:10px}
+  .marketing .cta-plane{display:inline-block;flex:0 0 auto}
+}
+@media (max-width:639px) and (max-height:700px){
+  .marketing .rodo-hero-name{font-size:40px}
+  .marketing .rodo-hero-portrait{margin:10px 0 0}
+  .marketing .hero2-benefit{margin-top:8px;font-size:24px}
+}
+/* Phones, third pass: "Grow together." centred under Rodo, more room above the name, and the
+   grid behind Rodo clearer on the small screen. */
+@media (max-width:639px){
+  .marketing .hero2{padding-top:48px}
+  .marketing .hero2-benefit{text-align:center}
+  .marketing .rodo-grid-light-line{stroke:rgb(var(--rodo-grid-ink,255 255 255) / 34%)}
+  .marketing .rodo-grid-light-tile{fill:rgb(var(--rodo-grid-ink,255 255 255) / 7%)}
+  .marketing .rodo-grid-light-wash{fill:rgb(var(--rodo-grid-ink,255 255 255) / 2.5%)}
+}
+@media (max-width:639px) and (max-height:700px){.marketing .hero2{padding-top:28px}}
+@media (max-width:639px){.marketing .rodo-hero-portrait{margin-top:28px}}
+@media (max-width:639px) and (max-height:700px){.marketing .rodo-hero-portrait{margin-top:14px}}
+/* Phones: a minimal button. Square, slim, label and plane on the text's left edge, no shadow. */
+@media (max-width:639px){
+  .marketing .hero2-actions .primary-cta{min-height:50px;padding:0 18px;justify-content:flex-start;gap:12px;font-size:15px;font-weight:500;letter-spacing:-.005em;box-shadow:none;border:0}
+  .marketing .hero2-actions .primary-cta .cta-plane{width:16px;height:16px;transition:transform .2s ease}
+  .marketing .hero2-actions .primary-cta:active .cta-plane{transform:translate(2px,-2px)}
+}
+@media (max-width:639px) and (prefers-reduced-motion:reduce){.marketing .hero2-actions .primary-cta .cta-plane{transition:none}}
+/* Phones: one fixed call to action. The bottom bar is visible from the first screen and keeps the
+   minimal square button with the paper plane; the hero keeps only "See how it works". The first
+   screen leaves room for the bar so nothing sits underneath it. */
+@media (max-width:639px){
+  .marketing .hero2-actions .primary-cta,.marketing .hero2-note{display:none}
+  .marketing .hero2{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .marketing .hero2-text{margin-bottom:8px}
+  .marketing .hero2-actions .hero2-link{margin-top:4px}
+  .marketing .mobile-start{padding:12px 20px max(12px,env(safe-area-inset-bottom));gap:16px}
+  .marketing .mobile-start strong{font-size:13px;color:#d6d6d6}
+  .marketing .mobile-start span{font-size:12px;color:#8f8f8f}
+  .marketing .mobile-start .btn{border-radius:0;min-height:46px;padding:0 16px;gap:10px;font-size:14.5px;font-weight:500;box-shadow:none;border:0}
+  .marketing .mobile-start .cta-plane{display:inline-block;flex:0 0 auto}
+}
+@media (max-width:639px) and (max-height:700px){.marketing .hero2{padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
+/* Phones, three groups (founder sketch 11 Dec 2026): name and Rodo up top; the line and copy a
+   little lower, centred; "See how it works" centred. Behind Rodo only the grid lines remain:
+   no filled squares or wash. */
+@media (max-width:639px){
+  .marketing .hero2{justify-content:flex-start;padding-top:28px}
+  .marketing .rodo-hero-portrait{margin-top:20px}
+  .marketing .hero2-benefit{margin-top:40px}
+  .marketing .hero2-text{text-align:center;text-wrap:balance}
+  .marketing .hero2-actions{align-items:center}
+  .marketing .hero2-actions .hero2-link{align-self:center;margin-top:18px}
+  .marketing .rodo-grid-light-tile,.marketing .rodo-grid-light-wash{fill:none}
+  .marketing .rodo-grid-light-line{stroke:rgb(var(--rodo-grid-ink,255 255 255) / 22%)}
+}
+@media (max-width:639px) and (max-height:700px){
+  .marketing .hero2{padding-top:16px}
+  .marketing .rodo-hero-portrait{margin-top:12px}
+  .marketing .hero2-benefit{margin-top:22px}
+  .marketing .hero2-actions .hero2-link{margin-top:8px}
+}
+/* Phones: optical centring (founder check on iPhone, 11 Dec 2026). The boxes were centred but the
+   eye reads the words and the bear's body: the arrow hangs outside the link, Rodo's headset no
+   longer pulls the body left, and the full stop after "Rodo" is balanced. */
+@media (max-width:639px){
+  .marketing .hero2-actions .hero2-link.hero-mobile-copy{position:relative}
+  .marketing .hero2-link.hero-mobile-copy>span{position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:6px}
+  .marketing .rodo-hero-portrait picture{transform:translateX(4px)}
+  .marketing .rodo-hero-name{text-indent:.12em}
+}

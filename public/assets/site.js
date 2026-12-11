@@ -91,7 +91,10 @@ if ('IntersectionObserver' in window && $('mobile-start')) {
   let heroVisible = true;
   let footerVisible = false;
   const stickyStart = $('mobile-start');
-  const updateStickyStart = () => { stickyStart.hidden = heroVisible || footerVisible || !mobileNav.hidden; };
+  // Phones: the bar is the page's one call to action, shown from the first screen (the hero has no button).
+  const phone = matchMedia('(max-width: 639px)');
+  const updateStickyStart = () => { stickyStart.hidden = (heroVisible && !phone.matches) || footerVisible || !mobileNav.hidden; };
+  phone.addEventListener('change', updateStickyStart);
   const heroObserver = new IntersectionObserver(entries => {
     heroVisible = entries[0].isIntersecting;
     updateStickyStart();
@@ -104,6 +107,7 @@ if ('IntersectionObserver' in window && $('mobile-start')) {
   }, { threshold: 0 });
   const closing = document.querySelector('.closing-section');
   if (closing) footerObserver.observe(closing);
+  updateStickyStart();
   new MutationObserver(updateStickyStart).observe(mobileNav, { attributes: true, attributeFilter: ['hidden'] });
 }
 
