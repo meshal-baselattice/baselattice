@@ -306,6 +306,25 @@ Resources:
           HeaderBehavior: whitelist
           Headers: [Accept, Content-Type, Origin, Referer, User-Agent, CloudFront-Viewer-Address, x-public-host, X-Pilot-Id]
 
+  # Pages: the managed security headers plus a basic Content-Security-Policy and Permissions-Policy.
+  # The CSP only limits plugins, base URLs, framing and form targets, so Tag Manager tags keep working.
+  # The microphone stays allowed for our own pages (voice answers in the interview).
+  PageHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-pages'
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: false, Preload: false, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: SAMEORIGIN, Override: true }
+          XSSProtection: { Protection: true, ModeBlock: true, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          ContentSecurityPolicy: { ContentSecurityPolicy: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests", Override: true }
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)', Override: true }
+
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -316,6 +335,10 @@ Resources:
         IPV6Enabled: true
         PriceClass: PriceClass_200
         DefaultRootObject: index.html
+        # A missing page in the pages bucket comes back as 403 (the bucket is private); show our own
+        # "page not found" page with a real 404. None of the APIs answer with 403.
+        CustomErrorResponses:
+          - { ErrorCode: 403, ResponseCode: 404, ResponsePagePath: /404.html, ErrorCachingMinTTL: 60 }
         Aliases: !If [HasDomain, [!Ref DomainName, !Sub 'www.${DomainName}'], !Ref AWS::NoValue]
         ViewerCertificate: !If
           - UseCustomCert
@@ -357,7 +380,7 @@ Resources:
           ViewerProtocolPolicy: redirect-to-https
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # Managed-CachingOptimized
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
+          ResponseHeadersPolicyId: !Ref PageHeadersPolicy
           FunctionAssociations:
             - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
         # Each app's addresses go to that app's API (first match wins; /api/* last).

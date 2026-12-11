@@ -8,7 +8,7 @@
 .pilot-page h1{font-size:clamp(32px,7vw,48px);font-weight:500;letter-spacing:-.045em;line-height:1.12}
 .pilot-page h2{font-size:25px;font-weight:500;letter-spacing:-.025em;line-height:1.25}
 .pilot-page h3{font-size:18px;font-weight:500;line-height:1.4}
-.pilot-page p{color:#aaa;line-height:1.75}
+.pilot-page:not(.ws-mode) p{color:#aaa;line-height:1.75}
 .pilot-page .onboarding-eyebrow{color:#aaa;font-size:11px;letter-spacing:.085em}
 .pilot-loading{padding-block:40px;max-width:520px}
 .pilot-loading p{margin-top:18px}
@@ -245,10 +245,10 @@ body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
 .iv-welcome .chat-pane{justify-content:center;padding-bottom:6vh}
 .iv-hello{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px}
 .iv-rodo{position:relative;width:clamp(104px,15vh,150px);aspect-ratio:436/520;margin-bottom:18px}
-.iv-glow{position:absolute;left:50%;top:55%;width:260%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(158,216,204,.16),rgba(158,216,204,.05) 55%,transparent 75%);animation:iv-glow 9s ease-in-out infinite alternate;pointer-events:none}
-.iv-fig{position:relative;display:block;width:100%;height:100%;transform-origin:50% 100%;animation:iv-breathe 4.8s ease-in-out infinite}
+.iv-glow{position:absolute;left:50%;top:55%;width:260%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(158,216,204,.16),rgba(158,216,204,.05) 55%,transparent 75%);pointer-events:none}
+.iv-fig{position:relative;display:block;width:100%;height:100%;transform-origin:50% 100%}
 .iv-fig img,.iv-lids{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
-.iv-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0;animation:iv-blink 9s linear 1.6s infinite}
+.iv-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0}
 .iv-hi{margin:0 0 10px;font-size:16px;color:#a9a9a9}
 .iv-q{margin:0;max-width:16ch;font-size:clamp(30px,4.4vw,46px);line-height:1.08;font-weight:600;letter-spacing:-.025em;color:#f4f4f4;text-wrap:balance}
 .iv-sub{margin:12px 0 0;font-size:17px;color:#9a9a9a}
@@ -275,7 +275,7 @@ body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
 .interview-page .iv .say.ai{color:#9d9d9d;max-width:100%}
 .interview-page .iv .say.ai.now{display:flex;align-items:flex-start;gap:14px;color:#f4f4f4;font-size:clamp(18px,1.6vw,21px);line-height:1.5;padding-top:6px}
 .interview-page .iv .say.ai.now p{margin:4px 0 0}
-.interview-page .iv .say.ai.now .rodo{flex:0 0 auto}
+.interview-page .iv .say.ai.now .rodo,.interview-page .iv .say.ai.now .rodo-portrait{flex:0 0 auto}
 .interview-page .iv .say.me{background:#1a1a1a;border:0;color:#ececec;border-radius:18px 18px 6px 18px;max-width:min(560px,82%)}
 .interview-page .iv .say.flash{animation:iv-flash 1.6s ease-out}
 
@@ -338,3 +338,33 @@ body.chat-mode.interview-page .onboarding-app{max-width:none;padding:0}
 @keyframes iv-in-right{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 @keyframes iv-in-up{from{transform:translateY(40px)}to{transform:none}}
 @media(prefers-reduced-motion:reduce){.iv-fig,.iv-glow,.iv-lids .lid,.iv-enter .thread,.iv-saved,.note.fresh,.iv .say.flash,.interview-page .iv.show-map .chat-side{animation:none!important}}
+
+/* Compact conversation (BL-UI-001): typing on a touch screen, or a visible height of 480px or less.
+   Decorative space goes first; the question stays at 18/27px and every action stays reachable. */
+body.chat-mode{min-height:0}
+.interview-page .iv .chat-pane{min-height:0;overflow-y:auto}
+.interview-page .iv .chat-foot{flex-shrink:0}
+body.iv-compact.chat-mode .onboarding-nav{min-height:56px;padding-block:6px;box-sizing:border-box}
+body.iv-compact .nav-tools .map-btn,body.iv-compact #save-exit{min-height:44px}
+body.iv-compact .iv-rodo,body.iv-compact .iv-hi,body.iv-compact .iv-sub{display:none}
+body.iv-compact .iv-welcome .chat-pane{justify-content:flex-start;padding-bottom:0}
+body.iv-compact .iv-hello{align-items:flex-start;text-align:left;padding:0}
+body.iv-compact .iv-q{max-width:none;font-size:18px;line-height:27px;letter-spacing:0}
+body.iv-compact .iv-switch{margin-top:4px;min-height:44px}
+body.iv-compact.interview-page .iv .thread{padding-top:12px;padding-bottom:12px}
+body.iv-compact .iv-welcome .chat-foot{padding-top:6px}
+body.iv-compact .iv-welcome .composer .rz{min-height:0}
+body.iv-compact.interview-page .iv .say.ai.now{font-size:18px;line-height:27px}
+body.iv-compact.interview-page .iv .say.ai.now>.rodo-portrait{display:none}
+body.iv-compact.interview-page .iv-under{align-items:center;gap:0 12px;margin-top:2px}
+body.iv-compact.interview-page .iv-under .iv-priv,body.iv-compact.interview-page .iv-under .iv-saved{margin-block:0}
+body.iv-compact.interview-page .iv .chat-foot{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+
+/* Rodo is typing: three soft dots, like any chat. A short line appears only on a long wait. */
+.interview-page .chat-pane .typing-say .typing-dots{display:inline-flex;gap:5px;padding:12px 14px;border-radius:16px;background:#1a1a1a}
+.interview-page .chat-pane .typing-say .typing-dots i{width:7px;height:7px;border-radius:50%;background:#9a9a9a;animation:typing-dot 1.2s ease-in-out infinite}
+.interview-page .chat-pane .typing-say .typing-dots i:nth-child(2){animation-delay:.15s}
+.interview-page .chat-pane .typing-say .typing-dots i:nth-child(3){animation-delay:.3s}
+.interview-page .chat-pane .typing-say .wait-note:empty{display:none}
+@keyframes typing-dot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.interview-page .chat-pane .typing-say .typing-dots i{animation:none;opacity:.7}}

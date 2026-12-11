@@ -17,12 +17,13 @@ export function installSiteRoutes({ app }) {
     res.json(config.analytics);
   });
 
-  // Keep wording published from Admin available to every public page.
+  /* Published page wording from the admin's "Page text" tab (see public/shared/text.js).
+     With ?preview=<token> it returns the uploaded, unpublished wording instead. */
   app.get('/api/text', wrap(async (req, res) => {
-    const text = await store.getSetting('page_text', null);
+    const t = await store.getSetting('page_text', null);
     const token = typeof req.query.preview === 'string' ? req.query.preview.slice(0, 80) : '';
-    if (token && text?.draft?.token && token === text.draft.token) return res.json({ v: `draft-${text.draft.at}`, map: text.draft.map || {}, preview: true });
-    res.json({ v: text?.live?.v || 0, map: text?.live?.map || {} });
+    if (token && t?.draft?.token && token === t.draft.token) return res.json({ v: `draft-${t.draft.at}`, map: t.draft.map || {}, preview: true });
+    res.json({ v: t?.live?.v || 0, map: t?.live?.map || {} });
   }));
 
   app.post('/api/access-request', wrap(async (req, res) => {
@@ -30,8 +31,7 @@ export function installSiteRoutes({ app }) {
     const b = req.body || {};
     const r = { name: clean(b.name, 120), email: clean(b.email, 200), business: clean(b.business, 160), sector: clean(b.sector, 80), note: clean(b.note, 1500), offer: b.offer === 'pilot' ? 'pilot' : 'plan' };
     if (!r.name || !r.business || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) return res.status(400).json({ error: 'Please add your name, business and a valid email.' });
-    if (r.offer === 'pilot' && r.sector !== 'Construction or interiors') return res.status(400).json({ error: 'Advisor-pilot interest is currently for construction and interiors businesses. Choose the free action plan for other business types.' });
-    if (b.consent !== true) return res.status(400).json({ error: 'Please agree to the privacy notice.' });
+    if (b.consent !== true) return res.status(400).json({ error: 'Confirm that we can store your details and contact you about your request.' });
     await store.createRequest(r);
     // On Lambda the function may freeze after the reply, so the emails are sent first.
     await Promise.all([sendRequestReceived({ to: r.email, name: r.name, business: r.business, site: baseUrl(req) }), notifyAdminOfRequest(r, baseUrl(req))]);

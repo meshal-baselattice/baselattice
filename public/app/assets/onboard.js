@@ -41,6 +41,7 @@ function stepper(now) {
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
   document.body.classList.toggle('chat-mode', now === 2);
   $('nav-tools')?.toggleAttribute('hidden', now !== 2);
+  if (typeof syncCompact === 'function') syncCompact();
 }
 
 function render() {
@@ -58,10 +59,25 @@ function render() {
 
 /* Plan drafting runs in the background. Check back every few seconds until it is done. */
 let pollTimer = null, shownGenError = null;
-if (window.visualViewport) {
-  const fit = () => document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`);
-  visualViewport.addEventListener('resize', fit); fit();
+/* Compact conversation: when typing on a touch screen or the visible height is 480px or less,
+   decorative space gives way so the question, the answer and Send stay on screen. */
+const coarse = matchMedia('(pointer: coarse)');
+let compactBlur = 0;
+function syncCompact() {
+  const h = window.visualViewport ? visualViewport.height : innerHeight;
+  const typing = coarse.matches && !!document.activeElement?.closest?.('#composer');
+  const on = document.body.classList.contains('chat-mode') && (h <= 480 || typing);
+  if (document.body.classList.contains('iv-compact') === on) return;
+  document.body.classList.toggle('iv-compact', on);
+  const a = $('answer'); if (a) { a.style.height = 'auto'; a.style.height = `${Math.min(a.scrollHeight, on ? 80 : 168)}px`; }
 }
+document.addEventListener('focusin', () => { clearTimeout(compactBlur); syncCompact(); });
+// Wait a moment after blur, so a tap on Send lands before the layout grows back.
+document.addEventListener('focusout', () => { clearTimeout(compactBlur); compactBlur = setTimeout(syncCompact, 300); });
+if (window.visualViewport) {
+  const fit = () => { document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`); syncCompact(); };
+  visualViewport.addEventListener('resize', fit); fit();
+} else addEventListener('resize', syncCompact);
 /* The server reports one active draft request. It does not report internal phases. */
 let genStarted = 0, generationCheckBusy = false;
 function generationWaitTime() {
@@ -97,7 +113,7 @@ function renderGenerating() {
   const startedAt = Date.parse(S.generation?.startedAt);
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
   view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
-    ${Voice.avatar(120, 'idle', 'researcher')}
+    ${Voice.avatar(120, 'idle')}
     <p class="onboarding-eyebrow">Rodo · draft requested</p>
     <h1 id="gen-h">${redraft ? 'Your updated plan is requested' : 'Your first plan is requested'}</h1>
     <p class="lead" id="gen-status" role="status" aria-live="polite">Request accepted. Your draft is not ready yet.</p>
@@ -119,7 +135,6 @@ function renderConsent() {
     <p class="onboarding-eyebrow">Your business. Your control.</p>
     <h1 id="consent-title">Before we get started.</h1>
     <p class="lead">Start with a change or decision in your business. Rodo learns the wider picture as you talk. Read how your information is used before you begin.</p>
-    ${window.RodoTeam?.html({ compact: true, selected: 'analyst' }) || ''}
     <ul class="ticks">
       <li><b>How your information is used.</b> The privacy notice explains access by the BaseLattice operator and service providers.</li>
       <li><b>Rodo drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
@@ -167,37 +182,7 @@ function mapHtml() {
   </details>`;
 }
 
-/* Short, quiet sounds for sending and receiving, made in the browser (no audio files).
-   Off when the owner turns them off; the choice is remembered on this device. */
-const chime = (() => {
-  let ctx = null;
-  const on = () => { try { return localStorage.getItem('bl-sound') === 'on'; } catch { return false; } };
-  function note(freq, to, start, dur, vol) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + start;
-    o.type = 'sine';
-    o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ctx.destination);
-    o.start(t); o.stop(t + dur + 0.02);
-  }
-  function play(notes) {
-    if (!on()) return;
-    try {
-      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume();
-      notes.forEach(n => note(...n));
-    } catch { /* no audio */ }
-  }
-  return {
-    on,
-    send: () => { play([[520, 880, 0, 0.11, 0.05]]); try { navigator.vibrate?.(8); } catch { /* none */ } },
-    receive: () => play([[660, 660, 0, 0.09, 0.035], [990, 990, 0.08, 0.14, 0.03]]),
-    toggle: () => { try { localStorage.setItem('bl-sound', on() ? 'off' : 'on'); } catch { /* private mode */ } return on(); },
-  };
-})();
+// No chat sounds: sending, replies and every other event are silent; their result is shown as text.
 let shownMsgs = -1;
 let mapPanel = false;   // phone: business map panel open over the chat
 // Business notes sit beside the conversation from 1200px wide; below that they open as a drawer
@@ -242,7 +227,6 @@ function syncMapFocus(focus = true) {
 mobileMap.addEventListener('change', () => syncMapFocus(false));
 const SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9zM19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
 const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const soundIcon = on => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>${on ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' : '<path d="m10.5 6 3.5 4m0-4-3.5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
 
 /* Business notes: what Rodo has understood, grouped, and marked by where each point comes from. */
 const NOTE_GROUPS = [['understanding', 'Business understanding'], ['advantage', 'Why customers choose you'], ['decision', 'Commercial decisions'], ['figure', 'Figures'], ['risk', 'Potential risks'], ['operations', 'How the work gets done'], ['opportunity', 'Opportunities']];
@@ -255,9 +239,9 @@ let notesClosedByOwner = false;
 let wasWelcome = null;
 let savedAt = 0;
 let helpOpen = false;
-let entryMode = 'change';  // welcome: start from the business story, or from what has changed
+let entryMode = 'story';   // welcome: the business story first (the server's opening question)
 const ENTRY = {
-  story: { q: 'What made your last customer say yes?', sub: 'One detail is enough.', starter: 'My last customer said yes because ', tip: 'Who they were, what they needed, and why they picked you.', switch: 'Something has changed? Start there' },
+  story: { q: 'Tell me about your business.', sub: 'What do you sell, and who usually buys from you? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
   change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
 };
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
@@ -265,7 +249,10 @@ const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" strok
 const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 // Rodo on the welcome screen: the waving picture with eyelids that blink now and then.
 const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><svg class="iv-lids" viewBox="0 0 436 520" focusable="false"><defs><filter id="ivsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g filter="url(#ivsoft)"><g class="lid"><ellipse cx="147" cy="174.5" rx="18" ry="19.5" fill="#dacab5"/><path d="M132 177.5 Q147 186.59 162 177.5" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g><g class="lid"><ellipse cx="279.7" cy="175.4" rx="18.5" ry="20" fill="#c7b39b"/><path d="M264.2 178.4 Q279.7 187.8 295.2 178.4" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g></g></svg></span></div>`;
-const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>` : `<span class="iv-priv" id="iv-status">${LOCK}Private · saved as you go</span>`);
+// Sent answers are saved on the server; an unsent draft lives only in this tab until Send succeeds.
+const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>`
+  : answerDraft.trim() ? `<span class="iv-priv iv-draft" id="iv-status">${LOCK}Unsent draft · this tab only</span>`
+  : `<span class="iv-priv" id="iv-status">${LOCK}Sent answers saved</span>`);
 
 function notesHtml() {
   const notes = S.notes || [];
@@ -280,7 +267,14 @@ function notesHtml() {
   return insight || groups ? insight + groups : `<p class="notes-empty">Notes appear here as ${Voice.NAME} learns about your business. You can correct anything.</p>`;
 }
 
+// Reading position: an earlier message stays put while the owner focuses, edits or opens Notes.
+// The thread follows new content only when already within 60px of the end, or after a send.
+const FOLLOW_PX = 60;
+let threadKeep = null;
+const nearEnd = t => t.scrollHeight - t.scrollTop - t.clientHeight <= FOLLOW_PX;
 function renderInterview() {
+  const oldThread = $('thread');
+  threadKeep = oldThread && !oldThread.classList.contains('iv-opening') ? { top: oldThread.scrollTop, follow: nearEnd(oldThread), count: shownMsgs, sending } : null;
   releaseMapFocus(false);
   stepper(2);
   // Welcome until the first answer; then the conversation.
@@ -294,7 +288,7 @@ function renderInterview() {
     if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
     const who = `<span class="who vh">${Voice.NAME}</span>`;
     return i === lastAi && !sending
-      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.avatar(40, 'idle')}<p>${who}${esc(m.content)}</p></div>`
+      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.portrait()}<p>${who}${esc(m.content)}</p></div>`
       : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
   }).join('');
   shownMsgs = S.messages.length;
@@ -313,22 +307,20 @@ function renderInterview() {
       <p class="iv-hi">Hi${name ? ` ${esc(name)}` : ''}, I’m ${Voice.NAME}.</p>
       <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
       <p class="iv-sub">${ENTRY[entryMode].sub}</p>
-      <button class="iv-switch" id="entry-switch" type="button" ${canType ? '' : 'disabled'}>${ENTRY[entryMode].switch}</button>
     </div>`;
-  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'A quick example is perfect…' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
-  const left = `<div class="discovery-choices">${welcome ? `<button class="iv-help" id="help-start" type="button" ${canType ? '' : 'disabled'}>${SPARK}Help me start</button>` : ''}${canType ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'For example: a bakery selling to cafés and offices' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
+  const left = `<div class="discovery-choices">${canType && !welcome ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
 
-  // One header: the logo on the left; notes, sound and "Continue later" on the right.
+  // One header: the logo on the left; notes and "Continue later" on the right.
   let tools = $('nav-tools');
   if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
-  tools.hidden = false;
-  tools.innerHTML = `<button class="icon-btn sound" id="sound" type="button" aria-pressed="${chime.on()}" aria-label="Chat sounds ${chime.on() ? 'on' : 'off'}">${soundIcon(chime.on())}</button>
-    <button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
+  tools.hidden = welcome;
+  tools.innerHTML = `<button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
 
   view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status">${Voice.avatar(34, 'thinking')}<span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
+      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
@@ -386,13 +378,14 @@ function bindInterview() {
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
   $('check-answer')?.addEventListener('click', checkSavedAnswer);
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
-  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, 168)}px`; };
+  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, document.body.classList.contains('iv-compact') ? 80 : 168)}px`; };
   grow();
   answer.addEventListener('input', e => {
     answerDraft = e.target.value;
     if ($('unknown-q')) $('unknown-q').disabled = Boolean(answerDraft.trim());
     sendBtn.disabled = sending || S.turnsLeft === 0 || !answerDraft.trim();
     if (talkBtn) { talkBtn.hidden = Boolean(answerDraft.trim()); sendBtn.hidden = !answerDraft.trim(); }
+    const st = $('iv-status'); if (st && !st.classList.contains('iv-saved') && st.classList.contains('iv-draft') !== Boolean(answerDraft.trim())) st.outerHTML = savedHtml();
     grow();
   });
   // Enter sends on a computer (Shift+Enter for a new line). On a phone Enter adds a line; tap the arrow to send.
@@ -400,13 +393,6 @@ function bindInterview() {
   answer.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (e.metaKey || e.ctrlKey || (desktop && !e.shiftKey)) { e.preventDefault(); send(); }
-  });
-  $('sound').addEventListener('click', e => {
-    const on = chime.toggle(), b = e.currentTarget;
-    b.setAttribute('aria-pressed', on);
-    b.setAttribute('aria-label', `Chat sounds ${on ? 'on' : 'off'}`);
-    b.innerHTML = soundIcon(on);
-    if (on) chime.receive();
   });
   $('map-open').addEventListener('click', () => {
     if (mapPanel) { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(false); renderInterview(); return; }
@@ -435,8 +421,9 @@ function bindInterview() {
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
   if (t) {
-    t.scrollTop = t.scrollHeight;
-    answer.addEventListener('focus', () => setTimeout(() => { t.scrollTop = t.scrollHeight; }, 250));
+    const keep = threadKeep, grew = !keep || keep.count !== S.messages.length || keep.sending !== sending;
+    t.scrollTop = !keep || keep.follow || grew ? t.scrollHeight : keep.top;
+    answer.addEventListener('focus', () => { const follow = nearEnd(t); setTimeout(() => { if (follow) t.scrollTop = t.scrollHeight; }, 250); });
   }
   syncMapFocus(mapPanel);
 }
@@ -479,7 +466,7 @@ function startWaitNotes() {
   waitTimer = setInterval(() => {
     const el = $('wait-note');
     if (!sending || !el) { clearInterval(waitTimer); return; }
-    const text = Date.now() - t0 >= 16000 ? 'Still waiting for a reply. Your question has not changed.' : 'Waiting for a reply…';
+    const s = Date.now() - t0, text = s >= 20000 ? 'Taking a little longer than usual…' : s >= 7000 ? `${Voice.NAME} is thinking…` : '';
     if (el.textContent !== text) el.textContent = text;
   }, 500);
 }
@@ -502,7 +489,7 @@ function toggleDictation() {
   const ok = Voice.listen({
     onText: (f, i) => { answerDraft = base + f + (i ? ` ${i}` : ''); const a = $('answer'); if (a) { a.value = answerDraft; a.dispatchEvent(new Event('input')); } },
     onEnd: () => { dictating = false; renderInterview(); $('answer')?.focus(); },
-    onError: code => { dictating = false; renderInterview(); showErr(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
+    onError: code => { dictating = false; renderInterview(); showErr(code === 'no-input' ? Voice.HEARD_NOTHING.replace('below', 'your answer') : code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
   });
   if (ok) { dictating = true; window.blLog?.('voice_dictate'); renderInterview(); }
 }
@@ -559,7 +546,6 @@ async function send(skip = false, spoken = null) {
   sending = true;
   if (!skip) answerDraft = '';
   S.messages = [...S.messages, { role: 'user', content: text }];
-  chime.send();
   renderInterview();
   startWaitNotes();
   try {
@@ -570,7 +556,6 @@ async function send(skip = false, spoken = null) {
     savedAt = Date.now();
     if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }
     if (!mobileMap.matches && !notesClosedByOwner && (S.notes || []).length) mapPanel = true;
-    chime.receive();
     renderInterview();
     $('answer').focus();
     setTimeout(() => { const el = $('iv-status'); if (el && Date.now() - savedAt >= 3400) el.outerHTML = savedHtml(); }, 3600);
@@ -763,7 +748,7 @@ function renderFramework() {
       <li class="${confirmed ? 'now' : ''}"${confirmed ? ' aria-current="step"' : ''}><span>3</span>Your workspace</li>
     </ol>
 
-    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.avatar(52, 'wave', 'researcher')}<p><b>${Voice.getRoleMeta('researcher').fullLabel}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
+    ${confirmed ? pilotReadyHtml() : `<div class="flow-note">${Voice.portrait(52)}<p><b>${Voice.NAME}</b><br>Prepared from your answers. Review it, make corrections, then approve your plan.</p></div>`}
 
     <section class="part" id="p-glance" aria-labelledby="h-glance">
       <p class="onboarding-eyebrow">Your business action plan${confirmed ? '' : ` · Draft ${S.framework.version}`}</p>
@@ -1061,7 +1046,7 @@ window.addEventListener('beforeunload', event => {
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start">Continue with your code</a></div>`;
+  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`;
 });
 }
 

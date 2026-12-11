@@ -2,16 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="/assets/text.js"></script>
+<script src="assets/text.js"></script>
 <meta name="theme-color" content="#050505">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Request free access | BaseLattice</title>
-<meta name="description" content="Request free access to BaseLattice. Talk through your business with Rodo and review a practical plan. Requests are reviewed before an invitation is emailed.">
+<meta name="description" content="Request free access to Rodo. Talk through your business and review a practical plan. Free in early access; requests are reviewed and approved by email.">
+<link rel="canonical" href="https://baselattice.com/start">
+<meta property="og:title" content="Request free access | BaseLattice">
+<meta property="og:description" content="Request free access to Rodo. Talk through your business and review a practical plan. Free in early access; requests are reviewed and approved by email.">
+<meta property="og:url" content="https://baselattice.com/start">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BaseLattice">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="https://baselattice.com/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rodo, a mint-green bear with round glasses and a headset, next to the words Meet Rodo. Get it out of your head.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Request free access | BaseLattice">
+<meta name="twitter:description" content="Request free access to Rodo. Talk through your business and review a practical plan. Free in early access; requests are reviewed and approved by email.">
+<meta name="twitter:image" content="https://baselattice.com/assets/og-image.jpg">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/styles.css">
 <link rel="stylesheet" href="assets/app.css">
 <link rel="stylesheet" href="assets/onboarding-refresh.css">
@@ -20,33 +34,88 @@
 <script src="assets/track.js" defer></script>
 <script src="assets/lattice-background.js" defer></script>
 <script src="assets/consent.js" defer></script>
+<script src="/assets/rodo-brand.js" defer></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebPage",
+ "@id": "https://baselattice.com/start",
+ "url": "https://baselattice.com/start",
+ "name": "Request free access",
+ "inLanguage": "en",
+ "isPartOf": {
+  "@id": "https://baselattice.com/#website"
+ },
+ "publisher": {
+  "@id": "https://baselattice.com/#org"
+ },
+ "breadcrumb": {
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+   {
+    "@type": "ListItem",
+    "position": 1,
+    "name": "Home",
+    "item": "https://baselattice.com/"
+   },
+   {
+    "@type": "ListItem",
+    "position": 2,
+    "name": "Request free access",
+    "item": "https://baselattice.com/start"
+   }
+  ]
+ }
+}
+</script>
 </head>
 <body class="onboarding-page access-page">
 <a class="skip-link" id="access-skip" href="#req-form">Skip to the request form</a>
 <header class="nav onboarding-nav">
-  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"></a>
-  <a class="back-link" href="/">Back to home</a>
+  <a class="brand" href="/"><img class="logo" src="assets/logo-lockup-sm.png" width="960" height="239" alt="BaseLattice"></a>
+  <a class="back-link" href="/">Back to homepage</a>
 </header>
+<main class="hello" id="hello" tabindex="-1" aria-labelledby="hello-title" hidden>
+  <p class="hello-hi" id="hello-hi" hidden></p>
+  <h1 id="hello-title">Use your invitation</h1>
+  <p class="hello-lead" id="hello-lead">Enter your code to get started with Rodo, your AI planning assistant. Your plan and workspace are free during early access.</p>
+  <ol class="hello-how" id="hello-how" hidden aria-label="How it works"><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span><b>You talk</b><span>in your own words</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5-8 4.5-8-4.5zM4 12l8 4.5 8-4.5M4 16.5 12 21l8-4.5"/></svg></span><b>We map it</b><span>layer by layer</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4.5 4.5L19 7"/></svg></span><b>You keep</b><span>a clear framework</span></li></ol>
+  <div class="hello-problem" id="hello-problem" role="alert" hidden><p class="hp-title" id="hp-title"></p><p class="hp-text" id="hp-text"></p></div>
+  <form class="hello-form" id="hello-form" novalidate>
+    <div class="hello-code" id="hello-code" hidden>
+      <label for="hello-input">Your invitation code</label>
+      <input id="hello-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" aria-describedby="hello-err">
+    </div>
+    <button class="btn hello-go" id="hello-go" type="submit" data-idle="Use invitation code" data-busy="One moment…">Use invitation code</button>
+    <p class="hello-err" id="hello-err" role="alert" hidden></p>
+  </form>
+  <div class="hello-alt" id="hello-alt" hidden></div>
+  <p class="hello-note" id="hello-note"></p>
+  <p class="hello-privacy">Your conversations are saved. Read how BaseLattice and its service providers handle your information. <a href="/privacy">Privacy notice</a></p>
+  <details class="hello-more" id="hello-more">
+    <summary>Request access</summary>
+  </details>
+</main>
 <main class="access-layout">
   <div class="access-intro">
-    <p class="onboarding-eyebrow" id="access-eyebrow">For business owners · Early access</p>
+    <p class="onboarding-eyebrow" id="access-eyebrow">Free · Early access</p>
     <h1 id="access-title">Request free access.</h1>
-    <p class="access-lead" id="access-lead">Share your business details. We’ll review your request and email a code if approved.</p>
+    <p class="access-lead" id="access-lead">Tell us a little about your business. We’ll review your request and email you an invitation code if approved.</p>
     <dl class="access-facts">
       <div><dt>Free</dt><dd>during early access</dd></div>
       <div><dt>Your pace</dt><dd>save and return</dd></div>
-      <div><dt>1 clear plan</dt><dd>for your business</dd></div>
+      <div><dt>Your plan</dt><dd>review before approving</dd></div>
     </dl>
     <div class="access-expectations">
-      <h2>Your next steps</h2>
+      <h2>How it works</h2>
       <ol>
-        <li><b>Send your request</b><span>We review requests. If approved, your invitation arrives by email.</span></li>
-        <li><b>Start with what matters</b><span>Tell Rodo what changed or needs a decision. Rough answers and “I don’t know” are welcome. Build the rest of the context as you go.</span></li>
-        <li><b>Review your plan</b><span>Check the facts, risks and responsibilities. Ask for changes before approving.</span></li>
+        <li><b>Request access</b><span>We review requests and email a code if approved.</span></li>
+        <li><b>Talk through your business</b><span>Tell Rodo what your business does, how work gets done and what you want to achieve.</span></li>
+        <li><b>Check your draft plan</b><span>Check the facts and ask for changes before approving your plan.</span></li>
+        <li><b>Keep track of your next steps</b><span>Keep priorities, tasks, commitments and risks together in your workspace.</span></li>
       </ol>
     </div>
-    <p class="pilot-scope">Returning owner? <a href="/pilot">Sign in to your workspace</a>. Have an invitation? <a href="#have-code">Use your code</a>.</p>
-    <p class="pilot-scope">Construction and interiors owners can also register interest in a three-month guided pilot. Support is confirmed separately.</p>
+    <p class="pilot-scope">Want human help too? Ask about guided support. We’ll agree whether we can help, what’s included, timing and any cost before it starts.</p>
   </div>
   <div class="access-forms">
     <div id="note" class="msg" role="alert" hidden></div>
@@ -54,47 +123,45 @@
       <div class="access-card-heading">
         <div class="req-top"><span class="onboarding-eyebrow">Your first step</span><a class="code-jump" href="#have-code">Already have a code?</a></div>
         <h2 id="h-req">Your business details</h2>
-        <p>We’ll review your request and email you about access.</p>
       </div>
       <aside class="privacy-card" aria-labelledby="h-priv">
         <span class="privacy-lock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg></span>
         <div>
           <h3 id="h-priv">Your business information</h3>
-          <p>We use these details to review your request and arrange access. We do not sell your information. Read how your details and AI-generated plan are handled.</p>
+          <p>We use these details to review your request and contact you about access. Read how BaseLattice and its service providers handle your information.</p>
           <a href="/privacy">Read our privacy notice</a>
         </div>
       </aside>
       <form id="req-form" tabindex="-1" novalidate>
         <div class="field-pair">
           <div class="field"><label for="r-name">Your name</label><input id="r-name" name="name" autocomplete="name" maxlength="120" placeholder="Full name" required aria-describedby="r-name-error"><span class="field-error" id="r-name-error" hidden></span></div>
-          <div class="field"><label for="r-business">Business name</label><input id="r-business" name="business" autocomplete="organization" maxlength="160" placeholder="Your business" required aria-describedby="r-business-error"><span class="field-error" id="r-business-error" hidden></span></div>
+          <div class="field"><label for="r-business">Business name</label><input id="r-business" name="business" autocomplete="organization" maxlength="160" required aria-describedby="r-business-error"><span class="field-error" id="r-business-error" hidden></span></div>
         </div>
         <div class="field"><label for="r-email">Email address</label><input id="r-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="200" placeholder="you@yourbusiness.com" required aria-describedby="r-email-error"><span class="field-error" id="r-email-error" hidden></span></div>
-        <div class="field"><label for="r-sector">Business type</label>
+        <div class="field"><label for="r-sector">What kind of business do you run?</label>
           <select id="r-sector" name="sector" required aria-describedby="r-sector-error">
-            <option value="" disabled selected>Select your business type</option><option>Construction or interiors</option><option>Distribution or wholesale</option><option>Retail</option><option>Professional services</option><option>Manufacturing</option><option>Other</option>
+            <option value="" disabled selected>Select your business type</option><option>Construction or interiors</option><option>Distribution or wholesale</option><option>Retail</option><option>Hospitality or food</option><option>Health, beauty or wellness</option><option>Professional services</option><option>Manufacturing</option><option>Other</option>
           </select><span class="field-error" id="r-sector-error" hidden></span></div>
-        <fieldset class="field offer-pick"><legend>What you’re requesting</legend>
-          <label class="check"><input type="radio" name="offer" value="plan" checked><span><b>Free plan and workspace</b> · any industry</span></label>
-          <label class="check"><input type="radio" name="offer" value="pilot" aria-describedby="pilot-eligibility"><span><b>Free plan + guided support interest</b> · three-month pilot for construction and interiors; support is agreed separately</span></label>
-          <p class="form-reassurance" id="pilot-eligibility" aria-live="polite">Choose your business type to check guided support eligibility.</p>
+        <fieldset class="field offer-pick"><legend>What are you requesting?</legend>
+          <label class="check"><input type="radio" name="offer" value="plan" checked><span><b>Free plan and workspace</b></span></label>
+          <label class="check"><input type="radio" name="offer" value="pilot"><span><b>Free plan and workspace, plus ask about guided support</b> · We’ll agree whether we can help, what’s included, timing and any cost before support starts.</span></label>
         </fieldset>
         <details class="optional-details">
-          <summary>What you want to improve <span>Optional</span></summary>
-          <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="Clearer responsibilities, fewer payment delays or a better way to handle changes."></textarea></div>
+          <summary>Tell us what you need help with <span>Optional</span></summary>
+          <div class="field"><label for="r-note">What would you like to improve?</label><textarea id="r-note" name="note" maxlength="1500" placeholder="For example: customers pay late, work keeps getting delayed, or no one knows who’s doing what." aria-describedby="r-note-hint"></textarea><span class="field-hint" id="r-note-hint">Use roles, such as ‘project manager’, instead of people’s names.</span></div>
         </details>
         <label class="check access-consent"><input type="checkbox" id="r-consent" required aria-describedby="r-consent-error"><span>I agree that BaseLattice may store these details and contact me about my request, as described in the <a href="/privacy">privacy notice</a>.</span></label>
         <span class="field-error consent-error" id="r-consent-error" hidden></span>
         <div id="req-err" class="msg err" role="alert" hidden></div>
-        <button class="btn block" type="submit" data-idle="Request free access" data-busy="Sending request…">Request free access</button>
-        <p class="form-reassurance">Free during early access. No payment details.</p>
+        <button class="btn block" type="submit" data-idle="Request free access" data-busy="Sending your request…">Request free access</button>
+        <p class="form-reassurance">Your plan and workspace are free during early access. No payment details required.</p>
       </form>
       <div id="req-ok" class="request-success" tabindex="-1" role="status" hidden>
         <span class="success-icon" aria-hidden="true">✓</span>
         <h3>Your request is in.</h3>
-        <p>We’ll review your request for <b id="success-business"></b>. If approved, we’ll email a code to <b id="success-email"></b>. Use that code or the email link to start.</p>
-        <p id="success-advisor" hidden>Your guided support interest is recorded. Availability, scope, timing and any cost are agreed separately. This does not book support.</p>
-        <div class="success-next"><b>Think about your business</b><p>Think about your offer, your goals and the decisions you make. Real examples and rough figures are enough to begin.</p></div>
+        <p>We will review your request for <b id="success-business"></b>. If approved, we will email an invitation code to <b id="success-email"></b>. Use that code or the email link to begin.</p>
+        <p id="success-advisor" hidden>Your interest in guided support has also been noted. Availability, scope, timing and any cost are agreed separately. This is not a booking.</p>
+        <div class="success-next"><b>Think of a few stories</b><p>Jobs that went well or went sideways: what did you agree, what changed, and where did time or money go? Bring examples of problems that repeat. Approximate figures are enough to begin.</p></div>
         <a class="btn ghost block" href="/">Back to BaseLattice</a>
       </div>
     </section>
@@ -102,73 +169,95 @@
       <div class="code-first" id="invite-panel">
         <form id="code-form" class="code-row" novalidate>
           <h2 id="h-code" class="code-title">Use your invitation code</h2>
-          <label for="code">Enter the code from your email.</label>
+          <label for="code">Enter the code from your invitation email to get started with Rodo.</label>
           <div class="code-inline">
             <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required aria-describedby="code-err">
-            <button class="btn" type="submit" data-idle="Continue" data-busy="Checking…">Continue</button>
+            <button class="btn" type="submit" data-idle="Use invitation code" data-busy="Checking…">Use invitation code</button>
           </div>
           <div id="code-err" class="msg err" role="alert" hidden></div>
-          <p class="code-reassurance">Go at your own pace. Your sent answers save as you go.</p>
+          <p class="code-reassurance">Your answers are saved after you send them. You can come back later.</p>
         </form>
       </div>
     </section>
-    <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Your information is never sold or used to train AI. <a href="/privacy">Privacy notice</a></p>
+    <p class="access-privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Your conversations are saved. Read how BaseLattice and its service providers handle your information. <a href="/privacy">Privacy notice</a></p>
   </div>
 </main>
-<footer class="onboarding-footer">© 2026 BaseLattice <a href="mailto:hello@baselattice.com">Contact</a> <a href="/terms">Early-access terms</a> <a href="#" data-cookie-settings>Cookie settings</a></footer>
+<footer class="onboarding-footer">© 2026 BaseLattice <a href="mailto:hello@baselattice.com">Email BaseLattice</a> <a href="/terms">Early-access terms</a> <a href="#" data-cookie-settings>Cookie settings</a></footer>
 <script>
 {
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-// Invited visitors see code entry first. Everyone else sees the request form first.
-const codeFirst = () => {
-  if (document.body.classList.contains('access-invited')) return;
-  document.body.classList.add('access-invited');
-  document.title = 'Use your invitation | BaseLattice';
-  $('access-eyebrow').textContent = 'Your invitation';
-  $('access-title').textContent = 'Start with Rodo.';
-  $('access-lead').textContent = params.get('code')
-    ? 'Your code is ready. Continue to talk about your business.'
-    : 'Enter your email code to start with Rodo.';
-  $('h-code').textContent = 'Use your invitation code';
-  document.querySelector('label[for=code]').textContent = 'Invitation code';
-  $('access-skip').href = '#have-code';
-  $('access-skip').textContent = 'Skip to your invitation';
-  const recovery = document.createElement('details');
-  recovery.className = 'access-request-recovery';
-  recovery.id = 'request-recovery';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Request access or a new code';
-  recovery.append(summary);
-  $('request').before($('have-code'), recovery);
-  recovery.append($('request'));
+// Invited visitors get a personal welcome (#hello); everyone else sees the request form first.
+const inviteMode = () => {
+  if (document.body.classList.contains('invite-mode')) return false;
+  document.body.classList.add('invite-mode', 'access-invited');
+  document.title = 'Welcome | BaseLattice';
+  $('hello').hidden = false;
+  document.querySelector('.access-layout').hidden = true;
+  $('hello-more').append($('request'));
+  $('access-skip').href = '#hello';
+  $('access-skip').textContent = 'Skip to your welcome';
+  return true;
 };
 const goToCode = () => requestAnimationFrame(() => { $('have-code').scrollIntoView({ block: 'center', behavior: 'instant' }); $('code').focus({ preventScroll: true }); });
 if (params.get('offer') === 'pilot') {
   document.querySelector('input[name=offer][value=pilot]').checked = true;
 }
-const updatePilotEligibility = () => {
-  const sector = $('r-sector').value, option = document.querySelector('input[name=offer][value=pilot]');
-  const unavailable = Boolean(sector) && sector !== 'Construction or interiors';
-  option.disabled = unavailable;
-  if (unavailable && option.checked) document.querySelector('input[name=offer][value=plan]').checked = true;
-  $('pilot-eligibility').textContent = unavailable
-    ? 'Guided support is for construction and interiors. You can still request a free plan.'
-    : sector ? 'Availability, scope, timing and any cost are agreed separately. This request does not book support.'
-    : 'Choose your business type to check guided support eligibility.';
+// Hands-on help is open to every kind of business.
+const urlCode = (params.get('code') || '').trim().toUpperCase().slice(0, 20);
+const hello = {
+  show(id, on) { $(id).hidden = !on; },
+  codeBox(value = '') { hello.show('hello-code', true); $('hello-input').value = value; },
+  problem(title, text) { $('hp-title').textContent = title; $('hp-text').textContent = text; hello.show('hello-problem', Boolean(title)); },
+  alt(links) { $('hello-alt').innerHTML = ''; links.forEach(([label, href, fn]) => { const a = document.createElement('a'); a.textContent = label; a.href = href || '#'; if (fn) a.addEventListener('click', e => { e.preventDefault(); fn(); }); $('hello-alt').append(a); }); hello.show('hello-alt', links.length > 0); },
+  go(label) { $('hello-go').dataset.idle = label; $('hello-go').textContent = label; hello.show('hello-go', true); },
 };
-$('r-sector').addEventListener('change', updatePilotEligibility);
-updatePilotEligibility();
-if (params.get('code')) { $('code').value = params.get('code'); codeFirst(); }
-if (params.get('invite') === '1') codeFirst();
-if (params.get('resume') === 'invalid') { $('note').textContent = 'This link no longer works. Use your invitation code or request access again.'; $('note').hidden = false; codeFirst(); }
+const askNew = () => { $('hello-more').open = true; requestAnimationFrame(() => { $('hello-more').scrollIntoView({ block: 'start', behavior: 'smooth' }); $('r-name').focus({ preventScroll: true }); }); };
+const SIGN_IN = ['Sign in', '/pilot'];
+const NEW_ONE = ['Request free access', '#', askNew];
+// Friendly next steps for each kind of problem.
+const recover = state => {
+  hello.show('hello-hi', false); $('hello-title').textContent = 'Check your invitation.'; hello.show('hello-lead', false);
+  if (state === 'expired') { hello.problem('This invitation has expired.', 'Check the code from your email. If it no longer works, sign in or request access again. We review new requests and email a code if approved.'); hello.show('hello-form', false); hello.alt([NEW_ONE]); }
+  else if (state === 'used') { hello.problem('This invitation has already been used.', 'Started on another device? Open your private link there. Finished your plan? Sign in to your workspace.'); hello.show('hello-form', false); hello.alt([SIGN_IN, NEW_ONE]); }
+  else { hello.problem('We couldn\u2019t find that invitation.', 'Check the code from your email and try again. If it no longer works, sign in or request access again.'); hello.show('hello-form', true); hello.codeBox($('hello-input').value || urlCode); hello.go("Use invitation code"); hello.alt([NEW_ONE]); }
+  hello.show('hello-note', state !== 'expired' && state !== 'used');
+  $('hello').classList.add('has-new');
+  hello.show('hello-how', false);
+};
+// Someone who already started on this device continues where they left off.
+const welcomeBack = s => {
+  hello.problem('', '');
+  hello.show('hello-hi', false); $('hello-title').textContent = 'Welcome back.'; hello.show('hello-lead', true);
+  $('hello-lead').textContent = s?.status === 'interview' || s?.status === 'consent' ? 'Your conversation is saved. Let\u2019s pick up where we left off.' : 'Everything is saved. Let\u2019s carry on.';
+  hello.show('hello-form', true); hello.show('hello-code', false); hello.go('Continue our conversation');
+  $('hello-form').dataset.mode = 'resume';
+  hello.show('hello-how', false);
+  hello.alt(urlCode ? [] : [SIGN_IN]);
+  hello.show('hello-note', false);
+};
+// Looks at the invitation without using it, and says whether this browser already started a conversation.
+const checkCode = async code => { try { const r = await fetch(`/api/invite/check?code=${encodeURIComponent(code)}`, { credentials: 'same-origin', cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
+if (urlCode || params.get('invite') === '1' || params.get('resume') === 'invalid') {
+  inviteMode();
+  if (params.get('resume') === 'invalid') { hello.problem('That link has expired.', 'Use the invitation code from your email, or sign in to your workspace.'); hello.codeBox(urlCode); hello.alt([SIGN_IN, NEW_ONE]); }
+  else if (!urlCode) { hello.codeBox(); hello.alt([SIGN_IN]); }
+  (async () => {
+    const result = await checkCode(urlCode), session = result?.started;
+    // The check never uses the code. If it cannot answer, "Let's talk" still works and explains any problem.
+    if (result?.state === 'ok') { hello.show('hello-more', false); if (result.name) { $('hello-hi').textContent = `Hi ${result.name}.`; hello.show('hello-hi', true); } return; }
+    // Only the conversation this invitation started; older pilots don't send "mine".
+    if (session && session.status !== 'deleted' && session.mine !== false) return welcomeBack(session);
+    if (result?.state && result.state !== 'none') recover(result.state);
+  })();
+}
 document.querySelector('.code-jump').addEventListener('click', e => { e.preventDefault(); goToCode(); });
 // Keep the fields within reach; detailed reassurance sits beside the consent to submit.
 $('req-form').insertBefore(document.querySelector('.privacy-card'), document.querySelector('.access-consent'));
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'That request didn’t go through. Try again.');
+  if (!r.ok) throw Object.assign(new Error(j.error || 'We could not complete that request. Please try again.'), { state: j.state });
   return j;
 };
 const busy = (form, on) => { const b = form.querySelector('button[type=submit]'); b.disabled = on; b.textContent = on ? b.dataset.busy : b.dataset.idle; form.setAttribute('aria-busy', String(on)); };
@@ -180,11 +269,29 @@ $('code-form').addEventListener('submit', async e => {
   if (e.target.getAttribute('aria-busy') === 'true') return;
   $('code-err').hidden = true;
   const code = $('code').value.trim().toUpperCase();
-  if (!code) { $('code-err').textContent = 'Enter the code from your email.'; $('code-err').hidden = false; $('code').setAttribute('aria-invalid', 'true'); $('code').focus(); return; }
+  if (!code) { $('code-err').textContent = 'Enter the code from your invitation email.'; $('code-err').hidden = false; $('code').setAttribute('aria-invalid', 'true'); $('code').focus(); return; }
   $('code').setAttribute('aria-invalid', 'false');
   busy(e.target, true);
   try { await post('/api/invite/redeem', { code }); await window.blTrack?.('code_redeemed'); location.href = '/onboard'; }
   catch (err) { window.blLog?.('code_error', { l: err.message }); $('code-err').textContent = err.message; $('code-err').hidden = false; busy(e.target, false); }
+});
+$('hello-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.getAttribute('aria-busy') === 'true') return;
+  if (f.dataset.mode === 'resume') { location.href = '/onboard'; return; }
+  $('hello-err').hidden = true;
+  const code = ($('hello-code').hidden ? urlCode : $('hello-input').value).trim().toUpperCase();
+  if (!code) { $('hello-err').textContent = 'Enter the code from your invitation email.'; $('hello-err').hidden = false; $('hello-input').setAttribute('aria-invalid', 'true'); $('hello-input').focus(); return; }
+  $('hello-input').setAttribute('aria-invalid', 'false');
+  busy(f, true);
+  try { await post('/api/invite/redeem', { code }); await window.blTrack?.('code_redeemed'); location.href = '/onboard'; }
+  catch (err) {
+    window.blLog?.('code_error', { l: err.state || 'other' });
+    busy(f, false);
+    if (err.state) { recover(err.state); if (err.state === 'invalid') $('hello-input').focus(); }
+    else { $('hello-err').textContent = err.message; $('hello-err').hidden = false; }
+  }
 });
 $('req-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -197,9 +304,9 @@ $('req-form').addEventListener('submit', async e => {
   const errors = [
     ['r-name', !body.name ? 'Enter your name.' : ''],
     ['r-business', !body.business ? 'Enter your business name.' : ''],
-    ['r-email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? 'Enter a valid email address.' : ''],
-    ['r-sector', !body.sector ? 'Select your business type.' : body.offer === 'pilot' && body.sector !== 'Construction or interiors' ? 'Guided support is for construction and interiors. Choose the free plan.' : ''],
-    ['r-consent', !body.consent ? 'Agree to the privacy notice to continue.' : '']
+    ['r-email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? 'Enter a valid email address so we can contact you about your request.' : ''],
+    ['r-sector', !body.sector ? 'Select your business type.' : ''],
+    ['r-consent', !body.consent ? 'Confirm that we can store your details and contact you about your request.' : '']
   ];
   errors.forEach(([id, message]) => fieldError(id, message));
   const firstError = errors.find(([, message]) => message);

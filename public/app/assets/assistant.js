@@ -18,7 +18,9 @@
   let api = null;          // { app, call, records, saved, toast, pilotId }
   const initialState = () => ({ messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], attention: null, legacyAlerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0, alertFilter: 'open' });
   let st = initialState();
-  let attentionTimer = null, sessionEpoch = 0;
+  let attentionTimer = null, sessionEpoch = 0, speakingIndex = null, slowTimer = null;
+  // Any stop (Stop speaking, the voice view, leaving the tab) returns Read aloud to its ready state.
+  R?.onSpeaking?.(on => { if (!on && speakingIndex !== null) { speakingIndex = null; paint(); } });
   let checkupAsked = false;
   let focusScope = null;
   const pending = () => st.sending || st.pendingAction || st.pendingAttention || st.reviewing || st.requestingCredits || st.reading;
@@ -65,15 +67,9 @@
     app.querySelector('[data-rodo-corner]')?.remove();
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
-    app.insertAdjacentHTML('beforeend', `${window.RodoTeam?.html({ floating: true, selected: 'assistant' }) || `<button type="button" class="ws-ai-fab${R ? ' rodo-fab' : ''}" data-ai="open" aria-haspopup="dialog" title="Ask ${NAME}">${R ? `<span class="rodo-say"><b class="say-short">Ask ${NAME}</b><span class="say-long" aria-hidden="true">Keep your next steps clear with ${NAME}. Review suggestions before saving.</span></span>${R.avatar(120, 'wave')}` : `${ICON.ask}<span>Ask ${NAME}</span>`}</button>`}
+    // No floating Rodo over business screens: Rodo is reached from the menu and the Rodo tab.
+    app.insertAdjacentHTML('beforeend', `
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>`);
-    rodoCorner = window.RodoTeam?.bind(app, { onAsk: () => open('chat') }) || null;
-    // On a first visit Rodo says what he can do for a few seconds, then the bubble settles to "Ask Rodo".
-    const fab = app.querySelector('.rodo-fab');
-    if (fab) {
-      let seen = true; try { seen = localStorage.getItem('bl-rodo-hello') === '1'; localStorage.setItem('bl-rodo-hello', '1'); } catch { /* storage blocked */ }
-      if (!seen) { fab.classList.add('is-hello'); setTimeout(() => fab.classList.remove('is-hello'), 8000); }
-    }
     // A bell in the top bar, next to New.
     const top = app.querySelector('.ws-top');
     if (top && !top.querySelector('.ws-bell')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-bell" data-ai="alerts" aria-label="Alerts">${ICON.bell}<span class="ws-bell-n" hidden></span></button>`);
@@ -331,7 +327,7 @@
 
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
-    if (out) return `<div class="ws-ai-out">${R ? R.avatar(80, 'wave') : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
+    if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
         ${file ? `<div class="rz-file">${ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${file.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}` : ''}
@@ -355,14 +351,16 @@
   }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
+    // First visit: the full-body welcome, still. Return visit: context first, a small portrait, no wave.
     return `<div class="rd-home">
-      <div class="rd-hero"><div class="rd-live">${R ? R.avatar(150, 'idle', 'assistant', { gentle: true }) : ''}</div><p class="rd-date">Rodo · your business companion</p>
-      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">Tell me what changed.</h2>
+      <div class="rd-hero">${hasHistory
+        ? `<div class="rd-hero-return">${R ? R.portrait() : ''}<p class="rd-date">Rodo · your business companion</p></div>`
+        : `<div class="rd-live">${R ? R.avatar(144, 'wave') : ''}</div><p class="rd-date">Rodo · your business companion</p>`}
+      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${hasHistory ? 'What’s changed since last time?' : 'Tell me what changed.'}</h2>
       <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p></div>
       ${composer(true)}
       <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
-      ${window.RodoTeam?.html({ compact: true, selected: 'assistant' }) || ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>
       ${NOTE()}
@@ -384,9 +382,9 @@
     return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary><dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;
   }
   function msgHtml(m, mi) {
-    const who = m.role === 'user' ? '' : `<div class="rd-who">${R ? R.avatar(30, 'idle') : ''}<b>${NAME}</b></div>`;
+    const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : esc(m.content).replace(/\n/g, '<br>')}
-      ${m.role !== 'user' && R?.canSpeak ? `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>` : ''}
+      ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
@@ -394,7 +392,7 @@
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
-    return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who">${R ? R.avatar(30, 'idle') : ''}<b>${NAME}</b></div>`}${l.content ? `<p>${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
+    return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who"><b>${NAME}</b></div>`}${l.content ? `<p>${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
       <p class="rc-src">From your workspace records · no AI credits used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice (1 AI credit)</button>` : ''}</p></div>`;
   }
   function threadView() {
@@ -406,9 +404,10 @@
     }
     return `<div class="rd-chat">
       <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button><span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
+      <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
-        ${st.sending ? `<div class="ws-ai-say ai typing" role="status">${R ? R.avatar(32, 'thinking') : ''}<span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
+        ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
       <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick summaries use no AI credits. Messages use 1 AI credit. Conversations are saved. Review suggestions before choosing Add or Save change. <a href="/privacy">Privacy</a></p></div>
     </div>`;
@@ -441,7 +440,8 @@
     if (!attached && (st.retryText !== text || !st.retryOperationId)) { st.retryOperationId = window.crypto?.randomUUID?.() || `request-${Date.now()}-${Math.random().toString(36).slice(2)}`; st.retryText = text; }
     if (dictating) { R?.abort(); dictating = false; }
     startThread();
-    st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = '';
+    st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = ''; st.slow = false;
+    clearTimeout(slowTimer); slowTimer = setTimeout(() => { if (epoch === sessionEpoch && st.sending && !st.slow) { st.slow = true; paint(); } }, 4000);
     st.messages = [...(st.messages || []), { role: 'user', content: attached ? `Attached: ${attached.name}\n${text}` : text, actions: [] }];
     file = null;
     paint(); toLatest();
@@ -464,7 +464,7 @@
       if (e.status && e.status !== 409) { st.retryOperationId = null; st.retryText = null; }
       if (!e.quiet) { st.jobError = e.status || e.code !== 'network' ? e.message : attached ? 'The connection was interrupted. Your file and draft are retained in this tab. Check the saved conversation before choosing to resend a file.' : 'The connection was interrupted. Your draft is retained in this tab. Check the saved conversation, or retry this text message without creating a duplicate request.'; activeApi.toast(st.jobError); }
       if (voice) throw e;
-    } finally { if (epoch === sessionEpoch) { st.sending = false; st.sendingFile = false; st.jobId = null; paint(); toLatest(); if (!talk) host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); } }
+    } finally { clearTimeout(slowTimer); if (epoch === sessionEpoch) { st.sending = false; st.slow = false; st.sendingFile = false; st.jobId = null; paint(); toLatest(); if (!talk) host()?.querySelector('#ws-ai-text')?.focus({ preventScroll: true }); } }
   }
 
   /* ---------- files: spreadsheets become CSV text here; pictures are shrunk ---------- */
@@ -650,7 +650,8 @@
       a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
       if (apply) loadAlerts();
     } catch (e) {
-      if (!e.quiet) { a.error = e.status ? e.message : 'We could not confirm the save. Try again; retrying this suggestion will not create a duplicate.'; api.toast(a.error); }
+      // A known rejection is different from an unknown result: say which, and keep the suggestion.
+      if (!e.quiet) { a.error = e.status ? `That change wasn’t saved. Your draft is still here.${e.message ? ` ${e.message}` : ''}` : 'I couldn’t confirm the save. Let’s check the record. Trying again won’t create a duplicate.'; api.toast(a.error); }
     } finally {
       st.pendingAction = null;
       paint();
@@ -685,7 +686,15 @@
     else if (k === 'dictate') toggleDictation();
     else if (k === 'attach') host()?.querySelector('#ws-ai-file')?.click();
     else if (k === 'unattach') { file = null; paint(); }
-    else if (k === 'speak') { const m = st.messages?.[+t.dataset.i]; if (m) R?.speak(m.content); }
+    else if (k === 'speak') {
+      const i = +t.dataset.i, m = st.messages?.[i];
+      if (!m || !R) return;
+      if (R.isVoiceMuted?.()) R.setVoiceMuted(false);   // choosing Read aloud is a deliberate request for voice
+      speakingIndex = null;
+      R.speak(m.content, { onEnd: () => { if (speakingIndex === i) { speakingIndex = null; paint(); host()?.querySelector(`[data-ai=speak][data-i="${i}"]`)?.focus({ preventScroll: true }); } } });
+      if (R.isSpeaking?.()) { speakingIndex = i; paint(); host()?.querySelector('[data-ai=speak-stop]')?.focus({ preventScroll: true }); }
+    }
+    else if (k === 'speak-stop') { const i = speakingIndex; speakingIndex = null; R?.hush(); paint(); host()?.querySelector(`[data-ai=speak][data-i="${i}"]`)?.focus({ preventScroll: true }); }
     else if (k === 'apply-all') applyAll(t.dataset.k);
     else if (k === 'ask-about') { const a = st.alerts[+t.dataset.i]; st.draft = a ? `About “${a.title}”: what should we do?` : ''; if (st.open === 'alerts') close(); if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'apply') act(t.dataset.k, +t.dataset.i, true);

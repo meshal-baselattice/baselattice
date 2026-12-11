@@ -66,8 +66,8 @@
     el.id = 'bl-consent';
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'Cookie choice');
-    el.innerHTML = `<p>Optional Google and Meta cookies help us understand visits and measure ads on public pages. We don’t send them your planning answers. <a href="/privacy#cookies">Cookie details</a></p>
-      <div class="r"><button class="y" type="button" data-c="yes">Accept</button><button type="button" data-c="no">No thanks</button></div>`;
+    el.innerHTML = `<p>We use optional cookies to understand visits and measure ads with Google and Meta. We don’t send them your onboarding answers. <a href="/privacy#cookies">Cookie details</a></p>
+      <div class="r"><button class="y" type="button" data-c="yes">Accept optional cookies</button><button type="button" data-c="no">Reject optional cookies</button></div>`;
     el.addEventListener('click', e => {
       const v = e.target.closest('button')?.dataset.c;
       if (!v) return;

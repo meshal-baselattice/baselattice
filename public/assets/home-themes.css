@@ -1,0 +1,3 @@
+/* Homepage character presentation in the selected dark palette. */
+body.marketing{--rodo-grid-ink:255 255 255;--lattice-ink:255 255 255;--rodo-name-color:#9cbdb7}
+.marketing .rodo-hero-name .rodo-word{color:var(--rodo-name-color);margin-inline-start:.14em}
