@@ -146,24 +146,30 @@ let genTick = 0;
 /* ---------- step 2: privacy ---------- */
 function renderConsent() {
   stepper(1);
-  view.innerHTML = `<div class="consent-layout"><section class="consent-card" aria-labelledby="consent-title">
-    <p class="onboarding-eyebrow">Your business. Your control.</p>
-    <h1 id="consent-title">Before we get started.</h1>
-    <p class="lead">Start with a change or decision in your business. Rodo learns the wider picture as you talk. Read how your information is used before you begin.</p>
-    <ul class="ticks">
-      <li><b>How your information is used.</b> The privacy notice explains access by the BaseLattice operator and service providers.</li>
-      <li><b>Rodo drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
-      <li><b>Never sold.</b> We do not sell your business information.</li>
-      <li>Please leave out names and contact details of customers or staff. Roles are enough.</li>
-      <li><b>Your data controls.</b> Download or delete your planning and workspace records. The privacy notice explains which separate records remain.</li>
-    </ul>
-    <p class="consent-more">Go at your own pace. Your sent answers save as you go.</p>
-    <div class="consent-bar">
-      <label class="check"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
-      <div id="err" class="msg err" role="alert" hidden></div>
-      <button class="btn block" id="go" type="button">Start with what matters</button>
-    </div>
-  </section></div>`;
+  document.body.classList.add('deck-mode');
+  // Rodo says hello in the middle; the privacy points and the agreement sit in a bottom sheet.
+  view.innerHTML = `<div class="deck sp-page">
+    <button class="sp-x" id="sp-close" type="button" aria-label="Save and exit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="sp-hero">${Voice.avatar(104, 'wave')}<p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I look after what you tell me.</p></div>
+    <section class="dk-sheet dk-in sp-sheet" aria-labelledby="consent-title">
+      <div class="dk-sheet-in">
+        <h1 class="dk-title" id="consent-title">Your business. Your control.</h1>
+        <ul class="sp-list">
+          <li><b>${Voice.NAME} drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
+          <li><b>Never sold.</b> We do not sell your business information.</li>
+          <li><b>Roles, not names.</b> Please leave out names and contact details of customers or staff.</li>
+          <li><b>Your data controls.</b> Download or delete your planning and workspace records anytime.</li>
+          <li><b>Who can see it.</b> The <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> explains access by the BaseLattice operator and service providers, and which separate records remain.</li>
+        </ul>
+      </div>
+      <div class="sp-foot">
+        <label class="check sp-agree"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+        <div id="err" class="msg err" role="alert" hidden></div>
+        <button class="dk-go sp-go" id="go" type="button">Start with what matters</button>
+      </div>
+    </section>
+  </div>`;
+  $('sp-close').addEventListener('click', () => $('save-exit')?.click());
   rodoTeamIntro = window.RodoTeam?.bind(view) || null;
   $('go').addEventListener('click', async () => {
     if ($('go').disabled) return;
@@ -326,8 +332,8 @@ function renderInterview() {
   shownMsgs = S.messages.length;
   // One slim bar in the flow above the message box, so it never covers the conversation.
   const gen = S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
-      <p>${finished ? '<b>All set.</b> Your plan is ready to create.' : '<b>You can create your plan now,</b> or keep chatting to add detail.'}</p>
-      <button class="iv-create" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
+      <p class="iv-ready-t">${finished ? 'All set. Your plan is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '';
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
@@ -829,7 +835,7 @@ function currentPilotAccess() {
   } catch { return null; }
 }
 
-function pilotReadyHtml() {
+function pilotReadyHtml(sheet = false) {
   const access = currentPilotAccess();
   const valid = access && access.expires > Date.now();
   const prepared = !!S.pilot;
@@ -838,6 +844,26 @@ function pilotReadyHtml() {
   const delivery = valid && access.email?.sent
     ? `Check ${access.email.to ? esc(access.email.to) : 'your email'} for your sign-in link.`
     : valid ? 'Email could not be sent. Use your private link below.' : '';
+  const steps = S.pilot?.actions?.length || 0, roles = S.pilot?.roles?.length || 0;
+  // Bottom-sheet version for the chat: short, one main button, the details folded away.
+  if (sheet) return `<section class="pilot-ready pr-sheet" aria-labelledby="pilot-ready-heading">
+    <div class="dk-sheet-in">
+      <div class="pr-burst" aria-hidden="true"><span class="pr-hero"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><span class="pr-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span></div>
+      <h2 class="pr-title" id="pilot-ready-heading">${prepared ? 'Your workspace is ready' : 'Your plan is approved'}</h2>
+      <p class="pr-sub">${prepared ? 'I’ve turned your approved plan into first steps and roles you can start on.' : 'Set up your workspace to start on the first steps.'}</p>
+      ${prepared ? `<div class="pr-stats"><div><b>${steps}</b><span>First step${steps === 1 ? '' : 's'}</span></div><div><b>${roles}</b><span>Role${roles === 1 ? '' : 's'}</span></div></div>` : ''}
+      ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
+      <details class="dk-more"><summary>What’s agreed, and what to check</summary><dl class="discovery-receipt">
+        <div><dt>Agreed</dt><dd>Business action plan · version ${Number(S.framework?.version) || 1}</dd></div>
+        <div><dt>Still to check</dt><dd>Current dates, named responsibility and real-world results. Plan assumptions come from your review, not independent verification.</dd></div>
+      </dl><p class="pilot-access-note">Advisor support requires separate confirmation. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p></details>
+      ${valid ? `<p class="pilot-access-note">This sign-in link works once and expires at ${esc(until)}. <button class="linkbtn" id="pilot-copy" type="button">Copy it</button> · <button class="linkbtn" id="pilot-new" type="button">Get a new one</button></p>`
+        : access ? '<p class="pilot-access-note">Your last sign-in link has expired. Get a new one to open your saved workspace.</p>' : ''}
+      <p class="sub" id="pilot-copy-status" role="status" hidden></p>
+      <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
+    </div>
+    <div class="dk-acts">${valid ? `<a class="dk-go" id="pilot-open" href="${esc(access.url)}">Open my workspace</a>` : `<button class="dk-go" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Set up my workspace'}</button>`}</div>
+  </section>`;
   return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
     <p class="onboarding-eyebrow">Step 3 · Your workspace</p>
     <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved.'}</h2>
@@ -863,7 +889,7 @@ function pilotReadyHtml() {
 function refreshPilotCard() {
   const card = document.querySelector('.pilot-ready');
   if (!card) return;
-  card.outerHTML = pilotReadyHtml();
+  card.outerHTML = pilotReadyHtml(card.classList.contains('pr-sheet'));
   bindPilotAccess();
 }
 
@@ -1243,8 +1269,9 @@ function renderFramework() {
   let pending = false, queued = false, reviewError = '';
 
   if (confirmed) {
-    view.innerHTML = `<div class="deck dk-chat">${deckHead('plan approved')}<div class="dk-thread"><div class="say ai tail"><p>Done. Your plan is approved. I’ve set up your workspace with the first steps.</p></div><div class="dk-done">${pilotReadyHtml()}
-      <button class="linkbtn" id="dk-see" type="button">See your plan</button></div></div></div>`;
+    view.innerHTML = `<div class="deck dk-chat iv">${deckHead('plan approved')}<div class="dk-thread" id="dk-thread"><div class="say ai tail dk-say"><div class="dk-b"><span class="dk-t">Done. Your plan is approved, and I’ve set up your workspace with the first steps.</span></div></div>
+</div>
+      <section class="dk-sheet dk-in dk-ready" aria-label="Your workspace">${pilotReadyHtml(true)}<div class="dk-see-row"><button class="linkbtn" id="dk-see" type="button">See your plan</button></div></section></div>`;
     bindDeckHead(); bindPilotAccess();
     $('dk-see').addEventListener('click', () => { fullPlan = true; window.scrollTo(0, 0); render(); });
     return;
@@ -1317,7 +1344,7 @@ function renderFramework() {
         const line = pending ? 'Saving your answers…' : reviewError ? esc(reviewError) : open.length ? `Nearly there. ${open.length} quick check${open.length === 1 ? '' : 's'} still to answer.` : nChanges ? `Thanks. I’ve noted ${nChanges} change${nChanges === 1 ? '' : 's'}. Send ${nChanges === 1 ? 'it' : 'them'} and I’ll update your plan, then you approve it.` : 'That’s everything. Ready to approve your plan? Next, it becomes tasks and roles in your workspace.';
         const btn = open.length ? `<button class="dk-go" type="button" data-goto="${cards.findIndex(x => x.i === open[0])}">Answer the next check</button>`
           : nChanges ? (S.revisionsLeft ? `<button class="dk-go" type="button" id="revise">${PEN_ICON}Send changes to ${Voice.NAME}</button>` : `<span class="dk-note">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</span>`)
-          : `<button class="dk-go" type="button" id="confirm" ${canApprove ? '' : 'disabled'}>${SPARK}Approve my plan</button>`;
+          : `<button class="dk-go${canApprove ? ' dk-magic' : ''}" type="button" id="confirm" ${canApprove ? '' : 'disabled'}>${canApprove ? `<span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Approve my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>` : `${SPARK}Approve my plan`}</button>`;
         thread += rodo(line, '', '', 'dk-now');
         sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few checks left' : 'Your changes'}</h2>${rows.length ? `<ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}</div>`, main: btn };
         continue;
@@ -1466,7 +1493,8 @@ function showBuilding() {
   el.className = 'build-layer';
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
-  el.innerHTML = `<div class="build-box">${Voice.avatar(120, 'idle')}<h2>Saving your approval</h2><p data-build-status>Waiting for confirmation that your plan is approved.</p></div>`;
+  // Calm wait: Rodo in the middle, one thin arc circling him, one short line.
+  el.innerHTML = `<div class="build-box wait-box"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span><h2 class="vh">Saving your approval</h2><p data-build-status>Saving your approval…</p></div>`;
   document.body.appendChild(el);
   return {
     status: text => { el.querySelector('[data-build-status]').textContent = text; },
