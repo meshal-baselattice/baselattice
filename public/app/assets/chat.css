@@ -503,3 +503,184 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .interview-page .iv .composer .rz .rz-send:not(:disabled),.dk-comp .dk-send:not(:disabled){background:#9cbdb7;color:#0b1513}
 .interview-page .iv .composer .rz .rz-send svg,.dk-comp .dk-send svg{margin-left:3px}
 .interview-page .iv .composer .rz textarea{max-height:140px;overflow-y:auto;scroll-padding:13px}
+/* Create my plan: one calm pill, centred. Icon | gradient words ›, with a soft gradient outline. */
+.interview-page .iv .iv-ready,.interview-page .iv .iv-ready.is-done{flex-direction:column;align-items:center;gap:6px;padding:2px 0 4px;border:0;background:none;box-shadow:none}
+.interview-page .iv .iv-ready .iv-ready-t{flex:none;font-size:12.5px;line-height:1.4;color:#8a8a8a;text-align:center}
+.interview-page .iv .iv-create.iv-magic{align-self:center;display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 16px 0 14px;border:1px solid transparent;border-radius:999px;color:#9a9a9a;font-size:15.5px;font-weight:600;letter-spacing:-.01em;
+  background:linear-gradient(#151716,#151716) padding-box,linear-gradient(100deg,#e3b7a8,#9cbdb7 50%,#b3a6e8) border-box;box-shadow:0 6px 24px -10px rgba(156,189,183,.45)}
+.iv-magic .mg-ico{font-size:18px;line-height:1}
+.iv-magic .mg-bar{width:1px;height:18px;background:#5a5a5a}
+.iv-magic .mg-t{background:linear-gradient(100deg,#e3b7a8,#9cbdb7 45%,#b3a6e8 70%,#e3b7a8);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:mg-shine 5s linear infinite}
+.iv-magic .mg-chev{color:#8f8f8f;transition:transform .2s}
+.iv-magic:hover .mg-chev{transform:translateX(2px)}
+.iv-magic:disabled{opacity:.5}
+@keyframes mg-shine{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.iv-magic .mg-t{animation:none}}
+/* Minimal: thin outline, plain words, small arrow. */
+.interview-page .iv .iv-create.iv-magic{gap:6px;height:42px;padding:0 14px 0 20px;border:1px solid #3a3a3a;background:rgba(255,255,255,.03);box-shadow:none;color:#f2f2f2;font-size:15px;font-weight:500}
+.interview-page .iv .iv-create.iv-magic:hover{border-color:#5a5a5a;background:rgba(255,255,255,.06)}
+.iv-magic .mg-t{background:none;color:inherit;animation:none;-webkit-background-clip:border-box;background-clip:border-box}
+.iv-magic .mg-chev{color:#7a7a7a}
+/* Like the reference: small, light, soft gradient outline and words; no glow, no bold. */
+.interview-page .iv .iv-create.iv-magic{gap:9px;height:38px;padding:0 12px 0 14px;border:1px solid transparent;color:#8a8a8a;font-size:14.5px;font-weight:450;letter-spacing:0;box-shadow:none;
+  background:linear-gradient(#121313,#121313) padding-box,linear-gradient(90deg,rgba(201,160,190,.55),rgba(236,178,130,.55)) border-box}
+.interview-page .iv .iv-create.iv-magic:hover{background:linear-gradient(#171818,#171818) padding-box,linear-gradient(90deg,rgba(201,160,190,.8),rgba(236,178,130,.8)) border-box}
+.iv-magic .mg-ico{font-size:15px}
+.iv-magic .mg-bar{width:1px;height:16px;background:#4a4a4a}
+.iv-magic .mg-t{background:linear-gradient(90deg,#c9a0be,#eab27f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.iv-magic .mg-chev{width:14px;height:14px;color:#777}
+/* Magic pill colours, as in the reference: soft pink into lavender. Used by Create my plan and Approve my plan. */
+.interview-page .iv .iv-create.iv-magic{background:linear-gradient(#121313,#121313) padding-box,linear-gradient(90deg,rgba(214,166,200,.6),rgba(168,138,245,.65)) border-box}
+.interview-page .iv .iv-create.iv-magic:hover{background:linear-gradient(#171818,#171818) padding-box,linear-gradient(90deg,rgba(214,166,200,.85),rgba(168,138,245,.9)) border-box}
+.iv-magic .mg-t,.dk-magic .mg-t{background:linear-gradient(90deg,#d6a6c8,#a88af5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dk-sheet .dk-acts .dk-go.dk-magic{gap:10px;border:1px solid transparent;color:#8a8a8a;font-weight:500;background:linear-gradient(#1a1b1b,#1a1b1b) padding-box,linear-gradient(90deg,rgba(214,166,200,.7),rgba(168,138,245,.75)) border-box}
+.dk-magic .mg-ico{font-size:17px;line-height:1}
+.dk-magic .mg-bar{width:1px;height:18px;background:#4a4a4a}
+.dk-magic .mg-chev{color:#7a7a7a}
+/* Plan approved: the workspace card is a bottom sheet too. */
+.dk-see-row{display:flex;justify-content:center;padding:10px 0}
+.dk-ready .pr-sheet{display:flex;flex-direction:column;min-height:0;flex:1;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.dk-ready{margin-bottom:0;border-radius:30px 30px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.dk-ready .dk-sheet-in{padding-top:18px}
+.dk-ready .pilot-delivery{margin:12px 0 0;font-size:14.5px;color:#c8c8c8}
+.dk-ready .dk-more summary{font-size:14px;color:#a8a8a8;cursor:pointer}
+.dk-ready .discovery-receipt{margin:10px 0 0}
+.dk-ready .discovery-receipt dt{font-size:12px;color:#8a8a8a}
+.dk-ready .discovery-receipt dd{margin:2px 0 10px;font-size:14px;color:#cfcfcf}
+.dk-ready .pilot-access-note{margin:12px 0 0;font-size:13px;line-height:1.45;color:#8f8f8f}
+.dk-ready .dk-acts a.dk-go{text-decoration:none}
+.dk-ready .pilot-delivery{line-height:1.45}.dk-ready .pilot-access-note .linkbtn{min-height:0;padding:0;font-size:inherit;vertical-align:baseline}
+/* Privacy step: Rodo in the middle, the points in a bottom sheet. */
+.interview-page .deck.sp-page,.deck.sp-page{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto;gap:0;position:relative}
+.sp-x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;z-index:2;width:42px;height:42px;border:1px solid #2a2a2a;border-radius:50%;background:rgba(20,20,20,.8);color:#eaeaea;display:grid;place-items:center;cursor:pointer}
+.sp-hero{flex:1;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px 24px 18px;text-align:center}
+.sp-hero .rodo-avatar,.sp-hero>span:first-child{filter:drop-shadow(0 16px 40px rgba(156,189,183,.18))}
+.sp-hi{margin:10px 0 0;font-size:22px;font-weight:600;letter-spacing:-.015em;color:#f5f5f5}
+.sp-hi .rodo-name,.sp-hi b{color:#9cbdb7}
+.sp-sub{margin:0;max-width:300px;font-size:15px;line-height:1.45;color:#9a9a9a}
+.sp-sheet{max-height:min(66dvh,620px)}
+.sp-sheet .dk-sheet-in{padding-top:22px}
+.sp-list{list-style:none;margin:12px 0 0;padding:0}
+.sp-list li{position:relative;padding:0 0 12px 26px;font-size:14px;line-height:1.5;color:#a8a8a8}
+.sp-list li::before{content:"";position:absolute;left:2px;top:6px;width:12px;height:7px;border-left:2px solid #9cbdb7;border-bottom:2px solid #9cbdb7;transform:rotate(-45deg)}
+.sp-list b{color:#f0f0f0;font-weight:600}
+.sp-list a,.sp-agree a{color:#e6e6e6}
+.sp-agree{display:flex;align-items:flex-start;gap:12px;margin:6px 0 4px;padding:14px;border-radius:14px;background:rgba(255,255,255,.04);font-size:14.5px;line-height:1.45;color:#dcdcdc}
+.sp-agree input{flex:none;width:22px!important;height:22px!important;min-height:0!important;margin:0;accent-color:#9cbdb7}
+@media (max-height:700px){.sp-hero{min-height:120px;padding:12px}.sp-hero img,.sp-hero svg{max-height:96px}}
+/* Approve my plan: black and white, compact, centred. */
+.dk-sheet .dk-acts .dk-go.dk-magic{flex:0 0 auto;width:auto;height:44px;margin:0 auto;padding:0 18px 0 16px;gap:8px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:15px;font-weight:600}
+.dk-sheet .dk-acts .dk-go.dk-magic:hover{background:#fff}
+.dk-magic .mg-t{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#0a0a0a}
+.dk-magic .mg-ico{font-size:15px}
+.dk-magic .mg-bar{height:16px;background:#c4c4c4}
+.dk-magic .mg-chev{color:#555}
+.dk-sheet .dk-acts:has(.dk-magic) .dk-dots{width:44px;height:44px;flex-basis:44px}
+/* Privacy sheet, black and white. */
+.sp-sheet{background:#1c1c1c;max-height:none;flex:0 1 auto;min-height:0}
+.sp-sheet .dk-sheet-in{padding:22px 22px 4px}
+.sp-sheet .dk-title{font-size:21px;line-height:1.25;margin:0}
+.sp-list li{font-size:14px;padding-bottom:10px}
+.sp-list li::before{border-color:#e6e6e6}
+.sp-foot{padding:10px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #2a2a2a}
+.sp-agree{margin:0 0 10px;padding:12px 14px;font-size:14px}
+.sp-agree input{accent-color:#f2f2f2}
+.sp-go{display:flex;align-items:center;justify-content:center;width:100%;height:50px;border:0;border-radius:25px;background:#f2f2f2;color:#0a0a0a;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.sp-go:disabled{opacity:.6}
+.sp-hero{gap:4px;padding:56px 24px 14px;min-height:0}
+.sp-hi{font-size:20px;margin-top:6px}
+.sp-sub{font-size:14.5px}
+.sp-hero>*:first-child{filter:none}
+.sp-hero{flex:1 0 auto;padding-top:48px}
+.sp-sheet{flex:0 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.sp-sheet .dk-sheet-in{flex:1 1 auto;min-height:0;overflow-y:auto}
+/* Workspace ready: success card, black and white. */
+.dk-ready{position:relative}
+.dk-ready .dk-sheet-in{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:0;overflow-x:hidden}
+.pr-burst{position:relative;display:grid;place-items:center;width:100%;height:190px;margin:0 0 4px;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.07) 0 58px,transparent 59px),radial-gradient(circle at 50% 50%,rgba(255,255,255,.045) 0 92px,transparent 93px),radial-gradient(circle at 50% 50%,rgba(255,255,255,.025) 0 132px,transparent 133px);
+  -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+.pr-check{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#f2f2f2;color:#0a0a0a;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:pr-pop .5s .15s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pr-pop{from{transform:scale(.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pr-check{animation:none}}
+.pr-title{margin:0;font-size:22px;font-weight:650;letter-spacing:-.015em;color:#f5f5f5}
+.pr-sub{max-width:300px;margin:6px auto 0;font-size:14.5px;line-height:1.45;color:#9a9a9a}
+.pr-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin:18px 0 0}
+.pr-stats div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px;border-radius:16px;background:rgba(255,255,255,.06)}
+.pr-stats b{font-size:24px;font-weight:650;color:#f5f5f5;line-height:1.1}
+.pr-stats span{font-size:12.5px;color:#9a9a9a}
+.dk-ready .pilot-delivery{margin-top:14px;font-size:13.5px;color:#a8a8a8}
+.dk-ready .dk-more{margin-top:12px}
+.dk-ready .dk-more[open]{text-align:left;width:100%}
+.dk-ready .dk-acts .dk-go{background:#f2f2f2;color:#0a0a0a}
+.dk-ready .pilot-access-note{font-size:12.5px}
+/* Phones: plain black background, no lines. */
+@media (max-width:640px){body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:none}}
+.pr-burst{height:156px;background:none;-webkit-mask-image:none;mask-image:none}
+.pr-burst::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.08) 0 56px,transparent 57px),radial-gradient(circle at 50% 50%,rgba(255,255,255,.05) 0 88px,transparent 89px),radial-gradient(circle at 50% 50%,rgba(255,255,255,.028) 0 124px,transparent 125px);-webkit-mask-image:linear-gradient(to bottom,#000 50%,transparent 95%);mask-image:linear-gradient(to bottom,#000 50%,transparent 95%)}
+.pr-check{position:relative;z-index:1;width:68px;height:68px}
+.pr-title{font-size:21px}
+.dk-ready .dk-sheet-in{padding-top:14px}
+/* Workspace ready, "wow" pass: Rodo in a soft spotlight with pulsing rings and a tick badge. */
+.dk-ready{background:linear-gradient(180deg,#1e1e1e 0%,#141414 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 -18px 50px rgba(0,0,0,.6)}
+.pr-burst{height:196px;margin-top:4px}
+.pr-burst::before{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.13) 0,rgba(255,255,255,.04) 40%,transparent 62%),radial-gradient(circle at 50% 50%,transparent 0 63px,rgba(255,255,255,.07) 64px,transparent 65px),radial-gradient(circle at 50% 50%,transparent 0 92px,rgba(255,255,255,.05) 93px,transparent 94px),radial-gradient(circle at 50% 50%,transparent 0 124px,rgba(255,255,255,.03) 125px,transparent 126px);animation:pr-rings 4s ease-in-out infinite}
+@keyframes pr-rings{50%{transform:scale(1.06);opacity:.75}}
+.pr-hero{position:relative;z-index:1;display:block;width:124px;animation:pr-pop .6s .1s cubic-bezier(.2,1.3,.4,1) both}
+.pr-hero img{display:block;width:100%;height:auto;filter:drop-shadow(0 14px 24px rgba(0,0,0,.55))}
+.pr-hero .pr-check{position:absolute;right:-4px;bottom:14px;width:34px;height:34px;border:3px solid #191919;box-shadow:none;animation:pr-pop .45s .55s cubic-bezier(.2,1.6,.4,1) both}
+.pr-title{font-size:24px;letter-spacing:-.02em;margin-top:2px}
+.pr-stats div{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);padding:16px 8px}
+.pr-stats b{font-size:28px;letter-spacing:-.02em}
+.dk-ready .pilot-delivery{font-size:12.5px;color:#8a8a8a}
+@media (prefers-reduced-motion:reduce){.pr-burst::before,.pr-hero,.pr-hero .pr-check{animation:none}}
+.dk-ready{max-height:calc(100% - 96px)}
+.dk-chat:has(.dk-ready) .dk-thread{flex:0 1 auto;min-height:0}
+.dk-chat:has(.dk-ready) .dk-see-row{padding:4px 0}
+.pr-burst{height:176px}
+.pr-burst::before{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 60%,transparent 96%);mask-image:linear-gradient(to bottom,transparent 0,#000 18%,#000 60%,transparent 96%);
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.13) 0,rgba(255,255,255,.04) 32%,transparent 52%),radial-gradient(circle at 50% 50%,transparent 0 58px,rgba(255,255,255,.07) 59px,transparent 60px),radial-gradient(circle at 50% 50%,transparent 0 78px,rgba(255,255,255,.05) 79px,transparent 80px),radial-gradient(circle at 50% 50%,transparent 0 96px,rgba(255,255,255,.03) 97px,transparent 98px)}
+.pr-hero{width:112px}
+/* All sheets: black, with a fine light edge. */
+.dk-sheet,.dk-ready,.sp-sheet{background:#000!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(255,255,255,.07),0 -18px 50px rgba(0,0,0,.7)!important}
+.dk-chat .dk-sheet+.dk-foot{background:#000;border-top-color:#1e1e1e}
+.dk-dots{background:#1a1a1a}
+.dk-pop{background:#111;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.7)}
+.dk-pop button:hover{background:#1c1c1c}
+.sp-foot{border-top-color:#1e1e1e}
+.sp-agree,.dk-yours{background:rgba(255,255,255,.05)}
+.dk-ready .dk-see-row{padding:2px 0 calc(10px + env(safe-area-inset-bottom))}
+@media (max-height:820px){.dk-chat:has(.dk-ready) .dk-thread{display:none}.dk-ready{max-height:none;flex:1;margin-top:10px}}
+/* Waiting: black, Rodo in the middle, one thin arc turning around him. */
+.build-layer{background:#000!important}
+.wait-box{gap:22px}
+.wait-ring{position:relative;display:grid;place-items:center;width:132px;height:132px}
+.wait-ring svg{position:absolute;inset:0;width:100%;height:100%;animation:wait-spin 1.4s linear infinite}
+.wait-ring circle{fill:none;stroke:#f2f2f2;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:88 400;opacity:.85}
+.wait-ring img{width:70px;height:auto}
+.wait-box p{margin:0;font-size:14px;color:#8a8a8a}
+@keyframes wait-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.wait-ring svg{animation-duration:4s}}
+/* Sheets: smaller, calmer type, buttons and icons. */
+.dk-sheet .dk-title{font-size:18.5px}
+.dk-sheet .dk-lead{font-size:14.5px}
+.dk-sheet .dk-list b{font-size:14.5px}.dk-sheet .dk-list span{font-size:13.5px}
+.dk-sheet .dk-ico{width:26px;height:26px;border-radius:8px}.dk-sheet .dk-ico svg{width:14px;height:14px}
+.dk-sheet .dk-label{font-size:12.5px}
+.dk-acts{padding:10px 16px 12px;gap:10px}
+.dk-acts .dk-go,.sp-go{height:46px;font-size:15px}
+.dk-dots{flex-basis:46px;width:46px;height:46px}.dk-dots svg{width:18px;height:18px}
+.pr-burst{height:150px}.pr-hero{width:92px}.pr-hero .pr-check{width:28px;height:28px;bottom:10px}.pr-hero .pr-check svg{width:14px;height:14px}
+.pr-burst::before{transform-origin:center;scale:.85}
+.pr-title{font-size:19.5px}.pr-sub{font-size:13.5px;max-width:280px}
+.pr-stats{margin-top:14px}.pr-stats div{padding:12px 8px;border-radius:14px}.pr-stats b{font-size:22px}.pr-stats span{font-size:12px}
+.dk-ready .dk-more summary{font-size:13px}
+.sp-hero .rodo-avatar,.sp-hero>span:first-child{transform:scale(.85)}
+.sp-hi{font-size:18px}.sp-sub{font-size:13.5px}
+.sp-sheet .dk-title{font-size:18.5px}
+.sp-list li{font-size:13.5px}
+.sp-agree{font-size:13.5px}
+.dk-ready .pr-title,.interview-page .dk-ready h2.pr-title{font-size:19.5px!important;line-height:1.25}
+.dk-ticks .ok i{border-color:#f2f2f2;background:#f2f2f2;color:#000;width:22px;height:22px}
+.dk-ticks .ok i svg{width:13px;height:13px}
+.dk-sheet .dk-ticks button{font-size:13.5px}
