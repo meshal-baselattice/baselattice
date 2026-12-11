@@ -109,14 +109,14 @@ sam('infra/app.yaml', stackOf(target), params({
 const app = await outputs(stackOf(target));
 
 // Upload this app's pages and asset folder only (shared files are copied into its folder).
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
 const uploads = uploadsFor(target);
 const s3 = new S3Client({ region: REGION });
 console.log(`\nUploading ${uploads.length} ${target} files…`);
 for (const { key, file } of uploads) {
   const ext = path.extname(file).toLowerCase();
   await s3.send(new PutObjectCommand({ Bucket: core.SiteBucketName, Key: key, Body: fs.readFileSync(file), ContentType: TYPES[ext] || 'application/octet-stream',
-    CacheControl: /^\.(png|jpe?g|webp|svg|ico)$/.test(ext) ? 'public, max-age=86400' : 'no-cache' }));
+    CacheControl: /^\.(png|jpe?g|webp|svg|ico|woff2)$/.test(ext) ? 'public, max-age=86400' : 'no-cache' }));
 }
 const versionKey = APPS[target].versionKey;
 await s3.send(new PutObjectCommand({ Bucket: core.SiteBucketName, Key: versionKey, ContentType: 'application/json', CacheControl: 'no-cache',

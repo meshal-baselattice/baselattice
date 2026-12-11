@@ -14,6 +14,9 @@
 [hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+/* Erica One (SIL Open Font License), served with each app's assets. Block, not swap: the name
+   never flashes in another font; it stays blank for at most ~3s while the 8 KB file loads. */
+@font-face{font-family:"Erica One";font-style:normal;font-weight:400;font-display:block;src:url(erica-one-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF,U+FFFD}
 [data-rodo-word-run]{pointer-events:none}
 .rodo-word,.erica-one-regular{font-family:"Erica One",sans-serif;font-weight:400;font-style:normal;font-synthesis:none;letter-spacing:normal}
 img{max-width:100%;height:auto;display:block}
