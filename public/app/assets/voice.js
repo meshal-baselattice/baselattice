@@ -64,6 +64,13 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canListen = Boolean(SR) && window.isSecureContext !== false;
   const canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
+  /* iPhone and iPad browsers other than Safari (Chrome, Firefox, Edge, and apps such as WhatsApp or
+     Instagram opening links inside themselves) often start the microphone but return no words. */
+  const iosOther = /iP(hone|ad|od)/.test(navigator.userAgent) && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|FBAN|FBAV|Instagram|WhatsApp|Line\//.test(navigator.userAgent);
+  /* iPhone and iPad (every browser there is WebKit) only give the microphone to a tap. Starting it
+     by itself after Rodo speaks turns the mic on but returns no words, so each turn starts from a tap. */
+  const tapToTalk = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const HEARD_NOTHING = `I couldn’t hear anything. Tap the microphone to try again, or type below.${iosOther ? ' On iPhone, voice works best in Safari.' : ''}`;
   /* Voice language: Auto follows the device; the owner can pick one, remembered on this device. */
   const LANGS = [
     { id: 'auto', label: 'Auto', short: 'Auto' },
@@ -88,13 +95,16 @@
 
   /* Listen once. onText(finalSoFar, interim) while speaking; onEnd(finalText) when the browser
      stops (after a pause, or when stop() is called); onError(code) for "not-allowed" and the like. */
-  function listen({ onText, onEnd, onError, continuous = true } = {}) {
+  function listen({ onText, onEnd, onError, continuous = true, silenceMs = 8000 } = {}) {
     if (!canListen) { onError?.('unsupported'); return false; }
     abort();
     const r = new SR();
     r.lang = lang(); r.interimResults = true; r.continuous = continuous; r.maxAlternatives = 1;
-    let finalText = '', failed = false;
+    let finalText = '', failed = false, gotWords = false;
+    const quiet = silenceMs ? setTimeout(() => { if (rec === r && !gotWords) { failed = true; abort(); onError?.('no-input'); } }, silenceMs) : 0;
+    r.addEventListener('end', () => clearTimeout(quiet));
     r.onresult = e => {
+      gotWords = true; clearTimeout(quiet);
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
@@ -103,10 +113,10 @@
       }
       onText?.(finalText, interim.trim());
     };
-    r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { failed = true; onError?.(e.error); } };
+    r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { failed = true; clearTimeout(quiet); onError?.(e.error); } };
     r.onend = () => { if (rec === r) rec = null; if (!failed) onEnd?.(finalText.trim()); };
     rec = r;
-    try { r.start(); } catch { rec = null; onError?.('start'); return false; }
+    try { r.start(); } catch { clearTimeout(quiet); rec = null; onError?.('start'); return false; }
     return true;
   }
   const stop = () => { try { rec?.stop(); } catch { /* already stopped */ } };
@@ -245,7 +255,7 @@
     let state = 'idle', muted = !canListen, closed = false, heard = '', interim = '', restarts = 0, reply = '', note = null, endTimer = null;
     // turn: each message gets an id, so a reply to an earlier (corrected) message is never shown or spoken.
     // greeted: the raised-paw welcome shows once, on opening, then Rodo settles to a still pose.
-    let turn = 0, slow = false, slowTimer = null, greeted = false, readyNote = '';
+    let turn = 0, slow = false, slowTimer = null, greeted = false, readyNote = '', awaitTap = false;
     const clearEnd = () => { clearTimeout(endTimer); endTimer = null; };
     const clearSlow = () => { clearTimeout(slowTimer); slowTimer = null; slow = false; };
     const layer = document.createElement('div');
@@ -271,7 +281,7 @@
       setState(layer, state === 'idle' ? (greeted ? 'idle' : 'wave') : state);
       layer.dataset.mode = state;
       // One status line, announced once per change (not per transcript word).
-      const status = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: slow ? 'Still waiting for a reply.' : 'Preparing your reply…', speaking: `${title} is speaking` }[state] || readyNote || (reply && !voiceMuted && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Microphone off. Type, or tap the microphone.' : 'Ready.');
+      const status = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: slow ? 'Still waiting for a reply.' : 'Preparing your reply…', speaking: `${title} is speaking` }[state] || readyNote || (reply && !voiceMuted && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Tap the microphone to talk, or type below.' : 'Ready.');
       const st = $('.rv-state'); if (st.textContent !== status) st.textContent = status;
       const stopBtn = $('.rv-stop'); const wasShown = !stopBtn.hidden; stopBtn.hidden = state !== 'speaking';
       if (wasShown && stopBtn.hidden && layer.contains(document.activeElement) && document.activeElement === stopBtn) $('[data-rv=end]').focus({ preventScroll: true });
@@ -280,12 +290,13 @@
       const x = $('.rv-extra'); x.innerHTML = note && state !== 'thinking' ? `<span>${note.text}</span>${note.button ? `<button type="button" class="rv-pill" data-rv="review">${note.button}</button>` : ''}` : '';
       // Typing stays open while a reply is pending, so the owner can correct what they said.
       $('.rv-send').disabled = !(input.value.trim() || (state === 'listening' && said()));
-      const m = $('[data-rv=mute]'); if (m) { m.setAttribute('aria-pressed', String(muted)); m.innerHTML = muted ? MIC_OFF : MIC; m.setAttribute('aria-label', muted ? 'Turn the microphone on' : 'Pause the microphone'); }
+      const m = $('[data-rv=mute]'); if (m) { const ask = awaitTap && muted; m.classList.toggle('rv-tap', ask); m.setAttribute('aria-pressed', String(muted && !ask)); m.innerHTML = muted && !ask ? MIC_OFF : MIC; m.setAttribute('aria-label', ask ? 'Tap to answer' : muted ? 'Turn the microphone on' : 'Pause the microphone'); }
       const v = $('[data-rv=voice]'); if (v) { v.setAttribute('aria-pressed', String(voiceMuted)); v.innerHTML = voiceMuted ? SPEAKER_OFF : SPEAKER_ON; v.setAttribute('aria-label', voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'); }
     };
     if (!greeted) setTimeout(() => { if (!closed && !greeted) { greeted = true; paint(); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
     const hear = () => {
       if (closed || muted) { state = 'idle'; paint(); return; }
+      awaitTap = false; hush();
       state = 'listening'; heard = ''; interim = ''; paint();
       listen({
         onText: (f, i) => {
@@ -298,18 +309,22 @@
           clearEnd();
           if (closed || state !== 'listening') return;
           text = dropSendWord(text);
-          if (text) { restarts = 0; go(text, true); } else if (!muted && restarts++ < 6) hear(); else { state = 'idle'; muted = true; paint(); }
+          if (text) { restarts = 0; go(text, true); } else if (!muted && restarts++ < 1) hear(); else { state = 'idle'; muted = true; readyNote = HEARD_NOTHING; paint(); }
         },
-        onError: code => { state = 'idle'; muted = true; paint(); $('.rv-state').textContent = code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow microphone access to speak, or type below.' : 'The microphone stopped. Try it again, or type below.'; },
+        onError: code => { state = 'idle'; muted = true; readyNote = code === 'no-input' ? HEARD_NOTHING : code === 'not-allowed' || code === 'service-not-allowed' ? `Tap the microphone to talk. If nothing happens, allow microphone access for this site${iosOther ? ', or open this page in Safari' : ''}.` : 'The microphone stopped. Tap it to try again, or type below.'; paint(); },
       });
     };
     // After a spoken message Rodo answers aloud and listens again; after a typed one he answers aloud and waits.
+    const next = () => {
+      if (!tapToTalk || muted) return hear();
+      state = 'idle'; muted = true; awaitTap = true; readyNote = 'Tap the microphone to answer.'; paint();
+    };
     const say = (text, thenListen) => {
       if (closed) return;
-      if (!text || voiceMuted || !(canSpeak || natural)) { if (thenListen) hear(); else { state = 'idle'; paint(); } return; }
+      if (!text || voiceMuted || !(canSpeak || natural)) { if (thenListen) next(); else { state = 'idle'; paint(); } return; }
       const mine = turn;
       state = 'speaking'; paint();
-      speak(text, { onEnd: () => { if (!closed && state === 'speaking' && mine === turn) { if (thenListen) hear(); else { state = 'idle'; paint(); } } } });
+      speak(text, { onEnd: () => { if (!closed && state === 'speaking' && mine === turn) { if (thenListen) next(); else { state = 'idle'; paint(); } } } });
     };
     async function go(text, spoken) {
       clearEnd(); abort(); hush(); clearSlow();
@@ -365,15 +380,15 @@
       else if (k === 'stop') { hush(); state = 'idle'; paint(); input.focus({ preventScroll: true }); }
       else if (k === 'voice') { setVoiceMuted(!voiceMuted); if (state === 'speaking') state = 'idle'; paint(); }
       else if (k === 'review') close(true);
-      else if (k === 'mute') { muted = !muted; if (muted) { clearEnd(); abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; input.blur(); if (state !== 'thinking') hear(); } }
+      else if (k === 'mute') { muted = !muted; if (muted) { clearEnd(); abort(); hush(); state = 'idle'; paint(); } else { restarts = 0; readyNote = ''; input.blur(); if (state !== 'thinking') hear(); } }
     });
     const first = typeof intro === 'function' ? intro() : intro;
     reply = first || '';
     paint();
-    if (canListen) { $('[data-rv=end]').focus({ preventScroll: true }); say(first, true); }
+    if (canListen) { $('[data-rv=end]').focus({ preventScroll: true }); hear(); }
     else { input.focus({ preventScroll: true }); say(first, false); }
     return { close };
   }
 
-  window.Voice = { NAME, ROLES, getRoleMeta, avatar, portrait, isVoiceMuted, setVoiceMuted, onSpeaking, isSpeaking: () => speakingNow, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, SPEAKER_ON, SPEAKER_OFF, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { HEARD_NOTHING, iosOther, tapToTalk, NAME, ROLES, getRoleMeta, avatar, portrait, isVoiceMuted, setVoiceMuted, onSpeaking, isSpeaking: () => speakingNow, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, SPEAKER_ON, SPEAKER_OFF, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();

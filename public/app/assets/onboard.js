@@ -239,9 +239,9 @@ let notesClosedByOwner = false;
 let wasWelcome = null;
 let savedAt = 0;
 let helpOpen = false;
-let entryMode = 'change';  // welcome: start from the business story, or from what has changed
+let entryMode = 'story';   // welcome: the business story first (the server's opening question)
 const ENTRY = {
-  story: { q: 'What made your last customer say yes?', sub: 'One detail is enough.', starter: 'My last customer said yes because ', tip: 'Who they were, what they needed, and why they picked you.', switch: 'Something has changed? Start there' },
+  story: { q: 'Tell me about your business.', sub: 'What do you sell, and who usually buys from you? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
   change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
 };
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
@@ -307,21 +307,20 @@ function renderInterview() {
       <p class="iv-hi">Hi${name ? ` ${esc(name)}` : ''}, I’m ${Voice.NAME}.</p>
       <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
       <p class="iv-sub">${ENTRY[entryMode].sub}</p>
-      <button class="iv-switch" id="entry-switch" type="button" ${canType ? '' : 'disabled'}>${ENTRY[entryMode].switch}</button>
     </div>`;
-  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'A quick example is perfect…' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
-  const left = `<div class="discovery-choices">${welcome ? `<button class="iv-help" id="help-start" type="button" ${canType ? '' : 'disabled'}>${SPARK}Help me start</button>` : ''}${canType ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'For example: a bakery selling to cafés and offices' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
+  const left = `<div class="discovery-choices">${canType && !welcome ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
 
   // One header: the logo on the left; notes and "Continue later" on the right.
   let tools = $('nav-tools');
   if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
-  tools.hidden = false;
+  tools.hidden = welcome;
   tools.innerHTML = `<button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
 
   view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status"><span class="wait-note" id="wait-note">Reading your answer…</span></div>` : ''}</div>`}
+      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
@@ -467,7 +466,7 @@ function startWaitNotes() {
   waitTimer = setInterval(() => {
     const el = $('wait-note');
     if (!sending || !el) { clearInterval(waitTimer); return; }
-    const text = Date.now() - t0 >= 4000 ? 'Still waiting for a reply.' : 'Waiting for a reply…';
+    const s = Date.now() - t0, text = s >= 20000 ? 'Taking a little longer than usual…' : s >= 7000 ? `${Voice.NAME} is thinking…` : '';
     if (el.textContent !== text) el.textContent = text;
   }, 500);
 }
@@ -490,7 +489,7 @@ function toggleDictation() {
   const ok = Voice.listen({
     onText: (f, i) => { answerDraft = base + f + (i ? ` ${i}` : ''); const a = $('answer'); if (a) { a.value = answerDraft; a.dispatchEvent(new Event('input')); } },
     onEnd: () => { dictating = false; renderInterview(); $('answer')?.focus(); },
-    onError: code => { dictating = false; renderInterview(); showErr(code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
+    onError: code => { dictating = false; renderInterview(); showErr(code === 'no-input' ? Voice.HEARD_NOTHING.replace('below', 'your answer') : code === 'not-allowed' || code === 'service-not-allowed' ? 'Allow the microphone for this site to dictate, or type your answer.' : 'Dictation stopped. Please try again or type your answer.'); },
   });
   if (ok) { dictating = true; window.blLog?.('voice_dictate'); renderInterview(); }
 }

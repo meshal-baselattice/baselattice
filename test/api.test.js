@@ -209,8 +209,7 @@ test('opening question uses the request; skipped questions are not counted as an
   await owner('/api/invite/redeem', { code: inv.code });
   let s = (await owner('/api/session/consent', { agree: true })).body;
   assert.match(s.messages[0].content, /Layla/);
-  assert.match(s.messages[0].content, /story of Cedar Fitouts/);
-  assert.match(s.messages[0].content, /What has changed or needs a decision in your business right now\?/);
+  assert.match(s.messages[0].content, /about Cedar Fitouts: what do you sell, and who usually buys from you\?/);
   assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
@@ -260,7 +259,7 @@ test('"Something has changed": the first answer can start from what changed inst
   await other('/api/session/consent', { agree: true });
   s = (await other('/api/session/answer', { text: 'Speed.' })).body;
   assert.equal(s.entry, 'story');
-  assert.match(s.messages[0].content, /What has changed or needs a decision in your business right now\?/);
+  assert.match(s.messages[0].content, /what do you sell, and who usually buys from you\?/);
   // Estimates and unknowns are kept apart from facts.
   s = (await other('/api/session/answer', { text: 'About 20 a week.' })).body;
   assert.deepEqual(['estimate', 'unknown'].map(k => s.notes.some(n => n.kind === k)), [true, true]);

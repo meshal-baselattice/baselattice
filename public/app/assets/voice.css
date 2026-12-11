@@ -121,3 +121,9 @@ body.voice-on{overflow:hidden}
 :root{--rodo-portrait:56px}
 @media (min-width:900px){:root{--rodo-portrait:64px}}
 html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .rd-head .rodo-portrait,html.kb-open .gate-rodo{display:none}
+
+/* iPhone and iPad: after Rodo replies, the microphone asks for a tap to answer. */
+.rv-btn.rv-tap{background:var(--mint,#9cbdb7);color:#0a0a0a;animation:rv-tap 1.6s ease-in-out infinite}
+.rv-btn.rv-tap:hover{background:#b3d0ca}
+@keyframes rv-tap{0%,100%{box-shadow:0 0 0 0 rgb(156 189 183 / 55%)}50%{box-shadow:0 0 0 8px rgb(156 189 183 / 0%)}}
+@media(prefers-reduced-motion:reduce){.rv-btn.rv-tap{animation:none}}

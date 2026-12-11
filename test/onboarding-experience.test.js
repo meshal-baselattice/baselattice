@@ -31,13 +31,14 @@ async function owner(label) {
   return { session, call };
 }
 
-test('opening begins with the current decision and accepts unknowns in a single question', () => {
+test('opening is a friendly, easy question about the business, asked once', () => {
   const text = firstQuestion({ name: 'Maya Example', business: 'Synthetic Studio' });
-  assert.match(text, /Maya/);
-  assert.match(text, /Synthetic Studio/);
-  assert.match(text, /What has changed or needs a decision/);
-  assert.match(text, /I don't know/);
+  assert.match(text, /^Hi Maya, I'm Rodo\./);
+  assert.match(text, /Synthetic Studio: what do you sell, and who usually buys from you\?/);
+  assert.match(text, /A sentence or two is plenty\./);
   assert.equal((text.match(/\?/g) || []).length, 1);
+  assert.ok(text.split(/\s+/).length <= 30, 'short enough to read at a glance');
+  assert.match(firstQuestion({}), /^Hi, I'm Rodo\. Tell me a bit about your business:/);
 });
 
 test('generation state exposes the saved request time without invented work phases', async () => {
