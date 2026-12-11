@@ -76,10 +76,16 @@
   <a class="back-link" href="/">Back to homepage</a>
 </header>
 <main class="hello" id="hello" tabindex="-1" aria-labelledby="hello-title" hidden>
+  <div class="hello-sheet">
+  <a class="hello-x" href="/" aria-label="Back to homepage"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
+  <div class="hello-hero">
+  <img class="hello-rodo" src="assets/rodo-wave.webp" width="436" height="520" alt="" aria-hidden="true" decoding="async">
   <p class="hello-hi" id="hello-hi" hidden></p>
   <h1 id="hello-title">Use your invitation</h1>
   <p class="hello-lead" id="hello-lead">Enter your code to get started with Rodo, your AI planning assistant. Your plan and workspace are free during early access.</p>
   <ol class="hello-how" id="hello-how" hidden aria-label="How it works"><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span><b>You talk</b><span>in your own words</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5-8 4.5-8-4.5zM4 12l8 4.5 8-4.5M4 16.5 12 21l8-4.5"/></svg></span><b>We map it</b><span>layer by layer</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4.5 4.5L19 7"/></svg></span><b>You keep</b><span>a clear framework</span></li></ol>
+  <p class="hello-codepill mono" id="hello-codepill" hidden></p>
+  </div>
   <div class="hello-problem" id="hello-problem" role="alert" hidden><p class="hp-title" id="hp-title"></p><p class="hp-text" id="hp-text"></p></div>
   <form class="hello-form" id="hello-form" novalidate>
     <div class="hello-code" id="hello-code" hidden>
@@ -95,6 +101,7 @@
   <details class="hello-more" id="hello-more">
     <summary>Request access</summary>
   </details>
+  </div>
 </main>
 <main class="access-layout">
   <div class="access-intro">
@@ -205,6 +212,7 @@ if (params.get('offer') === 'pilot') {
 }
 // Hands-on help is open to every kind of business.
 const urlCode = (params.get('code') || '').trim().toUpperCase().slice(0, 20);
+if (urlCode) { $('hello-codepill').textContent = urlCode; $('hello-codepill').hidden = false; }
 const hello = {
   show(id, on) { $(id).hidden = !on; },
   codeBox(value = '') { hello.show('hello-code', true); $('hello-input').value = value; },
