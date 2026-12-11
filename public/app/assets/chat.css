@@ -492,3 +492,14 @@ body.deck-mode #view{height:100%}
 .dk-sheet .dk-pop{bottom:84px}
 .dk-chat .dk-thread{min-height:96px}
 .dk-sheet .dk-go *{font-family:inherit;font-weight:inherit;color:inherit}
+/* Typing on a phone: the hint and the privacy note step aside so Rodo's question stays visible. */
+body.iv-compact .rz-note{display:none}
+/* Background: the homepage lattice (lattice-background.css) shows through; no tiles of our own. */
+.interview-page .iv .chat-pane,.interview-page .deck.dk-chat,.interview-page .deck{background:transparent!important;background-image:none!important}
+body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:block}
+/* Send: a paper plane in Rodo's mint, sitting at the bottom beside the last line (like WhatsApp). */
+.interview-page .iv .composer .rz,.dk-comp{align-items:flex-end}
+.interview-page .iv .composer .rz .rz-go,.dk-comp .rz-go{align-self:flex-end}
+.interview-page .iv .composer .rz .rz-send:not(:disabled),.dk-comp .dk-send:not(:disabled){background:#9cbdb7;color:#0b1513}
+.interview-page .iv .composer .rz .rz-send svg,.dk-comp .dk-send svg{margin-left:3px}
+.interview-page .iv .composer .rz textarea{max-height:140px;overflow-y:auto;scroll-padding:13px}
