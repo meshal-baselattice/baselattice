@@ -1,0 +1,494 @@
+/* Interview chat, 2026-12 refresh: a calm messenger layout in black and white, phone first.
+   Loaded after the older interview styles and overrides them. */
+
+/* iPhone keyboards scroll the page; the chat stays pinned to the visible area (see onboard.js). */
+body.chat-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,100dvh);width:100%}
+
+/* Progress: shows how far along the conversation is and when it is done. */
+.iv-progress{flex:0 0 auto;width:100%;max-width:760px;margin:0 auto;padding:10px 20px 6px;box-sizing:border-box}
+.iv-prog-t{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:#9a9a9a;margin-bottom:6px}
+.iv-prog-t span:last-child{font-variant-numeric:tabular-nums;color:#cfcfcf}
+.iv-prog-bar{height:4px;border-radius:2px;background:#222;overflow:hidden}
+.iv-prog-bar i{display:block;height:100%;border-radius:2px;background:#f2f2f2;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+
+/* Messages */
+.interview-page .iv .thread{gap:6px;padding-top:14px}
+.interview-page .iv .say{font-size:16px;line-height:1.5;max-width:min(560px,86%)}
+.interview-page .iv .say.ai,.interview-page .iv .say.ai.now{display:flex;align-items:flex-end;gap:8px;padding:0;background:none;border:0;color:#f2f2f2;font-size:16px;line-height:1.5}
+.interview-page .iv .say.ai>p{margin:0;padding:10px 14px;border-radius:20px 20px 20px 6px;background:#1a1a1a;min-width:0}
+.interview-page .iv .say.ai .ava{flex:0 0 30px;width:30px;height:30px}
+.interview-page .iv .say.ai .ava .rodo-portrait{border-radius:50%;background:#151515}
+.interview-page .iv .say.me{padding:10px 14px;background:#f2f2f2;color:#0a0a0a;border:0;border-radius:20px 20px 6px 20px;max-width:min(520px,80%)}
+.interview-page .iv .say.ai+.say.me,.interview-page .iv .say.me+.say.ai{margin-top:10px}
+.interview-page .iv .say.ai+.say.ai,.interview-page .iv .say.me+.say.me{margin-top:0}
+.interview-page .iv .typing-say{margin-left:38px;padding:12px 16px;border-radius:20px 20px 20px 6px;background:#1a1a1a;min-height:0}
+.interview-page .iv .typing-say .wait-note:empty{display:none}
+
+/* Bottom: ready bar, quick replies, message box */
+.interview-page .iv .chat-foot{gap:8px;padding-top:6px}
+.iv-ready{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border:1px solid #2a2a2a;border-radius:18px;background:#111;animation:iv-ready-in .3s ease-out}
+.iv-ready.is-done{border-color:#4a4a4a}
+.iv-ready p{flex:1;min-width:0;margin:0;font-size:13.5px;line-height:1.4;color:#b5b5b5}
+.iv-ready p b{color:#f2f2f2;font-weight:600}
+.iv-create{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 16px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.iv-create:hover{background:#fff}.iv-create:disabled{opacity:.5;cursor:default}
+.iv-create:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@keyframes iv-ready-in{from{opacity:0;transform:translateY(6px)}}
+.interview-page .iv .iv-under{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:0;margin:0;font-size:12px;color:#7a7a7a}
+.interview-page .iv .iv-under:has(.discovery-choices:empty){justify-content:flex-end}
+.interview-page .iv .discovery-choices{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto}
+.interview-page .iv .skip-q{flex:0 0 auto;height:34px;padding:0 14px;border:1px solid #2e2e2e;border-radius:999px;background:transparent;color:#dcdcdc;font:inherit;font-size:13.5px;text-decoration:none;cursor:pointer}
+.interview-page .iv .skip-q:hover{border-color:#555;color:#fff}.interview-page .iv .skip-q:disabled{opacity:.4}
+.interview-page .iv .iv-under .iv-priv,.interview-page .iv .iv-under .iv-saved{margin:0;font-size:12px}
+.interview-page .iv .composer .rz{border-radius:24px;background:#141414;border-color:#2a2a2a}
+.interview-page .iv .composer .rz:focus-within{border-color:#555;box-shadow:none}
+.interview-page .iv .composer .rz textarea{font-size:16px;line-height:22px;padding-top:9px;padding-bottom:9px}
+
+/* Welcome: no coloured glow, black and white */
+.iv-glow{display:none}
+
+@media(max-width:599px){
+  .iv-ready{padding:8px 8px 8px 12px}
+  .iv-ready p{font-size:13px}
+  .iv-create{padding:0 14px;font-size:14.5px}
+  .interview-page .iv .thread{padding-left:12px;padding-right:12px}
+  .interview-page .iv .chat-foot{padding-left:12px;padding-right:12px}
+  .iv-progress{padding-left:14px;padding-right:14px}
+}
+body.iv-compact .iv-progress{padding-top:6px;padding-bottom:4px}
+body.iv-compact .iv-prog-t{display:none}
+@media(prefers-reduced-motion:reduce){.iv-ready,.iv-prog-bar i{animation:none;transition:none}}
+/* Long messages: text across the full width, buttons in a row underneath. */
+.interview-page .iv .composer .rz.rz-multi{flex-wrap:wrap;row-gap:2px}
+.interview-page .iv .composer .rz.rz-multi textarea{flex:1 1 100%;padding-left:12px;padding-right:12px}
+.interview-page .iv .composer .rz.rz-multi textarea~.rz-btn:not([hidden]){margin-left:auto}
+.interview-page .iv .composer .rz.rz-multi textarea~.rz-btn:not([hidden])~.rz-btn{margin-left:0}
+
+/* One chat thread from the first message */
+.iv-sys{display:flex;align-items:flex-start;justify-content:center;gap:6px;max-width:330px;margin:4px auto 14px;padding:8px 12px;border-radius:12px;background:#111;color:#8f8f8f;font-size:12.5px;line-height:1.45;text-align:center}
+.iv-sys svg{flex:0 0 auto;margin-top:3px}
+.interview-page .iv .say.ai .say-play{flex:0 0 auto;align-self:center;display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #2a2a2a;border-radius:50%;background:transparent;color:#cfcfcf;cursor:pointer}
+.interview-page .iv .say.ai .say-play:hover{border-color:#555;color:#fff}
+.interview-page .iv .say.ai .say-play.on{background:#f2f2f2;border-color:#f2f2f2;color:#0a0a0a}
+.interview-page .iv .say.me .say-mic{display:inline-flex;vertical-align:-3px;margin-right:6px;opacity:.55}
+.interview-page .iv .say.me .say-mic svg{width:15px;height:15px}
+
+/* Hold to talk */
+.interview-page .iv .composer .rz{position:relative}
+.rz-hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s ease,background .15s}
+.rz-hold.on{transform:scale(1.18);background:#fff;color:#000;box-shadow:0 0 0 6px rgba(255,255,255,.12)}
+.rec{position:absolute;left:4px;right:58px;top:4px;bottom:4px;display:flex;align-items:center;gap:10px;padding:0 6px 0 12px;border-radius:20px;background:#141414;overflow:hidden}
+.rec[hidden]{display:none}
+.rz.recording textarea{visibility:hidden}
+.rec-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#ff5a4e;animation:rec-blink 1s ease-in-out infinite}
+.rec-time{flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:15px;color:#f2f2f2}
+.rec-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;color:#bdbdbd}
+.rec-cancel{flex:0 0 auto;padding:6px 4px;border:0;background:none;color:#8a8a8a;font:inherit;font-size:13px;cursor:pointer;transition:transform .05s linear}
+.rz.rec-tap .rec-cancel{color:#e6e6e6;text-decoration:underline;text-underline-offset:3px}
+@keyframes rec-blink{50%{opacity:.25}}
+.interview-page .iv .rz-note{margin:6px 6px 0;font-size:12px;color:#7a7a7a}
+@media(prefers-reduced-motion:reduce){.rec-dot{animation:none}.rz-hold{transition:none}}
+
+/* 2026-12 v3: dark bubbles only, a messenger header, voice messages as audio */
+.interview-page .iv .say.me{background:#2a2a2a;color:#f2f2f2}
+.interview-page .iv .say.ai>p{background:#121212;border:1px solid #242424}
+.interview-page .iv .typing-say{background:#121212;border:1px solid #242424}
+.iv-head{flex:0 0 auto;display:flex;align-items:center;gap:12px;width:100%;max-width:760px;margin:0 auto;padding:10px 20px 10px;box-sizing:border-box}
+.iv-head-ava .rodo-portrait{border-radius:50%;background:#151515}
+.iv-head-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.iv-head-t b{font-size:16px;font-weight:600;color:#f4f4f4}
+.iv-head-t span{font-size:13px;color:#8f8f8f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iv-pct{flex:0 0 auto;padding:4px 10px;border:1px solid #2a2a2a;border-radius:999px;font-size:12.5px;color:#cfcfcf;font-variant-numeric:tabular-nums}
+.interview-page .iv .iv-prog-bar{flex:0 0 auto;width:calc(100% - 40px);max-width:720px;margin:0 auto 4px;height:3px}
+.iv-progress{display:none}
+/* voice message */
+.interview-page .iv .say.me.vn{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 10px;width:min(300px,78%);padding:8px 14px 8px 8px}
+.vn-play{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:#f2f2f2;color:#0a0a0a;cursor:pointer}
+.vn-play.on{background:#fff}
+.vn-wave{display:flex;align-items:center;gap:2px;height:30px;min-width:0}
+.vn-wave i{flex:1;min-width:2px;max-width:4px;border-radius:2px;background:#6a6a6a;transition:background .1s}
+.vn-wave i.on{background:#f2f2f2}
+.vn-dur{font-size:12.5px;color:#a9a9a9;font-variant-numeric:tabular-nums}
+.vn-tx{grid-column:1/-1;margin:0 0 0 4px;font-size:13px;color:#a9a9a9}
+.vn-tx summary{cursor:pointer;width:max-content;list-style:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#555}
+.vn-tx summary::-webkit-details-marker{display:none}
+.vn-tx p{margin:6px 0 2px;color:#dcdcdc;font-size:14.5px;line-height:1.45}
+@media(max-width:599px){.iv-head{padding:8px 14px}.interview-page .iv .iv-prog-bar{width:calc(100% - 28px)}}
+body.iv-compact .iv-head{padding-top:4px;padding-bottom:4px}
+
+/* 2026-12 v4: one messenger header (no site bar), wallpaper, bubbles with tails and ticks,
+   suggested replies inside Rodo's question, WhatsApp-style voice messages and mic. */
+body.chat-mode .onboarding-nav{display:none}
+body.chat-mode .where,body.chat-mode .stepper{display:none}
+.interview-page .iv .chat-pane{background-color:#0a0a0a;background-image:linear-gradient(to bottom,rgba(10,10,10,.92) 0%,rgba(10,10,10,.55) 50%,rgba(10,10,10,.1) 100%),linear-gradient(to right,rgba(255,255,255,.11) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.11) 1px,transparent 1px);background-size:100% 100%,64px 64px,64px 64px;background-position:0 0,center bottom,center bottom}
+.interview-page .iv .thread{background:transparent;gap:3px;padding-top:12px}
+
+/* header */
+.iv-head{gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid #1a1a1a;background:rgba(10,10,10,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);max-width:none}
+.iv-head-t span#iv-line{transition:color .2s}
+.iv-acts{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid #262626;border-radius:999px;background:#141414}
+.iv-act{position:relative;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#ededed;cursor:pointer}
+.iv-act:hover,.iv-act[aria-expanded="true"]{background:#242424}
+.iv-act:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.iv-act .nb{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:10.5px;font-weight:700;line-height:16px;text-align:center}
+.iv-ring{position:relative;display:grid;place-items:center;width:40px;height:40px}
+.iv-ring svg{position:absolute;inset:3px;width:34px;height:34px;transform:rotate(-90deg)}
+.iv-ring circle{fill:none;stroke:#2c2c2c;stroke-width:2.6}
+.iv-ring circle.on{stroke:#f2f2f2;stroke-linecap:round;transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1)}
+.iv-ring span{position:relative;font-size:10.5px;font-weight:600;color:#ededed;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.interview-page .iv .iv-prog-bar{display:none}
+
+/* bubbles: Rodo left, you right, tail on the first of each group */
+.interview-page .iv .say{position:relative;font-size:16px;line-height:1.45}
+.interview-page .iv .say.ai,.interview-page .iv .say.ai.now{align-self:flex-start;max-width:min(560px,84%);margin-left:8px}
+.interview-page .iv .say.ai>p{padding:8px 12px 8px;border:0;border-radius:16px;background:#1e1e1e;color:#f2f2f2}
+.interview-page .iv .say.me{align-self:flex-end;margin-right:8px;padding:8px 10px 8px 12px;border-radius:16px;background:#3a3a3a;color:#f5f5f5;max-width:min(520px,80%)}
+.interview-page .iv .say.ai.tail>p{border-top-left-radius:4px}
+.interview-page .iv .say.me.tail{border-top-right-radius:4px}
+.interview-page .iv .say.ai.tail>p::before,.interview-page .iv .say.me.tail::before{content:"";position:absolute;top:0;width:10px;height:12px}
+.interview-page .iv .say.ai.tail>p::before{left:-8px;background:#1e1e1e;clip-path:polygon(0 0,100% 0,100% 100%)}
+.interview-page .iv .say.me.tail::before{right:-8px;background:#3a3a3a;clip-path:polygon(0 0,100% 0,0 100%)}
+.interview-page .iv .say.ai>p{position:relative}
+.interview-page .iv .say.ai+.say.me,.interview-page .iv .say.me+.say.ai,.interview-page .iv .say.me+.say.ai.typing-say{margin-top:10px}
+.interview-page .iv .say .ava{display:none}
+.say-meta{float:right;display:inline-flex;align-items:center;gap:4px;margin:6px 0 -4px 10px;height:18px;color:#9a9a9a}
+.say-meta .tick{display:inline-flex;color:#8a8a8a}.say-meta .tick.read{color:#f2f2f2}
+.interview-page .iv .say.ai .say-play{width:26px;height:26px;margin:0 -4px 0 0;border:0;color:#9a9a9a;background:transparent}
+.interview-page .iv .say.ai .say-play:hover{color:#fff}
+.interview-page .iv .say.ai .say-play.on{background:#f2f2f2;color:#0a0a0a}
+.interview-page .iv .say.ai .say-play svg{width:12px;height:12px}
+.say-chips{clear:both;display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
+.interview-page .iv .say-chips .skip-q{height:auto;padding:9px 14px;border:1px dashed #4a4a4a;border-radius:12px;background:transparent;color:#ececec;font-size:14.5px;text-align:left}
+.interview-page .iv .say-chips .skip-q:hover{border-color:#8a8a8a;background:#262626}
+.interview-page .iv .typing-say{margin-left:8px;padding:12px 16px;border:0;border-radius:16px;background:#1e1e1e}
+.interview-page .iv .typing-say.tail{border-top-left-radius:4px}
+.interview-page .iv .typing-say.tail::before{content:"";position:absolute;top:0;left:-8px;width:10px;height:12px;background:#1e1e1e;clip-path:polygon(0 0,100% 0,100% 100%)}
+.iv-sys{background:rgba(24,24,24,.92);color:#a0a0a0}
+
+/* voice message, WhatsApp layout */
+.interview-page .iv .say.me.vn{display:grid;grid-template-columns:auto auto 1fr;grid-template-rows:auto auto;align-items:center;gap:0 10px;width:min(300px,80%);padding:8px 10px 6px 8px}
+.vn-ava{grid-row:1/3;position:relative;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#1b1b1b;color:#f2f2f2}
+.vn-ava svg{width:20px;height:20px}
+.interview-page .iv .vn-play{grid-row:1;width:30px;height:30px;background:transparent;color:#e6e6e6;border-radius:0}
+.interview-page .iv .vn-play.on{background:transparent}
+.interview-page .iv .vn-wave{position:relative;grid-row:1;height:28px;gap:2px}
+.interview-page .iv .vn-wave i{background:#8a8a8a}
+.interview-page .iv .vn-wave i.on{background:#fff}
+.vn-dot{position:absolute;left:0;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#f2f2f2;z-index:1}
+.interview-page .iv .vn-dur{grid-row:2;grid-column:2/3;font-size:11.5px;color:#b0b0b0}
+.interview-page .iv .say.me.vn .say-meta{grid-row:2;grid-column:3;justify-self:end;float:none;margin:0}
+.interview-page .iv .vn-tx{grid-column:1/-1;grid-row:3;margin:6px 0 2px 4px;font-size:12.5px}
+
+/* message box: pill + round mic/send outside it, like WhatsApp */
+.interview-page .iv .chat-foot{background:#0b0b0b;padding-top:8px}
+.interview-page .iv .composer .rz,.interview-page .iv .composer .rz:focus-within{display:flex;flex-wrap:nowrap;align-items:flex-end;gap:8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.interview-page .iv .composer .rz textarea{flex:1 1 auto;min-height:48px;padding:13px 18px;border:1px solid #262626;border-radius:24px;background:#1b1b1b;box-sizing:border-box}
+.interview-page .iv .composer .rz textarea:focus{border-color:#4a4a4a;outline:0}
+.interview-page .iv .composer .rz.rz-multi{flex-wrap:nowrap}
+.interview-page .iv .composer .rz.rz-multi textarea{flex:1 1 auto;padding-left:18px;padding-right:18px}
+.interview-page .iv .composer .rz.rz-multi textarea~.rz-btn:not([hidden]){margin-left:0}
+.interview-page .iv .composer .rz .rz-go{flex:0 0 48px;width:48px;height:48px;border-radius:50%;background:#f2f2f2;color:#0a0a0a;border:0}
+.interview-page .iv .composer .rz .rz-go:disabled{background:#2a2a2a;color:#777}
+.rec{left:0;right:56px;top:0;bottom:0;border-radius:24px;background:#1b1b1b;border:1px solid #262626}
+/* Listen button pinned to the bubble's corner so it never adds an empty line */
+.interview-page .iv .say.ai>p:has(.say-play){padding-right:38px}
+.interview-page .iv .say.ai>p>.say-meta{position:absolute;right:6px;bottom:6px;float:none;margin:0}
+.interview-page .iv .say.ai>p .say-chips{padding-right:0}
+
+/* Slide up to lock: the recording keeps going without holding */
+.rec-lock{position:absolute;right:6px;bottom:62px;display:none;flex-direction:column;align-items:center;gap:4px;width:36px;padding:10px 0 8px;border:1px solid #2e2e2e;border-radius:18px;background:#1b1b1b;color:#e6e6e6;pointer-events:none;transition:transform .05s linear}
+.rz.recording:not(.rec-tap) .rec-lock{display:flex;animation:lock-in .2s ease-out}
+.rec-lock svg:last-child{animation:lock-nudge 1.2s ease-in-out infinite;opacity:.7}
+.rz.rec-locked .rec-cancel,.rz.rec-tap .rec-cancel{color:#ff8a80;text-decoration:none}
+@keyframes lock-in{from{opacity:0;transform:translateY(10px)}}
+@keyframes lock-nudge{50%{transform:translateY(-3px)}}
+/* Ready to create: the 100% state */
+.iv-ring.is-done circle.on{stroke:#fff}
+.interview-page .iv .iv-ready{border-radius:20px;background:#161616;border-color:#2e2e2e}
+@media(prefers-reduced-motion:reduce){.rec-lock,.rec-lock svg{animation:none}}
+.iv-ring.is-done svg+svg,.iv-ring.is-done>svg:last-child{position:relative;inset:auto;width:16px;height:16px;transform:none;color:#fff}
+.iv-ring.is-done circle.on{stroke-dasharray:97.4 97.4}
+/* At 100%: one clear, full-width Create my plan */
+.interview-page .iv .iv-ready.is-done{flex-direction:column;align-items:stretch;gap:10px;padding:14px;border-color:#3a3a3a}
+.interview-page .iv .iv-ready.is-done p{font-size:14.5px;text-align:center}
+.interview-page .iv .iv-ready.is-done .iv-create{justify-content:center;height:52px;font-size:16.5px}
+.interview-page .iv .iv-ready.is-done .iv-create{align-self:center;height:46px;padding:0 22px;font-size:15.5px}
+.interview-page .iv .iv-ready.is-done{padding:12px 14px 14px;gap:10px}
+.iv-ring.is-done{color:#fff}
+.iv-ring.is-done>.vh{position:absolute}
+/* 100% done: the ring and tick turn green */
+.iv-ring.is-done{color:#34c779}
+.iv-ring.is-done circle.on{stroke:#34c779}
+.iv-ring.is-done>svg:last-child{color:#34c779}
+.iv-head-t b,.iv-head-t b *{color:#9cbdb7}
+
+/* ---------- The plan, one card at a time (and the writing screen) ---------- */
+body.deck-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,100dvh);width:100%}
+body.deck-mode .onboarding-nav,body.deck-mode .where,body.deck-mode .stepper{display:none}
+body.deck-mode .app-main{padding:0;max-width:none;height:100%}
+body.deck-mode #view{height:100%}
+.deck{position:relative;display:flex;flex-direction:column;height:100%;max-width:640px;margin:0 auto;background-color:#0a0a0a;background-image:linear-gradient(to bottom,rgba(10,10,10,.92) 0%,rgba(10,10,10,.55) 50%,rgba(10,10,10,.1) 100%),linear-gradient(to right,rgba(255,255,255,.11) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.11) 1px,transparent 1px);background-size:100% 100%,64px 64px,64px 64px;background-position:0 0,center bottom,center bottom}
+.dk-head{position:relative}
+.dk-head .iv-head-t span{font-size:13px;color:#8f8f8f}
+.dk-menu{position:absolute;right:12px;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;min-width:230px;padding:6px;border:1px solid #2a2a2a;border-radius:16px;background:#161616;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+.dk-menu[hidden]{display:none}
+.dk-menu>*{display:block;padding:12px 14px;border:0;border-radius:10px;background:none;color:#ececec;font:inherit;font-size:15px;text-align:left;text-decoration:none;cursor:pointer}
+.dk-menu>*:hover{background:#222}
+.dk-menu .dk-danger{color:#ff8a80}
+.dk-seg{display:flex;gap:4px;padding:10px 16px 4px}
+.dk-seg i{flex:1;height:3px;border-radius:2px;background:#2a2a2a;transition:background .3s}
+.dk-seg i.done{background:#bdbdbd}.dk-seg i.now{background:#fff}
+.dk-body{flex:1;min-height:0;overflow-y:auto;padding:10px 16px 12px;-webkit-overflow-scrolling:touch}
+.dk-card{padding:22px 20px;border:1px solid #242424;border-radius:24px;background:rgba(22,22,22,.96)}
+.dk-card.in{animation:dk-in .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes dk-in{from{opacity:0;transform:translateX(18px)}}
+.dk-label{margin:0 0 10px;font-size:13px;color:#8a8a8a}
+.dk-title{margin:0 0 12px;font-size:23px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#f5f5f5}
+.dk-lead{margin:0 0 14px;font-size:16px;line-height:1.55;color:#cfcfcf}
+.dk-quote{margin:4px 0 0;padding:14px 16px;border-left:3px solid #9cbdb7;border-radius:4px 14px 14px 4px;background:#1d1d1d;font-size:17px;line-height:1.5;color:#f0f0f0}
+.dk-list{margin:0;padding:0;list-style:none}
+.dk-list>li{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-top:1px solid #232323}
+.dk-list>li:first-child{border-top:0;padding-top:4px}
+.dk-list b{font-size:16px;font-weight:600;color:#f2f2f2;line-height:1.4}
+.dk-list span{font-size:14.5px;line-height:1.5;color:#9e9e9e}
+.dk-num{counter-reset:dk}
+.dk-num>li{position:relative;padding-left:36px}
+.dk-num>li::before{counter-increment:dk;content:counter(dk);position:absolute;left:0;top:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#262626;color:#e6e6e6;font-size:12.5px;font-weight:600}
+.dk-num>li:first-child::before{top:4px}
+.dk-todo label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.dk-todo input{flex:0 0 auto;width:22px;height:22px;margin:1px 0 0;accent-color:#9cbdb7}
+.dk-todo label span{color:#e4e4e4;font-size:15.5px}
+.dk-more{margin-top:12px}
+.dk-more summary{cursor:pointer;width:max-content;color:#bdbdbd;font-size:14px;list-style:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#555}
+.dk-more summary::-webkit-details-marker{display:none}
+.dk-more p{margin:8px 0 0;font-size:15px;line-height:1.5;color:#d6d6d6}
+.dk-meta{color:#8f8f8f!important;font-size:13.5px!important}
+.dk-ticks li{padding:0;border-top:1px solid #232323}
+.dk-ticks button{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 0;border:0;background:none;color:#dcdcdc;font:inherit;font-size:15px;line-height:1.45;text-align:left;cursor:pointer}
+.dk-ticks i{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border:1.5px solid #4a4a4a;border-radius:7px}
+.dk-ticks .ok i{border-color:#34c779;background:#34c779;color:#04140b}
+.dk-ticks .chg i{border-color:#e6b450;color:#e6b450}
+.dk-ticks .ok span{color:#a9a9a9}
+.dk-note{margin:14px 0 0;font-size:14.5px;line-height:1.5;color:#b5b5b5}
+.dk-note a{color:#fff}
+.dk-foot{display:flex;align-items:flex-end;gap:10px;padding:10px 16px calc(14px + env(safe-area-inset-bottom))}
+.dk-back{flex:0 0 auto;width:48px;height:48px;border:1px solid #2e2e2e;border-radius:50%;background:#141414;color:#e6e6e6;font-size:26px;line-height:1;cursor:pointer}
+.dk-acts{flex:1;display:flex;flex-direction:column;gap:8px}
+.dk-go,.dk-alt{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 20px;border-radius:999px;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.dk-go{border:0;background:#f2f2f2;color:#0a0a0a}
+.dk-go:disabled{opacity:.45;cursor:default}
+.dk-alt{border:1px solid #333;background:#121212;color:#e6e6e6;font-weight:500}
+.dk-go.on{background:#34c779;color:#04140b}
+.dk-alt.on{border-color:#e6b450;color:#e6b450}
+.dk-go:focus-visible,.dk-alt:focus-visible,.dk-back:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* writing screen */
+.gen-now{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px 28px 60px;text-align:center}
+.gen-now h1{margin:8px 0 0;font-size:24px;font-weight:600}
+.gen-now .typing-dots{display:inline-flex;gap:5px}
+.gen-now .typing-dots i{width:8px;height:8px;border-radius:50%;background:#bdbdbd;animation:dk-dot 1.2s infinite ease-in-out}
+.gen-now .typing-dots i:nth-child(2){animation-delay:.15s}.gen-now .typing-dots i:nth-child(3){animation-delay:.3s}
+@keyframes dk-dot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+.gen-now .sub{max-width:300px;margin:4px 0 0;font-size:15px;line-height:1.5;color:#a9a9a9}
+.gen-time{margin:0;font-size:13px;color:#6f6f6f;font-variant-numeric:tabular-nums}
+.gen-now .linkbtn{color:#bdbdbd}
+/* approved */
+.dk-done{display:flex;flex-direction:column;gap:14px}
+.dk-done .pilot-ready{border-radius:24px}
+.full-back{margin:0 0 12px}
+@media(prefers-reduced-motion:reduce){.dk-card.in,.gen-now .typing-dots i{animation:none}}
+@media print{.full-back{display:none}}
+/* footer: one main button, a light row under it */
+.dk-foot{flex-direction:column;align-items:stretch;gap:6px}
+.dk-foot>.dk-go{width:100%}
+.dk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.dk-back{width:auto;height:44px;padding:0 14px;border:0;border-radius:999px;background:none;color:#bdbdbd;font:inherit;font-size:15px}
+.dk-back:hover{color:#fff;background:#161616}
+.dk-row .dk-alt{height:44px;padding:0 16px;border:0;background:none;color:#cfcfcf;font-size:15px}
+.dk-row .dk-alt:hover{background:#161616;color:#fff}
+.dk-row .dk-alt.on{color:#e6b450}
+.dk-row .dk-alt:only-child{margin-left:auto}
+/* tick boxes, Muse style */
+.dk-todo>li{padding:10px 0}
+.dk-todo input{appearance:none;-webkit-appearance:none;display:grid;place-items:center;width:22px;height:22px;margin:1px 0 0;border:1.6px solid #5a5a5a;border-radius:7px;background:transparent;cursor:pointer}
+.dk-todo input:checked{border-color:#34c779;background:#34c779 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2304140b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/15px no-repeat}
+.dk-todo input:checked+span{color:#9a9a9a;text-decoration:line-through;text-decoration-color:#555}
+.dk-todo input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dk-todo input[type=checkbox]{flex:0 0 22px;width:22px!important;height:22px!important;min-height:0!important;min-width:0;padding:0!important;box-shadow:none}.dk-todo input:focus:not(:focus-visible){outline:0}
+/* v2 modern cards: soft surface, stacked deck, icon tile, tighter type */
+.dk-body{padding:14px 18px 26px}
+.dk-card{position:relative;padding:22px 22px 24px;border:0;border-radius:30px;background:linear-gradient(180deg,#1c1c1c 0%,#131313 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 24px 60px -20px rgba(0,0,0,.9)}
+.dk-card.has-next::before,.dk-card.has-next::after{content:"";position:absolute;left:50%;z-index:-1;border-radius:30px;transform:translateX(-50%)}
+.dk-card.has-next::before{bottom:-9px;width:92%;height:40px;background:#161616}
+.dk-card.has-next::after{bottom:-17px;width:84%;height:40px;background:#101010;z-index:-2}
+.dk-body{isolation:isolate}
+.dk-top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.dk-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:rgba(156,189,183,.12);color:#9cbdb7}
+.dk-label{margin:0;flex:1;font-size:14px;font-weight:500;color:#cfcfcf}
+.dk-count{font-size:12.5px;color:#7a7a7a;font-variant-numeric:tabular-nums}
+.dk-title{font-size:27px;line-height:1.18;font-weight:650;letter-spacing:-.025em;margin-bottom:14px}
+.dk-lead{font-size:16.5px;color:#bdbdbd}
+.dk-list>li{border-top-color:rgba(255,255,255,.06)}
+.dk-num>li::before{background:rgba(156,189,183,.14);color:#9cbdb7}
+.dk-quote{margin:6px 0 0;padding:0 0 0 18px;border-left:2px solid #9cbdb7;border-radius:0;background:none;font-size:21px;line-height:1.4;font-weight:500;letter-spacing:-.01em;color:#f5f5f5}
+.dk-check .dk-title{font-size:15px;font-weight:500;color:#8f8f8f;letter-spacing:0;margin-bottom:12px}
+.dk-go{height:54px;font-size:16.5px;letter-spacing:-.01em;box-shadow:0 8px 24px -8px rgba(255,255,255,.25)}
+.dk-go:active,.dk-alt:active{transform:scale(.98)}
+.dk-seg{padding:12px 18px 2px;gap:5px}
+.dk-seg i{height:3px;border-radius:3px}
+.dk-card.in{animation:dk-in2 .34s cubic-bezier(.2,.8,.2,1)}
+@keyframes dk-in2{from{opacity:0;transform:translateY(12px) scale(.98)}}
+.dk-card.has-next::before,.dk-card.has-next::after{content:none}
+/* card footer: a quick reply, then the same message box as the chat */
+.dk-foot{gap:10px}
+.dk-chips{display:flex;align-items:center;gap:8px}
+.dk-chip{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 20px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font:inherit;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px -10px rgba(255,255,255,.3)}
+.dk-chip.on{background:#34c779;color:#04140b}
+.dk-chip:active{transform:scale(.97)}
+.dk-chips .dk-back{flex:0 0 46px;width:46px;height:46px;padding:0;border:1px solid #2a2a2a;border-radius:50%;background:#121212;color:#d6d6d6;font-size:24px;line-height:1}
+.dk-comp{position:relative;display:flex;align-items:flex-end;gap:8px;margin:0}
+.dk-comp textarea{flex:1;min-height:48px;max-height:120px;padding:13px 18px;border:1px solid #262626;border-radius:24px;background:#1b1b1b;color:#f2f2f2;font:inherit;font-size:16px;line-height:22px;resize:none;box-sizing:border-box}
+.dk-comp textarea:focus{outline:0;border-color:#4a4a4a}
+.dk-comp textarea::placeholder{color:#8a8a8a}
+.dk-comp .rz-go{flex:0 0 48px;width:48px;height:48px;border:0;border-radius:50%;background:#f2f2f2;color:#0a0a0a;display:grid;place-items:center}
+.dk-comp .rz-go[hidden]{display:none}
+.dk-comp.recording textarea{visibility:hidden}
+.dk-rec{left:0;right:56px;top:0;bottom:0}
+.dk-mine{margin-top:16px;margin-left:auto;max-width:88%;padding:10px 12px 8px 14px;border-radius:16px 16px 4px 16px;background:#3a3a3a}
+.dk-mine p{margin:0;font-size:15.5px;line-height:1.45;color:#f5f5f5}
+.dk-mine span{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:#b5b5b5}
+.dk-mine .linkbtn{font-size:12px;color:#d6d6d6}
+.dk-ticks em{display:block;margin-top:4px;font-style:normal;color:#e6b450;font-size:14px}
+.dk-ticks b{display:block;color:#e6e6e6;font-weight:600;font-size:13px}
+.dk-mine{padding:10px 14px 8px}.dk-mine span{margin-top:2px}
+
+/* ---------- The plan inside the chat ---------- */
+.interview-page .deck.dk-chat{display:flex;flex-direction:column;max-width:760px;background-color:#0a0a0a;background-image:linear-gradient(to bottom,rgba(10,10,10,.92) 0%,rgba(10,10,10,.55) 50%,rgba(10,10,10,.1) 100%),linear-gradient(to right,rgba(255,255,255,.11) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.11) 1px,transparent 1px);background-size:100% 100%,64px 64px,64px 64px;background-position:0 0,center bottom,center bottom}
+.dk-prog{height:2px;background:#1c1c1c}
+.dk-prog i{display:block;height:100%;background:#9cbdb7;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.dk-thread{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding:14px 12px 16px;-webkit-overflow-scrolling:touch}
+.interview-page .dk-chat .say.ai{max-width:min(560px,90%)}
+.interview-page .dk-chat .say.ai>p{position:relative}
+.interview-page .dk-chat .say.me{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.interview-page .dk-chat .say.me svg{flex:0 0 auto}
+.interview-page .dk-chat .say+.say{margin-top:3px}
+.interview-page .dk-chat .say.ai+.say.me,.interview-page .dk-chat .say.me+.say.ai,.interview-page .dk-chat .dk-after+.say.ai{margin-top:12px}
+/* the card attached to Rodo's message */
+.dk-attach{margin:10px -4px 2px;padding:16px 16px 14px;border-radius:16px;background:#111;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.dk-attach .dk-top{margin-bottom:12px}
+.dk-attach .dk-ico{width:34px;height:34px;border-radius:11px}
+.dk-attach .dk-ico svg{width:18px;height:18px}
+.dk-attach .dk-label{font-size:13px}
+.dk-attach .dk-title{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
+.dk-attach .dk-lead{font-size:15.5px;margin-bottom:10px}
+.dk-attach .dk-list b{font-size:15px}
+.dk-attach .dk-list span{font-size:14px}
+.dk-attach .dk-quote{margin:0;font-size:18px}
+.dk-attach.dk-check{padding:16px 16px 16px 14px}
+.dk-attach.dk-final{padding:6px 14px}
+.dk-attach .dk-ticks button{font-size:14.5px}
+.interview-page .dk-chat .say-chips{display:flex;gap:8px;padding-top:12px}
+.interview-page .dk-chat .say-chips .skip-q,.dk-after .skip-q{display:inline-flex;align-items:center;gap:6px;height:auto;padding:10px 16px;border:1px dashed #555;border-radius:12px;background:transparent;color:#f2f2f2;font:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.interview-page .dk-chat .say-chips .skip-q:hover,.dk-after .skip-q:hover{border-color:#9a9a9a;background:#262626}
+.dk-cta{display:block;padding-top:12px}
+.dk-cta .dk-go{width:100%;height:50px}
+.dk-edit{margin-left:6px;padding:0;border:0;background:none;color:#a9a9a9;font:inherit;font-size:12.5px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.dk-after{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin:8px 8px 0}
+.dk-after .linkbtn{font-size:13px;color:#a9a9a9}
+.dk-earlier{align-self:center;width:100%;margin-bottom:10px}
+.dk-earlier>summary{width:max-content;margin:0 auto;padding:6px 12px;border-radius:12px;background:rgba(24,24,24,.92);color:#a0a0a0;font-size:12.5px;cursor:pointer;list-style:none}
+.dk-earlier>summary::-webkit-details-marker{display:none}
+.dk-earlier[open]{display:flex;flex-direction:column;gap:3px}
+.dk-earlier[open]>summary{margin-bottom:8px}
+.dk-earlier .say{opacity:.7}
+.dk-chat .dk-foot{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
+.dk-chat .dk-done{padding:10px 0 0}
+/* writing */
+.gen-chat{display:flex;flex-direction:column;gap:6px}
+.gen-chat .iv-sys{margin-top:14px}
+.gen-chat .gen-time{text-align:center}
+.gen-acts{display:flex;justify-content:center;margin:4px 0 0}
+.gen-acts .linkbtn{color:#a9a9a9;font-size:14px}
+
+/* Rodo's plan messages: a bubble that can hold a card */
+.interview-page .dk-chat .say.dk-say{display:block;align-self:flex-start;max-width:min(560px,92%);margin-left:8px;padding:0;background:none;border:0}
+.dk-b{position:relative;padding:9px 12px 12px;border-radius:4px 16px 16px 16px;background:#1e1e1e;color:#f2f2f2;font-size:15.5px;line-height:1.45}
+.dk-b::before{content:"";position:absolute;top:0;left:-8px;width:10px;height:12px;background:#1e1e1e;clip-path:polygon(0 0,100% 0,100% 100%)}
+.dk-t{display:block}
+.dk-chat .typing-say{align-self:flex-start}
+
+/* Background: soft tiles instead of grid lines (chat and plan) */
+.interview-page .iv .chat-pane,.interview-page .deck.dk-chat,.interview-page .deck{background-color:#0a0a0a;background-image:linear-gradient(to bottom,#0a0a0a 0%,rgba(10,10,10,.7) 40%,rgba(10,10,10,0) 100%),conic-gradient(rgba(255,255,255,.028) 25%,transparent 0 50%,rgba(255,255,255,.028) 0 75%,transparent 0);background-size:100% 100%,128px 128px;background-position:0 0,center bottom}
+
+/* Type scale: a touch smaller and finer */
+.interview-page .iv .say,.interview-page .iv .say.ai>p,.interview-page .iv .say.me{font-size:15.5px;line-height:1.45}
+.iv-head-t b{font-size:15.5px}
+.iv-head-t span,.dk-head .iv-head-t span{font-size:12.5px}
+.dk-attach .dk-title{font-size:17.5px;line-height:1.3;margin-bottom:6px}
+.dk-attach .dk-lead{font-size:14.5px;line-height:1.5;color:#b8b8b8}
+.dk-attach .dk-list b{font-size:14.5px}
+.dk-attach .dk-list span{font-size:13.5px}
+.dk-attach .dk-label{font-size:12.5px;color:#9a9a9a}
+.dk-attach .dk-count{font-size:11.5px}
+.dk-attach .dk-quote{font-size:16.5px;line-height:1.45}
+.dk-attach .dk-more summary{font-size:13px}
+.dk-attach .dk-ticks button{font-size:14px}
+.interview-page .dk-chat .say-chips .skip-q,.dk-after .skip-q,.interview-page .iv .say-chips .skip-q{font-size:14px;padding:8px 14px}
+.dk-comp textarea,.interview-page .iv .composer .rz textarea{font-size:16px}
+.iv-sys{font-size:12px}
+
+/* ---- Plan: chat + bottom sheet (Muse-style). The chat and the footer stay; each part slides up. ---- */
+.interview-page .deck.dk-chat{gap:0}
+.dk-chat .say.me .say-meta{float:none;margin-left:auto}
+.dk-mini{display:flex;align-items:center;gap:12px;width:calc(100% + 8px);margin:10px -4px 2px;padding:10px 12px;border:0;border-radius:14px;background:rgba(255,255,255,.05);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dk-mini .dk-ico{flex:0 0 34px;width:34px;height:34px;border-radius:10px}
+.dk-mini .dk-ico svg{width:18px;height:18px}
+.dk-mini span{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.dk-mini small{font-size:12px;color:#9a9a9a}
+.dk-mini b{font-size:14.5px;font-weight:600;line-height:1.3;color:#f2f2f2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dk-mini>i{font-style:normal;font-size:20px;color:#6f6f6f}
+.dk-mini.is-now{box-shadow:inset 0 0 0 1px rgba(156,189,183,.35)}
+
+.dk-sheet{position:relative;z-index:3;display:flex;flex-direction:column;max-height:min(60dvh,560px);margin:0 8px;border-radius:30px 30px 0 0;background:#1f1f1f;box-shadow:0 -12px 40px rgba(0,0,0,.55)}
+.dk-sheet.dk-in{animation:dk-up .34s cubic-bezier(.2,.9,.25,1)}
+@keyframes dk-up{from{transform:translateY(40%);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.dk-sheet.dk-in{animation:none}}
+.dk-grab{display:grid;place-items:center;height:22px;border:0;background:none;cursor:pointer}
+.dk-grab i{width:38px;height:5px;border-radius:3px;background:#4a4a4a}
+.dk-sheet-in{flex:1;min-height:0;overflow-y:auto;padding:0 22px 8px;-webkit-overflow-scrolling:touch}
+.dk-sheet .dk-attach{display:block;margin:0;padding:0;background:none;box-shadow:none;border-radius:0}
+.dk-sheet .dk-top{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.dk-sheet .dk-top>*{margin:0}
+.dk-sheet .dk-ico{width:30px;height:30px;border-radius:9px}
+.dk-sheet .dk-ico svg{width:16px;height:16px}
+.dk-sheet .dk-label{font-size:13px;color:#9a9a9a}
+.dk-sheet .dk-count{margin-left:auto;font-size:12px;color:#7a7a7a}
+.dk-sheet .dk-title{margin:0 0 10px;font-size:21px;line-height:1.28;font-weight:600;letter-spacing:-.015em;color:#f5f5f5}
+.dk-sheet .dk-lead{margin:0 0 4px;font-size:16px;line-height:1.5;color:#d8d8d8}
+.dk-sheet .dk-list{margin:14px -22px 0;padding:14px 22px 0;border-top:1px solid #2e2e2e}
+.dk-sheet .dk-list li+li{margin-top:12px}
+.dk-sheet .dk-list b{display:block;font-size:15.5px;font-weight:600;color:#f2f2f2}
+.dk-sheet .dk-list span{font-size:14.5px;line-height:1.45;color:#9e9e9e}
+.dk-sheet .dk-more{margin-top:14px}
+.dk-sheet .dk-more .dk-list{margin:8px 0 0;padding:0;border:0}
+.dk-sheet .dk-final .dk-ticks{margin-top:4px}
+.dk-yours{display:flex;align-items:flex-start;gap:12px;margin:16px 0 4px;padding:12px 14px;border-radius:14px;background:rgba(156,189,183,.1)}
+.dk-yours p{flex:1;margin:0;font-size:15px;line-height:1.45;color:#e6e6e6}
+.dk-yours b{display:block;font-size:12.5px;font-weight:600;color:#9cbdb7;margin-bottom:2px}
+.dk-acts{display:flex;align-items:center;gap:12px;padding:12px 18px 14px}
+.dk-dots{flex:0 0 52px;width:52px;height:52px;border:0;border-radius:50%;background:#2e2e2e;color:#eaeaea;display:grid;place-items:center;cursor:pointer}
+.dk-dots svg{width:22px;height:22px}
+.dk-acts .dk-go{flex:1;height:52px;margin:0;border:0;border-radius:26px;background:#9cbdb7;color:#0b1513;font:inherit;font-size:16.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.dk-acts .dk-go svg{width:18px;height:18px}
+.dk-acts .dk-go:disabled{opacity:.5}
+.dk-acts .dk-note{flex:1;font-size:13.5px;color:#a0a0a0}
+.dk-pop{position:absolute;left:18px;bottom:76px;min-width:210px;padding:6px;border-radius:16px;background:#2a2a2a;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.dk-pop button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px;border:0;border-radius:10px;background:none;color:#f2f2f2;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.dk-pop button:hover{background:#353535}
+.dk-pop svg{width:18px;height:18px}
+.dk-chat .dk-sheet+.dk-foot{background:#1f1f1f;margin:0 8px;padding-left:10px;padding-right:10px;border-top:1px solid #2a2a2a}
+.dk-sheet{flex-shrink:0}
+.dk-sheet .dk-acts{flex:0 0 auto;flex-direction:row}
+.dk-sheet .dk-acts .dk-go{width:auto;padding:0 20px;box-shadow:none}
+.dk-sheet .dk-pop{bottom:84px}
+.dk-chat .dk-thread{min-height:96px}
+.dk-sheet .dk-go *{font-family:inherit;font-weight:inherit;color:inherit}
