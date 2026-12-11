@@ -11,11 +11,13 @@ let retryAction = null, dialogTrigger = null, savedDraft = null;
 
 function notice(message, kind = 'success', retry = null) {
   if (!$('overlay').hidden) {
+    // The invite sheet already says what happened; only errors need a line there.
+    if (kind !== 'error' && $('dialog').querySelector('.inv-sheet')) return;
     let box = $('dialog-status');
     if (!box) {
       box = document.createElement('div'); box.id = 'dialog-status'; box.className = 'msg';
       box.innerHTML = '<span></span><button class="linkbtn" type="button" hidden>Try again</button>';
-      $('dialog').querySelector('.adm-dialog-head').after(box);
+      $('dialog').querySelector('.adm-dialog-head, .inv-head').after(box);
     }
     box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     box.classList.toggle('err', kind === 'error');
@@ -566,8 +568,53 @@ async function createInvite(body) {
   const mailNote = r.existing ? '<br>This request already has an invite. No additional email was sent. You can copy the existing link.' : r.email?.sent ? `<br><b>Emailed to ${esc(r.email.to)}.</b>` : r.email?.to ? `<br>Email was not sent (${esc(r.email.reason)}). Send the link yourself.` : '';
   out.innerHTML = `${r.existing ? 'Existing invite' : 'Invite created'}: <b class="mono">${esc(r.code)}</b><br>Link to send: <span class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(r.link)}</span>${mailNote}<br><button class="linkbtn" type="button" data-copy="${esc(r.link)}">Copy invite link</button>`;
   out.scrollIntoView({ block: 'center' });
+  inviteSheet(r, body.label, body.name);
   if (refreshError) throw refreshError;
   return r;
+}
+
+/* After an invite is made: one sheet with the code, a copy button and ways to send the link. */
+const SH = {
+  copy: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  share: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>',
+  msg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5z"/></svg>',
+  wa: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.4-.3z"/></svg>',
+  mail: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6 8.5 7 8.5-7"/></svg>',
+};
+function inviteSheet(r, label, name) {
+  if (!r?.link) return;
+  const text = `Hi${name ? ` ${name.trim()}` : ''}, here is your BaseLattice invitation. Open this link to start planning with Rodo: ${r.link}`;
+  const enc = encodeURIComponent;
+  const status = r.existing ? 'This invite already existed. No new email was sent.'
+    : r.email?.sent ? `Emailed to ${r.email.to}. Inbox delivery is not confirmed.`
+    : r.email?.to ? 'The email was not sent. Send the link yourself below.' : 'Send the link below.';
+  const btn = (cls, href, icon, name) => href ? `<a class="inv-act ${cls}" href="${esc(href)}" target="_blank" rel="noopener"><span>${icon}</span>${name}</a>` : `<button class="inv-act ${cls}" type="button"><span>${icon}</span>${name}</button>`;
+  $('dialog').innerHTML = `<div class="inv-sheet">
+      <div class="inv-head"><h2 id="dialog-title">Invite ready</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+      ${label ? `<p class="inv-for">For ${esc(label)}</p>` : ''}
+      <button class="inv-code" type="button" aria-label="Copy invite link"><b class="mono">${esc(r.code)}</b>${SH.copy}</button>
+      <p class="inv-note">${esc(status)}</p>
+      <div class="inv-acts">
+        ${navigator.share ? btn('inv-share', '', SH.share, 'Share') : ''}
+        ${btn('inv-wa', `https://wa.me/?text=${enc(text)}`, SH.wa, 'WhatsApp')}
+        ${btn('inv-sms', `sms:?&body=${enc(text)}`, SH.msg, 'Messages')}
+        ${btn('inv-mail', `mailto:${r.email?.to ? enc(r.email.to) : ''}?subject=${enc('Your BaseLattice invitation')}&body=${enc(text)}`, SH.mail, 'Email')}
+      </div>
+    </div>`;
+  dialogTrigger = document.activeElement;
+  $('overlay').hidden = false;
+  document.querySelector('main').inert = true;
+  document.querySelector('header').inert = true;
+  document.body.style.overflow = 'hidden';
+  $('close').onclick = closeDialog;
+  $('close').focus();
+  const sh = $('dialog').querySelector('.inv-share');
+  if (sh) sh.onclick = () => navigator.share({ title: 'Your BaseLattice invitation', text }).catch(() => {});
+  $('dialog').querySelector('.inv-code').onclick = async e => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(r.link); } catch { prompt('Copy this link', r.link); return; }
+    b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 1400); notice('Invite link copied.');
+  };
 }
 
 function closeDialog() {
