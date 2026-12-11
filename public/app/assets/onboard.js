@@ -71,14 +71,22 @@ function syncCompact() {
   const on = document.body.classList.contains('chat-mode') && (h <= 480 || typing);
   if (document.body.classList.contains('iv-compact') === on) return;
   document.body.classList.toggle('iv-compact', on);
+  if (on) pinThread();
   const a = $('answer'); if (a) { a.style.height = 'auto'; a.style.height = `${Math.min(a.scrollHeight, on ? 80 : 168)}px`; }
+}
+/* While typing, keep Rodo's latest question in view as the keyboard opens and the visible area shrinks. */
+function pinThread() {
+  if (!document.activeElement?.closest?.('#composer')) return;
+  const t = $('thread'); if (!t) return;
+  t.scrollTop = t.scrollHeight;
+  requestAnimationFrame(() => { t.scrollTop = t.scrollHeight; });
 }
 document.addEventListener('focusin', () => { clearTimeout(compactBlur); syncCompact(); });
 // Wait a moment after blur, so a tap on Send lands before the layout grows back.
 document.addEventListener('focusout', () => { clearTimeout(compactBlur); compactBlur = setTimeout(syncCompact, 300); });
 if (window.visualViewport) {
   // iPhone keyboards scroll the page under the visible area; pin the chat to what is actually visible.
-  const fit = () => { const r = document.documentElement.style; r.setProperty('--vvh', `${visualViewport.height}px`); r.setProperty('--vvt', `${Math.max(0, visualViewport.offsetTop)}px`); if (document.body.classList.contains('chat-mode') && scrollY) scrollTo(0, 0); syncCompact(); };
+  const fit = () => { const r = document.documentElement.style; r.setProperty('--vvh', `${visualViewport.height}px`); r.setProperty('--vvt', `${Math.max(0, visualViewport.offsetTop)}px`); if (document.body.classList.contains('chat-mode') && scrollY) scrollTo(0, 0); syncCompact(); pinThread(); };
   visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); fit();
 } else addEventListener('resize', syncCompact);
 /* The server reports one active draft request. It does not report internal phases. */
@@ -459,7 +467,7 @@ function bindInterview() {
   if (t) {
     const keep = threadKeep, grew = !keep || keep.count !== S.messages.length || keep.sending !== sending;
     t.scrollTop = !keep || keep.follow || grew ? t.scrollHeight : keep.top;
-    answer.addEventListener('focus', () => { const follow = nearEnd(t); setTimeout(() => { if (follow) t.scrollTop = t.scrollHeight; }, 250); });
+    answer.addEventListener('focus', () => { [80, 300, 600].forEach(ms => setTimeout(pinThread, ms)); });
   }
   syncMapFocus(mapPanel);
 }
