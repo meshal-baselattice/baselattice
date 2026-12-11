@@ -1,0 +1,106 @@
+{
+  "scope": "Chromium previews with remote requests blocked; email-client inbox rendering not tested",
+  "checks": [
+    {
+      "id": "received",
+      "width": 320,
+      "pass": true,
+      "scrollWidth": 320,
+      "imagesLoaded": true
+    },
+    {
+      "id": "received",
+      "width": 375,
+      "pass": true,
+      "scrollWidth": 375,
+      "imagesLoaded": true
+    },
+    {
+      "id": "received",
+      "width": 680,
+      "pass": true,
+      "scrollWidth": 680,
+      "imagesLoaded": true
+    },
+    {
+      "id": "request",
+      "width": 320,
+      "pass": true,
+      "scrollWidth": 320,
+      "imagesLoaded": true
+    },
+    {
+      "id": "request",
+      "width": 375,
+      "pass": true,
+      "scrollWidth": 375,
+      "imagesLoaded": true
+    },
+    {
+      "id": "request",
+      "width": 680,
+      "pass": true,
+      "scrollWidth": 680,
+      "imagesLoaded": true
+    },
+    {
+      "id": "friends",
+      "width": 320,
+      "pass": true,
+      "scrollWidth": 320,
+      "imagesLoaded": true
+    },
+    {
+      "id": "friends",
+      "width": 375,
+      "pass": true,
+      "scrollWidth": 375,
+      "imagesLoaded": true
+    },
+    {
+      "id": "friends",
+      "width": 680,
+      "pass": true,
+      "scrollWidth": 680,
+      "imagesLoaded": true
+    },
+    {
+      "id": "access",
+      "width": 320,
+      "pass": true,
+      "scrollWidth": 320,
+      "imagesLoaded": true
+    },
+    {
+      "id": "access",
+      "width": 375,
+      "pass": true,
+      "scrollWidth": 375,
+      "imagesLoaded": true
+    },
+    {
+      "id": "access",
+      "width": 680,
+      "pass": true,
+      "scrollWidth": 680,
+      "imagesLoaded": true
+    },
+    {
+      "id": "review-index",
+      "width": 375,
+      "pass": true,
+      "scrollWidth": 375,
+      "variants": 4,
+      "frames": 8
+    },
+    {
+      "id": "review-index",
+      "width": 1280,
+      "pass": true,
+      "scrollWidth": 1280,
+      "variants": 4,
+      "frames": 8
+    }
+  ],
+  "passed": true
+}

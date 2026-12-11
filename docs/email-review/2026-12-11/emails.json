@@ -1,0 +1,38 @@
+[
+  {
+    "id": "received",
+    "label": "Request received",
+    "subject": "We’ve received your Rodo access request",
+    "preheader": "We’ll review your request and email an invitation if it’s approved.",
+    "text": "Hi Aisha,\n\nThanks for requesting early access to Rodo for Noor Interiors.\n\nWe’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.\n\nRodo is your AI business companion. When you get started, bring one decision or recurring problem you’d like to work through. Real examples and rough figures are enough.\n\nThe BaseLattice team\n\nHelp: hello@baselattice.com\nPrivacy notice: https://baselattice.com/privacy\nEarly-access terms: https://baselattice.com/terms",
+    "htmlFile": "received.html",
+    "textFile": "received.txt"
+  },
+  {
+    "id": "request",
+    "label": "Approved request invite",
+    "subject": "Your Rodo invite is ready",
+    "preheader": "Your early access is approved. Talk through your business and review a draft plan.",
+    "text": "Hi Aisha,\n\nYour early-access request for Noor Interiors is approved. Meet Rodo, your AI business companion from BaseLattice.\n\nStart with what your business does and one thing you’d like to work through. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.\n\nYour code: DEMO-ONLY\nStart with Rodo: https://baselattice.com/start?code=DEMO-ONLY\nYour code is filled in. Confirm on the next page to begin.\nUse your invitation before 10 January 2027 at 15:03 UAE time (UTC+4). Keep your code private.\n\nYour plan and workspace are free during early access. No payment details needed.\n\nThe answers you send are saved. Keep the private planning link shown in your conversation so you can return later.\n\nFor help getting started, email hello@baselattice.com.\n\nThe BaseLattice team\n\nHelp: hello@baselattice.com\nPrivacy notice: https://baselattice.com/privacy\nEarly-access terms: https://baselattice.com/terms",
+    "htmlFile": "request.html",
+    "textFile": "request.txt"
+  },
+  {
+    "id": "friends",
+    "label": "Friends and family invite",
+    "subject": "An early invite to try Rodo",
+    "preheader": "Bring a real business question. We’d love your honest feedback.",
+    "text": "Hi Sam,\n\nThanks for helping us try Rodo early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.\n\nBring one real business question: something you want to improve, decide or get moving. Rough figures and real examples are enough.\n\nYour code: DEMO-ONLY\nTry Rodo: https://baselattice.com/start?code=DEMO-ONLY\nYour code is filled in. Confirm on the next page to begin.\nUse your invitation before 10 January 2027 at 15:03 UAE time (UTC+4). Keep your code private.\n\nYour plan and workspace are free during early access. No payment details needed.\n\nThe answers you send are saved. Keep the private planning link shown in your conversation so you can return later.\n\nAfter you’ve tried it, email hello@baselattice.com with what felt useful or confusing. Your feedback will help us improve Rodo.\n\nThe BaseLattice team\n\nHelp: hello@baselattice.com\nPrivacy notice: https://baselattice.com/privacy\nEarly-access terms: https://baselattice.com/terms",
+    "htmlFile": "friends.html",
+    "textFile": "friends.txt"
+  },
+  {
+    "id": "access",
+    "label": "Workspace sign-in link",
+    "subject": "Your Rodo workspace sign-in link",
+    "preheader": "Your private sign-in link for your saved workspace. Use it once to sign in.",
+    "text": "Hi Aisha,\n\nHere’s your sign-in link for Noor Interiors. Open your saved workspace to review your priorities and continue with Rodo.\n\nOpen your workspace: https://baselattice.com/pilot?token=demo-preview-not-a-live-token\n\nThe next page asks you to confirm before signing in.\n\nThis sign-in link works once and expires at 11 December 2026 at 15:08 UAE time (UTC+4). Keep it private: it gives access to your workspace.\n\nIf the link has expired or been used, request a new one at https://baselattice.com/pilot. Your saved work stays in place.\n\nFor future visits, you can set a password in Settings.\n\nIf you didn’t request this link, you can ignore this email.\n\nThe BaseLattice team\n\nHelp: hello@baselattice.com\nPrivacy notice: https://baselattice.com/privacy\nEarly-access terms: https://baselattice.com/terms",
+    "htmlFile": "access.html",
+    "textFile": "access.txt"
+  }
+]
