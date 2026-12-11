@@ -1047,3 +1047,35 @@
   .marketing .rodo-hero-portrait picture{transform:translateX(4px)}
   .marketing .rodo-hero-name{text-indent:.12em}
 }
+
+/* Phone and tablet menu (founder direction 11 Dec 2026): a panel from the left with a short slide,
+   the page blurred behind it, links on top and the contact email at the bottom. */
+.nav-scrim{display:none}
+@media (max-width:1023px){
+  .nav-scrim{display:block;position:fixed;inset:0;z-index:59;background:rgb(0 0 0 / 42%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;transition:opacity .3s ease,visibility 0s linear .3s}
+  html.nav-open .nav-scrim{opacity:1;visibility:visible;transition:opacity .3s ease}
+  html.nav-open,html.nav-open body{overflow:hidden}
+  .marketing .mobile-nav,.marketing .mobile-nav[hidden]{position:fixed;top:0;bottom:0;left:0;z-index:60;display:flex;flex-direction:column;gap:0;width:min(84vw,340px);max-width:none;margin:0;padding:max(10px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));box-sizing:border-box;background:#070707;border-right:1px solid #1f1f1f;box-shadow:24px 0 60px rgb(0 0 0 / 55%);overflow-y:auto;transform:translateX(0);visibility:visible;transition:transform .34s cubic-bezier(.22,.8,.24,1)}
+  .marketing .mobile-nav[hidden]{transform:translateX(-104%);visibility:hidden;transition:transform .26s ease-in,visibility 0s linear .26s}
+  .marketing .mn-top{display:flex;align-items:center;gap:12px;min-height:54px;margin:0 0 14px}
+  .marketing .mn-top .brand{position:static;transform:none}
+  .marketing .mn-top .logo{height:30px;width:auto}
+  .marketing .mn-close{position:relative;width:44px;height:44px;margin-left:-12px;padding:0;border:0;background:transparent;color:#f2f2f2;cursor:pointer}
+  .marketing .mn-close span{position:absolute;left:12px;top:21px;width:20px;height:1.5px;background:currentColor}
+  .marketing .mn-close span:first-child{transform:rotate(45deg)}
+  .marketing .mn-close span:last-child{transform:rotate(-45deg)}
+  .marketing .mn-close:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .marketing .mobile-nav .mn-top a,.marketing .mobile-nav .mn-foot a{border-bottom:0}
+  .marketing .mn-close:focus:not(:focus-visible){outline:none}
+  .marketing .mobile-nav>a{padding:15px 0;border-bottom:1px solid #1a1a1a;font-size:16px;color:#ededed;text-decoration:none}
+  .marketing .mn-foot{display:grid;gap:6px;margin-top:auto;padding-top:32px;font-size:13px;line-height:1.5;color:#8a8a8a}
+  .marketing .mn-foot p{margin:0}
+  .marketing .mn-foot a{justify-self:start;padding:4px 0;font-size:15px;color:#ededed;text-decoration:underline;text-decoration-color:#555;text-underline-offset:4px}
+  .marketing .mn-foot span{margin-top:10px;font-size:12px;color:#6b6b6b}
+}
+@media (max-width:1023px) and (prefers-reduced-motion:reduce){.marketing .mobile-nav,.marketing .mobile-nav[hidden],.nav-scrim{transition:none!important}}
+/* Phones: the Meet Rodo group sits in the middle of the space between the header and the bottom bar. */
+@media (max-width:639px){
+  .marketing .first-screen>.hero2{flex:1 0 auto;justify-content:center;padding-top:13px}
+}
+@media (max-width:639px) and (max-height:700px){.marketing .first-screen>.hero2{padding-top:5px}}
