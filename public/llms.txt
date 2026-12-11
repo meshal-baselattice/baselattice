@@ -1,0 +1,35 @@
+# BaseLattice
+
+> BaseLattice makes Rodo, an AI business companion for founders and small-business owners. Rodo helps you talk through decisions, draft a business plan, and organise tasks, responsibilities and dates in one workspace. You review and approve every suggested change. Free during early access, by invitation.
+
+## What Rodo does
+
+- Talks through what is happening in your business, compares options and helps you choose a next step.
+- Drafts a business plan from a conversation in your own words.
+- Turns priorities into tasks, responsibilities and dates you can review.
+- Keeps track of priorities, commitments and risks in a workspace you return to as things change.
+- Suggests changes to your saved business information; nothing is saved until you approve it.
+
+## Who it is for
+
+Founders and small-business owners who want an ongoing companion for decisions, responsibilities and everyday work, without replacing the tools they already use. Rodo does not connect to accounting tools, CRM, email or messages.
+
+## Access and pricing
+
+- Free during early access, with no payment details. Request access at https://baselattice.com/start; requests are reviewed and an invitation code is emailed if approved.
+- One owner login per business in this version.
+- Rodo uses AI and can make mistakes; owners check suggestions before applying them.
+
+## Pages
+
+- [Home](https://baselattice.com/): what Rodo does, how it works and common questions
+- [About BaseLattice](https://baselattice.com/about): the company and its approach
+- [Sample plans](https://baselattice.com/sample): illustrative business action plans
+- [A plan in practice](https://baselattice.com/story): an illustrative business story
+- [Request free access](https://baselattice.com/start)
+- [Privacy notice](https://baselattice.com/privacy)
+- [Early-access terms](https://baselattice.com/terms)
+
+## Contact
+
+hello@baselattice.com

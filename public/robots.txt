@@ -1,0 +1,30 @@
+# BaseLattice. Public pages are open to search engines and AI assistants.
+# Private areas (workspaces, interviews, admin, API) are not for crawling.
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /pilot
+Disallow: /onboard
+Disallow: /resume/
+
+# AI search and assistants: welcome on the public pages (same rules as above).
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /pilot
+Disallow: /onboard
+Disallow: /resume/
+
+Sitemap: https://baselattice.com/sitemap.xml
