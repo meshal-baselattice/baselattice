@@ -24,9 +24,8 @@
   <link rel="canonical" href="https://baselattice.com/sample">
   <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/fonts.css">
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/marketing.css">
   <link rel="stylesheet" href="assets/sample.css">
@@ -35,12 +34,45 @@
   <script src="assets/consent.js" defer></script>
   <script src="assets/calc.js" defer></script>
 <script src="/assets/rodo-brand.js" defer></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebPage",
+ "@id": "https://baselattice.com/sample",
+ "url": "https://baselattice.com/sample",
+ "name": "Sample business action plans",
+ "inLanguage": "en",
+ "isPartOf": {
+  "@id": "https://baselattice.com/#website"
+ },
+ "publisher": {
+  "@id": "https://baselattice.com/#org"
+ },
+ "breadcrumb": {
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+   {
+    "@type": "ListItem",
+    "position": 1,
+    "name": "Home",
+    "item": "https://baselattice.com/"
+   },
+   {
+    "@type": "ListItem",
+    "position": 2,
+    "name": "Sample plans",
+    "item": "https://baselattice.com/sample"
+   }
+  ]
+ }
+}
+</script>
 </head>
 <body class="marketing sample-page">
 <a class="skip-link" href="#main">Skip to the sample plan</a>
 <header class="site-header">
   <div class="shell header-inner">
-    <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"></a>
+    <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup-sm.png" width="960" height="239" alt="BaseLattice"></a>
     <div class="header-actions"><a class="invite-link" href="/">Back to home</a><a class="btn header-cta" href="/start">Request free access</a></div>
   </div>
 </header>
@@ -125,14 +157,14 @@
       <div class="playbook-preview"><div class="playbook-top"><span class="document-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 12h8m-8 4h6" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span>YOUR PLAN IN PRACTICE</span></div><h3>How your team handles<br>a change request</h3><p>Client changes are part of the job. Your plan tells your team who acts, when, and what to say.</p><ol class="playbook-steps"><li><span aria-hidden="true">1</span><div><h4>Spot the change</h4><p>The site lead records what’s outside the agreed scope.</p></div></li><li><span aria-hidden="true">2</span><div><h4>Agree the price and timing</h4><p>The project manager gets client approval before work starts.</p></div></li><li><span aria-hidden="true">3</span><div><h4>Do the work. Invoice the change.</h4><p>Accounts has the approval and amount. Everything is ready to invoice.</p></div></li></ol><div class="client-message"><span class="overline">A MESSAGE YOUR TEAM CAN ADAPT</span><p>“Happy to include this. Here’s the additional cost and timing. Once you approve, we’ll get started.”</p><span>Always reviewed and sent by your team.</span></div></div></div>
       <noscript><p class="no-script-note">Enable JavaScript to adjust the example. At AED 250,000 and 8% extra work, AED 20,000 of extra work is worth agreeing upfront.</p></noscript>
     </section>
-    <section class="sp-block" aria-labelledby="p1-measure"><h3 id="p1-measure">What to measure</h3>
+    <section class="sp-block" aria-labelledby="p1-measure p1-title"><h3 id="p1-measure">What to measure</h3>
       <dl class="sp-measures">
         <div><dt>Project gross margin</dt><dd>Project revenue less direct costs, divided by revenue. Compare the agreed baseline with the latest forecast, then review actual costs after delivery. This excludes overheads and tax.</dd></div>
         <div><dt>Cash commitments</dt><dd>Expected receipts and committed payments by due date over the coming weeks, alongside overdue invoices. Record any expected gap and who will follow it up.</dd></div>
         <div><dt>Customer agreement</dt><dd>Percentage of scope changes with an agreed price and delivery impact before changed work is scheduled. This measures the approval process, not a profit result.</dd></div>
         <div><dt>Team capacity</dt><dd>Planned delivery hours compared with available hours, reviewed before another project is accepted. Investigate any gap instead of assuming the team can absorb it.</dd></div>
       </dl></section>
-    <section class="sp-block" aria-labelledby="p1-who"><h3 id="p1-who">Who does what</h3>
+    <section class="sp-block" aria-labelledby="p1-who p1-title"><h3 id="p1-who">Who does what</h3>
       <dl class="sp-roles"><div><dt>Owner</dt><dd>Approves the baseline, exceptions and new commitments after reviewing margin, cash and capacity.</dd></div><div><dt>Project lead</dt><dd>Maintains the scope and cost forecast, agrees changes and checks delivery capacity.</dd></div><div><dt>Site lead</dt><dd>Records requests before committing the team to additional work.</dd></div><div><dt>Accounts</dt><dd>Maintains payment dates, invoices at agreed milestones and flags overdue receipts or upcoming cash gaps.</dd></div></dl></section>
   </article>
 
@@ -164,14 +196,14 @@
         <li><b>Customer service lead</b> tags the reason for every return.</li>
         <li><b>Owner</b> reviews the numbers each Monday and decides where ad spend goes.</li>
       </ol></section>
-    <section class="sp-block" aria-labelledby="p2-measure"><h3 id="p2-measure">What to measure</h3>
+    <section class="sp-block" aria-labelledby="p2-measure p2-title"><h3 id="p2-measure">What to measure</h3>
       <dl class="sp-measures">
         <div><dt>Contribution margin</dt><dd>Revenue per order less product, delivery, return and advertising costs. Overheads are reviewed separately.</dd></div>
         <div><dt>Working capital</dt><dd>Cost of returned stock that has not yet been resold.</dd></div>
         <div><dt>Returns</dt><dd>Percentage of orders returned, by product and review period.</dd></div>
         <div><dt>Team follow-through</dt><dd>Percentage of returns with a reason recorded.</dd></div>
       </dl></section>
-    <section class="sp-block" aria-labelledby="p2-who"><h3 id="p2-who">Who does what</h3>
+    <section class="sp-block" aria-labelledby="p2-who p2-title"><h3 id="p2-who">Who does what</h3>
       <dl class="sp-roles"><div><dt>Owner</dt><dd>Sets the ad budget and the limits.</dd></div><div><dt>Store manager</dt><dd>Keeps the cost per order up to date.</dd></div><div><dt>Marketing</dt><dd>Moves ad spend to products that make money.</dd></div><div><dt>Customer service lead</dt><dd>Records return reasons and helps customers choose.</dd></div></dl></section>
   </article>
 
