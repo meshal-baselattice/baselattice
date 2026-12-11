@@ -2,22 +2,27 @@
 const $ = id => document.getElementById(id);
 const menuToggle = $('menu-toggle');
 const mobileNav = $('mobile-nav');
-function closeMenu() {
-  mobileNav.hidden = true;
-  menuToggle.setAttribute('aria-expanded', 'false');
-  menuToggle.setAttribute('aria-label', 'Open navigation');
-}
-menuToggle.addEventListener('click', () => {
-  const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+/* Phone menu: a panel that slides in from the left over a blurred page. It moves out of the
+   header first, because the header's blur would otherwise hold it inside the header. */
+document.body.append(mobileNav);
+const scrim = document.createElement('div');
+scrim.className = 'nav-scrim';
+document.body.append(scrim);
+function setMenu(open) {
   mobileNav.hidden = !open;
+  document.documentElement.classList.toggle('nav-open', open);
   menuToggle.setAttribute('aria-expanded', String(open));
   menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
-});
+  if (open) mobileNav.querySelector('.mn-close')?.focus({ preventScroll: true, focusVisible: false });
+}
+const closeMenu = () => setMenu(false);
+menuToggle.addEventListener('click', () => setMenu(menuToggle.getAttribute('aria-expanded') !== 'true'));
+mobileNav.querySelector('.mn-close')?.addEventListener('click', () => { closeMenu(); menuToggle.focus(); });
 mobileNav.addEventListener('click', event => { if (event.target.closest('a')) closeMenu(); });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !mobileNav.hidden) { closeMenu(); menuToggle.focus(); }
 });
-document.addEventListener('click', event => { if (!event.target.closest('.site-header')) closeMenu(); });
+document.addEventListener('click', event => { if (!event.target.closest('.site-header, #mobile-nav')) closeMenu(); });
 matchMedia('(min-width: 1024px)').addEventListener('change', event => { if (event.matches) closeMenu(); });
 
 const previews = {
