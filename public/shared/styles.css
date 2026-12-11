@@ -4,7 +4,7 @@
    IDEA    a strategy framework sheet: stages, signals, actions, measures on a fine lattice
    PICTURE the framework map (value and risk per stage, signal to action) drawn large
    COLOUR  white and near-black, inverted bands for emphasis, greys for structure
-   TYPE    Geist 600 display + Geist text, Geist Mono for figures and times
+   TYPE    Geist display/text, Geist Mono figures, Erica One for the Rodo name only
    LAYOUT  mobile first: one column, goal and action inside the first screen; columns from 760px */
 
 :root{color-scheme:dark;--bg:#050505;--ink:#f5f5f5;--mute:#aaaaaa;--line:#2a2a2a;--soft:#161616;--card:#101010;--accent:#ffffff}
@@ -14,6 +14,8 @@
 [hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+[data-rodo-word-run]{pointer-events:none}
+.rodo-word,.erica-one-regular{font-family:"Erica One",sans-serif;font-weight:400;font-style:normal;font-synthesis:none;letter-spacing:normal}
 img{max-width:100%;height:auto;display:block}
 h1,h2,h3{font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
 h1{font-size:clamp(32px,8.4vw,60px);line-height:1.04}

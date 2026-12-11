@@ -87,7 +87,7 @@ previewTabs.forEach((tab, index) => {
 
 // The extra-work calculator now lives on the sample page (calc.js).
 
-if ('IntersectionObserver' in window) {
+if ('IntersectionObserver' in window && $('mobile-start')) {
   let heroVisible = true;
   let footerVisible = false;
   const stickyStart = $('mobile-start');

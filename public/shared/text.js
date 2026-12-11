@@ -11,6 +11,12 @@
   let map = {};
   let seenAny = false;  // nothing to swap until some wording has been published
   const seen = new WeakMap();   // node -> { text: original, applied: what we wrote }
+  const BRAND_RUN = '[data-rodo-word-run]';
+  // Font decoration keeps complete copy keys, even when the character name is styled.
+  document.addEventListener('rodo:word-run', event => {
+    const { source, run } = event.detail || {};
+    if (source && run) seen.set(run, seen.get(source) || { text: source.nodeValue, applied: null });
+  });
 
   // A preview link (?text-preview=…) shows the uploaded, unpublished wording for this browser tab only.
   let preview = null;
@@ -24,7 +30,7 @@
   function swap(current, store) {
     // Text set by the page itself since our last change is the new original.
     let s = store();
-    if (!s || (s.applied !== null && current !== s.applied)) s = { text: current, applied: null };
+    if (!s || current !== (s.applied ?? s.text)) s = { text: current, applied: null };
     const key = norm(s.text), want = key && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
     let next = s.text;
     if (want !== null) { const lead = s.text.match(/^\s*/)[0], trail = s.text.match(/\s*$/)[0]; next = lead + want + trail; s.applied = next; }
@@ -33,10 +39,17 @@
   }
   function text(node) {
     const p = node.parentNode;
-    if (!p || SKIP.has(p.nodeName) || p.closest?.('svg,[contenteditable],[data-text-keep]')) return;
+    if (!p || SKIP.has(p.nodeName) || p.closest?.(`svg,[contenteditable],[data-text-keep],${BRAND_RUN}`)) return;
     const [s, next] = swap(node.nodeValue, () => seen.get(node));
     seen.set(node, s);
     if (node.nodeValue !== next) node.nodeValue = next;
+  }
+  function brandRun(el) {
+    if (el.closest('svg,[contenteditable],[data-text-keep]')) return;
+    const [s, next] = swap(el.textContent, () => seen.get(el));
+    seen.set(el, s);
+    if (el.textContent !== next) el.textContent = next;
+    window.RodoBrand?.decorateRun(el);
   }
   function attrs(el) {
     if (!el.getAttribute || el.closest?.('[data-text-keep]')) return;
@@ -52,15 +65,19 @@
   function walk(root) {
     if (root.nodeType === 3) return text(root);
     if (root.nodeType !== 1 && root.nodeType !== 9) return;
+    if (root.matches?.(BRAND_RUN)) return brandRun(root);
     if (root.nodeType === 1) { if (SKIP.has(root.nodeName)) return; attrs(root); }
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? text(n) : attrs(n);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? text(n) : n.matches?.(BRAND_RUN) ? brandRun(n) : attrs(n);
   }
   const all = () => walk(document.documentElement);
 
   new MutationObserver(list => {
     if (!Object.keys(map).length && !seenAny) return;
     for (const m of list) {
+      const parent = m.target.nodeType === 3 ? m.target.parentElement : m.target;
+      const run = parent?.closest?.(BRAND_RUN);
+      if (run && m.type !== 'attributes') { brandRun(run); continue; }
       if (m.type === 'characterData') text(m.target);
       else if (m.type === 'attributes') attrs(m.target);
       else m.addedNodes.forEach(walk);

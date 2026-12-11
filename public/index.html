@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-home-theme="dark">
 <head>
   <meta charset="utf-8">
 <script src="assets/text.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050505">
-  <title>BaseLattice | Business planning with Rodo</title>
-  <meta name="description" content="Talk to Rodo, your AI planning assistant, review a draft plan and keep your next steps in your workspace. Free during early access, by invitation.">
+  <title>Meet Rodo | BaseLattice</title>
+  <meta name="description" content="Meet Rodo, your business companion. Make decisions, organise who does what and keep track of everyday work. Request free early access, by invitation.">
   <link rel="canonical" href="https://baselattice.com/">
-  <meta property="og:title" content="BaseLattice | Business planning with Rodo">
-  <meta property="og:description" content="Talk to Rodo, your AI planning assistant, review a draft plan and keep your next steps in your workspace. Free during early access, by invitation.">
+  <meta property="og:title" content="Meet Rodo. Grow together. | BaseLattice">
+  <meta property="og:description" content="Your business companion, helping you make decisions, organise who does what and keep track of everyday work.">
   <meta property="og:url" content="https://baselattice.com/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://baselattice.com/assets/logo-lockup.png">
@@ -17,14 +17,19 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Erica+One&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/marketing.css">
+  <link rel="stylesheet" href="assets/rodo-micro.css">
+  <link rel="stylesheet" href="assets/rodo-motion.css">
   <script src="assets/track.js" defer></script>
 <script src="assets/site.js" defer></script>
+<script src="assets/rodo-micro.js" defer></script>
 <link rel="stylesheet" href="assets/lattice-background.css">
 <script src="assets/lattice-background.js" defer></script>
 <script src="assets/consent.js" defer></script>
+<script src="/assets/rodo-brand.js" defer></script>
+<link rel="stylesheet" href="assets/home-themes.css">
 </head>
 <body class="marketing">
 <a class="skip-link" href="#top">Skip to content</a>
@@ -32,22 +37,36 @@
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice, strategy and research"></a>
-    <nav class="desktop-nav" aria-label="Main navigation"><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/pilot">Sign in</a></nav>
+    <nav class="desktop-nav" aria-label="Main navigation"><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/pilot">Sign in</a></nav>
     <div class="header-actions"><a class="invite-link" href="/start?invite=1">I have a code</a><a class="btn header-cta" href="/start">Request free access</a><button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation"><span></span><span></span></button></div>
   </div>
-  <nav class="mobile-nav shell" id="mobile-nav" aria-label="Mobile navigation" hidden><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/sample">Sample plans</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav>
+  <nav class="mobile-nav shell" id="mobile-nav" aria-label="Mobile navigation" hidden><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/sample">Sample plans</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav>
 </header>
   <section class="hero2 shell" id="top" tabindex="-1" aria-labelledby="hero-title">
+    <figure class="rodo-hero-portrait">
+      <span class="rodo-micro-art" data-micro-auto="true" data-head-motion="true" data-grid-hint="true"><picture><img src="assets/rodo-neutral.webp" alt="Rodo" width="373" height="520" decoding="async" fetchpriority="high"></picture></span>
+    </figure>
     <div class="hero2-copy">
-      <p class="hero2-eyebrow">Business planning for owners · Early access</p>
-      <h1 id="hero-title">Get a plan for <span class="nowrap">what to do</span> next.</h1>
-      <p class="hero2-text">Talk to Rodo, your AI planning assistant, about an idea or a problem in your business. Review a draft plan, then keep your next steps in one workspace.</p>
-      <div class="hero2-actions"><a class="btn primary-cta" href="/start">Request free access</a><a class="hero2-link" href="#how">See how it works <span aria-hidden="true">→</span></a></div>
-      <p class="hero2-note">Free during early access. No payment details needed. We’ll review your request and email you a code if approved. <a href="/terms">Early-access terms</a></p>
+      <p class="hero2-eyebrow">Rodo by BaseLattice · Early access</p>
+      <h1 id="hero-title"><span class="rodo-hero-name">Meet Rodo.</span><span class="rodo-hero-benefit">Grow together.</span></h1>
+      <p class="hero2-text">Your business companion, helping you make decisions, organise who does what and keep track of everyday work.</p>
+      <div class="hero2-actions"><a class="btn primary-cta" href="/start">Request free access</a><a class="hero2-link hero-mobile-copy" href="#how">See how it works <span aria-hidden="true">→</span></a><a class="hero2-link hero-desktop-copy" href="#benefits">See how Rodo helps <span aria-hidden="true">→</span></a></div>
+      <p class="hero2-note">Free during early access. No payment details. We review requests and email a code if approved. <a href="/terms">Early-access terms</a></p>
     </div>
+  </section>
+</div>
+<main id="main">
+  <section class="section-space shell" id="benefits" aria-labelledby="benefits-title">
+    <div class="section-heading"><div><p class="eyebrow">YOUR BUSINESS, WITH RODO</p><h2 id="benefits-title">Help for the decisions and work ahead.</h2></div><p>Talk through your goals, organise the work and return to Rodo as things change.</p></div>
+    <ul class="how3">
+      <li><span class="how3-n" aria-hidden="true">✓</span><div><h3>Work through a decision</h3><p>Talk through what’s happening, compare your options and choose your next step.</p></div></li>
+      <li><span class="how3-n" aria-hidden="true">✓</span><div><h3>Organise who does what</h3><p>Turn your priorities into tasks, responsibilities and dates you can review.</p></div></li>
+      <li><span class="how3-n" aria-hidden="true">✓</span><div><h3>Keep track as things change</h3><p>Review what needs attention in your saved business information and decide what to do next.</p></div></li>
+    </ul>
+  </section>
+  <section class="rodo-example-section shell" aria-label="See how Rodo helps">
     <article class="hero-example" id="examples" aria-labelledby="hx-title">
-      <p class="hx-tag">Example: a late payment</p><span class="hx-who">Rodo, AI assistant</span>
-      <picture class="hx-rodo" aria-hidden="true"><source media="(min-width: 1000px)" srcset="assets/rodo-note-still.webp 2x" width="72" height="101"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="72" height="101" decoding="async"></picture>
+      <p class="hx-tag">Example: a late payment</p><span class="hx-who">With Rodo</span>
       <h2 class="visually-hidden" id="hx-title">Example: a customer is paying late</h2>
       <ol class="hx-steps">
         <li><span class="hx-label">What changed</span><p>A customer is paying late and has asked for more work.</p></li>
@@ -57,19 +76,29 @@
       <p class="hx-foot">A made-up example, not a customer result. You check the details and decide.</p>
     </article>
   </section>
-</div>
-<main id="main">
+  <section class="rodo-example-section shell" aria-labelledby="launch-example-title">
+    <article class="hero-example">
+      <p class="hx-tag">Example: a new service</p><span class="hx-who">With Rodo</span>
+      <h2 class="visually-hidden" id="launch-example-title">Example: organise a new service launch</h2>
+      <ol class="hx-steps">
+        <li><span class="hx-label">Your goal</span><p>“We want to launch a new service next month. Help me organise what needs to happen.”</p></li>
+        <li><span class="hx-label">A draft to review</span><p>Rodo helps you break the launch into tasks, suggest who does what and set dates.</p></li>
+        <li><span class="hx-label">Keep moving</span><p>Save the steps you approve. Return to your workspace to review progress and talk through what changes.</p></li>
+      </ol>
+      <p class="hx-foot">A made-up example, not a customer result. You review and save each suggested change.</p>
+    </article>
+  </section>
   <section class="process-section" id="how" aria-labelledby="how-title"><div class="shell section-space">
-    <div class="section-heading"><div><p class="eyebrow">HOW IT WORKS</p><h2 id="how-title">From a conversation to a plan you can use.</h2></div><p>Start with an idea, a difficult decision or a problem that keeps coming back.</p></div>
+    <div class="section-heading"><div><p class="eyebrow">HOW IT WORKS</p><h2 id="how-title">Start with your business. Keep moving with Rodo.</h2></div><p>Start with a conversation, review your plan and keep working through what comes next.</p></div>
     <ol class="how3">
       <li><span class="how3-n" aria-hidden="true">1</span><div><h3>Talk through your business</h3><p>Tell Rodo what your business does, how work gets done and what you want to achieve. Use your own words and real examples.</p></div></li>
       <li><span class="how3-n" aria-hidden="true">2</span><div><h3>Check your draft plan</h3><p>Review the priorities, risks, actions and who will do what. Correct mistakes and ask for changes before you approve it.</p></div></li>
-      <li><span class="how3-n" aria-hidden="true">3</span><div><h3>Keep track of your next steps</h3><p>Use your workspace to track priorities, tasks, commitments and risks. Review any changes Rodo suggests before saving them to your business records.</p></div></li>
+      <li><span class="how3-n" aria-hidden="true">3</span><div><h3>Keep working with Rodo</h3><p>Use your workspace to track tasks, responsibilities, commitments and risks. Talk through new decisions and review Rodo’s suggested changes before saving them.</p></div></li>
     </ol>
     <div class="process-bottom"><p><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>You decide what to do. Rodo can make mistakes or miss important details.</p><a class="btn" href="/start">Request free access</a></div>
   </div></section>
   <section class="section-space shell about-section" id="about" aria-labelledby="about-title">
-    <div class="section-heading"><div><p class="eyebrow">SAMPLE PLANS</p><h2 id="about-title">See what your plan could look like.</h2></div><p>Browse sample plans before you request access. <a class="text-link" href="/sample">See sample plans <span aria-hidden="true">→</span></a></p></div>
+    <div class="section-heading"><div><p class="eyebrow">SAMPLE PLANS</p><h2 id="about-title">See what your plan could look like.</h2></div><p>Your plan is a starting point for the work ahead. Browse sample plans before you request access. <a class="text-link" href="/sample">See sample plans <span aria-hidden="true">→</span></a></p></div>
   </section>
   <section class="section-space shell questions-section" id="faq" aria-labelledby="faq-title">
     <div class="questions-intro"><h2 id="faq-title">Before you start</h2><p>We review access requests. Rodo uses AI, so check its suggestions against what you know about your business.</p>
@@ -78,18 +107,18 @@
     <div class="owner-faq">
       <details><summary>How do I get access?</summary><p>Request access with your name, email, business name and business type. We’ll review your request and email you an invitation code if approved. Use the code to get started with Rodo.</p></details>
       <details><summary>Is BaseLattice free?</summary><p>Your plan and workspace are free during early access, with no payment details required. Free access is not guaranteed after early access. We’ll explain any future pricing separately. <a href="/terms">Read the early-access terms</a>.</p></details>
-      <details><summary>Who is it for?</summary><p>Founders and small-business owners who want help thinking through a decision, making a plan or keeping track of what needs to happen next.</p></details>
-      <details><summary>Will it replace my current systems?</summary><p>You can keep using your existing tools. BaseLattice gives you a business conversation, a plan to review and a workspace for next steps. It does not automatically connect to your accounting tools, CRM, email or messages.</p></details>
+      <details><summary>Who is it for?</summary><p>Founders and small-business owners who want an ongoing business companion to help with decisions, responsibilities and everyday work.</p></details>
+      <details><summary>Will it replace my current systems?</summary><p>You can keep using your existing tools. Rodo helps you think through decisions and organise work in your BaseLattice workspace. It does not automatically connect to your accounting tools, CRM, email or messages.</p></details>
       <details><summary>What should I prepare?</summary><p>Bring a short description of your business, what you want to achieve and a few examples of what’s working or getting in the way. Rough figures are fine. Use roles instead of customer or staff names. The answers you send are saved so you can return later.</p></details>
-      <details><summary>What does Rodo do?</summary><p>Rodo asks questions, drafts your business plan and suggests changes to your workspace. Your conversation is saved. Rodo uses AI, so it can make mistakes or miss details. Check the facts and choose which suggested changes to apply.</p></details>
+      <details><summary>What does Rodo do?</summary><p>Rodo helps you think through decisions, draft a business plan and organise tasks and responsibilities. It uses the information you save to help you review what needs attention and suggests changes for you to approve. Your conversation is saved. Rodo uses AI, so check its suggestions for mistakes or missing details before you apply them.</p></details>
       <details><summary>Can my team sign in?</summary><p>There’s one owner login in this version. Adding people or responsibilities doesn’t give them access. You can share your approved plan.</p></details>
       <details><summary>How is my business information handled?</summary><p>BaseLattice saves your conversations and workspace records. Hosting and AI providers process information needed to run the service. <a href="/privacy">Read the privacy notice</a> for details about who can access your information, downloads, deletion and records that may be kept.</p></details>
       <details id="offers"><summary>Can I ask for human support?</summary><p>Yes. You can ask about guided support for your business. We’ll agree whether we can help, what’s included, timing and any cost before support begins. Requesting early access doesn’t book support. <a href="/start?offer=pilot">Ask about guided support</a>.</p></details>
     </div>
   </section>
-  <section class="closing-section"><div class="shell closing-inner"><div><h2>Get a plan for what to do next.</h2><p>Request free early access. If approved, we’ll email you a code to get started with Rodo. No payment details needed.</p></div><div class="closing-action"><a class="btn" href="/start">Request free access</a><a class="closing-pilot" href="/terms">Early-access terms <span aria-hidden="true">→</span></a></div></div></section>
+  <section class="closing-section"><div class="shell closing-inner"><div><h2>Take your next step with Rodo.</h2><p>Request free early access. If approved, we’ll email you a code to get started with Rodo. No payment details needed.</p></div><div class="closing-action"><a class="btn" href="/start">Request free access</a><a class="closing-pilot" href="/terms">Early-access terms <span aria-hidden="true">→</span></a></div></div></section>
 </main>
-<footer class="site-footer shell"><div class="footer-top"><div><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice" loading="lazy"></a><p>Business planning with Rodo.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a></div><nav aria-label="Footer navigation"><a href="/privacy">Privacy</a><a href="/terms">Early-access terms</a><a href="#" data-cookie-settings>Cookie settings</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav></div><div class="footer-bottom"><span>© 2026 BaseLattice</span></div></footer>
+<footer class="site-footer shell"><div class="footer-top"><div><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/logo-lockup.png" width="960" height="239" alt="BaseLattice" loading="lazy"></a><p>Your business companion, by BaseLattice.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a></div><nav aria-label="Footer navigation"><a href="/about">About us</a><a href="/privacy">Privacy</a><a href="/terms">Early-access terms</a><a href="#" data-cookie-settings>Cookie settings</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav></div><div class="footer-bottom"><span>© 2026 BaseLattice</span></div></footer>
 <div class="mobile-start" id="mobile-start" hidden><div><strong>Free early access</strong><span>Access is reviewed</span></div><a class="btn" href="/start">Request free access</a></div>
 </body>
 </html>

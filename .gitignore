@@ -7,3 +7,6 @@ godaddy
 .aws-sam/
 *accessKeys*.csv
 *credentials*.csv
+
+# Local review files (screenshots, checks)
+work/

@@ -1,0 +1,51 @@
+/* Reused from 700bd97:public/app/assets/voice.css (rd-gentle-look).
+   Fixed body / moving head geometry follows the existing Voice.avatar split.
+   Only components explicitly opting into head motion use the quiet loop. */
+.rodo-micro-head{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
+.rodo-micro-head-image{display:none;width:100%;height:100%;max-width:none;user-select:none;-webkit-user-drag:none}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true] .rodo-micro-body{clip-path:inset(51% 0 0 0)}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true] .rodo-micro-head-image{display:block}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true] .rodo-micro-head{
+  clip-path:inset(0 0 46% 0);
+  transform-origin:50% 52%;
+  animation:rd-gentle-look 9.6s ease-in-out infinite;
+  animation-play-state:paused;
+}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true][data-head-playing=true] .rodo-micro-head{animation-play-state:running}
+@keyframes rd-gentle-look{
+  0%,100%{transform:rotate(0)}
+  28%{transform:rotate(-1.4deg)}
+  72%{transform:rotate(1.4deg)}
+}
+/* A broad, head-centered light softly reveals the grid around the whole character.
+   Only the reveal drifts; background lines stay registered to the page lattice. */
+.rodo-grid-field{position:absolute;opacity:0;overflow:hidden;pointer-events:none;z-index:0}
+.rodo-grid-field svg{display:block;width:100%;height:100%;overflow:hidden}
+.rodo-grid-light-source{transform-box:view-box}
+.rodo-grid-light-line{fill:none;stroke:rgb(var(--rodo-grid-ink,255 255 255) / 14%);stroke-width:1}
+.rodo-grid-light-tile{fill:rgb(var(--rodo-grid-ink,255 255 255) / 2%)}
+.rodo-grid-light-wash{fill:rgb(var(--rodo-grid-ink,255 255 255) / .7%)}
+.lattice-background[data-rodo-field=true] .lattice-background__cell{display:none}
+.rodo-micro-art[data-grid-hint=true] picture{position:relative;z-index:1}
+.rodo-micro-art[data-grid-hint=true] .rodo-micro-head{z-index:2}
+.marketing .hero2-copy{position:relative;z-index:3}
+.rodo-micro-art[data-grid-ready=true][data-head-ready=true][data-head-motion=true] .rodo-grid-field{opacity:1}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true] .rodo-grid-light-source{animation:rd-grid-light 9.6s ease-in-out infinite paused}
+.rodo-micro-art[data-head-ready=true][data-head-motion=true][data-head-playing=true] .rodo-grid-light-source{animation-play-state:running}
+@keyframes rd-grid-light{
+  0%,100%{transform:translate(0,0)}
+  28%{transform:translate(calc(-1 * var(--rodo-light-travel,4px)),calc(-1 * var(--rodo-light-rise,1px)))}
+  72%{transform:translate(var(--rodo-light-travel,4px),var(--rodo-light-rise,1px))}
+}
+body.marketing .lattice-background::before{
+  opacity:.18;
+  -webkit-mask-image:linear-gradient(to top,#000,transparent min(30vh,260px));
+  mask-image:linear-gradient(to top,#000,transparent min(30vh,260px));
+}
+body.marketing .lattice-background::after{display:none}
+@supports not ((mask-image:radial-gradient(#000,transparent)) or (-webkit-mask-image:radial-gradient(#000,transparent))){.rodo-grid-field{display:none}}
+@media(prefers-reduced-motion:reduce){
+  .rodo-micro-art[data-head-ready=true][data-head-motion=true] .rodo-micro-body{clip-path:none}
+  .rodo-micro-art .rodo-micro-head{display:none;animation:none!important}
+  .rodo-grid-light-source{animation:none!important;transform:none!important}
+}

@@ -26,8 +26,8 @@ body.has-lattice-background {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, rgb(255 255 255 / 16%) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 16%) 1px, transparent 1px);
+    linear-gradient(to right, rgb(var(--lattice-ink,255 255 255) / 16%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--lattice-ink,255 255 255) / 16%) 1px, transparent 1px);
   background-size: var(--lattice-size) var(--lattice-size);
   transition: opacity 280ms ease-out;
 }
@@ -90,6 +90,11 @@ body.has-lattice-background {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lattice-background::after,
+  .lattice-background__cell {
+    display: none;
+  }
+
   .lattice-background::before,
   .lattice-background::after,
   .lattice-background__cell {

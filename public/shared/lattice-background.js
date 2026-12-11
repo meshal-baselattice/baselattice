@@ -13,7 +13,7 @@
     document.body.classList.add('has-lattice-background');
     document.body.prepend(layer);
 
-    const gridSize = parseFloat(getComputedStyle(layer).getPropertyValue('--lattice-size')) || 64;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
     let fadeTimer = 0;
     let x = -500;
@@ -27,6 +27,7 @@
     };
 
     const reveal = event => {
+      if (reducedMotion.matches || layer.dataset.rodoField === 'true') return;
       if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       clearTimeout(fadeTimer);
       x = event.clientX;
@@ -34,6 +35,8 @@
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        if (reducedMotion.matches) return;
+        const gridSize = parseFloat(getComputedStyle(layer).getPropertyValue('--lattice-size')) || 64;
         layer.style.setProperty('--lattice-x', `${x}px`);
         layer.style.setProperty('--lattice-y', `${y}px`);
         layer.style.setProperty('--lattice-cell-x', `${Math.floor(x / gridSize) * gridSize}px`);
@@ -43,6 +46,7 @@
     };
 
     const release = event => {
+      if (reducedMotion.matches) return;
       if (event.pointerType === 'mouse') return;
       clearTimeout(fadeTimer);
       fadeTimer = setTimeout(hide, 800);
@@ -56,6 +60,7 @@
       if (event.pointerType !== 'touch') hide();
     }, { passive: true });
     window.addEventListener('blur', hide);
+    reducedMotion.addEventListener('change', hide);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) hide();
     });

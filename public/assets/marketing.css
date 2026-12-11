@@ -823,48 +823,16 @@
   .marketing .process-bottom .btn,.marketing #offers .offer:not(.offer-pilot) .btn,.marketing .closing-action>.btn{display:none}
 }
 
-/* Hero: Rodo leads the first impression. Hops in, breathes, looks around. */
-@property --nod{syntax:'<angle>';inherits:false;initial-value:0deg}
 .marketing .nowrap{white-space:nowrap}
-.marketing .hero-rodo{--rh:96px;height:var(--rh);margin:0 0 18px;transform-origin:50% 100%;animation:hr-enter 1.1s cubic-bezier(.2,.8,.25,1) both,hr-hop 9s ease-in-out 2.6s infinite}
-.marketing .hero-rodo .hr{display:inline-grid;height:var(--rh);transform-origin:50% 100%;animation:hr-breathe 3.6s ease-in-out 1.1s infinite}
-.marketing .hero-rodo img{grid-area:1/1;height:var(--rh);width:auto;display:block;user-select:none;-webkit-user-drag:none}
-.marketing .hero-rodo .hr-body{clip-path:inset(51% 0 0 0)}
-.marketing .hero-rodo .hr-head{clip-path:inset(0 0 46% 0);transform-origin:50% 52%;transform:rotate(var(--nod));animation:hr-look 8s ease-in-out 1.2s infinite}
-.marketing .hero2-trust,.marketing .hero2-cue{display:none}
-@keyframes hr-enter{0%{opacity:0;transform:translateY(40px) scale(.82)}55%{opacity:1;transform:translateY(-8px) scale(1.03,.98)}75%{transform:scale(1.04,.95)}100%{transform:none}}
-@keyframes hr-hop{0%,84%,100%{transform:none}87%{transform:scale(1.04,.94)}91%{transform:translateY(-12px) scale(.97,1.04)}95%{transform:scale(1.05,.94)}98%{transform:scale(.99,1.01)}}
-@keyframes hr-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.012,1.022)}}
-@keyframes hr-look{0%,100%{--nod:0deg}14%,26%{--nod:-5deg}36%{--nod:2deg}48%,58%{--nod:6deg}68%{--nod:-1.5deg}80%{--nod:0deg}}
-@keyframes hr-rise{from{opacity:0;transform:translateY(12px)}}
-@keyframes hr-cue{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
-@media (min-width:1024px){.marketing .hero-rodo{--rh:120px}}
 /* Phones: one calm, centred first screen. */
 @media (max-width:639px){
   .marketing .hero2-copy{position:relative;align-items:center;text-align:center;justify-content:center;padding:0 0 64px}
-  .marketing .hero-rodo{--rh:150px;margin:0 0 22px}
   .marketing .hero2 h1{font-size:clamp(38px,11vw,46px);line-height:1.02;letter-spacing:-.04em;max-width:11ch;margin-inline:auto}
   .marketing .hero2-text{max-width:30ch;margin:16px auto 28px;text-wrap:balance}
   .marketing .hero2-actions{width:100%;gap:8px}
-  .marketing .hero2-trust{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:13px;color:#8a8a8a}
-  .marketing .hero2-cue{display:flex;flex-direction:column;align-items:center;gap:2px;position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#7d7d7d;text-decoration:none;animation:hr-rise .8s .8s both}
-  .marketing .hero2-cue svg{animation:hr-cue 2s ease-in-out 1.6s infinite}
 }
-@media (max-width:639px) and (max-height:700px){.marketing .hero-rodo{--rh:108px;margin-bottom:14px}.marketing .hero2-text{margin:12px auto 20px}}
-@media (prefers-reduced-motion:reduce){.marketing .hero-rodo,.marketing .hero-rodo *,.marketing .hero2 *{animation:none!important}}
-
-/* Rodo's face: soft lids that blink, happy eyes and a light blush when excited. Follows the head. */
-.hr-lids{grid-area:1/1;height:var(--rh);width:auto;overflow:visible;pointer-events:none;clip-path:inset(0 0 46% 0);transform-origin:50% 52%}
-.hr-lids .lid{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 0;animation:rodo-blink 11s linear 1.8s infinite}
-.hr-lids .lo{transform:scaleY(0);transform-box:fill-box;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.2,.8,.25,1)}
-.hr-lids .blush{opacity:0;transition:opacity .5s}
-.is-excited .hr-lids .lo{transform:scaleY(1)}
-.is-excited .hr-lids .lid{animation:none;transform:scaleY(0)}
-.is-excited .hr-lids .blush{opacity:.6}
-@keyframes rodo-blink{0%,44%{transform:scaleY(0)}45.4%{transform:scaleY(1)}46.8%,92%{transform:scaleY(0)}93.2%{transform:scaleY(1)}94.4%{transform:scaleY(0)}95.6%{transform:scaleY(1)}96.8%,100%{transform:scaleY(0)}}
-@media (prefers-reduced-motion:reduce){.hr-lids .lid{animation:none!important}}
-
-.marketing .hero-rodo .hr-lids{transform:rotate(var(--nod));animation:hr-look 8s ease-in-out 1.2s infinite}
+@media (max-width:639px) and (max-height:700px){.marketing .hero2-text{margin:12px auto 20px}}
+@media (prefers-reduced-motion:reduce){.marketing .hero2 *{animation:none!important}}
 
 /* Phones: the lattice is part of the first impression. Clearer lines, higher reach, and a slow drifting glow. */
 @media (max-width:639px){
@@ -877,36 +845,13 @@
 @keyframes lattice-drift{0%{--glow-x:22%;--glow-y:78%}35%{--glow-x:70%;--glow-y:62%}70%{--glow-x:58%;--glow-y:88%}100%{--glow-x:30%;--glow-y:55%}}
 @media (prefers-reduced-motion:reduce){body.has-lattice-background .lattice-background::after{animation:none!important}}
 
-/* Small moods on their own: a thoughtful glance now and then, and a warm smile with rosy cheeks. */
-.hr-lids .look{opacity:0;animation:rodo-glance 13s ease-in-out 4s infinite}
-.hr-lids .lo{animation:rodo-smile 19s ease-in-out 7s infinite}
-.hr-lids .blush{animation:rodo-rosy 19s ease-in-out 7s infinite}
-.is-thinking .hr-lids .look{animation:none;opacity:1}
-.is-thinking .hr-lids .lo,.is-thinking .hr-lids .blush{animation:none}
-.is-excited .hr-lids .lo,.is-excited .hr-lids .blush{animation:none}
-@keyframes rodo-glance{0%,58%{opacity:0}60%,74%{opacity:1}76%,100%{opacity:0}}
-@keyframes rodo-smile{0%,40%{transform:scaleY(0)}43%,55%{transform:scaleY(1)}58%,100%{transform:scaleY(0)}}
-@keyframes rodo-rosy{0%,40%{opacity:0}44%,56%{opacity:.55}60%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.hr-lids .look,.hr-lids .lo,.hr-lids .blush{animation:none!important}}
-
-/* Rodo stays put: he blinks and now and then waves his paw. No hops, bobs or head turns. */
-.marketing .hero-rodo{animation:hr-fade .8s ease-out both}
-.marketing .hero-rodo .hr{animation:none}
-.marketing .hero-rodo .hr-body{clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,88.07% 38.08%,100.00% 38.08%,100.00% 54.81%,88.53% 54.81%,86.01% 47.12%,87.84% 43.46%,88.07% 38.08%,0 0)}
-.marketing .hero-rodo .hr-paw{clip-path:none;-webkit-mask-image:radial-gradient(ellipse 17.2% 18.3% at 91.7% 48.1%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 17.2% 18.3% at 91.7% 48.1%,#000 62%,transparent 100%);transform:none;transform-origin:88.3% 63.5%;animation:hr-wave 8s ease-in-out 1.6s infinite}
-.marketing .hero-rodo .hr-lids{animation:none;transform:none}
-.marketing .hr-lids .look,.marketing .hr-lids .lo,.marketing .hr-lids .blush{animation:none}
-@keyframes hr-fade{from{opacity:0}to{opacity:1}}
-@keyframes hr-wave{0%,70%,100%{transform:none}74%{transform:rotate(-6deg)}79%{transform:rotate(1.5deg)}84%{transform:rotate(-5deg)}89%{transform:rotate(1deg)}93%{transform:none}}
-@media (prefers-reduced-motion:reduce){.marketing .hero-rodo .hr-paw{animation:none!important}}
-
 /* Hero example (roundtable 2026-12-10): a labelled, static late-payment story without figures. */
 .marketing .hero-example{width:100%;max-width:520px;min-width:0;padding:22px 20px;border:1px solid #333;border-radius:16px;background:linear-gradient(145deg,#141414,#080808 65%);box-shadow:0 18px 60px #0005;color:#f2f2f2}
 .marketing .hx-tag{display:inline-block;margin:0 0 16px;padding:4px 10px;border:1px solid #3a3a3a;border-radius:999px;font:500 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#b8b8b8}
 .marketing .hx-steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .marketing .hx-steps>li{position:relative;padding:0 0 18px 22px;border-left:1px solid #333;margin-left:5px}
 .marketing .hx-steps>li:last-child{padding-bottom:0;border-left-color:transparent}
-.marketing .hx-steps>li::before{content:"";position:absolute;left:-6px;top:3px;width:11px;height:11px;border-radius:50%;background:#0b0b0b;border:2px solid #8fd3c1}
+.marketing .hx-steps>li::before{content:"";position:absolute;left:-6px;top:3px;width:11px;height:11px;border-radius:50%;background:#0b0b0b;border:2px solid #bfbfbf}
 .marketing .hx-label{display:block;margin:0 0 6px;font:500 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#9a9a9a}
 .marketing .hx-steps p{margin:0;font-size:15px;line-height:1.5;color:#e6e6e6}
 .marketing .hx-options{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
@@ -920,19 +865,60 @@
   .marketing .hero2 h1{max-width:13ch}
 }
 
-/* Homepage Rodo (expert review 2026-12-10, task 4): one still note portrait beside the payment example on wide
-   screens only. No hero mascot, no entry, idle or reveal motion. Phones get no artwork and never fetch it
-   (the <picture> source only matches at 1000px and up). The portrait sits over the card's top edge, so the card
-   keeps its height and no text is covered. */
-.marketing .hero-example{position:relative}
-.marketing .hx-rodo,.marketing .hx-who{display:none}
-@media (min-width:1000px){
-  .marketing .hx-rodo{display:block;position:absolute;top:-54px;right:24px;width:72px;height:101px;pointer-events:none;user-select:none}
-  .marketing .hx-rodo img{display:block;width:72px;height:101px}
+/* Founder direction, 11 Dec 2026: introduce Rodo as the desktop protagonist.
+   Geist, monochrome interface and reviewed access stay in place. The approved character
+   keeps a grounded body and its original aspect ratio. Small facial controls live in
+   rodo-micro; the work example follows the first viewport. */
+.marketing .hero-desktop-copy,.marketing .hx-who{display:none}
+.marketing .rodo-hero-name,.marketing .rodo-hero-benefit{display:block}
+.marketing .rodo-hero-portrait{display:flex;align-items:center;justify-content:center;min-width:0;margin:0;pointer-events:none;user-select:none}
+.marketing .rodo-hero-portrait picture{display:block;max-width:100%}
+.marketing .rodo-hero-portrait img{display:block;width:auto;max-width:100%;height:320px;object-fit:contain}
+.marketing .rodo-example-section{padding-bottom:28px}
+@media (max-width:999px){
+  .marketing .first-screen{min-height:100svh}
+  .marketing .hero2{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding-block:24px 32px}
+  .marketing .hero2-copy{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:0;width:100%;max-width:600px;margin-inline:auto;padding:0;text-align:center}
+  .marketing .rodo-hero-portrait img{height:192px}
+  .marketing .hero2-eyebrow{display:block;margin:0 0 10px;font-size:10px}
+  .marketing .hero2 h1{max-width:14ch;margin-inline:auto;font-size:clamp(36px,7vw,52px);line-height:1.05}
+  .marketing .hero2-text{max-width:34ch;margin:14px auto 20px;font-size:16px;line-height:1.5;text-wrap:balance}
+  .marketing .hero2-actions{width:100%;max-width:360px;justify-content:center;gap:8px}
+  .marketing .hero2-note{display:block;max-width:36ch;margin:12px auto 0;font-size:12.5px;line-height:1.5;text-align:center}
 }
-/* The visible label only where it fits on the tag's line, so it never adds a row. */
-@media (min-width:1200px){
+@media (min-width:640px) and (max-width:999px){
+  .marketing .rodo-hero-portrait img{height:224px}
+  .marketing .hero2-actions{max-width:none;gap:22px}
+}
+@media (max-width:999px) and (max-height:700px){
+  .marketing .hero2{gap:14px;padding-block:14px 24px}
+  .marketing .rodo-hero-portrait img{height:144px}
+  .marketing .hero2 h1{font-size:36px}
+  .marketing .hero2-text{margin:12px auto 16px}
+}
+@media (min-width:1000px){
+  .marketing .hero-mobile-copy{display:none}
+  .marketing .hero-desktop-copy{display:block}
+  .marketing .hero2{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(40px,5vw,80px);padding-block:clamp(20px,4vh,56px)}
+  .marketing .hero2-copy{grid-column:1;grid-row:1}
+  .marketing .rodo-hero-portrait{grid-column:2;grid-row:1}
+  .marketing .hero2 h1{max-width:none;line-height:1.04;text-wrap:initial}
+  .marketing .rodo-hero-name{display:block;font-size:clamp(66px,7.5vw,108px);line-height:1.04;letter-spacing:-.055em}
+  .marketing .rodo-hero-benefit{display:block;margin-top:14px;font-size:clamp(32px,3.4vw,50px);line-height:1.12;letter-spacing:-.04em}
+  .marketing .hero2-text{max-width:38ch;font-size:clamp(18px,1.4vw,20px);line-height:1.55;margin:24px 0 28px}
+  .marketing .hero2-eyebrow{margin-bottom:20px}
+  .marketing .hero2-actions .hero-desktop-copy{display:inline-flex}
+  .marketing .hero2-note{max-width:48ch;margin-top:16px}
+  .marketing .rodo-example-section{padding-block:56px 64px}
+  .marketing .rodo-example-section .hero-example{margin-inline:auto}
   .marketing .hx-who{display:inline-block;margin:0 0 16px 10px;font:500 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;color:#9a9a9a;vertical-align:baseline}
+}
+@media (min-width:1000px) and (max-height:700px){
+  .marketing .hero2{padding-block:18px}
+  .marketing .rodo-hero-name{font-size:clamp(60px,6.5vw,88px)}
+  .marketing .rodo-hero-benefit{font-size:clamp(30px,2.8vw,42px);margin-top:10px}
+  .marketing .hero2-eyebrow{margin-bottom:14px}
+  .marketing .hero2-text{margin:18px 0 22px}
 }
 /* Reduced motion: still means still. The background halo stops following the pointer or touch. */
 @media (prefers-reduced-motion:reduce){
