@@ -51,6 +51,8 @@ function render() {
   planObserver?.disconnect(); planChipObserver?.disconnect();
   view.setAttribute('aria-busy', 'false');
   $('save-exit').hidden = false;
+  document.body.classList.remove('deck-mode');
+  view.onclick = view.onchange = null; clearInterval(genTick);
   if (S.status === 'consent') return renderConsent();
   if (S.status === 'generating') return renderGenerating();
   if (S.status === 'interview' && !S.framework) renderInterview(); else renderFramework();
@@ -75,14 +77,15 @@ document.addEventListener('focusin', () => { clearTimeout(compactBlur); syncComp
 // Wait a moment after blur, so a tap on Send lands before the layout grows back.
 document.addEventListener('focusout', () => { clearTimeout(compactBlur); compactBlur = setTimeout(syncCompact, 300); });
 if (window.visualViewport) {
-  const fit = () => { document.documentElement.style.setProperty('--vvh', `${visualViewport.height}px`); syncCompact(); };
-  visualViewport.addEventListener('resize', fit); fit();
+  // iPhone keyboards scroll the page under the visible area; pin the chat to what is actually visible.
+  const fit = () => { const r = document.documentElement.style; r.setProperty('--vvh', `${visualViewport.height}px`); r.setProperty('--vvt', `${Math.max(0, visualViewport.offsetTop)}px`); if (document.body.classList.contains('chat-mode') && scrollY) scrollTo(0, 0); syncCompact(); };
+  visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); fit();
 } else addEventListener('resize', syncCompact);
 /* The server reports one active draft request. It does not report internal phases. */
 let genStarted = 0, generationCheckBusy = false;
 function generationWaitTime() {
   const seconds = Math.max(0, Math.floor((Date.now() - genStarted) / 1000));
-  return seconds < 60 ? `${seconds} seconds since this request started.` : `${Math.floor(seconds / 60)} minute${seconds < 120 ? '' : 's'} since this request started.`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 async function checkGeneration() {
   if (generationCheckBusy || S?.status !== 'generating') return;
@@ -95,7 +98,7 @@ async function checkGeneration() {
       if (!$('overlay').hidden) closeDialog();
       window.scrollTo(0, 0); render(); return;
     }
-    if ($('gen-status')) $('gen-status').textContent = 'Request accepted. Your draft is not ready yet.';
+    if ($('gen-status')) $('gen-status').textContent = 'Usually about a minute. You can close this page; your plan will be here when you come back.';
     if ($('gen-elapsed')) $('gen-elapsed').textContent = generationWaitTime();
     if ($('gen-connection')) $('gen-connection').hidden = true;
   } catch (error) {
@@ -108,25 +111,29 @@ async function checkGeneration() {
 }
 function renderGenerating() {
   stepper(3);
+  document.body.classList.add('deck-mode');
   view.setAttribute('aria-busy', 'false');
   const redraft = !!S.framework;
   const startedAt = Date.parse(S.generation?.startedAt);
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
-  view.innerHTML = `<section class="gen-screen" aria-labelledby="gen-h">
-    ${Voice.avatar(120, 'idle')}
-    <p class="onboarding-eyebrow">Rodo · draft requested</p>
-    <h1 id="gen-h">${redraft ? 'Your updated plan is requested' : 'Your first plan is requested'}</h1>
-    <p class="lead" id="gen-status" role="status" aria-live="polite">Request accepted. Your draft is not ready yet.</p>
-    <p class="sub" id="gen-elapsed">${generationWaitTime()}</p>
-    <p class="sub">The status changes when your draft is ready. You can keep your private planning link and return later.</p>
-    <p class="msg" id="gen-connection" hidden></p>
-    <div class="row"><button class="btn ghost" id="gen-check" type="button">Check status</button><button class="btn ghost" id="gen-later" type="button">Continue later</button></div>
-  </section>`;
+  view.innerHTML = `<div class="deck dk-chat iv">
+    ${deckHead('writing your plan…')}
+    <div class="dk-thread"><section class="gen-chat" aria-labelledby="gen-h">
+      <div class="say ai tail"><p><span id="gen-h">${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m writing your plan now.'}</span></p></div>
+      <div class="say ai typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <p class="iv-sys" id="gen-status" role="status" aria-live="polite">Usually about a minute. You can close this page; your plan will be here when you come back.</p>
+      <p class="gen-time" id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</p>
+      <p class="msg" id="gen-connection" hidden></p>
+      <p class="gen-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></p>
+    </section></div></div>`;
+  bindDeckHead();
   $('gen-check').addEventListener('click', checkGeneration);
   $('gen-later').addEventListener('click', () => $('save-exit').click());
   clearTimeout(pollTimer);
   pollTimer = setTimeout(checkGeneration, 4000);
+  clearInterval(genTick); genTick = setInterval(() => { const el = $('gen-elapsed'); if (el) el.textContent = generationWaitTime(); else clearInterval(genTick); }, 1000);
 }
+let genTick = 0;
 
 /* ---------- step 2: privacy ---------- */
 function renderConsent() {
@@ -251,7 +258,7 @@ const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" 
 const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"><svg class="iv-lids" viewBox="0 0 436 520" focusable="false"><defs><filter id="ivsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g filter="url(#ivsoft)"><g class="lid"><ellipse cx="147" cy="174.5" rx="18" ry="19.5" fill="#dacab5"/><path d="M132 177.5 Q147 186.59 162 177.5" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g><g class="lid"><ellipse cx="279.7" cy="175.4" rx="18.5" ry="20" fill="#c7b39b"/><path d="M264.2 178.4 Q279.7 187.8 295.2 178.4" fill="none" stroke="#2b211d" stroke-width="2.6" stroke-linecap="round"/></g></g></svg></span></div>`;
 // Sent answers are saved on the server; an unsent draft lives only in this tab until Send succeeds.
 const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>`
-  : answerDraft.trim() ? `<span class="iv-priv iv-draft" id="iv-status">${LOCK}Unsent draft · this tab only</span>`
+  : answerDraft.trim() ? `<span class="iv-priv iv-draft" id="iv-status">${LOCK}Not sent yet</span>`
   : `<span class="iv-priv" id="iv-status">${LOCK}Sent answers saved</span>`);
 
 function notesHtml() {
@@ -282,23 +289,37 @@ function renderInterview() {
   const entering = wasWelcome === true && !welcome;
   wasWelcome = welcome;
   if (shownMsgs < 0) shownMsgs = S.messages.length;
-  const lastAi = S.messages.map(m => m.role).lastIndexOf('assistant');
-  const msgs = S.messages.map((m, i) => {
-    const pop = i >= shownMsgs ? ' pop' : '';
-    if (m.role === 'user') return `<div class="say me${pop}" id="m-${i}"><span class="who vh">You</span>${esc(m.content)}</div>`;
-    const who = `<span class="who vh">${Voice.NAME}</span>`;
-    return i === lastAi && !sending
-      ? `<div class="say ai now${pop}" id="m-${i}">${Voice.portrait()}<p>${who}${esc(m.content)}</p></div>`
-      : `<div class="say ai${pop}" id="m-${i}">${who}${esc(m.content)}</div>`;
-  }).join('');
-  shownMsgs = S.messages.length;
+  // Messenger-style thread: Rodo on the left with a small round face on the last message of each
+  // group, the owner on the right. Every message reads the same, old or new.
   const canType = !sending && S.turnsLeft !== 0;
   const done = S.sections.filter(x => x.status === 'done').length;
   const started = S.sections.filter(x => x.status === 'partial').length;
-  const gen = S.canGenerate ? `<div class="gen gen-ai">
-      ${Voice.avatar(54, 'idle')}
-      <p><b>${S.ready || S.turnsLeft === 0 ? 'Your answers are ready for a draft.' : 'You can create your first draft now.'}</b><span class="gen-more"> ${S.ready || S.turnsLeft === 0 ? 'Review it and make it yours.' : 'Add more detail, or review a draft first.'}</span></p>
-      <button class="btn sm gen-btn" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
+  const finished = S.ready || S.turnsLeft === 0;
+  const lastAi = S.messages.length - 1;
+  // Quick replies sit inside Rodo's latest question, like suggested replies. Hidden once the plan is ready.
+  const chips = canType && !finished && S.messages[lastAi]?.role === 'assistant' && S.messages.some(m => m.role === 'user')
+    ? `<span class="say-chips"><button class="skip-q" id="skip-q" type="button">Skip</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button></span>` : '';
+  const lastMe = S.messages.map(m => m.role).lastIndexOf('user');
+  // WhatsApp-style thread: Rodo on the left, the owner on the right, a tail on the first bubble of each group.
+  const msgs = S.messages.map((m, i) => {
+    const pop = i >= shownMsgs ? ' pop' : '';
+    const tail = S.messages[i - 1]?.role !== m.role ? ' tail' : '';
+    const ticks = `<span class="say-meta">${sending && i === lastMe ? `<span class="tick" aria-label="Sent">${TICK1}</span>` : `<span class="tick read" aria-label="Read by ${Voice.NAME}">${TICK2}</span>`}</span>`;
+    if (m.role === 'user' && vnMem.get(m.content)) return vnHtml(vnMem.get(m.content), m.content, i, pop + tail, ticks);
+    if (m.role === 'user') return `<div class="say me${pop}${tail}${spokenSet().has(m.content) ? ' spoken' : ''}" id="m-${i}"><span class="who vh">You</span>${spokenSet().has(m.content) ? `<span class="say-mic" aria-label="Spoken">${Voice.ICONS.MIC}</span>` : ''}${esc(m.content)}${ticks}</div>`;
+    const who = `<span class="who vh">${Voice.NAME}</span>`;
+    const play = canPlay ? `<button class="say-play" type="button" data-play="${i}" aria-label="Listen to ${Voice.NAME}">${PLAY_ICON}</button>` : '';
+    const extra = `${play ? `<span class="say-meta">${play}</span>` : ''}${i === lastAi ? chips : ''}`;
+    // The opening "Hi, I'm Rodo." arrives as its own short message, like a new chat.
+    const hi = i === 0 && m.content.match(/^(Hi[^.!?]{0,60}?I[’']m Rodo[.!])\s+([\s\S]+)$/);
+    if (hi) return `<div class="say ai${pop} tail"><p>${who}${esc(hi[1])}</p></div><div class="say ai${pop}" id="m-${i}"><p>${esc(hi[2])}${extra}</p></div>`;
+    return `<div class="say ai${pop}${tail}" id="m-${i}"><p>${who}${esc(m.content)}${extra}</p></div>`;
+  }).join('');
+  shownMsgs = S.messages.length;
+  // One slim bar in the flow above the message box, so it never covers the conversation.
+  const gen = S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
+      <p>${finished ? '<b>All set.</b> Your plan is ready to create.' : '<b>You can create your plan now,</b> or keep chatting to add detail.'}</p>
+      <button class="iv-create" id="generate" type="button" ${sending ? 'disabled' : ''}>${SPARK}Create my plan</button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '';
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
@@ -308,19 +329,23 @@ function renderInterview() {
       <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
       <p class="iv-sub">${ENTRY[entryMode].sub}</p>
     </div>`;
-  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : welcome ? 'For example: a bakery selling to cafés and offices' : Voice.canListen ? 'Type or talk your answer…' : 'Type your answer…';
-  const left = `<div class="discovery-choices">${canType && !welcome ? `<button class="skip-q" id="skip-q" type="button">${S.canGenerate ? 'Skip this question' : 'Skip for now'}</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : ''}</div>`;
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : 'Message Rodo';
+  // Quick replies sit above the message box, like suggestion chips. Hidden once the plan is ready.
+  // Progress: how much of the business picture Rodo has, so the conversation has a visible end.
+  const answered = S.messages.filter(m => m.role === 'user').length;
+  const pct = finished ? 100 : Math.min(S.canGenerate ? 95 : 85, Math.max(6, answered * 8, Math.round((done + started * 0.5) / (S.sections.length || 1) * 100)));
+  const idleLine = finished ? 'ready for your plan' : S.canGenerate ? 'enough for a first plan' : welcome ? 'here to help you plan' : 'learning your business';
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
+  // One chat header, like a messenger: Rodo and his status on the left; progress, notes and close on the right.
+  const ring = welcome ? '' : `<span class="iv-ring${finished ? ' is-done' : ''}" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" title="How much ${Voice.NAME} knows about your business"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle class="on" cx="18" cy="18" r="15.5" stroke-dasharray="${(pct / 100 * 97.4).toFixed(1)} 97.4"/></svg>${finished ? `<span class="vh">100%</span>${CHECK}` : `<span>${pct}%</span>`}</span>`;
+  const progress = `<header class="iv-head"><span class="iv-head-ava">${Voice.portrait(40)}</span><div class="iv-head-t"><b>${Voice.NAME}</b><span id="iv-line" data-idle="${idleLine}">${sending ? 'typing…' : idleLine}</span></div>
+    <div class="iv-acts">${ring}<button class="iv-act" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}" aria-label="${welcome ? 'Topics' : 'Business notes'}">${NOTES_ICON}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">${newNotes}</span>` : ''}</button><button class="iv-act" id="iv-close" type="button" aria-label="Save and exit">${CLOSE_ICON}</button></div></header>`;
+  $('nav-tools')?.remove();
 
-  // One header: the logo on the left; notes and "Continue later" on the right.
-  let tools = $('nav-tools');
-  if (!tools) { tools = document.createElement('div'); tools.id = 'nav-tools'; tools.className = 'nav-tools'; $('save-exit').before(tools); }
-  tools.hidden = welcome;
-  tools.innerHTML = `<button class="map-btn" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}">${welcome ? 'Topics' : 'Notes'}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button>`;
-
-  view.innerHTML = `<div class="chat-app iv ${welcome ? 'iv-welcome' : 'iv-chat'}${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
+  view.innerHTML = `<div class="chat-app iv iv-chat${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
-      ${welcome ? `<div class="thread iv-opening" id="thread" aria-label="Your conversation">${hello}</div>` : `<div class="thread" id="thread" aria-label="Your conversation">${msgs}${sending ? `<div class="say ai pop typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
+      ${progress}
+      ${`<div class="thread" id="thread" aria-label="Your conversation"><p class="iv-sys">${LOCK}Private chat with ${Voice.NAME}. Your answers save as you go. Please leave out names of customers or staff.</p>${msgs}${sending ? `<div class="say ai pop typing-say${S.messages[S.messages.length - 1]?.role !== 'assistant' ? ' tail' : ''}" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
@@ -331,13 +356,13 @@ function renderInterview() {
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your plan from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
-            ${canVoice ? `<button class="rz-btn${dictating ? ' on' : ''}" id="dictate" type="button" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate your answer'}">${Voice.ICONS.MIC}</button>` : ''}
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
-            ${canVoice ? `<button class="rz-btn rz-go" id="talk" type="button" aria-label="Talk with ${Voice.NAME} by voice" ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.TALK}</button>` : ''}
+            ${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
+            <div class="rec" id="rec" hidden><span class="rec-dot" aria-hidden="true"></span><span class="rec-time" id="rec-time">0:00</span><span class="rec-text" id="rec-text" aria-live="polite">Listening…</span><button class="rec-cancel" id="rec-cancel" type="button">‹ Slide to cancel</button></div>
+            <span class="rec-lock" id="rec-lock" aria-hidden="true">${LOCK_OPEN}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span>` : ''}
           </div>
-          ${dictating ? `<p class="rz-note" role="status">${Voice.PRIVACY}</p>` : ''}
+          ${canVoice && !answered ? `<p class="rz-note">Hold the mic to talk. Your phone’s speech service (Apple or Google) turns it into text; only the text is sent.</p>` : ''}
           ${helpOpen && welcome ? `<p class="iv-tip">${ENTRY[entryMode].tip}</p>` : ''}
-          <div class="iv-under">${left}${savedHtml()}</div>
         </form>
       </div>
     </section>
@@ -378,7 +403,15 @@ function bindInterview() {
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
   $('check-answer')?.addEventListener('click', checkSavedAnswer);
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
-  const grow = () => { answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, document.body.classList.contains('iv-compact') ? 80 : 168)}px`; };
+  // Past one line the text takes the full width and the buttons move to a row underneath (like ChatGPT).
+  const rz = answer.closest('.rz');
+  const grow = () => {
+    const v = answer.value;
+    answer.style.height = 'auto';
+    if (!rz.classList.contains('rz-multi') && (answer.scrollHeight > 48 || v.includes('\n'))) rz.classList.add('rz-multi');
+    else if (rz.classList.contains('rz-multi') && !v.includes('\n') && v.length < 20) rz.classList.remove('rz-multi');
+    answer.style.height = 'auto'; answer.style.height = `${Math.min(answer.scrollHeight, document.body.classList.contains('iv-compact') ? 120 : 168)}px`;
+  };
   grow();
   answer.addEventListener('input', e => {
     answerDraft = e.target.value;
@@ -394,6 +427,7 @@ function bindInterview() {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (e.metaKey || e.ctrlKey || (desktop && !e.shiftKey)) { e.preventDefault(); send(); }
   });
+  $('iv-close').addEventListener('click', () => $('save-exit').click());
   $('map-open').addEventListener('click', () => {
     if (mapPanel) { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(false); renderInterview(); return; }
     mapPanel = true; mapOpen = true; freshSeen = true;
@@ -417,7 +451,9 @@ function bindInterview() {
   bindNotes();
   $('generate')?.addEventListener('click', generate);
   $('dictate')?.addEventListener('click', toggleDictation);
-  talkBtn?.addEventListener('click', startTalk);
+  bindHold(talkBtn);
+  vnLoadMissing();
+  $('thread')?.addEventListener('click', playReply);
   $('mapbox').open = true;   // the map pane always shows every part
   const t = $('thread');
   if (t) {
@@ -504,12 +540,198 @@ function startTalk() {
   Voice.conversation({
     role: 'assistant', title: Voice.NAME,
     intro: lastAi,
-    send: async text => { await send(false, text); if (S.turnsLeft === 0 || S.ready) return `${lastAi()} When you are ready, choose Create my plan.`; return lastAi(); },
-    onClose: ({ draft }) => { if (draft) answerDraft = draft; renderInterview(); $('answer')?.focus(); },
+    send: async text => {
+      if (S.canGenerate && WANTS_PLAN.test(text)) return { text: 'Great. Tap Create my plan and I’ll put it together.', note: 'Your answers are saved.', button: 'Create my plan' };
+      await send(false, text);
+      if (S.turnsLeft === 0 || S.ready) return { text: lastAi(), note: 'Your plan is ready to create.', button: 'Create my plan' };
+      return lastAi();
+    },
+    onClose: ({ draft, toType }) => { if (draft) answerDraft = draft; renderInterview(); if (toType && S.canGenerate) generate(); else $('answer')?.focus(); },
   });
 }
 
 const SKIP_TEXT = 'I’d rather skip this one.';
+const PLAY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const LOCK_OPEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>';
+const VN_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+const VN_PAUSE = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const TICK1 = '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l3 3 6.5-7"/></svg>';
+const TICK2 = '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6l3 3 6.5-7M7.5 8.6l.4.4 6.5-7"/></svg>';
+const NOTES_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>';
+const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>';
+const canPlay = Voice.canSpeak || typeof Audio === 'function';
+/* Which answers were spoken (shown with a small mic). Kept on this device only. */
+const spokenKey = () => `bl-spoken-${S?.id || ''}`;
+let spokenCache = null;
+function spokenSet() { if (!spokenCache) { try { spokenCache = new Set(JSON.parse(localStorage.getItem(spokenKey()) || '[]')); } catch { spokenCache = new Set(); } } return spokenCache; }
+function markSpoken(text) { const set = spokenSet(); set.add(text); try { localStorage.setItem(spokenKey(), JSON.stringify([...set].slice(-60))); } catch { /* private mode */ } }
+
+/* Rodo's status line in the chat header, like a messenger: typing…, listening…, speaking… */
+function setLine(text) { const el = $('iv-line'); if (el) el.textContent = text || el.dataset.idle || ''; }
+
+/* Voice messages stay as audio on this device (never uploaded). Rodo receives the words as text. */
+const vnMem = new Map();   // message text -> { url, bars, dur } or null when this device has no recording
+const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+let vnDb = null;
+const vnOpen = () => vnDb ||= new Promise((res, rej) => { const r = indexedDB.open('bl-voice-notes', 1); r.onupgradeneeded = () => r.result.createObjectStore('n'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function vnPut(key, val) { try { const db = await vnOpen(); db.transaction('n', 'readwrite').objectStore('n').put(val, key); } catch { /* private mode: kept for this visit only */ } }
+async function vnGet(key) { try { const db = await vnOpen(); return await new Promise(res => { const q = db.transaction('n').objectStore('n').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+const vnKey = text => `${S?.id || ''}:${text}`;
+let vnLoading = false;
+async function vnLoadMissing() {
+  if (vnLoading || !window.indexedDB) return;
+  const need = S.messages.filter(m => m.role === 'user' && spokenSet().has(m.content) && !vnMem.has(m.content));
+  if (!need.length) return;
+  vnLoading = true; let got = false;
+  for (const m of need) { const v = await vnGet(vnKey(m.content)); vnMem.set(m.content, v ? { url: URL.createObjectURL(v.blob), bars: v.bars, dur: v.dur } : null); if (v) got = true; }
+  vnLoading = false;
+  if (got && !document.querySelector('.rz.recording') && S.status === 'interview') renderInterview();
+}
+const fmtDur = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
+function vnHtml(vn, text, i, pop, ticks = '') {
+  return `<div class="say me vn${pop}" id="m-${i}"><span class="who vh">You, voice message</span>
+    <span class="vn-ava" aria-hidden="true">${Voice.ICONS.MIC}</span>
+    <button class="vn-play" type="button" data-vn="${i}" aria-label="Play your voice message">${VN_PLAY}</button>
+    <span class="vn-wave" aria-hidden="true"><b class="vn-dot"></b>${vn.bars.map(h => `<i style="height:${Math.round(16 + h * 84)}%"></i>`).join('')}</span>
+    <span class="vn-dur">${fmtDur(vn.dur)}</span>
+    <details class="vn-tx"><summary>Show text</summary><p>${esc(text)}</p></details>${ticks}</div>`;
+}
+const vnAudio = typeof Audio === 'function' ? new Audio() : null;
+let vnPlaying = null;
+function playVoiceNote(b) {
+  const i = Number(b.dataset.vn), vn = vnMem.get(S.messages[i]?.content); if (!vn || !vnAudio) return;
+  const stop = () => { vnPlaying = null; document.querySelectorAll('.vn-play.on').forEach(x => { x.classList.remove('on'); x.innerHTML = VN_PLAY; }); document.querySelectorAll('.vn-dot').forEach(x => { x.style.left = ''; }); document.querySelectorAll('.vn-wave i.on').forEach(x => x.classList.remove('on')); };
+  if (vnPlaying === i) { vnAudio.pause(); stop(); return; }
+  Voice.hush(); stop(); vnPlaying = i; b.classList.add('on'); b.innerHTML = VN_PAUSE;
+  const dot = b.parentElement.querySelector('.vn-dot');
+  const bars = [...b.parentElement.querySelectorAll('.vn-wave i')];
+  vnAudio.ontimeupdate = () => { const d = vnAudio.duration && isFinite(vnAudio.duration) ? vnAudio.duration : vn.dur; const k = Math.floor((vnAudio.currentTime / d) * bars.length); bars.forEach((x, j) => x.classList.toggle('on', j <= k)); if (dot) dot.style.left = `${Math.min(100, vnAudio.currentTime / d * 100)}%`; };
+  vnAudio.onended = vnAudio.onerror = stop;
+  vnAudio.src = vn.url; vnAudio.play().catch(stop);
+}
+function resample(levels, n) {
+  if (!levels.length) return Array(n).fill(0.15);
+  const out = Array.from({ length: n }, (_, k) => { const a = Math.floor(k * levels.length / n), z = Math.max(a + 1, Math.floor((k + 1) * levels.length / n)); return Math.max(...levels.slice(a, z)); });
+  const top = Math.max(...out, 0.05); return out.map(v => Math.max(0.08, Math.min(1, v / top)));
+}
+
+/* Listen to one of Rodo's replies (nothing plays by itself). */
+let playing = null;
+function playReply(e) {
+  const v = e.target.closest('[data-vn]'); if (v) { playVoiceNote(v); return; }
+  const b = e.target.closest('[data-play]'); if (!b) return;
+  const i = Number(b.dataset.play), text = S.messages[i]?.content || '';
+  const reset = () => { document.querySelectorAll('.say-play.on').forEach(x => { x.classList.remove('on'); x.innerHTML = PLAY_ICON; x.setAttribute('aria-label', `Listen to ${Voice.NAME}`); }); };
+  if (playing === i) { playing = null; Voice.hush(); reset(); setLine(); return; }
+  Voice.unlock(); reset(); playing = i; setLine('speaking…');
+  b.classList.add('on'); b.innerHTML = STOP_ICON; b.setAttribute('aria-label', 'Stop');
+  if (Voice.isVoiceMuted()) Voice.setVoiceMuted(false);
+  Voice.speak(text, { onEnd: () => { if (playing === i) { playing = null; reset(); setLine(); } } });
+}
+
+/* Hold to talk, like a WhatsApp voice note: hold the mic, speak, release to send; slide left to cancel.
+   A quick tap starts it instead; tap again to send. The browser's speech service turns speech into text
+   and only that text is sent, as an ordinary answer. */
+function bindHold(btn) {
+  if (!btn) return;
+  const rz = btn.closest('.rz'), rec = $('rec'), recText = $('rec-text'), recTime = $('rec-time'), cancelBtn = $('rec-cancel');
+  const lockEl = $('rec-lock');
+  let cur = null, downAt = 0, x0 = 0, y0 = 0;
+  const show = on => { rz.classList.toggle('recording', on); rec.hidden = !on; btn.classList.toggle('on', on); if (!on) { rz.classList.remove('rec-tap', 'rec-locked'); cancelBtn.style.transform = ''; lockEl.style.transform = ''; cancelBtn.textContent = '‹ Slide to cancel'; btn.innerHTML = Voice.ICONS.MIC; btn.setAttribute('aria-label', 'Hold to talk. Release to send. Or tap to start and tap again to send.'); } };
+  // Hands free, like WhatsApp: slide up to the lock (or tap once) and the recording keeps going; tap send when done.
+  const lockIt = locked => { rz.classList.add('rec-tap'); if (locked) rz.classList.add('rec-locked'); lockEl.style.transform = ''; cancelBtn.style.transform = ''; cancelBtn.textContent = 'Delete'; btn.innerHTML = Voice.ICONS.SEND; btn.setAttribute('aria-label', 'Send voice message'); };
+  const tick = () => { if (!cur) return; const sec = Math.floor((Date.now() - cur.t0) / 1000); recTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+  const start = () => {
+    if (sending || cur) return false;
+    const r = { t0: Date.now(), final: '', interim: '', ended: null, timer: 0 };
+    const ok = Voice.listen({
+      silenceMs: 0,
+      onText: (f, i) => { r.final = f; r.interim = i; const t = `${f} ${i}`.trim(); recText.textContent = !t ? 'Listening…' : t.length > 42 ? `…${t.slice(-42)}` : t; },
+      onEnd: f => { if (f) r.final = f; r.ended?.(); },
+      onError: code => { if (cur === r) cur = null; clearInterval(r.timer); show(false); stopRec(r, false); setLine();
+        if (code === 'audio-capture' && r.rec) { try { localStorage.setItem('bl-vn-off', '1'); } catch { /* private mode */ } showErr('Please hold the mic and try again.'); return; } if (code !== 'aborted') showErr(code === 'not-allowed' || code === 'service-not-allowed' ? `Allow the microphone for this site to talk${Voice.iosOther ? ', or open this page in Safari' : ''}. You can also type your message.` : 'The microphone stopped. Try again, or type your message.'); },
+    });
+    if (!ok) { showErr('Voice is not available in this browser. Please type your message.'); return false; }
+    cur = r; r.timer = setInterval(tick, 250); tick(); recText.textContent = 'Listening…'; show(true); setLine('listening…');
+    startRec(r);
+    window.blLog?.('voice_hold');
+    return true;
+  };
+  const finish = sendIt => {
+    const r = cur; if (!r) return; cur = null; clearInterval(r.timer);
+    setLine();
+    if (!sendIt) { Voice.abort(); show(false); stopRec(r, false); return; }
+    const recP = stopRec(r, true);
+    const said = `${r.final} ${r.interim}`.trim();
+    recText.textContent = 'Sending…';
+    let done = false;
+    const go = () => {
+      if (done) return; done = true; show(false);
+      const text = (r.final.trim().length >= said.length ? r.final : said).trim();
+      if (!text) { showErr(Voice.HEARD_NOTHING.replace('Tap the microphone to try again, or type below.', 'Hold the mic and speak, or type your message.')); return; }
+      recP.then(v => {
+        if (v) { vnMem.set(text, { url: URL.createObjectURL(v.blob), bars: v.bars, dur: v.dur }); vnPut(vnKey(text), v); }
+        markSpoken(text); send(false, text).catch(() => {});
+      });
+    };
+    r.ended = go; Voice.stop(); setTimeout(() => { if (!done) { Voice.abort(); go(); } }, 1500);
+  };
+  // The recording itself: the microphone stream, a recorder and the loudness for the waveform.
+  function startRec(r) {
+    let off = false; try { off = localStorage.getItem('bl-vn-off') === '1'; } catch { /* private mode */ }
+    if (!canRecord || off) return;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      if (cur !== r) { stream.getTracks().forEach(t => t.stop()); return; }
+      const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), chunks = [];
+      mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      mr.start(250);
+      const AC = window.AudioContext || window.webkitAudioContext, levels = [];
+      let ac = null, lv = 0;
+      try { ac = new AC(); const an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
+        lv = setInterval(() => { an.getByteTimeDomainData(buf); let m = 0; for (const x of buf) m = Math.max(m, Math.abs(x - 128)); levels.push(m / 128); }, 80); } catch { /* waveform optional */ }
+      r.rec = { stream, mr, chunks, ac, lv, levels, mime, t0: Date.now() };
+    }).catch(() => { /* no recording: the words still go as text */ });
+  }
+  function stopRec(r, keep) {
+    const x = r.rec; r.rec = null; if (!x) return Promise.resolve(null);
+    clearInterval(x.lv);
+    return new Promise(res => {
+      const done = () => { x.stream.getTracks().forEach(t => t.stop()); x.ac?.close?.().catch?.(() => {});
+        if (!keep || !x.chunks.length) return res(null);
+        res({ blob: new Blob(x.chunks, { type: x.mr.mimeType || x.mime || 'audio/webm' }), bars: resample(x.levels, 34), dur: Math.max(1, (Date.now() - r.t0) / 1000) }); };
+      x.mr.onstop = done;
+      try { x.mr.stop(); } catch { done(); }
+      setTimeout(() => res(null), 2000);
+    });
+  }
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (cur && rz.classList.contains('rec-tap')) { finish(true); return; }
+    if (!start()) return;
+    downAt = Date.now(); x0 = e.clientX; y0 = e.clientY;
+    try { btn.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+  });
+  btn.addEventListener('pointermove', e => {
+    if (!cur || rz.classList.contains('rec-tap')) return;
+    const dx = Math.min(0, e.clientX - x0), dy = Math.min(0, e.clientY - y0);
+    if (-dy > -dx) { cancelBtn.style.transform = ''; lockEl.style.transform = `translateY(${Math.max(dy, -60) * 0.7}px)`; if (dy < -70) { lockIt(true); window.blLog?.('voice_lock'); } return; }
+    lockEl.style.transform = '';
+    cancelBtn.style.transform = `translateX(${dx * 0.6}px)`;
+    if (dx < -90) finish(false);
+  });
+  btn.addEventListener('pointerup', () => {
+    if (!cur || rz.classList.contains('rec-tap')) return;
+    if (Date.now() - downAt < 350) { lockIt(false); return; }
+    finish(true);
+  });
+  btn.addEventListener('pointercancel', () => finish(false));
+  // Keyboard: Enter or Space starts; pressing again sends.
+  btn.addEventListener('click', e => { if (e.detail !== 0) return; if (cur) finish(true); else if (start()) lockIt(false); });
+  cancelBtn.addEventListener('click', () => finish(false));
+}
+const WANTS_PLAN = /^\s*(please\s+)?(create|make|build|generate|draft)\s+(my|the)\s+plan\b|^\s*(i'?m|i am)\s+(done|finished|ready)\b|^\s*(that'?s|thats)\s+(all|it)\b/i;
 async function checkSavedAnswer() {
   if (!uncertainAnswer || checkingAnswer) return;
   checkingAnswer = true;
@@ -539,6 +761,8 @@ async function send(skip = false, spoken = null) {
   if (uncertainAnswer) { await checkSavedAnswer(); return; }
   const typed = spoken ?? $('answer').value.trim();
   const text = skip ? SKIP_TEXT : typed;
+  // Typing or saying "create my plan" when the plan can be made does what the owner means.
+  if (!skip && S.canGenerate && WANTS_PLAN.test(text)) { if (!spoken) { answerDraft = ''; $('answer').value = ''; } generate(); return; }
   if (!text || sending || generating || S.turnsLeft === 0) return;
   if (dictating) { Voice.abort(); dictating = false; }
   const beforeCount = S.messages.length;
@@ -557,7 +781,7 @@ async function send(skip = false, spoken = null) {
     if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }
     if (!mobileMap.matches && !notesClosedByOwner && (S.notes || []).length) mapPanel = true;
     renderInterview();
-    $('answer').focus();
+    if (!spoken) $('answer').focus();   // after a voice message, keep the keyboard closed
     setTimeout(() => { const el = $('iv-status'); if (el && Date.now() - savedAt >= 3400) el.outerHTML = savedHtml(); }, 3600);
   } catch (err) {
     sending = false;
@@ -678,7 +902,7 @@ function bindPilotAccess() {
   });
 }
 
-function renderFramework() {
+function renderFullPlan() {
   clearTimeout(pilotAccessTimer);
   stepper(3);
   const f = S.framework?.data;
@@ -736,6 +960,7 @@ function renderFramework() {
   }).join('');
 
   view.innerHTML = `<div class="fw plan">
+    <p class="full-back"><button class="btn sm ghost" id="full-back" type="button">‹ Back to the cards</button></p>
     <nav class="plan-nav" aria-label="Parts of your plan"><div class="plan-nav-in">
       <p class="plan-prog"><span id="read-n">0</span> of ${PARTS.length} parts read</p>
       <div class="plan-bar" aria-hidden="true"><i id="read-bar"></i></div>
@@ -948,8 +1173,283 @@ function renderFramework() {
   });
   $('print').addEventListener('click', () => window.print());
   $('del').addEventListener('click', deleteDialog);
+  $('full-back').addEventListener('click', () => { fullPlan = false; window.scrollTo(0, 0); render(); });
   ready();
   if (confirmed) bindPilotAccess();
+}
+
+/* ---------- the plan, one card at a time ----------
+   Rodo shows one thing, the owner answers, then the next. Every assumption is its own quick check.
+   The last card approves the plan or sends the corrections. The full page stays one tap away. */
+let fullPlan = false, deckAt = null, deckKeyFor = '';
+const LOOK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const PEN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+const DK_ICONS = {
+  look: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
+  win: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>',
+  flow: '<circle cx="5" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="5" r="2"/><path d="M6.5 10.5L10.5 6.5M13.5 6.5l4 4"/>',
+  watch: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  numbers: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  start: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>',
+  final: '<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>',
+};
+const dkIcon = k => `<span class="dk-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DK_ICONS[k]}</svg></span>`;
+const MORE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
+function deckHead(line) {
+  return `<header class="iv-head dk-head"><span class="iv-head-ava">${Voice.portrait(40)}</span><div class="iv-head-t"><b>${Voice.NAME}</b><span>${esc(line)}</span></div>
+    <div class="iv-acts"><button class="iv-act" id="dk-more" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More options">${MORE_ICON}</button><button class="iv-act" id="dk-close" type="button" aria-label="Save and exit">${CLOSE_ICON}</button></div>
+    <div class="dk-menu" id="dk-menu" role="menu" hidden>
+      ${S.framework ? '<button type="button" role="menuitem" data-menu="full">See the full plan</button><button type="button" role="menuitem" data-menu="print">Print or save as PDF</button>' : ''}
+      <a role="menuitem" href="/api/session/export">Download my data</a>
+      <button type="button" role="menuitem" data-menu="delete" class="dk-danger">Delete my plan and workspace</button>
+    </div></header>`;
+}
+function bindDeckHead() {
+  const menu = $('dk-menu'), more = $('dk-more');
+  const close = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
+  more.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('click', e => { if (!e.target.closest?.('#dk-menu')) close(); }, { once: true, capture: false });
+  menu.addEventListener('click', e => {
+    const m = e.target.closest('[data-menu]')?.dataset.menu; if (!m) return; close();
+    if (m === 'full' || m === 'print') { fullPlan = true; window.scrollTo(0, 0); render(); if (m === 'print') setTimeout(() => window.print(), 300); }
+    if (m === 'delete') deleteDialog();
+  });
+  $('dk-close').addEventListener('click', () => $('save-exit').click());
+}
+
+function renderFramework() {
+  if (fullPlan) return renderFullPlan();
+  clearTimeout(pilotAccessTimer);
+  stepper(3);
+  const f = S.framework?.data;
+  if (!f) { S.status = 'interview'; return renderInterview(); }
+  document.body.classList.add('deck-mode');
+  const confirmed = S.framework.confirmed;
+  const version = S.framework.version;
+  const deckKey = `bl-deck-${S.id}-v${version}`;
+  let steps = [];
+  try { steps = JSON.parse(localStorage.getItem(`bl-plan-read-${S.id}-v${version}`) || '{}').steps || []; } catch { /* private mode */ }
+  if (deckKeyFor !== deckKey) { deckKeyFor = deckKey; try { deckAt = Number(localStorage.getItem(deckKey)) || 0; } catch { deckAt = 0; } }
+  let checks = S.review?.version === version ? { ...S.review.checks } : {};
+  let pending = false, queued = false, reviewError = '';
+
+  if (confirmed) {
+    view.innerHTML = `<div class="deck dk-chat">${deckHead('plan approved')}<div class="dk-thread"><div class="say ai tail"><p>Done. Your plan is approved. I’ve set up your workspace with the first steps.</p></div><div class="dk-done">${pilotReadyHtml()}
+      <button class="linkbtn" id="dk-see" type="button">See your plan</button></div></div></div>`;
+    bindDeckHead(); bindPilotAccess();
+    $('dk-see').addEventListener('click', () => { fullPlan = true; window.scrollTo(0, 0); render(); });
+    return;
+  }
+
+  const findPlay = (sig, i) => f.playbooks.find(p => p.signal.toLowerCase().trim() === sig.name.toLowerCase().trim()) || f.playbooks[i];
+  const more = (label, html) => html ? `<details class="dk-more"><summary>${label}</summary>${html}</details>` : '';
+  const list = items => `<ul class="dk-list">${items.join('')}</ul>`;
+  const item = (title, sub, extra = '') => `<li><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${extra}</li>`;
+  const cards = [
+    { kind: 'look', ico: 'look', label: 'Your business', title: f.business_name || S.businessName || 'Your business',
+      body: `<p class="dk-lead">${esc(f.one_line)}</p>${list([item('How you make money', f.how_it_makes_money)])}` },
+    { kind: 'look', ico: 'win', label: 'What makes you win', title: f.strategy.name,
+      body: `<p class="dk-lead">${esc(f.strategy.what_you_offer)}</p>${more('Why it wins, and where it can cost you', list([item('Why it wins', f.strategy.why_it_wins), item('Where it can cost you', f.strategy.where_it_can_cost)]))}` },
+    { kind: 'look', ico: 'flow', label: 'How work moves', title: `${f.stages.length} steps, start to finish`,
+      body: `<ol class="dk-list dk-num">${f.stages.map(st => `<li><b>${esc(st.name)}</b><span>${esc(st.what_happens)}</span></li>`).join('')}</ol>` },
+    { kind: 'look', ico: 'watch', label: 'Watch for', title: f.signals.length === 1 ? 'One warning sign' : `${f.signals.length} warning signs`,
+      body: list(f.signals.map((sig, i) => { const p = findPlay(sig, i); return item(sig.name, `Act when: ${sig.act_when}`, p ? more('What to do', `<p>${esc(p.next_move)}</p><p class="dk-meta">${esc(p.owner_role)} · ${esc(p.due)}</p>`) : ''); })) },
+    { kind: 'look', ico: 'numbers', label: 'Your numbers', title: 'What to keep an eye on',
+      body: list(f.measures.map(m => item(m.name, m.how_to_measure))) },
+    { kind: 'look', ico: 'start', label: 'Start here', title: f.first_workflow.name,
+      body: `<p class="dk-lead">${esc(f.first_workflow.why_first)}</p><ul class="dk-list dk-todo">${f.first_workflow.steps.map((st, i) => `<li><label><input type="checkbox" data-step="${i}" ${steps.includes(i) ? 'checked' : ''}><span>${esc(st)}</span></label></li>`).join('')}</ul>${more('Who does what', list(f.roles.map(r => item(r.role, r.responsibilities))))}` },
+    ...f.assumptions.map((a, i) => ({ kind: 'check', ico: 'check', i, label: `Quick check ${i + 1} of ${f.assumptions.length}`, title: /\?\s*$/.test(a) ? a : 'Is this right?', body: /\?\s*$/.test(a) ? '' : `<p class="dk-quote">${esc(a)}</p>` })),
+    { kind: 'final', ico: 'final', label: 'Last step', title: 'Approve your plan' },
+  ];
+  const last = cards.length - 1;
+  // What Rodo says when he sends each part of the plan.
+  const SAYS = { 'Your business': 'Here’s how I understand your business.', 'What makes you win': 'This is what makes you win.', 'How work moves': 'This is how work moves, start to finish.',
+    'Watch for': 'These are the warning signs I’d watch for you.', 'Your numbers': 'These are the numbers worth keeping an eye on.', 'Start here': 'This is where I’d start. Tick the steps off as you go.' };
+  // Notes the owner types or says stay on this device until they send them to Rodo.
+  const notesKey = `${deckKey}-notes`, seenKey = `${deckKey}-seen`;
+  let notes = {}, seen = [];
+  try { notes = JSON.parse(localStorage.getItem(notesKey) || '{}'); seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch { /* private mode */ }
+  const saveNotes = () => { try { localStorage.setItem(notesKey, JSON.stringify(notes)); localStorage.setItem(seenKey, JSON.stringify(seen)); } catch { /* private mode */ } };
+  let draft = '', thinking = false, sheetOpen = true, menuOpen = false, sheetShown = -1;
+  const answered = k => { const x = cards[k]; return x.kind === 'check' ? ['right', 'change'].includes(checks[x.i]) : x.kind === 'look' ? seen.includes(k) || !!notes[k] : false; };
+  const nextOpen = k => { for (let j = k + 1; j < last; j++) if (!answered(j)) return j; return last; };
+  deckAt = Math.max(0, Math.min(deckAt, last));
+  const feedback = () => cards.flatMap((x, k) => {
+    if (x.kind === 'look' && notes[k]) return [`About “${x.title}”: ${notes[k]}`];
+    if (x.kind === 'final' && notes[k]) return [`Also: ${notes[k]}`];
+    if (x.kind === 'check' && checks[x.i] === 'change') return [`${f.assumptions[x.i].slice(0, 240)}\nCorrection: ${notes[k] || ''}`];
+    return [];
+  }).join('\n\n');
+  const TICKS = '<span class="say-meta"><span class="tick read" aria-label="Sent">' + TICK2 + '</span></span>';
+
+  const rodo = (text, attach = '', extra = '', id = '') => `<div class="say ai tail dk-say"${id ? ` id="${id}"` : ''}><div class="dk-b"><span class="who vh">${Voice.NAME}</span><span class="dk-t">${text}</span>${attach}${extra}</div></div>`;
+  const me = (text, k) => `<div class="say me tail${k === undefined ? '' : ' dk-reply'}">${text}${k === undefined ? '' : `<button class="dk-edit" type="button" data-goto="${k}">Change</button>`}${TICKS}</div>`;
+  const mini = (c, k) => `<button class="dk-mini${k === deckAt ? ' is-now' : ''}" type="button" ${k === deckAt ? 'data-open' : `data-goto="${k}"`}>${dkIcon(c.ico)}<span><small>${esc(c.label)}</small><b>${esc(c.kind === 'check' ? f.assumptions[c.i] : c.title)}</b></span><i aria-hidden="true">›</i></button>`;
+  const cardHtml = (c, k) => `<div class="dk-attach dk-${c.kind}"><div class="dk-top">${dkIcon(c.ico)}<p class="dk-label">${esc(c.label)}</p><span class="dk-count">${k + 1}/${cards.length}</span></div>
+    <h2 class="dk-title">${esc(c.title)}</h2>${c.body || ''}</div>`;
+
+  const draw = () => {
+    try { localStorage.setItem(deckKey, String(deckAt)); } catch { /* private mode */ }
+    const open = f.assumptions.map((_, i) => i).filter(i => !['right', 'change'].includes(checks[i]));
+    const cardNotes = cards.map((x, k) => (x.kind !== 'check' && notes[k] ? k : -1)).filter(k => k >= 0);
+    const changes = f.assumptions.map((_, i) => i).filter(i => checks[i] === 'change');
+    const nChanges = changes.length + cardNotes.length;
+    const canApprove = !pending && !reviewError && !open.length && !nChanges;
+    const earlier = S.messages?.length ? `<details class="dk-earlier"><summary>Show our earlier chat (${S.messages.length} messages)</summary>${S.messages.map(m => m.role === 'user' ? `<div class="say me">${esc(m.content)}</div>` : `<div class="say ai"><p>${esc(m.content)}</p></div>`).join('')}</details>` : '';
+    let sheet = null;
+    let thread = `${earlier}${rodo(`Your plan is ready. I’ll show it to you one part at a time. If anything is off, just tell me: type it, or hold the mic.`)}`;
+    for (let k = 0; k <= deckAt; k++) {
+      const c = cards[k], now = k === deckAt;
+      if (c.kind === 'final') {
+        const rows = [
+          ...cardNotes.map(j => `<li class="chg"><button type="button" data-goto="${j}"><i aria-hidden="true">${PEN_ICON}</i><span><b>${j === last ? 'Also' : esc(cards[j].label)}</b> ${esc(notes[j])}</span></button></li>`),
+          ...f.assumptions.map((a, i) => { const j = cards.findIndex(x => x.i === i); return `<li class="${checks[i] === 'right' ? 'ok' : checks[i] === 'change' ? 'chg' : 'open'}"><button type="button" data-goto="${j}"><i aria-hidden="true">${checks[i] === 'right' ? LOOK_ICON : checks[i] === 'change' ? PEN_ICON : ''}</i><span>${esc(a)}${checks[i] === 'change' && notes[j] ? `<em>${esc(notes[j])}</em>` : ''}</span></button></li>`; }),
+        ];
+        const line = pending ? 'Saving your answers…' : reviewError ? esc(reviewError) : open.length ? `Nearly there. ${open.length} quick check${open.length === 1 ? '' : 's'} still to answer.` : nChanges ? `Thanks. I’ve noted ${nChanges} change${nChanges === 1 ? '' : 's'}. Send ${nChanges === 1 ? 'it' : 'them'} and I’ll update your plan, then you approve it.` : 'That’s everything. Ready to approve your plan? Next, it becomes tasks and roles in your workspace.';
+        const btn = open.length ? `<button class="dk-go" type="button" data-goto="${cards.findIndex(x => x.i === open[0])}">Answer the next check</button>`
+          : nChanges ? (S.revisionsLeft ? `<button class="dk-go" type="button" id="revise">${PEN_ICON}Send changes to ${Voice.NAME}</button>` : `<span class="dk-note">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</span>`)
+          : `<button class="dk-go" type="button" id="confirm" ${canApprove ? '' : 'disabled'}>${SPARK}Approve my plan</button>`;
+        thread += rodo(line, '', '', 'dk-now');
+        sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few checks left' : 'Your changes'}</h2>${rows.length ? `<ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}</div>`, main: btn };
+        continue;
+      }
+      const say = c.kind === 'check' ? `Quick check ${c.i + 1} of ${f.assumptions.length}: is this right?` : SAYS[c.label] || '';
+      const v = c.kind === 'check' ? checks[c.i] : null;
+      thread += rodo(esc(say), mini(c, k), '', now ? 'dk-now' : '');
+      if (now) {
+        const body = c.kind === 'check' ? `<div class="dk-attach dk-check"><div class="dk-top">${dkIcon('check')}<p class="dk-label">${esc(c.label)}</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${esc(f.assumptions[c.i])}</h2><p class="dk-lead">Is this right? If not, tell me what’s different.</p></div>` : cardHtml(c, k);
+        const yours = notes[k] ? `<div class="dk-yours"><p><b>Your change</b>${esc(notes[k])}</p><button class="linkbtn" type="button" data-undo>Remove</button></div>` : '';
+        const main = notes[k] || v === 'change' ? `<button class="dk-go" type="button" data-next>Next</button>`
+          : c.kind === 'look' ? `<button class="dk-go" type="button" data-next>${LOOK_ICON}Looks right</button>`
+          : `<button class="dk-go" type="button" data-check="${c.i}" data-v="right">${LOOK_ICON}That’s right</button>`;
+        sheet = { body: body + yours, main };
+      }
+      if (notes[k]) thread += me(`${esc(notes[k])}`, now ? undefined : k);
+      else if (!now && c.kind === 'look') thread += me(`${LOOK_ICON} Looks right`, k);
+      else if (!now && v === 'right') thread += me(`${LOOK_ICON} That’s right`, k);
+      else if (!now && v === 'change') thread += me('Needs a change', k);
+    }
+    if (thinking) thread += `<div class="say ai tail typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+    const c = cards[deckAt];
+    const canTalk = Voice.canListen && S.revisionsLeft;
+    const composer = !S.revisionsLeft ? '' : `<form class="dk-comp" id="dk-comp">
+        <label class="vh" for="dk-say">Message ${Voice.NAME}</label>
+        <textarea id="dk-say" rows="1" maxlength="600" placeholder="${c.kind === 'final' ? `Anything else to change?` : `Tell ${Voice.NAME} what to change`}">${esc(draft)}</textarea>
+        <button class="rz-btn rz-go dk-send" type="submit" aria-label="Send" ${draft.trim() || !canTalk ? '' : 'hidden'}>${Voice.ICONS.SEND}</button>
+        ${canTalk ? `<button class="rz-btn rz-go rz-hold dk-mic" id="dk-mic" type="button" aria-label="Hold to talk, release to send" ${draft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>` : ''}
+        <div class="rec dk-rec" id="dk-rec" hidden><span class="rec-dot" aria-hidden="true"></span><span class="rec-text" id="dk-rec-text" aria-live="polite">Listening…</span></div>
+      </form>`;
+    const showSheet = sheet && sheetOpen && !thinking;
+    const anim = showSheet && sheetShown !== deckAt; if (showSheet) sheetShown = deckAt;
+    const sheetHtml = !showSheet ? '' : `<section class="dk-sheet${anim ? ' dk-in' : ''}" id="dk-sheet" aria-label="Part ${deckAt + 1} of your plan">
+        <button class="dk-grab" type="button" data-hide aria-label="Hide this card"><i></i></button>
+        <div class="dk-sheet-in">${sheet.body}</div>
+        <div class="dk-acts">${S.revisionsLeft ? `<button class="dk-dots" type="button" data-more aria-label="More options" aria-expanded="${menuOpen}">${MORE_ICON}</button>` : ''}${sheet.main}</div>
+        ${menuOpen ? `<div class="dk-pop" role="menu"><button type="button" role="menuitem" data-change>${PEN_ICON}Change something</button><button type="button" role="menuitem" data-hide>Hide this card</button></div>` : ''}
+      </section>`;
+    const line = thinking ? 'typing…' : c.kind === 'final' ? (canApprove ? 'ready when you are' : 'your plan · last step') : `your plan · ${deckAt + 1} of ${cards.length}`;
+    view.innerHTML = `<div class="deck dk-chat iv">
+      ${deckHead(line)}
+      <div class="dk-prog" role="progressbar" aria-label="Your plan" aria-valuemin="0" aria-valuemax="${cards.length}" aria-valuenow="${deckAt + 1}"><i style="width:${((deckAt + 1) / cards.length) * 100}%"></i></div>
+      <div class="dk-thread" id="dk-thread">${thread}</div>
+      ${sheetHtml}
+      <div class="dk-foot">${composer}</div>
+      <div id="err" class="msg err" role="alert" hidden></div>
+    </div>`;
+    bindDeckHead();
+    bindComposer();
+    const th = $('dk-thread');
+    if (th) th.scrollTop = th.scrollHeight;
+  };
+  // Rodo "types" for a moment before the next part arrives, like a chat.
+  const go = k => {
+    deckAt = Math.max(0, Math.min(last, k)); draft = ''; sheetOpen = true; menuOpen = false;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return draw();
+    thinking = true; const keep = deckAt; deckAt = Math.max(0, deckAt - 1); draw(); deckAt = keep;
+    setTimeout(() => { thinking = false; draw(); }, 650);
+  };
+  const advance = () => { if (!seen.includes(deckAt) && cards[deckAt].kind === 'look') { seen.push(deckAt); saveNotes(); } go(nextOpen(deckAt)); };
+  const addNote = text => {
+    text = text.trim(); if (!text) return;
+    const c = cards[deckAt];
+    if (c.kind === 'final') { notes[last] = notes[last] ? `${notes[last]} ${text}` : text; saveNotes(); draft = ''; return draw(); }
+    notes[deckAt] = notes[deckAt] ? `${notes[deckAt]} ${text}` : text; saveNotes(); draft = '';
+    if (c.kind === 'check') { checks[c.i] = 'change'; queued = true; flush(); }
+    draw();
+  };
+  function bindComposer() {
+    const form = $('dk-comp'); if (!form) return;
+    const ta = $('dk-say'), sendB = form.querySelector('.dk-send'), mic = $('dk-mic'), rec = $('dk-rec'), recText = $('dk-rec-text');
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`; };
+    grow();
+    ta.addEventListener('input', () => { draft = ta.value; const has = !!draft.trim(); if (mic) { sendB.hidden = !has; mic.hidden = has; } sendB.disabled = !has; grow(); });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); addNote(ta.value); } });
+    form.addEventListener('submit', e => { e.preventDefault(); addNote(ta.value); });
+    if (!mic) return;
+    let r = null;
+    const show = on => { rec.hidden = !on; form.classList.toggle('recording', on); mic.classList.toggle('on', on); const hl = view.querySelector('.dk-head .iv-head-t span'); if (hl) hl.textContent = on ? 'listening…' : `your plan · ${deckAt + 1} of ${cards.length}`; };
+    const stop = sendIt => {
+      if (!r) return; const x = r; r = null; show(false);
+      if (!sendIt) { Voice.abort(); return; }
+      let done = false; const fin = () => { if (done) return; done = true; addNote(`${x.final} ${x.interim}`); };
+      x.end = fin; Voice.stop(); setTimeout(() => { if (!done) { Voice.abort(); fin(); } }, 1500);
+    };
+    mic.addEventListener('contextmenu', e => e.preventDefault());
+    mic.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (r) { stop(true); return; }
+      const x = { final: '', interim: '', end: null, t0: Date.now() };
+      const ok = Voice.listen({ silenceMs: 0,
+        onText: (fin, int) => { x.final = fin; x.interim = int; const t = `${fin} ${int}`.trim(); recText.textContent = t ? (t.length > 40 ? `…${t.slice(-40)}` : t) : 'Listening…'; },
+        onEnd: fin => { if (fin) x.final = fin; x.end?.(); },
+        onError: code => { r = null; show(false); if (code !== 'aborted') showErr('The microphone stopped. Try again, or type your change.'); } });
+      if (!ok) { showErr('Voice is not available in this browser. Please type your change.'); return; }
+      r = x; show(true); recText.textContent = 'Listening…';
+      try { mic.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+    });
+    mic.addEventListener('pointerup', () => { if (r && Date.now() - r.t0 > 350) stop(true); });
+    mic.addEventListener('pointercancel', () => stop(false));
+  }
+  const flush = async () => {
+    if (pending) return; pending = true;
+    try {
+      while (queued) { queued = false;
+        try { const r = await api('/api/session/review', { version, checks: { ...checks } }); S.review = r.review; reviewError = ''; }
+        catch (e) { reviewError = e.message; break; } }
+    } finally { pending = false; if (cards[deckAt]?.kind === 'final' && !thinking) draw(); }
+  };
+  view.onclick = async e => {
+    const t = e.target;
+    if (t.closest('[data-next]')) return advance();
+    if (t.closest('[data-more]')) { menuOpen = !menuOpen; return draw(); }
+    if (t.closest('[data-hide]')) { sheetOpen = false; menuOpen = false; return draw(); }
+    if (t.closest('[data-open]')) { sheetOpen = true; return draw(); }
+    if (t.closest('[data-change]')) { menuOpen = false; draw(); const ta = $('dk-say'); if (ta) { ta.focus(); ta.placeholder = `What should ${Voice.NAME} change?`; } return; }
+    if (menuOpen && !t.closest('.dk-pop')) { menuOpen = false; draw(); }
+    const g = t.closest('[data-goto]'); if (g) { deckAt = Number(g.dataset.goto); draft = ''; sheetOpen = true; menuOpen = false; return draw(); }
+    if (t.closest('[data-undo]')) { const c = cards[deckAt]; delete notes[deckAt]; saveNotes(); if (c.kind === 'check') { delete checks[c.i]; queued = true; flush(); } return draw(); }
+    const c = t.closest('[data-check]');
+    if (c) { checks[c.dataset.check] = c.dataset.v; queued = true; flush(); return go(nextOpen(deckAt)); }
+    if (t.closest('#revise')) return reviseDialog(feedback());
+    const ok = t.closest('#confirm');
+    if (ok && !ok.disabled) {
+      ok.disabled = true;
+      const building = showBuilding();
+      try { S = { ...S, ...(await api('/api/session/confirm', {})) }; }
+      catch (err) { building.remove(); showErr(err.message); ok.disabled = false; return; }
+      building.status('Your plan is approved. Preparing your workspace sign-in…');
+      let linkError = '';
+      try { S = { ...S, ...(await api('/api/session/pilot-link', {})) }; } catch (err) { linkError = err.message; }
+      await building.done(); window.scrollTo(0, 0); render();
+      if (linkError) { const el = $('pilot-access-error'); if (el) { el.textContent = linkError; el.hidden = false; } }
+    }
+  };
+  view.onchange = e => {
+    const i = e.target.dataset?.step; if (i === undefined) return;
+    const n = Number(i); steps = e.target.checked ? [...new Set([...steps, n])] : steps.filter(x => x !== n);
+    try { const k = `bl-plan-read-${S.id}-v${version}`; const o = JSON.parse(localStorage.getItem(k) || '{}'); o.steps = steps; localStorage.setItem(k, JSON.stringify(o)); } catch { /* private mode */ }
+  };
+  draw();
 }
 
 /* Status follows completed requests. There are no timed or invented setup milestones. */

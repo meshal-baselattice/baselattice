@@ -262,13 +262,12 @@
     layer.className = 'voice-layer';
     layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `Talk with ${title}`);
     const langPick = canListen || canSpeak ? `<label class="rv-lang"><span class="vh">Voice language</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-rv="lang">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.label}</option>`).join('')}</select></label>` : '';
-    layer.innerHTML = `${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto"></div><button type="button" class="rv-stop" data-rv="stop" hidden>Stop speaking</button><div class="rv-extra"></div></div>
+    layer.innerHTML = `<button type="button" class="rv-back" data-rv="end"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to chat</button>${langPick}<div class="rv-stage"><div class="rv-orb" aria-hidden="true">${avatar(170, 'wave', role)}</div><p class="rv-name">${title}</p><p class="rv-state" aria-live="polite"></p><p class="rv-heard" dir="auto"></p><div class="rv-reply" dir="auto"></div><button type="button" class="rv-stop" data-rv="stop" hidden>Stop speaking</button><div class="rv-extra"></div></div>
       <form class="rv-bar" novalidate>
-        <input class="rv-input" type="text" dir="auto" enterkeyhint="send" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}">
+        <textarea class="rv-input" rows="1" dir="auto" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}"></textarea>
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
         ${canSpeak || natural ? `<button type="button" class="rv-btn rv-icon" data-rv="voice" aria-pressed="${voiceMuted}" aria-label="${voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'}">${voiceMuted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
-        <button type="button" class="rv-btn rv-icon rv-end" data-rv="end" aria-label="Close">${CLOSE}</button>
       </form>
       <p class="rv-note">${canListen ? CONVERSATION_PRIVACY : 'Type your message below. Voice availability depends on your browser and device.'}</p>`;
     document.body.appendChild(layer);
@@ -281,7 +280,7 @@
       setState(layer, state === 'idle' ? (greeted ? 'idle' : 'wave') : state);
       layer.dataset.mode = state;
       // One status line, announced once per change (not per transcript word).
-      const status = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: slow ? 'Still waiting for a reply.' : 'Preparing your reply…', speaking: `${title} is speaking` }[state] || readyNote || (reply && !voiceMuted && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Tap the microphone to talk, or type below.' : 'Ready.');
+      const status = { listening: said() ? 'Listening… I’ll send when you pause.' : 'Listening…', thinking: slow ? `${title} is still thinking…` : `${title} is thinking…`, speaking: `${title} is speaking` }[state] || readyNote || (reply && !voiceMuted && !natural && canSpeak && !hasVoice() ? 'This device has no voice for this language. Replies appear as text.' : muted && canListen ? 'Tap the microphone to talk, or type below.' : 'Ready.');
       const st = $('.rv-state'); if (st.textContent !== status) st.textContent = status;
       const stopBtn = $('.rv-stop'); const wasShown = !stopBtn.hidden; stopBtn.hidden = state !== 'speaking';
       if (wasShown && stopBtn.hidden && layer.contains(document.activeElement) && document.activeElement === stopBtn) $('[data-rv=end]').focus({ preventScroll: true });
@@ -359,7 +358,21 @@
     document.addEventListener('visibilitychange', hidden);
     // Typing pauses the microphone so the two don't mix.
     input.addEventListener('focus', () => { clearEnd(); if (state === 'listening') { abort(); heard = ''; interim = ''; state = 'idle'; } if (state === 'speaking') { hush(); state = 'idle'; } if (canListen) muted = true; paint(); });
-    input.addEventListener('input', paint);
+    // The box grows with the message (up to about five lines). Enter sends on a computer; on a phone
+    // Enter adds a new line and the arrow sends.
+    // Past one line the text takes the full width and the buttons move to a row underneath (like ChatGPT).
+    // It switches back only when the message is short again, so the layout does not flicker.
+    const bar = $('.rv-bar');
+    const grow = () => {
+      const v = input.value;
+      input.style.height = 'auto';
+      if (!bar.classList.contains('rv-multi') && (input.scrollHeight > 48 || v.includes('\n'))) bar.classList.add('rv-multi');
+      else if (bar.classList.contains('rv-multi') && !v.includes('\n') && v.length < 20) bar.classList.remove('rv-multi');
+      input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
+    };
+    const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && (e.metaKey || e.ctrlKey || (desktop && !e.shiftKey))) { e.preventDefault(); $('.rv-bar').requestSubmit(); } });
+    input.addEventListener('input', () => { grow(); paint(); });
     // Changing the language restarts listening in the new language.
     $('[data-rv=lang]')?.addEventListener('change', e => {
       setLang(e.target.value);
@@ -370,7 +383,7 @@
     $('.rv-bar').addEventListener('submit', e => {
       e.preventDefault();
       const t = input.value.trim();
-      if (t) { input.value = ''; go(t, false); }
+      if (t) { input.value = ''; input.style.height = ''; bar.classList.remove('rv-multi'); go(t, false); }
       else if (state === 'listening' && said()) go(said(), true);
     });
     layer.addEventListener('click', e => {

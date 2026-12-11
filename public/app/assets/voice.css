@@ -127,3 +127,12 @@ html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .
 .rv-btn.rv-tap:hover{background:#b3d0ca}
 @keyframes rv-tap{0%,100%{box-shadow:0 0 0 0 rgb(156 189 183 / 55%)}50%{box-shadow:0 0 0 8px rgb(156 189 183 / 0%)}}
 @media(prefers-reduced-motion:reduce){.rv-btn.rv-tap{animation:none}}
+/* Voice mode, 2026-12 refresh: a clear way back, a message box that grows to several lines. */
+.rv-back{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;z-index:2;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px 0 8px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#f0f0f0;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.rv-back:hover{border-color:#555}.rv-back:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.rv-bar{align-items:flex-end;border-radius:26px;padding:6px 6px 6px 18px}
+.voice-layer .rv-input{display:block;height:44px;max-height:132px;padding:11px 0;line-height:22px;resize:none;overflow-y:auto;font-size:16px}
+.rv-reply{font-size:17px;line-height:1.55}
+.rv-bar.rv-multi{flex-wrap:wrap;padding:8px 6px 6px 18px;row-gap:2px}
+.rv-bar.rv-multi .rv-input{flex:1 1 100%;padding-right:12px}
+.rv-bar.rv-multi .rv-input+.rv-btn{margin-left:auto}
