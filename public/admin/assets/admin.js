@@ -232,6 +232,7 @@ const PAGES = {
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
         <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        ${setupBlock(x)}
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
       <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
   },
@@ -555,10 +556,38 @@ function bind() {
     if (t.dataset.credits && confirm(`Add 100 assistant messages for ${t.dataset.label}? That is about ${usd(D.assistantUsd100?.typical)} of AI use (at most ${usd(D.assistantUsd100?.worst)}).`)) {
       action(`credits-${t.dataset.credits}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.credits)}/credits`, { add: 100 }); P = null; await load({ throwOnFailure: true }); }, 'Added 100 assistant messages.');
     }
+    if (t.dataset.jstage) {
+      const pid = t.dataset.jid, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '', note = document.querySelector(`[data-note-for="${pid}"]`)?.value || '';
+      const ask = t.dataset.jstage === 'preparing' ? `Send ${t.dataset.label} an estimated ready date of ${est || '(no date)'}? Rodo tells them in their chat.` : `Mark the modules ready for ${t.dataset.label}? Rodo tells them, and their three free months start when they tap Start.`;
+      if (confirm(ask)) action(`journey-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/journey`, { stage: t.dataset.jstage, ...(est && { estimateReadyBy: est }), ...(note.trim() && { note: note.trim() }) }); await loadPilots({ throwOnFailure: true }); }, t.dataset.jstage === 'preparing' ? 'Estimate sent.' : 'Marked ready. The owner has been told.');
+    }
+    if (t.dataset.jmove) {
+      const pid = t.dataset.jmove, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '';
+      if (confirm(`Move the estimate to ${est}? Rodo tells the owner the new date.`)) action(`estimate-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/estimate`, { estimateReadyBy: est }); await loadPilots({ throwOnFailure: true }); }, 'Estimate updated. The owner has been told.');
+    }
+    if ('crSave' in t.dataset) {
+      const li = t.closest('[data-cr]');
+      action(`cr-${li.dataset.cr}`, li, async () => { await api(`/api/admin/pilots/${encodeURIComponent(li.dataset.crPilot)}/change-requests/${encodeURIComponent(li.dataset.cr)}`, { status: li.querySelector('[data-cr-status]').value, estimate: li.querySelector('[data-cr-estimate]').value.trim(), credit_impact: li.querySelector('[data-cr-credits]').value.trim() }); await loadPilots({ throwOnFailure: true }); }, 'Saved. If the status changed, Rodo told the owner.');
+    }
     if (t.dataset.preset && confirm(`Reset the password for ${t.dataset.label}? They will need a sign-in link to choose a new one.`)) {
       action(`password-${t.dataset.preset}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; await loadPilots({ throwOnFailure: true }); }, 'Password reset. Get a sign-in link so the owner can choose a new password.');
     }
   });
+}
+
+/* Module journey on each workspace card: what the owner agreed, the estimate, ready, change requests. */
+const STAGE_NAMES = { pilot: 'Pilot', submitted: 'Requirements sent', preparing: 'Preparing', ready: 'Modules ready', live: 'Live' };
+const CR_NAMES = { recorded: 'Recorded', reviewing: 'Reviewing', accepted: 'Accepted', declined: 'Not planned', live: 'Live' };
+function setupBlock(x) {
+  const j = x.journey; if (!j) return '';
+  const id = esc(x.id), req = x.requirements, crs = x.changeRequests || [];
+  const scope = req?.total ? `<details class="pil-scope"><summary>${int(req.total)} agreed item${req.total === 1 ? '' : 's'}</summary>${req.groups.filter(g => g.items.length).map(g => `<p class="pil-sh">${esc(g.label)}</p><ul>${g.items.map(i => `<li>${esc(i.title)}${i.details ? ` <span class="sub">· ${esc(i.details)}</span>` : ''}</li>`).join('')}</ul>`).join('')}</details>` : `<p class="sub">${j.stage === 'pilot' ? 'Nothing agreed yet. The owner is still talking it through with Rodo.' : 'No agreed items.'}</p>`;
+  const dates = [j.submittedAt && `sent ${esc(j.submittedAt)}`, j.estimateReadyBy && `estimate ${esc(j.estimateReadyBy)}${j.estimateChangedAt ? ' (moved)' : ''}`, j.activatedAt && `live ${esc(j.activatedAt)}`, j.freeUntil && `free until ${esc(j.freeUntil)}`].filter(Boolean).join(' · ');
+  const controls = j.stage === 'submitted' ? `<div class="pil-row"><label>Ready by <input type="date" data-est-for="${id}"></label><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="preparing" data-jid="${id}" data-label="${esc(x.businessName)}">Send estimate</button></div>`
+    : j.stage === 'preparing' ? `<div class="pil-row"><label>New date <input type="date" data-est-for="${id}" value="${esc(j.estimateReadyBy || '')}"></label><button class="linkbtn" type="button" data-jmove="${id}">Change estimate</button><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="ready" data-jid="${id}" data-label="${esc(x.businessName)}">Mark modules ready</button></div>` : '';
+  const crList = crs.length ? `<p class="pil-sh">Change requests</p><ul class="pil-crs">${crs.map(c => `<li data-cr="${esc(c.id)}" data-cr-pilot="${id}"><div><b>${esc(c.title)}</b> <span class="tag">${esc(c.kind === 'limit' ? 'Usage limit' : 'Feature')}</span>${c.details ? `<p class="sub">${esc(c.details)}</p>` : ''}<p class="sub">${esc(when(c.created_at).slice(0, 10))}</p></div>
+      <div class="pil-row"><select data-cr-status aria-label="Status">${Object.entries(CR_NAMES).map(([k, l]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="text" maxlength="200" placeholder="Estimate, e.g. 2 weeks" value="${esc(c.estimate)}" data-cr-estimate><input type="text" maxlength="200" placeholder="Credit impact" value="${esc(c.credit_impact)}" data-cr-credits><button class="linkbtn" type="button" data-cr-save>Save and tell owner</button></div></li>`).join('')}</ul>` : '';
+  return `<section class="pil-setup"><div class="pil-top"><p class="pil-sh">Module setup</p><span class="tag stage-${esc(j.stage)}">${esc(j.legacy ? 'Live (set up before the journey)' : STAGE_NAMES[j.stage] || j.stage)}</span></div>${dates ? `<p class="sub">${dates}</p>` : ''}${j.legacy ? '' : scope}${controls}${crList}</section>`;
 }
 
 const inviteResult = result => result?.existing ? 'Existing invite recovered. No additional email was sent. Copy the link below.' : 'Invite created. Check delivery status and copy the link below.';

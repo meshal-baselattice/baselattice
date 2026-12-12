@@ -120,3 +120,15 @@
 .dialog:has(.inv-sheet){background:#000;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(255,255,255,.08)}
 .inv-code b{font-size:20px}.inv-act span{width:50px;height:50px}.inv-act span svg{width:20px;height:20px}.inv-head h2{font-size:16px}
 .linkbtn.danger{color:#ff6b6b}
+
+/* Module journey on workspace cards */
+.pil-setup{border-top:1px solid #262626;margin:12px 0 0;padding:12px 0 0;display:grid;gap:8px}
+.pil-sh{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a8a;margin:6px 0 2px}
+.pil-scope summary{cursor:pointer}
+.pil-scope ul,.pil-crs{margin:0;padding-left:18px}
+.pil-crs{list-style:none;padding:0;display:grid;gap:10px}
+.pil-crs li{border:1px solid #262626;border-radius:10px;padding:10px}
+.pil-crs p{margin:2px 0}
+.pil-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pil-row input[type=text]{flex:1;min-width:160px;width:auto}
+.tag.stage-submitted,.tag.stage-ready{background:#30D158;color:#000}

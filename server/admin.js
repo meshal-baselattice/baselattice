@@ -10,6 +10,8 @@ import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
 import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
+import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS } from './journey.js';
+import { validate } from './workspace.js';
 import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
 
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -255,6 +257,7 @@ function installPilotAdminRoutes({ app }) {
         project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
         createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
         credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
+        ...(await setupOf(pilot.id)),
       });
     }
     res.json({ pilots: rows });
@@ -269,6 +272,54 @@ function installPilotAdminRoutes({ app }) {
     if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, 'Add between 1 and 1,000 messages.');
     const c = await store.grantAssistantCredits(pilot.id, n, config.assistantCredits);
     res.json({ credits: { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: null } });
+  }));
+  /* Module journey: send an estimate (preparing), mark modules ready, answer change requests.
+     Each step also leaves a Rodo message in the owner's chat, so they hear it where they work. */
+  const setupOf = async id => {
+    const [profile, records] = await Promise.all([store.wsProfile(id), store.wsList(id)]);
+    return { journey: journeyOf(profile), requirements: requirementSummary(records), changeRequests: changeRequests(records) };
+  };
+  const tellOwner = (id, content) => store.addAssistantMessage(id, { role: 'assistant', content, kind: 'setup' }).catch(e => console.error('setup message failed', e?.message));
+  const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  app.post('/api/admin/pilots/:id/journey', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const b = req.body || {};
+    if (Object.keys(b).some(k => !['stage', 'estimateReadyBy', 'note'].includes(k))) fail(400, 'Send a stage, an estimate date and an optional note.');
+    const before = journeyOf(await store.wsProfile(pilot.id));
+    const estimate = b.estimateReadyBy || undefined;
+    if (b.stage === 'preparing' && !estimate) fail(400, 'Give the estimated ready date with the estimate.');
+    const j = await setJourneyStage(pilot.id, { stage: b.stage, ...(estimate && { estimateReadyBy: estimate }), ...(typeof b.note === 'string' && { note: b.note }) });
+    const note = j.teamNote ? ` ${j.teamNote}` : '';
+    if (j.stage === 'preparing') await tellOwner(pilot.id, `We’ve reviewed your setup. Your modules should be ready by ${day(j.estimateReadyBy)}.${note} We’ll keep you posted if that changes. In the meantime, keep talking with me about your day-to-day work.`);
+    if (j.stage === 'ready') await tellOwner(pilot.id, `Good news: your modules are ready.${note} Open Setup and tap “Start using my modules”. Your three free months start then. Next we’ll bring in your full business files and check the figures together.`);
+    res.json({ before: before.stage, ...(await setupOf(pilot.id)) });
+  }));
+  app.post('/api/admin/pilots/:id/estimate', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const date = req.body?.estimateReadyBy;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, 'Give the new estimated date.');
+    const profile = await store.wsProfile(pilot.id), j = journeyOf(profile);
+    if (j.stage !== 'preparing') fail(409, `The estimate can change only while modules are being prepared (now: ${STAGE_LABELS[j.stage]}).`);
+    if (j.estimateReadyBy === date) fail(400, 'That is already the estimate.');
+    await store.wsSaveProfile(pilot.id, { journey: { ...profile.journey, estimateReadyBy: date, estimateChangedAt: new Date().toISOString().slice(0, 10) } });
+    await tellOwner(pilot.id, `An update on your modules: the new estimated ready date is ${day(date)} (before: ${day(j.estimateReadyBy)}).`);
+    res.json(await setupOf(pilot.id));
+  }));
+  app.post('/api/admin/pilots/:id/change-requests/:rid', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const b = req.body || {};
+    if (Object.keys(b).some(k => !['status', 'estimate', 'credit_impact'].includes(k))) fail(400, 'Send a status, estimate and credit impact.');
+    const current = await store.wsGet(pilot.id, 'change_request', String(req.params.rid).slice(0, 40));
+    if (!current) fail(404, 'That change request was not found.');
+    const data = validate('change_request', b, { partial: true });
+    if (!Object.keys(data).length) fail(400, 'Nothing to update.');
+    const rec = await store.wsUpdate(pilot.id, 'change_request', current.id, data, current.revision);
+    if (data.status && data.status !== current.status) {
+      const extra = [rec.estimate && `Estimate: ${rec.estimate}.`, rec.credit_impact && `Effect on your credits: ${rec.credit_impact}.`].filter(Boolean).join(' ');
+      const msg = { reviewing: `We’re reviewing your request “${rec.title}”.`, accepted: `We can do “${rec.title}”. ${extra} Reply here if you want to go ahead.`, declined: `We won’t add “${rec.title}” for now. Ask me if you’d like to talk through another way to do it.`, live: `“${rec.title}” is now live in your workspace.` }[data.status];
+      if (msg) await tellOwner(pilot.id, msg.trim());
+    }
+    res.json(await setupOf(pilot.id));
   }));
   app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);
