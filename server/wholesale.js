@@ -61,6 +61,64 @@ export function totals(lines, taxRate) {
   return { subtotal, tax, total: cents(subtotal + tax) };
 }
 
+/* Change stock on one product, reading it fresh so the revision is current. */
+async function changeStock(pilotId, productId, delta, move) {
+  const p = await store.wsGet(pilotId, 'product', productId);
+  if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
+  const before = Number(p.stock) || 0, after = qtyOf(before + delta);
+  return store.wsUpdate(pilotId, 'product', p.id, { stock: after, moves: withMove(p, { ...move, qty: qtyOf(delta), balance: after }) }, p.revision);
+}
+/* Apply several stock changes; if one fails, put back the ones already made. */
+async function changeStockAll(pilotId, changes) {
+  const done = [];
+  try {
+    for (const c of changes) { await changeStock(pilotId, c.productId, c.delta, c.move); done.push(c); }
+  } catch (err) {
+    for (const c of done.reverse()) {
+      try { await changeStock(pilotId, c.productId, -c.delta, { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date }); }
+      catch (undo) { console.error('stock undo failed', undo?.message); }
+    }
+    throw err;
+  }
+  return () => changeStockAll(pilotId, changes.map(c => ({ ...c, delta: -c.delta, move: { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date } })));
+}
+
+/* Rodo's approved invoice proposal, saved the wholesale way: lines matched to the catalogue,
+   stock checked and taken off, next invoice number. Returns the invoice data to store and an
+   undo for the stock if the save does not finish. */
+export async function rodoWholesaleInvoice(pilotId, { customer: name, lines: raw, issued: day, due: dueDay, status, paid_on, notes: note, ref }) {
+  const profile = await store.wsProfile(pilotId);
+  if (!(profile?.modules || []).includes('wholesale')) fail(409, 'Turn on Wholesale in Settings first.');
+  const records = (await store.wsList(pilotId)).filter(r => !r.deleting);
+  const of = type => records.filter(r => r.type === type);
+  const customer = of('customer').find(c => String(c.name).trim().toLowerCase() === String(name || '').trim().toLowerCase());
+  if (!customer) fail(409, `Add ${name || 'the customer'} as a customer first (tap Add on the customer card), then save this invoice.`);
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_LINES) fail(400, 'This invoice has no product lines. Ask Rodo to prepare it again.');
+  const lines = raw.map((l, i) => {
+    const p = records.find(r => r.type === 'product' && r.id === l.product_id);
+    if (!p) fail(409, `Line ${i + 1}: that product is no longer in your catalogue.`);
+    const qty = Number(l.qty), price = Number(l.price);
+    if (!Number.isInteger(qty) || qty <= 0) fail(400, `Line ${i + 1}: the quantity must be a whole number above 0.`);
+    if (!Number.isFinite(price) || price < 0) fail(400, `Line ${i + 1}: the price is not valid.`);
+    return { p, qty, price: cents(price) };
+  });
+  const need = new Map();
+  for (const l of lines) need.set(l.p.id, (need.get(l.p.id) || 0) + l.qty);
+  for (const [id, q] of need) { const p = records.find(r => r.id === id && r.type === 'product'); if (p.stock !== null && p.stock !== undefined && Number(p.stock) < q) fail(409, `Not enough stock for ${p.name}: ${Number(p.stock)} available, ${q} on this invoice.`); }
+  const issued = validDay(day) ? day : isoDay(Date.now());
+  const terms = Number.isFinite(Number(customer.terms_days)) && customer.terms_days !== null ? Number(customer.terms_days) : 30;
+  const due = validDay(dueDay) && dueDay >= issued ? dueDay : addDays(issued, terms);
+  const settings = profile.invoiceSettings || {};
+  const taxRate = Number(settings.taxRate) || 0;
+  const number = nextNumber(of('invoice'), settings.prefix ?? 'INV-');
+  const snap = lines.map(l => ({ product_id: l.p.id, sku: l.p.sku || null, name: l.p.name, qty: l.qty, price: l.price, case_pack: l.p.case_pack || null }));
+  const t = totals(snap, taxRate);
+  const tracked = [...need].filter(([id]) => { const p = records.find(r => r.id === id && r.type === 'product'); return p.stock !== null && p.stock !== undefined; });
+  const undo = await changeStockAll(pilotId, tracked.map(([productId, q]) => ({ productId, delta: -q, move: { kind: 'sale', ref: number, note: customer.name, date: issued } })));
+  const paid = status === 'paid';
+  return { undo, data: { customer: customer.name, customer_id: customer.id, number, amount: t.total, subtotal: t.subtotal, tax: t.tax, tax_rate: taxRate, issued, due, status: paid ? 'paid' : 'sent', paid_on: paid ? (validDay(paid_on) ? paid_on : issued) : null, project: null, notes: clip(note, 1000) || null, lines: snap, source: 'wholesale', currency: profile.currency || 'AED' } };
+}
+
 export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE }) {
   const conflict = err => { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; };
   async function context(req) {
@@ -72,27 +130,6 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
   }
   const product = (records, id) => records.find(r => r.type === 'product' && r.id === id);
 
-  /* Change stock on one product, reading it fresh so the revision is current. */
-  async function changeStock(pilotId, productId, delta, move) {
-    const p = await store.wsGet(pilotId, 'product', productId);
-    if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
-    const before = Number(p.stock) || 0, after = qtyOf(before + delta);
-    return store.wsUpdate(pilotId, 'product', p.id, { stock: after, moves: withMove(p, { ...move, qty: qtyOf(delta), balance: after }) }, p.revision);
-  }
-  /* Apply several stock changes; if one fails, put back the ones already made. */
-  async function changeStockAll(pilotId, changes) {
-    const done = [];
-    try {
-      for (const c of changes) { await changeStock(pilotId, c.productId, c.delta, c.move); done.push(c); }
-    } catch (err) {
-      for (const c of done.reverse()) {
-        try { await changeStock(pilotId, c.productId, -c.delta, { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date }); }
-        catch (undo) { console.error('stock undo failed', undo?.message); }
-      }
-      throw err;
-    }
-    return () => changeStockAll(pilotId, changes.map(c => ({ ...c, delta: -c.delta, move: { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date } })));
-  }
   const respond = async (req, res, extra = {}) => res.json({ ...extra, records: await store.wsList(req.pilot.id) });
 
   function readLines(raw, records, { priceKey, label }) {
