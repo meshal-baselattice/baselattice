@@ -1,0 +1,84 @@
+/* Rodo: the character component (Step 1 + Step 2).
+   Step 1 — fits any background: a real floor shadow tinted by the surface,
+            a soft edge light on dark surfaces, cleaned image edges.
+   Step 2 — small life: breathing, blinking, eyes that follow, reactions. */
+
+/* Registered so surface changes fade smoothly instead of jumping. */
+@property --rodo-contact { syntax: '<color>'; inherits: true; initial-value: rgba(0,0,0,0); }
+@property --rodo-soft    { syntax: '<color>'; inherits: true; initial-value: rgba(0,0,0,0); }
+@property --rodo-glow    { syntax: '<color>'; inherits: true; initial-value: rgba(0,0,0,0); }
+@property --rodo-rim     { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+.rodo-char {
+  --rodo-w: 240px;
+  position: relative;
+  width: var(--rodo-w);
+  aspect-ratio: 373 / 520;
+  transition: --rodo-contact .6s ease, --rodo-soft .6s ease, --rodo-glow .6s ease, --rodo-rim .6s ease;
+  pointer-events: none;
+  user-select: none;
+}
+.rodo-char img { display: block; -webkit-user-drag: none; user-select: none; }
+.rodo-char > svg.rodo-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------- Floor: glow (dark surfaces), soft shadow, contact shadow ---------- */
+.rodo-floor { position: absolute; left: var(--rodo-feet-x, 48%); bottom: 1.2%; width: 0; height: 0; z-index: 0; }
+.rodo-floor-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.rodo-floor span { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); }
+.rodo-floor .glow    { width: calc(var(--rodo-w) * 1.35); height: calc(var(--rodo-w) * .5);  background: radial-gradient(closest-side, var(--rodo-glow), transparent); top: calc(var(--rodo-w) * -.12); }
+.rodo-floor .soft    { width: calc(var(--rodo-w) * .95);  height: calc(var(--rodo-w) * .16); background: radial-gradient(closest-side, var(--rodo-soft), transparent); }
+.rodo-floor .contact { width: calc(var(--rodo-w) * .6);   height: calc(var(--rodo-w) * .06); background: radial-gradient(closest-side, var(--rodo-contact), transparent 100%); }
+.rodo-char[data-floor="off"] .rodo-floor { display: none; }
+
+/* ---------- Body layers ---------- */
+.rodo-actor, .rodo-breath, .rodo-art { position: absolute; inset: 0; }
+.rodo-actor { transform-origin: 48% 99%; z-index: 1; }
+.rodo-breath { transform-origin: 48% 99%; }
+.rodo-art { transform-origin: 48% 99%; }
+.rodo-char[data-rim="on"][data-rim-active="true"][data-rim-fits="true"] .rodo-art { filter: var(--rodo-rim-filter); }
+
+.rodo-body, .rodo-head, .rodo-wave { position: absolute; top: 0; height: 100%; }
+.rodo-body { left: 0; width: 100%;
+  /* Body shows from the chest down; the head layer covers the overlap. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0 44%, #000 49%);
+          mask-image: linear-gradient(to bottom, transparent 0 44%, #000 49%); }
+.rodo-head { left: 0; width: 100%; transform-origin: 48% 52%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0 53%, transparent 57%);
+          mask-image: linear-gradient(to bottom, #000 0 53%, transparent 57%); }
+.rodo-head img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rodo-face { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rodo-wave { left: calc(-34 / 373 * 100%); width: calc(436 / 373 * 100%); opacity: 0; }
+.rodo-body, .rodo-head { transition: opacity .16s ease; }
+.rodo-wave { transition: opacity .16s ease; }
+.rodo-char[data-pose="wave"] .rodo-body, .rodo-char[data-pose="wave"] .rodo-head { opacity: 0; }
+.rodo-char[data-pose="wave"] .rodo-wave { opacity: 1; }
+
+/* ---------- Breathing (Step 2) ---------- */
+@keyframes rodo-breathe { 0%,100% { transform: scale(1,1); } 45% { transform: scale(.996,1.012); } }
+@keyframes rodo-breathe-deep { 0%,100% { transform: scale(1,1); } 45% { transform: scale(.992,1.022); } }
+@keyframes rodo-floor-breathe { 0%,100% { transform: scale(1); } 45% { transform: scale(.985); } }
+.rodo-char[data-breathe="on"] .rodo-breath { animation: rodo-breathe 4.6s ease-in-out infinite; }
+.rodo-char[data-breathe="on"] .rodo-floor-inner { animation: rodo-floor-breathe 4.6s ease-in-out infinite; }
+.rodo-char[data-breathe="on"][data-state="sleep"] .rodo-breath { animation: rodo-breathe-deep 6.8s ease-in-out infinite; }
+.rodo-char[data-breathe="on"][data-state="sleep"] .rodo-floor-inner { animation-duration: 6.8s; }
+
+/* ---------- Sleep z's and thinking dots ---------- */
+.rodo-bubble { position: absolute; left: 74%; top: 2%; z-index: 3; font: 700 calc(var(--rodo-w) * .075)/1 system-ui, sans-serif; color: var(--rodo-ink, #9fd3c9); }
+.rodo-bubble span { position: absolute; opacity: 0; }
+.rodo-char[data-state="sleep"] .rodo-z span { animation: rodo-z 3.2s ease-in-out infinite; }
+.rodo-z span:nth-child(2) { animation-delay: 1.05s !important; font-size: .8em; }
+.rodo-z span:nth-child(3) { animation-delay: 2.1s !important; font-size: .62em; }
+@keyframes rodo-z { 0% { opacity: 0; transform: translate(0,0) rotate(-8deg); } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(1.4em,-2.6em) rotate(10deg); } }
+.rodo-dots { top: 0; left: 76%; display: flex; gap: .28em; }
+.rodo-dots span { position: static; width: .42em; height: .42em; border-radius: 50%; background: currentColor; }
+.rodo-char[data-state="think"] .rodo-dots span { animation: rodo-dot 1.2s ease-in-out infinite; }
+.rodo-dots span:nth-child(2) { animation-delay: .18s !important; }
+.rodo-dots span:nth-child(3) { animation-delay: .36s !important; }
+@keyframes rodo-dot { 0%,100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-.35em); } }
+
+/* Reduced motion: no loops at all; reactions become simple pose changes. */
+.rodo-char[data-reduced="true"] .rodo-breath,
+.rodo-char[data-reduced="true"] .rodo-floor-inner,
+.rodo-char[data-reduced="true"] .rodo-bubble span { animation: none !important; }
+.rodo-char[data-reduced="true"][data-state="sleep"] .rodo-z span:first-child,
+.rodo-char[data-reduced="true"][data-state="think"] .rodo-dots span { opacity: .8; }

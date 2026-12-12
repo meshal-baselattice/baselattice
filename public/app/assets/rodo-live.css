@@ -1,0 +1,22 @@
+/* Slots for the live Rodo (rodo-live.js). Each slot is as wide as the picture it replaces;
+   the character keeps the HD artwork's shape (1122 × 1402). */
+.rodo-live{display:block;position:relative;width:100%;aspect-ratio:1122/1402}
+.rodo-live>img{display:block;width:100%;height:100%;object-fit:contain}
+
+/* Welcome screen: the figure takes the HD shape; the live eyes replace the drawn eyelids. */
+.iv-rodo{aspect-ratio:1122/1402}
+.iv-fig .rodo-live{position:absolute;inset:0;height:100%}
+
+/* Waiting rings: Rodo stays the same size inside the circle. */
+.wait-ring .rodo-live{width:70px}
+.gw-ring .rodo-live{width:66px}
+@media (max-height:640px){.gw-ring .rodo-live{width:54px}}
+
+/* Workspace ready: the floor shadow replaces the old outline shadow. */
+.pr-hero .rodo-live{width:100%}
+
+/* Privacy step ("Hi, I'm Rodo"): same 104px height as the old avatar; no outline glow, since the
+   character brings its own floor light; its inner layers keep their size on short screens. */
+.sp-hero>span.rodo-live{width:83px;filter:none}
+.sp-hero .rodo-live img,.sp-hero .rodo-live svg{max-height:none}
+@media (max-height:700px){.sp-hero>span.rodo-live{width:77px}}
