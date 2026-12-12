@@ -208,6 +208,40 @@ test('receiving stock on a bill adds stock, averages the cost and adds a payable
   assert.equal((await f.pilot('/api/ws/wholesale/receive', { supplier: 'northstar toys', number: 'NS-1', lines: [{ product_id: robot.id, qty: 1, cost: 1 }] })).status, 409, 'no duplicate bill');
 });
 
+test('buying in AED and selling in QAR: bills stay in AED, product cost is converted at the saved rate', async () => {
+  const f = await workspace();
+  assert.equal((await f.pilot('/api/ws/profile', { purchaseCurrency: 'XYZ' })).status, 400);
+  assert.equal((await f.pilot('/api/ws/profile', { fxRate: -1 })).status, 400);
+  const prof = ok(await f.pilot('/api/ws/profile', { purchaseCurrency: 'AED' })).profile;
+  assert.equal(prof.purchaseCurrency, 'AED'); assert.equal(prof.currency, 'QAR');
+  const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'RC1', name: 'Rocket car', price: 79, stock: 0 }] })).records;
+  const car = recs.find(r => r.sku === 'RC1');
+  // No rate sent: the peg is used (AED 1 = QAR 0.99115).
+  const out = ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Top Gear Dubai', number: 'TG-1', date: '2026-12-01', lines: [{ product_id: car.id, qty: 10, cost: 40 }] }));
+  assert.equal(out.bill.currency, 'AED'); assert.equal(out.bill.amount, 400);
+  assert.equal(out.bill.fx_rate, 0.99115); assert.equal(out.bill.fx_to, 'QAR'); assert.equal(out.bill.amount_local, 396.46);
+  assert.equal(out.bill.lines[0].cost, 40); assert.equal(out.bill.lines[0].cost_local, 39.65);
+  let p = out.records.find(r => r.id === car.id);
+  assert.equal(p.cost, 39.65, 'product cost is in QAR'); assert.equal(p.stock, 10);
+  assert.match(p.moves[0].note, /AED 40\.00 at 0\.99115 = QAR 39\.65/);
+  // A rate from the bank, typed on the receipt, is used and saved.
+  const second = ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Top Gear Dubai', number: 'TG-2', fx_rate: '1.1', lines: [{ product_id: car.id, qty: 10, cost: 50 }] }));
+  p = second.records.find(r => r.id === car.id);
+  assert.equal(second.bill.fx_rate, 1.1);
+  assert.equal(p.cost, Math.round(((10 * 39.65 + 10 * 55) / 20) * 100) / 100);
+  assert.equal((await f.pilot('/api/ws/wholesale/receive', { supplier: 'Top Gear Dubai', fx_rate: 'abc', lines: [{ product_id: car.id, qty: 1, cost: 1 }] })).status, 400);
+  // Bills and purchase orders typed by hand are saved in AED; customer invoices stay in QAR.
+  assert.equal(ok(await f.pilot('/api/ws/r/bill', { supplier: 'Top Gear Dubai', amount: 120 })).record.currency, 'AED');
+  assert.equal(ok(await f.pilot('/api/ws/r/purchase_order', { supplier: 'Top Gear Dubai', amount: 900 })).record.currency, 'AED');
+  assert.equal(ok(await f.pilot('/api/ws/r/invoice', { customer: 'Toy Town Doha', amount: 500 })).record.currency, 'QAR');
+  // A rate saved in Settings (the same body the Settings form sends) is used when a receipt gives none.
+  assert.equal(ok(await f.pilot('/api/ws/profile', { companyName: 'Little Toys Trading', currency: 'QAR', purchaseCurrency: 'AED', fxRate: 0.99 })).profile.fxRate, 0.99);
+  assert.equal(ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Top Gear Dubai', number: 'TG-3', lines: [{ product_id: car.id, qty: 1, cost: 100 }] })).bill.fx_rate, 0.99);
+  // Clearing the purchase currency goes back to one currency: new bills are in QAR again.
+  ok(await f.pilot('/api/ws/profile', { purchaseCurrency: '' }));
+  assert.equal(ok(await f.pilot('/api/ws/r/bill', { supplier: 'Doha Print', amount: 50 })).record.currency, 'QAR');
+});
+
 test('stock adjustments and stock-count upload keep a movement history and never go below zero', async () => {
   const f = await workspace();
   const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'D4', name: 'Ball', stock: 8 }] })).records;

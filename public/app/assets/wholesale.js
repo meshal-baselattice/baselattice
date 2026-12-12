@@ -18,9 +18,10 @@
   const bucketOf = days => days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4;
 
   let A = null; // API from workspace.js
-  const ui = { tab: 'overview', side: 'ar', stockQ: '', cat: '', invQ: '', invShow: 'open', cnShow: 'open' };
+  const ui = { tab: 'overview', side: 'ar', stockQ: '', cat: '', invQ: '', invShow: 'open', cnShow: 'open', bidShow: 'open' };
   const recs = type => A.S.records.filter(r => r.type === type && !r.deleting);
   const byId = id => A.S.records.find(r => r.id === id);
+  const keep = rec => { if (!rec) return rec; const i = A.S.records.findIndex(r => r.id === rec.id); if (i >= 0) A.S.records[i] = rec; else A.S.records.push(rec); return rec; };
   const settings = () => A.S.profile?.invoiceSettings || {};
   const paid = r => r2((r.payments || []).filter(p => p.kind !== 'write_off').reduce((a, p) => a + n0(p.amount), 0));
   const bal = r => r.status === 'paid' ? 0 : Math.max(0, r2(n0(r.amount) - (r.payments || []).reduce((a, p) => a + n0(p.amount), 0)));
@@ -35,11 +36,11 @@
   const field = (id, label, control, hint = '', wide = false) => `<div class="ws-f ${wide ? 'wide' : ''}"><label for="${id}">${label}</label>${control}${hint ? `<small>${hint}</small>` : ''}</div>`;
 
   /* ---------- page ---------- */
-  const TABS = [['overview', 'Overview'], ['invoices', 'Invoices'], ['consign', 'Consignment'], ['stock', 'Stock'], ['aging', 'Aging'], ['setup', 'Setup']];
+  const TABS = [['overview', 'Overview'], ['invoices', 'Invoices'], ['bids', 'Bids'], ['consign', 'Consignment'], ['stock', 'Stock'], ['aging', 'Aging'], ['setup', 'Setup']];
   function page(api) {
     A = api;
     const tabs = `<div class="ws-seg wh-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" data-wh-tab="${k}">${l}</button>`).join('')}</div>`;
-    return tabs + ({ overview, invoices, consign, stock, aging, setup }[ui.tab] || overview)();
+    return tabs + ({ overview, invoices, bids, consign, stock, aging, setup }[ui.tab] || overview)();
   }
 
   function overview() {
@@ -147,12 +148,111 @@
     });
   }
 
+  const invoicesHead = () => `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search invoices</span><input type="search" data-wh-q="invQ" value="${esc(ui.invQ)}" placeholder="Customer or invoice number"></label><select data-wh-set="invShow" aria-label="Show">${[['open', 'To collect'], ['late', 'Late'], ['paid', 'Paid'], ['all', 'All'], ['credits', 'Credit notes']].map(([k, l]) => `<option value="${k}" ${ui.invShow === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span>${btn('New invoice', 'data-wh-new-invoice', 'primary')}</div>`;
+  function creditTable(list) {
+    list = list.sort((a, b) => String(b.date || b.created_at).localeCompare(String(a.date || a.created_at)));
+    if (!list.length) return '<div class="ws-empty"><p>No credit notes yet. Open an invoice and tap Return / credit when goods come back.</p></div>';
+    return `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Credit note</th><th class="hide-s">Date</th><th class="hide-s">Invoice</th><th class="num">Amount</th><th class="hide-s">Reason</th><th><span class="vh">Open</span></th></tr></thead><tbody>${list.map(c => `<tr data-wh-credit="${esc(c.id)}" tabindex="0"><td><b>${esc(c.number)}</b><br><span class="ws-small">${esc(c.customer)}</span></td><td class="hide-s">${esc(fmtDate(c.date))}</td><td class="hide-s">${esc(c.invoice_number || '')}</td><td class="num">${A.money(c.amount, c.currency)}</td><td class="hide-s">${esc(c.reason || '')}${c.restock === false ? ' <span class="ws-chip">not restocked</span>' : ''}</td><td>${btn('PDF', `data-wh-credit-pdf="${esc(c.id)}"`, 'small ghost')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /* ---------- saved bids ---------- */
+  const bidState = q => q.status === 'won' ? ['Won', 'good'] : q.status === 'lost' ? ['Lost', ''] : q.valid_until && q.valid_until < today() ? ['Expired', 'warn'] : ['Open', ''];
+  const qDoc = q => ({ ...q, quote: true, issued: q.date, currency: q.currency || A.S.profile.currency });
+  function bids() {
+    const all = recs('quote').sort((a, b) => String(b.date || b.created_at).localeCompare(String(a.date || a.created_at)));
+    const open = all.filter(q => q.status === 'open' && bidState(q)[0] === 'Open'), won = all.filter(q => q.status === 'won');
+    const shown = all.filter(q => ui.bidShow === 'all' || (ui.bidShow === 'open' ? q.status === 'open' : q.status === ui.bidShow));
+    const decided = all.filter(q => q.status !== 'open').length;
+    return `<p class="ws-lede">Bids you have sent, with their prices and payment terms. When the customer says yes, turn the bid into an invoice or a consignment note in one tap.</p>
+      <div class="wh-actions">${btn('New bid / quotation', 'data-wh-new-quote', 'primary')}</div>
+      <div class="ws-tiles">${A.tile('Open bids', String(open.length), A.money(r2(open.reduce((a, q) => a + n0(q.amount), 0))))}${A.tile('Won', String(won.length), A.money(r2(won.reduce((a, q) => a + n0(q.amount), 0))), won.length ? 'good' : '')}${A.tile('Win rate', decided ? `${Math.round(won.length / decided * 100)}%` : '–', decided ? `of ${decided} decided` : 'once bids are won or lost')}</div>
+      <div class="ws-tools"><select data-wh-set="bidShow" aria-label="Show">${[['open', 'Open bids'], ['won', 'Won'], ['lost', 'Lost'], ['all', 'All bids']].map(([k, l]) => `<option value="${k}" ${ui.bidShow === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${shown.length ? `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Bid</th><th class="hide-s">Date</th><th class="hide-s">Valid until</th><th class="hide-s">Terms</th><th class="num">Total</th><th>Status</th><th><span class="vh">Share</span></th></tr></thead><tbody>${shown.map(q => { const [st, tone] = bidState(q); return `<tr data-wh-bid="${esc(q.id)}" tabindex="0"><td><b>${esc(q.number)}</b><br><span class="ws-small">${esc(q.customer)}</span></td><td class="hide-s">${esc(fmtDate(q.date))}</td><td class="hide-s">${esc(fmtDate(q.valid_until))}</td><td class="hide-s">${esc(q.terms_days ? `${q.terms_days} days` : 'Ready cash')}</td><td class="num">${A.money(q.amount, q.currency)}</td><td><span class="ws-chip ${tone}">${st}</span>${q.converted_to ? `<br><span class="ws-small">${esc(q.converted_to)}</span>` : ''}</td><td>${btn('Share', `data-wh-bid-share="${esc(q.id)}"`, 'small ghost')}</td></tr>`; }).join('')}</tbody></table></div>`
+        : `<div class="ws-empty"><p>${all.length ? 'No bids here.' : 'No bids yet. Prepare one with payment terms and share it on WhatsApp.'}</p></div>`}
+      <p class="ws-small wh-foot">Tap a bid to share it again, turn it into an invoice or consignment, or mark it lost.</p>`;
+  }
+  /* The customer said yes: make the invoice or consignment note from the bid's lines and prices.
+     Stock is checked then. A customer typed on the bid is added to the customer list first. */
+  async function convertBid(q, to) {
+    let c = (q.customer_id && byId(q.customer_id)) || recs('customer').find(x => x.name.trim().toLowerCase() === String(q.customer).trim().toLowerCase());
+    if (!c) { const res = await A.call('/api/ws/r/customer', { name: q.customer, terms_days: q.terms_days }); c = keep(res.record); }
+    const lines = (q.lines || []).map(l => ({ product_id: l.product_id, qty: l.qty, price: l.price }));
+    if (lines.some(l => !byId(l.product_id))) throw new Error('A product on this bid is no longer in your catalogue. Make a new invoice instead.');
+    const out = to === 'invoice'
+      ? await A.call('/api/ws/wholesale/invoices', { customer_id: c.id, issued: today(), due: addDays(today(), n0(q.terms_days)), tax_rate: q.tax_rate, notes: [`From bid ${q.number} · ${q.terms_label}`, q.notes].filter(Boolean).join('. '), lines })
+      : await A.call('/api/ws/wholesale/consignments', { customer_id: c.id, date: today(), notes: [`From bid ${q.number}`, q.notes].filter(Boolean).join('. '), lines });
+    const doc = out.invoice || out.consignment;
+    const fresh = A.S.records.find(r => r.id === q.id) || q;
+    keep((await A.call(`/api/ws/r/quote/${encodeURIComponent(q.id)}`, { status: 'won', converted_to: doc.number, revision: fresh.revision })).record);
+    return out;
+  }
+  function quoteSheet(q, created = false) {
+    const c = customerOf(q), [st] = bidState(q);
+    const body = `<p class="wh-done">${created ? 'Bid saved. Stock has not changed.' : ''}</p><div class="wh-summary"><div><span>Bid</span><b>${esc(q.number)}</b></div><div><span>For</span><b>${esc(q.customer)}</b></div><div><span>Total</span><b>${A.money(q.amount, q.currency)}</b></div><div><span>Payment</span><b>${esc(q.terms_days ? `${q.terms_days} days` : 'Ready cash')}</b></div></div>
+      <p class="ws-muted">${q.status === 'won' ? `Won: turned into ${esc(q.converted_to || '')}.` : q.status === 'lost' ? 'Marked lost.' : `${st === 'Expired' ? 'Expired' : 'Valid until'} ${esc(fmtDate(q.valid_until))}. `}${q.status === 'open' ? (c?.phone ? `Send it to ${esc(c.phone)} on WhatsApp.` : 'Share the PDF on WhatsApp or download it.') : ''}</p>
+      ${q.status === 'open' ? `<div class="wh-convert"><p class="ws-small"><b>Customer said yes?</b> Stock is taken out when you convert.</p><div class="ws-row"><button type="button" class="ws-btn" data-wh-conv="invoice">Turn into invoice</button><button type="button" class="ws-btn" data-wh-conv="consign">Send on consignment</button><button type="button" class="ws-btn ghost" data-wh-lost>Mark lost</button></div></div>` : ''}`;
+    const s = openSheet({ title: created ? 'Send the bid' : `Bid ${esc(q.number)}`, body, wide: false, foot: '<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>' });
+    s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(qDoc(q)), `${q.number}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.addEventListener('submit', async e => { e.preventDefault(); s.pending(true, 'Preparing…'); try { await share(qDoc(q), true); } catch (err) { s.showError(err.message); } finally { s.pending(false, 'Share on WhatsApp'); } });
+    s.form.querySelectorAll('[data-wh-conv]').forEach(b => b.addEventListener('click', async () => {
+      const to = b.dataset.whConv;
+      if (!confirm(`${to === 'invoice' ? 'Invoice' : 'Send on consignment'} ${q.customer} for bid ${q.number}? Stock comes off now.`)) return;
+      s.showError(''); b.disabled = true;
+      try { const out = await convertBid(q, to); s.close(); ui.tab = to === 'invoice' ? 'invoices' : 'consign'; A.draw(); if (out.invoice) shareSheet(out.invoice, true); else cnShareSheet(out.consignment, true); }
+      catch (err) { b.disabled = false; if (!err.quiet) s.showError(err.message); }
+    }));
+    s.form.querySelector('[data-wh-lost]')?.addEventListener('click', async () => {
+      try { keep((await A.call(`/api/ws/r/quote/${encodeURIComponent(q.id)}`, { status: 'lost', revision: q.revision })).record); s.close(); A.draw(); A.toast(`${q.number} marked lost.`); }
+      catch (err) { if (!err.quiet) s.showError(err.message); }
+    });
+  }
+
+  /* ---------- credit notes and delivery notes ---------- */
+  const crDoc = c => ({ ...c, credit: true, issued: c.date, currency: c.currency || A.S.profile.currency });
+  const dnDoc = inv => ({ delivery: true, number: /^INV-/.test(inv.number || '') ? inv.number.replace(/^INV-/, 'DN-') : `DN-${inv.number || ''}`, invoice_number: inv.number, customer: inv.customer, customer_id: inv.customer_id, issued: inv.issued, notes: inv.notes, lines: inv.lines || [], amount: 0, currency: inv.currency });
+  async function deliveryNote(inv) { const d = dnDoc(inv); download(await pdfFor(d), `${d.number}.pdf`); }
+  function creditSheet(inv) {
+    const rows = (inv.lines || []).map((l, i) => ({ l, i, left: n0(l.qty) - n0(l.credited) })).filter(x => x.left > 0);
+    if (!rows.length) { A.toast('Everything on this invoice has already been credited.'); return; }
+    const REASONS = ['Goods returned', 'Damaged or faulty', 'Wrong item sent', 'Price correction', 'Short delivery'];
+    const body = `<p class="ws-muted">${esc(inv.customer)} · ${esc(inv.number)} · ${esc(fmtDate(inv.issued))}. Enter how many of each item to credit. The credit comes off what this invoice still owes.</p>
+      <div class="wh-grid">${field('wh-d', 'Date', `<input id="wh-d" type="date" value="${today()}" min="${esc(inv.issued || '')}">`)}${field('wh-r', 'Reason', `<select id="wh-r">${REASONS.map(r => `<option>${r}</option>`).join('')}</select>`)}</div>
+      <div class="ws-table-wrap"><table class="ws-table wh-settle"><thead><tr><th>Product</th><th class="num">Can credit</th><th class="num">Credit qty</th><th class="num">Value</th></tr></thead><tbody>${rows.map(({ l, i, left }) => `<tr data-i="${i}" data-left="${left}" data-price="${n0(l.price)}"><td>${esc(l.name)}<br><span class="ws-small">${esc(l.sku || '')} · ${A.money(l.price, inv.currency)}</span></td><td class="num">${left}</td><td class="num"><input class="wh-cq" type="number" min="0" max="${left}" step="1" inputmode="numeric" value="0" aria-label="Credit quantity for ${esc(l.name)}"></td><td class="num wh-cv">${A.money(0)}</td></tr>`).join('')}</tbody></table></div>
+      <label class="wh-check"><input type="checkbox" id="wh-restock" checked><span>Put the returned goods back in stock<small>untick for damaged goods</small></span></label>
+      ${field('wh-notes', 'Note', '<textarea id="wh-notes" rows="2"></textarea>', '', true)}
+      <dl class="wh-totals"><div class="grand"><dt>Credit total</dt><dd id="wh-total">${A.money(0)}</dd></div></dl>`;
+    const s = openSheet({ title: `Return / credit · ${esc(inv.number)}`, body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Make credit note</button>' });
+    const trs = [...s.form.querySelectorAll('tr[data-i]')], rate = n0(inv.tax_rate);
+    const refresh = () => { let sub = 0; for (const tr of trs) { const q = Math.max(0, Math.floor(n0(tr.querySelector('.wh-cq').value))); tr.classList.toggle('wh-over', q > n0(tr.dataset.left)); const v = r2(q * n0(tr.dataset.price)); tr.querySelector('.wh-cv').textContent = A.money(v); sub += v; } s.form.querySelector('#wh-total').textContent = A.money(r2(sub + sub * rate / 100)); };
+    s.form.querySelectorAll('.wh-cq').forEach(x => x.addEventListener('input', refresh));
+    s.form.querySelector('#wh-r').addEventListener('change', e => { s.form.querySelector('#wh-restock').checked = !['Damaged or faulty', 'Price correction'].includes(e.target.value); });
+    s.form.addEventListener('submit', async e => {
+      e.preventDefault(); s.showError('');
+      const lines = trs.map(tr => ({ index: Number(tr.dataset.i), qty: Math.floor(n0(tr.querySelector('.wh-cq').value)) })).filter(x => x.qty > 0);
+      if (!lines.length) { s.showError('Enter at least one item to credit.'); return; }
+      if (trs.some(tr => tr.classList.contains('wh-over'))) { s.showError('A line is more than can still be credited.'); return; }
+      s.pending(true, 'Saving…');
+      try {
+        const out = await A.call(`/api/ws/wholesale/invoices/${encodeURIComponent(inv.id)}/credit`, { date: s.form.querySelector('#wh-d').value, reason: s.form.querySelector('#wh-r').value, restock: s.form.querySelector('#wh-restock').checked, notes: s.form.querySelector('#wh-notes').value, lines });
+        s.close(); A.draw(); creditDone(out.credit_note, true);
+      } catch (err) { if (!err.quiet) s.showError(err.message); s.pending(false, 'Make credit note'); }
+    });
+  }
+  function creditDone(c, created = false) {
+    const body = `<p class="wh-done">${created ? `Credit note saved.${c.restock ? ' Returned goods are back in stock.' : ''}` : ''}</p><div class="wh-summary"><div><span>Credit note</span><b>${esc(c.number)}</b></div><div><span>Customer</span><b>${esc(c.customer)}</b></div><div><span>Credit</span><b>${A.money(c.amount, c.currency)}</b></div><div><span>Invoice</span><b>${esc(c.invoice_number || '')}</b></div></div>
+      <p class="ws-muted">${n0(c.applied) > 0 ? `${A.money(c.applied, c.currency)} taken off ${esc(c.invoice_number)}.` : ''}${n0(c.unapplied) > 0 ? ` ${A.money(c.unapplied, c.currency)} kept as credit on ${esc(c.customer)}'s account.` : ''}</p>`;
+    const s = openSheet({ title: created ? 'Send the credit note' : `Credit note ${esc(c.number)}`, body, wide: false, foot: '<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>' });
+    s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(crDoc(c)), `${c.number}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.addEventListener('submit', async e => { e.preventDefault(); s.pending(true, 'Preparing…'); try { await share(crDoc(c), true); } catch (err) { s.showError(err.message); } finally { s.pending(false, 'Share on WhatsApp'); } });
+  }
+
   function invoices() {
     const q = ui.invQ.toLowerCase();
+    if (ui.invShow === 'credits') return invoicesHead() + creditTable(recs('credit_note').filter(c => !q || [c.number, c.customer, c.invoice_number, c.reason].some(v => String(v || '').toLowerCase().includes(q))));
     const list = recs('invoice').filter(i => ui.invShow === 'all' || (ui.invShow === 'open' ? invOpen(i) : ui.invShow === 'late' ? invOpen(i) && i.due && i.due < today() : bal(i) <= 0))
       .filter(i => !q || [i.number, i.customer, i.notes].some(v => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => String(b.issued || b.created_at).localeCompare(String(a.issued || a.created_at)));
-    return `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search invoices</span><input type="search" data-wh-q="invQ" value="${esc(ui.invQ)}" placeholder="Customer or invoice number"></label><select data-wh-set="invShow" aria-label="Show">${[['open', 'To collect'], ['late', 'Late'], ['paid', 'Paid'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${ui.invShow === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span>${btn('New invoice', 'data-wh-new-invoice', 'primary')}</div>
+    return `${invoicesHead()}
       ${list.length ? invoiceTable(list) : `<div class="ws-empty"><p>No invoices here yet.</p></div>`}
       <p class="ws-small wh-foot">Tap an invoice to record a payment. Share sends the PDF with your logo through WhatsApp or any app on this device.</p>`;
   }
@@ -173,7 +273,7 @@
     for (const d of docs) {
       const who = side === 'ar' ? d.customer : d.supplier, k = String(who || '').toLowerCase();
       if (!groups.has(k)) groups.set(k, { name: who, b: [0, 0, 0, 0, 0], docs: [] });
-      const g = groups.get(k); g.b[bucketOf(daysLate(d.due))] += bal(d); g.docs.push(d);
+      const g = groups.get(k); g.b[bucketOf(daysLate(d.due))] += A.cur.conv(bal(d), d, side === 'ar' ? A.cur.sell() : A.cur.buy()); g.docs.push(d);
     }
     const list = [...groups.values()].sort((a, b) => b.b.reduce((x, y) => x + y, 0) - a.b.reduce((x, y) => x + y, 0));
     const totals = [0, 1, 2, 3, 4].map(i => r2(list.reduce((a, g) => a + g.b[i], 0)));
@@ -182,11 +282,13 @@
   function aging() {
     const { list, totals, total } = agingData(ui.side);
     const isAr = ui.side === 'ar';
-    const bar = total ? `<div class="wh-bar" role="img" aria-label="${BUCKETS.map((b, i) => `${b}: ${A.money(totals[i])}`).join(', ')}">${totals.map((v, i) => v ? `<span class="wh-b${i}" style="flex:${v}"></span>` : '').join('')}</div>` : '';
+    // What customers owe is in the selling currency; what you owe suppliers is in the purchase currency.
+    const cur = isAr ? A.cur.sell() : A.cur.buy(), m = v => A.money(v, cur);
+    const bar = total ? `<div class="wh-bar" role="img" aria-label="${BUCKETS.map((b, i) => `${b}: ${m(totals[i])}`).join(', ')}">${totals.map((v, i) => v ? `<span class="wh-b${i}" style="flex:${v}"></span>` : '').join('')}</div>` : '';
     return `<div class="ws-tools"><div class="ws-seg" role="tablist">${[['ar', 'Customers owe you'], ['ap', 'You owe suppliers']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${ui.side === k}" class="${ui.side === k ? 'on' : ''}" data-wh-side="${k}">${l}</button>`).join('')}</div><span class="sp"></span>${list.length ? btn('Export CSV', 'data-wh-export-aging', 'ghost') : ''}</div>
-      <section class="ws-card"><div class="ws-card-head"><h3>${A.money(total)}</h3><span class="ws-small">${isAr ? 'still to collect' : 'still to pay'}, by days past the due date</span></div>${bar}
-      <ul class="wh-legend">${BUCKETS.map((b, i) => `<li><i class="wh-b${i}"></i>${b}<b>${A.money(totals[i])}</b></li>`).join('')}</ul></section>
-      ${list.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>${isAr ? 'Customer' : 'Supplier'}</th>${BUCKETS.map((b, i) => `<th class="num ${i === 0 ? 'hide-s' : ''}">${b}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${list.map(g => `<tr><td><b>${esc(g.name)}</b><br><span class="ws-small">${g.docs.length} open</span></td>${g.b.map((v, i) => `<td class="num ${i === 0 ? 'hide-s' : ''} ${i >= 3 && v ? 'wh-bad' : ''}">${v ? A.money(v) : '–'}</td>`).join('')}<td class="num"><b>${A.money(g.b.reduce((a, b) => a + b, 0))}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${totals.map((v, i) => `<td class="num ${i === 0 ? 'hide-s' : ''}">${A.money(v)}</td>`).join('')}<td class="num">${A.money(total)}</td></tr></tfoot></table></div>` : `<div class="ws-empty"><p>${isAr ? 'No customer owes you anything right now.' : 'Nothing to pay suppliers right now.'}</p></div>`}`;
+      <section class="ws-card"><div class="ws-card-head"><h3>${m(total)}</h3><span class="ws-small">${isAr ? 'still to collect' : 'still to pay'}, by days past the due date${!isAr && A.cur.two() ? ` · in ${esc(cur)}, as your suppliers bill you` : ''}</span></div>${bar}
+      <ul class="wh-legend">${BUCKETS.map((b, i) => `<li><i class="wh-b${i}"></i>${b}<b>${m(totals[i])}</b></li>`).join('')}</ul></section>
+      ${list.length ? `<div class="ws-table-wrap"><table class="ws-table"><thead><tr><th>${isAr ? 'Customer' : 'Supplier'}</th>${BUCKETS.map((b, i) => `<th class="num ${i === 0 ? 'hide-s' : ''}">${b}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${list.map(g => `<tr><td><b>${esc(g.name)}</b><br><span class="ws-small">${g.docs.length} open</span></td>${g.b.map((v, i) => `<td class="num ${i === 0 ? 'hide-s' : ''} ${i >= 3 && v ? 'wh-bad' : ''}">${v ? m(v) : '–'}</td>`).join('')}<td class="num"><b>${m(g.b.reduce((a, b) => a + b, 0))}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${totals.map((v, i) => `<td class="num ${i === 0 ? 'hide-s' : ''}">${m(v)}</td>`).join('')}<td class="num">${m(total)}</td></tr></tfoot></table></div>` : `<div class="ws-empty"><p>${isAr ? 'No customer owes you anything right now.' : 'Nothing to pay suppliers right now.'}</p></div>`}`;
   }
 
   function setup() {
@@ -221,6 +323,11 @@
     stop('[data-wh-cn-share]', b => { const c = byId(b.dataset.whCnShare); if (c) cnShareSheet(c); });
     main.querySelectorAll('[data-wh-settle]').forEach(tr => { const go = () => { const c = byId(tr.dataset.whSettle); if (c) settle(c); }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
     stop('[data-wh-receive]', () => receive());
+    stop('[data-wh-bid-share]', b => { const q = byId(b.dataset.whBidShare); if (q) share(qDoc(q)); });
+    stop('[data-wh-credit-pdf]', async b => { const c = byId(b.dataset.whCreditPdf); if (c) download(await pdfFor(crDoc(c)), `${c.number}.pdf`); });
+    const rowGo = (sel, key, fn) => main.querySelectorAll(sel).forEach(tr => { const go = () => { const r = byId(tr.dataset[key]); if (r) fn(r); }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+    rowGo('[data-wh-bid]', 'whBid', q => quoteSheet(q));
+    rowGo('[data-wh-credit]', 'whCredit', c => creditDone(c));
     stop('[data-wh-upload]', b => upload(b.dataset.whUpload));
     stop('[data-wh-adjust]', b => adjust(b.dataset.whAdjust));
     stop('[data-wh-share]', b => { const inv = byId(b.dataset.whShare); if (inv) share(inv); });
@@ -253,13 +360,13 @@
   }
 
   const productOptions = () => recs('product').sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.sku ? ` · ${esc(p.sku)}` : ''}</option>`).join('');
-  function lineEditor(container, { price, showStock, priceLabel }) {
+  function lineEditor(container, { price, showStock, priceLabel, currency }) {
     const read = row => { const p = byId(row.querySelector('.wh-p').value); return { p, qty: Math.floor(Number(row.querySelector('.wh-q').value) || 0), price: r2(row.querySelector('.wh-pr').value) }; };
     const listeners = [];
     const refresh = () => {
       container.querySelectorAll('.wh-line').forEach(row => {
         const { p, qty, price: pr } = read(row);
-        row.querySelector('.wh-lt').textContent = A.money(qty * pr);
+        row.querySelector('.wh-lt').textContent = A.money(qty * pr, currency);
         const cp = n0(p?.case_pack), cases = cp > 1 ? `${Math.floor(qty / cp)} case${Math.floor(qty / cp) === 1 ? '' : 's'} of ${cp}${qty % cp ? ` + ${qty % cp}` : ''}` : '';
         const short = showStock && p && p.stock != null && qty > n0(p.stock);
         const hint = row.querySelector('.wh-hint');
@@ -332,7 +439,7 @@
   }
 
   /* Bid / quotation: same lines and prices as an invoice, with payment terms and a validity date.
-     Nothing is saved and stock does not move; the PDF is built here and shared from the device. */
+     Saved as a bid (Wholesale → Bids); stock does not move until it is turned into an invoice or consignment. */
   const QUOTE_TERMS = [['0', 'Ready cash'], ['30', '30 days credit'], ['60', '60 days credit'], ['90', '90 days credit']];
   function newQuote(customerId) {
     if (!recs('product').length) { A.toast('Add or upload your products first.'); upload('product'); return; }
@@ -347,7 +454,7 @@
       <div class="wh-lines" id="wh-lines"></div><button type="button" class="ws-btn small" id="wh-add-line">+ Add product</button>
       <div class="wh-grid wh-bottom">${field('wh-notes', 'Note on bid', '<textarea id="wh-notes" rows="2" placeholder="Delivery, minimum order, consignment terms…"></textarea>', '', true)}
       <dl class="wh-totals"><div><dt>Subtotal</dt><dd id="wh-sub"></dd></div><div><dt><label for="wh-tax">${esc(s.taxLabel || 'Tax')} %</label> <input id="wh-tax" inputmode="decimal" value="${n0(s.taxRate)}"></dt><dd id="wh-taxv"></dd></div><div class="grand"><dt>Bid total</dt><dd id="wh-total"></dd></div></dl></div>`;
-    const ui2 = openSheet({ title: 'New bid / quotation', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Prepare bid</button>' });
+    const ui2 = openSheet({ title: 'New bid / quotation', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Save bid</button>' });
     const $ = id => ui2.form.querySelector(`#${id}`);
     const cust = () => $('wh-c') ? byId($('wh-c').value) : null;
     $('wh-c')?.addEventListener('change', () => { const n = $('wh-cn'); n.hidden = !!$('wh-c').value; if (!n.hidden) n.focus(); editor.reprice(); });
@@ -364,29 +471,22 @@
       if (!lines.length || lines.some(l => l.qty < 1)) { ui2.showError('Each line needs a quantity of 1 or more.'); return; }
       const c = cust(), name = c ? c.name : ($('wh-cn')?.value || '').trim();
       if (!name) { ui2.showError('Who is this bid for?'); return; }
-      const t = total(), days = Number(ui2.form.querySelector('input[name="wh-t"]:checked')?.value || 0);
-      const d = $('wh-d').value || today();
-      const q = { quote: true, number: `QT-${d.replace(/-/g, '').slice(2)}-${String(Math.floor(Math.random() * 900) + 100)}`, customer: name, customer_id: c?.id, issued: d, valid_until: $('wh-v').value,
-        terms_days: days, terms_label: days ? `${days} days credit from delivery` : 'Ready cash on delivery', tax_rate: n0($('wh-tax').value), subtotal: t.sub, tax: t.tax, amount: t.total, currency: A.S.profile.currency, notes: $('wh-notes').value,
-        lines: lines.map(l => ({ name: l.p.name, sku: l.p.sku, case_pack: l.p.case_pack, qty: l.qty, price: l.price })) };
-      ui2.close(); quoteSheet(q);
+      const days = Number(ui2.form.querySelector('input[name="wh-t"]:checked')?.value || 0);
+      ui2.pending(true, 'Saving…');
+      try {
+        const out = await A.call('/api/ws/wholesale/quotes', { customer_id: c?.id || null, customer: name, date: $('wh-d').value || today(), valid_until: $('wh-v').value || null, terms_days: days, tax_rate: n0($('wh-tax').value), notes: $('wh-notes').value, lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, price: l.price })) });
+        ui2.close(); ui.tab = 'bids'; A.draw(); quoteSheet(out.quote, true);
+      } catch (err) { if (!err.quiet) ui2.showError(err.message); ui2.pending(false, 'Save bid'); }
     });
   }
-  function quoteSheet(q) {
-    const c = customerOf(q);
-    const body = `<p class="wh-done">Bid ready. Stock has not changed.</p><div class="wh-summary"><div><span>Bid</span><b>${esc(q.number)}</b></div><div><span>For</span><b>${esc(q.customer)}</b></div><div><span>Total</span><b>${A.money(q.amount, q.currency)}</b></div><div><span>Payment</span><b>${esc(q.terms_days ? `${q.terms_days} days` : 'Ready cash')}</b></div></div>
-      <p class="ws-muted">Valid until ${esc(fmtDate(q.valid_until))}. ${c?.phone ? `Send it to ${esc(c.phone)} on WhatsApp.` : 'Share the PDF on WhatsApp or download it.'}</p>`;
-    const s = openSheet({ title: 'Send the bid', body, wide: false, foot: '<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>' });
-    s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(q), `${q.number}.pdf`); } catch (err) { s.showError(err.message); } });
-    s.form.addEventListener('submit', async e => { e.preventDefault(); s.pending(true, 'Preparing…'); try { await share(q, true); } catch (err) { s.showError(err.message); } finally { s.pending(false, 'Share on WhatsApp'); } });
-  }
-
   function shareSheet(inv, created = false) {
     const c = customerOf(inv);
     const body = `<p class="wh-done">${created ? (inv.consignment_id ? 'Invoice created for the items the shop sold.' : 'Invoice created. Stock has been updated.') : ''}</p><div class="wh-summary"><div><span>Invoice</span><b>${esc(inv.number || '')}</b></div><div><span>Customer</span><b>${esc(inv.customer)}</b></div><div><span>Total</span><b>${A.money(inv.amount, inv.currency)}</b></div><div><span>Due</span><b>${esc(fmtDate(inv.due))}</b></div></div>
       <p class="ws-muted">${c?.phone ? `Send the PDF to ${esc(c.phone)} on WhatsApp. On a phone, choose WhatsApp in the share menu. On a computer, the PDF downloads and WhatsApp opens so you can attach it.` : 'This customer has no WhatsApp number yet. You can still share or download the PDF.'}</p>`;
-    const s = openSheet({ title: created ? 'Send the invoice' : `Invoice ${esc(inv.number || '')}`, body, wide: false, foot: `${inv.lines?.length && !paid(inv) && !inv.consignment_id ? '<button type="button" class="ws-btn ghost danger" data-wh-cancel>Cancel invoice</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>` });
+    const s = openSheet({ title: created ? 'Send the invoice' : `Invoice ${esc(inv.number || '')}`, body, wide: false, foot: `${inv.lines?.length && !paid(inv) && !inv.consignment_id ? '<button type="button" class="ws-btn ghost danger" data-wh-cancel>Cancel invoice</button>' : ''}${inv.lines?.length ? '<button type="button" class="ws-btn ghost" data-wh-dn>Delivery note</button>' : ''}${inv.lines?.length && !created ? '<button type="button" class="ws-btn ghost" data-wh-cr>Return / credit</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>` });
     s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(inv), `${inv.number || 'invoice'}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.querySelector('[data-wh-dn]')?.addEventListener('click', async () => { try { await deliveryNote(inv); } catch (err) { s.showError(err.message); } });
+    s.form.querySelector('[data-wh-cr]')?.addEventListener('click', () => { s.close(); creditSheet(byId(inv.id) || inv); });
     s.form.querySelector('[data-wh-cancel]')?.addEventListener('click', async () => {
       if (!confirm(`Cancel ${inv.number}? Its stock goes back on the shelf and the invoice is removed.`)) return;
       try { await A.call(`/api/ws/wholesale/invoices/${encodeURIComponent(inv.id)}/cancel`, { revision: inv.revision }); s.close(); A.draw(); A.toast('Invoice cancelled. Stock returned.'); }
@@ -398,15 +498,24 @@
   function receive() {
     if (!recs('product').length) { A.toast('Add or upload your products first.'); upload('product'); return; }
     const sups = recs('supplier').sort((a, b) => a.name.localeCompare(b.name));
+    // Buying in another currency (AED from the UAE, selling in QAR): costs and the bill are in the
+    // suppliers' currency; product cost is kept in the selling currency at the rate below.
+    const two = A.cur.two(), buy = A.cur.buy(), sell = A.cur.sell(), mBuy = v => A.money(v, buy);
+    const lastCost = p => { for (const b of recs('bill').filter(x => (x.currency || sell) === buy && Array.isArray(x.lines)).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')))) { const l = b.lines.find(z => z.product_id === p.id); if (l) return l.cost; } return p.cost == null || p.cost === '' ? '' : two && A.cur.rate() ? r2(n0(p.cost) / A.cur.rate()) : p.cost; };
     const body = `<div class="wh-grid">${field('wh-s', 'Supplier', `<input id="wh-s" list="wh-sups" autocomplete="off" value="${esc(sups[0]?.name || '')}" maxlength="160"><datalist id="wh-sups">${sups.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`, 'A new name adds the supplier.')}${field('wh-bn', "Supplier's bill number", '<input id="wh-bn" maxlength="60">')}${field('wh-bd', 'Bill date', `<input id="wh-bd" type="date" value="${today()}">`)}</div>
       <div class="wh-lines" id="wh-rlines"></div><button type="button" class="ws-btn small" id="wh-radd">+ Add product</button>
-      <div class="wh-grid wh-bottom">${field('wh-ba', 'Bill total', '<input id="wh-ba" inputmode="decimal">', 'Including any tax or shipping. Leave as is to use the line total.')}<p class="ws-small" id="wh-rsum"></p></div>`;
+      <div class="wh-grid wh-bottom">${field('wh-ba', two ? `Bill total (${esc(buy)})` : 'Bill total', '<input id="wh-ba" inputmode="decimal">', 'Including any tax or shipping. Leave as is to use the line total.')}${two ? field('wh-fx', `Exchange rate: ${esc(buy)} 1 = ${esc(sell)}`, `<input id="wh-fx" inputmode="decimal" value="${esc(String(A.cur.rate() ?? ''))}">`, 'From your bank, or the fixed peg. Saved on this bill.') : ''}<p class="ws-small" id="wh-rsum"></p></div>`;
     const s = openSheet({ title: 'Receive stock', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Receive and add bill</button>' });
     const $ = id => s.form.querySelector(`#${id}`);
-    const editor = lineEditor($('wh-rlines'), { price: p => p.cost ?? '', showStock: false, priceLabel: 'Unit cost' });
+    const editor = lineEditor($('wh-rlines'), { price: lastCost, showStock: false, priceLabel: two ? `Unit cost (${buy})` : 'Unit cost', currency: buy });
     let touched = false;
     $('wh-ba').addEventListener('input', () => { touched = true; });
-    editor.onChange(lines => { const t = r2(lines.reduce((a, l) => a + l.qty * l.price, 0)); $('wh-rsum').textContent = `${lines.reduce((a, l) => a + l.qty, 0)} units · lines total ${A.money(t)}. Unit costs become a running average.`; if (!touched) $('wh-ba').value = t || ''; });
+    const rate = () => n0(String($('wh-fx')?.value || '').replace(/,/g, ''));
+    const sum = () => { const lines = editor.lines(), t = r2(lines.reduce((a, l) => a + l.qty * l.price, 0)), units = lines.reduce((a, l) => a + l.qty, 0);
+      $('wh-rsum').textContent = two ? `${units} units · lines total ${mBuy(t)}${rate() > 0 ? ` ≈ ${A.money(r2(t * rate()), sell)}` : ''}. Product costs are kept in ${sell} as a running average.` : `${units} units · lines total ${A.money(t)}. Unit costs become a running average.`;
+      if (!touched) $('wh-ba').value = t || ''; };
+    editor.onChange(sum);
+    $('wh-fx')?.addEventListener('input', sum);
     $('wh-radd').addEventListener('click', () => editor.add());
     editor.add();
     s.form.addEventListener('submit', async e => {
@@ -414,8 +523,9 @@
       const lines = editor.lines();
       if (!$('wh-s').value.trim()) { s.showError('Choose or type the supplier.'); return; }
       if (!lines.length || lines.some(l => l.qty < 1)) { s.showError('Each line needs a quantity of 1 or more.'); return; }
+      if (two && !(rate() > 0)) { s.showError(`Enter the exchange rate: what ${buy} 1 is worth in ${sell}.`); return; }
       s.pending(true, 'Saving…');
-      try { const out = await A.call('/api/ws/wholesale/receive', { supplier: $('wh-s').value.trim(), number: $('wh-bn').value.trim(), date: $('wh-bd').value, amount: $('wh-ba').value, lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, cost: l.price })) }); s.close(); A.draw(); A.toast(`Stock received. Bill ${out.bill.number || ''} added to payables.`); }
+      try { const out = await A.call('/api/ws/wholesale/receive', { supplier: $('wh-s').value.trim(), number: $('wh-bn').value.trim(), date: $('wh-bd').value, amount: $('wh-ba').value, ...(two && { fx_rate: rate() }), lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, cost: l.price })) }); s.close(); A.draw(); A.toast(`Stock received. Bill ${out.bill.number || ''} added to payables.`); }
       catch (err) { if (!err.quiet) s.showError(err.message); s.pending(false, 'Receive and add bill'); }
     });
   }
@@ -534,7 +644,7 @@
   function exportAging() {
     const isAr = ui.side === 'ar';
     const docs = isAr ? recs('invoice').filter(invOpen) : recs('bill').filter(billOpen);
-    downloadCsv(`${isAr ? 'receivables' : 'payables'}-aging-${today()}.csv`, [[isAr ? 'Customer' : 'Supplier', 'Number', 'Date', 'Due', 'Days late', 'Bucket', 'Balance'], ...docs.map(d => { const late = daysLate(d.due); return [isAr ? d.customer : d.supplier, d.number || '', isAr ? d.issued || '' : d.date || '', d.due || '', late, BUCKETS[bucketOf(late)], bal(d)]; })]);
+    downloadCsv(`${isAr ? 'receivables' : 'payables'}-aging-${today()}.csv`, [[isAr ? 'Customer' : 'Supplier', 'Number', 'Date', 'Due', 'Days late', 'Bucket', 'Balance', 'Currency'], ...docs.map(d => { const late = daysLate(d.due); return [isAr ? d.customer : d.supplier, d.number || '', isAr ? d.issued || '' : d.date || '', d.due || '', late, BUCKETS[bucketOf(late)], bal(d), d.currency || A.S.profile.currency]; })]);
   }
 
   /* ---------- PDF (no library): A4, Helvetica, optional JPEG logo ---------- */
@@ -632,60 +742,73 @@
     let ly = y + 10;
     for (const line of [...doc.wrap(s.address || '', 8.5, 120 - tx), s.taxId ? `${s.taxLabel || 'Tax'} no. ${s.taxId}` : '', s.phone || ''].filter(Boolean).slice(0, 5)) { doc.text(tx, ly, line, { size: 8.5, color: mute }); ly += 4; }
     const taxed = n0(inv.tax) > 0 || n0(inv.tax_rate) > 0;
-    const Q = !!inv.quote, C = !!inv.consign;
-    doc.text(R, y + 6, C ? 'CONSIGNMENT NOTE' : Q ? 'QUOTATION' : taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
+    const Q = !!inv.quote, C = !!inv.consign, K = !!inv.credit, D = !!inv.delivery;
+    const units = (inv.lines || []).reduce((a, l) => a + n0(l.qty), 0);
+    doc.text(R, y + 6, D ? 'DELIVERY NOTE' : K ? 'CREDIT NOTE' : C ? 'CONSIGNMENT NOTE' : Q ? 'QUOTATION' : taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
     doc.text(R, y + 13, inv.number || '', { size: 10, bold: true, align: 'right', color: ink });
     doc.text(R, y + 18, `Date ${fmtDate(inv.issued || inv.created_at?.slice(0, 10))}`, { size: 8.5, align: 'right', color: mute });
     if (Q && inv.valid_until) doc.text(R, y + 22.5, `Valid until ${fmtDate(inv.valid_until)}`, { size: 8.5, align: 'right', color: mute });
-    if (!Q && !C && inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
+    if ((K || D) && inv.invoice_number) doc.text(R, y + 22.5, `${K ? 'Against invoice' : 'Invoice'} ${inv.invoice_number}`, { size: 8.5, align: 'right', color: mute });
+    if (!Q && !C && !K && !D && inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
     y = Math.max(ly, y + 26, logo ? y + 22 : 0) + 4;
     doc.line(M, y, R, y); y += 8;
-    doc.text(M, y, C ? 'DELIVERED TO' : Q ? 'QUOTE FOR' : 'BILL TO', { size: 7.5, bold: true, color: mute });
-    doc.text(R, y, C ? 'GOODS VALUE' : Q ? 'BID TOTAL' : 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
+    doc.text(M, y, D ? 'DELIVER TO' : K ? 'CREDIT TO' : C ? 'DELIVERED TO' : Q ? 'QUOTE FOR' : 'BILL TO', { size: 7.5, bold: true, color: mute });
+    doc.text(R, y, D ? 'TOTAL UNITS' : K ? 'CREDIT TOTAL' : C ? 'GOODS VALUE' : Q ? 'BID TOTAL' : 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
     y += 5.5;
     doc.text(M, y, inv.customer || '', { size: 11, bold: true, color: ink });
-    doc.text(R, y + 1, m(Q || C ? inv.amount : bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
+    doc.text(R, y + 1, D ? String(units) : m(Q || C || K ? inv.amount : bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
     let by = y + 5;
     for (const line of [c.contact_role, ...doc.wrap(c.address || '', 8.5, 100), c.tax_id ? `${s.taxLabel || 'Tax'} no. ${c.tax_id}` : '', [c.phone, c.email].filter(Boolean).join('  ·  ')].filter(Boolean).slice(0, 6)) { doc.text(M, by, line, { size: 8.5, color: mute }); by += 4; }
     if (Q) doc.text(R, y + 6.5, `Payment terms: ${inv.terms_label}`, { size: 8.5, bold: true, align: 'right', color: accent });
     else if (C) doc.text(R, y + 6.5, 'Payable only for items sold', { size: 8.5, bold: true, align: 'right', color: accent });
-    else if (c.terms_days != null) doc.text(R, y + 6.5, c.terms_days ? `Payment terms: ${c.terms_days} days` : 'Payment due on receipt', { size: 8.5, align: 'right', color: mute });
+    else if (K) doc.text(R, y + 6.5, inv.restock === false ? 'Goods not returned to stock' : 'Goods returned to stock', { size: 8.5, align: 'right', color: mute });
+    else if (!D && c.terms_days != null) doc.text(R, y + 6.5, c.terms_days ? `Payment terms: ${c.terms_days} days` : 'Payment due on receipt', { size: 8.5, align: 'right', color: mute });
     y = Math.max(by, y + 10) + 5;
     const X = { n: M + 2.5, d: M + 10, q: 128, u: 158, a: R - 2.5 };
-    const head = () => { doc.rect(M, y, R - M, 7.5, [243, 246, 244]); for (const [x, t, al] of [[X.n, '#'], [X.d, 'DESCRIPTION'], [X.q, 'QTY', 'right'], [X.u, 'UNIT PRICE', 'right'], [X.a, 'AMOUNT', 'right']]) doc.text(x, y + 5, t, { size: 7.5, bold: true, align: al || 'left', color: mute }); y += 7.5; };
+    const head = () => { doc.rect(M, y, R - M, 7.5, [243, 246, 244]); for (const [x, t, al] of D ? [[X.n, '#'], [X.d, 'DESCRIPTION'], [X.u, 'CASES', 'right'], [X.a, 'QTY', 'right']] : [[X.n, '#'], [X.d, 'DESCRIPTION'], [X.q, 'QTY', 'right'], [X.u, 'UNIT PRICE', 'right'], [X.a, 'AMOUNT', 'right']]) doc.text(x, y + 5, t, { size: 7.5, bold: true, align: al || 'left', color: mute }); y += 7.5; };
     const newPage = () => { doc.addPage(); y = 18; doc.text(M, y, `${p.companyName || ''} · ${inv.number || ''} (continued)`, { size: 8, color: mute }); y += 6; head(); };
     head();
     const lines = inv.lines?.length ? inv.lines : [{ name: inv.notes || 'As agreed', qty: 1, price: n0(inv.subtotal) || n0(inv.amount) }];
     lines.forEach((l, i) => {
       const desc = doc.wrap(l.name, 9, X.q - X.d - 16);
-      const sub = [l.sku, n0(l.case_pack) > 1 ? `${Math.floor(l.qty / l.case_pack)} × ${l.case_pack}${l.qty % l.case_pack ? ` + ${l.qty % l.case_pack}` : ''}` : ''].filter(Boolean).join('  ·  ');
+      const cases = n0(l.case_pack) > 1 ? `${Math.floor(l.qty / l.case_pack)} × ${l.case_pack}${l.qty % l.case_pack ? ` + ${l.qty % l.case_pack}` : ''}` : '';
+      const sub = [l.sku, D ? '' : cases].filter(Boolean).join('  ·  ');
       const h = desc.length * 4.2 + (sub ? 4 : 0) + 4.5;
       if (y + h > doc.H - 30) newPage();
       doc.text(X.n, y + 5, String(i + 1), { size: 9, color: mute });
       desc.forEach((d, k) => doc.text(X.d, y + 5 + k * 4.2, d, { size: 9, color: ink }));
       if (sub) doc.text(X.d, y + 5 + desc.length * 4.2, sub, { size: 7.5, color: mute });
-      doc.text(X.q, y + 5, String(l.qty), { size: 9, align: 'right', color: ink });
-      doc.text(X.u, y + 5, m(l.price), { size: 9, align: 'right', color: ink });
-      doc.text(X.a, y + 5, m(l.qty * l.price), { size: 9, align: 'right', color: ink });
+      if (D) { if (cases) doc.text(X.u, y + 5, cases, { size: 9, align: 'right', color: ink }); doc.text(X.a, y + 5, String(l.qty), { size: 9, bold: true, align: 'right', color: ink }); }
+      else {
+        doc.text(X.q, y + 5, String(l.qty), { size: 9, align: 'right', color: ink });
+        doc.text(X.u, y + 5, m(l.price), { size: 9, align: 'right', color: ink });
+        doc.text(X.a, y + 5, m(l.qty * l.price), { size: 9, align: 'right', color: ink });
+      }
       y += h; doc.line(M, y, R, y, [236, 239, 237]);
     });
-    const paidAmt = Q || C ? 0 : paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
+    const paidAmt = Q || C || K || D ? 0 : paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
     if (y + (paidAmt ? 40 : 28) > doc.H - 22) newPage();
     y += 7; const lx = 122;
     const row = (label, value, bold = false) => { doc.text(lx, y, label, { size: bold ? 10.5 : 9, bold, color: bold ? ink : mute }); doc.text(R, y, value, { size: bold ? 10.5 : 9, bold, align: 'right', color: ink }); y += bold ? 6.5 : 5.2; };
     const subtotal = inv.subtotal ?? inv.amount;
-    row('Subtotal', m(subtotal));
-    if (taxed) row(`${s.taxLabel || 'Tax'} ${n0(inv.tax_rate)}%`, m(inv.tax));
-    doc.line(lx, y - 2.5, R, y - 2.5); y += 2.5;
-    row('Total', m(inv.amount), true);
+    if (D) row('Total units', String(units), true);
+    else {
+      row('Subtotal', m(subtotal));
+      if (taxed) row(`${s.taxLabel || 'Tax'} ${n0(inv.tax_rate)}%`, m(inv.tax));
+      doc.line(lx, y - 2.5, R, y - 2.5); y += 2.5;
+      row(K ? 'Credit total' : 'Total', m(inv.amount), true);
+      if (K && n0(inv.applied) > 0) { row(`Taken off ${inv.invoice_number}`, `-${m(inv.applied)}`); if (n0(inv.unapplied) > 0) row('Credit on your account', m(inv.unapplied), true); }
+    }
     if (paidAmt) { row('Paid', `-${m(paidAmt)}`); row('Balance due', m(bal(inv)), true); }
     y += 4;
     const block = (title, text) => { if (!text) return; const ls = doc.wrap(text.replace(/\s*\n\s*/g, ' • '), 8.5, R - M); if (y + ls.length * 4 + 8 > doc.H - 18) newPage(); if (title) { doc.text(M, y, title, { size: 7.5, bold: true, color: mute }); y += 4.5; } ls.forEach(t => { doc.text(M, y, t, { size: 8.5, color: ink }); y += 4; }); y += 3; };
     if (C) block('CONSIGNMENT TERMS', `These goods are supplied on consignment and remain the property of ${p.companyName || 'the supplier'} until sold. The shop pays only for items sold, at the prices above, when the note is settled. Unsold items are returned. Please keep the goods in good condition and report any damage.`);
     if (Q) block('TERMS', `Payment: ${inv.terms_label}.${inv.valid_until ? ` Prices valid until ${fmtDate(inv.valid_until)}.` : ''} Subject to stock availability at the time of order.`);
+    if (K) block('REASON', inv.reason);
     block('NOTES', inv.lines?.length ? inv.notes : '');
-    if (!C) block('HOW TO PAY', s.paymentDetails);
-    if (C) block('', 'Received by (name, signature, date): ______________________________');
+    if (!C && !K && !D) block('HOW TO PAY', s.paymentDetails);
+    if (C || D) block('', `${D ? 'Received in good condition by' : 'Received by'} (name, signature, date): ______________________________`);
+    else if (K) block('', `This credit note reduces what you owe ${p.companyName || 'us'}. Please keep it with invoice ${inv.invoice_number || ''}.`);
     else block('', Q ? `${s.footer || 'Thank you for your business.'} Please quote ${inv.number} when you place the order.` : `${s.footer || 'Thank you for your business.'} Please use ${inv.number || 'the invoice number'} as your payment reference.`);
     const total = doc.pageCount();
     for (let i = 0; i < total; i++) { doc.setPage(i); doc.text(M, doc.H - 10, `${p.companyName || ''} · ${inv.number || ''}`, { size: 7.5, color: [160, 166, 163] }); doc.text(R, doc.H - 10, `Page ${i + 1} of ${total}`, { size: 7.5, align: 'right', color: [160, 166, 163] }); }
@@ -695,7 +818,7 @@
   async function share(inv, fromSheet = false) {
     const c = customerOf(inv), name = `${inv.number || 'invoice'}.pdf`;
     const blob = await pdfFor(inv);
-    const text = inv.consign ? `Hello, here is consignment note ${inv.number} from ${A.S.profile.companyName}: ${inv.lines.reduce((a, l) => a + l.qty, 0)} items, value ${pdfMoney(inv.amount, inv.currency)}. You pay only for what sells. Thank you!` : inv.quote ? `Hello, please find our quotation ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}. Payment terms: ${inv.terms_label}${inv.valid_until ? `, valid until ${fmtDate(inv.valid_until)}` : ''}. Thank you!` : `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
+    const text = inv.delivery ? `Hello, here is delivery note ${inv.number} from ${A.S.profile.companyName} for invoice ${inv.invoice_number}: ${inv.lines.reduce((a, l) => a + l.qty, 0)} items. Thank you!` : inv.credit ? `Hello, here is credit note ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)} against invoice ${inv.invoice_number}. Thank you!` : inv.consign ? `Hello, here is consignment note ${inv.number} from ${A.S.profile.companyName}: ${inv.lines.reduce((a, l) => a + l.qty, 0)} items, value ${pdfMoney(inv.amount, inv.currency)}. You pay only for what sells. Thank you!` : inv.quote ? `Hello, please find our quotation ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}. Payment terms: ${inv.terms_label}${inv.valid_until ? `, valid until ${fmtDate(inv.valid_until)}` : ''}. Thank you!` : `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
     const file = new File([blob], name, { type: 'application/pdf' });
     if (navigator.canShare?.({ files: [file] }) && navigator.share) {
       try { await navigator.share({ files: [file], text, title: name }); A.toast(inv.consign ? 'Consignment note ready to send.' : inv.quote ? 'Bid ready to send.' : 'Invoice shared.'); return; }
@@ -716,9 +839,10 @@
     for (const i of recs('invoice').filter(x => x.status !== 'draft' && String(x.customer || '').trim().toLowerCase() === key)) {
       const day = i.issued || String(i.created_at || '').slice(0, 10);
       ev.push({ date: day, text: `Invoice ${i.number || ''}${i.due ? ` · due ${fmtDate(i.due)}` : ''}`, debit: n0(i.amount), credit: 0 });
-      for (const p of i.payments || []) ev.push({ date: p.date, text: p.kind === 'write_off' ? `Discount / written off · ${i.number || ''}` : `Payment${p.method ? ` (${p.method})` : ''} · ${i.number || ''}`, debit: 0, credit: n0(p.amount) });
+      for (const p of i.payments || []) ev.push({ date: p.date, text: p.kind === 'write_off' ? (p.credit_note ? `${p.note || 'Credit note'} · ${i.number || ''}` : `Discount / written off · ${i.number || ''}`) : `Payment${p.method ? ` (${p.method})` : ''} · ${i.number || ''}`, debit: 0, credit: n0(p.amount) });
       if (i.status === 'paid' && !(i.payments || []).length) ev.push({ date: i.paid_on || day, text: `Paid · ${i.number || ''}`, debit: 0, credit: n0(i.amount) });
     }
+    for (const c of recs('credit_note').filter(x => String(x.customer || '').trim().toLowerCase() === key && n0(x.unapplied) > 0)) ev.push({ date: c.date, text: `Credit note ${c.number} · credit on account`, debit: 0, credit: n0(c.unapplied) });
     for (const r of recs('receipt').filter(x => String(x.customer || '').trim().toLowerCase() === key && n0(x.unapplied ?? (x.applied ? 0 : x.amount)) > 0)) ev.push({ date: r.date, text: 'Payment on account', debit: 0, credit: n0(r.unapplied ?? r.amount) });
     ev.sort((a, b) => String(a.date).localeCompare(String(b.date)) || b.debit - a.debit);
     let opening = 0;
@@ -783,12 +907,14 @@
   function invoiceExtra(rec) {
     if (!rec) return '';
     const lines = rec.lines?.length ? `<div class="ws-f wide"><label>Items</label><ul class="wh-list">${rec.lines.map(l => `<li><span>${esc(l.name)}<small>${esc(l.sku || '')}</small></span><b>${l.qty} × ${A.money(l.price, rec.currency)}</b></li>`).join('')}</ul><small>Stock was taken out when this invoice was created. Change items by cancelling it and making a new one.</small></div>` : '';
-    return `${lines}<div class="ws-f wide"><div class="ws-row"><button type="button" class="ws-btn" data-wh-form-share>Share PDF on WhatsApp</button><button type="button" class="ws-btn ghost" data-wh-form-pdf>Download PDF</button></div></div>`;
+    return `${lines}<div class="ws-f wide"><div class="ws-row"><button type="button" class="ws-btn" data-wh-form-share>Share PDF on WhatsApp</button><button type="button" class="ws-btn ghost" data-wh-form-pdf>Download PDF</button>${rec.lines?.length ? '<button type="button" class="ws-btn ghost" data-wh-form-dn>Delivery note</button><button type="button" class="ws-btn ghost" data-wh-form-cr>Return / credit</button>' : ''}</div></div>`;
   }
   function invoiceAfter(form, rec, api) {
     A = api;
     form.querySelector('[data-wh-form-share]')?.addEventListener('click', async () => { try { await share(rec); } catch (err) { A.toast(err.message); } });
     form.querySelector('[data-wh-form-pdf]')?.addEventListener('click', async () => { try { download(await pdfFor(rec), `${rec.number || 'invoice'}.pdf`); } catch (err) { A.toast(err.message); } });
+    form.querySelector('[data-wh-form-dn]')?.addEventListener('click', async () => { try { await deliveryNote(rec); } catch (err) { A.toast(err.message); } });
+    form.querySelector('[data-wh-form-cr]')?.addEventListener('click', () => { A.sheet().querySelector('[data-close]')?.click(); creditSheet(byId(rec.id) || rec); });
     // A plain delete would leave the stock out; invoices with items are cancelled instead, which puts it back.
     const del = form.querySelector('[data-del]');
     if (del && rec.lines?.length) {

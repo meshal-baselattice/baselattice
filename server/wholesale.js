@@ -9,7 +9,8 @@
    first and undone if a later step fails: an invoice is never saved without its stock change. */
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
-import { paidSoFar } from './money.js';
+import { paidSoFar, writtenOff, balance } from './money.js';
+import { purchaseCurrency, salesCurrency, defaultRate } from './currency.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 const cents = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -256,6 +257,88 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
     }
   }));
 
+  /* ---------- saved bids ----------
+     A bid keeps its lines, prices and payment terms. Nothing moves in stock; converting it to an
+     invoice or a consignment note uses the normal routes, which check stock then. */
+  const QUOTE_TERMS = [0, 30, 60, 90];
+  app.post('/api/ws/wholesale/quotes', needPilot, wrap(async (req, res) => {
+    const { profile, records, of } = await context(req);
+    const b = req.body || {};
+    if (of('quote').length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} bids.`);
+    const customer = b.customer_id ? of('customer').find(c => c.id === b.customer_id) : null;
+    const name = customer?.name || clip(b.customer, 160);
+    if (!name) fail(400, 'Who is this bid for?');
+    const lines = readLines(b.lines, records, { priceKey: 'price', label: 'product' });
+    const date = b.date || isoDay(Date.now());
+    if (!validDay(date)) fail(400, 'Choose a valid bid date.');
+    const valid = b.valid_until || null;
+    if (valid !== null && (!validDay(valid) || valid < date)) fail(400, 'The valid-until date must be on or after the bid date.');
+    const days = Number(b.terms_days || 0);
+    if (!QUOTE_TERMS.includes(days)) fail(400, 'Choose ready cash, 30, 60 or 90 days.');
+    const settings = profile.invoiceSettings || {};
+    const taxRate = b.tax_rate === undefined || b.tax_rate === '' ? Number(settings.taxRate) || 0 : num(b.tax_rate);
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) fail(400, 'The tax rate must be from 0 to 100.');
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, price: l.price, case_pack: l.product.case_pack || null }));
+    const t = totals(snap, taxRate);
+    const quote = await store.wsCreate(req.pilot.id, { type: 'quote', customer: name, customer_id: customer?.id || null, number: nextNumber(of('quote'), 'QT-'), date, valid_until: valid, status: 'open', converted_to: null, notes: clip(b.notes, 1000) || null, lines: snap, terms_days: days, terms_label: days ? `${days} days credit from delivery` : 'Ready cash on delivery', tax_rate: taxRate, subtotal: t.subtotal, tax: t.tax, amount: t.total, source: 'wholesale' }).catch(conflict);
+    await respond(req, res, { quote });
+  }));
+
+  /* ---------- credit notes (returns) ----------
+     The shop sends goods back, or a price is corrected. Returned units go back on the shelf when
+     restock is on (damaged goods do not). The credit comes off what the invoice still owes; any
+     credit above that is kept on the note as credit for the customer. */
+  const creditedOf = (inv, i) => Number(inv.lines?.[i]?.credited || 0);
+  app.post('/api/ws/wholesale/invoices/:id/credit', needPilot, wrap(async (req, res) => {
+    const { profile, records, of } = await context(req);
+    const inv = records.find(r => r.type === 'invoice' && r.id === String(req.params.id).slice(0, 40));
+    if (!inv) fail(404, 'That invoice was not found. It may have been deleted in another window.');
+    if (!Array.isArray(inv.lines) || !inv.lines.length) fail(409, 'Credit notes need an invoice made with product lines.');
+    if (of('credit_note').length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} credit notes.`);
+    const b = req.body || {};
+    if (!Array.isArray(b.lines) || !b.lines.length) fail(400, 'Enter how many of each item came back.');
+    const lines = inv.lines.map(l => ({ ...l }));
+    const credit = [];
+    for (const x of b.lines) {
+      const i = Number(x?.index), l = lines[i];
+      if (!l) fail(400, 'A line on this credit does not match the invoice. Reload and try again.');
+      const qty = Number(x.qty || 0);
+      if (!Number.isInteger(qty) || qty < 0) fail(400, `${l.name}: enter a whole number.`);
+      if (!qty) continue;
+      const left = Number(l.qty) - creditedOf(inv, i);
+      if (qty > left) fail(400, `${l.name}: only ${left} can still be credited on this invoice.`);
+      l.credited = creditedOf(inv, i) + qty;
+      credit.push({ index: i, product_id: l.product_id, sku: l.sku, name: l.name, qty, price: l.price, cost: l.cost ?? null, case_pack: l.case_pack || null });
+    }
+    if (!credit.length) fail(400, 'Enter at least one item to credit.');
+    const date = b.date || isoDay(Date.now());
+    if (!validDay(date)) fail(400, 'Choose a valid date.');
+    if (date < inv.issued) fail(400, 'The credit date cannot be before the invoice date.');
+    const restock = b.restock !== false;
+    const reason = clip(b.reason, 300) || 'Goods returned';
+    const t = totals(credit, inv.tax_rate);
+    const applied = Math.min(t.total, balance(inv));
+    const number = nextNumber(of('credit_note'), 'CR-');
+    const back = new Map();
+    if (restock) for (const l of credit) { const p = product(records, l.product_id); if (p && p.stock !== null && p.stock !== undefined) back.set(l.product_id, (back.get(l.product_id) || 0) + l.qty); }
+    const undo = back.size ? await changeStockAll(req.pilot.id, [...back].map(([productId, q]) => ({ productId, delta: q, move: { kind: 'return', ref: number, note: `${inv.customer}: returned on ${inv.number}`, date } }))).catch(conflict) : null;
+    let note = null;
+    try {
+      note = await store.wsCreate(req.pilot.id, { type: 'credit_note', customer: inv.customer, customer_id: inv.customer_id || null, number, date, invoice_number: inv.number, invoice_id: inv.id, amount: t.total, subtotal: t.subtotal, tax: t.tax, tax_rate: inv.tax_rate || 0, reason, notes: clip(b.notes, 1000) || null, lines: credit.map(({ index, ...l }) => ({ ...l, restocked: restock })), restock, applied, unapplied: cents(t.total - applied), source: 'wholesale', currency: profile.currency || 'AED' });
+      const payments = [...(inv.payments || [])];
+      if (applied > 0) payments.push({ id: `pay-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind: 'write_off', amount: applied, date, note: `Credit note ${number}`, credit_note: note.id, at: stamp() });
+      const left = cents(Number(inv.amount) - paidSoFar({ payments }) - writtenOff({ payments }));
+      const patch = { lines, payments };
+      if (inv.status !== 'paid' && left <= 0) { patch.status = 'paid'; patch.paid_on = date; }
+      const invoice = await store.wsUpdate(req.pilot.id, 'invoice', inv.id, patch, inv.revision);
+      await respond(req, res, { credit_note: note, invoice });
+    } catch (err) {
+      if (note) await store.wsDelete(req.pilot.id, 'credit_note', note.id, note.revision).catch(e => console.error('credit note undo failed', e?.message));
+      if (undo) await undo().catch(e => console.error('stock undo failed', e?.message));
+      conflict(err);
+    }
+  }));
+
   /* Cancel an unpaid invoice that took stock out: the stock goes back and the invoice is removed. */
   app.post('/api/ws/wholesale/invoices/:id/cancel', needPilot, wrap(async (req, res) => {
     const { records } = await context(req);
@@ -291,10 +374,21 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
     await respond(req, res, { product: product2 });
   }));
 
-  /* Receive stock against a supplier bill: stock in, average cost updated, bill added to payables. */
+  /* Receive stock against a supplier bill: stock in, average cost updated, bill added to payables.
+     With a purchase currency (say AED, selling in QAR) the bill and its unit costs stay in AED as the
+     supplier billed them, and the rate is saved on the bill. Product cost is kept in the selling
+     currency, so each unit cost is converted at that rate before the average is worked out. */
   app.post('/api/ws/wholesale/receive', needPilot, wrap(async (req, res) => {
-    const { records, of } = await context(req);
+    const { profile, records, of } = await context(req);
     const b = req.body || {};
+    const buy = purchaseCurrency(profile), sell = salesCurrency(profile), foreign = buy !== sell;
+    let rate = 1;
+    if (foreign) {
+      rate = b.fx_rate === undefined || b.fx_rate === null || b.fx_rate === '' ? defaultRate(profile) : num(b.fx_rate);
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 1e6) fail(400, `Enter the exchange rate: what ${buy} 1 is worth in ${sell}.`);
+      rate = Math.round(rate * 1e6) / 1e6;
+    }
+    const toSell = v => cents(v * rate);
     const supplierName = clip(b.supplier, 160);
     if (!supplierName) fail(400, 'Choose or type the supplier.');
     const lines = readLines(b.lines, records, { priceKey: 'cost', label: 'stock' });
@@ -318,20 +412,21 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
       for (const l of lines) {
         const p = await store.wsGet(req.pilot.id, 'product', l.product.id);
         if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
-        const onHand = Math.max(0, Number(p.stock) || 0), oldCost = Number(p.cost);
-        const cost = Number.isFinite(oldCost) && p.cost !== null && onHand > 0 ? cents((onHand * oldCost + l.qty * l.price) / (onHand + l.qty)) : l.price;
+        const onHand = Math.max(0, Number(p.stock) || 0), oldCost = Number(p.cost), unit = toSell(l.price);
+        const cost = Number.isFinite(oldCost) && p.cost !== null && onHand > 0 ? cents((onHand * oldCost + l.qty * unit) / (onHand + l.qty)) : unit;
         const after = qtyOf((Number(p.stock) || 0) + l.qty);
-        await store.wsUpdate(req.pilot.id, 'product', p.id, { stock: after, cost, moves: withMove(p, { kind: 'purchase', qty: l.qty, balance: after, ref, note: supplierName, date }) }, p.revision);
+        const note = foreign ? `${supplierName} · ${buy} ${l.price.toFixed(2)} at ${rate} = ${sell} ${unit.toFixed(2)}` : supplierName;
+        await store.wsUpdate(req.pilot.id, 'product', p.id, { stock: after, cost, moves: withMove(p, { kind: 'purchase', qty: l.qty, balance: after, ref, note, date }) }, p.revision);
         done.push(l);
       }
     } catch (err) {
       for (const l of done.reverse()) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the save did not finish', date }).catch(e => console.error('stock undo failed', e?.message));
       conflict(err);
     }
-    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, cost: l.price }));
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, cost: l.price, ...(foreign && { cost_local: toSell(l.price) }) }));
     let bill;
     try {
-      bill = await store.wsCreate(req.pilot.id, { type: 'bill', supplier: supplier.name, number, project: null, category: 'Stock', amount: cents(amount), date, due, status: 'unpaid', paid_on: null, notes: clip(b.notes, 1000) || null, lines: snap, source: 'wholesale' });
+      bill = await store.wsCreate(req.pilot.id, { type: 'bill', supplier: supplier.name, number, project: null, category: 'Stock', amount: cents(amount), date, due, status: 'unpaid', paid_on: null, notes: clip(b.notes, 1000) || null, lines: snap, source: 'wholesale', currency: buy, ...(foreign && { fx_rate: rate, fx_to: sell, amount_local: toSell(amount) }) });
     } catch (err) {
       for (const l of lines) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the bill was not saved', date }).catch(e => console.error('stock undo failed', e?.message));
       conflict(err);

@@ -2,6 +2,7 @@
    This module does not call AI, send messages, or save the suggested follow-ups. */
 import { createHash } from 'node:crypto';
 import { balance, paidSoFar } from './money.js';
+import { defaultRate } from './currency.js';
 
 const DAY = 864e5;
 const DEFAULT_LIMIT = 20;
@@ -140,7 +141,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     const name = text(bill.supplier || 'the supplier');
     add({ condition: 'bill-due', record: bill, level: past ? 'bad' : 'warn', rank: past ? 18 : 45, due,
       title: `Review the payment to ${name}`,
-      detail: `${money(balance(bill), currency)}${paidSoFar(bill) > 0 ? ` left of ${money(bill.amount, currency)}` : ''} is ${past ? 'past its recorded due date' : 'due'} ${due}. The bill is not marked paid.`,
+      detail: `${money(balance(bill), bill.currency || currency)}${paidSoFar(bill) > 0 ? ` left of ${money(bill.amount, bill.currency || currency)}` : ''} is ${past ? 'past its recorded due date' : 'due'} ${due}. The bill is not marked paid.`,
       next_step: 'Confirm whether it has been paid and agree the next step with the supplier.', link: '#money-out',
       evidence: [bill.supplier, bill.number, bill.amount, balance(bill), due, bill.status],
       proposal: followup(`Review payment to ${name}`, `Check supplier bill ${bill.number || bill.id}, due ${due}. Confirm payment status and available cash before acting.`, past ? 'high' : 'medium') });
@@ -149,7 +150,9 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
   const horizon = addDays(localToday, 14);
   const upcomingBills = bills.filter(row => date(row.due) && row.due <= horizon);
   const upcomingInvoices = invoices.filter(row => date(row.due) && row.due >= localToday && row.due <= horizon);
-  const dueOut = upcomingBills.reduce((sum, row) => sum + balance(row), 0);
+  // Bills in a purchase currency count at the rate saved on the bill, else the default rate; with no rate they are left out.
+  const inSales = row => (row.currency || currency) === currency ? 1 : Number(row.fx_rate) || defaultRate(profile) || 0;
+  const dueOut = upcomingBills.filter(row => inSales(row) > 0).reduce((sum, row) => sum + balance(row) * inSales(row), 0);
   const dueIn = upcomingInvoices.reduce((sum, row) => sum + balance(row), 0);
   if (dueOut > dueIn) {
     add({ condition: 'cash-dates', level: 'warn', rank: 30, due: localToday,

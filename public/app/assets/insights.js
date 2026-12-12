@@ -38,6 +38,12 @@
     return r2(t);
   }
   function salesIn(from, to) { return sales().filter(i => inRange(saleDay(i), from, to)); }
+  /* Credit notes in a period: net value taken off sales, and the cost of goods put back on the shelf. */
+  function creditsIn(from, to) {
+    const list = recs('credit_note').filter(c => inRange(c.date, from, to));
+    const cost = list.reduce((a, c) => a + (c.lines || []).filter(l => l.restocked && l.cost != null && l.cost !== '').reduce((x, l) => x + n0(l.qty) * n0(l.cost), 0), 0);
+    return { net: r2(list.reduce((a, c) => a + n0(c.subtotal ?? c.amount), 0)), cost: r2(cost), n: list.length };
+  }
   function cogs(list) {
     let cost = 0, unknown = 0;
     for (const i of list) for (const l of i.lines || []) { if (l.cost === null || l.cost === undefined || l.cost === '') unknown += n0(l.qty); else cost += n0(l.qty) * n0(l.cost); }
@@ -45,7 +51,7 @@
   }
   const expenseRows = () => [
     ...recs('entry').filter(e => e.kind === 'cost').map(e => ({ id: e.id, type: 'entry', date: e.date, category: e.category || 'Other', amount: n0(e.amount), note: e.note || '', paid: true })),
-    ...recs('bill').filter(b => (b.category || '') !== 'Stock').map(b => ({ id: b.id, type: 'bill', date: b.date || String(b.created_at || '').slice(0, 10), category: b.category || 'Supplier bills', amount: n0(b.amount), note: [b.supplier, b.number].filter(Boolean).join(' · '), paid: bal(b) <= 0 })),
+    ...recs('bill').filter(b => (b.category || '') !== 'Stock').map(b => ({ id: b.id, type: 'bill', date: b.date || String(b.created_at || '').slice(0, 10), category: b.category || 'Supplier bills', amount: r2(A.cur.conv(b.amount, b, A.cur.sell())), note: [b.supplier, b.number, (b.currency || A.cur.sell()) !== A.cur.sell() ? `${b.currency} ${n0(b.amount).toFixed(2)}` : ''].filter(Boolean).join(' · '), paid: bal(b) <= 0 })),
   ];
   function topBy(list, keyFn, valFn, n = 5) {
     const m = new Map();
@@ -65,7 +71,8 @@
     A = api;
     const t = today(), mk = monthKey(t), from = `${mk}-01`, prevK = addMonths(mk, -1), pFrom = `${prevK}-01`, pTo = monthEnd(prevK);
     const thisM = salesIn(from, t), lastM = salesIn(pFrom, pTo);
-    const s1 = r2(thisM.reduce((a, i) => a + net(i), 0)), s0 = r2(lastM.reduce((a, i) => a + net(i), 0));
+    const c1 = creditsIn(from, t);
+    const s1 = r2(thisM.reduce((a, i) => a + net(i), 0) - c1.net), s0 = r2(lastM.reduce((a, i) => a + net(i), 0) - creditsIn(pFrom, pTo).net);
     const open = sales().filter(i => bal(i) > 0), late = open.filter(i => i.due && i.due < t);
     const products = recs('product');
     const atCost = r2(products.reduce((a, p) => a + Math.max(0, n0(p.stock)) * n0(p.cost), 0));
@@ -74,7 +81,7 @@
     const low = products.filter(p => p.status !== 'paused' && p.reorder_at != null && p.stock != null && n0(p.stock) <= n0(p.reorder_at));
     const week = iso(new Date(Date.now() + 7 * 864e5));
     const toPay = recs('bill').filter(b => bal(b) > 0 && (!b.due || b.due <= week));
-    const g = cogs(thisM);
+    const g = cogs(thisM); g.cost = r2(g.cost - c1.cost);
     const trend = Array.from({ length: 6 }, (_, k) => { const key = addMonths(mk, k - 5); return { label: monthLabel(key), v: r2(salesIn(`${key}-01`, monthEnd(key)).reduce((a, i) => a + net(i), 0)) }; });
     const topC = topBy(thisM, i => i.customer, net), topP = topBy(thisM.flatMap(linesOf), l => l.name, l => l.total);
     const list = (rows, empty) => rows.length ? `<ol class="in-top">${rows.map(([k, v], i) => `<li><span class="in-rank">${i + 1}</span><span class="in-name">${esc(k)}</span><b>${A.money(v)}</b></li>`).join('')}</ol>` : `<p class="ws-muted">${empty}</p>`;
@@ -88,7 +95,7 @@
         ${A.tile('Stock value', A.money(atRetail), `at retail · ${atCost ? `${A.money(atCost)} at cost` : 'add cost prices to see cost value'}${noCost && atCost ? ` · ${noCost} without cost` : ''}`)}
         ${A.tile('Stock at shops', A.money(r2(consignValue())), 'on consignment', '', '#consignment')}
         ${A.tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '', '#products')}
-        ${A.tile('To pay suppliers', A.money(toPay.reduce((a, b) => a + bal(b), 0)), 'due this week or late', toPay.length ? 'warn' : '', '#money-out')}
+        ${A.tile('To pay suppliers', A.money(r2(toPay.reduce((a, b) => a + A.cur.conv(bal(b), b, A.cur.buy()), 0)), A.cur.buy()), 'due this week or late', toPay.length ? 'warn' : '', '#money-out')}
       </div>
       <div class="in-grid">
         <section class="ws-card in-wide"><div class="ws-card-head"><h3>Sales, last 6 months</h3><a class="ws-link" href="#reports">Reports</a></div>${bars(trend)}</section>
@@ -147,13 +154,13 @@
       return { cols: [['Invoice'], ['Date'], ['Customer'], ['Net', 'money'], ['Tax', 'money'], ['Total', 'money'], ['Paid', 'money'], ['Balance', 'money'], ['Due']], rows, total: ['Total', '', '', ...[3, 4, 5, 6, 7].map(c => r2(rows.reduce((a, r) => a + r[c], 0))), ''] };
     }
     if (kind === 'pnl') {
-      const s = r2(list.reduce((a, i) => a + net(i), 0)), g = cogs(list);
+      const cr = creditsIn(from, to), gross0 = r2(list.reduce((a, i) => a + net(i), 0)), s = r2(gross0 - cr.net), g = cogs(list); g.cost = r2(g.cost - cr.cost);
       const other = r2(recs('entry').filter(e => e.kind === 'income' && inRange(e.date, from, to)).reduce((a, e) => a + n0(e.amount), 0));
       const exp = expenseRows().filter(e => inRange(e.date, from, to));
       const byCat = topBy(exp, e => e.category, e => e.amount, 50);
       const expTotal = r2(exp.reduce((a, e) => a + e.amount, 0));
       const gross = r2(s - g.cost);
-      const rows = [['Sales (before tax)', s], ['Cost of goods sold', -g.cost], ['Gross profit', gross], ['Other income', other], ...byCat.map(([k, v]) => [`Expense: ${k}`, -v]), ['Total expenses', -expTotal]];
+      const rows = [...(cr.n ? [['Sales (before tax)', gross0], [`Returns & credit notes (${cr.n})`, -cr.net], ['Net sales', s]] : [['Sales (before tax)', s]]), ['Cost of goods sold', -g.cost], ['Gross profit', gross], ['Other income', other], ...byCat.map(([k, v]) => [`Expense: ${k}`, -v]), ['Total expenses', -expTotal]];
       return { cols: [['Line'], ['Amount', 'money']], rows, total: ['Net profit', r2(gross + other - expTotal)], note: g.unknown ? `Cost of goods sold is incomplete: ${g.unknown} unit${g.unknown === 1 ? '' : 's'} were sold without a cost price. Add cost prices to your products so profit is right.` : 'Stock purchases are not expenses here; their cost is counted when the goods are sold.' };
     }
     if (kind === 'expenses') {

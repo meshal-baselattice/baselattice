@@ -656,7 +656,10 @@ async function workspaceMutation(id, { type, rid, data = {}, revision, create = 
   const record = remove ? null : { ...(previous || {}), ...data, type, id: rid, revision: recordRevision(previous) + 1, created_at: previous?.created_at || now(), updated_at: now() };
   const operations = [remove ? { pk: `S#${id}`, sk: `W#R#${type}#${rid}`, delete: true, cond: revisionCondition(previous) } : recordOperation(id, record, previous)];
   if (record && hasMonetaryAmount(record)) {
-    const profile = await wsProfile(id), currency = previous?.currency || profile?.currency || 'AED';
+    const profile = await wsProfile(id);
+    // A new record may be saved in the workspace currency or, when one is set, the purchase currency.
+    const chosen = !previous && data.currency && [profile?.currency || 'AED', profile?.purchaseCurrency].includes(data.currency) ? data.currency : null;
+    const currency = previous?.currency || chosen || profile?.currency || 'AED';
     if (data.currency && data.currency !== currency) throw new WorkspaceConflict('A recorded amount’s original currency cannot be changed. No conversion was performed.');
     record.currency = currency;
     // Shares a revision lock with profile currency updates, including the first amount.

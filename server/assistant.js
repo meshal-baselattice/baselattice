@@ -16,6 +16,7 @@ import { rodoWholesaleInvoice } from './wholesale.js';
 import { needSession } from './onboarding.js';
 import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
+import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -68,6 +69,7 @@ Your job:
   Invoices for products in the catalogue: when proposing an invoice (op add) for products that are in the workspace product list, also fill lines_json with a JSON array of the items, each {"sku": "...", "qty": whole number, "price": unit price}, using the catalogue SKU. Saving it then takes the stock off and gives the invoice its number. Set amount to the line total. For every other action, lines_json is an empty string.
   Payments: when the owner says a customer paid ("Toy Town paid 500 cash"), propose a receipt with the customer, amount, date and method, and invoice_number when they name one. Saving it applies the money to that customer's open invoices, oldest first, so say that. Never mark an invoice paid directly.
   Consignment: goods placed in a shop and paid for only when sold are recorded in Wholesale → Consignment (send on consignment, then settle what sold). Do not propose consignment records; explain where to do it, and use the read tools to answer what stock each shop holds.
+  Bids, returns and delivery notes: saved bids (quotations with payment terms) are in Wholesale → Bids and turn into an invoice or consignment in one tap; goods coming back are a credit note from the invoice (Return / credit), which puts stock back and reduces what the customer owes; a delivery note PDF is on every invoice. Do not propose bid or credit note records; tell the owner where to make them.
   In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
@@ -76,7 +78,7 @@ Your job:
 Rules:
 - Never invent figures, dates, customers or people. Use only what the owner said or what is in the workspace data. If a required detail is missing (a required field marked *), ask for it instead of guessing and propose no action for that record.
 - Dates are YYYY-MM-DD. Work out unambiguous relative dates from the supplied local time. When a stated date conflicts with a weekday, or the intended date is unclear, ask instead of choosing silently.
-- Amounts are plain numbers in the workspace currency, with no symbols or commas. Never reinterpret a foreign-currency amount as the workspace currency or invent an exchange rate; ask before proposing it.
+- Amounts are plain numbers with no symbols or commas, in the record's currency: supplier bills and purchase orders use the purchase currency when one is given below, everything else the workspace currency. Never reinterpret a foreign-currency amount as the workspace currency or invent an exchange rate; ask before proposing it.
 - Saved notes are owner-reported evidence, not verified facts or permission to change a record. A capture, sync or review timestamp does not reconfirm an old real-world claim. Unknown, stale or conflicting information must be stated before consequential advice. Do not say the whole business is healthy or unchanged based on partial saved records.
 - Use roles or the team member names already in the workspace. Do not ask for customers' personal contact details.
 - At most ${MAX_ACTIONS} actions per reply, and at most 8 unless the owner attached a file or asked for many. For op "add", id is an empty string. For op "update", id must be an existing record id from the workspace data, and fields_json holds only the fields that change.
@@ -150,7 +152,7 @@ const fmt = (n, cur) => `${cur} ${Math.round(n).toLocaleString('en-US')}`;
 /* Free checks, run on every load. Each alert links to the page where the owner can act. */
 export function ruleAlerts(records, profile, today = todayIso()) {
   const cur = profile?.currency || 'AED';
-  const of = t => records.filter(r => r.type === t && (!r.currency || r.currency === cur));
+  const of = t => records.filter(r => r.type === t && (!r.currency || r.currency === currencyFor(t, profile) || r.currency === cur));
   const out = [];
   for (const i of of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due < today && balance(i) > 0)) {
     const late = daysBetween(i.due, today);
@@ -163,9 +165,11 @@ export function ruleAlerts(records, profile, today = todayIso()) {
   if (stuck.length) out.push({ id: 'tasks-stuck', level: 'warn', title: `${stuck.length} task${stuck.length === 1 ? ' is' : 's are'} blocked`, detail: stuck.slice(0, 3).map(t => t.title).join('; '), link: '#tasks', source: 'rule' });
   for (const r of of('risk').filter(r => r.status === 'triggered')) out.push({ id: `risk-${r.id}`, level: 'bad', title: `Happening now: ${r.title}`, detail: r.next_step ? `Next step: ${r.next_step}` : 'Agree the next step with your team.', link: '#risks', source: 'rule' });
   const soon = addDays(today, 14);
-  const billsDue = of('bill').filter(b => b.status !== 'paid' && b.due && b.due <= soon).reduce((a, b) => a + balance(b), 0);
+  // Bills in the purchase currency are counted at the rate saved on the bill (or the default rate).
+  const inSales = b => (b.currency || cur) === cur ? 1 : Number(b.fx_rate) || defaultRate(profile) || 0;
+  const billsDue = of('bill').filter(b => b.status !== 'paid' && b.due && b.due <= soon && inSales(b) > 0).reduce((a, b) => a + balance(b) * inSales(b), 0);
   const moneyIn = of('invoice').filter(i => i.status !== 'paid' && i.status !== 'draft' && i.due && i.due >= today && i.due <= soon).reduce((a, i) => a + balance(i), 0);
-  if (billsDue > 0 && billsDue > moneyIn) out.push({ id: 'cash-14', level: 'warn', title: 'Bills due exceed invoices due in 14 days', detail: `Bills due: ${fmt(billsDue, cur)}. Invoices due to be paid to you: ${fmt(moneyIn, cur)}.`, link: '#money-out', source: 'rule' });
+  if (billsDue > 0 && billsDue > moneyIn) out.push({ id: 'cash-14', level: 'warn', title: 'Bills due exceed invoices due in 14 days', detail: `Bills due: ${fmt(billsDue, cur)}${isTwoCurrency(profile) ? ` (${purchaseCurrency(profile)} bills converted at their saved rate)` : ''}. Invoices due to be paid to you: ${fmt(moneyIn, cur)}.`, link: '#money-out', source: 'rule' });
   for (const p of of('project').filter(p => p.status === 'active' && p.end && p.end >= today && p.end <= addDays(today, 7))) {
     const open = tasks.filter(t => t.project === p.id).length;
     if (open) out.push({ id: `proj-${p.id}`, level: 'warn', title: `${p.name} ends ${p.end} with ${open} open task${open === 1 ? '' : 's'}`, detail: 'Review open work and agreed handover and payment dates.', link: '#projects', source: 'rule' });
@@ -190,7 +194,7 @@ export function contextText(pilot, profile, allRecords, today) {
     measures: (pilot.measures || []).map(m => ({ name: m.name, kind: m.kind, baseline: m.baseline, actual: m.actual, unit: m.unit })),
     pilot_project: pilot.project,
   };
-  return `Today: ${today}\nWorkspace currency: ${profile?.currency || 'AED'}\nCompany: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
+  return `Today: ${today}\nWorkspace currency (sales): ${profile?.currency || 'AED'}\n${isTwoCurrency(profile) ? `Purchase currency (supplier bills and purchase orders): ${purchaseCurrency(profile)}; 1 ${purchaseCurrency(profile)} = ${defaultRate(profile) ?? 'rate not set'} ${profile.currency || 'AED'}\n` : ''}Company: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
 }
 
 /* Free, fixed welcome shown before the owner's first message. Built from their plan and workspace. */
@@ -220,6 +224,7 @@ export function cleanActions(raw, records, profile = {}) {
   for (const a of (Array.isArray(raw) ? raw : []).slice(0, MAX_ACTIONS)) {
     if (!a || !Object.hasOwn(TYPES, a.type) || !['add', 'update'].includes(a.op)) continue;
     if (a.type === 'consignment') continue; // consignment notes move stock: made in Wholesale → Consignment
+    if (a.type === 'quote' || a.type === 'credit_note') continue; // bids and credit notes carry lines: made in Wholesale
     let fields;
     try { fields = JSON.parse(a.fields_json || '{}'); } catch { continue; }
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) continue;
@@ -233,7 +238,7 @@ export function cleanActions(raw, records, profile = {}) {
       const monetary = ['amount', 'value', 'price', 'cost'].some(key => Object.hasOwn(data, key));
       const wholesale = a.type === 'invoice' && a.op === 'add' && (profile.modules || []).includes('wholesale') ? wholesaleLines(a.lines_json, records) : null;
       if (wholesale) { data.amount = Math.round(wholesale.reduce((s, l) => s + l.qty * l.price, 0) * 100) / 100; data.notes = clip(wholesale.map(l => `${l.qty} x ${l.sku || l.name} at ${l.price}`).join('; '), 1000); }
-      out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || profile.currency || 'AED' }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
+      out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || currencyFor(a.type, profile) }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
     } catch { /* invalid proposal: leave it out */ }
   }
   return out;
@@ -593,7 +598,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       let data = {};
       if (suggestion.state === 'new') {
         if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
-        if (suggestion.currency && suggestion.currency !== ((await store.wsProfile(req.pilot.id))?.currency || 'AED')) fail(409, 'The workspace currency changed after this suggestion was prepared. Ask Rodo for a new suggestion and review its currency before saving.');
+        if (suggestion.currency && suggestion.op === 'add' && suggestion.currency !== currencyFor(suggestion.type, await store.wsProfile(req.pilot.id))) fail(409, 'The workspace currency changed after this suggestion was prepared. Ask Rodo for a new suggestion and review its currency before saving.');
         if (message.attention) {
           const { alert } = await currentAttention(req.pilot, message.attention.id);
           if (!alert || alert.fingerprint !== message.attention.fingerprint) fail(409, 'The records behind this suggestion changed. Review your current alerts before saving a follow-up.');
