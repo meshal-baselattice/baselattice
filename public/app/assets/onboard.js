@@ -1395,7 +1395,6 @@ function renderFramework() {
     const showSheet = sheet && sheetOpen && !thinking;
     const anim = showSheet && sheetShown !== deckAt; if (showSheet) sheetShown = deckAt;
     const sheetHtml = !showSheet ? '' : `<section class="dk-sheet${anim ? ' dk-in' : ''}" id="dk-sheet" aria-label="Part ${deckAt + 1} of your plan">
-        <button class="dk-grab" type="button" data-hide aria-label="Hide this card"><i></i></button>
         <div class="dk-sheet-in">${sheet.body}</div>
         <div class="dk-acts">${sheet.main}</div>
       </section>`;
