@@ -438,7 +438,7 @@
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
-        ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
+        ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
       <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick summaries use no AI credits. Messages use 1 AI credit. Conversations are saved. Review suggestions before choosing Add or Save change. <a href="/privacy">Privacy</a></p></div>
     </div>`;
