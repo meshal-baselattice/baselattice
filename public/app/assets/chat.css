@@ -777,3 +777,4 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .interview-page .iv .say-chips .skip-q:disabled{opacity:.4;cursor:default}
 .interview-page .iv .say.ai .say-chips .say-play{width:36px;padding:0;justify-content:center;border-color:#3a3a3a!important;color:#cfcfcf}
 .interview-page .iv .say.ai .say-chips .say-play span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sp-sub,.sp-hi{text-wrap:balance}
