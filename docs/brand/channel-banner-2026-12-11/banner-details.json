@@ -1,0 +1,100 @@
+{
+  "canvas": {
+    "width": 3840,
+    "height": 2160
+  },
+  "svg_viewbox": {
+    "width": 2560,
+    "height": 1440
+  },
+  "safe_area": {
+    "x": 762.1875,
+    "y": 763.125,
+    "width": 2315.625,
+    "height": 633.75
+  },
+  "text_bounds": [
+    {
+      "text": "Meet",
+      "bounds": [
+        1050.96,
+        955.98,
+        1413.36,
+        1072.95
+      ]
+    },
+    {
+      "text": "Rodo",
+      "bounds": [
+        1460.25,
+        950.31,
+        1907.2,
+        1072.62
+      ]
+    },
+    {
+      "text": ".",
+      "bounds": [
+        1922.76,
+        1048.35,
+        1946.45,
+        1071.0
+      ]
+    },
+    {
+      "text": "Get it out of your head.",
+      "bounds": [
+        1050.22,
+        1136.55,
+        1805.73,
+        1202.25
+      ]
+    },
+    {
+      "text": "Your ideas, your plans, your next move.",
+      "bounds": [
+        1049.79,
+        1234.41,
+        1695.87,
+        1265.61
+      ]
+    },
+    {
+      "text": "Rodo keeps track of it all, leaving you",
+      "bounds": [
+        1053.32,
+        1290.21,
+        1671.98,
+        1321.63
+      ]
+    },
+    {
+      "text": "more room to think big.",
+      "bounds": [
+        1052.88,
+        1346.01,
+        1436.46,
+        1377.43
+      ]
+    }
+  ],
+  "svg_bytes": 526648,
+  "background": "#000000",
+  "typography": {
+    "headline": "Geist 600",
+    "rodo": "Erica One",
+    "body": "Geist 400"
+  },
+  "layout": "Desktop website hero: copy on the left, neutral mascot on the right.",
+  "mascot_rendered_pixels": {
+    "width": 373,
+    "height": 520
+  },
+  "sources": [
+    "public/shared/logo-white.png",
+    "marketing kit: rodo-assets/01-main-rodo-transparent/main-rodo-neutral.png",
+    "public/assets/fonts/geist-latin.woff2",
+    "public/shared/erica-one-latin.woff2"
+  ],
+  "note": "Self-contained SVG: solid black background and outlined typography, embedded existing raster logo and mascot. No external fonts or image references. Original mascot colour is retained, matching the website artwork. The green accent, glow, grid and connectors have been removed."
+}

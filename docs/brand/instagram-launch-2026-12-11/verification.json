@@ -1,0 +1,89 @@
+{
+  "format": "1080x1350 PNG",
+  "metrics": [
+    {
+      "id": "post-01",
+      "width": 1080,
+      "height": 1350,
+      "headline": "Big ambitions.\nClear next\nsteps.",
+      "headlineBox": {
+        "x": 72,
+        "y": 293,
+        "width": 805.234375,
+        "height": 417.140625,
+        "right": 877.234375
+      },
+      "fonts": {
+        "geist": true,
+        "erica": true
+      },
+      "images": [
+        {
+          "src": "assets/baselattice-white.png",
+          "loaded": true
+        }
+      ]
+    },
+    {
+      "id": "post-02",
+      "width": 1080,
+      "height": 1350,
+      "headline": "Meet Rodo.",
+      "headlineBox": {
+        "x": 72,
+        "y": 234,
+        "width": 858.9375,
+        "height": 189.03125,
+        "right": 930.9375
+      },
+      "fonts": {
+        "geist": true,
+        "erica": true
+      },
+      "images": [
+        {
+          "src": "assets/baselattice-white.png",
+          "loaded": true
+        },
+        {
+          "src": "assets/rodo-portrait.png",
+          "loaded": true
+        }
+      ]
+    },
+    {
+      "id": "post-03",
+      "width": 1080,
+      "height": 1350,
+      "headline": "Make room\nfor your\nnext move.",
+      "headlineBox": {
+        "x": 72,
+        "y": 294,
+        "width": 683.0625,
+        "height": 427.640625,
+        "right": 755.0625
+      },
+      "fonts": {
+        "geist": true,
+        "erica": true
+      },
+      "images": [
+        {
+          "src": "assets/baselattice-white.png",
+          "loaded": true
+        }
+      ]
+    }
+  ],
+  "galleryDesktop": {
+    "width": 1440,
+    "scrollWidth": 1440,
+    "posts": 3,
+    "images": true
+  },
+  "galleryMobile": {
+    "width": 390,
+    "scrollWidth": 390
+  },
+  "errors": []
+}

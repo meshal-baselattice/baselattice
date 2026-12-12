@@ -1,0 +1,14 @@
+Mode: built-in image_gen tool
+Created: 11 December 2026 (Asia/Dubai)
+References: main-rodo-wave.png; baselattice-logo-white-production.png from the BaseLattice-Rodo-Marketing-Kit-2026-12-11.
+
+Use case: ads-marketing.
+Asset type: finished YouTube thumbnail for the short product introduction "Meet Rodo: Your AI Business Companion | BaseLattice".
+Primary request: Create one polished attention-grabbing thumbnail in a landscape 16:9 canvas, target 3840 x 2160 pixels. It must be immediately readable as a tiny thumbnail and match the brand references.
+Input images: Image 1 is the exact main Rodo character identity reference (waving mint-and-cream plush bear with round mint glasses, headset microphone, rosy cheeks, crossbody pouch and circular R badge). Image 2 is the original white BaseLattice logo supporting branding insert. Preserve the original white logo composition, including its small existing tagline. Do not redesign the logo.
+Scene/backdrop: luxurious near-black #090b0d studio background, very subtle soft deep teal halo behind Rodo. A faint curved teal light sweep adds depth without clutter.
+Subject: Large friendly Rodo on the right 44% of the composition, matching image 1 closely. Keep the exact plush material, face, round glasses, mint fur, cream belly, ears, cheerful small smile, headset, satchel and circular R badge. One hand is raised in the same small friendly greeting wave. Show the body and bag, filling most of the canvas height, safely inset from every edge. Warm studio face lighting and a restrained mint rim glow create strong separation.
+Composition/framing: Left half is clean with an enormous two-line headline, "MEET" on line 1 in white and "RODO" on line 2 in bright pale mint #b6e5d5. Use extremely bold contemporary sans-serif typography with precise kerning. The word RODO is the visual anchor and slightly larger. Beneath it, smaller yet clear white supporting text on two lines: "Your AI business" / "companion". Place the small supplied white BaseLattice logo above the headline, about 20% of the canvas width, inset top left. Strong hierarchy, generous margins, balanced asymmetry. The bottom right corner should have clear breathing room for YouTube duration.
+Text (verbatim): "MEET", "RODO", "Your AI business", "companion". The original logo keeps its original text.
+Lighting/mood: premium, inviting, confident, friendly, high contrast, not aggressive.
+Constraints: One Rodo only. Keep his identity exactly recognisable. All text precisely spelled and clean. No interface screenshot, additional claims, CTA buttons, arrows, play icons, captions, currency, graphs, props or extra characters. No watermark. Flat complete image, not a mockup of a screen. No borders. Solid opaque background.

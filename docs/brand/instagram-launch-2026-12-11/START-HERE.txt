@@ -1,0 +1,30 @@
+BASELATTICE — INSTAGRAM LAUNCH KIT
+11 December 2026
+
+Three finished posts for the BaseLattice page.
+Format: PNG, 1080 × 1350 pixels, portrait 4:5.
+Campaign: Big ambitions. Clear next steps.
+
+1. Open index.html for the preview, download buttons and copyable captions.
+2. Publish 01-what-is-baselattice.png with 01-caption.txt.
+3. Publish 02-introducing-rodo.png with 02-caption.txt.
+4. Publish 03-request-early-access.png with 03-caption.txt.
+5. Add each matching numbered alt-text file in Instagram’s accessibility settings.
+
+For the early-access post, set the Instagram profile website link to:
+https://baselattice.com/start
+
+All captions and accessibility descriptions are also in all-captions.txt.
+three-post-preview.png is a contact sheet for review; upload the individual posts.
+artwork.html contains the editable layouts. Its fonts, logo and portrait are in assets/.
+The local preview works directly from disk and needs no hosting.
+
+Creative direction
+01: Explain BaseLattice through a clear promise, plain definition and lattice motif.
+02: Introduce Rodo as the AI business companion created by BaseLattice.
+03: Invite an early-access request with clear pricing and approval expectations.
+
+The posts use the existing BaseLattice logo, Geist typeface, Erica One Rodo lettering
+and the existing Rodo portrait. No new mascot or logo has been generated.
+
+These are local publishing assets. No Instagram posts have been published.
