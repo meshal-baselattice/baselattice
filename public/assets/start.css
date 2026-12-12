@@ -86,62 +86,71 @@
 /* Larger tick boxes and radio buttons (24px target size, WCAG 2.2). */
 .check input{width:24px;height:24px;margin-top:0}
 
-/* Invitation: Rodo says hello in the middle; the code and the button sit in a bottom sheet (black and white). */
-.hello{justify-content:flex-end;max-width:560px;padding:0 8px;gap:0}
-.hello-hero{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 20px 22px}
-.hello-rodo{width:104px;height:auto;margin:0 0 14px;animation:hello-in .8s both}
-.hello .hello-hero h1{font-size:clamp(28px,7.6vw,40px)}
-.hello .hello-hero .hello-lead{margin-top:10px;font-size:16px;color:#a8a8a8}
-.hello-sheet{width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;padding:24px 22px calc(20px + env(safe-area-inset-bottom));border-radius:28px;background:#1c1c1c;box-shadow:0 -12px 40px rgba(0,0,0,.5);animation:hello-sheet-up .45s .15s cubic-bezier(.2,.9,.25,1) both}
-@keyframes hello-sheet-up{from{transform:translateY(30%);opacity:0}}
-@media (prefers-reduced-motion:reduce){.hello-sheet,.hello-rodo{animation:none}}
-.hello-sheet .hello-form{margin:0;max-width:none}
-.hello-sheet .hello-code input{background:#121212;border-color:#333}
-.hello-sheet .hello-go{min-height:52px;background:#f2f2f2;color:#0a0a0a;border:0}
-.hello-sheet .hello-problem{margin:0 0 16px}
-.hello-sheet .hello-privacy{margin:16px 0 0;font-size:13px;line-height:1.5;color:#8f8f8f}
-.hello-sheet .hello-note:empty{display:none}
-.hello-sheet .hello-more{width:100%}
-.access-page:has(.hello:not([hidden])) .footer,.access-page:has(.hello:not([hidden])) footer{margin-top:12px}
-.hello-sheet .hello-go{border-radius:999px!important}
-@media (max-width:640px){.access-page:has(.hello:not([hidden])) .lattice-background{display:none}}
-/* Everything in the sheet (Muse-style): handle, close, Rodo, greeting, heading, code, button, privacy. */
-.hello{justify-content:flex-end;padding:0 8px 8px}
-.hello-sheet{position:relative;padding:12px 22px calc(22px + env(safe-area-inset-bottom))}
-.hello-sheet::before{content:"";display:block;width:38px;height:5px;margin:0 auto 4px;border-radius:3px;background:#3a3a3a}
-.hello-x{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#2a2a2a;color:#eaeaea}
-.hello-sheet .hello-hero{flex:none;padding:14px 4px 18px}
-.hello-sheet .hello-rodo{width:96px;margin-bottom:10px}
-.hello-sheet .hello-hi{font-size:15px;color:#a8a8a8;margin-bottom:2px}
-.hello .hello-sheet h1{font-size:26px;line-height:1.15}
-.hello .hello-sheet .hello-lead{margin-top:8px;font-size:15px;line-height:1.45;color:#9a9a9a}
-.hello-codepill{margin:16px auto 0;padding:12px 26px;border-radius:999px;background:#121212;border:1px solid #2e2e2e;font:600 20px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.24em;color:#f2f2f2}
-.hello-codepill[hidden],.hello-sheet:has(.hello-code:not([hidden])) .hello-codepill,.hello-sheet:has(#hello-form[data-mode=resume]) .hello-codepill{display:none}
-.hello-sheet .hello-how{margin-top:16px}
-@media (min-width:641px){.hello{justify-content:center;padding:24px 8px}.hello-sheet{max-width:460px}}
-/* Invitation, "wow" pass: Rodo in a spotlight with rings; the code in a frosted bar over his feet. */
-.hello-sheet{background:linear-gradient(180deg,#1e1e1e 0%,#141414 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 -18px 50px rgba(0,0,0,.6)}
-.hello-sheet .hello-hero{position:relative;padding-top:6px}
-.hello-sheet .hello-rodo{order:0;position:relative;z-index:1;width:148px;margin:0;filter:drop-shadow(0 14px 24px rgba(0,0,0,.55))}
-.hello-sheet .hello-hero::before{content:"";position:absolute;left:50%;top:-6px;width:280px;height:230px;transform:translateX(-50%);pointer-events:none;
-  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.13) 0,rgba(255,255,255,.04) 38%,transparent 60%),radial-gradient(circle at 50% 50%,transparent 0 72px,rgba(255,255,255,.07) 73px,transparent 74px),radial-gradient(circle at 50% 50%,transparent 0 102px,rgba(255,255,255,.045) 103px,transparent 104px),radial-gradient(circle at 50% 50%,transparent 0 134px,rgba(255,255,255,.025) 135px,transparent 136px);
+/* Invitation bottom sheet (black and white).
+   Phones: the sheet sits on the bottom edge of the first screen; the footer is one scroll below.
+   Wider screens: the same sheet, fully rounded, in the middle of the page.
+   Spacing follows one 4/8px scale so every gap is deliberate. */
+.invite-mode{--sh-pad:24px}
+.hello{justify-content:flex-end;max-width:none;padding:0;gap:0}
+.hello-sheet{position:relative;width:100%;max-width:520px;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;
+  padding:10px var(--sh-pad) calc(24px + env(safe-area-inset-bottom));border-radius:30px 30px 0 0;background:#000;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(255,255,255,.07),0 -18px 50px rgba(0,0,0,.7);
+  animation:hello-sheet-up .45s .1s cubic-bezier(.2,.9,.25,1) both}
+.hello-sheet::before{content:"";display:block;flex:none;width:36px;height:5px;border-radius:3px;background:#3a3a3a}
+@keyframes hello-sheet-up{from{transform:translateY(24%);opacity:0}}
+.hello-x{position:absolute;top:14px;right:14px;z-index:3;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1a1a1a;color:#eaeaea}
+.hello-x svg{width:15px;height:15px}
+.hello-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* Hero: Rodo in a soft spotlight, the code in a frosted pill just touching his feet. */
+.hello-sheet .hello-hero{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;width:100%;padding:12px 0 0}
+.hello-sheet .hello-hero::before{content:"";position:absolute;left:50%;top:0;width:240px;height:190px;transform:translateX(-50%);pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.12) 0,rgba(255,255,255,.035) 38%,transparent 60%),radial-gradient(circle at 50% 50%,transparent 0 66px,rgba(255,255,255,.07) 67px,transparent 68px),radial-gradient(circle at 50% 50%,transparent 0 94px,rgba(255,255,255,.04) 95px,transparent 96px);
   -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent 95%);mask-image:linear-gradient(to bottom,#000 55%,transparent 95%);animation:hello-rings 4s ease-in-out infinite}
-@keyframes hello-rings{50%{transform:translateX(-50%) scale(1.06);opacity:.75}}
-.hello-codepill{order:1;position:relative;z-index:2;margin:-34px auto 0;padding:14px 30px;background:rgba(40,40,40,.55);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1)}
-.hello-sheet .hello-hi{order:2;margin-top:18px}
-.hello-sheet .hello-hero h1{order:3}
-.hello-sheet .hello-hero .hello-lead{order:4}
-.hello-sheet .hello-how{order:5}
-.hello-sheet .hello-privacy{font-size:12px;color:#7d7d7d}
-@media (prefers-reduced-motion:reduce){.hello-sheet .hello-hero::before{animation:none}}
-.hello-sheet{background:#000!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(255,255,255,.07)!important}.hello-x{background:#1a1a1a}.hello-codepill{background:rgba(30,30,30,.6)}
-/* Sheet: smaller, calmer type, button and Rodo. */
-.hello-sheet .hello-rodo{width:112px}
-.hello-sheet .hello-hero::before{width:230px;height:190px}
-.hello-codepill{margin-top:-26px;padding:11px 24px;font-size:16px}
-.hello-sheet .hello-hi{font-size:14px;margin-top:14px}
-.hello .hello-sheet h1{font-size:21px}
-.hello .hello-sheet .hello-lead{font-size:13.5px}
-.hello-sheet .hello-go{min-height:46px;font-size:15px}
-.hello-x{width:34px;height:34px}.hello-x svg{width:15px;height:15px}
-.hello-sheet .hello-privacy{font-size:11.5px}
+@keyframes hello-rings{50%{transform:translateX(-50%) scale(1.05);opacity:.75}}
+.hello-sheet .hello-rodo{order:0;position:relative;z-index:1;width:104px;height:auto;margin:0;filter:drop-shadow(0 12px 22px rgba(0,0,0,.55));animation:hello-in .8s both}
+.hello-codepill{order:1;position:relative;z-index:2;margin:-14px auto 0;padding:10px 22px;border-radius:999px;background:rgba(28,28,28,.7);border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);
+  font:600 15px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.22em;color:#f2f2f2}
+.hello-codepill[hidden],.hello-sheet:has(.hello-code:not([hidden])) .hello-codepill,.hello-sheet:has(#hello-form[data-mode=resume]) .hello-codepill{display:none}
+.hello-sheet .hello-hi{order:2;margin:24px 0 0;font-size:14px;line-height:1.4;color:#9a9a9a}
+.hello .hello-sheet h1{order:3;margin:6px 0 0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+.hello-sheet .hello-hi[hidden]+h1,.hello-sheet .hello-codepill[hidden]~.hello-hi[hidden]+h1{margin-top:24px}
+.hello .hello-sheet .hello-lead{order:4;margin:10px auto 0;max-width:31ch;font-size:15px;line-height:1.55;color:#a3a3a3}
+.hello-sheet .hello-how{order:5;margin-top:20px}
+
+/* Problem, form, links and privacy: one column, even gaps. */
+.hello-sheet .hello-problem{margin:20px 0 0;max-width:32ch}
+.hello-sheet .hp-title{font-size:16px}
+.hello-sheet .hp-text{font-size:14px;color:#a3a3a3}
+.hello .hello-sheet .hello-form{gap:12px;width:100%;max-width:360px;margin:28px 0 0}
+.hello-sheet .hello-code input{height:52px;background:#0d0d0d;border-color:#333}
+.hello-sheet .hello-go{min-height:52px;border:0;border-radius:999px!important;background:#f2f2f2;color:#0a0a0a;font-size:16px;font-weight:600}
+.hello-sheet .hello-alt{margin:16px 0 0;gap:8px}
+.hello-sheet .hello-alt a{min-height:44px;font-size:15px}
+.hello-sheet .hello-note{margin:12px 0 0}
+.hello-sheet .hello-note:empty{display:none}
+.hello-sheet .hello-privacy{display:block;max-width:34ch;margin:20px auto 0;font-size:12.5px;line-height:1.55;color:#7d7d7d;text-wrap:pretty}
+.hello-sheet .hello-privacy a{display:block;width:fit-content;margin:6px auto 0;padding:4px 2px;color:#c9c9c9}
+.hello-sheet .hello-more{width:100%;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){.hello-sheet,.hello-sheet .hello-rodo,.hello-sheet .hello-hero::before{animation:none}}
+
+/* Phones: header floats over the top, so the sheet can sit on the very bottom of the first screen. */
+@media (max-width:640px){
+  .access-page.invite-mode>.onboarding-nav{position:absolute;top:0;left:0;right:0;z-index:2}
+  .access-page.invite-mode>.hello{min-height:100vh;min-height:100dvh;padding:0 8px}
+  .access-page.invite-mode>.onboarding-footer{border-top:0}
+  .access-page.invite-mode .lattice-background{display:none}
+  /* The empty space above the sheet: the same fading grid as the chat. */
+  .access-page.invite-mode>.hello{background-image:linear-gradient(to bottom,rgba(5,5,5,.2) 0%,rgba(5,5,5,.85) 70%,#050505 100%),linear-gradient(to right,rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.08) 1px,transparent 1px);background-size:100% 100%,56px 56px,56px 56px;background-position:0 0,center top,center top}
+}
+@media (max-width:360px){.invite-mode{--sh-pad:18px}.hello .hello-sheet h1{font-size:22px}}
+/* Short phones: a smaller Rodo keeps the button on screen. */
+@media (max-width:640px) and (max-height:700px){.hello-sheet .hello-rodo{width:84px}.hello-sheet .hello-hero::before{width:200px;height:160px}.hello-sheet .hello-hi{margin-top:16px}.hello .hello-sheet .hello-form{margin-top:20px}.hello-sheet .hello-privacy{margin-top:16px}}
+/* Tablets and desktops: the same sheet, fully rounded, centred between header and footer. */
+@media (min-width:641px){
+  .hello{justify-content:center;padding:32px 16px 48px}
+  .hello-sheet{max-width:440px;border-radius:30px;padding:24px 32px 32px}
+  .hello-sheet::before{display:none}
+  .hello-sheet .hello-rodo{width:112px}
+}
