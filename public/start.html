@@ -34,6 +34,9 @@
 <script src="assets/track.js" defer></script>
 <script src="assets/lattice-background.js" defer></script>
 <script src="assets/consent.js" defer></script>
+<script src="assets/ios-app.js" defer></script>
+<!-- After App Store approval, uncomment with the app's ID (see assets/ios-app.js):
+<meta name="apple-itunes-app" content="app-id=APP_STORE_ID, app-argument=https://baselattice.com/start"> -->
 <script src="/assets/rodo-brand.js" defer></script>
 <script type="application/ld+json">
 {
@@ -85,6 +88,7 @@
   <p class="hello-lead" id="hello-lead">Enter your code to get started with Rodo, your AI planning assistant. Your plan and workspace are free during early access.</p>
   <ol class="hello-how" id="hello-how" hidden aria-label="How it works"><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span><b>You talk</b><span>in your own words</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5-8 4.5-8-4.5zM4 12l8 4.5 8-4.5M4 16.5 12 21l8-4.5"/></svg></span><b>We map it</b><span>layer by layer</span></li><li><span class="hh-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4.5 4.5L19 7"/></svg></span><b>You keep</b><span>a clear framework</span></li></ol>
   <p class="hello-codepill mono" id="hello-codepill" hidden></p>
+  <p class="hello-app" id="hello-app" data-ios-app hidden>Prefer your iPhone? <a data-ios-app-link href="#">Get the BaseLattice app</a> and enter this code.</p>
   </div>
   <div class="hello-problem" id="hello-problem" role="alert" hidden><p class="hp-title" id="hp-title"></p><p class="hp-text" id="hp-text"></p></div>
   <form class="hello-form" id="hello-form" novalidate>
@@ -92,7 +96,8 @@
       <label for="hello-input">Your invitation code</label>
       <input id="hello-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" aria-describedby="hello-err">
     </div>
-    <button class="btn hello-go" id="hello-go" type="submit" data-idle="Use invitation code" data-busy="One moment…">Use invitation code</button>
+    <button class="btn hello-go" id="hello-go" type="submit" data-rodo-font-skip data-idle="Talk to Rodo" data-busy="One moment…">Talk to Rodo</button>
+    <p class="hello-go-note">Free during early access · Your answers save as you go</p>
     <p class="hello-err" id="hello-err" role="alert" hidden></p>
   </form>
   <div class="hello-alt" id="hello-alt" hidden></div>
@@ -212,7 +217,7 @@ if (params.get('offer') === 'pilot') {
 }
 // Hands-on help is open to every kind of business.
 const urlCode = (params.get('code') || '').trim().toUpperCase().slice(0, 20);
-if (urlCode) { $('hello-codepill').textContent = urlCode; $('hello-codepill').hidden = false; }
+if (urlCode) { $('hello-codepill').textContent = urlCode; $('hello-codepill').hidden = false; $('hello-lead').textContent = 'Your code is ready. Rodo will ask about your business and write your plan with you.'; } else $('hello-app').remove(); // the app line only makes sense with a code to enter
 const hello = {
   show(id, on) { $(id).hidden = !on; },
   codeBox(value = '') { hello.show('hello-code', true); $('hello-input').value = value; },

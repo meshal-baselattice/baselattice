@@ -52,6 +52,8 @@ export function installStaticSite({ app }) {
   // baselattice.com/pilot/<business> is the pilot page (CloudFront's edge function does the same).
   app.get(/^\/pilot\/[a-z0-9-]{3,44}\/?$/, (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT, 'public', 'pilot.html')); });
   app.use('/shared', (req, res) => res.status(404).end()); // only reachable through an app's folder
+  // The iPhone app's Universal Links file (no extension; served as JSON, as Apple requires).
+  app.get('/.well-known/apple-app-site-association', (req, res) => { res.type('application/json'); res.sendFile(path.join(ROOT, 'public', '.well-known', 'apple-app-site-association'), { dotfiles: 'allow' }); });
   const files = { extensions: ['html'], setHeaders: (res, file) => res.set('Cache-Control', /\.(png|jpe?g|webp|svg|ico)$/.test(file) ? 'public, max-age=86400' : 'no-cache') };
   app.get(/^\/[a-z0-9-]+\/$/, (req, res) => res.redirect(301, req.path.slice(0, -1)));
   // /admin is the page admin.html, not the admin/ folder (the same as CloudFront's edge function).

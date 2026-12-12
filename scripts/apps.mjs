@@ -29,7 +29,8 @@ const owner = key => {
 };
 export const ownsKey = (app, key) => owner(key) === app || (app === 'website' && key === 'deployed.json');
 
-const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(f => f.name.startsWith('.') ? [] : f.isDirectory() ? walk(path.join(dir, f.name)) : [path.join(dir, f.name)]);
+// Hidden files are skipped, except /.well-known/ (the iPhone app's Universal Links file, owned by the website).
+const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(f => f.name.startsWith('.') && f.name !== '.well-known' ? [] : f.isDirectory() ? walk(path.join(dir, f.name)) : [path.join(dir, f.name)]);
 const keyOf = file => path.relative('public', file).split(path.sep).join('/');
 
 /* The files one app uploads: its own (by owner), plus every shared file inside its asset folder. */
