@@ -132,3 +132,27 @@
 .pil-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pil-row input[type=text]{flex:1;min-width:160px;width:auto}
 .tag.stage-submitted,.tag.stage-ready{background:#30D158;color:#000}
+
+/* Rodo tab: a live preview beside the character and colour choice. */
+.rt-grid{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:18px;align-items:start}
+@media (max-width:760px){.rt-grid{grid-template-columns:1fr}}
+.rt-stagebox{position:sticky;top:130px;border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card)}
+@media (max-width:760px){.rt-stagebox{position:static}}
+.rt-stage{display:grid;place-items:end center;min-height:300px}
+.rt-under{display:flex;gap:12px;align-items:center;margin-top:10px}
+.rt-portrait{width:44px;height:auto;flex:none}
+.rt-portrait:not([src]){visibility:hidden}
+.rt-chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.rt-char{position:relative;display:grid;justify-items:start;gap:4px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.rt-char img{width:64px;height:auto;justify-self:center;margin-bottom:4px}
+.rt-char .sub{font-size:12px}
+.rt-char .tag{position:absolute;top:8px;right:8px}
+.rt-char.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.rt-char:focus-visible,.rt-dot:focus-visible,.rt-any:focus-within{outline:2px solid #FF453A;outline-offset:2px}
+.rt-dots{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.rt-dot{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);background:var(--c);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.rt-dot:first-child{background:conic-gradient(from 200deg,var(--c),color-mix(in srgb,var(--c) 55%,#fff),var(--c))}
+.rt-dot.on{box-shadow:0 0 0 2px var(--ink)}
+.rt-any{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.rt-any input{width:34px;height:34px;padding:0;border:0;background:none;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

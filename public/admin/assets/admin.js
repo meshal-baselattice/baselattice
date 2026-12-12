@@ -69,7 +69,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
   ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
 ];
 const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
 const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
@@ -121,7 +121,107 @@ const stat = (label, value, sub = '', extra = '') => `<div class="stat"><span>${
 const table = (head, rows, empty, cols) => `<div class="tbl"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="sub">${empty}</td></tr>`}</tbody></table></div>`;
 const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class="hl">${esc(label)}</span><span class="ht"><i style="width:${max ? Math.max(value ? 2 : 0, Math.round(value / max * 100)) : 0}%"></i></span><b class="mono">${value}${suffix}</b></div>`;
 
+/* ---------- Rodo: which character and colour the Pilot app shows (server/admin.js, installRodoRoutes) ----------
+   A new colour is baked here, in this browser, into the two finished pictures the app uses
+   (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
+const RODO_AT = '/admin/assets/';
+const RODO_CHARS = [
+  { key: 'classic', label: 'Classic', note: 'The plush Rodo in mint fur.', art: 'hd', live: 'rodo-hd-medium.webp', portraitArt: 'standard', portrait: 'rodo.webp', own: '#8fc7bd' },
+  { key: 'christmas', label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
+  { key: 'squishy', label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
+  { key: 'cupcake', label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
+];
+const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
+let RT = null, RSEL = null, rodoPreview = null, rodoSeq = 0;
+const rodoChar = key => RODO_CHARS.find(c => c.key === key) || RODO_CHARS[0];
+// The finished pictures for a choice: the character's own files, or recoloured copies (blob URLs, cached by rodo-character.js).
+async function rodoPictures(sel) {
+  const c = rodoChar(sel.character), live = RODO_AT + c.live, portrait = RODO_AT + c.portrait;
+  if (!sel.color) return { live, portrait };
+  const [l, p] = await Promise.all([window.Rodo.tintURL(live, sel.color, window.Rodo.tintSpec(c.art)), window.Rodo.tintURL(portrait, sel.color, window.Rodo.tintSpec(c.portraitArt || c.art))]);
+  return { live: l, portrait: p };
+}
+async function rodoTab() {
+  try { RT = await api('/api/admin/rodo'); RSEL = { character: RT.character, color: RT.color }; paintRodo(); }
+  catch (e) { const n = $('rodo-app'); if (n) n.innerHTML = `<p class="msg err">Could not load Rodo's settings: ${esc(e.message)}</p>`; }
+}
+function paintRodo() {
+  const n = $('rodo-app'); if (!n || !RT || !RSEL) return;
+  if (typeof window.Rodo !== 'function') { n.innerHTML = '<p class="msg err">The Rodo character did not load. Refresh the page.</p>'; return; }
+  const c = rodoChar(RSEL.character), changed = RSEL.character !== RT.character || (RSEL.color || null) !== (RT.color || null);
+  const swatch = (hex, label, on) => `<button type="button" class="rt-dot${on ? ' on' : ''}" data-rodo-color="${hex || ''}" style="--c:${hex || c.own}" aria-pressed="${on}" title="${esc(label)}"><span class="sr">${esc(label)}</span></button>`;
+  n.innerHTML = `
+    <div class="rt-grid">
+      <section class="adm-sec rt-stagebox">
+        <div class="rt-stage" id="rodo-stage"></div>
+        <div class="rt-under"><img id="rodo-portrait" class="rt-portrait" alt="" width="373" height="520"><p class="sub" id="rodo-msg" role="status" aria-live="polite">${changed ? 'Preview. Not saved yet.' : `Live in the Pilot app${RT.at ? ` since ${esc(when(RT.at))}` : ''}.`}</p></div>
+      </section>
+      <div>
+        <section class="adm-sec"><h2>Character</h2>
+          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
+        </section>
+        <section class="adm-sec"><h2>Colour</h2>
+          <p class="sub">His own colour, or any other. Only his fur, frosting or jelly changes; his face, eyes and cheeks stay.</p>
+          <div class="rt-dots">${swatch(null, `${c.label} colour (as drawn)`, !RSEL.color)}${RODO_COLORS.map(([name, hex]) => swatch(hex, name, RSEL.color === hex)).join('')}
+            <label class="rt-any" title="Any colour"><input type="color" id="rodo-any" value="${RSEL.color || c.own}"><span>Any colour</span></label></div>
+        </section>
+        <section class="adm-sec">
+          <div class="row" style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
+            ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
+          </div>
+          <p class="sub" style="margin-top:10px">Shown in onboarding and the pilot workspace from the next page load. The website keeps its own Rodo.</p>
+        </section>
+      </div>
+    </div>`;
+  n.querySelectorAll('[data-rodo-char]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, character: b.dataset.rodoChar }; paintRodo(); }));
+  n.querySelectorAll('[data-rodo-color]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, color: b.dataset.rodoColor || null }; paintRodo(); }));
+  $('rodo-any').addEventListener('change', e => { RSEL = { ...RSEL, color: e.target.value.toLowerCase() }; paintRodo(); });
+  $('rodo-undo')?.addEventListener('click', () => { RSEL = { character: RT.character, color: RT.color }; paintRodo(); });
+  $('rodo-save').addEventListener('click', () => action('rodo-save', () => $('rodo-save'), saveRodo, 'Saved. The Pilot app shows this Rodo from the next page load.', RSEL.color ? 'Colouring and saving…' : 'Saving…'));
+  showRodoPreview();
+}
+async function showRodoPreview() {
+  const seq = ++rodoSeq, sel = { ...RSEL }, c = rodoChar(sel.character), stage = $('rodo-stage'), msg = $('rodo-msg');
+  if (!stage) return;
+  const keep = msg?.textContent;
+  if (sel.color && msg) msg.textContent = 'Colouring…';
+  let pics;
+  try { pics = await rodoPictures(sel); }
+  catch (e) { if (seq === rodoSeq && msg) msg.textContent = 'Could not colour him in this browser. Try Chrome or Edge.'; return; }
+  if (seq !== rodoSeq || !$('rodo-stage')) return;
+  if (msg) msg.textContent = keep;
+  const still = new Image(); still.src = pics.live; await still.decode().catch(() => {});
+  if (seq !== rodoSeq || !$('rodo-stage')) return;
+  rodoPreview?.destroy();
+  rodoPreview = new window.Rodo($('rodo-stage'), { art: c.art, picture: pics.live, color: sel.color, width: 230 });
+  rodoPreview.popIn?.();
+  $('rodo-portrait').src = pics.portrait;
+}
+async function saveRodo() {
+  const sel = { ...RSEL }, body = { character: sel.character, color: sel.color || null };
+  if (sel.color) {
+    const pics = await rodoPictures(sel);
+    const send = async url => {
+      const blob = await (await fetch(url)).blob();
+      const r = await fetch('/api/admin/rodo/picture', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { const e = new Error(j.error || 'Could not upload the picture.'); e.status = r.status; throw e; }
+      return j;
+    };
+    body.live = await send(pics.live); body.portrait = await send(pics.portrait);
+  }
+  RT = await api('/api/admin/rodo', body);
+  RSEL = { character: RT.character, color: RT.color };
+  paintRodo();
+}
+
 const PAGES = {
+  rodo() {
+    return `<h1 class="adm-h1">Rodo</h1>
+      <p class="sub">Choose which Rodo the Pilot app shows, and his colour. Everyone in the app sees the same Rodo.</p>
+      <div id="rodo-app"><p class="sub">Loading…</p></div>`;
+  },
   text() {
     return `<h1 class="adm-h1">Page text</h1>
       <p class="sub">Every piece of text on the website, the invite page and onboarding. Download it, change the <b>new_text</b> column in Excel or Google Sheets, upload it, check the preview, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
@@ -477,6 +577,7 @@ function render() {
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
   if (t === 'text') textTab();
+  if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
 }
 addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {

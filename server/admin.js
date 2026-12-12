@@ -1,6 +1,7 @@
 /* ADMIN module: login, requests and invites, AI cost and limits, onboardings, pilots.
    See docs/MODULES.md for which files each module owns. */
 import crypto from 'node:crypto';
+import express from 'express';
 import { config } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
@@ -88,9 +89,55 @@ function installTextRoutes({ app }) {
   }));
 }
 
+/* ---------- Rodo: which character and colour the Pilot app shows ----------
+   The admin picks a character (classic, Christmas, squishy, cupcake) and a colour on the "Rodo" tab.
+   A new colour is baked in the admin's browser into two finished pictures (live 640 px, portrait 373 px),
+   uploaded here one by one, then published with the choice. Stored as the setting 'rodo_theme'; each
+   picture in setting chunks 'rodo_pic_<id>_<i>' (one DynamoDB item holds at most 400 KB).
+   The Pilot app reads it with GET /api/pilot/rodo-theme and /api/pilot/rodo-pic/<id> (server/onboarding.js). */
+export const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
+const RODO_PIC_MAX = 1.5e6, RODO_CHUNK = 300e3;
+const rodoTheme = async () => ({ character: 'classic', color: null, v: 0, at: null, live: null, portrait: null, previous: null, ...(await store.getSetting('rodo_theme', {})) });
+const picKind = b => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp'
+  : b.length > 8 && b[0] === 0x89 && b.toString('ascii', 1, 4) === 'PNG' ? 'image/png' : null;
+async function dropRodoPic(meta) {
+  if (!meta?.id) return;
+  for (let i = 0; i < (meta.parts || 0); i++) await store.setSetting(`rodo_pic_${meta.id}_${i}`, null);
+}
+function installRodoRoutes({ app }) {
+  app.get('/api/admin/rodo', needAdmin, wrap(async (req, res) => res.json(await rodoTheme())));
+  // One finished picture as raw bytes (WebP, or PNG from browsers that cannot write WebP). Returns its id.
+  app.post('/api/admin/rodo/picture', needAdmin, express.raw({ type: ['image/webp', 'image/png'], limit: RODO_PIC_MAX }), wrap(async (req, res) => {
+    const b = Buffer.isBuffer(req.body) ? req.body : null, type = b && picKind(b);
+    if (!type) return res.status(400).json({ error: 'That is not a WebP or PNG picture.' });
+    const id = store.randomToken(12), data = b.toString('base64'), parts = Math.ceil(data.length / RODO_CHUNK);
+    for (let i = 0; i < parts; i++) await store.setSetting(`rodo_pic_${id}_${i}`, data.slice(i * RODO_CHUNK, (i + 1) * RODO_CHUNK));
+    res.json({ id, type, parts, bytes: b.length });
+  }));
+  // Publish: { character, color: '#rrggbb' | null, live, portrait } (the two picture answers above; only with a colour).
+  app.post('/api/admin/rodo', needAdmin, wrap(async (req, res) => {
+    const b = req.body || {}, character = String(b.character || '');
+    if (!RODO_CHARACTERS.includes(character)) return res.status(400).json({ error: 'Pick one of the characters.' });
+    const color = b.color == null || b.color === '' ? null : String(b.color).toLowerCase();
+    if (color && !/^#[0-9a-f]{6}$/.test(color)) return res.status(400).json({ error: 'The colour must look like #8fc7bd.' });
+    const pic = p => p && /^[A-Za-z0-9_-]{8,40}$/.test(p.id) && Number.isInteger(p.parts) && p.parts > 0 && p.parts < 10 && ['image/webp', 'image/png'].includes(p.type) ? { id: p.id, parts: p.parts, type: p.type } : null;
+    const live = color ? pic(b.live) : null, portrait = color ? pic(b.portrait) : null;
+    if (color && (!live || !portrait)) return res.status(400).json({ error: 'The coloured pictures are missing. Try saving again.' });
+    if (live) for (let i = 0; i < live.parts; i++) if (!(await store.getSetting(`rodo_pic_${live.id}_${i}`, null))) return res.status(400).json({ error: 'The coloured pictures did not arrive. Try saving again.' });
+    const t = await rodoTheme();
+    // Keep the pictures of the theme before this one (pages still open may load them), drop the older ones.
+    if (t.previous) { await dropRodoPic(t.previous.live); await dropRodoPic(t.previous.portrait); }
+    const next = { character, color, v: (t.v || 0) + 1, at: new Date().toISOString(), live, portrait,
+      previous: t.v ? { live: t.live, portrait: t.portrait } : null };
+    await store.setSetting('rodo_theme', next);
+    res.json(next);
+  }));
+}
+
 export function installAdminRoutes({ app }) {
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
+  installRodoRoutes({ app });
   installPilotAdminRoutes({ app });
 
   app.post('/api/admin/login', wrap(async (req, res) => {
