@@ -154,3 +154,29 @@
   .hello-sheet::before{display:none}
   .hello-sheet .hello-rodo{width:112px}
 }
+
+/* "Prefer your iPhone?" under the invitation code (shown on iPhone once the app is on the App Store). */
+.hello-app{margin:12px 0 0;font-size:14px;line-height:1.45;color:#a9a9a9;text-align:center}
+.hello-app a{color:#f5f5f5;font-weight:600}
+/* Rodo peeks over the top edge of the sheet: no drag handle, no rings, his head above the box. */
+.hello-sheet{padding-top:0;overflow:visible}
+.hello-sheet::before,.hello-sheet .hello-hero::before{display:none}
+.hello-sheet .hello-hero{padding-top:0}
+.hello-sheet .hello-rodo{margin-top:-62px;width:108px}
+.hello-codepill{margin-top:-12px}
+@media (max-width:640px) and (max-height:700px){.hello-sheet .hello-rodo{width:92px;margin-top:-54px}}
+@media (min-width:641px){.hello{padding-top:96px}.hello-sheet{padding-top:0}.hello-sheet .hello-rodo{width:116px;margin-top:-66px}}
+/* Main button: "Talk to Rodo", with his small round face before the words, like starting a chat.
+   The face is drawn in CSS so it survives the "One moment…" label swap. Plain font, no arrow. */
+.hello-sheet .hello-go{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 24px;font-size:16.5px;font-weight:600;letter-spacing:-.01em;transition:transform .15s ease,background-color .2s}
+.hello-sheet .hello-go:hover{background:#fff}
+.hello-sheet .hello-go:active{transform:scale(.98)}
+.hello-sheet .hello-go:disabled{opacity:.7}
+.hello-sheet .hello-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.hello-go-note{margin:0;text-align:center;font-size:13px;line-height:1.5;color:#8a8a8a;text-wrap:balance}
+.hello-sheet:has(.hello-code:not([hidden])) .hello-go-note,.hello-sheet:has(.hello-problem:not([hidden])) .hello-go-note{display:none}
+.hello-sheet .hello-form{gap:10px}
+/* Main button look (chosen 2026-12-12): crisp pure white, 16px corners, a little taller. */
+.hello-sheet .hello-go{min-height:56px;border-radius:16px!important;background:#fff;color:#000}
+.hello-sheet .hello-go:hover{background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.12)}
+.hello-sheet .hello-alt a{border-radius:14px}
