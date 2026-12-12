@@ -154,22 +154,22 @@ function renderConsent() {
   // Rodo says hello in the middle; the privacy points and the agreement sit in a bottom sheet.
   view.innerHTML = `<div class="deck sp-page">
     <button class="sp-x" id="sp-close" type="button" aria-label="Save and exit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I look after what you tell me.</p></div>
+    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I keep your answers safe.</p></div>
     <section class="dk-sheet dk-in sp-sheet" aria-labelledby="consent-title">
       <div class="dk-sheet-in">
-        <h1 class="dk-title" id="consent-title">Your business. Your control.</h1>
+        <h1 class="dk-title" id="consent-title">Your answers stay yours</h1>
         <ul class="sp-list">
-          <li><b>${Voice.NAME} drafts. You decide.</b> Our AI provider processes your answers to ask questions and prepare your plan. They are not used to train AI models.</li>
-          <li><b>Never sold.</b> We do not sell your business information.</li>
-          <li><b>Roles, not names.</b> Please leave out names and contact details of customers or staff.</li>
-          <li><b>Your data controls.</b> Download or delete your planning and workspace records anytime.</li>
-          <li><b>Who can see it.</b> The <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> explains access by the BaseLattice operator and service providers, and which separate records remain.</li>
+          <li><b>AI helps, you decide.</b> An AI service reads your answers so I can ask questions and write your plan. It does not learn from them.</li>
+          <li><b>Never sold.</b> We don’t sell your business information.</li>
+          <li><b>No names, please.</b> Say “a customer” or “my manager”. Leave out names, phone numbers and emails.</li>
+          <li><b>Delete any time.</b> Download or delete your plan and workspace whenever you like.</li>
+          <li><b>Who can see it.</b> The <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> explains who at BaseLattice and which services can see it, and what we keep.</li>
         </ul>
       </div>
       <div class="sp-foot">
-        <label class="check sp-agree"><input type="checkbox" id="agree" aria-describedby="err"><span>I have read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+        <label class="check sp-agree"><input type="checkbox" id="agree" aria-describedby="err"><span>I’ve read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
         <div id="err" class="msg err" role="alert" hidden></div>
-        <button class="dk-go sp-go" id="go" type="button">Start with what matters</button>
+        <button class="dk-go sp-go" id="go" type="button">Start the chat</button>
       </div>
     </section>
   </div>`;
@@ -177,14 +177,14 @@ function renderConsent() {
   rodoTeamIntro = window.RodoTeam?.bind(view) || null;
   $('go').addEventListener('click', async () => {
     if ($('go').disabled) return;
-    if (!$('agree').checked) { $('err').textContent = 'Please agree to the privacy notice to continue.'; $('err').hidden = false; $('agree').setAttribute('aria-invalid', 'true'); $('agree').focus(); return; }
+    if (!$('agree').checked) { $('err').textContent = 'Please tick the box to agree first.'; $('err').hidden = false; $('agree').setAttribute('aria-invalid', 'true'); $('agree').focus(); return; }
     $('agree').setAttribute('aria-invalid', 'false');
     $('err').hidden = true;
     $('go').disabled = true;
     $('go').textContent = 'Opening your conversation…';
     view.setAttribute('aria-busy', 'true');
     try { S = { ...S, ...(await api('/api/session/consent', { agree: true })) }; render(); window.scrollTo(0, 0); }
-    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Start with what matters'; }
+    catch (e) { view.setAttribute('aria-busy', 'false'); $('err').textContent = e.message; $('err').hidden = false; $('go').disabled = false; $('go').textContent = 'Start the chat'; }
   });
 }
 
