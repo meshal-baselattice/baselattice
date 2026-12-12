@@ -764,3 +764,16 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .dk-ready .dk-sheet-in{flex:1 0 auto;justify-content:center}
 .dk-ready .pr-more .discovery-receipt,.dk-ready .pr-more .discovery-receipt div{border:0!important;padding:0!important}
 .dk-ready .pr-more dt{text-transform:none;letter-spacing:0}
+/* Quick replies and Listen: calm solid pills under Rodo's latest message. No dashes, no tiny marks. */
+.interview-page .iv .say.ai>p:has(.say-play){padding-right:16px}
+.interview-page .iv .say.ai .say-chips,.interview-page .dk-chat .say-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px}
+.interview-page .iv .say-chips .skip-q,.interview-page .dk-chat .say-chips .skip-q,.dk-after .skip-q,
+.interview-page .iv .say.ai .say-chips .say-play{display:inline-flex;align-items:center;gap:6px;width:auto;height:36px;margin:0;padding:0 14px;border:1px solid #3a3a3a!important;border-radius:999px;background:transparent;color:#ececec;font:inherit;font-size:14px;font-weight:500;line-height:1;text-align:left;cursor:pointer}
+.interview-page .iv .say-chips .skip-q:hover,.interview-page .dk-chat .say-chips .skip-q:hover,.dk-after .skip-q:hover,
+.interview-page .iv .say.ai .say-chips .say-play:hover{border-color:#8a8a8a!important;background:#262626;color:#fff}
+.interview-page .iv .say.ai .say-chips .say-play{margin-left:auto;padding:0 12px;border-color:transparent!important;color:#a8a8a8}
+.interview-page .iv .say.ai .say-chips .say-play svg{width:16px;height:16px}
+.interview-page .iv .say.ai .say-chips .say-play.on{background:#f2f2f2;border-color:#f2f2f2!important;color:#0a0a0a}
+.interview-page .iv .say-chips .skip-q:disabled{opacity:.4;cursor:default}
+.interview-page .iv .say.ai .say-chips .say-play{width:36px;padding:0;justify-content:center;border-color:#3a3a3a!important;color:#cfcfcf}
+.interview-page .iv .say.ai .say-chips .say-play span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
