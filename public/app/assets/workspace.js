@@ -10,6 +10,9 @@
   const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / 864e5);
   const fmtDate = v => { if (!v) return ''; const d = new Date(`${v}T12:00:00`); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d); };
   const initials = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  /* A person the plan added for a role is stored with the role as the name ("Project manager").
+     Show the role once and ask for a real name, instead of repeating the role. */
+  const roleOnly = m => !!(m?.name && m?.role) && m.name.trim().toLowerCase() === m.role.trim().toLowerCase();
 
   const LV = { low: 'Low', medium: 'Medium', high: 'High' };
   const L = {
@@ -742,7 +745,7 @@
     return lede('Your plan’s roles are ready. Add names and assign responsibilities. Only the business owner can sign in; adding a person does not create an account.') + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
-        return `<tr data-edit="${m.id}" tabindex="0"><td><span class="who">${esc(initials(m.name))}</span>${esc(m.name)}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
+        return `<tr data-edit="${m.id}" tabindex="0"><td>${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span>${esc(m.name)}`}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
       }).join('')}</tbody></table></div>`;
   };
 
@@ -1188,7 +1191,7 @@
     const sheet = root.querySelector('#ws-sheet');
     const people = [...new Set([...all('member').flatMap(m => [m.name, m.role]), ...all('task').map(t => t.assignee)].filter(Boolean))];
     const cats = [...new Set([...all('bill').map(b => b.category), ...all('entry').map(e => e.category), 'Salaries', 'Rent', 'Materials', 'Software', 'Marketing', 'Transport', 'Cash sale'].filter(Boolean))];
-    const data = rec || { ...preset };
+    const data = rec ? (type === 'member' && roleOnly(rec) ? { ...rec, name: '' } : rec) : { ...preset };
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-sheet-title" novalidate>
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
       <div class="ws-sheet-body">${fieldsFor(type).map(f => fieldHtml(type, f, data)).join('')}
@@ -1201,6 +1204,7 @@
       <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
     sheet.hidden = false;
     const form = sheet.querySelector('form'), err = sheet.querySelector('.ws-err');
+    if (type === 'member' && rec && roleOnly(rec)) form.querySelector('[name=name]').placeholder = `Who is the ${rec.role.trim().toLowerCase()}? e.g. Aisha Khan`;
     const original = JSON.stringify([...new FormData(form)]);
     let saving = false;
     const dirty = () => JSON.stringify([...new FormData(form)]) !== original;
@@ -1254,6 +1258,8 @@
         body.assigneeId = linked?.id || (matches.length === 1 ? matches[0].id : null);
       }
       if (rec?.revision !== undefined) body.revision = rec.revision;
+      // A person may stay a role for now: the role stands in as the name the record needs.
+      if (type === 'member' && !String(body.name || '').trim() && String(body.role || '').trim()) body.name = String(body.role).trim();
       form.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
       const missing = fieldsFor(type).find(([k, , , req]) => req && !String(body[k] || '').trim());
       if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }

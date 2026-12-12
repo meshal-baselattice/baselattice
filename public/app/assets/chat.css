@@ -778,3 +778,14 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .sp-sub,.sp-hi{text-wrap:balance}
 /* Plan-check sheet: no handle bar; the content starts with a little air at the top. */
 #dk-sheet .dk-sheet-in{padding-top:20px}
+/* Desktop: standalone sheets (privacy, writing your plan, workspace ready) become a centred card,
+   like the invitation. Plan-check sheets stay on the bottom edge, joined to the message box. Phones unchanged. */
+@media (min-width:900px) and (min-height:640px){
+  .deck.sp-page{justify-content:center;padding:32px 0}
+  .deck.sp-page .sp-hero{flex:0 0 auto;padding:0 24px 22px}
+  .dk-chat:has(.gw-sheet) .dk-thread,.dk-chat:has(.dk-ready) .dk-thread{flex:0 1 auto;display:flex}
+  .sp-sheet,.dk-sheet.gw-sheet,.dk-sheet.dk-ready{width:100%;max-width:520px;margin:auto!important;border-radius:28px!important;flex:0 0 auto;max-height:calc(100% - 48px)}
+  .deck.sp-page .sp-sheet{margin:0 auto!important}
+  .dk-sheet.gw-sheet,.dk-sheet.dk-ready{margin:auto!important;position:relative;top:-4vh}
+  .dk-sheet.dk-ready .dk-acts{padding-bottom:18px}
+}
