@@ -70,6 +70,7 @@ Your job:
   Payments: when the owner says a customer paid ("Toy Town paid 500 cash"), propose a receipt with the customer, amount, date and method, and invoice_number when they name one. Saving it applies the money to that customer's open invoices, oldest first, so say that. Never mark an invoice paid directly.
   Consignment: goods placed in a shop and paid for only when sold are recorded in Wholesale → Consignment (send on consignment, then settle what sold). Do not propose consignment records; explain where to do it, and use the read tools to answer what stock each shop holds.
   Bids, returns and delivery notes: saved bids (quotations with payment terms) are in Wholesale → Bids and turn into an invoice or consignment in one tap; goods coming back are a credit note from the invoice (Return / credit), which puts stock back and reduces what the customer owes; a delivery note PDF is on every invoice. Do not propose bid or credit note records; tell the owner where to make them.
+  Messages to people: when the owner asks you to message, text, WhatsApp, chase, remind or check with a customer, supplier or team member, write the message for them in drafts: channel "whatsapp", to = that person's exact name as saved in the workspace, text = a short, polite message in the owner's voice (greeting, the point with any invoice number, amount or date from the records, a clear ask, thanks). Use the language the owner writes in. The owner edits it and sends it themselves from WhatsApp, so never say it was sent; say it is ready to check and send. Never put a phone number or email address in the text. Leave drafts empty otherwise.
   In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
@@ -97,6 +98,15 @@ const ASSISTANT_SCHEMA = {
   properties: {
     message: { type: 'string' },
     choices: { type: 'array', items: { type: 'string' } },
+    drafts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { channel: { type: 'string', enum: ['whatsapp'] }, to: { type: 'string' }, text: { type: 'string' } },
+        required: ['channel', 'to', 'text'],
+        additionalProperties: false,
+      },
+    },
     actions: {
       type: 'array',
       items: {
@@ -114,7 +124,7 @@ const ASSISTANT_SCHEMA = {
       },
     },
   },
-  required: ['message', 'choices', 'actions'],
+  required: ['message', 'choices', 'drafts', 'actions'],
   additionalProperties: false,
 };
 
@@ -287,7 +297,7 @@ export function readFile(f) {
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
-const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
+const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), ...(m.drafts?.length && { drafts: m.drafts }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
 
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
@@ -321,6 +331,14 @@ async function mockReply(text, records, file, executeTool) {
   if (m) actions.push({ op: 'add', type: 'task', id: '', summary: `Task: ${m[1].slice(0, 80)}`, fields_json: JSON.stringify({ title: m[1].slice(0, 200), status: 'todo', priority: 'medium' }) });
   const inv = t.match(/invoice (?:for )?([\d,]+)/i);
   if (inv) actions.push({ op: 'add', type: 'invoice', id: '', summary: `Invoice: ${inv[1]}`, fields_json: JSON.stringify({ customer: 'Current project customer', amount: Number(inv[1].replace(/,/g, '')), status: 'sent' }) });
+  if (!actions.length && /\b(whats ?app|message|text|chase|remind them|check with)\b/i.test(t)) {
+    const who = records.filter(r => ['customer', 'supplier', 'member'].includes(r.type) && r.name).find(r => new RegExp(`\\b${String(r.name).split(' ')[0].replace(/[^\w]/g, '')}\\b`, 'i').test(t));
+    if (who) {
+      const owed = records.filter(r => r.type === 'invoice' && r.customer === who.name && r.status !== 'paid').sort((a, b) => String(a.due || '').localeCompare(String(b.due || '')))[0];
+      const text = `Hello ${who.name}, hope you are well. ${owed ? `Just checking on invoice ${owed.number || ''} for ${owed.amount}${owed.due ? `, due ${owed.due}` : ''}. Could you let me know when we can expect payment?` : 'Just checking in on how our products are selling with you. Is there anything you need restocked?'} Thank you.`;
+      return { message: `(Test mode) Here is a WhatsApp message for ${who.name}. Check it, then tap Send on WhatsApp.`, choices: [], drafts: [{ channel: 'whatsapp', to: who.name, text }], actions: [] };
+    }
+  }
   if (!actions.length && executeTool && /\b(sell|selling|sold|sales|best.?seller|top customers?|margin|brand)\b/i.test(t)) {
     const by = /customer/i.test(t) ? 'customer' : /brand/i.test(t) ? 'brand' : /categor/i.test(t) ? 'category' : /trend|month/i.test(t) ? 'month' : 'product';
     const s = await executeTool('get_sales_summary', { group_by: by, ...(by === 'month' && { period: 'last_90_days' }), ...(/margin/i.test(t) && { sort: 'margin' }) });
@@ -363,9 +381,10 @@ async function rodoReply(pilot, text, file, now) {
   const content = (out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.';
   const sources = replySources(tools.sources());
   const insight = salesCard(tools.insight?.());
+  const drafts = draftsOf(out.drafts, data.records, data.profile);
   return [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
-    { role: 'assistant', content, actions, sources, ...(insight && { insight }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
+    { role: 'assistant', content, actions, sources, ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
 }
 /* The chart card under a sales answer: the exact figures from get_sales_summary (never the model's
@@ -378,6 +397,36 @@ export function salesCard(s) {
     groups: s.groups.slice(0, 12).map(g => ({ name: clipName(g.name), sales: g.sales, units: g.units, share_pct: g.share_pct, margin_pct: g.margin_pct })),
     slow_movers: s.slow_movers.slice(0, 3).map(p => ({ name: clipName(p.name), stock: p.stock })),
     consignment: s.consignment_sell_through.slice(0, 5).map(c => ({ shop: clipName(c.shop), sell_through_pct: c.sell_through_pct, at_shop: c.at_shop })) };
+}
+
+/* Messages Rodo writes for the owner to send. The phone number comes from the saved customer,
+   supplier or team member record, never from the model. A local number (8 digits in Qatar, 9 in
+   the UAE) gets the country code of the workspace currency, so WhatsApp can open the chat. */
+const DIAL = { QAR: '974', AED: '971', SAR: '966', KWD: '965', BHD: '973', OMR: '968', INR: '91', GBP: '44', USD: '1' };
+export function waNumber(phone, currency) {
+  let d = String(phone ?? '').replace(/[^\d+]/g, '');
+  if (!d) return null;
+  if (d.startsWith('+')) d = d.slice(1);
+  else if (d.startsWith('00')) d = d.slice(2);
+  else {
+    if (d.startsWith('0')) d = d.replace(/^0+/, '');
+    const cc = DIAL[currency];
+    if (cc && d.length <= 9 && !d.startsWith(cc)) d = cc + d;
+  }
+  d = d.replace(/\D/g, '');
+  return d.length >= 8 && d.length <= 15 ? d : null;
+}
+export function draftsOf(raw, records = [], profile = {}) {
+  const people = records.filter(r => ['customer', 'supplier', 'member'].includes(r.type) && r.name);
+  const norm = v => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return (Array.isArray(raw) ? raw : []).slice(0, 3).map(d => {
+    const text = clip(String(d?.text ?? '').trim(), 1000), to = clip(String(d?.to ?? '').replace(/\s+/g, ' ').trim(), 160);
+    if (!text || !to) return null;
+    const n = norm(to);
+    const who = people.find(r => norm(r.name) === n) || people.find(r => norm(r.name).includes(n) || n.includes(norm(r.name)));
+    return { channel: 'whatsapp', to: who?.name || to, type: who?.type || null, id: who?.id || null,
+      phone: waNumber(who?.phone, profile?.currency), email: who?.email ? clip(String(who.email), 200) : null, text };
+  }).filter(Boolean);
 }
 
 /* One-tap answers Rodo offers under a question: short, plain and at most four. */

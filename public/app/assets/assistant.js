@@ -16,7 +16,7 @@
   const SPEAKER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 
   let api = null;          // { app, call, records, saved, toast, pilotId }
-  const initialState = () => ({ messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], attention: null, legacyAlerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0, alertFilter: 'open' });
+  const initialState = () => ({ waEdits: {}, messages: null, credits: null, enabled: true, sending: false, draft: '', open: null, alerts: [], attention: null, legacyAlerts: [], checkedAt: null, loadingAlerts: false, thread: false, local: [], from: 0, alertFilter: 'open' });
   let st = initialState();
   let attentionTimer = null, sessionEpoch = 0, speakingIndex = null, slowTimer = null;
   // Any stop (Stop speaking, the voice view, leaving the tab) returns Read aloud to its ready state.
@@ -70,9 +70,11 @@
     app.querySelector('.ws-ai-panel')?.remove();
     // No floating Rodo over business screens: Rodo is reached from the menu and the Rodo tab.
     app.insertAdjacentHTML('beforeend', `
-      <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>`);
+      <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>
+      <aside class="ws-rodoside" id="ws-rodoside" aria-label="Ask ${NAME}" hidden><div class="ws-rodoside-head">${R ? R.portrait(32) : ''}<b>Ask ${NAME}</b><a class="ws-link" href="#rodo" data-ai="side-full">Full page</a><button type="button" class="ws-rodoside-x" data-ai="side-close" aria-label="Close Ask ${NAME}">${ICON.close}</button></div><div class="ws-rodoside-body" id="ws-rodoside-body"></div></aside>`);
     // A bell in the top bar, next to New.
     const top = app.querySelector('.ws-top');
+    if (top && !top.querySelector('.ws-ask')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-ask" data-ai="side" aria-label="Ask ${NAME}">${R ? R.avatar(24, 'idle') : ''}<span>Ask ${NAME}</span></button>`);
     if (top && !top.querySelector('.ws-bell')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-bell" data-ai="alerts" aria-label="Alerts">${ICON.bell}<span class="ws-bell-n" hidden></span></button>`);
     if (!app.dataset.aiWired) {
       app.dataset.aiWired = '1';
@@ -202,14 +204,31 @@
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
   }
+  const sideEl = () => api?.app?.querySelector('#ws-rodoside');
+  const inSide = () => Boolean(dockEl && dockEl.id === 'ws-rodoside-body' && dockEl.isConnected);
+  function openSide() {
+    const side = sideEl(); if (!side) return;
+    if (st.open === 'alerts') close();
+    if (location.hash === '#rodo') { host()?.querySelector('#ws-ai-text')?.focus(); return; }
+    side.hidden = false; api.app.classList.add('has-side');
+    if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; }
+    dock(side.querySelector('#ws-rodoside-body'));
+    setTimeout(() => side.querySelector('#ws-ai-text')?.focus(), 0);
+  }
+  function closeSide() {
+    const side = sideEl(); if (side) { side.hidden = true; side.querySelector('#ws-rodoside-body').innerHTML = ''; }
+    api?.app?.classList.remove('has-side');
+    if (inSide() || dockEl?.id === 'ws-rodoside-body') dockEl = null;
+  }
   function dock(el) {
+    if (el && el.id !== 'ws-rodoside-body' && !sideEl()?.hidden) closeSide();
     dockEl = el;
     paint();
     loadChat().then(() => { if (st.talkOnDock && docked()) { st.talkOnDock = false; startTalk(); } });
   }
   async function open(which) {
     if (which === 'chat') {
-      if (!docked()) { if (st.open === 'alerts') close(); location.hash = '#rodo'; return; }
+      if (!docked()) { openSide(); return; }
       host()?.querySelector('#ws-ai-text')?.focus();
       return;
     }
@@ -410,11 +429,41 @@
       ${(c.consignment || []).length ? `<p class="rd-note"><b>Consignment sell-through</b>: ${c.consignment.map(x => `${esc(x.shop)} ${x.sell_through_pct}%${x.at_shop ? ` (${x.at_shop} still at shop)` : ''}`).join(' · ')}</p>` : ''}
     </section>`;
   }
+  /* A message Rodo wrote for the owner to send. Send on WhatsApp opens WhatsApp with the text ready;
+     nothing is sent until the owner presses send there. The number is the one saved on the record. */
+  const WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3z"/></svg>';
+  const MAIL_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  const waDigits = v => { const d = String(v || '').replace(/[^\d]/g, '').replace(/^00/, ''); return d.length >= 8 && d.length <= 15 ? d : null; };
+  function draftHtml(d, mi, di) {
+    const key = `${mi}:${di}`, ed = st.waEdits[key] || {};
+    const phone = d.phone || waDigits(ed.phone);
+    const kind = { customer: 'Customer', supplier: 'Supplier', member: 'Team' }[d.type] || '';
+    return `<section class="rd-wa" aria-label="WhatsApp message to ${esc(d.to)}">
+      <div class="rd-wa-head"><span class="rd-wa-ic">${WA_ICON}</span><div><b>${esc(d.to)}</b><small>${kind ? `${kind} · ` : ''}${d.phone ? `+${esc(d.phone)}` : 'No phone number saved'}</small></div></div>
+      <label class="vh" for="wa-text-${mi}-${di}">Message to ${esc(d.to)}</label>
+      <textarea id="wa-text-${mi}-${di}" class="rd-wa-text" data-wa="text" data-k="${key}" rows="5" maxlength="1000">${esc(ed.text ?? d.text)}</textarea>
+      ${d.phone ? '' : `<label class="rd-wa-phone"><span>WhatsApp number with country code</span><input id="wa-phone-${mi}-${di}" type="tel" inputmode="tel" data-wa="phone" data-k="${key}" placeholder="+974 5555 1234" value="${esc(ed.phone || '')}"></label>`}
+      <div class="rd-wa-row">
+        <button type="button" class="ws-btn primary small rd-wa-go" data-ai="wa-send" data-k="${key}" ${phone ? '' : 'disabled'}>${WA_ICON}<span>Send on WhatsApp</span></button>
+        <button type="button" class="ws-btn ghost small" disabled title="Email is coming soon">${MAIL_ICON}<span>Email · coming soon</span></button>
+      </div>
+      <p class="ws-small">Opens WhatsApp with this message. Nothing is sent until you press send there.${d.phone || !d.id ? '' : ' Save the number on the record to skip this next time.'}</p>
+    </section>`;
+  }
+  function waSend(key) {
+    const [mi, di] = key.split(':').map(Number), d = st.messages?.[mi]?.drafts?.[di];
+    if (!d) return;
+    const ed = st.waEdits[key] || {}, phone = d.phone || waDigits(ed.phone), text = String(ed.text ?? d.text).trim();
+    if (!phone || !text) return;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    window.blLog?.('rodo_whatsapp_open');
+  }
   function msgHtml(m, mi) {
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
+      ${m.role !== 'user' ? (m.drafts || []).map((d, di) => draftHtml(d, mi, di)).join('') : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
@@ -448,7 +497,7 @@
     return st.thread ? threadView() : homeView();
   }
   // The page scrolls, not the thread: bring the newest message into view.
-  function toLatest() { if (!docked()) return; const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1]; const el = last || dockEl, top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16; window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  function toLatest() { if (!docked()) return; if (inSide()) { const th = dockEl.querySelector('.ws-ai-thread'); if (th) th.scrollTop = th.scrollHeight; return; } const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1]; const el = last || dockEl, top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16; window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; } }
   function quick(kind) {
     const card = window.BLWorkspace?.insight?.(kind); if (!card) return;
@@ -698,6 +747,10 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'side') { if (!sideEl()?.hidden) closeSide(); else openSide(); }
+    else if (k === 'side-close') { closeSide(); api.app.querySelector('.ws-ask')?.focus(); }
+    else if (k === 'side-full') closeSide();
+    else if (k === 'wa-send') waSend(t.dataset.k);
     else if (k === 'choice') send(t.dataset.text);
     else if (k === 'home') { st.thread = false; paint(); window.scrollTo(0, 0); }
     else if (k === 'thread') { st.thread = true; st.from = 0; st.showAll = true; paint(); }
@@ -744,6 +797,12 @@
     send(e.target.querySelector('textarea').value.trim());
   });
   window.addEventListener('beforeunload', () => { R?.abort(); R?.hush(); });
+  document.addEventListener('input', e => {
+    const w = e.target.dataset?.wa; if (!w) return;
+    const ed = st.waEdits[e.target.dataset.k] ||= {}; ed[w] = e.target.value;
+    if (w === 'phone') { const b = e.target.closest('.rd-wa')?.querySelector('.rd-wa-go'); if (b) b.disabled = !waDigits(e.target.value); }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sideEl()?.hidden && sideEl()?.contains(e.target)) { closeSide(); api.app.querySelector('.ws-ask')?.focus(); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-ai-text') { st.draft = e.target.value; grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(st.draft.trim() || file)); } });
   document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
   document.addEventListener('keydown', e => {
