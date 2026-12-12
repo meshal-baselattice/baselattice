@@ -452,8 +452,6 @@ body.deck-mode #view{height:100%}
 .dk-sheet.dk-in{animation:dk-up .34s cubic-bezier(.2,.9,.25,1)}
 @keyframes dk-up{from{transform:translateY(40%);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.dk-sheet.dk-in{animation:none}}
-.dk-grab{display:grid;place-items:center;height:22px;border:0;background:none;cursor:pointer}
-.dk-grab i{width:38px;height:5px;border-radius:3px;background:#4a4a4a}
 .dk-sheet-in{flex:1;min-height:0;overflow-y:auto;padding:0 22px 8px;-webkit-overflow-scrolling:touch}
 .dk-sheet .dk-attach{display:block;margin:0;padding:0;background:none;box-shadow:none;border-radius:0}
 .dk-sheet .dk-top{display:flex;align-items:center;gap:10px;margin:0 0 14px}
@@ -778,3 +776,5 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .interview-page .iv .say.ai .say-chips .say-play{width:36px;padding:0;justify-content:center;border-color:#3a3a3a!important;color:#cfcfcf}
 .interview-page .iv .say.ai .say-chips .say-play span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sp-sub,.sp-hi{text-wrap:balance}
+/* Plan-check sheet: no handle bar; the content starts with a little air at the top. */
+#dk-sheet .dk-sheet-in{padding-top:20px}
