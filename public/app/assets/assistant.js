@@ -352,19 +352,24 @@
   }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
-    // First visit: the full-body welcome, still. Return visit: context first, a small portrait, no wave.
-    return `<div class="rd-home">
-      <div class="rd-hero">${hasHistory
-        ? `<div class="rd-hero-return">${R ? R.portrait() : ''}<p class="rd-date">Rodo · your business companion</p></div>`
-        : `<div class="rd-live">${R ? R.avatar(144, 'wave') : ''}</div><p class="rd-date">Rodo · your business companion</p>`}
-      <h2 class="rd-hi" id="ws-ai-title" tabindex="-1">${hasHistory ? 'What’s changed since last time?' : 'Tell me what changed.'}</h2>
-      <p class="rd-sub">Share the important part first. I can help you think it through, find earlier context or prepare a change for your review.</p></div>
-      ${composer(true)}
-      <div class="rd-chips">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+    // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
+    const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const n = (st.alerts || []).filter(a => !snoozed(a)).length;
+    const lines = [
+      `${hello}! I’m ${NAME}.`,
+      hasHistory ? 'What’s changed since last time? Tell me in your own words, or send me a file.' : 'Tell me what happened today in your own words, or send me a file. I’ll prepare it for you to check.',
+      n ? `${n === 1 ? 'One thing needs' : `${n} things need`} your attention today. Tap “Show today’s priorities” and I’ll walk you through ${n === 1 ? 'it' : 'them'}.` : 'You can also ask me about your sales, stock, or who owes you.',
+    ];
+    return `<div class="rd-home rd-talk">
+      <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
+      <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
+      <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
+      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
-      <p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>
-      ${NOTE()}
+      <span class="rd-grow"></span>
+      <div class="ws-ai-foot">${composer(true)}
+      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details></div>
     </div>`;
   }
   const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
@@ -407,7 +412,7 @@
   }
   function msgHtml(m, mi) {
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
-    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : esc(m.content).replace(/\n/g, '<br>')}
+    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
@@ -418,7 +423,7 @@
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
-    return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who"><b>${NAME}</b></div>`}${l.content ? `<p>${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
+    return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who"><b>${NAME}</b></div>`}${l.content ? `<p class="rd-b">${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
       <p class="rc-src">From your workspace records · no AI credits used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice (1 AI credit)</button>` : ''}</p></div>`;
   }
   function threadView() {
