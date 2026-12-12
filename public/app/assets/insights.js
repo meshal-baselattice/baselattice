@@ -60,6 +60,47 @@
   }
   const consignValue = () => recs('consignment').filter(c => c.status === 'open').reduce((a, c) => a + (c.lines || []).reduce((s, l) => s + Math.max(0, n0(l.qty) - n0(l.sold) - n0(l.returned)) * n0(l.price), 0), 0);
 
+  /* Profit and loss for a period, the one calculation behind the report, the dashboard and Rodo's card. */
+  function pnlData(from, to) {
+    const list = salesIn(from, to), cr = creditsIn(from, to), gross0 = r2(list.reduce((a, i) => a + net(i), 0)), sales = r2(gross0 - cr.net);
+    const g = cogs(list); g.cost = r2(g.cost - cr.cost);
+    const other = r2(recs('entry').filter(e => e.kind === 'income' && inRange(e.date, from, to)).reduce((a, e) => a + n0(e.amount), 0));
+    const exp = expenseRows().filter(e => inRange(e.date, from, to));
+    const byCat = topBy(exp, e => e.category, e => e.amount, 50), expTotal = r2(exp.reduce((a, e) => a + e.amount, 0));
+    const gross = r2(sales - g.cost);
+    return { from, to, invoices: list.length, cr, gross0, sales, g, other, byCat, expTotal, gross, profit: r2(gross + other - expTotal), margin: sales ? Math.round(gross / sales * 100) : null };
+  }
+  /* Rodo's P&L card: this month so far against last month, from saved records (no AI). */
+  function pnlCard(api) {
+    A = api;
+    const t = today(), mk = monthKey(t), lk = addMonths(mk, -1);
+    const m = pnlData(`${mk}-01`, t), l = pnlData(`${lk}-01`, monthEnd(lk));
+    if (!m.invoices && !l.invoices && !m.expTotal && !l.expTotal) return { text: 'There are no sales or expenses recorded yet, so there is no profit to show. Invoices and expenses you record appear here.', html: `<div class="rc-links"><a class="rc-pill" href="#wholesale">New invoice</a><a class="rc-pill" href="#expenses">Add an expense</a></div>` };
+    const ch = (a, b) => !b ? '' : `${a >= b ? '↑' : '↓'} ${Math.abs(Math.round((a - b) / Math.abs(b) * 100))}% vs ${monthLabel(lk)}`;
+    const tone = v => v < 0 ? 'bad' : 'good';
+    const row = (label, a, b, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="num ${a < 0 ? 'bad' : ''}">${A.money(a)}</td><td class="num hide-s ${b < 0 ? 'bad' : ''}">${A.money(b)}</td></tr>`;
+    const top = [...new Set([...m.byCat.map(x => x[0]), ...l.byCat.map(x => x[0])])].slice(0, 4);
+    const restM = r2(m.expTotal - top.reduce((a, k) => a + (m.byCat.find(x => x[0] === k)?.[1] || 0), 0)), restL = r2(l.expTotal - top.reduce((a, k) => a + (l.byCat.find(x => x[0] === k)?.[1] || 0), 0));
+    const table = `<div class="ws-table-wrap"><table class="ws-table rc-pnl"><thead><tr><th>${esc(monthLabel(mk))} so far</th><th class="num">This month</th><th class="num hide-s">${esc(monthLabel(lk))}</th></tr></thead><tbody>
+      ${m.cr.n || l.cr.n ? row('Sales', m.gross0, l.gross0) + row('Returns & credits', -m.cr.net, -l.cr.net) : ''}
+      ${row(m.cr.n || l.cr.n ? 'Net sales' : 'Sales (before tax)', m.sales, l.sales, 'b')}
+      ${row('Cost of goods sold', -m.g.cost, -l.g.cost)}
+      ${row('Gross profit', m.gross, l.gross, 'b')}
+      ${m.other || l.other ? row('Other income', m.other, l.other) : ''}
+      ${top.map(k => row(`Expense: ${esc(k)}`, -(m.byCat.find(x => x[0] === k)?.[1] || 0), -(l.byCat.find(x => x[0] === k)?.[1] || 0))).join('')}
+      ${restM || restL ? row('Other expenses', -restM, -restL) : ''}
+      ${row('Net profit', m.profit, l.profit, 'b rc-total')}
+    </tbody></table></div>`;
+    const warn = [m.g.unknown && `${m.g.unknown} unit${m.g.unknown === 1 ? ' was' : 's were'} sold this month without a cost price, so cost of goods and profit are understated. Add cost prices to your products.`,
+      m.expTotal > m.gross && m.gross > 0 && `Expenses (${A.money(m.expTotal)}) are higher than gross profit (${A.money(m.gross)}) so far this month.`].filter(Boolean);
+    const text = `This month so far: net sales ${A.money(m.sales)}, gross profit ${A.money(m.gross)}${m.margin != null ? ` (${m.margin}% margin)` : ''}, and ${m.profit < 0 ? 'a net loss' : 'net profit'} of ${A.money(Math.abs(m.profit))} after ${A.money(m.expTotal)} of expenses.`;
+    ui.report = 'pnl'; ui.period = 'this-month';
+    return { text, html: `<div class="rc-stats">${rcStat('Net sales', A.money(m.sales), ch(m.sales, l.sales) || 'this month', m.sales >= l.sales ? 'good' : 'bad')}${rcStat('Gross profit', A.money(m.gross), m.margin != null ? `${m.margin}% margin` : '', tone(m.gross))}${rcStat('Net profit', A.money(m.profit), `last month ${A.money(l.profit)}`, tone(m.profit))}</div>
+      ${table}${warn.map(w => `<div class="rc-alert"><b>Check</b><p>${esc(w)}</p></div>`).join('')}
+      <div class="rc-links"><a class="rc-pill" href="#reports">Full P&amp;L report</a><a class="rc-pill" href="#expenses">Expenses</a><a class="rc-pill" href="#dashboard">Dashboard</a></div>` };
+  }
+  const rcStat = (k, v, sub = '', tone = '') => `<div class="rc-stat"><span>${k}</span><b class="${tone}">${v}</b>${sub ? `<small class="${tone}">${sub}</small>` : ''}</div>`;
+
   /* ---------- dashboard ---------- */
   function bars(points) {
     const max = Math.max(1, ...points.map(p => p.v));
@@ -154,12 +195,7 @@
       return { cols: [['Invoice'], ['Date'], ['Customer'], ['Net', 'money'], ['Tax', 'money'], ['Total', 'money'], ['Paid', 'money'], ['Balance', 'money'], ['Due']], rows, total: ['Total', '', '', ...[3, 4, 5, 6, 7].map(c => r2(rows.reduce((a, r) => a + r[c], 0))), ''] };
     }
     if (kind === 'pnl') {
-      const cr = creditsIn(from, to), gross0 = r2(list.reduce((a, i) => a + net(i), 0)), s = r2(gross0 - cr.net), g = cogs(list); g.cost = r2(g.cost - cr.cost);
-      const other = r2(recs('entry').filter(e => e.kind === 'income' && inRange(e.date, from, to)).reduce((a, e) => a + n0(e.amount), 0));
-      const exp = expenseRows().filter(e => inRange(e.date, from, to));
-      const byCat = topBy(exp, e => e.category, e => e.amount, 50);
-      const expTotal = r2(exp.reduce((a, e) => a + e.amount, 0));
-      const gross = r2(s - g.cost);
+      const { cr, gross0, sales: s, g, other, byCat, expTotal, gross } = pnlData(from, to);
       const rows = [...(cr.n ? [['Sales (before tax)', gross0], [`Returns & credit notes (${cr.n})`, -cr.net], ['Net sales', s]] : [['Sales (before tax)', s]]), ['Cost of goods sold', -g.cost], ['Gross profit', gross], ['Other income', other], ...byCat.map(([k, v]) => [`Expense: ${k}`, -v]), ['Total expenses', -expTotal]];
       return { cols: [['Line'], ['Amount', 'money']], rows, total: ['Net profit', r2(gross + other - expTotal)], note: g.unknown ? `Cost of goods sold is incomplete: ${g.unknown} unit${g.unknown === 1 ? '' : 's'} were sold without a cost price. Add cost prices to your products so profit is right.` : 'Stock purchases are not expenses here; their cost is counted when the goods are sold.' };
     }
@@ -239,5 +275,5 @@
     }));
   }
 
-  window.BLInsights = { dashboard, reports, expenses, after };
+  window.BLInsights = { dashboard, reports, expenses, after, pnlCard, pnlData: (api, from, to) => { A = api; return pnlData(from, to); } };
 })();

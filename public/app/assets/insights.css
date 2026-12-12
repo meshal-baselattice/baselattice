@@ -20,3 +20,9 @@
 .in-report tfoot td { font-weight: 650; border-top: 2px solid var(--line); }
 .in-report td.bad { color: var(--bad, #e5484d); }
 .in-chart { max-height: 260px; }
+
+/* Rodo's P&L card */
+.rc-pnl td, .rc-pnl th { padding: 8px 12px; }
+.rc-pnl tr.b td { font-weight: 650; }
+.rc-pnl tr.rc-total td { border-top: 2px solid var(--line2, #333); font-size: 15px; }
+.rc-pnl td.bad { color: var(--bad, #e5484d); }

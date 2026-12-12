@@ -576,6 +576,7 @@
   const rcStat = (k, v, sub = '', tone = '') => `<div class="rc-stat"><span>${k}</span><b class="${tone}">${v}</b>${sub ? `<small class="${tone}">${sub}</small>` : ''}</div>`;
   const rcLinks = links => `<div class="rc-links">${links.map(([h, l]) => `<a class="rc-pill" href="${h}">${l}</a>`).join('')}</div>`;
   function insight(kind) {
+    if (kind === 'pnl') return window.BLInsights ? BLInsights.pnlCard(insightsApi()) : null;
     const t = today(), tasks = all('task'), open = tasks.filter(x => x.status !== 'done');
     if (kind === 'cash') {
       const [mf, mt] = periodRange('this_month'), [lf, lt] = periodRange('last_month');

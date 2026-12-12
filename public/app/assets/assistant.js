@@ -34,13 +34,14 @@
   const host = () => (docked() ? dockEl : panel());
   const CHIPS = [
     ['brief', 'Show today’s priorities', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
+    ['pnl', 'Show profit & loss', 'M4 20V10M10 20V4M16 20v-7M22 20H2M3 4l5 4 4-3 8 6'],
     ['cash', 'Review invoices and costs', 'M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM3 7l11-4v4M17 14h.01'],
     ['projects', 'Review my projects', 'M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
     ['track', 'Review plan progress', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ];
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
-  const guessKind = q => /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
+  const guessKind = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
   const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
@@ -383,10 +384,32 @@
     const linesHtml = wl.length ? `<div class="ws-ai-lines"><p class="ws-small"><b>Wholesale invoice · ${wl.length} line${wl.length === 1 ? '' : 's'} · stock goes down when you tap Add</b></p><table class="ws-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>${wl.map(l => `<tr><td>${esc(l.name)}${l.sku ? `<br><span class="ws-small">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.qty)}</td><td class="num">${esc(l.price)}</td><td class="num">${esc(Math.round(l.qty * l.price * 100) / 100)}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary>${linesHtml}<dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;
   }
+  /* Chart card under a sales answer. Figures come from the sales lookup on the server, never from
+     the model's own sums. Bars are plain HTML so they read well on a phone and to a screen reader. */
+  const CARD_BY = { product: 'Top products', customer: 'Top customers', category: 'By category', brand: 'By brand', month: 'By month' };
+  function insightHtml(c) {
+    if (!c || c.kind !== 'sales') return '';
+    const cur = c.currency || 'QAR';
+    const fmt = v => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: 0 }).format(Number(v) || 0).replace(/\u00a0/g, ' '); } catch { return `${cur} ${Math.round(Number(v) || 0)}`; } };
+    const ch = c.change_pct;
+    const change = ch === null || ch === undefined ? '<em>no sales in the period before</em>' : `<em class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '↑' : '↓'} ${Math.abs(ch)}% vs ${esc(fmt(c.previous))}</em>`;
+    const key = c.sort === 'units' ? 'units' : 'sales';
+    const max = Math.max(...(c.groups || []).map(g => Math.abs(Number(g[key]) || 0)), 1);
+    const bars = (c.groups || []).map(g => `<li><span class="n">${esc(c.group_by === 'month' ? new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit' }).format(new Date(`${g.name}-15T12:00:00`)) : g.name)}</span><span class="bar" aria-hidden="true"><i style="width:${Math.max(2, Math.round(Math.abs(Number(g[key]) || 0) / max * 100))}%"></i></span><span class="v">${key === 'units' ? `${g.units} units` : esc(fmt(g.sales))}${g.share_pct !== null && c.group_by !== 'month' ? `<small>${g.share_pct}%</small>` : ''}</span></li>`).join('');
+    const filter = [c.filters?.customer, c.filters?.product].filter(Boolean).map(esc).join(' · ');
+    return `<section class="rd-card" aria-label="Sales ${esc(c.label)}">
+      <div class="rd-card-head"><span>Sales · ${esc(c.label)}${filter ? ` · ${filter}` : ''}</span><a href="#reports">Open report</a></div>
+      <div class="rd-kpis"><div><small>Sales</small><b>${esc(fmt(c.sales))}</b>${change}</div><div><small>Units</small><b>${esc(String(c.units))}</b><em>${esc(String(c.invoices))} invoice${c.invoices === 1 ? '' : 's'}</em></div><div><small>Gross margin</small><b>${c.margin_pct === null ? '–' : `${c.margin_pct}%`}</b><em>${c.margin_pct === null ? 'add product costs' : 'on items with a cost'}</em></div></div>
+      ${bars ? `<p class="rd-cap">${CARD_BY[c.group_by] || 'Top'}${c.sort === 'margin' ? ' by margin' : c.sort === 'units' ? ' by units' : ''}</p><ol class="rd-bars">${bars}</ol>` : '<p class="ws-small">No sales in this period yet.</p>'}
+      ${(c.slow_movers || []).length ? `<p class="rd-note"><b>Not selling</b> (no sales in 60 days): ${c.slow_movers.map(p => `${esc(p.name)} (${p.stock} in stock)`).join(', ')}</p>` : ''}
+      ${(c.consignment || []).length ? `<p class="rd-note"><b>Consignment sell-through</b>: ${c.consignment.map(x => `${esc(x.shop)} ${x.sell_through_pct}%${x.at_shop ? ` (${x.at_shop} still at shop)` : ''}`).join(' · ')}</p>` : ''}
+    </section>`;
+  }
   function msgHtml(m, mi) {
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : esc(m.content).replace(/\n/g, '<br>')}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
+      ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}

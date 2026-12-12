@@ -187,3 +187,20 @@ test('an existing open follow-up task removes duplicate creation but preserves t
   assert.ok(find([invoice, { ...task, status: 'done' }], 'invoice-overdue-invoice').proposal, 'a completed old task does not hide a new follow-up');
   assert.ok(find([invoice, { ...task, project: 'another-project' }], 'invoice-overdue-invoice').proposal, 'same title in another project is not the same follow-up');
 });
+
+test('consignment notes with stock still at the shop for 30 days or more ask to be settled', () => {
+  const note = (id, date, settlements = [], sold = 0) => ({ type: 'consignment', id, number: `CN-${id}`, customer: 'Toy Town Doha', date, status: 'open', settlements, lines: [{ product_id: 'p', name: 'Games table', qty: 4, sold, returned: 0, price: 239 }] });
+  const records = [note('fresh', '2026-11-20'), note('old', '2026-11-01'), note('older', '2026-09-20'), note('settled-recently', '2026-09-01', [{ date: '2026-12-01' }], 1), note('empty', '2026-09-01', [], 4)];
+  const ids = check(records).alerts.map(a => a.id).sort();
+  assert.deepEqual(ids, ['consignment-settle-old', 'consignment-settle-older']);
+  const old = find(records, 'consignment-settle-old');
+  assert.equal(old.level, 'warn'); assert.equal(old.link, '#consignment');
+  assert.match(old.detail, /4 items worth AED 956 at consignment prices have been at Toy Town Doha for 39 days since they went out on 2026-11-01/);
+  assert.equal(find(records, 'consignment-settle-older').level, 'bad');
+  assert.match(find(records, 'consignment-settle-older').proposal.fields_json, /Settle CN-older with Toy Town Doha/);
+});
+
+test('stock alerts say stock updates itself when wholesale is on', () => {
+  const p = [{ type: 'product', id: 's', name: 'Kite', stock: 1, reorder_at: 5, status: 'active' }];
+  assert.match(find(p, 'stock-low-s', { profile: { currency: 'QAR', modules: ['wholesale'] } }).detail, /updates as you invoice/);
+});

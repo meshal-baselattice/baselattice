@@ -193,3 +193,43 @@ test('preflight failure cannot reach the provider or accept a caller-supplied ev
   await assert.rejects(runToolConversation({ ...args, executeTool: async () => ({ text: 'x'.repeat(25000) }) }), /initial lookup exceeds/);
   assert.equal(calls, 0);
 });
+
+test('sales summary ranks products, customers, brands and months from invoice lines, less returns', async () => {
+  const product = (id, brand, cost, stock) => ({ type: 'product', id, name: id, brand, category: 'Toys', cost, stock, status: 'active' });
+  const invoice = (id, customer, issued, lines, extra = {}) => ({ type: 'invoice', id, customer, issued, status: 'sent', currency: 'QAR', lines, amount: lines.reduce((a, l) => a + l.qty * l.price, 0), ...extra });
+  const records = [
+    product('scooter', 'Xootz', 600, 3), product('car', 'BlastOff', 40, 20), product('kite', 'Sky', 12, 40),
+    invoice('a', 'Kids Corner', '2026-12-03', [{ product_id: 'scooter', name: 'scooter', qty: 2, price: 800, cost: 600 }, { product_id: 'car', name: 'car', qty: 5, price: 80, cost: 40 }]),
+    invoice('b', 'Toy Town', '2026-12-08', [{ product_id: 'car', name: 'car', qty: 10, price: 80, cost: 40 }]),
+    invoice('c', 'Toy Town', '2026-11-05', [{ product_id: 'car', name: 'car', qty: 4, price: 80, cost: 40 }]),
+    invoice('d', 'Toy Town', '2026-12-09', [{ product_id: 'car', name: 'car', qty: 99, price: 80, cost: 40 }], { status: 'draft' }),
+    invoice('e', 'Other', '2026-12-09', [{ product_id: 'car', name: 'car', qty: 1, price: 80 }], { currency: 'AED' }),
+    { type: 'credit_note', id: 'r', customer: 'Toy Town', date: '2026-12-10', currency: 'QAR', lines: [{ product_id: 'car', name: 'car', qty: 1, price: 80, cost: 40, restocked: true }] },
+    { type: 'consignment', id: 'n', customer: 'Play Planet', status: 'open', date: '2026-11-01', lines: [{ product_id: 'car', name: 'car', qty: 20, sold: 5, returned: 0, price: 80 }] },
+  ];
+  const t = createRodoTools({ pilot: { id: 'm' }, profile: { currency: 'QAR' }, records, today: '2026-12-12' });
+  const s = await t.execute('get_sales_summary', {});
+  assert.equal(s.period.from, '2026-12-01'); assert.equal(s.period.to, '2026-12-12');
+  assert.equal(s.sales, 1600 + 400 + 800 - 80, 'drafts and other currencies left out, the return taken off');
+  assert.equal(s.units, 16); assert.equal(s.invoices, 2); assert.equal(s.excluded_other_currency_records, 1);
+  assert.equal(s.previous.from, '2026-11-19'); assert.equal(s.previous.sales, 0);
+  assert.deepEqual(s.groups.map(g => [g.name, g.sales, g.units]), [['scooter', 1600, 2], ['car', 1120, 14]]);
+  assert.equal(s.gross_margin, 2720 - (1200 + 560)); assert.equal(s.margin_pct, Math.round((960 / 2720) * 1000) / 10);
+  assert.deepEqual(s.slow_movers.map(p => p.name), ['kite']);
+  assert.deepEqual(s.consignment_sell_through, [{ shop: 'Play Planet', sent: 20, sold: 5, returned: 0, at_shop: 15, sell_through_pct: 25 }]);
+  assert.deepEqual((await t.execute('get_sales_summary', { group_by: 'customer' })).groups.map(g => g.name), ['Kids Corner', 'Toy Town']);
+  assert.deepEqual((await t.execute('get_sales_summary', { group_by: 'brand', sort: 'units' })).groups.map(g => g.name), ['BlastOff', 'Xootz']);
+  const months = await t.execute('get_sales_summary', { period: 'last_90_days', group_by: 'month' });
+  assert.deepEqual(months.groups.map(g => [g.name, g.sales]), [['2026-11', 320], ['2026-12', 2720]]);
+  const one = await t.execute('get_sales_summary', { period: 'this_quarter', customer: 'toy town', product: 'car' });
+  assert.equal(one.sales, 320 + 800 - 80);
+  assert.equal(t.insight().sales, one.sales, 'the last lookup is kept for the chart card');
+  assert.ok(t.sources().some(s => s.id === 'sales' && s.href === '#reports'));
+  await assert.rejects(t.execute('get_sales_summary', { period: 'custom', from: '2026-12-10', to: '2026-12-01' }), RodoToolError);
+  await assert.rejects(t.execute('get_sales_summary', { from: '2026-12-01' }), RodoToolError);
+  await assert.rejects(t.execute('get_sales_summary', { group_by: 'colour' }), RodoToolError);
+  const { salesCard } = await import('../server/assistant.js');
+  const card = salesCard(s);
+  assert.equal(card.kind, 'sales'); assert.equal(card.sales, s.sales); assert.equal(card.groups.length, 2);
+  assert.equal(salesCard(null), null);
+});
