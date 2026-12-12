@@ -101,7 +101,7 @@
     try {
       await api('/api/pilot/login', { email, password, ...(slug ? { slug } : {}) });
       window.blLog?.('pilot_sign_in', { l: 'password' });
-      saving=false;
+      saving=false; showLoader();
       await loadPilot();
     } catch (err) {
       saving=false; button.disabled=false; button.textContent='Sign in';
@@ -109,13 +109,15 @@
       error.textContent=err.message; error.hidden=false; $('login-password').value=''; $('login-password').focus();
     }
   }
+  // Signed in: Rodo holds the screen until the workspace is open (rodo-live.js).
+  function showLoader() { if (window.RodoLoader) view.innerHTML = window.RodoLoader.html('Opening your workspace…'); }
   async function redeem() {
     if (saving || !accessToken) return;
     const button=$('redeem-pilot');
     saving=true; button.disabled=true; button.textContent='Opening your workspace…';
     try {
       await api('/api/pilot/access/redeem', { token:accessToken });
-      accessToken=''; saving=false;
+      accessToken=''; saving=false; showLoader();
       await loadPilot();
     } catch (error) {
       saving=false;

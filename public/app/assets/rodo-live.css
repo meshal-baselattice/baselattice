@@ -1,0 +1,40 @@
+/* Slots for the live Rodo (rodo-live.js). Each slot is as wide as the picture it replaces;
+   the character keeps the HD artwork's shape (1122 × 1402). */
+.rodo-live{display:block;position:relative;width:100%;aspect-ratio:1122/1402}
+/* The still picture sits under the live one until the live one has painted (no blank frame). */
+.rodo-live>img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+
+/* The ring around Rodo while something really loads. Still under reduced motion. */
+.wait-ring{position:relative;display:grid;place-items:center;width:132px;height:132px;color:#f2f2f2}
+.wait-ring svg{position:absolute;inset:0;width:100%;height:100%;animation:wait-spin 1.4s linear infinite}
+.wait-ring circle{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:88 400;opacity:.85}
+@keyframes wait-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.wait-ring svg{animation:none}}
+
+/* Page loaders: opening your plan, opening your workspace, getting your workspace ready. */
+.rodo-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:60vh;min-height:60dvh;padding:20px;text-align:center}
+.rodo-loader p{margin:0;font-size:14px;line-height:1.4;color:#8a8a8a}
+.rodo-loader.fill{position:fixed;inset:0;z-index:95;min-height:0;background:#000;animation:rodo-loader-in .18s ease-out}
+@keyframes rodo-loader-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.rodo-loader.fill{animation:none}}
+.ws[data-theme="light"] .rodo-loader.fill{background:#fff}
+.ws[data-theme="light"] .rodo-loader .wait-ring{color:#1a1a1a}
+.ws[data-theme="light"] .rodo-loader p{color:#666}
+
+/* Welcome screen: the figure takes the HD shape; the live eyes replace the drawn eyelids. */
+.iv-rodo{aspect-ratio:1122/1402}
+.iv-fig .rodo-live{position:absolute;inset:0;height:100%}
+
+/* Waiting rings: Rodo stays the same size inside the circle. */
+.wait-ring .rodo-live{width:70px}
+.gw-ring .rodo-live{width:66px}
+@media (max-height:640px){.gw-ring .rodo-live{width:54px}}
+
+/* Workspace ready: the floor shadow replaces the old outline shadow. */
+.pr-hero .rodo-live{width:100%}
+
+/* Privacy step ("Hi, I'm Rodo"): same 104px height as the old avatar; no outline glow, since the
+   character brings its own floor light; its inner layers keep their size on short screens. */
+.sp-hero>span.rodo-live{width:83px;filter:none}
+.sp-hero .rodo-live img,.sp-hero .rodo-live svg{max-height:none}
+@media (max-height:700px){.sp-hero>span.rodo-live{width:77px}}

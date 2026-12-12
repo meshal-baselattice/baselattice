@@ -627,7 +627,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .pr-burst::before{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.13) 0,rgba(255,255,255,.04) 40%,transparent 62%),radial-gradient(circle at 50% 50%,transparent 0 63px,rgba(255,255,255,.07) 64px,transparent 65px),radial-gradient(circle at 50% 50%,transparent 0 92px,rgba(255,255,255,.05) 93px,transparent 94px),radial-gradient(circle at 50% 50%,transparent 0 124px,rgba(255,255,255,.03) 125px,transparent 126px);animation:pr-rings 4s ease-in-out infinite}
 @keyframes pr-rings{50%{transform:scale(1.06);opacity:.75}}
 .pr-hero{position:relative;z-index:1;display:block;width:124px;animation:pr-pop .6s .1s cubic-bezier(.2,1.3,.4,1) both}
-.pr-hero img{display:block;width:100%;height:auto;filter:drop-shadow(0 14px 24px rgba(0,0,0,.55))}
+.pr-hero img{display:block;width:100%;height:auto}
 .pr-hero .pr-check{position:absolute;right:-4px;bottom:14px;width:34px;height:34px;border:3px solid #191919;box-shadow:none;animation:pr-pop .45s .55s cubic-bezier(.2,1.6,.4,1) both}
 .pr-title{font-size:24px;letter-spacing:-.02em;margin-top:2px}
 .pr-stats div{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);padding:16px 8px}
@@ -654,13 +654,8 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 /* Waiting: black, Rodo in the middle, one thin arc turning around him. */
 .build-layer{background:#000!important}
 .wait-box{gap:22px}
-.wait-ring{position:relative;display:grid;place-items:center;width:132px;height:132px}
-.wait-ring svg{position:absolute;inset:0;width:100%;height:100%;animation:wait-spin 1.4s linear infinite}
-.wait-ring circle{fill:none;stroke:#f2f2f2;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:88 400;opacity:.85}
-.wait-ring img{width:70px;height:auto}
+/* The ring around Rodo lives in rodo-live.css, shared with the page loaders. */
 .wait-box p{margin:0;font-size:14px;color:#8a8a8a}
-@keyframes wait-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.wait-ring svg{animation-duration:4s}}
 /* Sheets: smaller, calmer type, buttons and icons. */
 .dk-sheet .dk-title{font-size:18.5px}
 .dk-sheet .dk-lead{font-size:14.5px}
@@ -684,3 +679,61 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .dk-ticks .ok i{border-color:#f2f2f2;background:#f2f2f2;color:#000;width:22px;height:22px}
 .dk-ticks .ok i svg{width:13px;height:13px}
 .dk-sheet .dk-ticks button{font-size:13.5px}
+/* Writing your plan: a bottom sheet with Rodo in the middle and one thin arc turning around him.
+   Honest wait: no invented steps, just the usual time, the time so far and a way to check. */
+.gw-sheet .dk-sheet-in{display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px 24px 4px}
+.gw-sheet::before{content:"";position:absolute;left:50%;top:0;width:260px;height:200px;transform:translateX(-50%);pointer-events:none;
+  background:radial-gradient(circle at 50% 56%,rgba(255,255,255,.1) 0,rgba(255,255,255,.03) 36%,transparent 60%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 50%,transparent 95%);mask-image:linear-gradient(to bottom,#000 50%,transparent 95%)}
+.gw-ring{flex:none;width:124px;height:124px}
+.gw-ring img{width:66px}
+.gw-ring::after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(255,255,255,.08)}
+.gw-title{margin:22px 0 0;font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.015em;color:#f5f5f5}
+.gw-sub{max-width:30ch;margin:8px 0 0;font-size:14.5px;line-height:1.55;color:#9e9e9e;text-wrap:pretty}
+.gw-time{display:inline-flex;align-items:center;gap:8px;margin:18px 0 0;padding:7px 14px;border-radius:999px;background:#111;border:1px solid #232323;font:500 13px/1 "Geist Mono",ui-monospace,monospace;color:#bdbdbd;font-variant-numeric:tabular-nums}
+.gw-dot{width:6px;height:6px;border-radius:50%;background:#f2f2f2;animation:gw-pulse 1.6s ease-in-out infinite}
+@keyframes gw-pulse{50%{opacity:.25}}
+.gw-sheet .msg{margin:14px 0 0;font-size:14px}
+.gw-acts{display:flex;justify-content:center;gap:20px;padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
+.gw-acts .linkbtn{min-height:44px;padding:0 8px;color:#a9a9a9;font-size:14px}
+.gw-acts .linkbtn:hover{color:#f2f2f2}
+@media (prefers-reduced-motion:reduce){.gw-dot{animation:none}}
+@media (max-height:640px){.gw-ring{width:100px;height:100px}.gw-ring img{width:54px}.gw-title{margin-top:16px}.gw-sheet .dk-sheet-in{padding-top:20px}}
+/* Plan check: two clear answers on every part, black and white only.
+   "Yes" is the white main button; "No, change it" sits beside it, never hidden in a menu. */
+.dk-sheet .dk-acts{display:flex;flex-direction:row;align-items:stretch;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
+.dk-sheet .dk-acts .dk-go.dk-yes{flex:1.35;width:auto;height:50px;padding:0 16px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:15.5px;font-weight:600;box-shadow:none;white-space:nowrap}
+.dk-sheet .dk-acts .dk-go.dk-yes:hover{background:#fff}
+.dk-sheet .dk-acts .dk-go.dk-yes svg{width:17px;height:17px}
+.dk-no{flex:1;height:50px;padding:0 14px;border:1px solid #333;border-radius:999px;background:#0d0d0d;color:#ededed;font:inherit;font-size:15.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.dk-no:hover{border-color:#555;background:#151515}
+.dk-no:active,.dk-sheet .dk-acts .dk-go.dk-yes:active{transform:scale(.98)}
+.dk-no:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dk-sheet .dk-acts .dk-go:not(.dk-magic):not(.dk-yes){flex:1;width:100%;height:50px;background:#f2f2f2;color:#0a0a0a;border-radius:999px}
+@media (max-width:360px){.dk-no,.dk-sheet .dk-acts .dk-go.dk-yes{font-size:14.5px;padding:0 10px}}
+/* Rodo's guesses: a plain quote, no coloured bar. */
+.dk-sheet .dk-check .dk-title{padding-left:14px;border-left:2px solid #f2f2f2}
+.dk-quote{border-left-color:#f2f2f2}
+/* Approve step: what happens next, in two short lines. */
+.dk-next{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}
+.dk-next li{display:flex;align-items:flex-start;gap:12px;font-size:14.5px;line-height:1.45;color:#d6d6d6}
+.dk-next b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f2f2f2;color:#0a0a0a;font-size:12.5px;font-weight:700}
+.dk-sheet .dk-sub{margin:18px 0 0;font-size:12.5px;letter-spacing:.02em;color:#8a8a8a}
+.dk-sheet .dk-sub+.dk-list{margin-top:6px}
+/* After "No, change it": the message box lights up so the next step is obvious. */
+.dk-comp.is-asking textarea{border-color:#f2f2f2!important;box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+.dk-sheet .dk-sub+.dk-list{border-top:0;padding-top:0;margin-left:0;margin-right:0}
+.dk-sheet .dk-acts .dk-go.dk-magic{flex:1;width:100%;height:50px;margin:0}
+/* One button style across onboarding (chosen 2026-12-12, same as the invitation sheet):
+   main = pure white, black text, 16px corners, no icons; secondary = black with a fine border, same shape. */
+.dk-go,.sp-go,.dk-sheet .dk-acts .dk-go,.dk-sheet .dk-acts .dk-go.dk-yes,.dk-sheet .dk-acts .dk-go.dk-magic,.dk-ready .dk-acts .dk-go,
+.dk-sheet .dk-acts .dk-go:not(.dk-magic):not(.dk-yes),.onboarding-page .consent-bar .btn,.pilot-ready-actions .btn:not(.ghost){
+  height:54px;min-height:54px;border:0;border-radius:16px!important;background:#fff!important;color:#000!important;font-size:16px;font-weight:600;letter-spacing:-.01em;box-shadow:none!important}
+.dk-go:hover:not(:disabled),.sp-go:hover:not(:disabled){box-shadow:0 0 0 4px rgba(255,255,255,.12)!important}
+.dk-go:disabled{opacity:.45}
+.dk-no{height:54px;border-radius:16px;border:1px solid #333;background:#0a0a0a;color:#f2f2f2;font-size:16px}
+.dk-sheet .dk-acts .dk-go.dk-yes svg,.dk-magic .mg-ico,.dk-magic .mg-bar,.dk-magic .mg-chev,.iv-magic .mg-ico,.iv-magic .mg-bar,.iv-magic .mg-chev{display:none}
+.dk-magic .mg-t,.iv-magic .mg-t{background:none!important;color:inherit!important;animation:none!important;-webkit-background-clip:border-box;background-clip:border-box}
+/* "Create my plan" in the chat: the same white button, sized to its words. */
+.interview-page .iv .iv-create.iv-magic,.interview-page .iv .iv-create.iv-magic:hover{height:46px;padding:0 26px;border:0;border-radius:14px;background:#fff!important;color:#000;font-size:15.5px;font-weight:600}
+.interview-page .iv .iv-create.iv-magic:hover{box-shadow:0 0 0 4px rgba(255,255,255,.12)}

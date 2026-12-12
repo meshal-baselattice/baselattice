@@ -13,6 +13,8 @@ import { LimitError } from './errors.js';
    PILOT_EMAIL / <email hash> latest pilot for a registered owner email (no bearer secret)
    S#<id> / P#LOGIN           pilot address slug, sign-in email and scrypt password hash
    PILOT_SLUG / <slug>        which pilot owns baselattice.com/pilot/<slug>
+   S#<id> / T#ACCESS#<member>, T#INVITE#<code>, T#NOTE#<seq>   teammates' app access, invitations and notes
+   TEAM_INVITE / <code>       which workspace and team member a teammate invitation code belongs to
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
    SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
    SETTING / <key>            admin settings
@@ -183,6 +185,8 @@ export async function deleteSession(id) {
   if (pilot?.ownerEmail) await kv.del('PILOT_EMAIL', sha256(pilot.ownerEmail.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   const login = await getPilotLogin(id);
   if (login?.slug) await kv.del('PILOT_SLUG', login.slug, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  if (login?.email) await kv.del('PILOT_EMAIL', sha256(login.email.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  for (const inv of await kv.query(`S#${id}`, { begins: 'T#INVITE#', consistent: true })) await kv.del('TEAM_INVITE', inv.code, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   await kv.del('RODO_WATCH', id);
   for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
@@ -255,6 +259,14 @@ export async function indexPilotEmail(pilot) {
   if (!pilot.ownerEmail) return;
   const order = `${pilot.createdAt}#${pilot.id}`;
   await tenantTransact(pilot.id, [{ pk: 'PILOT_EMAIL', sk: sha256(pilot.ownerEmail.toLowerCase()), set: { session_id: pilot.id, order }, cond: [{ attr: 'order', missingOrLte: order }] }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+}
+/* The email an owner chose when setting a password (only when no email was registered with the invitation).
+   Never takes over another workspace's index entry; such owners sign in with their workspace address. */
+export async function indexPilotLoginEmail(pilot, email, previousEmail) {
+  const key = sha256(email.toLowerCase());
+  const existing = await kv.get('PILOT_EMAIL', key, { consistent: true });
+  if (!existing) await kv.put({ pk: 'PILOT_EMAIL', sk: key, session_id: pilot.id, order: `${pilot.createdAt}#${pilot.id}` }, { ifNotExists: true }).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  if (previousEmail && previousEmail.toLowerCase() !== email.toLowerCase()) await kv.del('PILOT_EMAIL', sha256(previousEmail.toLowerCase()), [{ attr: 'session_id', eq: pilot.id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
 }
 export async function pilotForEmail(email) {
   const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
@@ -780,3 +792,81 @@ export async function listEvents(days) {
   }
   return out;
 }
+
+/* ---------- teammates: app access for people in the owner's team (pilot module, team.js) ----------
+   A teammate is a member record the owner invited. Everything lives under the owner's S#<id>, so the
+   owner's export and delete cover it; TEAM_INVITE/<code> only points a code at its workspace.
+   gen goes up on every join and every revoke, so older teammate cookies stop working. */
+const memberLock = (id, memberId) => ({ pk: `S#${id}`, sk: `W#R#member#${memberId}`, set: { id: memberId }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] });
+export async function teamAccess(id, memberId) { const it = await kv.get(`S#${id}`, `T#ACCESS#${memberId}`, { consistent: true }); return it && strip(it); }
+export async function teamAccessList(id) { return (await kv.query(`S#${id}`, { begins: 'T#ACCESS#', consistent: true })).map(strip); }
+export async function teamInvites(id) { return (await kv.query(`S#${id}`, { begins: 'T#INVITE#', consistent: true })).map(strip); }
+export async function teamInviteByCode(code) { const it = await kv.get('TEAM_INVITE', code, { consistent: true }); return it && strip(it); }
+export async function teamInviteRow(id, code) { const it = await kv.get(`S#${id}`, `T#INVITE#${code}`, { consistent: true }); return it && strip(it); }
+
+async function dropUnusedInvites(id, memberId) {
+  for (const inv of await teamInvites(id)) {
+    if (inv.member_id !== memberId || inv.used_at) continue;
+    await kv.del('TEAM_INVITE', inv.code, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+    await kv.del(`S#${id}`, `T#INVITE#${inv.code}`);
+  }
+}
+
+/* A new single-use code for one team member. An earlier unused code for the same person stops working. */
+export async function createTeamInvite(id, memberId, ttlMs) {
+  await dropUnusedInvites(id, memberId);
+  const access = await teamAccess(id, memberId);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = inviteCode(), t = now(), expiresAt = new Date(Date.now() + ttlMs).toISOString();
+    try {
+      await tenantTransact(id, [
+        { pk: 'TEAM_INVITE', sk: code, set: { session_id: id, member_id: memberId, expires_at: expiresAt }, cond: [{ attr: 'session_id', missingOrLte: '' }] },
+        { pk: `S#${id}`, sk: `T#INVITE#${code}`, set: { code, member_id: memberId, expires_at: expiresAt, created_at: t } },
+        { pk: `S#${id}`, sk: `T#ACCESS#${memberId}`, set: access?.status === 'joined' ? { invite_code: code } : { member_id: memberId, status: 'invited', invite_code: code, gen: access?.gen || 0, invited_at: t } },
+        memberLock(id, memberId),
+      ]);
+      return { code, expiresAt };
+    } catch (err) {
+      if (!(err instanceof ConditionFailed)) throw err;
+      if (err.index === 3) throw new WorkspaceConflict('That person was removed from your team. Reload and try again.');
+    }
+  }
+  throw new WorkspaceConflict('We could not create an invitation code. Please try again.');
+}
+
+/* Uses the code once and signs the person in. Returns the new generation for their cookie, or null if the code was already used. */
+export async function joinTeam(id, memberId, code) {
+  const access = await teamAccess(id, memberId), gen = (access?.gen || 0) + 1, t = now();
+  try {
+    await tenantTransact(id, [
+      { pk: `S#${id}`, sk: `T#INVITE#${code}`, set: { used_at: t }, cond: [{ exists: true }, { attr: 'used_at', missingOrLte: '' }] },
+      { pk: 'TEAM_INVITE', sk: code, set: { used_at: t }, cond: [{ exists: true }, { attr: 'used_at', missingOrLte: '' }] },
+      { pk: `S#${id}`, sk: `T#ACCESS#${memberId}`, set: { member_id: memberId, status: 'joined', gen, joined_at: t, consent_at: t, last_seen_at: t }, remove: ['invite_code'] },
+      memberLock(id, memberId),
+    ]);
+    return gen;
+  } catch (err) {
+    if (!(err instanceof ConditionFailed)) throw err;
+    if (err.index === 3) throw new WorkspaceConflict('This invitation is no longer valid. Ask your manager for a new one.');
+    return null;
+  }
+}
+
+/* Ends a teammate's app access (the owner revokes it, or the teammate leaves). Their notes stay with the business. */
+export async function endTeamAccess(id, memberId) {
+  await dropUnusedInvites(id, memberId);
+  await kv.del(`S#${id}`, `T#ACCESS#${memberId}`);
+}
+export const touchTeamAccess = (id, memberId) => kv.update(`S#${id}`, `T#ACCESS#${memberId}`, { set: { last_seen_at: now() } }, [{ exists: true }]).catch(() => {});
+
+export async function addTeamNote(id, note) {
+  const sk = `T#NOTE#${seq()}`, row = { ...note, id: sk.slice(7), status: 'sent', created_at: now() };
+  await tenantTransact(id, [{ pk: `S#${id}`, sk, set: row, cond: [{ attr: 'pk', missingOrLte: '' }] }]);
+  return row;
+}
+export async function teamNotes(id, { memberId, limit = 50 } = {}) {
+  const rows = (await kv.query(`S#${id}`, { begins: 'T#NOTE#', desc: true, consistent: true })).map(strip);
+  return (memberId ? rows.filter(n => n.member_id === memberId) : rows).slice(0, limit);
+}
+export async function teamNote(id, noteId) { const it = await kv.get(`S#${id}`, `T#NOTE#${noteId}`, { consistent: true }); return it && strip(it); }
+export const updateTeamNote = (id, noteId, set) => kv.update(`S#${id}`, `T#NOTE#${noteId}`, { set }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });

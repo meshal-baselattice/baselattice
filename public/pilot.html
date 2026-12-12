@@ -8,6 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Your workspace | BaseLattice</title>
   <meta name="description" content="Keep work moving. Your plan, responsibilities and next steps, together in your workspace.">
+  <link rel="preload" as="image" href="/app/assets/rodo-hd-medium.webp" fetchpriority="high">
   <link rel="icon" href="/app/assets/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,10 +25,14 @@
   <link rel="stylesheet" href="/app/assets/lattice-background.css">
   <link rel="stylesheet" href="/app/assets/voice.css">
   <link rel="stylesheet" href="/app/assets/rodo-team.css">
+  <link rel="stylesheet" href="/app/assets/rodo-character.css">
+  <link rel="stylesheet" href="/app/assets/rodo-live.css">
   <script src="/app/assets/track.js" defer></script>
 <script src="/app/assets/lattice-background.js" defer></script>
   <script src="/app/assets/voice.js" defer></script>
   <script src="/app/assets/rodo-team.js" defer></script>
+  <script src="/app/assets/rodo-character.js" data-assets="/app/assets/" defer></script>
+  <script src="/app/assets/rodo-live.js" defer></script>
   <script src="/app/assets/assistant.js" defer></script>
   <script src="/app/assets/decisions.js" defer></script>
   <script src="/app/assets/facts.js" defer></script>
@@ -45,7 +50,7 @@
     <button class="linkbtn" id="pilot-logout" type="button" hidden>Sign out</button>
   </header>
   <main class="pilot-main" id="pilot-main" tabindex="-1">
-    <div id="pilot-view" aria-busy="true"><div class="pilot-loading"><p class="onboarding-eyebrow">Keep work moving</p><h1>Opening your workspace…</h1><p>Your plan, tasks and progress, ready when you are.</p></div></div>
+    <div id="pilot-view" aria-busy="true"><div class="rodo-loader" role="status" aria-live="polite"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span><p>Opening your workspace…</p></div></div>
     <noscript><p class="msg">Enable JavaScript to open your workspace and save updates.</p></noscript>
   </main>
   <div class="pilot-toast" id="pilot-toast" role="status" aria-live="polite" hidden></div>

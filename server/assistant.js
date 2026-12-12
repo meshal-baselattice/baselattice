@@ -233,7 +233,7 @@ const checkupWorth = records => ownerAdded(records) >= 2;
 const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS });
 
 /* An attached file: a spreadsheet the browser has already turned into CSV text, or a picture. */
-function readFile(f) {
+export function readFile(f) {
   if (f === undefined || f === null) return null;
   if (typeof f !== 'object' || Array.isArray(f)) fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
   const name = clip(f.name, 120) || 'file';
@@ -250,7 +250,7 @@ function readFile(f) {
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
-const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], at: m.created_at });
+const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
 
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
@@ -329,13 +329,59 @@ export async function runAssistantJob(id, jobId) {
   try {
     const pilot = await store.getPilot(id);
     if (!pilot) throw new Error('Workspace unavailable');
-    const messages = await rodoReply(pilot, job.request.text, null, job.request.now);
+    const note = job.request.note;
+    let messages = await rodoReply(pilot, job.request.text, null, job.request.now);
+    if (note) messages = asTeamNote(messages, note);
     await store.finishAssistantJob(id, jobId, messages);
+    if (note) await store.updateTeamNote(id, note.id, { status: 'read' });
     return { ran: true, status: 'done' };
   } catch {
-    if (await store.getSession(id)) await store.failAssistantJob(id, jobId, 'Rodo couldn’t finish this request. Your credit was returned. Please try again.');
+    if (await store.getSession(id)) {
+      await store.failAssistantJob(id, jobId, 'Rodo couldn’t finish this request. Your credit was returned. Please try again.');
+      // A teammate's note still reaches the owner when Rodo could not answer it.
+      const note = job.request?.note;
+      if (note) await store.addAssistantMessage(id, { role: 'user', content: note.display, team_note: { id: note.id, member_id: note.member_id } }).catch(() => {});
+    }
     return { ran: true, status: 'failed' };
   }
+}
+
+/* ---------- notes from teammates (team.js) ----------
+   A teammate's note goes through the same Rodo request as the owner's own messages, using the owner's
+   credits. Rodo's suggestions appear in the owner's thread; nothing is saved until the owner taps Add.
+   The teammate never sees Rodo's reply (it is written for the owner and may mention money or customers),
+   only the note's status. If Rodo is off, busy or out of credits, the note still reaches the owner. */
+const noteLine = note => `Note from ${note.member_name}${note.member_role ? ` (${note.member_role})` : ''}${note.task_title ? ` about “${note.task_title}”` : ''}: ${note.text || '(photo only)'}`;
+function asTeamNote(messages, note) {
+  const tag = { team_note: { id: note.id, member_id: note.member_id } };
+  return messages.map(m => m.role === 'user' ? { ...m, content: note.display, ...tag } : { ...m, ...tag });
+}
+export async function teamNoteToRodo(pilot, note, file, now) {
+  const display = noteLine(note) + (file ? ' (photo attached)' : '');
+  const text = `A team member sent this note from the BaseLattice app. They are not the owner. Tell the owner briefly what it means, and suggest workspace changes the owner can approve.\n${noteLine(note)}`;
+  const ref = { id: note.id, member_id: note.member_id, display };
+  const deliver = async () => { await store.addAssistantMessage(pilot.id, { role: 'user', content: display, team_note: { id: note.id, member_id: note.member_id } }); return 'sent'; };
+  if (!(await aiEnabled())) return deliver();
+  await store.ensureAssistantCredits(pilot.id, config.assistantCredits);
+  if (file) {
+    if (!(await store.takeAssistantCredit(pilot.id, FILE_CREDITS))) return deliver();
+    try {
+      for (const message of asTeamNote(await rodoReply(pilot, text, file, now), ref)) await store.addAssistantMessage(pilot.id, message);
+      await store.updateTeamNote(pilot.id, note.id, { status: 'read' });
+      return 'read';
+    } catch { await store.refundAssistantCredit(pilot.id, FILE_CREDITS); return deliver(); }
+  }
+  let job = null;
+  try { job = await store.createAssistantJob(pilot.id, { text, now, note: ref }, 1); }
+  catch (error) { if (!(error instanceof store.WorkspaceConflict)) throw error; }
+  if (!job || job.existing) return deliver(); // the owner's own request is running, or no credits left
+  if (config.workerFunction) {
+    try { await enqueueRodo({ kind: 'rodo-message', sessionId: pilot.id, jobId: job.id }); return 'sent'; }
+    catch { await store.failAssistantJob(pilot.id, job.id, 'Rodo could not start this request. Your credit was returned.'); return deliver(); }
+  }
+  await runAssistantJob(pilot.id, job.id);
+  // On failure runAssistantJob has already delivered the note to the owner.
+  return (await store.getAssistantJob(pilot.id, job.id))?.status === 'done' ? 'read' : 'sent';
 }
 
 async function enqueueRodo(event) {
@@ -492,7 +538,11 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     const message = await store.getAssistantMessage(req.pilot.id, key), suggestion = message?.actions?.[index];
     if (message?.role !== 'assistant' || !suggestion) fail(404, 'That suggestion was not found.');
     try {
-      if (action === 'dismiss') return res.json(await store.dismissAssistantAction(req.pilot.id, key, index));
+      if (action === 'dismiss') {
+        const dismissed = await store.dismissAssistantAction(req.pilot.id, key, index);
+        if (message.team_note && (await store.teamNote(req.pilot.id, message.team_note.id))?.status !== 'added') await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'dismissed' });
+        return res.json(dismissed);
+      }
       if (!Object.hasOwn(TYPES, suggestion.type) || !['add', 'update'].includes(suggestion.op)) fail(400, 'That suggestion cannot be saved. Ask the assistant for a new one.');
       let data = {};
       if (suggestion.state === 'new') {
@@ -510,6 +560,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         if (suggestion.currency) data.currency = suggestion.currency;
       }
       const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: suggestion.type, ...(suggestion.op === 'update' && { id: suggestion.id, revision: suggestion.revision }), data });
+      if (message.team_note) await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'added' });
       const record = result.existing && result.record ? await store.wsGet(req.pilot.id, result.record.type, result.record.id) : result.record;
       res.json({ record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
     } catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; }

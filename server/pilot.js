@@ -3,9 +3,15 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sendPilotAccess } from './mail.js';
+import { SESSION_COOKIE } from './http.js';
 
 export const PILOT_LINK_MS = 5 * 60e3;
 export const PILOT_SESSION_MS = 12 * 3600e3;
+/* The iPhone app keeps its owner signed in for 30 days (signing out, changing the password or deleting
+   ends it sooner). The app says who it is with the X-BL-Client header, which a web page on another
+   site cannot add to a request. */
+export const APP_SESSION_MS = 30 * 864e5;
+const sessionLength = req => (/^BaseLattice-iOS\//.test(req.get('x-bl-client') || '') ? APP_SESSION_MS : PILOT_SESSION_MS);
 const COOKIE = 'bl_p';
 const clip = (value, max) => String(value ?? '').trim().slice(0, max);
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -198,8 +204,8 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const id = token.split('.')[0];
     if (!(await store.getSession(id)) || !(await store.getPilot(id))) return invalid();
     if (!(await store.consumePilotAccess(id, store.sha256(token)))) return invalid();
-    const expiresAt = Date.now() + PILOT_SESSION_MS;
-    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: PILOT_SESSION_MS });
+    const ms = sessionLength(req), expiresAt = Date.now() + ms;
+    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: ms });
     res.json({ ok: true, url: '/pilot', sessionExpiresAt: new Date(expiresAt).toISOString() });
   }));
   app.post('/api/pilot/request-access', wrap(async (req, res) => {
@@ -228,8 +234,8 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const ok = await checkPassword(password, login?.hash);
     if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
     await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
-    const expiresAt = Date.now() + PILOT_SESSION_MS;
-    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: PILOT_SESSION_MS });
+    const ms = sessionLength(req), expiresAt = Date.now() + ms;
+    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: ms });
     res.json({ ok: true, sessionExpiresAt: new Date(expiresAt).toISOString() });
   }));
   const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail });
@@ -246,9 +252,21 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const login = await ensurePilotLogin(req.pilot);
     const set = { email, hash: await hashPassword(password), passwordSetAt: new Date(Date.now()).toISOString() };
     await store.updatePilotLogin(req.pilot.id, set);
+    // Without a registered email, signing in by email alone needs this index (with one, email is that address).
+    if (!req.pilot.ownerEmail) await store.indexPilotLoginEmail(req.pilot, email, login.email);
     res.json({ login: detailsFor(req, { ...login, ...set }) });
   }));
   app.post('/api/pilot/logout', (req, res) => { res.clearCookie(COOKIE, cookieOpts); res.json({ ok: true }); });
+  /* Delete the whole business while signed in to the workspace (for example on a phone signed in with a
+     password, which has no planning cookie). The same deletion as /api/session/delete; teammates lose access. */
+  app.post('/api/pilot/delete', needPilot, wrap(async (req, res) => {
+    if (req.body?.confirm !== 'DELETE') fail(400, 'Confirm that you want to delete everything.');
+    if (await limited(req, `pilot-delete:${req.pilot.id}`, 5, 600e3)) fail(429, 'Please wait a few minutes and try again.');
+    await store.deleteSession(req.pilot.id);
+    res.clearCookie(COOKIE, cookieOpts);
+    res.clearCookie(SESSION_COOKIE, cookieOpts);
+    res.json({ ok: true });
+  }));
   app.get('/api/pilot', needPilot, (req, res) => res.json({ pilot: pilotView(req.pilot), sessionExpiresAt: new Date(req.pilotExpiry).toISOString() }));
   app.post('/api/pilot/setup', needPilot, wrap(async (req, res) => {
     const body = object(req.body, ['projectName', 'startDate', 'revision']);

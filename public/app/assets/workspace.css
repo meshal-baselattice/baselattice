@@ -298,6 +298,9 @@ i.cost, path.cost { background: var(--cost); fill: var(--cost); }
 .ws-f textarea { resize: vertical; min-height: 80px; }
 .ws-f input:focus, .ws-f select:focus, .ws-f textarea:focus, .ws-money:focus-within { border-color: var(--accent); outline: none; }
 .ws-f input[type=date] { color-scheme: dark; }
+/* iPhone draws date boxes wider than the card and centres the date: keep them like the other fields. */
+.ws-f input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
+.ws-f input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .ws[data-theme="light"] .ws-f input[type=date] { color-scheme: light; }
 .ws-money { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
 .ws-money span { color: var(--faint); font-size: 14px; }
