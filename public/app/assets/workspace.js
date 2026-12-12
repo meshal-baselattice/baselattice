@@ -1329,7 +1329,9 @@
       setPending(true); const b = form.querySelector('[type=submit]'); b.textContent = 'Saving…';
       try {
         const res = await call(rec ? `/api/ws/r/${type}/${rec.id}` : `/api/ws/r/${type}`, body);
-        upsert(res.record); close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
+        upsert(res.record);
+        if (res.backfilled) { try { S.records = (await call('/api/ws')).records; } catch { /* the next load picks them up */ } }
+        close(false); draw(); focusScope.restore(); window.blLog?.(rec ? 'ws_record_saved' : 'ws_record_added', { s: type }); ctx.toast(res.backfilled ? `Saved. The cost was added to ${res.backfilled} earlier sale line${res.backfilled === 1 ? '' : 's'} that had none.` : rec ? 'Saved.' : `${NAMES[type][0].toUpperCase() + NAMES[type].slice(1)} added.`);
       } catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409 && rec) showConflict(); } } finally { saving = false; busy = false; if (b.isConnected) { setPending(false); b.textContent = rec ? 'Save' : 'Add'; if (!err.hidden) form.querySelector('input,textarea,select')?.focus(); } }
     });
     // Payments save on their own; other unsaved edits must be saved first so nothing is lost.

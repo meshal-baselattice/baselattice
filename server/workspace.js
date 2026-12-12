@@ -13,7 +13,7 @@ import { installFactRoutes, syncInterviewFacts } from './facts.js';
 import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
 import { installBriefRoutes, noteVisit } from './brief.js';
 import { installMoneyRoutes, applyReceipt } from './money.js';
-import { installWholesaleRoutes } from './wholesale.js';
+import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -360,7 +360,9 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     if (typeof aiPrivate === 'boolean' && aiPrivate !== (current.ai_private === true)) Object.assign(data, privacyFields(aiPrivate));
     if (!Object.keys(data).length) fail(400, 'Nothing to update.');
     const rec = await write(store.wsUpdate(req.pilot.id, type, current.id, data, revision));
-    res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
+    const firstCost = type === 'product' && (current.cost === null || current.cost === undefined) && rec.cost !== null && rec.cost !== undefined;
+    const backfilled = firstCost ? await backfillLineCosts(req.pilot.id, rec, records) : 0;
+    res.json({ record: rec, pilot: await store.getPilot(req.pilot.id), ...(backfilled && { backfilled }) });
   }));
 
   app.post('/api/ws/r/:type/:rid/delete', needPilot, wrap(async (req, res) => {
