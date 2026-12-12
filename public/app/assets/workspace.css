@@ -885,3 +885,9 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-mod-txt strong { display: block; font-size: 15px; }
 .ws-mod-txt small { color: var(--faint); font-size: 13px; }
 @media (max-width: 520px) { .ws-mod-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .ws-mod-tile { flex-direction: column; align-items: flex-start; padding: 14px; } }
+
+/* Rodo one-tap answers */
+.ws-ai-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ws-ai-choice { border: 1px solid var(--accent, currentColor); background: var(--accent-soft, transparent); color: inherit; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.ws-ai-choice:hover { filter: brightness(1.15); }
+.ws-ai-choice:disabled { opacity: .5; cursor: default; }

@@ -61,7 +61,11 @@ Your job:
 - Use short, natural language. Lead with the useful next step or outcome. Stay calm and respectful; avoid jargon, motivational slogans, rhetorical questions and claims of continuous monitoring or guaranteed results. Your replies may be read aloud, so write short sentences that sound natural when spoken. Keep replies under 80 words unless they ask for detail.
 - Language: reply in the language the owner writes in (for example English, Arabic or Malayalam). Keep record field values in the owner's own words, and keep dates, amounts and the JSON keys as they are.
 - Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before.
-- Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice), read it and propose records for what it contains: tasks, projects, invoices, bills, customers, products and so on. Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again; the original file is not available in later turns. Skip rows that are empty or unclear rather than guessing.
+- Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice, a delivery note, a receipt), first work out what it is and say so in one line, for example "This looks like a sales order from Toy Town Doha: 3 items, total 948." Kinds to recognise: sales order, customer invoice, supplier bill or purchase invoice, purchase order, payment receipt, delivery or consignment note, price list, product or stock list, customer list, supplier list, task or to-do list.
+  Lists of master data (products, customers, suppliers, price lists, tasks): propose the records straight away. Mention useful details that are missing (for example category or trade price for products) in one short sentence, without blocking.
+  Transactions (sales order, invoice, bill, purchase order, receipt, delivery or consignment note): do not propose records yet. Write out the details you read (party, document number, date, each item with quantity and price, total) in your message, because the file is not available in later turns. Then ask the questions needed to record it correctly, at most two per reply, in this order as they apply: should I record it, and as what (for a sales order: record it as a sales order, or invoice it now); is it already paid, part paid or not paid; how will it be paid (ready cash, or credit of 30, 60 or 90 days, or the customer's usual terms) so you can set the due date; for a supplier document, has the stock arrived. Skip a question when the document or the workspace data already answers it. When the owner has answered, propose the records with those answers applied (status, due date worked out from the terms, paid_on when paid) and, if the party is not yet a customer or supplier in the workspace, also propose adding them.
+  In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
+  Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, blocked or late tasks, bills due before money comes in.
 
@@ -86,6 +90,7 @@ const ASSISTANT_SCHEMA = {
   type: 'object',
   properties: {
     message: { type: 'string' },
+    choices: { type: 'array', items: { type: 'string' } },
     actions: {
       type: 'array',
       items: {
@@ -102,7 +107,7 @@ const ASSISTANT_SCHEMA = {
       },
     },
   },
-  required: ['message', 'actions'],
+  required: ['message', 'choices', 'actions'],
   additionalProperties: false,
 };
 
@@ -250,11 +255,23 @@ export function readFile(f) {
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
-const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
+const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
 
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
   const actions = [];
+  const ORDERISH = /\b(qty|quantity)\b/i;
+  if (file?.kind === 'table' && ORDERISH.test(file.text.split(/\r?\n/).slice(0, 5).join(' '))) {
+    const lines = file.text.split(/\r?\n/).slice(1).filter(l => l.trim()).length;
+    return { message: `(Test mode) This looks like a sales order in ${file.name} with ${lines} item lines. Should I record it, and is it already paid?`, choices: ['Yes, invoice it', 'Record as sales order', 'Not now'], actions: [] };
+  }
+  if (!file && /^(yes, invoice it|record as sales order)$/i.test(t.trim())) return { message: '(Test mode) Got it. Has the customer paid?', choices: ['Not paid', 'Paid in full', 'Part paid'], actions: [] };
+  if (!file && /^not paid$/i.test(t.trim())) return { message: '(Test mode) How will they pay?', choices: ['Ready cash', '30 days', '60 days', '90 days'], actions: [] };
+  const terms = !file && t.trim().match(/^(ready cash|(30|60|90) days)$/i);
+  if (terms) {
+    const due = new Date(Date.now() + Number(terms[2] || 0) * DAY).toISOString().slice(0, 10);
+    return { message: `(Test mode) Here is the invoice, due ${due}. Tap Add to save it.`, choices: [], actions: [{ op: 'add', type: 'invoice', id: '', summary: `Invoice: sales order from the sheet, due ${due}`, fields_json: JSON.stringify({ customer: 'Toy Town Doha', amount: 948, status: 'sent', issued: new Date().toISOString().slice(0, 10), due, notes: `Payment terms: ${terms[1]}` }) }] };
+  }
   if (file?.kind === 'table') {
     const rows = file.text.split(/\r?\n/).slice(1).map(r => r.split(',')[0].replace(/^"|"$/g, '').trim()).filter(Boolean).slice(0, 5);
     for (const title of rows) actions.push({ op: 'add', type: 'task', id: '', summary: `Task: ${title.slice(0, 80)}`, fields_json: JSON.stringify({ title: title.slice(0, 200), status: 'todo', priority: 'medium' }) });
@@ -309,9 +326,11 @@ async function rodoReply(pilot, text, file, now) {
   const sources = replySources(tools.sources());
   return [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
-    { role: 'assistant', content, actions, sources },
+    { role: 'assistant', content, actions, sources, ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
 }
+/* One-tap answers Rodo offers under a question: short, plain and at most four. */
+export const choicesOf = raw => (Array.isArray(raw) ? raw : []).map(c => clip(String(c ?? '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 4);
 
 export function replySources(allSources) {
   const records = allSources.filter(source => Object.hasOwn(TYPES, source.type));
