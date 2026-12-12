@@ -57,6 +57,7 @@ export const RODO_TOOL_DEFINITIONS = [
   { name: 'search_business_history', description: 'Find earlier saved conversation messages supplied for this business. Use it to recall a prior decision or clarify whether an earlier action was a proposal, saved or skipped. A message describes what was said then; current workspace records are authoritative for current status. The original contents of attachments are not stored in chat and cannot be recovered with this tool.', input_schema: schema({ query: str('Words from a prior conversation or suggestion.'), ...pagination }, ['query']) },
   { name: 'get_business_attention', description: 'Read the current in-app business attention items supplied by the monitoring service. Use the evidence, next step and responsible role to explain what needs action. These alerts cover recorded data, not external bank accounts, inboxes or events that have not been recorded. Never present a proposed follow-up as already completed.', input_schema: schema({}) },
   { name: 'get_sales_summary', description: 'Exact sales figures worked out from saved customer invoices and their product lines, in the selling currency. Use it for ANY question about sales: best or worst sellers, top customers, sales by brand or category, sales by month or trend, how one product or customer is doing, margin, what is not selling, and which shop sells consignment stock fastest. Never add up invoices yourself. Gives the total before tax, invoices, units, gross margin where product cost is known, the same figures for the previous period of equal length with the change, the ranked groups you ask for, slow movers (in stock with no sales in the last 60 days) and consignment sell-through per shop. Returns (credit notes) are taken off. Draft invoices are not sales. Quote the figures as given and say which period they cover.', input_schema: schema({ period: { type: 'string', enum: ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'last_30_days', 'last_90_days', 'custom'], description: 'Default this_month.' }, from: str('YYYY-MM-DD, only with period custom.'), to: str('YYYY-MM-DD, only with period custom.'), group_by: { type: 'string', enum: ['product', 'customer', 'category', 'brand', 'month'], description: 'How to rank the sales. Default product.' }, sort: { type: 'string', enum: ['sales', 'units', 'margin'], description: 'Rank by sales value (default), units or gross margin.' }, customer: str('Only sales to customers matching these words.'), product: str('Only product lines matching these words (name, SKU, brand or category).'), top: { type: 'integer', minimum: 1, maximum: 20, description: 'How many groups to return. Default 5.' } }) },
+  { name: 'get_profit_and_loss', description: 'Exact profit and loss worked out from saved records, in the selling currency: sales before tax less returns (credit notes), cost of goods sold from the product cost saved on each invoice line, gross profit, other income, expenses by category (cost entries and supplier bills other than stock purchases, converted at the rate saved on each bill), net profit and margins, with the previous period of equal length and the change, and a month-by-month breakdown for longer periods. Use it for ANY question about profit, loss, margin after costs, expenses, overheads, where the money goes, or whether the business is making money. Never add up invoices or expenses yourself. Quote the figures as given, say which period they cover, and mention any warning it returns (for example units sold without a cost price, which makes profit look higher than it is).', input_schema: schema({ period: { type: 'string', enum: ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'last_30_days', 'last_90_days', 'custom'], description: 'Default this_month.' }, from: str('YYYY-MM-DD, only with period custom.'), to: str('YYYY-MM-DD, only with period custom.') }) },
   { name: 'search_business_memory', description: 'Find saved original owner notes and actual record-change receipts for this business. Omit query to retrieve the latest entries. Notes are owner-reported and do not change a structured record or confirm real-world facts. Capture time is not event time. Use current records to establish current stored status. Every result is bounded with pagination.', input_schema: schema({ query: str('Optional words to find in original owner updates and saved change receipts. Omit for the latest entries.'), ...pagination }) },
 ];
 
@@ -277,8 +278,72 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
       basis: `Saved customer invoices (not drafts) dated in the period, before tax, less credit notes. Gross margin uses the product cost saved on each invoice line; units without a cost are left out of margin. Previous period is the ${days} days just before. Amounts in ${currency}. Not bank receipts.`,
     };
   }
+  /* Profit and loss, the same sums as the P&L report in the app, so Rodo and the report agree. */
+  let lastPnl = null, lastCard = null;
+  function profitAndLoss(value) {
+    const v = input(value, ['period', 'from', 'to']);
+    if (v.period !== 'custom' && (v.from !== undefined || v.to !== undefined)) throw new RodoToolError('Use from and to only with period custom.');
+    const [from, to, label] = salesRange(v);
+    const days = Math.round((utc(to) - utc(from)) / 864e5) + 1, pTo = shift(from, -1), pFrom = shift(pTo, -(days - 1));
+    const currency = profile.currency || 'AED', buy = profile.purchaseCurrency || currency;
+    const pegs = { USD: 1, AED: 3.6725, SAR: 3.75, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };
+    const peg = (a, b) => a === b ? 1 : pegs[a] && pegs[b] ? pegs[b] / pegs[a] : null;
+    const fx = buy !== currency ? (Number(profile.fxRate) > 0 ? Number(profile.fxRate) : peg(buy, currency)) : 1;
+    let unconverted = 0;
+    const toSell = r => {
+      const amt = finite(Number(r.amount)), cur = r.currency || currency;
+      if (cur === currency) return amt;
+      const rate = Number(r.fx_rate) > 0 && cur === buy ? Number(r.fx_rate) : cur === buy ? fx : peg(cur, currency);
+      if (!rate) { unconverted++; return 0; }
+      return amt * rate;
+    };
+    const dayOf = r => r.issued || String(r.created_at || '').slice(0, 10);
+    const inCur = r => !r.currency || r.currency === currency;
+    const invoices = rows.filter(r => r.type === 'invoice' && r.status !== 'draft' && inCur(r));
+    const credits = rows.filter(r => r.type === 'credit_note' && inCur(r));
+    const entries = rows.filter(r => r.type === 'entry');
+    const bills = rows.filter(r => r.type === 'bill' && (r.category || '') !== 'Stock');
+    const within = (d, lo, hi) => Boolean(d) && d >= lo && d <= hi;
+    function tally(lo, hi) {
+      const inv = invoices.filter(r => within(dayOf(r), lo, hi)), cr = credits.filter(c => within(c.date, lo, hi));
+      let cost = 0, uncosted = 0;
+      for (const i of inv) for (const l of Array.isArray(i.lines) ? i.lines : []) { if (l.cost === null || l.cost === undefined || l.cost === '') uncosted += finite(Number(l.qty)); else cost += finite(Number(l.qty)) * finite(Number(l.cost)); }
+      const crCost = cr.reduce((a, c) => a + (c.lines || []).filter(l => l.restocked && l.cost !== null && l.cost !== undefined && l.cost !== '').reduce((x, l) => x + finite(Number(l.qty)) * finite(Number(l.cost)), 0), 0);
+      const gross0 = inv.reduce((a, i) => a + finite(Number(i.subtotal ?? i.amount)), 0), returns = cr.reduce((a, c) => a + finite(Number(c.subtotal ?? c.amount)), 0);
+      const sales = gross0 - returns, cogs = cost - crCost, gross = sales - cogs;
+      const other = entries.filter(e => e.kind === 'income' && within(e.date, lo, hi)).reduce((a, e) => a + finite(Number(e.amount)), 0);
+      const cats = new Map();
+      for (const e of entries.filter(e => e.kind === 'cost' && within(e.date, lo, hi))) cats.set(e.category || 'Other', (cats.get(e.category || 'Other') || 0) + finite(Number(e.amount)));
+      for (const b of bills.filter(b => within(b.date || String(b.created_at || '').slice(0, 10), lo, hi))) cats.set(b.category || 'Supplier bills', (cats.get(b.category || 'Supplier bills') || 0) + toSell(b));
+      const expenses = [...cats.values()].reduce((a, x) => a + x, 0), profit = gross + other - expenses;
+      return { invoices: inv.length, sales_before_returns: number(gross0), returns: number(returns), net_sales: number(sales), cost_of_goods: number(cogs), gross_profit: number(gross),
+        gross_margin_pct: sales ? Math.round(gross / sales * 1000) / 10 : null, other_income: number(other), expenses: number(expenses),
+        expenses_by_category: [...cats.entries()].map(([name, amount]) => ({ name, amount: number(amount) })).sort((a, b) => b.amount - a.amount).slice(0, 10),
+        net_profit: number(profit), net_margin_pct: sales ? Math.round(profit / sales * 1000) / 10 : null, units_without_cost: uncosted };
+    }
+    const now = tally(from, to), before = tally(pFrom, pTo);
+    const change = (a, b) => b ? Math.round((a - b) / Math.abs(b) * 1000) / 10 : null;
+    const months = [];
+    if (days > 45) for (let m = monthStart(from); m <= to && months.length < 36; m = monthStart(m, 1)) {
+      const lo = m < from ? from : m, end = shift(monthStart(m, 1), -1), hi = end > to ? to : end, t = tally(lo, hi);
+      months.push({ month: m.slice(0, 7), net_sales: t.net_sales, gross_profit: t.gross_profit, expenses: t.expenses, net_profit: t.net_profit });
+    }
+    const warnings = [
+      now.units_without_cost && `${now.units_without_cost} unit${now.units_without_cost === 1 ? '' : 's'} sold in this period have no cost price, so cost of goods is understated and profit looks higher than it is.`,
+      now.expenses > now.gross_profit + now.other_income && 'Expenses are more than gross profit in this period.',
+      unconverted && `${unconverted} bill${unconverted === 1 ? '' : 's'} in another currency had no rate and were left out.`,
+      !now.invoices && !now.expenses && 'No sales or expenses are recorded in this period.',
+    ].filter(Boolean);
+    evidence.set('summary:pnl', { type: 'summary', id: 'pnl', title: `Profit and loss: ${label}`, href: '#reports', updatedAt: null });
+    lastCard = 'pnl';
+    return lastPnl = { period: { label, from, to }, currency, ...now, previous: { from: pFrom, to: pTo, ...before },
+      change_pct: { net_sales: change(now.net_sales, before.net_sales), gross_profit: change(now.gross_profit, before.gross_profit), expenses: change(now.expenses, before.expenses), net_profit: change(now.net_profit, before.net_profit) },
+      ...(months.length && { by_month: months }), warnings,
+      basis: `Saved customer invoices (not drafts) dated in the period, before tax, less credit notes. Cost of goods uses the product cost saved on each invoice line; restocked returns are added back. Expenses are cost entries plus supplier bills other than stock purchases${buy !== currency ? `, bills in ${buy} converted at the rate saved on each bill, else ${fx}` : ''}. Amounts in ${currency}. Not bank balances.` };
+  }
   const execute = async (name, value = {}) => {
-    if (name === 'get_sales_summary') return salesSummary(value);
+    if (name === 'get_profit_and_loss') return profitAndLoss(value);
+    if (name === 'get_sales_summary') { lastCard = 'sales'; return salesSummary(value); }
     if (name === 'get_workspace_summary') return summary(value);
     if (name === 'search_workspace_records') return search(value);
     if (name === 'get_workspace_record') return getRecord(value);
@@ -319,5 +384,5 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     }
     throw new RodoToolError('That lookup is not available.');
   };
-  return { definitions: RODO_TOOL_DEFINITIONS, execute, insight: () => lastSales, sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
+  return { definitions: RODO_TOOL_DEFINITIONS, execute, insight: () => lastSales, pnl: () => lastPnl, card: () => lastCard, sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
 }
