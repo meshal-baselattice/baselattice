@@ -52,7 +52,7 @@ export const TYPES = {
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
   // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
-  requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'removed'], 'agreed') },
+  requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed'], 'agreed'), source: T(20) },
   change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
   risk: { title: T(200, true), watch_for: T(600), act_when: T(300), owner: T(120), likelihood: E(LEVEL, 'medium'), impact: E(LEVEL, 'medium'), status: E(['watching', 'triggered', 'handled'], 'watching'), last_seen: D(), next_step: T(600), notes: T(1000), source: T(20) },
 };
@@ -68,6 +68,8 @@ export const MODULES = {
   contracts: 'Contracts with customers and suppliers',
   wholesale: 'Wholesale and distribution: categories, trade price tiers, invoices that take stock out, aging and bulk upload',
 };
+/* What a new workspace opens with on day one, before the requirements interview. */
+export const TINY_CORE = ['sales', 'catalog'];
 export const MODULE_TYPES = { sales: ['customer', 'sales_order', 'receipt'], purchasing: ['supplier', 'purchase_order'], catalog: ['product'], contracts: ['contract'], wholesale: ['category', 'price_list'] };
 /* Wholesale works on customers, suppliers and products, so it brings those modules with it. */
 export const withModuleDeps = list => { const out = [...new Set(list)]; if (out.includes('wholesale')) for (const m of ['sales', 'purchasing', 'catalog']) if (!out.includes(m)) out.push(m); return out; };
@@ -317,9 +319,10 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     const profile = { theme: 'dark', accent: 'mono', currency: 'AED', teamSize: '2-5', logo: null, aiCheckupEnabled: false, ...(existing || {}), ...data, setupDone: true };
     const records = await store.wsList(req.pilot.id);
     if (!existing?.setupDone) for (const r of seedFromPilot(req.pilot, records)) await store.wsPutIfMissing(req.pilot.id, r);
-    if (!existing?.setupDone && !Array.isArray(existing?.modules) && !data.modules) profile.modules = await chooseModules(req.pilot);
-    // New workspaces open in Pilot: the base pack is live and Rodo works out the rest with the owner.
+    // New workspaces open in Pilot with a tiny core (customers and products, next to Rodo). Nothing else is
+    // picked from the plan: Rodo's requirements interview (requirements.js) works out the rest with the owner.
     if (!existing?.setupDone && !existing?.journey) profile.journey = newJourney();
+    if (!existing?.setupDone && !Array.isArray(existing?.modules) && !data.modules) profile.modules = profile.journey?.stage === 'pilot' ? [...TINY_CORE] : await chooseModules(req.pilot);
     const pilot = await write(store.migratePilotTasks(req.pilot.id));
     await store.wsSaveProfile(req.pilot.id, existing?.setupDone ? { ...data, setupDone: true } : profile);
     res.json({ profile: await store.wsProfile(req.pilot.id), records: await store.wsList(req.pilot.id), pilot });

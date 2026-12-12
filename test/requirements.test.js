@@ -1,0 +1,152 @@
+/* Rodo's requirements interview ("Your system"): tiny core on day one, Rodo's expert read, the kind of
+   system, topic-by-topic questions with sample files, proposed requirements checked one by one, then sent.
+   Mock AI, in-memory store. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+Object.assign(process.env, {
+  AWS_LAMBDA_FUNCTION_NAME: 'baselattice-requirements-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
+  ADMIN_PASSWORD: 'assistant-test-admin-password', SESSION_SECRET: 'a'.repeat(40), PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
+  ASSISTANT_CREDITS: '3',
+});
+const { app } = await import('../server/app.js');
+const store = await import('../server/store.js');
+const { setJourneyStage, journeyOf } = await import('../server/journey.js');
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+test.after(() => server.close());
+
+let n = 0;
+function client(jar = {}) {
+  const ip = `203.0.113.${++n}`;
+  const req = async (path, body) => {
+    const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'CloudFront-Viewer-Address': `${ip}:1`, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') }, body: body === undefined ? undefined : JSON.stringify(body) });
+    for (const c of r.headers.getSetCookie()) { const f = c.split(';')[0]; const i = f.indexOf('='); jar[f.slice(0, i)] = f.slice(i + 1); }
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return req;
+}
+const plan = {
+  business_name: 'Assist Co', one_line: 'x', how_it_makes_money: 'x',
+  strategy: { name: 'x', what_you_offer: 'x', why_it_wins: 'x', where_it_can_cost: 'x' },
+  stages: [{ name: 'x', what_happens: 'x', value_created: 'x', risk: 'x' }],
+  signals: [{ name: 'Late final payment', watch_for: 'Invoice unpaid after handover', act_when: 'Day 8', why_it_matters: 'Cash', where_to_see_it: 'Invoices' }],
+  playbooks: [{ signal: 'Late final payment', next_move: 'Call the client', owner_role: 'Accounts', due: 'Day 8', customer_message: 'x', approved_by: 'Owner', guardrail: 'x', check_again: 'x', if_it_works: 'x', if_not: 'x' }],
+  measures: [{ name: 'Days to final payment', kind: 'cash', how_to_measure: 'x', starting_point: 'x' }],
+  roles: [{ role: 'Project lead', responsibilities: 'x' }],
+  first_workflow: { name: 'Extras approved first', why_first: 'x', steps: ['Project lead prices the extra.', 'Owner approves.'] },
+  assumptions: [],
+};
+async function pilotClient() {
+  const invite = await store.createInvite({ label: 'Assist Co', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString(), email: `o${++n}@example.com`, name: 'Owner' });
+  const token = store.randomToken();
+  const s = await store.createSession(token, invite.code);
+  await store.addFramework(s.id, 1, JSON.stringify(plan));
+  await store.updateSession(s.id, { status: 'framework', business_name: 'Assist Co' });
+  const owner = client({ bl_s: token });
+  assert.equal((await owner('/api/session/review', { version: 1, checks: {} })).status, 200);
+  const conf = await owner('/api/session/confirm', {});
+  const p = client();
+  assert.equal((await p('/api/pilot/access/redeem', { token: new URL(conf.body.access.url).searchParams.get('token') })).status, 200);
+  return { p, id: s.id, owner };
+}
+
+
+const setup = p => p('/api/ws/setup', { companyName: 'Dana Toys', teamSize: '2-5', currency: 'QAR', theme: 'dark', accent: 'green' });
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+
+test('day one opens a tiny core; Rodo reads the business, the owner picks the system, and the interview notes proposed requirements', async () => {
+  const { p, id } = await pilotClient();
+  const s = ok(await setup(p));
+  assert.deepEqual([...s.profile.modules].sort(), ['catalog', 'sales'], 'customers and products only, nothing picked silently');
+  assert.match((await p('/api/assistant')).body.messages[0].content, /Your system/);
+
+  let v = ok(await p('/api/ws/interview'));
+  assert.equal(v.status, 'new');
+  assert.equal((await p('/api/ws/interview/kind', { kinds: ['erp'] })).status, 409, 'the read comes first');
+  v = ok(await p('/api/ws/interview/start', {}));
+  assert.equal(v.status, 'kind');
+  assert.ok(v.read.text.startsWith('From our first talk'));
+  assert.ok(v.systems.erp && v.systems.pa);
+  assert.equal(ok(await p('/api/ws/interview/start', {})).status, 'kind', 'read once');
+  assert.equal((await p('/api/ws/interview/kind', { kinds: [] })).status, 400);
+
+  v = ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
+  assert.equal(v.status, 'asking');
+  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Sample files and data to bring in']);
+  assert.equal(v.topics[0].current, true);
+  assert.equal(v.turns.at(-2).role, 'owner');
+  assert.equal(v.turns.at(-1).role, 'rodo');
+  assert.ok(v.turns.at(-1).options.length, 'tap answers');
+
+  v = ok(await p('/api/ws/interview/answer', { text: 'About 210 toys in one warehouse' }));
+  assert.equal(v.requirements.length, 1);
+  assert.equal(v.requirements[0].status, 'proposed');
+  assert.equal(v.requirements[0].module, 'catalog');
+  let j = ok(await p('/api/ws/journey'));
+  assert.equal(j.requirements.total, 0, 'proposed items are not agreed yet');
+  assert.equal(j.requirements.proposed, 1);
+  assert.equal(j.interview.status, 'asking');
+
+  v = ok(await p('/api/ws/interview/answer', { text: 'Joseph counts every Thursday' }));
+  assert.equal(v.topics[0].done, true, 'enough on this topic');
+  assert.equal(v.topics[1].current, true);
+  v = ok(await p('/api/ws/interview/answer', { skip: true }));
+  assert.equal(v.topics[1].done, true);
+  assert.equal(v.requirements.length, 2, 'skipping notes nothing');
+
+  // A sample file: a PDF is read as it is; a spreadsheet as CSV text.
+  assert.equal((await p('/api/ws/interview/answer', { text: 'x', file: { name: 'a.pdf', kind: 'pdf', data: 'bm90IGEgcGRm' } })).status, 400, 'not a PDF');
+  v = ok(await p('/api/ws/interview/answer', { text: 'Our price list', file: { name: 'Price list.csv', kind: 'table', text: 'code,name,cost\nT1,Truck,12\nT2,Doll,9' } }));
+  assert.equal(v.turns.at(-2).file.name, 'Price list.csv');
+  assert.match(v.turns.at(-1).text, /2 rows/);
+  assert.ok(v.requirements.some(r => r.kind === 'file' && /Price list/.test(r.title)));
+  v = ok(await p('/api/ws/interview/answer', { text: 'Invoice PDF', file: { name: 'INV-0412.pdf', kind: 'pdf', data: 'JVBERi0xLjQK' } }));
+  assert.ok(v.requirements.some(r => r.title === 'Bulk import from INV-0412.pdf'));
+
+  // The owner checks each one; then sends.
+  assert.equal((await p('/api/ws/journey/submit', {})).status, 400, 'nothing agreed yet');
+  v = ok(await p('/api/ws/interview/review', {}));
+  assert.equal(v.status, 'review');
+  const [first, second, ...rest] = v.requirements;
+  ok(await p(`/api/ws/r/requirement/${first.id}`, { status: 'agreed', revision: first.revision }));
+  ok(await p(`/api/ws/r/requirement/${second.id}`, { status: 'removed', revision: second.revision }));
+  for (const r of rest) ok(await p(`/api/ws/r/requirement/${r.id}`, { status: 'agreed', revision: r.revision }));
+  j = ok(await p('/api/ws/journey'));
+  assert.equal(j.requirements.total, v.requirements.length - 1);
+  assert.equal(j.requirements.proposed, 0);
+  v = ok(await p('/api/ws/interview/resume', {}));
+  assert.equal(v.status, 'asking', 'add something else');
+  ok(await p('/api/ws/interview/review', {}));
+  j = ok(await p('/api/ws/journey/submit', {}));
+  assert.equal(j.journey.stage, 'submitted');
+  assert.equal(j.interview.status, 'sent');
+  assert.equal((await p('/api/ws/interview/resume', {})).status, 409, 'sent');
+
+  // When the team marks it ready and the owner starts, the agreed modules switch on.
+  await setJourneyStage(id, { stage: 'preparing', estimateReadyBy: '2027-01-10' });
+  await setJourneyStage(id, { stage: 'ready' });
+  ok(await p('/api/ws/journey/start', {}));
+  const profile = await store.wsProfile(id);
+  assert.ok(profile.modules.includes('catalog') && profile.modules.includes('sales'));
+});
+
+test('the interview walks every topic to the review, and "not sure" takes Rodo’s pick', async () => {
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/interview/start', {}));
+  let v = ok(await p('/api/ws/interview/kind', { kinds: ['unsure'] }));
+  assert.equal(v.kinds.length, 1);
+  assert.match(v.turns[0].text, /^Not sure/);
+  for (let i = 0; i < 30 && v.status === 'asking'; i++) v = ok(await p('/api/ws/interview/answer', { skip: true }));
+  assert.equal(v.status, 'review', 'all topics covered');
+  assert.equal((await p('/api/ws/interview/answer', { text: 'more' })).status, 409);
+});
+
+test('several systems share the reports, team and files topics once', async () => {
+  const { topicsFor } = await import('../server/requirements.js');
+  const keys = topicsFor(['erp', 'crm']).map(t => t.key);
+  assert.equal(keys.filter(k => k === 'reports').length, 1);
+  assert.deepEqual(keys.slice(-3), ['reports', 'team', 'files']);
+  assert.ok(keys.includes('crm-leads') && keys.includes('erp-products'));
+});

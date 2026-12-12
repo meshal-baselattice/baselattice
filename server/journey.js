@@ -13,6 +13,7 @@
 import * as store from './store.js';
 import { PilotError, threeMonthsAfter } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
+import { MODULES, withModuleDeps } from './workspace.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 export const STAGES = ['pilot', 'submitted', 'preparing', 'ready', 'live'];
@@ -28,11 +29,13 @@ export function journeyOf(profile) {
 }
 export const newJourney = () => ({ stage: 'pilot', pilotSince: today() });
 
-/* Only agreed items count; removed ones stay as history. */
+/* Only agreed items count; removed ones stay as history, and ones Rodo noted in the requirements
+   interview wait as "proposed" until the owner checks them. */
+const isAgreed = r => r.type === 'requirement' && !r.deleting && (r.status || 'agreed') === 'agreed';
 export function requirementSummary(records) {
-  const agreed = records.filter(r => r.type === 'requirement' && r.status !== 'removed' && !r.deleting);
+  const agreed = records.filter(isAgreed);
   const groups = Object.entries(REQUIREMENT_KINDS).map(([kind, label]) => ({ kind, label, items: agreed.filter(r => (r.kind || 'module') === kind).map(r => ({ id: r.id, title: r.title, details: r.details || '', module: r.module || '' })) }));
-  return { total: agreed.length, groups };
+  return { total: agreed.length, groups, proposed: records.filter(r => r.type === 'requirement' && !r.deleting && r.status === 'proposed').length };
 }
 export const changeRequests = records => records.filter(r => r.type === 'change_request' && !r.deleting)
   .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
@@ -69,7 +72,7 @@ export async function setJourneyStage(pilotId, { stage, estimateReadyBy, note } 
 export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
   const view = async pilot => {
     const [profile, records, credits] = await Promise.all([store.wsProfile(pilot.id), store.wsList(pilot.id), store.assistantCredits(pilot.id)]);
-    return { journey: journeyOf(profile), requirements: requirementSummary(records), changeRequests: changeRequests(records), stages: STAGES.map(k => ({ key: k, label: STAGE_LABELS[k] })), kinds: REQUIREMENT_KINDS,
+    return { journey: journeyOf(profile), interview: { status: profile?.interview?.status || 'new' }, requirements: requirementSummary(records), changeRequests: changeRequests(records), stages: STAGES.map(k => ({ key: k, label: STAGE_LABELS[k] })), kinds: REQUIREMENT_KINDS,
       usage: credits ? { left: Math.max(0, credits.left ?? 0), period: credits.period || null } : null };
   };
   app.get('/api/ws/journey', needPilot, wrap(async (req, res) => res.json(await view(req.pilot))));
@@ -82,7 +85,7 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
     if (j.stage !== 'pilot') fail(409, j.legacy ? 'Your modules are already live. Ask Rodo for a change instead.' : 'Your requirements were already sent.');
     const s = requirementSummary(await store.wsList(req.pilot.id));
     if (!s.groups.find(g => g.kind === 'module').items.length && !s.groups.find(g => g.kind === 'workflow').items.length) fail(400, 'Agree at least one module or workflow with Rodo before sending.');
-    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'submitted', submittedAt: today(), submittedCount: s.total } });
+    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'submitted', submittedAt: today(), submittedCount: s.total }, ...(profile.interview && { interview: { ...profile.interview, status: 'sent', sentAt: today() } }) });
     const details = s.groups.filter(g => g.items.length).map(g => `${g.label}: ${g.items.map(i => i.title).join('; ')}`).join('\n').slice(0, 2000);
     await notifyAdminOfImport({ business: req.pilot.businessName, email: req.pilot.ownerEmail, systems: 'Module requirements submitted', what: `${s.total} agreed items`, size: '', details }).catch(e => console.error('journey notify failed', e?.message));
     res.json(await view(req.pilot));
@@ -94,7 +97,10 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
     const j = journeyOf(profile);
     if (j.stage !== 'ready') fail(409, j.stage === 'live' ? 'Your modules are already live.' : 'Your modules are not ready yet. We will let you know.');
     const activatedAt = today();
-    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'live', activatedAt, freeUntil: threeMonthsAfter(activatedAt) } });
+    // The modules the owner agreed are switched on with the rest of the setup.
+    const agreed = (await store.wsList(req.pilot.id)).filter(r => isAgreed(r) && MODULES[r.module]).map(r => r.module);
+    const modules = withModuleDeps([...(profile.modules || []), ...agreed]);
+    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'live', activatedAt, freeUntil: threeMonthsAfter(activatedAt) }, modules });
     res.json(await view(req.pilot));
   }));
 }

@@ -110,7 +110,7 @@
   ];
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -311,7 +311,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -1064,7 +1064,7 @@
   /* ---------- the module journey: Pilot → requirements → preparing → ready → live ---------- */
   const J = () => S.journey?.journey || { stage: 'live', legacy: true };
   const STAGE_TEXT = {
-    pilot: ['Pilot', 'Your workspace is ready. Start talking with Rodo, and together we’ll work out the tools and reports that fit your business.', 'Talk it through with Rodo'],
+    pilot: ['Pilot', 'You can start today with customers and products. Next, Rodo interviews you, like an expert would, to work out the system that fits your business. Nothing else is set up until you check it and send it.', ''],
     submitted: ['Requirements sent', 'Thank you for the details. We’ll review your setup and send you an estimated timeline. Keep talking with Rodo about your day-to-day work in the meantime.', 'Keep talking with Rodo'],
     preparing: ['Preparing your modules', 'We’re preparing your modules. Keep using Rodo for your day-to-day work, ideas and plans.', 'Keep talking with Rodo'],
     ready: ['Your modules are ready', 'Your agreed modules are ready. Start using them to bring in your full business files and check the numbers with us.', ''],
@@ -1073,9 +1073,34 @@
     const j = J();
     if (j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
     const [title, text] = STAGE_TEXT[j.stage];
-    return `<aside class="ws-journey-bar" data-stage="${esc(j.stage)}"><div><p class="ws-eyebrow">${esc(title)}${j.estimateReadyBy && j.stage !== 'ready' ? ` · estimated ready by ${esc(fmtDate(j.estimateReadyBy))}` : ''}</p><p>${esc(text)}</p></div><a class="ws-btn${j.stage === 'ready' ? ' primary' : ''}" href="#setup">${j.stage === 'pilot' ? 'See your setup' : j.stage === 'ready' ? 'Start using them' : 'Track progress'}</a></aside>`;
+    const iv = S.journey?.interview?.status || 'new';
+    const go = j.stage === 'pilot' ? `<a class="ws-btn primary" href="#interview">${iv === 'new' ? 'Start the interview' : iv === 'review' ? 'Check what we noted' : 'Carry on the interview'}</a>` : `<a class="ws-btn${j.stage === 'ready' ? ' primary' : ''}" href="#setup">${j.stage === 'ready' ? 'Start using them' : 'Track progress'}</a>`;
+    return `<aside class="ws-journey-bar" data-stage="${esc(j.stage)}"><div><p class="ws-eyebrow">${esc(j.stage === 'pilot' ? 'Your system' : title)}${j.estimateReadyBy && j.stage !== 'ready' ? ` · estimated ready by ${esc(fmtDate(j.estimateReadyBy))}` : ''}</p><p>${esc(text)}</p></div>${go}</aside>`;
   }
   const CR_STATUS = { recorded: ['Recorded', ''], reviewing: ['Being reviewed', 'warn'], accepted: ['Accepted', 'good'], declined: ['Not planned', ''], live: ['Live', 'good'] };
+  /* Check one by one: long setups are read as one card at a time with a short line of thanks as the
+     owner goes, instead of one long list. Removing works as on the list; nothing else changes. */
+  let reqCheck = null;
+  function reqCheer(done, total) {
+    if (done === 0) return `Let’s read these together, one at a time. ${total} to check.`;
+    if (total - done === 1) return 'Last one. Nearly there.';
+    if (done === Math.ceil(total / 2)) return 'Halfway there. Thank you for your patience. This is what makes the setup right for your business.';
+    if (done === 1) return 'Good start. We’ll get this right together.';
+    if (total >= 10 && done % 5 === 0) return `${done} checked. You’re doing great, keep going.`;
+    return '';
+  }
+  function reqCheckView(groups) {
+    const items = groups.flatMap(g => g.items.map(i => ({ ...i, group: g.label })));
+    const total = items.length, at = Math.min(reqCheck.at, total), bar = `<div class="rq-prog" role="progressbar" aria-label="Setup items checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${at}"><i style="width:${total ? Math.round(at / total * 100) : 100}%"></i></div>`;
+    if (at >= total) return `<div class="rq-deck done">${bar}<p class="rq-cheer">All ${total} checked${reqCheck.removed ? `, ${reqCheck.removed} removed` : ''}. Thank you for your patience. We worked this out together, and it’s ready for the team.</p>
+      <div class="ws-row"><button type="button" class="ws-btn ghost" data-req-check="list">See the full list</button><button type="button" class="ws-btn primary" data-journey="submit" ${total ? '' : 'disabled'}>Send my requirements</button></div><p class="ws-small" role="status" id="journey-status"></p></div>`;
+    const i = items[at], line = reqCheer(at, total);
+    return `<div class="rq-deck">${bar}${line ? `<p class="rq-cheer">${esc(line)}</p>` : ''}
+      <div class="rq-card"><p class="rq-k"><span>${esc(i.group)}</span><span>${at + 1} of ${total}</span></p><h4>${esc(i.title)}</h4>${i.details ? `<p class="rq-d">${esc(i.details)}</p>` : ''}
+        <p class="rq-q">Is this right for your business?</p>
+        <div class="rq-btns"><button type="button" class="ws-btn ghost" data-req-remove="${esc(i.id)}">Remove</button><button type="button" class="ws-btn primary" data-req-check="next">Looks right</button></div>
+        <div class="ws-row">${at ? '<button type="button" class="ws-link" data-req-check="back">Back</button>' : ''}<button type="button" class="ws-link" data-req-check="list">See the full list</button></div></div></div>`;
+  }
   PAGES.setup = () => {
     const d = S.journey;
     if (!d) return lede('Your setup could not load. Reload to try again.');
@@ -1086,8 +1111,9 @@
     const editable = j.stage === 'pilot';
     const summary = `<section class="ws-card"><div class="ws-card-head"><h3>${editable ? 'Your proposed setup' : 'Your agreed setup'}</h3>${chip(`${d.requirements.total} item${d.requirements.total === 1 ? '' : 's'}`)}</div>
       <p class="ws-small">${editable ? 'Rodo suggests modules, reports and questions from your files and your answers. Only items you added are here. Review, remove anything that is not right, then send it.' : 'What you sent us. To change it now, ask for a change below.'}</p>
-      ${groups.map(g => `<div class="ws-req-group"><p class="ws-mod-h">${esc(g.label)}</p>${g.items.length ? `<ul class="ws-req-list">${g.items.map(i => `<li><div><strong>${esc(i.title)}</strong>${i.details ? `<small>${esc(i.details)}</small>` : ''}</div>${editable ? `<button type="button" class="ws-btn small ghost" data-req-remove="${esc(i.id)}">Remove</button>` : ''}</li>`).join('')}</ul>` : `<p class="ws-muted ws-small">${g.kind === 'open_question' ? 'Nothing open.' : editable ? 'Not covered yet. Rodo will ask about this.' : 'None.'}</p>`}</div>`).join('')}
-      ${editable ? `<div class="ws-row"><a class="ws-btn" href="#rodo">Add more with Rodo</a><button type="button" class="ws-btn primary" data-journey="submit" ${d.requirements.total ? '' : 'disabled'}>Send my requirements</button></div><p class="ws-small" role="status" id="journey-status"></p>` : ''}</section>`;
+      ${editable && reqCheck ? reqCheckView(groups) : `${editable && d.requirements.total > 1 ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-req-check="start">Check one by one</button><span class="ws-small">Easier than reading the whole list.</span></div>` : ''}${groups.map(g => `<div class="ws-req-group"><p class="ws-mod-h">${esc(g.label)}</p>${g.items.length ? `<ul class="ws-req-list">${g.items.map(i => `<li><div><strong>${esc(i.title)}</strong>${i.details ? `<small>${esc(i.details)}</small>` : ''}</div>${editable ? `<button type="button" class="ws-btn small ghost" data-req-remove="${esc(i.id)}">Remove</button>` : ''}</li>`).join('')}</ul>` : `<p class="ws-muted ws-small">${g.kind === 'open_question' ? 'Nothing open.' : editable ? 'Not covered yet. Rodo will ask about this.' : 'None.'}</p>`}</div>`).join('')}`}
+      ${editable && d.requirements.proposed ? `<p class="ws-small">${d.requirements.proposed} more noted in the interview, waiting for your check. <a href="#interview">Check them</a>.</p>` : ''}
+      ${editable && !reqCheck ? `<div class="ws-row"><a class="ws-btn" href="#interview">${S.journey?.interview?.status === 'new' ? 'Start the interview' : 'Back to the interview'}</a><button type="button" class="ws-btn primary" data-journey="submit" ${d.requirements.total ? '' : 'disabled'}>Send my requirements</button></div><p class="ws-small" role="status" id="journey-status"></p>` : ''}</section>`;
     const ready = j.stage === 'ready' ? `<section class="ws-card ws-journey-ready"><h3>Your modules are ready</h3><p>Starting them begins your three free months. Next: upload your full business files, check the imported figures with us before relying on reports, and invite your team.</p><div class="ws-row"><button type="button" class="ws-btn primary" data-journey="start">Start using my modules</button></div><p class="ws-small" role="status" id="journey-status"></p></section>` : '';
     const offer = j.freeUntil ? `<section class="ws-card"><p class="ws-eyebrow">Your offer</p><h3>Free until ${esc(fmtDate(j.freeUntil))}</h3><p class="ws-small">Started ${esc(fmtDate(j.activatedAt))} when your modules went live.</p></section>` : '';
     const u = d.usage;
@@ -1104,14 +1130,22 @@
   after.setup = main => {
     const status = (id, text) => { const el = main.querySelector(id); if (el) el.textContent = text; };
     const refresh = async () => { S.journey = await call('/api/ws/journey'); };
+    main.querySelectorAll('[data-req-check]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.reqCheck;
+      if (k === 'start') reqCheck = { at: 0, removed: 0 };
+      else if (k === 'list') reqCheck = null;
+      else if (k === 'next') reqCheck.at++;
+      else if (k === 'back') reqCheck.at = Math.max(0, reqCheck.at - 1);
+      draw(); main.querySelector('.rq-card [data-req-check=next], .rq-deck.done [data-journey=submit], [data-req-check=start]')?.focus({ preventScroll: true });
+    }));
     main.querySelectorAll('[data-req-remove]').forEach(b => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { upsert((await call(`/api/ws/r/requirement/${encodeURIComponent(b.dataset.reqRemove)}`, { status: 'removed' })).record); await refresh(); draw(); }
+      try { upsert((await call(`/api/ws/r/requirement/${encodeURIComponent(b.dataset.reqRemove)}`, { status: 'removed' })).record); if (reqCheck) reqCheck.removed++; await refresh(); draw(); }
       catch (x) { if (!x.quiet) ctx.toast(x.message); b.disabled = false; }
     }));
     main.querySelector('[data-journey="submit"]')?.addEventListener('click', async e => {
       e.target.disabled = true; status('#journey-status', 'Sending…');
-      try { S.journey = await call('/api/ws/journey/submit', {}); draw(); ctx.toast('Thank you. We’ll review your setup and let you know when your modules are ready.'); }
+      try { S.journey = await call('/api/ws/journey/submit', {}); reqCheck = null; draw(); ctx.toast('Thank you. We’ll review your setup and let you know when your modules are ready.'); }
       catch (x) { if (!x.quiet) status('#journey-status', x.message); e.target.disabled = false; }
     });
     main.querySelector('[data-journey="start"]')?.addEventListener('click', async e => {
@@ -1127,6 +1161,11 @@
       catch (x) { if (!x.quiet) status('#cr-status', x.message); btn.disabled = false; }
     });
   };
+
+  /* Your system: Rodo's requirements interview (requirements.js). */
+  const interviewApi = () => ({ call, draw, upsert, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), readFile: f => window.BLAssistant.readAttachment(f, { pdf: true }), refreshJourney: async () => { S.journey = await call('/api/ws/journey'); } });
+  PAGES.interview = () => window.BLInterview ? BLInterview.page(interviewApi()) : lede('The interview could not load. Reload the page.');
+  after.interview = main => window.BLInterview?.after(main, interviewApi());
 
   PAGES.modules = () => {
     const q = (ui.listQ.modules || '').toLowerCase();
@@ -1598,6 +1637,8 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
           if (res.pilot) ctx.adopt(res.pilot);
           S.profile = res.profile; S.records = res.records; busy = false;
           window.blTrack?.('workspace_setup');
+          // Straight on to Rodo's requirements interview.
+          if (res.profile?.journey?.stage === 'pilot') history.replaceState(history.state, '', `${location.pathname}#interview`);
           await ctx.reload();
         } catch (x) { veil?.remove(); busy = false; if (!x.quiet) { err.textContent = x.message; err.hidden = false; b.disabled = false; b.textContent = i === steps.length - 1 ? 'Open my workspace' : 'Continue'; } }
       });
@@ -1623,6 +1664,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     root.classList.add('ws');
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
+    window.BLInterview?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {
