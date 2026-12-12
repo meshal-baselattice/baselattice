@@ -96,3 +96,4 @@
   .adm-dialog-head h2{font-size:20px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.linkbtn.danger{color:#ff6b6b}

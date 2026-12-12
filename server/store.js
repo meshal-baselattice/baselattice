@@ -178,7 +178,11 @@ export async function confirmFrameworkReview(id, fw, confirmedAt) {
     return { ...fw, confirmed_at: confirmedAt };
   } catch (err) { if (err instanceof ConditionFailed) return null; throw err; }
 }
-export async function deleteSession(id) {
+/* Deleting an onboarding keeps its AI cost: a small record with the code, cost and call count
+   (and the business name only when an admin deletes a test). Monthly totals are never touched. */
+export async function deleteSession(id, { keepName = false } = {}) {
+  const before = await kv.get('SESSION', id, { consistent: true });
+  if (before && !before.deleting) await kv.put({ pk: 'DELETED_SESSION', sk: id, invite_code: before.invite_code || null, business_name: keepName ? before.business_name || null : null, status: before.status || null, spent_usd: Math.max(0, before.spent_usd || 0), calls: before.calls || 0, deleted_at: now() });
   try { await kv.update('SESSION', id, { set: { deleting: true } }, [{ exists: true }]); }
   catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
   const pilot = await rawPilot(id);
@@ -506,6 +510,7 @@ export async function logCall(row, reservation) {
   ]);
 }
 
+export const listDeletedSessions = () => kv.query('DELETED_SESSION').then(x => x.map(({ pk, sk, ...r }) => ({ id: sk, ...r })));
 export async function spend() {
   const get = async sk => { const it = await kv.get('SPEND', sk); return { usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0, mock: it?.mock_calls || 0 }; };
   const [today, m, all] = await Promise.all([get(`D#${day()}`), get(`M#${month()}`), get('ALL')]);
