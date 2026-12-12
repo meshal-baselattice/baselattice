@@ -379,7 +379,18 @@
     // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
     const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const n = (st.alerts || []).filter(a => !snoozed(a)).length;
-    const lines = [
+    // While modules are being agreed or prepared, Rodo leads the setup conversation instead of daily priorities.
+    const journey = window.BLWorkspace?.journey?.() || {}, setupStage = ['pilot', 'submitted', 'preparing', 'ready'].includes(journey.stage) ? journey.stage : '';
+    const readyBy = journey.estimateReadyBy ? new Date(`${journey.estimateReadyBy}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
+    const setupLines = {
+      pilot: ['Your workspace is ready. Let’s work out the tools and reports that fit your business.', 'Send me a sample invoice, stock list or a report you use today, and I’ll tell you what it shows. Or tell me how a normal day goes.', 'I’ll suggest modules, reports and daily questions. You add the ones that fit, then send them from Setup.'],
+      submitted: ['Thanks for sending your setup. The team is reviewing it and will send you an estimated timeline.', 'In the meantime, keep talking with me about your day-to-day work, ideas and plans. Get it out of your head and make room to focus on growth.'],
+      preparing: [`Your modules are being prepared${readyBy ? `, estimated ready by ${readyBy}` : ''}.`, 'Keep talking with me about your day-to-day work while you wait. Anything new you think of, I can note as a change request.'],
+      ready: ['Your modules are ready. Open Setup and tap “Start using my modules” to begin your three free months.'],
+    }[setupStage];
+    const SETUP_CHIPS = [['ask', 'Help me work out what I need', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'], ['file', 'Send a sample file', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5'], ['setup', 'See my setup', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11']];
+    const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
+    const lines = setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
       `${hello}! I’m ${NAME}.`,
       hasHistory ? 'What’s changed since last time? Tell me in your own words, or send me a file.' : 'Tell me what happened today in your own words, or send me a file. I’ll prepare it for you to check.',
       n ? `${n === 1 ? 'One thing needs' : `${n} things need`} your attention today. Tap “Show today’s priorities” and I’ll walk you through ${n === 1 ? 'it' : 'them'}.` : 'You can also ask me about your sales, stock, or who owes you.',
@@ -388,7 +399,7 @@
       <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
-      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : CHIPS).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <span class="rd-grow"></span>
@@ -780,6 +791,11 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'setup-quick') {
+      if (t.dataset.k === 'ask') send('Help me work out which modules, reports and daily questions my business needs.');
+      else if (t.dataset.k === 'file') host()?.querySelector('#ws-ai-file')?.click();
+      else { if (!docked()) close(); location.hash = '#setup'; }
+    }
     else if (k === 'clear-chat') {
       if (pending() || !confirm(`Clear this chat with ${NAME}? Earlier messages are hidden from the chat and ${NAME} starts fresh. Records you saved are not changed.`)) return;
       try { await api.call('/api/assistant/clear', {}); st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; paint(); api.toast('Chat cleared.'); }
