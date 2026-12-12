@@ -311,10 +311,13 @@ export async function grantAssistantCredits(id, n, base) {
   return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, granted: n }, remove: ['requested_at'] }, [{ exists: true }]));
 }
 export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
-export async function assistantMessages(id, limit = 60) {
-  const items = await kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit });
-  return items.reverse().map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
+/* Clear chat hides earlier messages from the chat and from Rodo; they stay stored (and in data
+   exports, which pass includeCleared) and can be brought back by removing the marker. */
+export async function assistantMessages(id, limit = 60, { includeCleared = false } = {}) {
+  const [items, cleared] = await Promise.all([kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit }), includeCleared ? null : kv.get(`S#${id}`, 'A#CLEARED', { consistent: true })]);
+  return items.reverse().filter(m => !cleared?.before || m.sk > cleared.before).map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
 }
+export const clearAssistantChat = id => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#CLEARED', set: { before: `A#M#${seq()}`, cleared_at: now() } }]);
 export async function addAssistantMessage(id, m) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const sk = `A#M#${seq()}`;
