@@ -8,6 +8,7 @@
 <title>Build your business plan | BaseLattice</title>
 <meta name="description" content="Know what matters, who’s responsible and what comes next. Build a plan around your business, your priorities and the way you want to grow.">
 <meta name="robots" content="noindex, nofollow">
+<link rel="preload" as="image" href="/app/assets/rodo-hd-medium.webp" fetchpriority="high">
 <link rel="icon" href="/app/assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,9 +37,9 @@
 </header>
 
 <main class="app-main onboarding-app" id="app" tabindex="-1">
-  <p class="where" id="where">Opening your plan…</p>
+  <p class="where" id="where"></p>
   <ol class="stepper" id="stepper" aria-label="Steps to your plan"></ol>
-  <div id="view" aria-busy="true"></div>
+  <div id="view" aria-busy="true"><div class="rodo-loader" role="status" aria-live="polite"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span><p>Opening your plan…</p></div></div>
   <noscript><p class="msg">Enable JavaScript to open your saved conversation and build your plan.</p></noscript>
 </main>
 

@@ -332,9 +332,9 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   }));
 
   app.get('/api/ws/export', needPilot, wrap(async (req, res) => {
-    const [profile, records, memory, messages, session] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsMemoryList(req.pilot.id), store.assistantMessages(req.pilot.id, null), store.sessionData(req.pilot.id)]);
+    const [profile, records, memory, messages, session, teamAccess, teamNotes] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsMemoryList(req.pilot.id), store.assistantMessages(req.pilot.id, null), store.sessionData(req.pilot.id), store.teamAccessList(req.pilot.id), store.teamNotes(req.pilot.id, { limit: 100000 })]);
     res.setHeader('Content-Disposition', 'attachment; filename="baselattice-workspace.json"');
-    res.json({ exported_at: stamp(), business: req.pilot.businessName, profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records, pilot: req.pilot, memory: memory.map(({ fingerprint, ...item }) => item), conversation: session.messages, frameworks: session.frameworks.map(f => ({ version: f.version, plan: JSON.parse(f.json), created_at: f.created_at, confirmed_at: f.confirmed_at || null })), assistant: messages.map(({ role, content, created_at, actions = [], sources = [] }) => ({ role, content, at: created_at, actions, sources })) });
+    res.json({ exported_at: stamp(), business: req.pilot.businessName, profile: profile && { ...profile, logo: profile.logo ? '(included as an image)' : null }, logo: profile?.logo || null, records, pilot: req.pilot, memory: memory.map(({ fingerprint, ...item }) => item), conversation: session.messages, frameworks: session.frameworks.map(f => ({ version: f.version, plan: JSON.parse(f.json), created_at: f.created_at, confirmed_at: f.confirmed_at || null })), assistant: messages.map(({ role, content, created_at, actions = [], sources = [] }) => ({ role, content, at: created_at, actions, sources })), team: { appAccess: teamAccess.map(({ gen, ...a }) => a), notes: teamNotes } });
   }));
 
   app.post('/api/ws/import-request', needPilot, wrap(async (req, res) => {

@@ -130,7 +130,7 @@ function renderGenerating() {
     <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m writing your plan now.'}</p></div></div>
     <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
       <div class="dk-sheet-in">
-        <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span></span>
+        <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span>
         <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Writing your plan'}</h2>
         <p class="gw-sub" id="gen-status" role="status" aria-live="polite">Usually about a minute. You can close this page; your plan will be here when you come back.</p>
         <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
@@ -154,7 +154,7 @@ function renderConsent() {
   // Rodo says hello in the middle; the privacy points and the agreement sit in a bottom sheet.
   view.innerHTML = `<div class="deck sp-page">
     <button class="sp-x" id="sp-close" type="button" aria-label="Save and exit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I look after what you tell me.</p></div>
+    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I look after what you tell me.</p></div>
     <section class="dk-sheet dk-in sp-sheet" aria-labelledby="consent-title">
       <div class="dk-sheet-in">
         <h1 class="dk-title" id="consent-title">Your business. Your control.</h1>
@@ -273,7 +273,7 @@ const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-h
 const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 // Rodo on the welcome screen: the live character (rodo-live.js) over the waving picture.
-const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><span class="rodo-live"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span></span></div>`;
+const WELCOME_RODO = `<div class="iv-rodo" aria-hidden="true"><span class="iv-glow"></span><span class="iv-fig"><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span></div>`;
 // Sent answers are saved on the server; an unsent draft lives only in this tab until Send succeeds.
 const savedHtml = () => (savedAt && Date.now() - savedAt < 3500 ? `<span class="iv-saved" id="iv-status" role="status">${CHECK}Saved</span>`
   : answerDraft.trim() ? `<span class="iv-priv iv-draft" id="iv-status">${LOCK}Not sent yet</span>`
@@ -852,7 +852,7 @@ function pilotReadyHtml(sheet = false) {
   // Bottom-sheet version for the chat: short, one main button, the details folded away.
   if (sheet) return `<section class="pilot-ready pr-sheet" aria-labelledby="pilot-ready-heading">
     <div class="dk-sheet-in">
-      <div class="pr-burst" aria-hidden="true"><span class="pr-hero"><span class="rodo-live"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span><span class="pr-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span></div>
+      <div class="pr-burst" aria-hidden="true"><span class="pr-hero"><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span><span class="pr-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span></div>
       <h2 class="pr-title" id="pilot-ready-heading">${prepared ? 'Your workspace is ready' : 'Your plan is approved'}</h2>
       <p class="pr-sub">${prepared ? 'I’ve turned your approved plan into first steps and roles you can start on.' : 'Set up your workspace to start on the first steps.'}</p>
       ${prepared ? `<div class="pr-stats"><div><b>${steps}</b><span>First step${steps === 1 ? '' : 's'}</span></div><div><b>${roles}</b><span>Role${roles === 1 ? '' : 's'}</span></div></div>` : ''}
@@ -1495,7 +1495,7 @@ function showBuilding() {
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
   // Calm wait: Rodo in the middle, one thin arc circling him, one short line.
-  el.innerHTML = `<div class="build-box wait-box"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span></span><h2 class="vh">Saving your approval</h2><p data-build-status>Saving your approval…</p></div>`;
+  el.innerHTML = `<div class="build-box wait-box"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span><h2 class="vh">Saving your approval</h2><p data-build-status>Saving your approval…</p></div>`;
   document.body.appendChild(el);
   return {
     status: text => { el.querySelector('[data-build-status]').textContent = text; },

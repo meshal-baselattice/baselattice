@@ -5,6 +5,15 @@
    Calm by design (docs/future-uiux/roundtable-2026-12-10/07_rodo_interaction_states.csv):
    no breathing loop and no idle glances; reduced motion is respected by the character itself. */
 (() => {
+  /* Rodo loader: Rodo inside one thin turning ring, with one short line. Use it only while something
+     really loads (the "Working" state); the ring stands still under reduced motion.
+     The same markup is written straight into onboard.html and pilot.html, so Rodo is there before
+     any script runs. RodoLoader.html(text) gives it to scripts; add 'fill' to cover the whole screen. */
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  window.RodoLoader = {
+    html: (text, extra = '') => `<div class="rodo-loader${extra ? ' ' + extra : ''}" role="status" aria-live="polite"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span><p>${esc(text)}</p></div>`,
+  };
+
   if (typeof window.Rodo !== 'function') return;
   const CALM = { art: 'hd', detail: 'medium', gloss: true, breathe: false, idle: false, blink: true, follow: true, floor: true, rim: true };
 
@@ -14,9 +23,14 @@
     const width = slot.clientWidth;
     if (!width) return;                       // not laid out yet; the resize watcher retries
     slot.dataset.rodoMounted = 'true';
+    // The still picture is the same HD artwork. It stays put until the live Rodo has his fur
+    // decoded, so there is never an empty frame while he takes over.
+    const still = slot.querySelector(':scope > img');
     try {
       const rodo = new window.Rodo(slot, { ...CALM, width, floor: slot.dataset.floor !== 'off' });
-      slot.querySelector(':scope > img')?.remove();
+      const fur = rodo.root.querySelector('.rodo-body');
+      const swap = () => still?.remove();
+      if (fur?.decode) fur.decode().then(swap, swap); else swap();
       slot.rodo = rodo;
       requestAnimationFrame(() => rodo.readSurface());
       setTimeout(() => rodo.readSurface(), 700); // after sheets finish sliding in

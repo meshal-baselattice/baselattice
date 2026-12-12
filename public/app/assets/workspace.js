@@ -1352,6 +1352,11 @@
     });
   }
 
+  // Rodo with one short line while something really loads (rodo-live.js). Plain text if Rodo is missing.
+  function loaderHtml(text, extra = '') { return window.RodoLoader ? window.RodoLoader.html(text, extra) : `<div class="ws-loading" role="status">${esc(text)}</div>`; }
+  // Phones: the keyboard opens only when the person taps a field.
+  const touch = () => matchMedia('(pointer: coarse)').matches;
+
   /* ---------- first-time setup ---------- */
   function setup() {
     const o = S.options;
@@ -1380,7 +1385,7 @@
       root.innerHTML = `<div class="ws-setup"><form class="ws-setup-card" novalidate>
         <div class="ws-steps" aria-hidden="true">${steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
         <p class="ws-kicker">Step ${i + 1} of ${steps.length}</p><h1>${title}</h1><p class="ws-muted">${sub}</p>
-        <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
+        <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" autocomplete="off" enterkeyhint="done" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
         <p class="ws-small" id="setup-save" role="status">${S.setupDraft ? 'Your saved setup is ready to continue.' : 'Your setup is saved as you go.'}</p><p class="ws-err" role="alert" hidden></p>
         <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span><button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
         <p class="ws-small ws-center">Private owner workspace. <a href="/privacy">How your information is used</a>.</p>
@@ -1403,6 +1408,8 @@
         if (part.includes('name') && !p.companyName.trim()) { err.textContent = 'Add your company name.'; err.hidden = false; form.querySelector('#pf-name').focus(); return; }
         if (part[0] === 'project' && (!String(p.projectName || '').trim() || !p.startDate)) { err.textContent = 'Add a project name and start date.'; err.hidden = false; return; }
         busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Setting up…';
+        let veil = null;
+        if (i === steps.length - 1) { document.activeElement?.blur(); root.insertAdjacentHTML('beforeend', loaderHtml('Getting your workspace ready…', 'fill')); veil = root.lastElementChild; }
         try {
           await persistDraft();
           if (i < steps.length - 1) { const previous = i; i++; try { await persistDraft(); } catch (error) { i = previous; throw error; } busy = false; paint(); return; }
@@ -1412,9 +1419,13 @@
           S.profile = res.profile; S.records = res.records; busy = false;
           window.blTrack?.('workspace_setup');
           await ctx.reload();
-        } catch (x) { busy = false; if (!x.quiet) { err.textContent = x.message; err.hidden = false; b.disabled = false; b.textContent = i === steps.length - 1 ? 'Open my workspace' : 'Continue'; } }
+        } catch (x) { veil?.remove(); busy = false; if (!x.quiet) { err.textContent = x.message; err.hidden = false; b.disabled = false; b.textContent = i === steps.length - 1 ? 'Open my workspace' : 'Continue'; } }
       });
-      setTimeout(() => form.querySelector('input:not([type=hidden]):not([type=file]),select')?.focus(), 30);
+      form.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || !touch() || e.target.tagName !== 'INPUT') return;
+        e.preventDefault(); e.target.blur();
+      });
+      if (!touch()) setTimeout(() => form.querySelector('input:not([type=hidden]):not([type=file]),select')?.focus(), 30);
     };
     paint();
   }
@@ -1440,7 +1451,8 @@
       returnVisitDays = previous > 0 ? Math.max(0, Math.floor((Date.now() - previous) / 86400000)) : 0;
       localStorage.setItem(key, String(Date.now()));
     } catch { returnVisitDays = 0; }
-    root.innerHTML = '<div class="ws-loading">Opening your workspace…</div>';
+    // Rodo is already there when the page or the setup screen put him up; keep him, no restart.
+    if (!root.querySelector('.rodo-loader')) root.innerHTML = loaderHtml('Opening your workspace…');
     try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
     // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
