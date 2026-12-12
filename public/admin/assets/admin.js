@@ -583,7 +583,7 @@ const SH = {
 };
 function inviteSheet(r, label, name) {
   if (!r?.link) return;
-  const text = `Hi${name ? ` ${name.trim()}` : ''}, here is your BaseLattice invitation. Open this link to start planning with Rodo: ${r.link}`;
+  const text = `Hi${name ? ` ${name.trim()}` : ''}, here is your BaseLattice invitation. Open this link to start planning with Rodo: ${r.link}` + (D?.iosAppUrl ? ` Prefer your iPhone? Get the BaseLattice app (${D.iosAppUrl}) and enter code ${r.code}.` : '');
   const enc = encodeURIComponent;
   const status = r.existing ? 'This invite already existed. No new email was sent.'
     : r.email?.sent ? `Emailed to ${r.email.to}. Inbox delivery is not confirmed.`

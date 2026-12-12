@@ -10,6 +10,9 @@ const client = mailEnabled ? new SESv2Client({ region: m.region }) : null;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SITE = () => config.publicUrl || 'https://baselattice.com';
+/* The BaseLattice iPhone app on the App Store. Empty until Apple approves the app; then set it, and the
+   invitation email and the admin's invite message say "Prefer your iPhone? Get the app". */
+export const IOS_APP_URL = '';
 
 /* Brand: black, white type, Geist, one green "ready" signal, a white button. Built with tables
    and inline styles so it looks the same in Gmail, Outlook and Apple Mail. */
@@ -62,6 +65,9 @@ function codeBlock(code, link, expiry, button = 'Start with Rodo') {
 </td></tr></table>`;
 }
 
+const appText = () => IOS_APP_URL ? `\nPrefer your iPhone? Get the BaseLattice app and enter the same code: ${IOS_APP_URL}\n` : '';
+const appHtml = () => IOS_APP_URL ? `<p style="${P}">Prefer your iPhone? <a href="${esc(IOS_APP_URL)}" style="color:#ffffff;font-weight:600">Get the BaseLattice app</a> and enter the same code.</p>` : '';
+
 async function send({ to, subject, text, html, replyTo }) {
   if (!mailEnabled) return { sent: false, reason: 'Email is not set up.' };
   try {
@@ -106,7 +112,7 @@ ${tryIt}
 Your code: ${code}
 Try Rodo: ${link}
 Your code is filled in. Confirm on the next page to begin.
-${expiry} Keep your code private.
+${expiry} Keep your code private.${appText()}
 
 ${access}
 
@@ -120,7 +126,7 @@ The BaseLattice team${textFooter(site)}`;
 <p style="${P}">Thanks for helping us try ${rodo} early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.</p>
 <p style="${P};margin-bottom:8px">${esc(tryIt)}</p>
 ${codeBlock(code, link, expiry, 'Try Rodo')}
-<p style="${P}">${esc(access)}</p>
+${appHtml()}<p style="${P}">${esc(access)}</p>
 <p style="${P}">${esc(saved)}</p>
 <p style="${P}">After you’ve tried it, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> with what felt useful or confusing. Your feedback will help us improve ${rodo}.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
@@ -138,7 +144,7 @@ ${how}
 Your code: ${code}
 Start with Rodo: ${link}
 Your code is filled in. Confirm on the next page to begin.
-${expiry} Keep your code private.
+${expiry} Keep your code private.${appText()}
 
 ${access}
 
@@ -152,7 +158,7 @@ The BaseLattice team${textFooter(site)}`;
 <p style="${P}">Your early-access request for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b> is approved. Meet ${rodo}, your AI business companion from BaseLattice.</p>
 <p style="${P};margin-bottom:8px">${esc(how)}</p>
 ${codeBlock(code, link, expiry)}
-<p style="${P}">${esc(access)}</p>
+${appHtml()}<p style="${P}">${esc(access)}</p>
 <p style="${P}">${esc(saved)}</p>
 <p style="${P}">For help getting started, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
