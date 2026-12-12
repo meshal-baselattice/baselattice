@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.baselattice.app"],
+        "components": [
+          { "/": "/start", "?": { "code": "?*" }, "comment": "owner invitation" },
+          { "/": "/join", "comment": "teammate invitation" },
+          { "/": "/pilot", "?": { "token": "?*" }, "comment": "one-use sign-in link" },
+          { "/": "/pilot/*", "comment": "workspace address" },
+          { "/": "/resume/*", "comment": "private planning link" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <!-- After App Store approval, uncomment with the app's ID (see assets/ios-app.js):
+  <meta name="apple-itunes-app" content="app-id=APP_STORE_ID, app-argument=https://baselattice.com/join"> -->
+  <title>Join your team | BaseLattice</title>
+  <meta name="description" content="Your manager invited you to their team on BaseLattice. Get the iPhone app and enter your code.">
+  <link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/marketing.css">
+  <script src="/assets/ios-app.js" defer></script>
+  <style>
+    .jn{min-height:calc(100svh - 64px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 20px 64px}
+    .jn img.rodo{width:auto;height:160px;margin:0 0 20px}
+    .jn h1{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.08;letter-spacing:-.03em}
+    .jn .lead{max-width:36ch;margin:14px auto 22px;color:#a9a9a9;font-size:16px;line-height:1.5}
+    .jn .pill{display:inline-block;margin:0 0 26px;padding:12px 22px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid #333;font:600 22px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.08em;color:#f5f5f5}
+    .jn ol{list-style:none;margin:0 auto 26px;padding:0;max-width:340px;text-align:left;display:grid;gap:14px}
+    .jn li{display:flex;gap:14px;align-items:flex-start;color:#e6e6e6;font-size:16px;line-height:1.45}
+    .jn li b{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#1a1a1a;border:1px solid #333;font-size:14px}
+    .jn .row{display:flex;flex-direction:column;gap:12px;align-items:center}
+    .jn .row a{display:inline-flex;align-items:center;justify-content:center;min-height:50px;min-width:260px;padding:0 22px;border-radius:999px;font-weight:600;text-decoration:none}
+    .jn .get{background:#f2f2f2;color:#050505}
+    .jn .open{border:1px solid #333;color:#e6e6e6}
+    .jn .soon{max-width:34ch;color:#a9a9a9;font-size:14px;line-height:1.5;margin:0}
+    .jn .row a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+  </style>
+</head>
+<body class="marketing">
+<header class="site-header">
+  <div class="shell header-inner" style="justify-content:center">
+    <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="/assets/logo-lockup-sm.png" width="960" height="239" alt="BaseLattice"></a>
+  </div>
+</header>
+<main id="main" class="jn">
+  <img class="rodo" src="/assets/rodo-wave.webp" width="436" height="520" alt="">
+  <h1>Join your team</h1>
+  <p class="lead">Your manager invited you to their business on BaseLattice. You’ll see the tasks that are yours and can send notes to Rodo, the team’s assistant.</p>
+  <p class="pill" id="code" hidden></p>
+  <ol>
+    <li><b>1</b><span>Get the BaseLattice app for iPhone.</span></li>
+    <li><b>2</b><span>Open it and choose <strong>Join my team</strong>.</span></li>
+    <li><b>3</b><span>Enter the code above. It works once and expires after 7 days.</span></li>
+  </ol>
+  <div class="row">
+    <span data-ios-app hidden><a class="get" data-ios-app-link href="#">Get the app on the App Store</a></span>
+    <a class="open" id="open" href="baselattice://join">I have the app: open it</a>
+    <p class="soon" data-ios-app-soon>The iPhone app is coming to the App Store soon. Keep this code: your manager can send a new one if it expires.</p>
+  </div>
+</main>
+<script>
+  // Show the code from the link, and pass it to the app when it is already installed.
+  const code = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+  if (code) {
+    document.getElementById('code').textContent = code;
+    document.getElementById('code').hidden = false;
+    document.getElementById('open').href = `baselattice://join?code=${encodeURIComponent(code)}`;
+  }
+</script>
+</body>
+</html>
