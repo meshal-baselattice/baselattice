@@ -57,6 +57,19 @@ Rules for shared code:
 
 Never push a branch named `main`: GitHub deploys `main` to the live site automatically.
 
+## Modules are data, not code
+
+Optional modules are different for every client and are agreed in conversation with Rodo. They are
+defined as a versioned config per workspace, and the web and the iPhone app (`baselattice-app`)
+draw them with one generic renderer. **Read `docs/module-config/SPEC.md` before you work on
+modules, records, fields, reports, the manifest or any module screen.**
+- Never hand-build a screen for an optional module. Change the config, or add a building block.
+- The AI chooses from the spec's closed lists (field kinds, views, blocks, actions). It never writes
+  UI code or picks colours and fonts.
+- To add a field kind, view, block or action, update the spec first, then build it on the server,
+  the web renderer and the iPhone renderer. Tell the person which of these still need it.
+- Field keys are never renamed or reused. Hide a field instead of removing it.
+
 ## Standing rules
 
 - Mobile first. Plain, calm wording. Onboarding-led. AI cost capped. Privacy visible.
