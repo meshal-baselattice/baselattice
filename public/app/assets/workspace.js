@@ -338,6 +338,8 @@
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
     draw();
+    // Setup changes from Rodo's Add cards and from the team, so pages that show it fetch the latest.
+    if (['now', 'modules', 'setup'].includes(route)) { const at = route; call('/api/ws/journey').then(j => { S.journey = j; if (route === at) draw(); }).catch(() => {}); }
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
     window.scrollTo(0, 0);
     if (query.has('record')) {
