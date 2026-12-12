@@ -115,7 +115,9 @@ const s3 = new S3Client({ region: REGION });
 console.log(`\nUploading ${uploads.length} ${target} files…`);
 for (const { key, file } of uploads) {
   const ext = path.extname(file).toLowerCase();
-  await s3.send(new PutObjectCommand({ Bucket: core.SiteBucketName, Key: key, Body: fs.readFileSync(file), ContentType: TYPES[ext] || 'application/octet-stream',
+  // Apple reads /.well-known/apple-app-site-association as JSON; it has no file extension.
+  const type = key.startsWith('.well-known/') ? 'application/json' : TYPES[ext] || 'application/octet-stream';
+  await s3.send(new PutObjectCommand({ Bucket: core.SiteBucketName, Key: key, Body: fs.readFileSync(file), ContentType: type,
     CacheControl: /^\.(png|jpe?g|webp|svg|ico|woff2)$/.test(ext) ? 'public, max-age=86400' : 'no-cache' }));
 }
 const versionKey = APPS[target].versionKey;
