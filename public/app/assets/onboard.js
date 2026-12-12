@@ -124,16 +124,20 @@ function renderGenerating() {
   const redraft = !!S.framework;
   const startedAt = Date.parse(S.generation?.startedAt);
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
+  // Rodo's last message stays in the chat; the wait itself is a bottom sheet: Rodo with one thin arc turning around him.
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead('writing your plan…')}
-    <div class="dk-thread"><section class="gen-chat" aria-labelledby="gen-h">
-      <div class="say ai tail"><p><span id="gen-h">${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m writing your plan now.'}</span></p></div>
-      <div class="say ai typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-      <p class="iv-sys" id="gen-status" role="status" aria-live="polite">Usually about a minute. You can close this page; your plan will be here when you come back.</p>
-      <p class="gen-time" id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</p>
-      <p class="msg" id="gen-connection" hidden></p>
-      <p class="gen-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></p>
-    </section></div></div>`;
+    <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m writing your plan now.'}</p></div></div>
+    <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
+      <div class="dk-sheet-in">
+        <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><img src="/app/assets/rodo-wave.webp" width="436" height="520" alt="" decoding="async"></span>
+        <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Writing your plan'}</h2>
+        <p class="gw-sub" id="gen-status" role="status" aria-live="polite">Usually about a minute. You can close this page; your plan will be here when you come back.</p>
+        <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
+        <p class="msg" id="gen-connection" hidden></p>
+      </div>
+      <div class="gw-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></div>
+    </section></div>`;
   bindDeckHead();
   $('gen-check').addEventListener('click', checkGeneration);
   $('gen-later').addEventListener('click', () => $('save-exit').click());
@@ -1282,25 +1286,22 @@ function renderFramework() {
   const list = items => `<ul class="dk-list">${items.join('')}</ul>`;
   const item = (title, sub, extra = '') => `<li><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${extra}</li>`;
   const cards = [
-    { kind: 'look', ico: 'look', label: 'Your business', title: f.business_name || S.businessName || 'Your business',
+    { kind: 'look', ico: 'look', label: 'Your business', say: 'First, your business in one line.', title: f.business_name || S.businessName || 'Your business',
       body: `<p class="dk-lead">${esc(f.one_line)}</p>${list([item('How you make money', f.how_it_makes_money)])}` },
-    { kind: 'look', ico: 'win', label: 'What makes you win', title: f.strategy.name,
-      body: `<p class="dk-lead">${esc(f.strategy.what_you_offer)}</p>${more('Why it wins, and where it can cost you', list([item('Why it wins', f.strategy.why_it_wins), item('Where it can cost you', f.strategy.where_it_can_cost)]))}` },
-    { kind: 'look', ico: 'flow', label: 'How work moves', title: `${f.stages.length} steps, start to finish`,
+    { kind: 'look', ico: 'win', label: 'Why customers pick you', say: 'This is why I think customers pick you.', title: f.strategy.name,
+      body: `<p class="dk-lead">${esc(f.strategy.what_you_offer)}</p>${more('Why it works, and where it can cost you', list([item('Why it works', f.strategy.why_it_wins), item('Where it can cost you', f.strategy.where_it_can_cost)]))}` },
+    { kind: 'look', ico: 'flow', label: 'How a job runs', say: 'This is how a job runs, from start to finish.', title: `${f.stages.length} steps, start to finish`,
       body: `<ol class="dk-list dk-num">${f.stages.map(st => `<li><b>${esc(st.name)}</b><span>${esc(st.what_happens)}</span></li>`).join('')}</ol>` },
-    { kind: 'look', ico: 'watch', label: 'Watch for', title: f.signals.length === 1 ? 'One warning sign' : `${f.signals.length} warning signs`,
-      body: list(f.signals.map((sig, i) => { const p = findPlay(sig, i); return item(sig.name, `Act when: ${sig.act_when}`, p ? more('What to do', `<p>${esc(p.next_move)}</p><p class="dk-meta">${esc(p.owner_role)} · ${esc(p.due)}</p>`) : ''); })) },
-    { kind: 'look', ico: 'numbers', label: 'Your numbers', title: 'What to keep an eye on',
+    { kind: 'look', ico: 'watch', label: 'Warning signs', say: 'These are the warning signs I’ll help you watch.', title: f.signals.length === 1 ? 'One thing to watch' : `${f.signals.length} things to watch`,
+      body: list(f.signals.map((sig, i) => { const p = findPlay(sig, i); return item(sig.name, `Act if: ${sig.act_when}`, p ? more('What to do', `<p>${esc(p.next_move)}</p><p class="dk-meta">${esc(p.owner_role)} · ${esc(p.due)}</p>`) : ''); })) },
+    { kind: 'look', ico: 'numbers', label: 'Your numbers', say: 'These are the numbers worth checking.', title: 'Numbers to keep an eye on',
       body: list(f.measures.map(m => item(m.name, m.how_to_measure))) },
-    { kind: 'look', ico: 'start', label: 'Start here', title: f.first_workflow.name,
+    { kind: 'look', ico: 'start', label: 'Where to start', say: 'This is where I’d start. Tick each step when it’s done.', title: f.first_workflow.name,
       body: `<p class="dk-lead">${esc(f.first_workflow.why_first)}</p><ul class="dk-list dk-todo">${f.first_workflow.steps.map((st, i) => `<li><label><input type="checkbox" data-step="${i}" ${steps.includes(i) ? 'checked' : ''}><span>${esc(st)}</span></label></li>`).join('')}</ul>${more('Who does what', list(f.roles.map(r => item(r.role, r.responsibilities))))}` },
-    ...f.assumptions.map((a, i) => ({ kind: 'check', ico: 'check', i, label: `Quick check ${i + 1} of ${f.assumptions.length}`, title: /\?\s*$/.test(a) ? a : 'Is this right?', body: /\?\s*$/.test(a) ? '' : `<p class="dk-quote">${esc(a)}</p>` })),
+    ...f.assumptions.map((a, i) => ({ kind: 'check', ico: 'check', i, label: `My guess ${i + 1} of ${f.assumptions.length}`, title: /\?\s*$/.test(a) ? a : 'Is this right?', body: /\?\s*$/.test(a) ? '' : `<p class="dk-quote">${esc(a)}</p>` })),
     { kind: 'final', ico: 'final', label: 'Last step', title: 'Approve your plan' },
   ];
   const last = cards.length - 1;
-  // What Rodo says when he sends each part of the plan.
-  const SAYS = { 'Your business': 'Here’s how I understand your business.', 'What makes you win': 'This is what makes you win.', 'How work moves': 'This is how work moves, start to finish.',
-    'Watch for': 'These are the warning signs I’d watch for you.', 'Your numbers': 'These are the numbers worth keeping an eye on.', 'Start here': 'This is where I’d start. Tick the steps off as you go.' };
   // Notes the owner types or says stay on this device until they send them to Rodo.
   const notesKey = `${deckKey}-notes`, seenKey = `${deckKey}-seen`;
   let notes = {}, seen = [];
@@ -1333,7 +1334,7 @@ function renderFramework() {
     const canApprove = !pending && !reviewError && !open.length && !nChanges;
     const earlier = S.messages?.length ? `<details class="dk-earlier"><summary>Show our earlier chat (${S.messages.length} messages)</summary>${S.messages.map(m => m.role === 'user' ? `<div class="say me">${esc(m.content)}</div>` : `<div class="say ai"><p>${esc(m.content)}</p></div>`).join('')}</details>` : '';
     let sheet = null;
-    let thread = `${earlier}${rodo(`Your plan is ready. I’ll show it to you one part at a time. If anything is off, just tell me: type it, or hold the mic.`)}`;
+    let thread = `${earlier}${rodo(`Your plan is ready. Let’s go through it together, one part at a time.`)}${rodo(`For each part, tap <b>Yes</b> if I got it right, or <b>No</b> and tell me what to change. Nothing is final until you approve it at the end.`)}`;
     for (let k = 0; k <= deckAt; k++) {
       const c = cards[k], now = k === deckAt;
       if (c.kind === 'final') {
@@ -1341,28 +1342,29 @@ function renderFramework() {
           ...cardNotes.map(j => `<li class="chg"><button type="button" data-goto="${j}"><i aria-hidden="true">${PEN_ICON}</i><span><b>${j === last ? 'Also' : esc(cards[j].label)}</b> ${esc(notes[j])}</span></button></li>`),
           ...f.assumptions.map((a, i) => { const j = cards.findIndex(x => x.i === i); return `<li class="${checks[i] === 'right' ? 'ok' : checks[i] === 'change' ? 'chg' : 'open'}"><button type="button" data-goto="${j}"><i aria-hidden="true">${checks[i] === 'right' ? LOOK_ICON : checks[i] === 'change' ? PEN_ICON : ''}</i><span>${esc(a)}${checks[i] === 'change' && notes[j] ? `<em>${esc(notes[j])}</em>` : ''}</span></button></li>`; }),
         ];
-        const line = pending ? 'Saving your answers…' : reviewError ? esc(reviewError) : open.length ? `Nearly there. ${open.length} quick check${open.length === 1 ? '' : 's'} still to answer.` : nChanges ? `Thanks. I’ve noted ${nChanges} change${nChanges === 1 ? '' : 's'}. Send ${nChanges === 1 ? 'it' : 'them'} and I’ll update your plan, then you approve it.` : 'That’s everything. Ready to approve your plan? Next, it becomes tasks and roles in your workspace.';
-        const btn = open.length ? `<button class="dk-go" type="button" data-goto="${cards.findIndex(x => x.i === open[0])}">Answer the next check</button>`
+        const line = pending ? 'Saving your answers…' : reviewError ? esc(reviewError) : open.length ? `Nearly there. ${open.length === 1 ? 'One guess' : `${open.length} guesses`} still to check.` : nChanges ? `Thanks. I’ve noted ${nChanges} change${nChanges === 1 ? '' : 's'}. Send ${nChanges === 1 ? 'it' : 'them'} and I’ll update your plan, then you approve it.` : 'That’s everything. Happy with your plan? When you approve it, I’ll set up your workspace with your first steps.';
+        const btn = open.length ? `<button class="dk-go" type="button" data-goto="${cards.findIndex(x => x.i === open[0])}">Check the next guess</button>`
           : nChanges ? (S.revisionsLeft ? `<button class="dk-go" type="button" id="revise">${PEN_ICON}Send changes to ${Voice.NAME}</button>` : `<span class="dk-note">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</span>`)
           : `<button class="dk-go${canApprove ? ' dk-magic' : ''}" type="button" id="confirm" ${canApprove ? '' : 'disabled'}>${canApprove ? `<span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Approve my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>` : `${SPARK}Approve my plan`}</button>`;
         thread += rodo(line, '', '', 'dk-now');
-        sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few checks left' : 'Your changes'}</h2>${rows.length ? `<ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}</div>`, main: btn };
+        sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few guesses left to check' : 'Your changes'}</h2>${canApprove ? `<ol class="dk-next" aria-label="What happens next"><li><b>1</b><span>I turn your plan into first steps and who does them.</span></li><li><b>2</b><span>Your workspace opens, ready to use.</span></li></ol>` : ''}${rows.length ? `<p class="dk-sub">${canApprove ? 'You told me these are right' : 'Your answers'}</p><ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}</div>`, main: btn };
         continue;
       }
-      const say = c.kind === 'check' ? `Quick check ${c.i + 1} of ${f.assumptions.length}: is this right?` : SAYS[c.label] || '';
+      const say = c.kind === 'check' ? (c.i === 0 ? 'Now a few things I had to guess. Are they right?' : 'Next guess. Is this right?') : c.say || '';
       const v = c.kind === 'check' ? checks[c.i] : null;
       thread += rodo(esc(say), mini(c, k), '', now ? 'dk-now' : '');
       if (now) {
-        const body = c.kind === 'check' ? `<div class="dk-attach dk-check"><div class="dk-top">${dkIcon('check')}<p class="dk-label">${esc(c.label)}</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${esc(f.assumptions[c.i])}</h2><p class="dk-lead">Is this right? If not, tell me what’s different.</p></div>` : cardHtml(c, k);
+        const body = c.kind === 'check' ? `<div class="dk-attach dk-check"><div class="dk-top">${dkIcon('check')}<p class="dk-label">${esc(c.label)}</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${esc(f.assumptions[c.i])}</h2><p class="dk-lead">I guessed this. Is it true for your business?</p></div>` : cardHtml(c, k);
         const yours = notes[k] ? `<div class="dk-yours"><p><b>Your change</b>${esc(notes[k])}</p><button class="linkbtn" type="button" data-undo>Remove</button></div>` : '';
-        const main = notes[k] || v === 'change' ? `<button class="dk-go" type="button" data-next>Next</button>`
-          : c.kind === 'look' ? `<button class="dk-go" type="button" data-next>${LOOK_ICON}Looks right</button>`
-          : `<button class="dk-go" type="button" data-check="${c.i}" data-v="right">${LOOK_ICON}That’s right</button>`;
+        const no = S.revisionsLeft ? `<button class="dk-no" type="button" data-change>No, change it</button>` : '';
+        const main = notes[k] || v === 'change' ? `<button class="dk-go dk-yes" type="button" data-next>Next</button>`
+          : c.kind === 'look' ? `${no}<button class="dk-go dk-yes" type="button" data-next>${LOOK_ICON}Yes, that’s right</button>`
+          : `${no}<button class="dk-go dk-yes" type="button" data-check="${c.i}" data-v="right">${LOOK_ICON}Yes, that’s right</button>`;
         sheet = { body: body + yours, main };
       }
       if (notes[k]) thread += me(`${esc(notes[k])}`, now ? undefined : k);
-      else if (!now && c.kind === 'look') thread += me(`${LOOK_ICON} Looks right`, k);
-      else if (!now && v === 'right') thread += me(`${LOOK_ICON} That’s right`, k);
+      else if (!now && c.kind === 'look') thread += me(`${LOOK_ICON} Yes, that’s right`, k);
+      else if (!now && v === 'right') thread += me(`${LOOK_ICON} Yes, that’s right`, k);
       else if (!now && v === 'change') thread += me('Needs a change', k);
     }
     if (thinking) thread += `<div class="say ai tail typing-say" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
@@ -1370,7 +1372,7 @@ function renderFramework() {
     const canTalk = Voice.canListen && S.revisionsLeft;
     const composer = !S.revisionsLeft ? '' : `<form class="dk-comp" id="dk-comp">
         <label class="vh" for="dk-say">Message ${Voice.NAME}</label>
-        <textarea id="dk-say" rows="1" maxlength="600" placeholder="${c.kind === 'final' ? `Anything else to change?` : `Tell ${Voice.NAME} what to change`}">${esc(draft)}</textarea>
+        <textarea id="dk-say" rows="1" maxlength="600" placeholder="${c.kind === 'final' ? `Anything else to change?` : `Or type what to change`}">${esc(draft)}</textarea>
         <button class="rz-btn rz-go dk-send" type="submit" aria-label="Send" ${draft.trim() || !canTalk ? '' : 'hidden'}>${Voice.ICONS.SEND}</button>
         ${canTalk ? `<button class="rz-btn rz-go rz-hold dk-mic" id="dk-mic" type="button" aria-label="Hold to talk, release to send" ${draft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>` : ''}
         <div class="rec dk-rec" id="dk-rec" hidden><span class="rec-dot" aria-hidden="true"></span><span class="rec-text" id="dk-rec-text" aria-live="polite">Listening…</span></div>
@@ -1380,10 +1382,9 @@ function renderFramework() {
     const sheetHtml = !showSheet ? '' : `<section class="dk-sheet${anim ? ' dk-in' : ''}" id="dk-sheet" aria-label="Part ${deckAt + 1} of your plan">
         <button class="dk-grab" type="button" data-hide aria-label="Hide this card"><i></i></button>
         <div class="dk-sheet-in">${sheet.body}</div>
-        <div class="dk-acts">${S.revisionsLeft ? `<button class="dk-dots" type="button" data-more aria-label="More options" aria-expanded="${menuOpen}">${MORE_ICON}</button>` : ''}${sheet.main}</div>
-        ${menuOpen ? `<div class="dk-pop" role="menu"><button type="button" role="menuitem" data-change>${PEN_ICON}Change something</button><button type="button" role="menuitem" data-hide>Hide this card</button></div>` : ''}
+        <div class="dk-acts">${sheet.main}</div>
       </section>`;
-    const line = thinking ? 'typing…' : c.kind === 'final' ? (canApprove ? 'ready when you are' : 'your plan · last step') : `your plan · ${deckAt + 1} of ${cards.length}`;
+    const line = thinking ? 'typing…' : c.kind === 'final' ? (canApprove ? 'ready when you are' : 'checking your plan · last step') : `checking your plan · ${deckAt + 1} of ${cards.length}`;
     view.innerHTML = `<div class="deck dk-chat iv">
       ${deckHead(line)}
       <div class="dk-prog" role="progressbar" aria-label="Your plan" aria-valuemin="0" aria-valuemax="${cards.length}" aria-valuenow="${deckAt + 1}"><i style="width:${((deckAt + 1) / cards.length) * 100}%"></i></div>
@@ -1423,7 +1424,7 @@ function renderFramework() {
     form.addEventListener('submit', e => { e.preventDefault(); addNote(ta.value); });
     if (!mic) return;
     let r = null;
-    const show = on => { rec.hidden = !on; form.classList.toggle('recording', on); mic.classList.toggle('on', on); const hl = view.querySelector('.dk-head .iv-head-t span'); if (hl) hl.textContent = on ? 'listening…' : `your plan · ${deckAt + 1} of ${cards.length}`; };
+    const show = on => { rec.hidden = !on; form.classList.toggle('recording', on); mic.classList.toggle('on', on); const hl = view.querySelector('.dk-head .iv-head-t span'); if (hl) hl.textContent = on ? 'listening…' : `checking your plan · ${deckAt + 1} of ${cards.length}`; };
     const stop = sendIt => {
       if (!r) return; const x = r; r = null; show(false);
       if (!sendIt) { Voice.abort(); return; }
@@ -1459,7 +1460,7 @@ function renderFramework() {
     if (t.closest('[data-more]')) { menuOpen = !menuOpen; return draw(); }
     if (t.closest('[data-hide]')) { sheetOpen = false; menuOpen = false; return draw(); }
     if (t.closest('[data-open]')) { sheetOpen = true; return draw(); }
-    if (t.closest('[data-change]')) { menuOpen = false; draw(); const ta = $('dk-say'); if (ta) { ta.focus(); ta.placeholder = `What should ${Voice.NAME} change?`; } return; }
+    if (t.closest('[data-change]')) { menuOpen = false; draw(); const ta = $('dk-say'); if (ta) { ta.focus(); ta.placeholder = cards[deckAt].kind === 'check' ? 'What’s true instead?' : 'What should I change?'; view.querySelector('.dk-comp')?.classList.add('is-asking'); } return; }
     if (menuOpen && !t.closest('.dk-pop')) { menuOpen = false; draw(); }
     const g = t.closest('[data-goto]'); if (g) { deckAt = Number(g.dataset.goto); draft = ''; sheetOpen = true; menuOpen = false; return draw(); }
     if (t.closest('[data-undo]')) { const c = cards[deckAt]; delete notes[deckAt]; saveNotes(); if (c.kind === 'check') { delete checks[c.i]; queued = true; flush(); } return draw(); }
