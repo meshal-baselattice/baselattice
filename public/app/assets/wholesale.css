@@ -94,3 +94,11 @@
 .wh-settle input { width: 72px; text-align: right; }
 .wh-settle tr.wh-over td { color: var(--bad, #e5484d); }
 .wh-shops th:last-child, .wh-shops td:last-child { padding-left: 28px; }
+
+/* Bids: convert box; credit note: restock tick */
+.wh-convert { margin-top: 12px; padding: 12px; border: 1px solid var(--line, #e3e7e5); border-radius: 10px; background: var(--soft, #f6f8f7); }
+.wh-convert p { margin: 0 0 8px; }
+.wh-check { display: flex; gap: 10px; align-items: center; justify-content: flex-start; margin: 12px 0 4px; font-size: 14px; }
+.wh-check input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; padding: 0; }
+.wh-check small { color: var(--mute, #6e7672); margin-left: 4px; }
+.wh-sheet .ws-table-wrap { flex-shrink: 0; }

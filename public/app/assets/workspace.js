@@ -210,6 +210,25 @@
   const billOpen = b => b.status === 'unpaid';
   const billLate = b => billOpen(b) && b.due && b.due < today();
   const sum = (list, f = r => r.amount) => list.reduce((a, r) => a + (Number(f(r)) || 0), 0);
+  /* Two currencies: the business sells in the workspace currency and may buy in another (purchase
+     currency, set in Settings). Supplier bills and purchase orders are saved in the purchase currency.
+     Totals that mix them convert at the rate saved on each bill, else the default rate. */
+  const PEGS = { USD: 1, AED: 3.6725, SAR: 3.75, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };
+  const pegRate = (from, to) => from === to ? 1 : PEGS[from] && PEGS[to] ? Math.round(PEGS[to] / PEGS[from] * 1e6) / 1e6 : null;
+  const sellCur = () => S.profile?.currency || 'AED';
+  const buyCur = () => S.profile?.purchaseCurrency || sellCur();
+  const twoCur = () => buyCur() !== sellCur();
+  const fxRate = () => twoCur() ? (Number(S.profile?.fxRate) > 0 ? Number(S.profile.fxRate) : pegRate(buyCur(), sellCur())) : 1;
+  const conv = (amount, r, to) => {
+    const v = Number(amount) || 0, from = r?.currency || sellCur();
+    if (from === to) return v;
+    const rate = Number(r?.fx_rate) || (from === buyCur() && to === sellCur() || from === sellCur() && to === buyCur() ? fxRate() : null);
+    if (rate && from === buyCur() && to === sellCur()) return v * rate;
+    if (rate && from === sellCur() && to === buyCur()) return v / rate;
+    const peg = pegRate(from, to);
+    return peg ? v * peg : 0;
+  };
+  const curApi = { sell: sellCur, buy: buyCur, two: twoCur, rate: fxRate, peg: pegRate, conv };
   /* Part-payments (roundtable step 4): what is still owed. Same rule as server/money.js. */
   const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
   const paidSoFar = r => r2((r.payments || []).filter(p => p.kind !== 'write_off').reduce((a, p) => a + (Number(p.amount) || 0), 0));
@@ -233,11 +252,11 @@
     const bills = all('bill').filter(b => inRange(billDate(b)) && pj(b));
     const ents = all('entry').filter(e => inRange(e.date) && pj(e));
     const income = sum(inv) + sum(ents.filter(e => e.kind === 'income'));
-    const costs = sum(bills) + sum(ents.filter(e => e.kind === 'cost'));
+    const costs = sum(bills, b => conv(b.amount, b, sellCur())) + sum(ents.filter(e => e.kind === 'cost'));
     const incCats = {}, costCats = {};
     if (inv.length) incCats['Invoices'] = sum(inv);
     for (const e of ents.filter(e => e.kind === 'income')) incCats[e.category] = (incCats[e.category] || 0) + Number(e.amount);
-    for (const b of bills) { const c = b.category || 'Other bills'; costCats[c] = (costCats[c] || 0) + Number(b.amount); }
+    for (const b of bills) { const c = b.category || 'Other bills'; costCats[c] = (costCats[c] || 0) + conv(b.amount, b, sellCur()); }
     for (const e of ents.filter(e => e.kind === 'cost')) costCats[e.category] = (costCats[e.category] || 0) + Number(e.amount);
     return { income, costs, profit: income - costs, incCats, costCats };
   }
@@ -778,12 +797,12 @@
     const invs = all('invoice').filter(i => invOpen(i) && bal(i) > 0), bills = all('bill').filter(b => billOpen(b) && bal(b) > 0);
     if (!invs.length && !bills.length) return '';
     const inSoon = sum(invs.filter(i => i.due && i.due >= t && i.due <= end), bal), inLate = sum(invs.filter(invLate), bal);
-    const outSoon = sum(bills.filter(b => b.due && b.due <= end), bal);
+    const outSoon = sum(bills.filter(b => b.due && b.due <= end), b => conv(bal(b), b, sellCur()));
     const gap = inSoon - outSoon;
     return `<section class="ws-card ws-next14" aria-labelledby="n14-h"><div class="ws-card-head"><h3 id="n14-h">Next 14 days</h3><span class="ws-small">to ${esc(fmtDate(end))}</span></div>
       <dl class="ws-n14"><div><dt>Customers due to pay</dt><dd>${money(inSoon)}</dd></div><div><dt>Bills to pay${bills.some(billLate) ? ', including late' : ''}</dt><dd>${money(outSoon)}</dd></div><div class="${gap < 0 ? 'bad' : ''}"><dt>${gap < 0 ? 'Bills exceed expected payments by' : 'Expected payments exceed bills by'}</dt><dd>${money(Math.abs(gap))}</dd></div></dl>
       ${inLate ? `<p class="ws-small">Also ${money(inLate)} is already late from customers and not counted above.</p>` : ''}
-      <p class="ws-small">From the amounts left on your recorded invoices and bills. This is not your bank balance, and customers may pay late.</p></section>`;
+      <p class="ws-small">From the amounts left on your recorded invoices and bills${twoCur() ? `; ${esc(buyCur())} bills are shown in ${esc(sellCur())} at the rate saved on each bill` : ''}. This is not your bank balance, and customers may pay late.</p></section>`;
   }
   PAGES['money-in'] = () => {
     const invs = all('invoice'), open = invs.filter(invOpen);
@@ -803,7 +822,9 @@
     const head = moneyTabs() + lede('Keep upcoming costs in view. Record each payment you make; a bill is marked paid when nothing is left.');
     if (!bills.length) return head + empty('Add a bill to keep upcoming payments in view.', 'bill', importHint);
     const s7 = addDays(today(), 7), s30 = addDays(today(), 30);
-    return head + nextDaysCard() + `<div class="ws-tiles">${tile('Late', money(sum(open.filter(billLate), bal)), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7), bal)))}${tile('Due in 30 days', money(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30), bal)))}${tile('All unpaid', money(sum(open, bal)))}</div>
+    // Supplier totals in the purchase currency (AED when buying from the UAE).
+    const bb = b => conv(bal(b), b, buyCur()), mb = v => money(v, buyCur());
+    return head + nextDaysCard() + `<div class="ws-tiles">${tile('Late', mb(sum(open.filter(billLate), bb)), '', open.some(billLate) ? 'bad' : '')}${tile('Due in 7 days', mb(sum(open.filter(b => b.due && b.due >= today() && b.due <= s7), bb)))}${tile('Due in 30 days', mb(sum(open.filter(b => b.due && b.due >= today() && b.due <= s30), bb)))}${tile('All unpaid', mb(sum(open, bb)))}</div>
       <div class="ws-tools">${listSearch('bill', 'Search suppliers or categories')}<select data-flt="billFilter" aria-label="Show">${[['open', 'Not paid yet'], ['late', 'Late'], ['paid', 'Paid'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${f === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="ws-btn primary" data-new="bill">Add bill</button></div>
       ${moneyTable(list, 'bill')}`;
   };
@@ -867,10 +888,10 @@
 
   /* Decisions live in decisions.js; this passes the few workspace helpers they need. */
   const decisionApi = () => ({ S, call, draw, money, toast: ctx.toast });
-  const wholesaleApi = () => ({ S, call, draw, money, toast: ctx.toast, openForm, modal, icon, tile, sheet: () => root.querySelector('#ws-sheet') });
+  const wholesaleApi = () => ({ S, call, draw, money, cur: curApi, toast: ctx.toast, openForm, modal, icon, tile, sheet: () => root.querySelector('#ws-sheet') });
   PAGES.wholesale = () => window.BLWholesale ? BLWholesale.page(wholesaleApi()) : '<p class="ws-muted">Wholesale could not load. Reload the page.</p>';
   after.wholesale = main => window.BLWholesale?.after(main, wholesaleApi());
-  const insightsApi = () => ({ S, call, draw, money, toast: ctx.toast, openForm, icon, tile });
+  const insightsApi = () => ({ S, call, draw, money, cur: curApi, toast: ctx.toast, openForm, icon, tile });
   const insightsMissing = '<p class="ws-muted">This page could not load. Reload the page.</p>';
   PAGES.dashboard = () => window.BLInsights ? BLInsights.dashboard(insightsApi()) : insightsMissing;
   PAGES.reports = () => window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
@@ -1009,7 +1030,7 @@
   PAGES.customers = () => listPage({ type: 'customer', intro: 'Keep customer details together. Use contact roles and only the personal information you need.', emptyText: 'No customers yet.', add: 'Add customer', rows: all('customer').sort((a, b) => a.name.localeCompare(b.name)),
     cols: [['Customer', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['Owes you', r => { const o = all('invoice').filter(i => invOpen(i) && i.customer === r.name); return o.length ? money(sum(o, bal)) + (o.some(invLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
   PAGES.suppliers = () => listPage({ type: 'supplier', intro: 'The businesses you buy from: materials, stock, services and subcontractors.', emptyText: 'No suppliers yet.', add: 'Add supplier', rows: all('supplier').sort((a, b) => a.name.localeCompare(b.name)),
-    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o, bal)) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
+    cols: [['Supplier', r => `<span class="who">${esc(initials(r.name))}</span>${esc(r.name)}`], ['You owe', r => { const o = all('bill').filter(b => billOpen(b) && b.supplier === r.name); return o.length ? money(sum(o, b => conv(bal(b), b, buyCur())), buyCur()) + (o.some(billLate) ? ' ' + chip('Late', 'bad') : '') : '–'; }], ['Terms', r => esc(r.payment_terms || ''), 'hide-s'], ['Contact', r => esc(r.contact_role || r.email || r.phone || ''), 'hide-s']] });
   PAGES['sales-orders'] = () => {
     const open = all('sales_order').filter(o => ['draft', 'confirmed', 'delivered'].includes(o.status));
     const late = open.filter(o => o.deliver_by && o.deliver_by < today() && o.status !== 'delivered');
@@ -1020,7 +1041,7 @@
   PAGES['purchase-orders'] = () => {
     const open = all('purchase_order').filter(o => ['draft', 'sent'].includes(o.status));
     return listPage({ type: 'purchase_order', intro: 'Keep supplier orders in view. Record arrival and billing separately as they happen.', emptyText: 'No purchase orders yet.', add: 'Add purchase order', rows: all('purchase_order').sort(byDate('date')),
-      tiles: all('purchase_order').length ? `<div class="ws-tiles">${tile('Draft or sent orders', String(open.length))}${tile('Draft and sent value', money(sum(open)))}${tile('Received, not billed', String(all('purchase_order').filter(o => o.status === 'received').length))}</div>` : '',
+      tiles: all('purchase_order').length ? `<div class="ws-tiles">${tile('Draft or sent orders', String(open.length))}${tile('Draft and sent value', money(sum(open, o => conv(o.amount, o, buyCur())), buyCur()))}${tile('Received, not billed', String(all('purchase_order').filter(o => o.status === 'received').length))}</div>` : '',
       cols: [['Supplier', r => esc(r.supplier)], ['Value', amt], ['Status', r => chip(L.purchase_order[r.status] || r.status, r.status === 'billed' ? 'good' : '')], ['Expected', r => esc(dueText(r.expected, ['received', 'billed', 'cancelled'].includes(r.status))), 'hide-s'], ['PO number', r => esc(r.number || ''), 'hide-s']] });
   };
   PAGES.receipts = () => {
@@ -1196,7 +1217,7 @@
     if (kind === 'area') input = `<textarea id="${id}" name="${key}" rows="3" ${r}>${esc(v)}</textarea>`;
     else if (kind === 'select') input = `<select id="${id}" name="${key}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     else if (kind === 'project') input = `<select id="${id}" name="${key}"><option value="">None</option>${all('project').map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(rec.currency || S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
+    else if (kind === 'money') input = `<div class="ws-money"><span>${esc(rec?.currency || (['bill', 'purchase_order'].includes(type) ? buyCur() : S.profile.currency))}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
     else if (kind === 'pricelist') input = `<select id="${id}" name="${key}"><option value="">Trade price</option>${all('price_list').map(l => `<option value="${esc(l.id)}" ${v === l.id ? 'selected' : ''}>${esc(l.name)}${Number(l.discount) ? ` (${Number(l.discount)}% off)` : ''}</option>`).join('')}</select>`;
     else if (kind === 'prodcat') input = `<input id="${id}" name="${key}" list="ws-prodcats" value="${esc(v)}" maxlength="80" autocomplete="off"><datalist id="ws-prodcats">${[...new Set([...all('category').map(c => c.name), ...all('product').map(p => p.category)].filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
     else if (kind === 'age') input = `<select id="${id}" name="${key}"><option value="">Not set</option>${[...new Set(['0–2 years', '3–5 years', '6–8 years', '9–12 years', '12+ years', 'All ages', v].filter(Boolean))].map(a => `<option ${v === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
@@ -1379,7 +1400,9 @@
       want('name') ? `<div class="ws-f"><label for="pf-name">Company name</label><input id="pf-name" name="companyName" maxlength="120" value="${esc(p.companyName || '')}" required autocomplete="organization"></div>` : '',
       want('logo') ? `<div class="ws-f"><span class="lab">Logo <span class="opt">optional</span></span><div class="ws-logo-pick"><span class="ws-logo-prev">${brandMark(p)}</span><label class="ws-btn small" for="pf-logo">Upload logo</label><input id="pf-logo" type="file" accept="image/png,image/jpeg,image/webp" class="vh"><button type="button" class="ws-btn small ghost" data-logo-clear ${p.logo ? '' : 'hidden'}>Remove</button><input type="hidden" name="logo" value="${esc(p.logo || '')}"></div><small>PNG or JPG. We shrink it to fit.</small></div>` : '',
       want('size') ? `<div class="ws-f"><label for="pf-size">How many people work in the business?</label><select id="pf-size" name="teamSize">${o.teamSizes.map(s => `<option value="${s}" ${p.teamSize === s ? 'selected' : ''}>${TEAM_LABEL[s] || s}</option>`).join('')}</select></div>` : '',
-      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select><small>Existing monetary records keep their original currency. Changing the default is blocked while money amounts are recorded.</small></div>` : '',
+      want('cur') ? `<div class="ws-f"><label for="pf-cur">Currency</label><select id="pf-cur" name="currency">${o.currencies.map(c => `<option ${p.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select><small>What you sell in. Existing monetary records keep their original currency. Changing the default is blocked while money amounts are recorded.</small></div>
+${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in</label><select id="pf-pcur" name="purchaseCurrency"><option value="">Same as above</option>${o.currencies.map(c => `<option ${p.purchaseCurrency === c ? 'selected' : ''}>${c}</option>`).join('')}</select><small>For example AED when you buy from the UAE and sell in Qatar. Supplier bills and purchase orders are kept in this currency.</small></div>
+        <div class="ws-f"><label for="pf-fx">Exchange rate <span class="opt">optional</span></label><input id="pf-fx" name="fxRate" inputmode="decimal" value="${esc(p.fxRate ?? '')}" placeholder="${esc(String(pegRate(p.purchaseCurrency || p.currency, p.currency) ?? ''))}" autocomplete="off"><small>What 1 unit of the suppliers’ currency is worth in yours. Blank uses the fixed dollar-peg rate where there is one. You can change it on each stock receipt.</small></div>` : ''}` : '',
       want('theme') ? `<fieldset class="ws-f ws-choice"><legend>Look</legend>${['dark', 'light'].map(t => `<label><input type="radio" name="theme" value="${t}" ${(p.theme || 'dark') === t ? 'checked' : ''}><span class="sw sw-${t}"></span>${t === 'dark' ? 'Dark' : 'Light'}</label>`).join('')}</fieldset>
         <fieldset class="ws-f ws-choice"><legend>Colour</legend>${o.accents.map(a => `<label><input type="radio" name="accent" value="${a}" ${(p.accent || 'mono') === a ? 'checked' : ''}><span class="sw ac-${a}"></span>${ACCENT_LABEL[a]}</label>`).join('')}</fieldset>` : '',
     ].join('');
@@ -1388,6 +1411,8 @@
     const d = Object.fromEntries(new FormData(form));
     const out = {};
     for (const k of ['companyName', 'teamSize', 'currency', 'theme', 'accent']) if (k in d) out[k] = d[k];
+    if ('purchaseCurrency' in d) out.purchaseCurrency = d.purchaseCurrency || null;
+    if ('fxRate' in d) out.fxRate = String(d.fxRate).trim() === '' ? null : Number(String(d.fxRate).replace(/,/g, ''));
     if ('logo' in d) out.logo = d.logo || null;
     return out;
   }
@@ -1463,7 +1488,7 @@
         <p class="ws-kicker">Step ${i + 1} of ${steps.length}</p><h1>${title}</h1><p class="ws-muted">${sub}</p>
         <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" autocomplete="off" enterkeyhint="done" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
         <p class="ws-small" id="setup-save" role="status">${S.setupDraft ? 'Your saved setup is ready to continue.' : 'Your setup is saved as you go.'}</p><p class="ws-err" role="alert" hidden></p>
-        <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span><button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
+        <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span>${part[0] === 'project' ? '<button type="button" class="ws-btn ghost" data-skip-project>Skip for now</button>' : ''}<button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
         <p class="ws-small ws-center">Private owner workspace. <a href="/privacy">How your information is used</a>.</p>
       </form></div>`;
       const form = root.querySelector('form'), err = form.querySelector('.ws-err');
@@ -1477,6 +1502,12 @@
       form.querySelector('[data-back]')?.addEventListener('click', async () => {
         if (busy) return; busy = true; collect(); i--;
         try { await persistDraft(); paint(); } catch (error) { i++; if (!error.quiet) { err.textContent = error.message; err.hidden = false; } } finally { busy = false; }
+      });
+      // No project to name yet: start with a general one dated today; it can be renamed later.
+      form.querySelector('[data-skip-project]')?.addEventListener('click', () => {
+        if (busy) return;
+        form.querySelector('#pj-name').value = 'Getting started'; form.querySelector('#pj-start').value = today();
+        form.requestSubmit();
       });
       form.addEventListener('submit', async e => {
         e.preventDefault(); if (busy) return;

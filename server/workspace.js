@@ -14,6 +14,7 @@ import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
 import { installBriefRoutes, noteVisit } from './brief.js';
 import { installMoneyRoutes, applyReceipt } from './money.js';
 import { installWholesaleRoutes } from './wholesale.js';
+import { PURCHASE_TYPES, currencyFor } from './currency.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -42,6 +43,10 @@ export const TYPES = {
   category: { name: T(80, true), notes: T(500) },
   // Goods placed in a shop on consignment. Lines, stock moves and settlements are written by the wholesale routes.
   consignment: { customer: T(160, true), number: T(60), date: D(), status: E(['open', 'settled'], 'open'), notes: T(1000) },
+  // A saved bid (quotation). Lines and terms are written by the wholesale routes; no stock moves until it is converted.
+  quote: { customer: T(160, true), number: T(60), date: D(), valid_until: D(), status: E(['open', 'won', 'lost'], 'open'), converted_to: T(60), notes: T(1000) },
+  // Goods returned or a price corrected against an invoice. Written by the wholesale credit route.
+  credit_note: { customer: T(160, true), number: T(60), date: D(), invoice_number: T(60), amount: N(), reason: T(300), notes: T(1000) },
   price_list: { name: T(80, true), discount: N(), notes: T(500) },
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
@@ -133,6 +138,13 @@ function validProfile(body, partial) {
   }
   if (has('teamSize')) { if (!TEAM_SIZES.includes(body.teamSize)) fail(400, 'Choose your team size.'); out.teamSize = body.teamSize; }
   if (has('currency')) { if (!CURRENCIES.includes(body.currency)) fail(400, 'Choose a currency.'); out.currency = body.currency; }
+  // Suppliers may bill in another currency than the one the business sells in.
+  if (has('purchaseCurrency')) { if (body.purchaseCurrency !== null && body.purchaseCurrency !== '' && !CURRENCIES.includes(body.purchaseCurrency)) fail(400, 'Choose the currency your suppliers bill in.'); out.purchaseCurrency = body.purchaseCurrency || null; }
+  if (has('fxRate')) {
+    const r = body.fxRate === null || body.fxRate === '' ? null : Number(body.fxRate);
+    if (r !== null && (!Number.isFinite(r) || r <= 0 || r > 1e6)) fail(400, 'Enter the exchange rate as a number above 0.');
+    out.fxRate = r === null ? null : Math.round(r * 1e6) / 1e6;
+  }
   if (has('theme')) { if (!['dark', 'light'].includes(body.theme)) fail(400, 'Choose dark or light.'); out.theme = body.theme; }
   if (has('accent')) { if (!ACCENTS.includes(body.accent)) fail(400, 'Choose a colour.'); out.accent = body.accent; }
   if (has('modules')) { if (!Array.isArray(body.modules) || body.modules.some(m => !MODULES[m]) || new Set(body.modules).size !== body.modules.length) fail(400, 'Choose modules from the list.'); out.modules = withModuleDeps(body.modules); }
@@ -146,7 +158,7 @@ function validProfile(body, partial) {
     try { new Intl.DateTimeFormat('en', { timeZone: body.watchTimeZone }).format(); } catch { fail(400, 'Choose a valid time zone.'); }
     out.watchTimeZone = body.watchTimeZone;
   }
-  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered', 'invoiceSettings'].includes(k));
+  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'purchaseCurrency', 'fxRate', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered', 'invoiceSettings'].includes(k));
   if (extra.length) fail(400, `Unknown field: ${extra[0]}.`);
   return out;
 }
@@ -329,6 +341,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);
     if (aiPrivate === true) Object.assign(data, privacyFields(true));
+    // Supplier bills and purchase orders are saved in the purchase currency when one is set.
+    if (PURCHASE_TYPES.includes(type)) data.currency = currencyFor(type, await store.wsProfile(req.pilot.id));
     let rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
     if (type === 'receipt') { rec = await applyReceipt(req.pilot.id, rec); return res.json({ record: rec, records: await store.wsList(req.pilot.id), pilot: await store.getPilot(req.pilot.id) }); }
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
