@@ -13,7 +13,8 @@
 import * as store from './store.js';
 import { PilotError, threeMonthsAfter } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
-import { MODULES, withModuleDeps } from './workspace.js';
+// workspace.js imports this file, so it is loaded when needed: a top-level import loop between
+// two modules that wait on store.js never finishes loading in the Lambda bundle.
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 export const STAGES = ['pilot', 'submitted', 'preparing', 'ready', 'live'];
@@ -98,6 +99,7 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
     if (j.stage !== 'ready') fail(409, j.stage === 'live' ? 'Your modules are already live.' : 'Your modules are not ready yet. We will let you know.');
     const activatedAt = today();
     // The modules the owner agreed are switched on with the rest of the setup.
+    const { MODULES, withModuleDeps } = await import('./workspace.js');
     const agreed = (await store.wsList(req.pilot.id)).filter(r => isAgreed(r) && MODULES[r.module]).map(r => r.module);
     const modules = withModuleDeps([...(profile.modules || []), ...agreed]);
     await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'live', activatedAt, freeUntil: threeMonthsAfter(activatedAt) }, modules });
