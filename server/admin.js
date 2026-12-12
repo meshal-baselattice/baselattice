@@ -106,7 +106,8 @@ export function installAdminRoutes({ app }) {
     const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
       effectiveLimits(), store.spend(), store.listSessions(null), store.listInvites(null), store.listRequests(null), store.callsThisMonth(), aiEnabled(), store.listImportRequests(null),
     ]);
-    const names = Object.fromEntries(sessions.map(s => [s.id, s.business_name]));
+    const deleted = (await store.listDeletedSessions()).sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at)));
+    const names = { ...Object.fromEntries(deleted.map(d => [d.id, `${d.business_name || d.invite_code || 'Onboarding'} (deleted)`])), ...Object.fromEntries(sessions.map(s => [s.id, s.business_name])) };
     const creditRequests = (await Promise.all(sessions.filter(s => s.status === 'confirmed').map(async s => {
       const c = await store.assistantCredits(s.id);
       return c?.requested_at ? { id: s.id, business: s.business_name, requested_at: c.requested_at, used: c.used } : null;
@@ -134,7 +135,7 @@ export function installAdminRoutes({ app }) {
         plans: sessions.filter(s => s.versions > 0).length,
         confirmed: sessions.filter(s => s.status === 'confirmed').length,
       },
-      byPurpose, sessions: rows,
+      byPurpose, sessions: rows, deletedSessions: deleted,
       mockCalls: sp.all.mock,
       recordScope: 'All retained records. Counts show current stages, not a single conversion cohort; deleted onboardings are excluded.',
       invites, requests, imports, creditRequests,
@@ -223,8 +224,13 @@ export function installAdminRoutes({ app }) {
     const { calls } = await store.sessionData(s.id);
     res.json({ ...(await sessionState(s)), id: s.id, invite: s.invite_code, spentUsd: Math.max(0, s.spent_usd || 0), calls });
   }));
+  /* Delete a test onboarding and its workspace. The admin types the invite code to confirm, so a
+     real client is never removed by a stray click. Its AI cost is kept (see store.deleteSession). */
   app.delete('/api/admin/sessions/:id', needAdmin, wrap(async (req, res) => {
-    await store.deleteSession(clean(req.params.id, 40));
+    const s = await store.getSession(clean(req.params.id, 40));
+    if (!s) return res.status(404).json({ error: 'That onboarding was already deleted.' });
+    if (String(req.body?.confirm || '').trim().toUpperCase() !== String(s.invite_code || '').toUpperCase()) return res.status(400).json({ error: `Type the code ${s.invite_code} to confirm.` });
+    await store.deleteSession(s.id, { keepName: true });
     res.json({ ok: true });
   }));
 }

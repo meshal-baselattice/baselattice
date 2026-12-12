@@ -169,7 +169,8 @@ const PAGES = {
 
   onboardings() {
     return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. “View” shows the conversation and plan. AI cost is in red.</p>
-      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button></td></tr>`).join(''), 'No matching onboardings.', 8)}`;
+      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><div class="adm-actions"><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button><button class="linkbtn danger" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></div></td></tr>`).join(''), 'No matching onboardings.', 8)}
+      <p class="sub">Delete removes a test onboarding and its workspace. You type its code to confirm. Its AI cost is kept and listed under AI cost → Deleted onboardings.</p>`;
   },
 
   invites() {
@@ -214,6 +215,8 @@ const PAGES = {
       </section>
       <section class="adm-sec"><h2>This month by step</h2>
         ${table('<th>Step</th><th class="n">Calls</th><th class="n">Failed</th><th class="n">Input</th><th class="n">Cache read</th><th class="n">Cache write</th><th class="n">Output</th><th class="n">Avg cost</th><th class="n">Total</th>', D.byPurpose.map(p => `<tr><td>${esc(p.purpose)}</td><td class="n">${int(p.calls)}</td><td class="n">${int(p.failed)}</td><td class="n">${int(p.tin)}</td><td class="n">${int(p.tcache)}</td><td class="n">${int(p.twrite)}</td><td class="n">${int(p.tout)}</td><td class="n">${price(p.avg_usd)}</td><td class="n">${price(p.usd)}</td></tr>`).join(''), `No live AI calls this month.${D.mockCalls ? ` ${int(D.mockCalls)} test (mock) calls so far.` : ''}`, 9)}</section>
+      ${(D.deletedSessions || []).length ? `<section class="adm-sec"><h2>Deleted onboardings</h2><p class="sub">Removed tests. Their AI cost stays in the totals above and is listed here.</p>
+        ${table('<th>Deleted</th><th>Business</th><th>Status then</th><th class="n">AI calls</th><th class="n">Cost</th>', D.deletedSessions.map(d => `<tr><td class="mono">${when(d.deleted_at)}</td><td>${esc(d.business_name || '(name not kept)')}<br><span class="sub mono">${esc(d.invite_code || '')}</span></td><td><span class="tag">${esc(d.status || '')}</span></td><td class="n">${int(d.calls || 0)}</td><td class="n">${price(d.spent_usd || 0)}</td></tr>`).join('') + `<tr><td></td><td><b>Total</b></td><td></td><td class="n"><b>${int(D.deletedSessions.reduce((a, d) => a + (d.calls || 0), 0))}</b></td><td class="n"><b>${price(D.deletedSessions.reduce((a, d) => a + (d.spent_usd || 0), 0))}</b></td></tr>`, '', 5)}</section>` : ''}
       <section class="adm-sec"><h2>Recent AI calls</h2>
         ${table('<th>Time</th><th>Business</th><th>Step</th><th>Model</th><th class="n">In</th><th class="n">Cache read</th><th class="n">Out</th><th class="n">Seconds</th><th class="n">Cost</th><th>Result</th>', D.recentCalls.map(c => `<tr><td class="mono">${when(c.created_at)}</td><td>${esc(c.business_name || '')}</td><td>${esc(c.purpose)}</td><td class="mono">${esc(c.model)}</td><td class="n">${int(c.input_tokens + c.cache_write_tokens)}</td><td class="n">${int(c.cache_read_tokens)}</td><td class="n">${int(c.output_tokens)}</td><td class="n">${(c.ms / 1000).toFixed(1)}</td><td class="n">${c.mock ? 'test' : price(c.cost_usd)}</td><td>${c.ok ? 'ok' : `<span title="${esc(c.error)}">failed</span>`}</td></tr>`).join(''), 'No calls yet.', 10)}</section>
       <p class="fine">Prices used (US$ per million tokens): ${Object.entries(D.prices).map(([m, p]) => `${esc(m)} <span class="price">${p.in} in / ${p.out} out</span>`).join(' · ')}. Check current prices before switching models.</p>`;
@@ -539,6 +542,7 @@ function bind() {
       await load({ throwOnFailure: true }); return result;
     }, result => result.email.sent ? `Invitation accepted for sending to ${result.email.to}. Inbox delivery is not confirmed.` : `Email was not sent: ${result.email.reason || 'unavailable'}. Copy the existing link to send it yourself.`, 'Resending invitation…');
     if (t.dataset.view) action(`view-${t.dataset.view}`, t, () => viewSession(t.dataset.view, t), '', 'Loading business details…');
+    if (t.dataset.sdel) deleteOnboarding(t.dataset.sdel, t.dataset.code, t.dataset.name, t);
     if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); notice('Link copied.'); } catch { prompt('Copy this address', t.dataset.copy); } }
     if (t.dataset.plink) {
       action(`pilot-link-${t.dataset.plink}`, t, async () => {
@@ -658,11 +662,14 @@ async function viewSession(id, trigger) {
   $('dialog').scrollTop = 0;
   $('close').focus();
   $('close').onclick = closeDialog;
-  $('sdel').onclick = () => {
-    if (confirm(`Permanently delete ${s.businessName || 'this business'} and its complete workspace? This removes answers, plans, pilot progress, business records and sign-in details. Separate access requests, import requests, invitations and usage/cost records remain. This cannot be undone.`)) {
-      action(`delete-${id}`, $('sdel'), async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, {}, 'DELETE'); closeDialog(); await load({ throwOnFailure: true }); }, 'Onboarding and workspace deleted.');
-    }
-  };
+  $('sdel').onclick = () => deleteOnboarding(id, s.invite, s.businessName || 'this business', $('sdel'), true);
+}
+/* Typing the code is the confirmation: a real client's workspace is never one stray click away. */
+function deleteOnboarding(id, code, name, button, fromDialog = false) {
+  const typed = prompt(`Permanently delete “${name}” (${code}) and its whole workspace: answers, plan, pilot, business records and sign-in. Its AI cost is kept. This cannot be undone.\n\nType the code ${code} to delete:`);
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== String(code).toUpperCase()) { alert('The code did not match. Nothing was deleted.'); return; }
+  action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
 }
 $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
 document.addEventListener('keydown', e => {
