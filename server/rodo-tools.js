@@ -336,10 +336,14 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     ].filter(Boolean);
     evidence.set('summary:pnl', { type: 'summary', id: 'pnl', title: `Profit and loss: ${label}`, href: '#reports', updatedAt: null });
     lastCard = 'pnl';
-    return lastPnl = { period: { label, from, to }, currency, ...now, previous: { from: pFrom, to: pTo, ...before },
+    const result = { period: { label, from, to }, currency, ...now, previous: { from: pFrom, to: pTo, ...before },
       change_pct: { net_sales: change(now.net_sales, before.net_sales), gross_profit: change(now.gross_profit, before.gross_profit), expenses: change(now.expenses, before.expenses), net_profit: change(now.net_profit, before.net_profit) },
       ...(months.length && { by_month: months }), warnings,
       basis: `Saved customer invoices (not drafts) dated in the period, before tax, less credit notes. Cost of goods uses the product cost saved on each invoice line; restocked returns are added back. Expenses are cost entries plus supplier bills other than stock purchases${buy !== currency ? `, bills in ${buy} converted at the rate saved on each bill, else ${fx}` : ''}. Amounts in ${currency}. Not bank balances.` };
+    // The card shows the widest period looked up in this reply: Rodo often checks this month after the year.
+    const span = x => Math.round((utc(x.period.to) - utc(x.period.from)) / 864e5);
+    if (!lastPnl || span(result) >= span(lastPnl)) lastPnl = result;
+    return result;
   }
   const execute = async (name, value = {}) => {
     if (name === 'get_profit_and_loss') return profitAndLoss(value);

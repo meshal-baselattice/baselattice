@@ -259,4 +259,6 @@ test('profit and loss matches the app report: net sales, cost of goods, expenses
   const year = await t.execute('get_profit_and_loss', { period: 'custom', from: '2026-10-01', to: '2026-12-12' });
   assert.deepEqual(year.by_month.map(m => [m.month, m.net_profit]), [['2026-10', 0], ['2026-11', -100], ['2026-12', 111]]);
   await assert.rejects(t.execute('get_profit_and_loss', { from: '2026-01-01' }), /only with period custom/);
+  await t.execute('get_profit_and_loss', { period: 'this_month' });
+  assert.equal(t.pnl().period.from, '2026-10-01', 'the card keeps the widest period looked up');
 });
