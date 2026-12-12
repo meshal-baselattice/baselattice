@@ -729,3 +729,16 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .dk-comp.is-asking textarea{border-color:#f2f2f2!important;box-shadow:0 0 0 3px rgba(255,255,255,.12)}
 .dk-sheet .dk-sub+.dk-list{border-top:0;padding-top:0;margin-left:0;margin-right:0}
 .dk-sheet .dk-acts .dk-go.dk-magic{flex:1;width:100%;height:50px;margin:0}
+/* One button style across onboarding (chosen 2026-12-12, same as the invitation sheet):
+   main = pure white, black text, 16px corners, no icons; secondary = black with a fine border, same shape. */
+.dk-go,.sp-go,.dk-sheet .dk-acts .dk-go,.dk-sheet .dk-acts .dk-go.dk-yes,.dk-sheet .dk-acts .dk-go.dk-magic,.dk-ready .dk-acts .dk-go,
+.dk-sheet .dk-acts .dk-go:not(.dk-magic):not(.dk-yes),.onboarding-page .consent-bar .btn,.pilot-ready-actions .btn:not(.ghost){
+  height:54px;min-height:54px;border:0;border-radius:16px!important;background:#fff!important;color:#000!important;font-size:16px;font-weight:600;letter-spacing:-.01em;box-shadow:none!important}
+.dk-go:hover:not(:disabled),.sp-go:hover:not(:disabled){box-shadow:0 0 0 4px rgba(255,255,255,.12)!important}
+.dk-go:disabled{opacity:.45}
+.dk-no{height:54px;border-radius:16px;border:1px solid #333;background:#0a0a0a;color:#f2f2f2;font-size:16px}
+.dk-sheet .dk-acts .dk-go.dk-yes svg,.dk-magic .mg-ico,.dk-magic .mg-bar,.dk-magic .mg-chev,.iv-magic .mg-ico,.iv-magic .mg-bar,.iv-magic .mg-chev{display:none}
+.dk-magic .mg-t,.iv-magic .mg-t{background:none!important;color:inherit!important;animation:none!important;-webkit-background-clip:border-box;background-clip:border-box}
+/* "Create my plan" in the chat: the same white button, sized to its words. */
+.interview-page .iv .iv-create.iv-magic,.interview-page .iv .iv-create.iv-magic:hover{height:46px;padding:0 26px;border:0;border-radius:14px;background:#fff!important;color:#000;font-size:15.5px;font-weight:600}
+.interview-page .iv .iv-create.iv-magic:hover{box-shadow:0 0 0 4px rgba(255,255,255,.12)}
