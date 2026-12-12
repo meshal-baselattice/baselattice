@@ -2,7 +2,7 @@
    See docs/MODULES.md for which files each module owns. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { mailEnabled, INVITE_THEMES, sendInvite } from './mail.js';
+import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
 import { sha256 } from './store.js';
 import { aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
@@ -122,7 +122,7 @@ export function installAdminRoutes({ app }) {
     const remaining = Math.max(0, L.monthlyUsd - sp.month.usd);
     res.json({
       aiMode: config.aiMode, aiEnabled: enabled, models: config.models, effort: config.effort, prices: PRICES, limits: L,
-      store: store.storeKind, email: mailEnabled, analytics: { gtm: !!config.analytics.gtmId, meta: !!config.analytics.metaPixelId },
+      store: store.storeKind, email: mailEnabled, iosAppUrl: IOS_APP_URL || null, analytics: { gtm: !!config.analytics.gtmId, meta: !!config.analytics.metaPixelId },
       spend: sp, remainingMonthUsd: remaining,
       avgPerOnboardingUsd: avgPerOnboarding,
       onboardingsLeftThisMonth: avgPerOnboarding ? Math.floor(remaining / avgPerOnboarding) : null,
