@@ -17,6 +17,7 @@ import { needSession } from './onboarding.js';
 import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
+import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -74,6 +75,8 @@ Your job:
   In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
+- Setting up modules: the workspace data gives the setup stage. In Pilot, the base pack is live and you help the owner agree what else their business needs. Work from their files first: when they attach a sample invoice, stock list, report or spreadsheet, say what it shows about how the business works (fields, calculations, business rules, the numbers they track) and suggest the modules, reports and daily questions it points to, so the owner does not have to think of everything. Then ask about what the files do not show, at most two questions per reply: daily tasks and who does them, tools they use today, what they want to manage or understand better, the reports they expect and the numbers on them, what they want to know every day, and who in the team may view, edit, approve or administer what. Propose each confirmed need as a requirement record (kind module, workflow, report, question, file, access or open_question; title short; details with the specifics). The owner taps Add to agree it, so only propose what they said yes to or clearly asked for, and never present a suggestion as agreed. For a wholesale business, inventory, sales and invoicing, purchasing, customer balances, collections and returns are examples to check with the owner, not a fixed package. When the setup covers modules, reports, sample questions, files and team access, tell them they can review it and send it from Setup. Never promise a delivery date, price or credit amount; the team sends an estimate after review.
+  After the requirements are sent, or once modules are live, a request for something the modules do not do, or outside the agreed setup, is a change_request record (kind feature). A request to go past a usage limit such as more users, more files or more Rodo messages is a change_request with kind limit. Say: "I've noted it as a change request. The team will review what's needed and come back with a timeline and any effect on your credits." Never say it will be built. Asking for a change never uses Rodo credits.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, blocked or late tasks, bills due before money comes in.
 
 Rules:
@@ -205,7 +208,7 @@ export function contextText(pilot, profile, allRecords, today) {
     measures: (pilot.measures || []).map(m => ({ name: m.name, kind: m.kind, baseline: m.baseline, actual: m.actual, unit: m.unit })),
     pilot_project: pilot.project,
   };
-  return `Today: ${today}\nWorkspace currency (sales): ${profile?.currency || 'AED'}\n${isTwoCurrency(profile) ? `Purchase currency (supplier bills and purchase orders): ${purchaseCurrency(profile)}; 1 ${purchaseCurrency(profile)} = ${defaultRate(profile) ?? 'rate not set'} ${profile.currency || 'AED'}\n` : ''}Company: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
+  return `Today: ${today}\nWorkspace currency (sales): ${profile?.currency || 'AED'}\n${isTwoCurrency(profile) ? `Purchase currency (supplier bills and purchase orders): ${purchaseCurrency(profile)}; 1 ${purchaseCurrency(profile)} = ${defaultRate(profile) ?? 'rate not set'} ${profile.currency || 'AED'}\n` : ''}Company: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n${journeyText(profile, records)}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
 }
 
 /* Free, fixed welcome shown before the owner's first message. Built from their plan and workspace. */
@@ -219,6 +222,11 @@ export function welcomeText(pilot, profile, records) {
   if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
   if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
   steps.push('Try one step of your plan with your team this week.');
+  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. Start talking with me, and together we’ll work out the tools and reports that fit your business.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
+
+What’s ready now: tasks, people, invoices, bills, revenue and costs${(profile?.modules || []).length ? `, and ${(profile.modules || []).join(', ')}` : ''}. The rest we agree together, then the team prepares it.
+
+A good start: attach a sample invoice, stock list or a report you use today, and I’ll tell you what it shows about your business.`;
   return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` We start with “${pilot.workflow.name}”.` : ''}
 
 Good first steps:
@@ -278,7 +286,15 @@ export function wholesaleLines(raw, records) {
 const ownerAdded = records => { const first = records.reduce((m, r) => (r.created_at && r.created_at < m ? r.created_at : m), '9'); return records.filter(r => r.created_at && r.created_at > first).length; };
 const checkupWorth = records => ownerAdded(records) >= 2;
 
-const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS });
+/* The Rodo allowance is monthly (config.assistantCredits a month) and separate from setup work. */
+export const creditPeriod = (at = new Date(Date.now())) => at.toISOString().slice(0, 7);
+async function ensureCredits(id) {
+  await store.ensureAssistantCredits(id, config.assistantCredits);
+  return store.refreshMonthlyCredits(id, config.assistantCredits, creditPeriod());
+}
+const nextReset = () => { const d = new Date(Date.now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10); };
+const OUT_OF_CREDITS = () => `You’ve used this month’s Rodo allowance. Your modules and records keep working as normal. It resets on ${new Date(`${nextReset()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, or request a top-up.`;
+const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS, monthly: config.assistantCredits, resetsOn: nextReset() });
 
 /* An attached file: a spreadsheet the browser has already turned into CSV text, or a picture. */
 export function readFile(f) {
@@ -369,7 +385,7 @@ async function rodoReply(pilot, text, file, now) {
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },
@@ -498,7 +514,7 @@ export async function teamNoteToRodo(pilot, note, file, now) {
   const ref = { id: note.id, member_id: note.member_id, display };
   const deliver = async () => { await store.addAssistantMessage(pilot.id, { role: 'user', content: display, team_note: { id: note.id, member_id: note.member_id } }); return 'sent'; };
   if (!(await aiEnabled())) return deliver();
-  await store.ensureAssistantCredits(pilot.id, config.assistantCredits);
+  await ensureCredits(pilot.id);
   if (file) {
     if (!(await store.takeAssistantCredit(pilot.id, FILE_CREDITS))) return deliver();
     try {
@@ -552,7 +568,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/session/speak', needSession, speak(req => req.s.id));
 
   app.get('/api/assistant', needPilot, wrap(async (req, res) => {
-    const credits = await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
+    const credits = await ensureCredits(req.pilot.id);
     let messages = await store.assistantMessages(req.pilot.id);
     if (!messages.length) {
       const { profile, records } = await load(req.pilot);
@@ -571,7 +587,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     if (!text) fail(400, 'Write a message first.');
     const cost = file ? FILE_CREDITS : 1;
     if (await limited(req, `assist:${req.pilot.id}`, 20, 600e3)) fail(429, 'That is a lot of messages in a few minutes. Please wait a moment.');
-    await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
+    await ensureCredits(req.pilot.id);
     if (!file) {
       const operationId = req.body?.operationId;
       if (operationId !== undefined && (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId))) fail(400, 'Reload this message before sending it.');
@@ -584,7 +600,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
           if (active.request?.text !== text) fail(409, 'Rodo is still working on your previous request. Wait for its saved reply before sending this message.');
           return res.status(202).json({job:{id:active.id,status:active.status}});
         }
-        fail(402, 'You’ve used your AI credits. Request more to continue chatting. Your workspace stays available.');
+        fail(402, OUT_OF_CREDITS());
       }
       if (config.workerFunction && ['queued','running'].includes(job.status)) {
         if (!job.existing) {
@@ -600,7 +616,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       const [credits,messages] = await Promise.all([store.assistantCredits(req.pilot.id),store.assistantMessages(req.pilot.id)]);
       return res.json({job:{id:job.id,status:current.status},credits:creditView(credits),messages:messages.map(messageView)});
     }
-    if (!(await store.takeAssistantCredit(req.pilot.id, cost))) fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and you do not have enough left. Request more AI credits to continue.` : 'You’ve used your AI credits. Request more to continue chatting. Your workspace stays available.');
+    if (!(await store.takeAssistantCredit(req.pilot.id, cost))) fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and this month’s Rodo allowance doesn’t have enough left. Your modules keep working. Request a top-up, or send the file after ${nextReset()}.` : OUT_OF_CREDITS());
     try {
       for (const message of await rodoReply(req.pilot, text, file, localNow(req.body?.now))) await store.addAssistantMessage(req.pilot.id, message);
     } catch (err) {
@@ -688,6 +704,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
           const { alert } = await currentAttention(req.pilot, message.attention.id);
           if (!alert || alert.fingerprint !== message.attention.fingerprint) fail(409, 'The records behind this suggestion changed. Review your current alerts before saving a follow-up.');
         }
+        if (suggestion.type === 'change_request' && suggestion.op === 'add' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'Your setup is still being agreed. Ask Rodo to add this to your requirements instead.');
         const records = await store.wsList(req.pilot.id);
         if (suggestion.op === 'add' && records.filter(r => r.type === suggestion.type).length >= MAX_PER_TYPE) fail(409, 'This type of record has reached the workspace limit.');
         data = validate(suggestion.type, suggestion.fields, { partial: suggestion.op === 'update', refs: refsOf(records) });
@@ -705,6 +722,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       catch (err) { if (undoStock) await undoStock().catch(e => console.error('stock undo failed', e?.message)); throw err; }
       if (undoStock && result.existing) await undoStock().catch(e => console.error('stock undo failed', e?.message));
       if (message.team_note) await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'added' });
+      if (!result.existing && result.record?.type === 'change_request') await notifyChangeRequest(req.pilot, result.record);
       if (!result.existing && result.record?.type === 'receipt') result.record = await applyReceipt(req.pilot.id, result.record);
       const record = result.existing && result.record ? await store.wsGet(req.pilot.id, result.record.type, result.record.id) : result.record;
       res.json({ record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
@@ -718,7 +736,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   }));
 
   app.post('/api/assistant/credits/request', needPilot, wrap(async (req, res) => {
-    const c = await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
+    const c = await ensureCredits(req.pilot.id);
     if (!c.requested_at) {
       await store.requestAssistantCredits(req.pilot.id);
       await notifyAdminOfCredits({ business: req.pilot.businessName, email: req.pilot.ownerEmail, used: c.used }).catch(e => console.error('credit notify failed', e.name));

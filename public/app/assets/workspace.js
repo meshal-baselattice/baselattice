@@ -30,7 +30,7 @@
     side: { customer: 'With a customer', supplier: 'With a supplier' },
     reminder: { open: 'Open', done: 'Done' },
   };
-  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder', category: 'category', price_list: 'price tier' };
+  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder', category: 'category', price_list: 'price tier', requirement: 'setup item', change_request: 'change request' };
   // [key, label, kind, required, options, hint]
   const FIELDS = {
     member: [['name', 'Name', 'text', 1], ['role', 'Role', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['notes', 'Notes', 'area']],
@@ -100,6 +100,7 @@
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
+    ['Your setup', [['setup', 'Setup & requests', '']]],
     ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale', '']]],
     ['Consignment', [['consignment', 'Stock at shops', 'consignment']]],
     ['Sales', [['customers', 'Customers', 'customer'], ['sales-orders', 'Sales orders', 'sales_order'], ['money-in', 'Customer invoices', 'invoice'], ['receipts', 'Payments received', 'receipt']]],
@@ -113,7 +114,7 @@
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
-  const iconOf = key => key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const iconOf = key => key === 'setup' ? 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11' : key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
   let ctx, root, S, route = 'now', busy = false, searchQ = '';
   const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
@@ -310,7 +311,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -411,7 +412,7 @@
     const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
     const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
     const returnText = returnVisitDays >= 30 ? 'It has been at least a month since this workspace was opened on this device. Check whether your plan and commitments still apply.' : returnVisitDays >= 7 ? 'It has been over a week since this workspace was opened on this device. Recheck important dates before relying on old information.' : returnVisitDays >= 1 ? 'Review what changed since your last visit. Events that were not shared here remain unknown.' : '';
-    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · owner workspace</p><h2>${total ? 'A clearer next step starts here.' : 'What changed in your business?'}</h2><p class="ws-lede">${total ? 'A short brief from your saved records. You decide what needs action.' : 'Share an update, ask Rodo a question, or return to a previous decision.'}</p></section>
+    return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · owner workspace</p><h2>${total ? 'A clearer next step starts here.' : 'What changed in your business?'}</h2><p class="ws-lede">${total ? 'A short brief from your saved records. You decide what needs action.' : 'Share an update, ask Rodo a question, or return to a previous decision.'}</p></section>
       ${returnText ? `<aside class="ws-context-notice"><strong>Check the latest context</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
       <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share a business update</button><a class="ws-btn ghost" href="#rodo">Think it through with Rodo</a></div>
       <p class="ws-coverage">${esc(coverageText())}</p>
@@ -1058,11 +1059,78 @@
       tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${tile('Recorded stock value', money(value))}</div>` : '',
       cols: [['Product', r => `${esc(r.name)}${r.sku ? `<br><span class="ws-small">${esc(r.sku)}</span>` : ''}`], ['Price', r => (r.price != null ? money(r.price) : '–')], ['Margin', r => (r.price != null && r.cost != null && Number(r.price) ? `${Math.round((r.price - r.cost) / r.price * 100)}%` : '–'), 'hide-s'], ['In stock', r => (r.stock != null ? `${Number(r.stock).toLocaleString('en-GB')} ${esc(r.unit || '')}${low.includes(r) ? ' ' + chip('Reorder', 'warn') : ''}` : '–')]] });
   };
+  /* ---------- the module journey: Pilot → requirements → preparing → ready → live ---------- */
+  const J = () => S.journey?.journey || { stage: 'live', legacy: true };
+  const STAGE_TEXT = {
+    pilot: ['Pilot', 'Your workspace is ready. Start talking with Rodo, and together we’ll work out the tools and reports that fit your business.', 'Talk it through with Rodo'],
+    submitted: ['Requirements sent', 'Thank you for the details. We’ll review your setup and send you an estimated timeline. Keep talking with Rodo about your day-to-day work in the meantime.', 'Keep talking with Rodo'],
+    preparing: ['Preparing your modules', 'We’re preparing your modules. Keep using Rodo for your day-to-day work, ideas and plans.', 'Keep talking with Rodo'],
+    ready: ['Your modules are ready', 'Your agreed modules are ready. Start using them to bring in your full business files and check the numbers with us.', ''],
+  };
+  function journeyBanner() {
+    const j = J();
+    if (j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
+    const [title, text] = STAGE_TEXT[j.stage];
+    return `<aside class="ws-journey-bar" data-stage="${esc(j.stage)}"><div><p class="ws-eyebrow">${esc(title)}${j.estimateReadyBy && j.stage !== 'ready' ? ` · estimated ready by ${esc(fmtDate(j.estimateReadyBy))}` : ''}</p><p>${esc(text)}</p></div><a class="ws-btn${j.stage === 'ready' ? ' primary' : ''}" href="#setup">${j.stage === 'pilot' ? 'See your setup' : j.stage === 'ready' ? 'Start using them' : 'Track progress'}</a></aside>`;
+  }
+  const CR_STATUS = { recorded: ['Recorded', ''], reviewing: ['Being reviewed', 'warn'], accepted: ['Accepted', 'good'], declined: ['Not planned', ''], live: ['Live', 'good'] };
+  PAGES.setup = () => {
+    const d = S.journey;
+    if (!d) return lede('Your setup could not load. Reload to try again.');
+    const j = J(), at = d.stages.findIndex(x => x.key === j.stage);
+    const tracker = j.legacy ? '' : `<ol class="ws-journey-steps">${d.stages.map((x, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span>${i < at ? '✓' : i + 1}</span>${esc(x.label)}</li>`).join('')}</ol>`;
+    const [, stageText, rodoLabel] = STAGE_TEXT[j.stage] || ['', '', ''];
+    const groups = d.requirements.groups;
+    const editable = j.stage === 'pilot';
+    const summary = `<section class="ws-card"><div class="ws-card-head"><h3>${editable ? 'Your proposed setup' : 'Your agreed setup'}</h3>${chip(`${d.requirements.total} item${d.requirements.total === 1 ? '' : 's'}`)}</div>
+      <p class="ws-small">${editable ? 'Rodo suggests modules, reports and questions from your files and your answers. Only items you added are here. Review, remove anything that is not right, then send it.' : 'What you sent us. To change it now, ask for a change below.'}</p>
+      ${groups.map(g => `<div class="ws-req-group"><p class="ws-mod-h">${esc(g.label)}</p>${g.items.length ? `<ul class="ws-req-list">${g.items.map(i => `<li><div><strong>${esc(i.title)}</strong>${i.details ? `<small>${esc(i.details)}</small>` : ''}</div>${editable ? `<button type="button" class="ws-btn small ghost" data-req-remove="${esc(i.id)}">Remove</button>` : ''}</li>`).join('')}</ul>` : `<p class="ws-muted ws-small">${g.kind === 'open_question' ? 'Nothing open.' : editable ? 'Not covered yet. Rodo will ask about this.' : 'None.'}</p>`}</div>`).join('')}
+      ${editable ? `<div class="ws-row"><a class="ws-btn" href="#rodo">Add more with Rodo</a><button type="button" class="ws-btn primary" data-journey="submit" ${d.requirements.total ? '' : 'disabled'}>Send my requirements</button></div><p class="ws-small" role="status" id="journey-status"></p>` : ''}</section>`;
+    const ready = j.stage === 'ready' ? `<section class="ws-card ws-journey-ready"><h3>Your modules are ready</h3><p>Starting them begins your three free months. Next: upload your full business files, check the imported figures with us before relying on reports, and invite your team.</p><div class="ws-row"><button type="button" class="ws-btn primary" data-journey="start">Start using my modules</button></div><p class="ws-small" role="status" id="journey-status"></p></section>` : '';
+    const offer = j.freeUntil ? `<section class="ws-card"><p class="ws-eyebrow">Your offer</p><h3>Free until ${esc(fmtDate(j.freeUntil))}</h3><p class="ws-small">Started ${esc(fmtDate(j.activatedAt))} when your modules went live.</p></section>` : '';
+    const u = d.usage;
+    const usage = u ? `<section class="ws-card"><p class="ws-eyebrow">Rodo this month</p><h3>${u.left} credit${u.left === 1 ? '' : 's'} left</h3><p class="ws-small">A message uses 1 credit and reading a file uses a few more. The allowance resets on the 1st of each month. Asking for a change or new feature never uses credits, and your modules keep working if the allowance runs out.</p></section>` : '';
+    const crs = d.changeRequests;
+    const changes = j.stage === 'pilot' ? '' : `<section class="ws-card"><div class="ws-card-head"><h3>Change requests</h3>${chip(String(crs.length))}</div>
+      <p class="ws-small">Something your modules don’t do yet? Tell us. We review what’s needed and come back with a timeline and any effect on your credits before anything is built.</p>
+      ${crs.length ? `<ul class="ws-req-list">${crs.map(c => { const [l, tone] = CR_STATUS[c.status] || [c.status, '']; return `<li><div><strong>${esc(c.title)}</strong><small>${esc([c.kind === 'limit' ? 'Usage limit' : 'Feature', c.estimate && `Estimate: ${c.estimate}`, c.credit_impact && `Credits: ${c.credit_impact}`].filter(Boolean).join(' · '))}</small></div>${chip(l, tone)}</li>`; }).join('')}</ul>` : ''}
+      <form class="ws-form" id="cr-form"><div class="ws-f"><label for="cr-title">What do you need?</label><input id="cr-title" name="title" maxlength="200" required placeholder="For example: scan barcodes when stock arrives"></div><div class="ws-f"><label for="cr-details">Details <span class="opt">(optional)</span></label><textarea id="cr-details" name="details" maxlength="2000" rows="2"></textarea></div><div class="ws-row"><button class="ws-btn" type="submit">Send request</button></div><p class="ws-small" role="status" id="cr-status"></p></form></section>`;
+    return (j.legacy ? lede('Your modules are live. Ask for changes here, and see how much Rodo you have left this month.') : lede(esc(stageText || 'Your modules are live.'))) + tracker +
+      (rodoLabel ? `<div class="ws-now-actions"><a class="ws-btn ghost" href="#rodo">${esc(rodoLabel)}</a></div>` : '') +
+      ready + (j.legacy ? '' : summary) + changes + offer + usage;
+  };
+  after.setup = main => {
+    const status = (id, text) => { const el = main.querySelector(id); if (el) el.textContent = text; };
+    const refresh = async () => { S.journey = await call('/api/ws/journey'); };
+    main.querySelectorAll('[data-req-remove]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { upsert((await call(`/api/ws/r/requirement/${encodeURIComponent(b.dataset.reqRemove)}`, { status: 'removed' })).record); await refresh(); draw(); }
+      catch (x) { if (!x.quiet) ctx.toast(x.message); b.disabled = false; }
+    }));
+    main.querySelector('[data-journey="submit"]')?.addEventListener('click', async e => {
+      e.target.disabled = true; status('#journey-status', 'Sending…');
+      try { S.journey = await call('/api/ws/journey/submit', {}); draw(); ctx.toast('Thank you. We’ll review your setup and let you know when your modules are ready.'); }
+      catch (x) { if (!x.quiet) status('#journey-status', x.message); e.target.disabled = false; }
+    });
+    main.querySelector('[data-journey="start"]')?.addEventListener('click', async e => {
+      e.target.disabled = true;
+      try { S.journey = await call('/api/ws/journey/start', {}); draw(); ctx.toast('Your modules are live. Your three free months start today.'); }
+      catch (x) { if (!x.quiet) status('#journey-status', x.message); e.target.disabled = false; }
+    });
+    main.querySelector('#cr-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = new FormData(e.target), btn = e.target.querySelector('button');
+      btn.disabled = true;
+      try { upsert((await call('/api/ws/r/change_request', { title: String(f.get('title') || '').trim(), details: String(f.get('details') || '').trim() })).record); await refresh(); draw(); ctx.toast('We’ve recorded your request. We’ll review what’s needed and come back with a timeline and any effect on your credits.'); }
+      catch (x) { if (!x.quiet) status('#cr-status', x.message); btn.disabled = false; }
+    });
+  };
+
   PAGES.modules = () => {
     const q = (ui.listQ.modules || '').toLowerCase();
     const count = t => t ? all(t).length : null;
     const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
-    return lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') +
+    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module: products, customers, vendors…')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
@@ -1563,7 +1631,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     } catch { returnVisitDays = 0; }
     // Rodo is already there when the page or the setup screen put him up; keep him, no restart.
     if (!root.querySelector('.rodo-loader')) root.innerHTML = loaderHtml('Opening your workspace…');
-    try { const [ws, li] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({}))]); S = ws; S.login = li.login || null; }
+    try { const [ws, li, jr] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({})), call('/api/ws/journey').catch(() => null)]); S = ws; S.login = li.login || null; S.journey = jr; }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
     // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
     if (S?.login?.slug) {

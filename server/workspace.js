@@ -15,6 +15,7 @@ import { installBriefRoutes, noteVisit } from './brief.js';
 import { installMoneyRoutes, applyReceipt } from './money.js';
 import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
+import { installJourneyRoutes, journeyOf, newJourney, notifyChangeRequest } from './journey.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -50,6 +51,9 @@ export const TYPES = {
   price_list: { name: T(80, true), discount: N(), notes: T(500) },
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
+  // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
+  requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'removed'], 'agreed') },
+  change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
   risk: { title: T(200, true), watch_for: T(600), act_when: T(300), owner: T(120), likelihood: E(LEVEL, 'medium'), impact: E(LEVEL, 'medium'), status: E(['watching', 'triggered', 'handled'], 'watching'), last_seen: D(), next_step: T(600), notes: T(1000), source: T(20) },
 };
 export const MAX_PER_TYPE = 2000;
@@ -273,6 +277,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installBriefRoutes({ app, wrap, needPilot });
   installMoneyRoutes({ app, wrap, needPilot });
   installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE });
+  installJourneyRoutes({ app, wrap, needPilot, limited });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
@@ -313,6 +318,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     const records = await store.wsList(req.pilot.id);
     if (!existing?.setupDone) for (const r of seedFromPilot(req.pilot, records)) await store.wsPutIfMissing(req.pilot.id, r);
     if (!existing?.setupDone && !Array.isArray(existing?.modules) && !data.modules) profile.modules = await chooseModules(req.pilot);
+    // New workspaces open in Pilot: the base pack is live and Rodo works out the rest with the owner.
+    if (!existing?.setupDone && !existing?.journey) profile.journey = newJourney();
     const pilot = await write(store.migratePilotTasks(req.pilot.id));
     await store.wsSaveProfile(req.pilot.id, existing?.setupDone ? { ...data, setupDone: true } : profile);
     res.json({ profile: await store.wsProfile(req.pilot.id), records: await store.wsList(req.pilot.id), pilot });
@@ -337,6 +344,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     if (!Object.hasOwn(TYPES, type)) fail(404, 'That kind of record does not exist.');
     const records = await store.wsList(req.pilot.id);
     if (records.filter(r => r.type === type).length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} ${type} records. Ask us about moving to a larger plan.`);
+    // In Pilot, extra needs join the setup being agreed; after submitting they become change requests.
+    if (type === 'change_request' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'Your setup is still being agreed. Ask Rodo to add this to your requirements instead.');
     const { ai_private: aiPrivate, ...fields } = req.body || {};
     let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);
@@ -344,6 +353,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     // Supplier bills and purchase orders are saved in the purchase currency when one is set.
     if (PURCHASE_TYPES.includes(type)) data.currency = currencyFor(type, await store.wsProfile(req.pilot.id));
     let rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
+    // A change request is recorded and reviewed, never promised. Asking is free; it takes no Rodo credits.
+    if (type === 'change_request') await notifyChangeRequest(req.pilot, rec);
     if (type === 'receipt') { rec = await applyReceipt(req.pilot.id, rec); return res.json({ record: rec, records: await store.wsList(req.pilot.id), pilot: await store.getPilot(req.pilot.id) }); }
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
   }));

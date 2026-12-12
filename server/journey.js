@@ -1,0 +1,104 @@
+/* The module journey after the first client demo (13 Dec 2026).
+   A new workspace opens in Pilot with the base pack live (the modules picked at setup). Rodo reads
+   the owner's sample files and talks through the business, then proposes requirements; the owner
+   confirms each one with Add, so only confirmed items enter the agreed scope. The owner submits the
+   scope, the team reviews it and sends an estimate (preparing), marks the modules ready, and the
+   owner starts using them. The free three months start at that activation, not at invitation.
+
+   Stages: pilot → submitted → preparing → ready → live. Workspaces set up before this existed have
+   no journey and count as live, so nothing changes for them.
+
+   Setup and changes (scope) and Rodo usage (the monthly allowance) are separate: a change request
+   never takes Rodo credits, and running out of credits never blocks modules. */
+import * as store from './store.js';
+import { PilotError, threeMonthsAfter } from './pilot.js';
+import { notifyAdminOfImport } from './mail.js';
+
+const fail = (status, message) => { throw new PilotError(status, message); };
+export const STAGES = ['pilot', 'submitted', 'preparing', 'ready', 'live'];
+export const STAGE_LABELS = { pilot: 'Pilot', submitted: 'Requirements sent', preparing: 'Preparing your modules', ready: 'Modules ready', live: 'Live' };
+export const REQUIREMENT_KINDS = { module: 'Modules', workflow: 'Workflows', report: 'Reports', question: 'Questions you will ask Rodo', file: 'Files and data needed', access: 'Team and access', open_question: 'Still to clarify' };
+const today = () => new Date(Date.now()).toISOString().slice(0, 10);
+
+/* What the owner sees. Old workspaces (no journey saved) are live with no offer dates. */
+export function journeyOf(profile) {
+  const j = profile?.journey;
+  if (!j || !STAGES.includes(j.stage)) return { stage: 'live', label: STAGE_LABELS.live, legacy: true };
+  return { ...j, label: STAGE_LABELS[j.stage] };
+}
+export const newJourney = () => ({ stage: 'pilot', pilotSince: today() });
+
+/* Only agreed items count; removed ones stay as history. */
+export function requirementSummary(records) {
+  const agreed = records.filter(r => r.type === 'requirement' && r.status !== 'removed' && !r.deleting);
+  const groups = Object.entries(REQUIREMENT_KINDS).map(([kind, label]) => ({ kind, label, items: agreed.filter(r => (r.kind || 'module') === kind).map(r => ({ id: r.id, title: r.title, details: r.details || '', module: r.module || '' })) }));
+  return { total: agreed.length, groups };
+}
+export const changeRequests = records => records.filter(r => r.type === 'change_request' && !r.deleting)
+  .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  .map(r => ({ id: r.id, title: r.title, details: r.details || '', module: r.module || '', kind: r.kind || 'feature', status: r.status || 'recorded', estimate: r.estimate || '', credit_impact: r.credit_impact || '', created_at: r.created_at }));
+
+/* For Rodo's workspace data: where this business is in the journey. */
+export function journeyText(profile, records) {
+  const j = journeyOf(profile), s = requirementSummary(records);
+  const lines = [`Setup stage: ${j.label}${j.legacy ? '' : ` (${j.stage})`}`];
+  if (j.stage === 'pilot') lines.push(`Agreed requirements so far: ${s.total}. Missing kinds: ${s.groups.filter(g => !g.items.length && g.kind !== 'open_question').map(g => g.kind).join(', ') || 'none'}.`);
+  if (j.estimateReadyBy) lines.push(`Estimated ready by: ${j.estimateReadyBy}`);
+  if (j.freeUntil) lines.push(`Free period: ${j.activatedAt} to ${j.freeUntil}`);
+  return lines.join('\n');
+}
+
+/* Admin moves a workspace forward (submitted → preparing with an estimate, preparing → ready).
+   Called from the admin app; kept here so the rules live in one place. */
+export async function setJourneyStage(pilotId, { stage, estimateReadyBy, note } = {}) {
+  if (!['preparing', 'ready'].includes(stage)) fail(400, 'Choose preparing or ready.');
+  if (estimateReadyBy !== undefined && estimateReadyBy !== null && !/^\d{4}-\d{2}-\d{2}$/.test(estimateReadyBy)) fail(400, 'Give the estimate as a date.');
+  const profile = await store.wsProfile(pilotId);
+  const j = journeyOf(profile);
+  if (j.legacy) fail(409, 'This workspace is already live.');
+  const order = STAGES.indexOf(stage);
+  if (STAGES.indexOf(j.stage) >= order) fail(409, `This workspace is already at ${j.label}.`);
+  const next = { ...profile.journey, stage, [`${stage}At`]: today() };
+  if (estimateReadyBy !== undefined) { if (j.estimateReadyBy && j.estimateReadyBy !== estimateReadyBy) next.estimateChangedAt = today(); next.estimateReadyBy = estimateReadyBy; }
+  if (typeof note === 'string') next.teamNote = note.trim().slice(0, 600);
+  await store.wsSaveProfile(pilotId, { journey: next });
+  return next;
+}
+
+export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
+  const view = async pilot => {
+    const [profile, records, credits] = await Promise.all([store.wsProfile(pilot.id), store.wsList(pilot.id), store.assistantCredits(pilot.id)]);
+    return { journey: journeyOf(profile), requirements: requirementSummary(records), changeRequests: changeRequests(records), stages: STAGES.map(k => ({ key: k, label: STAGE_LABELS[k] })), kinds: REQUIREMENT_KINDS,
+      usage: credits ? { left: Math.max(0, credits.left ?? 0), period: credits.period || null } : null };
+  };
+  app.get('/api/ws/journey', needPilot, wrap(async (req, res) => res.json(await view(req.pilot))));
+
+  app.post('/api/ws/journey/submit', needPilot, wrap(async (req, res) => {
+    if (await limited(req, `journey-submit:${req.pilot.id}`, 5, 3600e3)) fail(429, 'Please wait a little before sending again.');
+    const profile = await store.wsProfile(req.pilot.id);
+    if (!profile?.setupDone) fail(409, 'Finish setting up your workspace first.');
+    const j = journeyOf(profile);
+    if (j.stage !== 'pilot') fail(409, j.legacy ? 'Your modules are already live. Ask Rodo for a change instead.' : 'Your requirements were already sent.');
+    const s = requirementSummary(await store.wsList(req.pilot.id));
+    if (!s.groups.find(g => g.kind === 'module').items.length && !s.groups.find(g => g.kind === 'workflow').items.length) fail(400, 'Agree at least one module or workflow with Rodo before sending.');
+    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'submitted', submittedAt: today(), submittedCount: s.total } });
+    const details = s.groups.filter(g => g.items.length).map(g => `${g.label}: ${g.items.map(i => i.title).join('; ')}`).join('\n').slice(0, 2000);
+    await notifyAdminOfImport({ business: req.pilot.businessName, email: req.pilot.ownerEmail, systems: 'Module requirements submitted', what: `${s.total} agreed items`, size: '', details }).catch(e => console.error('journey notify failed', e?.message));
+    res.json(await view(req.pilot));
+  }));
+
+  // The owner starts using ready modules. The free three months start today.
+  app.post('/api/ws/journey/start', needPilot, wrap(async (req, res) => {
+    const profile = await store.wsProfile(req.pilot.id);
+    const j = journeyOf(profile);
+    if (j.stage !== 'ready') fail(409, j.stage === 'live' ? 'Your modules are already live.' : 'Your modules are not ready yet. We will let you know.');
+    const activatedAt = today();
+    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'live', activatedAt, freeUntil: threeMonthsAfter(activatedAt) } });
+    res.json(await view(req.pilot));
+  }));
+}
+
+/* A change request is recorded, never promised. The team reviews effort, timeline and credit impact. */
+export async function notifyChangeRequest(pilot, record) {
+  await notifyAdminOfImport({ business: pilot.businessName, email: pilot.ownerEmail, systems: 'Module change request', what: record.title, size: record.module || '', details: record.details || '' }).catch(e => console.error('change request notify failed', e?.message));
+}

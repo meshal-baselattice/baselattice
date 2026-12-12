@@ -988,3 +988,21 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-wa-row .ws-btn { display: inline-flex; align-items: center; gap: 6px; }
 .rd-wa-go { background: #1fa855 !important; border-color: #1fa855 !important; color: #fff !important; }
 .rd-wa-go:disabled { opacity: .5; }
+
+/* Module journey: stage bar, tracker and the setup review */
+.ws-journey-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin: 0 0 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
+.ws-journey-bar p { margin: 0; }
+.ws-journey-bar .ws-eyebrow { margin-bottom: 4px; }
+.ws-journey-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 16px; }
+.ws-journey-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--faint); }
+.ws-journey-steps li span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel2, var(--panel)); font-size: 12px; }
+.ws-journey-steps li.done { color: var(--ink); }
+.ws-journey-steps li.done span { background: var(--accent-soft); color: var(--accent); }
+.ws-journey-steps li.now { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.ws-journey-steps li.now span { background: var(--accent); color: var(--bg, #000); }
+.ws-req-group { margin-top: 6px; }
+.ws-req-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ws-req-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ws-req-list li small { display: block; color: var(--faint); font-size: 13px; margin-top: 2px; }
+.ws-journey-ready { border-color: var(--accent); }
+@media (max-width: 520px) { .ws-journey-bar { flex-direction: column; align-items: flex-start; } }
