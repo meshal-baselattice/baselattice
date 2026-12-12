@@ -55,7 +55,7 @@
     const start = steps.every(s => s[2]) ? '' : `<section class="ws-card wh-start"><h3>Get your wholesale desk ready</h3><ol class="wh-steps">${steps.map(([t, d, done, attr, cta]) => `<li class="${done ? 'done' : ''}"><span class="wh-tick" aria-hidden="true">${done ? '✓' : ''}</span><div><b>${t}</b><small>${d}</small></div>${done ? '<span class="ws-chip good">Done</span>' : btn(cta, attr, 'small')}</li>`).join('')}</ol></section>`;
     const recent = inv.filter(i => i.lines?.length || i.source === 'wholesale').sort((a, b) => String(b.issued || b.created_at).localeCompare(String(a.issued || a.created_at))).slice(0, 5);
     return `<p class="ws-lede">Sell, invoice and collect. Stock updates itself when you invoice or receive goods.</p>
-      <div class="wh-actions">${btn('New invoice', 'data-wh-new-invoice', 'primary')}${btn('Receive stock', 'data-wh-receive')}${btn('Bulk upload', 'data-wh-upload="product"')}${btn('Ask Rodo', 'data-ai="open"', 'ghost')}</div>
+      <div class="wh-actions">${btn('New invoice', 'data-wh-new-invoice', 'primary')}${btn('New bid / quotation', 'data-wh-new-quote')}${btn('Receive stock', 'data-wh-receive')}${btn('Bulk upload', 'data-wh-upload="product"')}${btn('Ask Rodo', 'data-ai="open"', 'ghost')}</div>
       ${start}
       <div class="ws-tiles">${A.tile('To collect', A.money(open.reduce((a, i) => a + bal(i), 0)), `${open.length} open invoice${open.length === 1 ? '' : 's'}`)}${A.tile('Overdue', A.money(late.reduce((a, i) => a + bal(i), 0)), `${late.length} late`, late.length ? 'bad' : '')}${A.tile('Stock value', A.money(value), `${products.length} products at cost`)}${A.tile('To reorder', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}</div>
       <div class="ws-grid2">
@@ -137,6 +137,7 @@
     main.querySelectorAll('[data-wh-q]').forEach(input => input.addEventListener('input', () => { const k = input.dataset.whQ; ui[k] = input.value; const pos = input.selectionStart; rerender(); const n = document.querySelector(`[data-wh-q="${k}"]`); n?.focus(); try { n?.setSelectionRange(pos, pos); } catch {} }));
     const stop = (sel, fn) => main.querySelectorAll(sel).forEach(b => b.addEventListener('click', e => { e.stopPropagation(); fn(b); }));
     stop('[data-wh-new-invoice]', () => newInvoice());
+    stop('[data-wh-new-quote]', () => newQuote());
     stop('[data-wh-receive]', () => receive());
     stop('[data-wh-upload]', b => upload(b.dataset.whUpload));
     stop('[data-wh-adjust]', b => adjust(b.dataset.whAdjust));
@@ -246,6 +247,56 @@
         ui2.close(); A.draw(); shareSheet(out.invoice, true);
       } catch (err) { if (!err.quiet) ui2.showError(err.message); ui2.pending(false, 'Create invoice'); }
     });
+  }
+
+  /* Bid / quotation: same lines and prices as an invoice, with payment terms and a validity date.
+     Nothing is saved and stock does not move; the PDF is built here and shared from the device. */
+  const QUOTE_TERMS = [['0', 'Ready cash'], ['30', '30 days credit'], ['60', '60 days credit'], ['90', '90 days credit']];
+  function newQuote(customerId) {
+    if (!recs('product').length) { A.toast('Add or upload your products first.'); upload('product'); return; }
+    const customers = recs('customer').sort((a, b) => a.name.localeCompare(b.name));
+    const first = byId(customerId) || customers[0], s = settings();
+    const custCtl = customers.length
+      ? `<select id="wh-c">${customers.map(c => `<option value="${esc(c.id)}" ${c.id === first?.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="">Someone new (type below)</option></select><input id="wh-cn" placeholder="Customer or shop name" maxlength="120" hidden>`
+      : '<input id="wh-cn" placeholder="Customer or shop name" maxlength="120" required>';
+    const body = `<div class="wh-grid">${field('wh-c', 'Bid for', custCtl)}
+      ${field('wh-d', 'Bid date', `<input id="wh-d" type="date" value="${today()}">`)}${field('wh-v', 'Valid until', `<input id="wh-v" type="date" value="${addDays(today(), 14)}">`)}
+      ${field('wh-t', 'Payment terms', `<div class="wh-terms" role="radiogroup">${QUOTE_TERMS.map(([v, l], i) => `<label class="wh-term"><input type="radio" name="wh-t" value="${v}" ${i === 1 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`, '', true)}</div>
+      <div class="wh-lines" id="wh-lines"></div><button type="button" class="ws-btn small" id="wh-add-line">+ Add product</button>
+      <div class="wh-grid wh-bottom">${field('wh-notes', 'Note on bid', '<textarea id="wh-notes" rows="2" placeholder="Delivery, minimum order, consignment terms…"></textarea>', '', true)}
+      <dl class="wh-totals"><div><dt>Subtotal</dt><dd id="wh-sub"></dd></div><div><dt><label for="wh-tax">${esc(s.taxLabel || 'Tax')} %</label> <input id="wh-tax" inputmode="decimal" value="${n0(s.taxRate)}"></dt><dd id="wh-taxv"></dd></div><div class="grand"><dt>Bid total</dt><dd id="wh-total"></dd></div></dl></div>`;
+    const ui2 = openSheet({ title: 'New bid / quotation', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Prepare bid</button>' });
+    const $ = id => ui2.form.querySelector(`#${id}`);
+    const cust = () => $('wh-c') ? byId($('wh-c').value) : null;
+    $('wh-c')?.addEventListener('change', () => { const n = $('wh-cn'); n.hidden = !!$('wh-c').value; if (!n.hidden) n.focus(); editor.reprice(); });
+    const editor = lineEditor($('wh-lines'), { price: p => tierPrice(p, cust()), showStock: true, priceLabel: 'Unit price' });
+    const total = () => { const sub = r2(editor.lines().reduce((a, l) => a + l.qty * l.price, 0)), tax = r2(sub * n0($('wh-tax').value) / 100); return { sub, tax, total: r2(sub + tax) }; };
+    const showTotals = () => { const t = total(); $('wh-sub').textContent = A.money(t.sub); $('wh-taxv').textContent = A.money(t.tax); $('wh-total').textContent = A.money(t.total); };
+    editor.onChange(showTotals);
+    $('wh-tax').addEventListener('input', showTotals);
+    $('wh-add-line').addEventListener('click', () => editor.add());
+    editor.add();
+    ui2.form.addEventListener('submit', async e => {
+      e.preventDefault(); ui2.showError('');
+      const lines = editor.lines();
+      if (!lines.length || lines.some(l => l.qty < 1)) { ui2.showError('Each line needs a quantity of 1 or more.'); return; }
+      const c = cust(), name = c ? c.name : ($('wh-cn')?.value || '').trim();
+      if (!name) { ui2.showError('Who is this bid for?'); return; }
+      const t = total(), days = Number(ui2.form.querySelector('input[name="wh-t"]:checked')?.value || 0);
+      const d = $('wh-d').value || today();
+      const q = { quote: true, number: `QT-${d.replace(/-/g, '').slice(2)}-${String(Math.floor(Math.random() * 900) + 100)}`, customer: name, customer_id: c?.id, issued: d, valid_until: $('wh-v').value,
+        terms_days: days, terms_label: days ? `${days} days credit from delivery` : 'Ready cash on delivery', tax_rate: n0($('wh-tax').value), subtotal: t.sub, tax: t.tax, amount: t.total, currency: A.S.profile.currency, notes: $('wh-notes').value,
+        lines: lines.map(l => ({ name: l.p.name, sku: l.p.sku, case_pack: l.p.case_pack, qty: l.qty, price: l.price })) };
+      ui2.close(); quoteSheet(q);
+    });
+  }
+  function quoteSheet(q) {
+    const c = customerOf(q);
+    const body = `<p class="wh-done">Bid ready. Stock has not changed.</p><div class="wh-summary"><div><span>Bid</span><b>${esc(q.number)}</b></div><div><span>For</span><b>${esc(q.customer)}</b></div><div><span>Total</span><b>${A.money(q.amount, q.currency)}</b></div><div><span>Payment</span><b>${esc(q.terms_days ? `${q.terms_days} days` : 'Ready cash')}</b></div></div>
+      <p class="ws-muted">Valid until ${esc(fmtDate(q.valid_until))}. ${c?.phone ? `Send it to ${esc(c.phone)} on WhatsApp.` : 'Share the PDF on WhatsApp or download it.'}</p>`;
+    const s = openSheet({ title: 'Send the bid', body, wide: false, foot: '<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>' });
+    s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(q), `${q.number}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.addEventListener('submit', async e => { e.preventDefault(); s.pending(true, 'Preparing…'); try { await share(q, true); } catch (err) { s.showError(err.message); } finally { s.pending(false, 'Share on WhatsApp'); } });
   }
 
   function shareSheet(inv, created = false) {
@@ -499,20 +550,23 @@
     let ly = y + 10;
     for (const line of [...doc.wrap(s.address || '', 8.5, 120 - tx), s.taxId ? `${s.taxLabel || 'Tax'} no. ${s.taxId}` : '', s.phone || ''].filter(Boolean).slice(0, 5)) { doc.text(tx, ly, line, { size: 8.5, color: mute }); ly += 4; }
     const taxed = n0(inv.tax) > 0 || n0(inv.tax_rate) > 0;
-    doc.text(R, y + 6, taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
+    const Q = !!inv.quote;
+    doc.text(R, y + 6, Q ? 'QUOTATION' : taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
     doc.text(R, y + 13, inv.number || '', { size: 10, bold: true, align: 'right', color: ink });
     doc.text(R, y + 18, `Date ${fmtDate(inv.issued || inv.created_at?.slice(0, 10))}`, { size: 8.5, align: 'right', color: mute });
-    if (inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
+    if (Q && inv.valid_until) doc.text(R, y + 22.5, `Valid until ${fmtDate(inv.valid_until)}`, { size: 8.5, align: 'right', color: mute });
+    if (!Q && inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
     y = Math.max(ly, y + 26, logo ? y + 22 : 0) + 4;
     doc.line(M, y, R, y); y += 8;
-    doc.text(M, y, 'BILL TO', { size: 7.5, bold: true, color: mute });
-    doc.text(R, y, 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
+    doc.text(M, y, Q ? 'QUOTE FOR' : 'BILL TO', { size: 7.5, bold: true, color: mute });
+    doc.text(R, y, Q ? 'BID TOTAL' : 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
     y += 5.5;
     doc.text(M, y, inv.customer || '', { size: 11, bold: true, color: ink });
-    doc.text(R, y + 1, m(bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
+    doc.text(R, y + 1, m(Q ? inv.amount : bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
     let by = y + 5;
     for (const line of [c.contact_role, ...doc.wrap(c.address || '', 8.5, 100), c.tax_id ? `${s.taxLabel || 'Tax'} no. ${c.tax_id}` : '', [c.phone, c.email].filter(Boolean).join('  ·  ')].filter(Boolean).slice(0, 6)) { doc.text(M, by, line, { size: 8.5, color: mute }); by += 4; }
-    if (c.terms_days != null) doc.text(R, y + 6.5, c.terms_days ? `Payment terms: ${c.terms_days} days` : 'Payment due on receipt', { size: 8.5, align: 'right', color: mute });
+    if (Q) doc.text(R, y + 6.5, `Payment terms: ${inv.terms_label}`, { size: 8.5, bold: true, align: 'right', color: accent });
+    else if (c.terms_days != null) doc.text(R, y + 6.5, c.terms_days ? `Payment terms: ${c.terms_days} days` : 'Payment due on receipt', { size: 8.5, align: 'right', color: mute });
     y = Math.max(by, y + 10) + 5;
     const X = { n: M + 2.5, d: M + 10, q: 128, u: 158, a: R - 2.5 };
     const head = () => { doc.rect(M, y, R - M, 7.5, [243, 246, 244]); for (const [x, t, al] of [[X.n, '#'], [X.d, 'DESCRIPTION'], [X.q, 'QTY', 'right'], [X.u, 'UNIT PRICE', 'right'], [X.a, 'AMOUNT', 'right']]) doc.text(x, y + 5, t, { size: 7.5, bold: true, align: al || 'left', color: mute }); y += 7.5; };
@@ -532,7 +586,7 @@
       doc.text(X.a, y + 5, m(l.qty * l.price), { size: 9, align: 'right', color: ink });
       y += h; doc.line(M, y, R, y, [236, 239, 237]);
     });
-    const paidAmt = paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
+    const paidAmt = Q ? 0 : paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
     if (y + (paidAmt ? 40 : 28) > doc.H - 22) newPage();
     y += 7; const lx = 122;
     const row = (label, value, bold = false) => { doc.text(lx, y, label, { size: bold ? 10.5 : 9, bold, color: bold ? ink : mute }); doc.text(R, y, value, { size: bold ? 10.5 : 9, bold, align: 'right', color: ink }); y += bold ? 6.5 : 5.2; };
@@ -544,9 +598,10 @@
     if (paidAmt) { row('Paid', `-${m(paidAmt)}`); row('Balance due', m(bal(inv)), true); }
     y += 4;
     const block = (title, text) => { if (!text) return; const ls = doc.wrap(text.replace(/\s*\n\s*/g, ' • '), 8.5, R - M); if (y + ls.length * 4 + 8 > doc.H - 18) newPage(); if (title) { doc.text(M, y, title, { size: 7.5, bold: true, color: mute }); y += 4.5; } ls.forEach(t => { doc.text(M, y, t, { size: 8.5, color: ink }); y += 4; }); y += 3; };
+    if (Q) block('TERMS', `Payment: ${inv.terms_label}.${inv.valid_until ? ` Prices valid until ${fmtDate(inv.valid_until)}.` : ''} Subject to stock availability at the time of order.`);
     block('NOTES', inv.lines?.length ? inv.notes : '');
     block('HOW TO PAY', s.paymentDetails);
-    block('', `${s.footer || 'Thank you for your business.'} Please use ${inv.number || 'the invoice number'} as your payment reference.`);
+    block('', Q ? `${s.footer || 'Thank you for your business.'} Please quote ${inv.number} when you place the order.` : `${s.footer || 'Thank you for your business.'} Please use ${inv.number || 'the invoice number'} as your payment reference.`);
     const total = doc.pageCount();
     for (let i = 0; i < total; i++) { doc.setPage(i); doc.text(M, doc.H - 10, `${p.companyName || ''} · ${inv.number || ''}`, { size: 7.5, color: [160, 166, 163] }); doc.text(R, doc.H - 10, `Page ${i + 1} of ${total}`, { size: 7.5, align: 'right', color: [160, 166, 163] }); }
     return doc.blob();
@@ -555,10 +610,10 @@
   async function share(inv, fromSheet = false) {
     const c = customerOf(inv), name = `${inv.number || 'invoice'}.pdf`;
     const blob = await pdfFor(inv);
-    const text = `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
+    const text = inv.quote ? `Hello, please find our quotation ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}. Payment terms: ${inv.terms_label}${inv.valid_until ? `, valid until ${fmtDate(inv.valid_until)}` : ''}. Thank you!` : `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
     const file = new File([blob], name, { type: 'application/pdf' });
     if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      try { await navigator.share({ files: [file], text, title: name }); A.toast('Invoice shared.'); return; }
+      try { await navigator.share({ files: [file], text, title: name }); A.toast(inv.quote ? 'Bid ready to send.' : 'Invoice shared.'); return; }
       catch (err) { if (err?.name === 'AbortError') return; }
     }
     download(blob, name);
@@ -593,7 +648,7 @@
 
   window.BLWholesale = {
     page, after, invoiceExtra, invoiceAfter,
-    newInvoice: (api, id) => { A = api; newInvoice(id); }, receive: api => { A = api; receive(); }, upload: (api, kind) => { A = api; upload(kind); },
+    newInvoice: (api, id) => { A = api; newInvoice(id); }, newQuote: (api, id) => { A = api; newQuote(id); }, receive: api => { A = api; receive(); }, upload: (api, kind) => { A = api; upload(kind); },
     _test: { pdf: (api, inv) => { A = api; return pdfFor(inv); }, parseTable, mapRows, makePdf, widthOf, bucketOf, tierPrice: (p, d) => r2(n0(p.price) * (1 - n0(d) / 100)) },
   };
 })();

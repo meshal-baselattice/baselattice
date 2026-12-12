@@ -691,7 +691,7 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws .ws-account { width: 44px; min-width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line2); border-radius: 10px; text-decoration: none; color: var(--mute); }
 .ws .ws-update { flex: none; background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-height: 44px; padding-inline: 11px; }
 .ws .ws-new { display: none; }
-.ws .ws-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ws .ws-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ws .ws-tabs a { min-height: 60px; padding: 9px 6px; font-size: 12px; gap: 4px; }
 .ws .ws-tabs a.on { font-weight: 650; background: var(--accent-soft); }
 .ws .ws-btn, .ws .ws-btn.small { min-height: 44px; }
@@ -874,3 +874,14 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-head > div { display: grid; gap: 1px; min-width: 0; }
 .rd-head b { font-size: 15px; }
 .ws-ai-out .rodo-portrait { margin-bottom: 8px; }
+
+/* Modules launcher (ERP-style tiles) */
+.ws-mod-group { margin: 18px 0 6px; }
+.ws .ws-mod-h { font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; }
+.ws-mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.ws-mod-tile { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.ws-mod-tile:hover, .ws-mod-tile:focus-visible { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.ws-mod-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.ws-mod-txt strong { display: block; font-size: 15px; }
+.ws-mod-txt small { color: var(--faint); font-size: 13px; }
+@media (max-width: 520px) { .ws-mod-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .ws-mod-tile { flex-direction: column; align-items: flex-start; padding: 14px; } }

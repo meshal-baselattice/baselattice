@@ -95,13 +95,23 @@
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
     ['memory', 'Memory', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
+    ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
   ];
+  // ERP-style module launcher: every list is reachable by hand, without Rodo.
+  const MODULE_GROUPS = [
+    ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale & consignment', '']]],
+    ['Sales', [['customers', 'Customers', 'customer'], ['sales-orders', 'Sales orders', 'sales_order'], ['money-in', 'Customer invoices', 'invoice'], ['receipts', 'Payments received', 'receipt']]],
+    ['Purchasing', [['suppliers', 'Suppliers / vendors', 'supplier'], ['purchase-orders', 'Purchase orders', 'purchase_order'], ['money-out', 'Supplier bills', 'bill']]],
+    ['Finance', [['pnl', 'Revenue & costs', 'entry'], ['contracts', 'Contracts', 'contract']]],
+    ['Operations', [['projects', 'Projects', 'project'], ['tasks', 'Tasks', 'task'], ['reminders', 'Reminders', 'reminder'], ['team', 'People & roles', 'member']]],
+  ];
+  const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : 'memory';
+  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
-  const iconOf = key => ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const iconOf = key => key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
   let ctx, root, S, route = 'now', busy = false, searchQ = '';
   const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
@@ -279,8 +289,8 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
-  const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', categories: 'Categories' };
+  const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
@@ -1015,6 +1025,23 @@
     return listPage({ type: 'product', intro: 'Keep product prices and recorded stock together. Quantities are manual snapshots; orders do not update them.', emptyText: 'Add a product, or ask Rodo to review a price list.', add: 'Add product', rows: all('product').sort((a, b) => a.name.localeCompare(b.name)),
       tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${tile('Recorded stock value', money(value))}</div>` : '',
       cols: [['Product', r => `${esc(r.name)}${r.sku ? `<br><span class="ws-small">${esc(r.sku)}</span>` : ''}`], ['Price', r => (r.price != null ? money(r.price) : '–')], ['Margin', r => (r.price != null && r.cost != null && Number(r.price) ? `${Math.round((r.price - r.cost) / r.price * 100)}%` : '–'), 'hide-s'], ['In stock', r => (r.stock != null ? `${Number(r.stock).toLocaleString('en-GB')} ${esc(r.unit || '')}${low.includes(r) ? ' ' + chip('Reorder', 'warn') : ''}` : '–')]] });
+  };
+  PAGES.modules = () => {
+    const q = (ui.listQ.modules || '').toLowerCase();
+    const count = t => t ? all(t).length : null;
+    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
+    return lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') +
+      `<div class="ws-tools">${listSearch('modules', 'Find a module: products, customers, vendors…')}</div>` +
+      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
+  };
+  PAGES.categories = () => {
+    const prods = all('product');
+    const names = [...new Set([...all('category').map(c => c.name), ...prods.map(p => p.category)].filter(Boolean))];
+    const rows = all('category').sort((a, b) => a.name.localeCompare(b.name));
+    const uncat = prods.filter(p => !p.category).length;
+    return listPage({ type: 'category', intro: 'Group products into categories so stock, prices and reports are easier to read.', emptyText: 'No categories yet.', add: 'Add category', rows,
+      tiles: `<div class="ws-tiles">${tile('Categories', String(names.length))}${tile('Products', String(prods.length))}${tile('Without a category', String(uncat), '', uncat ? 'warn' : '')}</div>`,
+      cols: [['Category', r => `<strong>${esc(r.name)}</strong>`], ['Products', r => String(prods.filter(p => p.category === r.name).length)], ['Notes', r => esc(r.notes || ''), 'hide-s']] });
   };
   PAGES.contracts = () => {
     const soon = addDays(today(), 45);

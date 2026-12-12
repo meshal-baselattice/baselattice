@@ -82,3 +82,11 @@
   .wh-line { grid-template-columns: minmax(0, 1fr) 70px 88px; padding: 10px; }
   .wh-actions .ws-btn { flex: 1 1 auto; }
 }
+
+.wh-terms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.wh-term { position: relative; }
+.wh-term input { position: absolute; opacity: 0; inset: 0; }
+.wh-term span { display: block; text-align: center; padding: 10px 6px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; cursor: pointer; }
+.wh-term input:checked + span { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.wh-term input:focus-visible + span { outline: 2px solid var(--accent); }
+@media (max-width: 520px) { .wh-terms { grid-template-columns: 1fr 1fr; } }
