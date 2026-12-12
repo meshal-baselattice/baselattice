@@ -10,6 +10,9 @@ const client = mailEnabled ? new SESv2Client({ region: m.region }) : null;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SITE = () => config.publicUrl || 'https://baselattice.com';
+/* The BaseLattice iPhone app on the App Store. Empty until Apple approves the app; then set it, and the
+   invitation email and the admin's invite message say "Prefer your iPhone? Get the app". */
+export const IOS_APP_URL = '';
 
 /* Brand: black, white type, Geist, one green "ready" signal, a white button. Built with tables
    and inline styles so it looks the same in Gmail, Outlook and Apple Mail. */
@@ -55,6 +58,9 @@ function codeBlock(code, link, until, button = 'Start chatting with Rodo') {
 </td></tr></table>`;
 }
 
+const appText = () => IOS_APP_URL ? `\nPrefer your iPhone? Get the BaseLattice app and enter the same code: ${IOS_APP_URL}\n` : '';
+const appHtml = () => IOS_APP_URL ? `<p style="${P}">Prefer your iPhone? <a href="${esc(IOS_APP_URL)}" style="color:#ffffff;font-weight:600">Get the BaseLattice app</a> and enter the same code.</p>` : '';
+
 async function send({ to, subject, text, html, replyTo }) {
   if (!mailEnabled) return { sent: false, reason: 'Email is not set up.' };
   try {
@@ -94,7 +100,7 @@ ${how}
 Your code: ${code}
 Start here: ${link}
 It works once and is valid until ${until}.
-
+${appText()}
 Tell us honestly what works and what doesn’t. Just reply to this email.
 
 See you inside,
@@ -104,7 +110,7 @@ Rodo and the BaseLattice team`;
 <p style="${P}">Thanks for trying ${rodo} this early. It means a lot.</p>
 <p style="${P};margin-bottom:8px">${esc(how)}</p>
 ${codeBlock(code, link, until)}
-<p style="${P}">Tell us honestly what works and what doesn’t. Just reply to this email.</p>
+${appHtml()}<p style="${P}">Tell us honestly what works and what doesn’t. Just reply to this email.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#ffffff">See you inside,<br><span style="color:#8a8a8a">${rodo} and the BaseLattice team</span></p>` });
     return { subject: 'You’re in: your Rodo invite', text, html };
   }
@@ -119,7 +125,7 @@ ${how}
 Your code: ${code}
 Start here: ${link}
 It works once and is valid until ${until}.
-
+${appText()}
 Questions? Just reply to this email.
 
 See you inside,
@@ -129,7 +135,7 @@ Rodo and the BaseLattice team`;
 <p style="${P}">Good news: your request for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b> is approved, and ${rodo} is ready for you.</p>
 <p style="${P};margin-bottom:8px">${esc(how)}</p>
 ${codeBlock(code, link, until)}
-<p style="${P}">Questions? Just reply to this email.</p>
+${appHtml()}<p style="${P}">Questions? Just reply to this email.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#ffffff">See you inside,<br><span style="color:#8a8a8a">${rodo} and the BaseLattice team</span></p>` });
   return { subject: 'You’re in: your Rodo invite', text, html };
 }
