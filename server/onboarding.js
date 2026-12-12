@@ -98,7 +98,43 @@ const INVITE_PROBLEM = {
   used: 'This invitation has already been used.',
 };
 
+/* Which Rodo the app shows: the character and colour chosen on the admin's "Rodo" tab (server/admin.js
+   writes the setting 'rodo_theme'; a recoloured picture is stored in chunks 'rodo_pic_<id>_<i>').
+   public/app/assets/rodo-theme.js reads this on every page and remembers it, so Rodo shows with no delay. */
+const RODO_STILLS = {
+  classic: { art: 'hd', live: 'rodo-hd-medium.webp', portrait: 'rodo.webp' },
+  christmas: { art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp' },
+  squishy: { art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp' },
+  cupcake: { art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp' },
+};
+function installRodoThemeRoutes({ app }) {
+  app.get('/api/pilot/rodo-theme', wrap(async (req, res) => {
+    const t = await store.getSetting('rodo_theme', null);
+    const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
+    const coloured = !!(t?.color && t.live?.id && t.portrait?.id);
+    const pic = (meta, own) => coloured ? `/api/pilot/rodo-pic/${meta.id}` : `/app/assets/${own}`;
+    res.json({ v: t?.v || 0, character, art: c.art, color: coloured ? t.color : null, live: pic(t?.live, c.live), portrait: pic(t?.portrait, c.portrait) });
+  }));
+  // A picture never changes once stored (a new colour gets a new id), so browsers may keep it for a year.
+  app.get('/api/pilot/rodo-pic/:id', wrap(async (req, res) => {
+    const id = String(req.params.id || '');
+    const t = /^[A-Za-z0-9_-]{8,40}$/.test(id) ? await store.getSetting('rodo_theme', null) : null;
+    const metas = [t?.live, t?.portrait, t?.previous?.live, t?.previous?.portrait];
+    const meta = metas.find(m => m?.id === id);
+    if (!meta) return res.status(404).json({ error: 'Not found' });
+    const parts = [];
+    for (let i = 0; i < meta.parts; i++) {
+      const part = await store.getSetting(`rodo_pic_${id}_${i}`, null);
+      if (typeof part !== 'string') return res.status(404).json({ error: 'Not found' });
+      parts.push(part);
+    }
+    res.set({ 'Content-Type': meta.type === 'image/png' ? 'image/png' : 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
+    res.send(Buffer.from(parts.join(''), 'base64'));
+  }));
+}
+
 export function installOnboardingRoutes({ app }) {
+  installRodoThemeRoutes({ app });
   /* Look at an invitation without using it, so the start page can greet the owner or explain a problem.
      Gives only the state and the invited person's first name; rate limited like redeeming. */
   app.get('/api/invite/check', wrap(async (req, res) => {
