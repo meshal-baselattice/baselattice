@@ -56,8 +56,9 @@ export async function setJourneyStage(pilotId, { stage, estimateReadyBy, note } 
   const profile = await store.wsProfile(pilotId);
   const j = journeyOf(profile);
   if (j.legacy) fail(409, 'This workspace is already live.');
-  const order = STAGES.indexOf(stage);
-  if (STAGES.indexOf(j.stage) >= order) fail(409, `This workspace is already at ${j.label}.`);
+  const from = { preparing: 'submitted', ready: 'preparing' }[stage];
+  if (STAGES.indexOf(j.stage) >= STAGES.indexOf(stage)) fail(409, `This workspace is already at ${j.label}.`);
+  if (j.stage !== from) fail(409, stage === 'preparing' ? 'The owner has not sent their requirements yet.' : 'Send an estimate before marking modules ready.');
   const next = { ...profile.journey, stage, [`${stage}At`]: today() };
   if (estimateReadyBy !== undefined) { if (j.estimateReadyBy && j.estimateReadyBy !== estimateReadyBy) next.estimateChangedAt = today(); next.estimateReadyBy = estimateReadyBy; }
   if (typeof note === 'string') next.teamNote = note.trim().slice(0, 600);
