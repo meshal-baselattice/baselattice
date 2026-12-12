@@ -253,3 +253,20 @@ test('stock adjustments and stock-count upload keep a movement history and never
   assert.equal(out.result.updated, 1); assert.equal(out.result.skipped.length, 1);
   assert.equal(out.records.find(r => r.id === ball.id).stock, 11);
 });
+
+test('a product’s first cost price fills the blank cost on its earlier sale lines, and never overwrites one', async () => {
+  const f = await workspace();
+  let recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'P1', name: 'Pool table', price: 395, stock: 30 }, { sku: 'C1', name: 'Car', price: 80, cost: 40, stock: 30 }] })).records;
+  const pool = recs.find(r => r.sku === 'P1'), car = recs.find(r => r.sku === 'C1');
+  const cust = ok(await f.pilot('/api/ws/r/customer', { name: 'Hamleys' })).record;
+  const inv = ok(await f.pilot('/api/ws/wholesale/invoices', { customer_id: cust.id, lines: [{ product_id: pool.id, qty: 6, price: 395 }, { product_id: car.id, qty: 2, price: 80 }] })).invoice;
+  assert.equal(inv.lines[0].cost, null);
+  const latest = ok(await f.pilot('/api/ws')).records.find(r => r.id === pool.id);
+  const saved = ok(await f.pilot(`/api/ws/r/product/${pool.id}`, { cost: 228.96, revision: latest.revision }));
+  assert.equal(saved.backfilled, 1);
+  const after = ok(await f.pilot('/api/ws')).records.find(r => r.id === inv.id);
+  assert.deepEqual(after.lines.map(l => l.cost), [228.96, 40]);
+  const again = ok(await f.pilot(`/api/ws/r/product/${pool.id}`, { cost: 250, revision: saved.record.revision }));
+  assert.equal(again.backfilled, undefined, 'only the first cost fills old lines');
+  assert.equal(ok(await f.pilot('/api/ws')).records.find(r => r.id === inv.id).lines[0].cost, 228.96);
+});

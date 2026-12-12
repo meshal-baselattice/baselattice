@@ -120,6 +120,22 @@ export async function rodoWholesaleInvoice(pilotId, { customer: name, lines: raw
   return { undo, data: { customer: customer.name, customer_id: customer.id, number, amount: t.total, subtotal: t.subtotal, tax: t.tax, tax_rate: taxRate, issued, due, status: paid ? 'paid' : 'sent', paid_on: paid ? (validDay(paid_on) ? paid_on : issued) : null, project: null, notes: clip(note, 1000) || null, lines: snap, source: 'wholesale', currency: profile.currency || 'AED' } };
 }
 
+/* When a product gets its first cost price, earlier sales of it that were saved without a cost take
+   that cost, so gross profit and the P&L stop leaving those units out. Only blank costs are filled;
+   a cost already on a line is never changed. Returns how many lines were filled. */
+export async function backfillLineCosts(pilotId, product, records) {
+  const cost = Number(product?.cost);
+  if (!product?.id || product.cost === null || product.cost === undefined || !Number.isFinite(cost)) return 0;
+  const blank = l => l?.product_id === product.id && (l.cost === null || l.cost === undefined || l.cost === '');
+  let filled = 0;
+  for (const r of records.filter(r => ['invoice', 'consignment'].includes(r.type) && Array.isArray(r.lines) && r.lines.some(blank))) {
+    const lines = r.lines.map(l => (blank(l) ? (filled++, { ...l, cost }) : l));
+    try { await store.wsUpdate(pilotId, r.type, r.id, { lines }, r.revision); }
+    catch { filled -= r.lines.filter(blank).length; }   // edited in another window: leave it for next time
+  }
+  return filled;
+}
+
 export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE }) {
   const conflict = err => { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; };
   async function context(req) {

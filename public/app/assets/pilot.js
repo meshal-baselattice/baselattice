@@ -58,6 +58,25 @@
       openLegacy: () => { legacyMode=true; leaveWorkspace(); render(); $('pilot-logout').hidden=false; $('pilot-ws-back').hidden=false; window.scrollTo(0,0); },
     });
   }
+  /* A workspace's own sign-in page carries that business's name and logo; BaseLattice moves to a
+     small "Powered by" line. Without a saved logo the business initials stand in. */
+  let brand = null;
+  if (slug) fetch(`/api/pilot/brand?slug=${encodeURIComponent(slug)}`, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(r => { brand = r?.brand?.name ? r.brand : null; applyBrand(); }).catch(() => {});
+  const initials = name => String(name).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const brandMark = (size) => brand.logo ? `<img src="${esc(brand.logo)}" alt="" width="${size}" height="${size}">` : `<span class="gate-initials" aria-hidden="true">${esc(initials(brand.name))}</span>`;
+  function applyBrand() {
+    const gate = view.querySelector('.access-gate');
+    if (!brand || !gate) return;
+    gate.classList.add('branded');
+    const top = gate.querySelector('.gate-brand');
+    if (top) { top.innerHTML = `${brandMark(56)}<b>${esc(brand.name)}</b>`; top.hidden = false; }
+    const title = $('gate-title');
+    if (title?.dataset.signin) title.textContent = `Sign in to ${brand.name}`;
+    const foot = gate.querySelector('.gate-powered'); if (foot) foot.hidden = false;
+    const home = document.querySelector('.pilot-nav .brand');
+    if (home && !home.dataset.branded) { home.dataset.branded = '1'; home.href = location.pathname; home.setAttribute('aria-label', `${brand.name} workspace`); home.innerHTML = `<span class="pilot-brand">${brandMark(36)}<b>${esc(brand.name)}</b></span>`; }
+    document.title = `${brand.name} · Sign in`;
+  }
   function showGate({ error = '', token = accessToken, signedOut = false, retry = false } = {}) {
     pilot = null;
     leaveWorkspace();
@@ -65,12 +84,15 @@
     $('pilot-logout').hidden = true;
     view.setAttribute('aria-busy','false');
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
+      <div class="gate-brand" hidden></div>
       ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
-      <h1 id="gate-title">${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Sign in to your workspace'}</h1>
+      <h1 id="gate-title"${!token && gateMode !== 'link' ? ' data-signin="1"' : ''}>${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Sign in to your workspace'}</h1>
       <p>${token ? 'Open your saved workspace.' : gateMode === 'link' ? 'Use the email linked to your workspace.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
       ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">Sign in with an email link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
+      <p class="gate-powered" hidden>Powered by <b>BaseLattice</b> · with Rodo, your business companion</p>
     </section>`;
+    applyBrand();
     $('redeem-pilot')?.addEventListener('click', redeem);
     $('pilot-login')?.addEventListener('submit', signIn);
     const useLink = () => { gateMode='link'; const email=$('login-email')?.value; showGate(); if(email) $('pilot-email').value=email; $('pilot-email')?.focus(); };

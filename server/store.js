@@ -310,11 +310,25 @@ export async function grantAssistantCredits(id, n, base) {
   await ensureAssistantCredits(id, base);
   return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, granted: n }, remove: ['requested_at'] }, [{ exists: true }]));
 }
-export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
-export async function assistantMessages(id, limit = 60) {
-  const items = await kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit });
-  return items.reverse().map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
+/* Rodo's allowance resets each month: on the first use in a new month, credits left are raised to the
+   monthly base (an admin top-up above the base is kept). Only one reset per month can succeed. */
+export async function refreshMonthlyCredits(id, base, period) {
+  for (let i = 0; i < 3; i++) {
+    const c = await assistantCredits(id);
+    if (!c || c.period === period) return c;
+    try { return strip(await kv.update(`S#${id}`, 'A#CREDITS', { set: { period, left: Math.max(c.left ?? 0, base), period_started_at: now() } }, [{ exists: true }, { attr: 'period', ne: period }, { attr: 'left', eq: c.left }])); }
+    catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
+  }
+  return assistantCredits(id);
 }
+export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
+/* Clear chat hides earlier messages from the chat and from Rodo; they stay stored (and in data
+   exports, which pass includeCleared) and can be brought back by removing the marker. */
+export async function assistantMessages(id, limit = 60, { includeCleared = false } = {}) {
+  const [items, cleared] = await Promise.all([kv.query(`S#${id}`, { begins: 'A#M#', desc: true, limit }), includeCleared ? null : kv.get(`S#${id}`, 'A#CLEARED', { consistent: true })]);
+  return items.reverse().filter(m => !cleared?.before || m.sk > cleared.before).map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
+}
+export const clearAssistantChat = id => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#CLEARED', set: { before: `A#M#${seq()}`, cleared_at: now() } }]);
 export async function addAssistantMessage(id, m) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const sk = `A#M#${seq()}`;

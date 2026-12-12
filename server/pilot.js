@@ -221,6 +221,18 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     } catch (err) { console.error('Pilot access email could not be prepared:', err.name); }
     res.json(response);
   }));
+  /* The sign-in page of one workspace shows that business's name and logo. Public on purpose: it gives
+     only what the address already implies (the name) and the logo the owner chose for their documents. */
+  app.get('/api/pilot/brand', wrap(async (req, res) => {
+    const slug = typeof req.query?.slug === 'string' && /^[a-z0-9-]{3,44}$/.test(req.query.slug) ? req.query.slug : '';
+    if (!slug || await limited(req, 'pilot-brand', 60, 600e3)) return res.json({ brand: null });
+    const id = await store.pilotIdForSlug(slug);
+    const [pilot, profile] = id ? await Promise.all([store.getPilot(id), store.wsProfile(id)]) : [null, null];
+    if (!pilot) return res.json({ brand: null });
+    const logo = typeof profile?.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(profile.logo) && profile.logo.length <= 200000 ? profile.logo : null;
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ brand: { name: String(profile?.companyName || pilot.businessName || '').slice(0, 80) || null, logo } });
+  }));
   app.post('/api/pilot/login', wrap(async (req, res) => {
     const wrong = () => fail(401, 'That email and password don’t match. Check them, or email yourself a sign-in link.');
     if (await limited(req, 'pilot-login', 10, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');

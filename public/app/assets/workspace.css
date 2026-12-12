@@ -938,3 +938,71 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-bars .v small { margin-left: 6px; opacity: .65; }
 .rd-note { margin: 0; font-size: 13px; opacity: .85; }
 @media (max-width: 480px) { .rd-kpis { grid-template-columns: 1fr 1fr; } .rd-bars li { grid-template-columns: minmax(0, 1fr) auto; } .rd-bars .bar { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Rodo is working on a reply: three bouncing dots so a long wait never looks frozen. */
+.ws-ai-say.typing { display: flex; align-items: center; gap: 12px; }
+.ws-ai-dots { display: inline-flex; gap: 5px; padding: 10px 14px; border-radius: 16px 16px 16px 6px; background: var(--panel, #161616); border: 1px solid var(--line2, #262626); flex: none; }
+.ws-ai-dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .3; animation: ws-ai-dot 1.2s infinite ease-in-out; }
+.ws-ai-dots i:nth-child(2) { animation-delay: .15s; }
+.ws-ai-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes ws-ai-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .ws-ai-dots i { animation: none; opacity: .6; } }
+
+/* Ask Rodo: Rodo waits in the bottom-right corner; tapping opens a chat pop-up over a dimmed page. */
+.ws-rodo-fab { position: fixed; z-index: 55; right: 20px; bottom: 20px; display: inline-flex; align-items: center; gap: 10px; padding: 4px 18px 4px 4px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: transform .15s ease; }
+.ws-rodo-fab:hover { transform: translateY(-2px); border-color: var(--accent); }
+.ws-app.on-rodo .ws-rodo-fab, .ws-app.has-side .ws-rodo-fab { display: none; }
+.ws-rodo-overlay { position: fixed; inset: 0; z-index: 58; background: rgba(0,0,0,.55); backdrop-filter: blur(2px); animation: ws-fade .15s ease-out; }
+.ws-rodo-overlay[hidden] { display: none; }
+@keyframes ws-fade { from { opacity: 0; } }
+.ws-rodoside { position: fixed; z-index: 60; right: 20px; bottom: 20px; width: min(420px, calc(100vw - 24px)); height: min(680px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; background: var(--bg, var(--panel)); border: 1px solid var(--line2); box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: ws-pop .18s ease-out; transform-origin: bottom right; }
+.ws-rodoside[hidden] { display: none; }
+@keyframes ws-pop { from { transform: translateY(12px) scale(.97); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ws-rodoside, .ws-rodo-overlay, .ws-rodo-fab { animation: none; transition: none; } }
+.ws-rodoside-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line2); }
+.ws-rodoside-head b { flex: 1; }
+.ws-rodoside-x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.ws-rodoside-x:hover { background: var(--line2); }
+.ws-rodoside-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ws-rodoside-body .rd-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 12px; }
+.ws-rodoside-body .rd-head { display: none; }
+.ws-rodoside-body .ws-ai-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ws-rodoside-body .ws-ai-foot { padding-bottom: 12px; }
+.ws-rodoside-body .ws-ai-foot > .ws-ai-note { display: none; }
+.ws-rodoside-body .rd-home { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px 12px; }
+.ws-rodoside-body .rd-home .rd-mhead { display: none; }
+@media (max-width: 600px) {
+  .ws-rodo-fab { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 3px; }
+  .ws-rodo-fab span { display: none; }
+  .ws-rodoside { inset: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+}
+.rd-wa { margin-top: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); display: grid; gap: 10px; }
+.rd-wa-head { display: flex; align-items: center; gap: 10px; }
+.rd-wa-head div { display: grid; }
+.rd-wa-head small { color: var(--muted, #888); }
+.rd-wa-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #25d366; color: #fff; }
+.rd-wa-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; line-height: 1.45; }
+.rd-wa-phone { display: grid; gap: 4px; font-size: .9em; }
+.rd-wa-phone input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; }
+.rd-wa-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.rd-wa-row .ws-btn { display: inline-flex; align-items: center; gap: 6px; }
+.rd-wa-go { background: #1fa855 !important; border-color: #1fa855 !important; color: #fff !important; }
+.rd-wa-go:disabled { opacity: .5; }
+
+/* Module journey: stage bar, tracker and the setup review */
+.ws-journey-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; margin: 0 0 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
+.ws-journey-bar p { margin: 0; }
+.ws-journey-bar .ws-eyebrow { margin-bottom: 4px; }
+.ws-journey-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 16px; }
+.ws-journey-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--faint); }
+.ws-journey-steps li span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel2, var(--panel)); font-size: 12px; }
+.ws-journey-steps li.done { color: var(--ink); }
+.ws-journey-steps li.done span { background: var(--accent-soft); color: var(--accent); }
+.ws-journey-steps li.now { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.ws-journey-steps li.now span { background: var(--accent); color: var(--bg, #000); }
+.ws-req-group { margin-top: 6px; }
+.ws-req-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ws-req-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ws-req-list li small { display: block; color: var(--faint); font-size: 13px; margin-top: 2px; }
+.ws-journey-ready { border-color: var(--accent); }
+@media (max-width: 520px) { .ws-journey-bar { flex-direction: column; align-items: flex-start; } }
