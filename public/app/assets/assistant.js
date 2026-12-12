@@ -516,7 +516,7 @@
       if (i < msgs.length && (st.showAll || i >= st.from)) body += msgHtml(msgs[i], i);
     }
     return `<div class="rd-chat">
-      <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button><span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
+      <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button>${(st.messages || []).length && !pending() ? '<button type="button" class="ws-link" data-ai="clear-chat">Clear chat</button>' : ''}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
@@ -780,6 +780,11 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'clear-chat') {
+      if (pending() || !confirm(`Clear this chat with ${NAME}? Earlier messages are hidden from the chat and ${NAME} starts fresh. Records you saved are not changed.`)) return;
+      try { await api.call('/api/assistant/clear', {}); st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; paint(); api.toast('Chat cleared.'); }
+      catch (err) { if (!err.quiet) api.toast(err.message); }
+    }
     else if (k === 'side') { if (!sideEl()?.hidden) closeSide(); else openSide(); }
     else if (k === 'side-close') { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); }
     else if (k === 'side-full') closeSide();

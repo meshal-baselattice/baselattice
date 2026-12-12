@@ -711,6 +711,12 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     } catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; }
   }));
 
+  // Clear chat: start fresh. Saved records are untouched; earlier messages stay stored but hidden.
+  app.post('/api/assistant/clear', needPilot, wrap(async (req, res) => {
+    await store.clearAssistantChat(req.pilot.id);
+    res.json({ messages: [], credits: await store.assistantCredits(req.pilot.id) });
+  }));
+
   app.post('/api/assistant/credits/request', needPilot, wrap(async (req, res) => {
     const c = await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
     if (!c.requested_at) {
