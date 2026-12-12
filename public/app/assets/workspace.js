@@ -1669,5 +1669,5 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     watchReminders();
     // Import help and password setup remain in Settings; do not interrupt the first useful task.
   }
-  window.BLWorkspace = { start, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
+  window.BLWorkspace = { start, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
 })();
