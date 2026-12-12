@@ -737,3 +737,30 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 /* "Create my plan" in the chat: the same white button, sized to its words. */
 .interview-page .iv .iv-create.iv-magic,.interview-page .iv .iv-create.iv-magic:hover{height:46px;padding:0 26px;border:0;border-radius:14px;background:#fff!important;color:#000;font-size:15.5px;font-weight:600}
 .interview-page .iv .iv-create.iv-magic:hover{box-shadow:0 0 0 4px rgba(255,255,255,.12)}
+/* Workspace ready: a bottom sheet on the bottom edge. Rodo, one line, one button, two quiet links. */
+.dk-chat:has(.dk-ready) .dk-thread{flex:1 1 auto;min-height:0}
+.dk-ready{margin:0 8px;border-radius:30px 30px 0 0!important;max-height:none;padding-bottom:0}
+.dk-ready .pr-sheet{width:100%;max-width:420px;margin:0 auto}
+.dk-ready .dk-sheet-in{padding:6px 24px 0}
+.dk-ready .pr-burst{height:150px;margin:0}
+.dk-ready .pr-title{margin-top:4px}
+.dk-ready .pr-sub{max-width:300px;margin:8px auto 0;font-size:15px;line-height:1.45;color:#a3a3a3;text-wrap:balance}
+.dk-ready .dk-acts{flex-direction:column;align-items:stretch;gap:0;padding:24px 20px calc(14px + env(safe-area-inset-bottom))}
+.dk-ready .dk-acts .dk-go{display:flex;align-items:center;justify-content:center;width:100%;height:56px!important;font-size:16px!important}
+.dk-ready .pr-note{margin:12px 0 0;font-size:13px;line-height:1.45;color:#8a8a8a;text-align:center;text-wrap:balance}
+.dk-ready .pr-note .linkbtn,.dk-ready .pr-links .linkbtn,.dk-ready .pr-more .linkbtn{min-height:0;padding:0;font-size:inherit;color:#d6d6d6;vertical-align:baseline}
+.dk-ready .pr-links{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:18px;font-size:14px;color:#555}
+.dk-ready .pr-links .linkbtn{padding:6px 2px;color:#bdbdbd}
+.dk-ready .msg.err{margin:12px 0 0;text-align:center}
+.dk-ready .pr-more{margin-top:14px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.05);text-align:left}
+.dk-ready .pr-more .discovery-receipt{margin:0}
+.dk-ready .pr-more dt{font-size:12px;color:#8a8a8a}
+.dk-ready .pr-more dd{margin:2px 0 10px;font-size:14px;line-height:1.45;color:#d0d0d0}
+.dk-ready .pr-more p{margin:6px 0 0;font-size:13px;line-height:1.45;color:#8a8a8a}
+.dk-ready .pr-more a{color:#d6d6d6}
+@media (max-height:700px){.dk-chat:has(.dk-ready) .dk-thread{display:none}.dk-ready{flex:1;margin-top:10px;overflow-y:auto}}
+@media (min-height:701px){.dk-chat:has(.dk-ready) .dk-thread{display:flex}.dk-ready{flex:0 0 auto;margin-top:0}}
+@media (min-width:768px){.dk-ready .pr-burst{height:170px}.dk-ready .pr-hero{width:104px}.dk-ready .pr-title{font-size:22px!important}}
+.dk-ready .dk-sheet-in{flex:1 0 auto;justify-content:center}
+.dk-ready .pr-more .discovery-receipt,.dk-ready .pr-more .discovery-receipt div{border:0!important;padding:0!important}
+.dk-ready .pr-more dt{text-transform:none;letter-spacing:0}
