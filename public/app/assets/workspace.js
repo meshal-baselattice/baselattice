@@ -93,25 +93,27 @@
   // Three stable places. Existing detail routes and records remain accessible.
   const SIDE = [
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
+    ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
     ['memory', 'Memory', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
-    ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale & consignment', '']]],
+    ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale', '']]],
+    ['Consignment', [['consignment', 'Stock at shops', 'consignment']]],
     ['Sales', [['customers', 'Customers', 'customer'], ['sales-orders', 'Sales orders', 'sales_order'], ['money-in', 'Customer invoices', 'invoice'], ['receipts', 'Payments received', 'receipt']]],
     ['Purchasing', [['suppliers', 'Suppliers / vendors', 'supplier'], ['purchase-orders', 'Purchase orders', 'purchase_order'], ['money-out', 'Supplier bills', 'bill']]],
-    ['Finance', [['pnl', 'Revenue & costs', 'entry'], ['contracts', 'Contracts', 'contract']]],
+    ['Reports & money', [['dashboard', 'Dashboard', ''], ['reports', 'Reports', ''], ['expenses', 'Expenses', ''], ['pnl', 'Revenue & costs', 'entry'], ['contracts', 'Contracts', 'contract']]],
     ['Operations', [['projects', 'Projects', 'project'], ['tasks', 'Tasks', 'task'], ['reminders', 'Reminders', 'reminder'], ['team', 'People & roles', 'member']]],
   ];
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => ['now', 'home'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
-  const iconOf = key => key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const iconOf = key => key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
   let ctx, root, S, route = 'now', busy = false, searchQ = '';
   const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
@@ -289,7 +291,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', categories: 'Categories' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -311,6 +313,7 @@
     if (h === 'home') h = 'now';
     if (h === 'insights') h = 'pnl';
     if (h === 'strategy') h = 'decisions';
+    if (h === 'consignment') { window.BLWholesale?.setTab?.('consign'); h = 'wholesale'; }
     route = TITLES[h] ? h : 'now';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
@@ -867,6 +870,13 @@
   const wholesaleApi = () => ({ S, call, draw, money, toast: ctx.toast, openForm, modal, icon, tile, sheet: () => root.querySelector('#ws-sheet') });
   PAGES.wholesale = () => window.BLWholesale ? BLWholesale.page(wholesaleApi()) : '<p class="ws-muted">Wholesale could not load. Reload the page.</p>';
   after.wholesale = main => window.BLWholesale?.after(main, wholesaleApi());
+  const insightsApi = () => ({ S, call, draw, money, toast: ctx.toast, openForm, icon, tile });
+  const insightsMissing = '<p class="ws-muted">This page could not load. Reload the page.</p>';
+  PAGES.dashboard = () => window.BLInsights ? BLInsights.dashboard(insightsApi()) : insightsMissing;
+  PAGES.reports = () => window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
+  PAGES.expenses = () => window.BLInsights ? BLInsights.expenses(insightsApi()) : insightsMissing;
+  after.dashboard = after.reports = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
   after.decisions = main => window.BLDecisions?.after(main, decisionApi());
   PAGES.facts = () => stratTabs() + (window.BLFacts ? BLFacts.page(decisionApi()) : '<p class="ws-muted">This page could not load. Reload the page.</p>');

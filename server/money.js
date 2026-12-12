@@ -32,6 +32,29 @@ function settle(record, payments) {
   return { payments, status: next.status, paid_on: null };
 }
 
+/* A payment received from a customer (a receipt record, from the form or from Rodo) is applied to
+   that customer's open invoices: the named invoice first, then the oldest due. Anything left over
+   stays on the receipt as unapplied credit. Returns the receipt with what was applied. */
+export async function applyReceipt(pilotId, receipt) {
+  if (!receipt || receipt.type !== 'receipt' || receipt.applied) return receipt;
+  const records = (await store.wsList(pilotId)).filter(r => !r.deleting);
+  const name = String(receipt.customer || '').trim().toLowerCase();
+  const open = records.filter(r => r.type === 'invoice' && r.status !== 'draft' && balance(r) > 0 && String(r.customer || '').trim().toLowerCase() === name)
+    .sort((a, b) => (a.number && a.number === receipt.invoice_number ? -1 : b.number && b.number === receipt.invoice_number ? 1 : String(a.due || a.issued || '').localeCompare(String(b.due || b.issued || ''))));
+  let left = cents(receipt.amount);
+  const applied = [];
+  const day = receipt.date || isoDay(Date.now());
+  for (const inv of open) {
+    if (left <= 0) break;
+    const take = cents(Math.min(left, balance(inv)));
+    const payments = [...(inv.payments || []), { id: newId(), kind: 'payment', amount: take, date: day, method: METHODS.includes(receipt.method) ? receipt.method : 'bank', note: `Payment received${receipt.notes ? `: ${String(receipt.notes).slice(0, 200)}` : ''}`, receipt_id: receipt.id, at: new Date().toISOString() }];
+    try { await store.wsUpdate(pilotId, 'invoice', inv.id, settle(inv, payments), inv.revision); applied.push({ invoice: inv.number || inv.id, amount: take }); left = cents(left - take); }
+    catch (err) { if (!(err instanceof store.WorkspaceConflict)) throw err; }
+  }
+  try { return await store.wsUpdate(pilotId, 'receipt', receipt.id, { applied, unapplied: left }, receipt.revision); }
+  catch (err) { if (err instanceof store.WorkspaceConflict) return receipt; throw err; }
+}
+
 export function installMoneyRoutes({ app, wrap, needPilot }) {
   const load = async req => {
     const { type, id } = req.params;

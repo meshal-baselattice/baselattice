@@ -12,7 +12,7 @@ import { installDecisionRoutes } from './decisions.js';
 import { installFactRoutes, syncInterviewFacts } from './facts.js';
 import { installAiPrivacyRoutes, privacyFields } from './ai-privacy.js';
 import { installBriefRoutes, noteVisit } from './brief.js';
-import { installMoneyRoutes } from './money.js';
+import { installMoneyRoutes, applyReceipt } from './money.js';
 import { installWholesaleRoutes } from './wholesale.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -40,6 +40,8 @@ export const TYPES = {
   receipt: { customer: T(160, true), amount: N(true), date: D(true), method: E(['bank', 'cash', 'card', 'cheque', 'other'], 'bank'), invoice_number: T(60), project: REF('project'), notes: T(300) },
   product: { name: T(160, true), sku: T(60), price: N(), cost: N(), unit: T(30), stock: N(), reorder_at: N(), status: E(['active', 'paused'], 'active'), notes: T(1000), category: T(80), brand: T(80), age_group: T(40), case_pack: N(), barcode: T(40), retail_price: N() },
   category: { name: T(80, true), notes: T(500) },
+  // Goods placed in a shop on consignment. Lines, stock moves and settlements are written by the wholesale routes.
+  consignment: { customer: T(160, true), number: T(60), date: D(), status: E(['open', 'settled'], 'open'), notes: T(1000) },
   price_list: { name: T(80, true), discount: N(), notes: T(500) },
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
@@ -327,7 +329,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);
     if (aiPrivate === true) Object.assign(data, privacyFields(true));
-    const rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
+    let rec = await write(store.wsCreate(req.pilot.id, { type, ...data }));
+    if (type === 'receipt') { rec = await applyReceipt(req.pilot.id, rec); return res.json({ record: rec, records: await store.wsList(req.pilot.id), pilot: await store.getPilot(req.pilot.id) }); }
     res.json({ record: rec, pilot: await store.getPilot(req.pilot.id) });
   }));
 

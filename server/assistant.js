@@ -15,7 +15,7 @@ import { createRodoTools } from './rodo-tools.js';
 import { rodoWholesaleInvoice } from './wholesale.js';
 import { needSession } from './onboarding.js';
 import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
-import { balance, paidSoFar } from './money.js';
+import { balance, paidSoFar, applyReceipt } from './money.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -66,6 +66,8 @@ Your job:
   Lists of master data (products, customers, suppliers, price lists, tasks): propose the records straight away. Mention useful details that are missing (for example category or trade price for products) in one short sentence, without blocking.
   Transactions (sales order, invoice, bill, purchase order, receipt, delivery or consignment note): do not propose records yet. Write out the details you read (party, document number, date, each item with quantity and price, total) in your message, because the file is not available in later turns. Then ask the questions needed to record it correctly, at most two per reply, in this order as they apply: should I record it, and as what (for a sales order: record it as a sales order, or invoice it now); is it already paid, part paid or not paid; how will it be paid (ready cash, or credit of 30, 60 or 90 days, or the customer's usual terms) so you can set the due date; for a supplier document, has the stock arrived. Skip a question when the document or the workspace data already answers it. When the owner has answered, propose the records with those answers applied (status, due date worked out from the terms, paid_on when paid) and, if the party is not yet a customer or supplier in the workspace, also propose adding them.
   Invoices for products in the catalogue: when proposing an invoice (op add) for products that are in the workspace product list, also fill lines_json with a JSON array of the items, each {"sku": "...", "qty": whole number, "price": unit price}, using the catalogue SKU. Saving it then takes the stock off and gives the invoice its number. Set amount to the line total. For every other action, lines_json is an empty string.
+  Payments: when the owner says a customer paid ("Toy Town paid 500 cash"), propose a receipt with the customer, amount, date and method, and invoice_number when they name one. Saving it applies the money to that customer's open invoices, oldest first, so say that. Never mark an invoice paid directly.
+  Consignment: goods placed in a shop and paid for only when sold are recorded in Wholesale → Consignment (send on consignment, then settle what sold). Do not propose consignment records; explain where to do it, and use the read tools to answer what stock each shop holds.
   In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
@@ -217,6 +219,7 @@ export function cleanActions(raw, records, profile = {}) {
   const out = [];
   for (const a of (Array.isArray(raw) ? raw : []).slice(0, MAX_ACTIONS)) {
     if (!a || !Object.hasOwn(TYPES, a.type) || !['add', 'update'].includes(a.op)) continue;
+    if (a.type === 'consignment') continue; // consignment notes move stock: made in Wholesale → Consignment
     let fields;
     try { fields = JSON.parse(a.fields_json || '{}'); } catch { continue; }
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) continue;
@@ -612,6 +615,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       catch (err) { if (undoStock) await undoStock().catch(e => console.error('stock undo failed', e?.message)); throw err; }
       if (undoStock && result.existing) await undoStock().catch(e => console.error('stock undo failed', e?.message));
       if (message.team_note) await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'added' });
+      if (!result.existing && result.record?.type === 'receipt') result.record = await applyReceipt(req.pilot.id, result.record);
       const record = result.existing && result.record ? await store.wsGet(req.pilot.id, result.record.type, result.record.id) : result.record;
       res.json({ record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
     } catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; }
