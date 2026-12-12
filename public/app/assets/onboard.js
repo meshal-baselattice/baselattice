@@ -316,7 +316,7 @@ function renderInterview() {
   const lastAi = S.messages.length - 1;
   // Quick replies sit inside Rodo's latest question, like suggested replies. Hidden once the plan is ready.
   const chips = canType && !finished && S.messages[lastAi]?.role === 'assistant' && S.messages.some(m => m.role === 'user')
-    ? `<span class="say-chips"><button class="skip-q" id="skip-q" type="button">Skip</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button></span>` : '';
+    ? `<button class="skip-q" id="skip-q" type="button">Skip</button><button class="skip-q" id="unknown-q" type="button"${answerDraft.trim() ? ' disabled' : ''}>I don’t know yet</button>` : '';
   const lastMe = S.messages.map(m => m.role).lastIndexOf('user');
   // WhatsApp-style thread: Rodo on the left, the owner on the right, a tail on the first bubble of each group.
   const msgs = S.messages.map((m, i) => {
@@ -326,8 +326,9 @@ function renderInterview() {
     if (m.role === 'user' && vnMem.get(m.content)) return vnHtml(vnMem.get(m.content), m.content, i, pop + tail, ticks);
     if (m.role === 'user') return `<div class="say me${pop}${tail}${spokenSet().has(m.content) ? ' spoken' : ''}" id="m-${i}"><span class="who vh">You</span>${spokenSet().has(m.content) ? `<span class="say-mic" aria-label="Spoken">${Voice.ICONS.MIC}</span>` : ''}${esc(m.content)}${ticks}</div>`;
     const who = `<span class="who vh">${Voice.NAME}</span>`;
-    const play = canPlay ? `<button class="say-play" type="button" data-play="${i}" aria-label="Listen to ${Voice.NAME}">${PLAY_ICON}</button>` : '';
-    const extra = `${play ? `<span class="say-meta">${play}</span>` : ''}${i === lastAi ? chips : ''}`;
+    // Only Rodo's latest message carries the quick replies and a clear Listen button.
+    const play = canPlay && i === lastAi ? `<button class="say-play" type="button" data-play="${i}" aria-label="Listen to ${Voice.NAME}">${PLAY_ICON}</button>` : '';
+    const extra = i === lastAi && (chips || play) ? `<span class="say-chips">${chips}${play}</span>` : '';
     // The opening "Hi, I'm Rodo." arrives as its own short message, like a new chat.
     const hi = i === 0 && m.content.match(/^(Hi[^.!?]{0,60}?I[’']m Rodo[.!])\s+([\s\S]+)$/);
     if (hi) return `<div class="say ai${pop} tail"><p>${who}${esc(hi[1])}</p></div><div class="say ai${pop}" id="m-${i}"><p>${esc(hi[2])}${extra}</p></div>`;
@@ -569,14 +570,14 @@ function startTalk() {
 }
 
 const SKIP_TEXT = 'I’d rather skip this one.';
-const PLAY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PLAY_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span>Listen</span>';
 const LOCK_OPEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>';
 const VN_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
 const VN_PAUSE = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 const TICK1 = '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l3 3 6.5-7"/></svg>';
 const TICK2 = '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6l3 3 6.5-7M7.5 8.6l.4.4 6.5-7"/></svg>';
 const NOTES_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>';
-const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>';
+const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg><span>Stop</span>';
 const canPlay = Voice.canSpeak || typeof Audio === 'function';
 /* Which answers were spoken (shown with a small mic). Kept on this device only. */
 const spokenKey = () => `bl-spoken-${S?.id || ''}`;
