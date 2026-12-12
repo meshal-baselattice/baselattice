@@ -27,7 +27,7 @@
     side: { customer: 'With a customer', supplier: 'With a supplier' },
     reminder: { open: 'Open', done: 'Done' },
   };
-  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder' };
+  const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder', category: 'category', price_list: 'price tier' };
   // [key, label, kind, required, options, hint]
   const FIELDS = {
     member: [['name', 'Name', 'text', 1], ['role', 'Role', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel'], ['notes', 'Notes', 'area']],
@@ -44,8 +44,24 @@
     product: [['name', 'Product name', 'text', 1], ['price', 'Selling price', 'money'], ['cost', 'What it costs you', 'money'], ['stock', 'Recorded stock', 'number'], ['reorder_at', 'Reorder when stock is at', 'number'], ['unit', 'Unit', 'text', 0, null, 'For example piece, box, kg.'], ['sku', 'SKU or code', 'text'], ['status', 'Status', 'select', 0, L.product], ['notes', 'Notes', 'area']],
     contract: [['title', 'Contract', 'text', 1], ['party', 'With', 'party', 1, null, 'The customer or supplier.'], ['side', 'Type', 'select', 0, L.side], ['value', 'Contract value', 'money'], ['start', 'Starts', 'date'], ['end', 'Ends', 'date'], ['renew_by', 'Decide on renewal by', 'date'], ['payment_terms', 'Payment terms', 'text'], ['status', 'Status', 'select', 0, L.contract], ['notes', 'Notes', 'area']],
     reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
+    category: [['name', 'Category name', 'text', 1, null, 'For example Plush toys, Puzzles, Outdoor.'], ['notes', 'Notes', 'area']],
+    price_list: [['name', 'Tier name', 'text', 1, null, 'For example Key accounts, Retail shops.'], ['discount', 'Discount off trade price (%)', 'number', 0, null, 'Use 0 for the plain trade price.'], ['notes', 'Notes', 'area']],
     risk: [['title', 'Risk', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'Next step', 'area'], ['owner', 'Responsible person', 'person'], ['likelihood', 'Likelihood', 'select', 0, LV], ['impact', 'Impact', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last occurrence', 'date'], ['notes', 'Notes', 'area']],
   };
+  // Extra fields shown only when the Wholesale module is on: [type, after key, field].
+  const WH_FIELDS = {
+    customer: [['phone', ['address', 'Address', 'area']], ['phone', ['tax_id', 'Tax number', 'text']], ['payment_terms', ['terms_days', 'Credit days', 'number', 0, null, 'Sets the due date on new invoices. Default 30.']], ['payment_terms', ['price_list', 'Price tier', 'pricelist']], ['payment_terms', ['credit_limit', 'Credit limit', 'money', 0, null, 'You are warned before invoicing past it.']]],
+    supplier: [['payment_terms', ['terms_days', 'Credit days', 'number', 0, null, 'Sets the pay-by date when you receive stock.']]],
+    product: [['name', ['category', 'Category', 'prodcat']], ['category', ['brand', 'Brand', 'text']], ['brand', ['age_group', 'Age group', 'age']], ['price', ['retail_price', 'Retail price (RRP)', 'money']], ['unit', ['case_pack', 'Units per case', 'number', 0, null, 'Invoices suggest full cases.']], ['sku', ['barcode', 'Barcode', 'text']]],
+  };
+  const wholesaleOn = () => (S?.profile?.modules || []).includes('wholesale');
+  function fieldsFor(type) {
+    const base = FIELDS[type];
+    if (!wholesaleOn() || !WH_FIELDS[type]) return base;
+    const out = base.map(f => type === 'product' && f[0] === 'price' ? ['price', 'Trade price', 'money', 0, null, 'What retailers pay before any tier discount.'] : f);
+    for (const [afterKey, f] of WH_FIELDS[type]) { const i = out.findIndex(x => x[0] === afterKey); out.splice(i < 0 ? out.length : i + 1, 0, f); }
+    return out;
+  }
   const DEFAULTS = { task: { status: 'todo', priority: 'medium' }, project: { status: 'active' }, invoice: { status: 'sent' }, bill: { status: 'unpaid' }, entry: { kind: 'cost' }, risk: { status: 'watching', likelihood: 'medium', impact: 'medium' }, sales_order: { status: 'confirmed' }, purchase_order: { status: 'sent' }, receipt: { method: 'bank' }, product: { status: 'active' }, contract: { status: 'active', side: 'customer' }, reminder: { status: 'open' } };
 
   const NAV_ALL = [
@@ -61,6 +77,7 @@
     ['suppliers', 'Suppliers', 'M3 21V9l9-6 9 6v12M9 21v-6h6v6', 'purchasing'],
     ['purchase-orders', 'Purchase orders', 'M4 4h2l2.5 11h10L21 7H7M10 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2', 'purchasing'],
     ['money-out', 'Supplier bills', 'M12 20V8M7 13l5-5 5 5M5 4h14'],
+    ['wholesale', 'Wholesale', 'M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 13v8h14v-8M10 21v-5h4v5', 'wholesale'],
     ['products', 'Product catalogue', 'M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8', 'catalog'],
     ['contracts', 'Contracts', 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', 'contracts'],
     ['pnl', 'Revenue & costs', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
@@ -259,7 +276,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -482,6 +499,7 @@
   }
 
   const HUB = [
+    ['Wholesale', ['wholesale']],
     ['Work', ['projects', 'tasks', 'reminders', 'team']],
     ['Money', ['money-in', 'money-out', 'receipts']],
     ['Selling', ['customers', 'sales-orders']],
@@ -496,7 +514,7 @@
       reminders: [n('reminder', r => r.status !== 'done'), 'coming up'], team: [n('member'), 'people'],
       'money-in': [n('invoice', invOpen), all('invoice').some(invLate) ? `unpaid · ${n('invoice', invLate)} late` : 'unpaid'], 'money-out': [n('bill', billOpen), 'to pay'], receipts: [n('receipt'), 'recorded'],
       customers: [n('customer'), 'customers'], 'sales-orders': [n('sales_order'), 'orders'], suppliers: [n('supplier'), 'suppliers'], 'purchase-orders': [n('purchase_order'), 'orders'],
-      products: [n('product'), 'products'], contracts: [n('contract'), 'contracts'],
+      wholesale: [n('invoice', invOpen), 'to collect'], products: [n('product'), 'products'], contracts: [n('contract'), 'contracts'],
     }[k] || [0, ''];
   }
   PAGES.workspace = () => {
@@ -833,6 +851,9 @@
 
   /* Decisions live in decisions.js; this passes the few workspace helpers they need. */
   const decisionApi = () => ({ S, call, draw, money, toast: ctx.toast });
+  const wholesaleApi = () => ({ S, call, draw, money, toast: ctx.toast, openForm, modal, icon, tile, sheet: () => root.querySelector('#ws-sheet') });
+  PAGES.wholesale = () => window.BLWholesale ? BLWholesale.page(wholesaleApi()) : '<p class="ws-muted">Wholesale could not load. Reload the page.</p>';
+  after.wholesale = main => window.BLWholesale?.after(main, wholesaleApi());
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
   after.decisions = main => window.BLDecisions?.after(main, decisionApi());
   PAGES.facts = () => stratTabs() + (window.BLFacts ? BLFacts.page(decisionApi()) : '<p class="ws-muted">This page could not load. Reload the page.</p>');
@@ -1136,6 +1157,9 @@
     else if (kind === 'select') input = `<select id="${id}" name="${key}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     else if (kind === 'project') input = `<select id="${id}" name="${key}"><option value="">None</option>${all('project').map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
     else if (kind === 'money') input = `<div class="ws-money"><span>${esc(rec.currency || S.profile.currency)}</span><input id="${id}" name="${key}" inputmode="decimal" value="${esc(v)}" ${r} pattern="[0-9.,\\-]*" autocomplete="off"></div>`;
+    else if (kind === 'pricelist') input = `<select id="${id}" name="${key}"><option value="">Trade price</option>${all('price_list').map(l => `<option value="${esc(l.id)}" ${v === l.id ? 'selected' : ''}>${esc(l.name)}${Number(l.discount) ? ` (${Number(l.discount)}% off)` : ''}</option>`).join('')}</select>`;
+    else if (kind === 'prodcat') input = `<input id="${id}" name="${key}" list="ws-prodcats" value="${esc(v)}" maxlength="80" autocomplete="off"><datalist id="ws-prodcats">${[...new Set([...all('category').map(c => c.name), ...all('product').map(p => p.category)].filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+    else if (kind === 'age') input = `<select id="${id}" name="${key}"><option value="">Not set</option>${[...new Set(['0–2 years', '3–5 years', '6–8 years', '9–12 years', '12+ years', 'All ages', v].filter(Boolean))].map(a => `<option ${v === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
     else if (kind === 'person') input = `<input id="${id}" name="${key}" list="ws-people" value="${esc(v)}" autocomplete="off">`;
     else if (kind === 'category') input = `<input id="${id}" name="${key}" list="ws-cats" value="${esc(v)}" ${r} autocomplete="off">`;
     else if (['customer', 'supplier', 'party'].includes(kind)) input = `<input id="${id}" name="${key}" list="ws-${kind}s" value="${esc(v)}" ${r} maxlength="160" autocomplete="off">`;
@@ -1167,7 +1191,8 @@
     const data = rec || { ...preset };
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-sheet-title" novalidate>
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
-      <div class="ws-sheet-body">${FIELDS[type].map(f => fieldHtml(type, f, data)).join('')}
+      <div class="ws-sheet-body">${fieldsFor(type).map(f => fieldHtml(type, f, data)).join('')}
+        ${type === 'invoice' && rec && wholesaleOn() && window.BLWholesale ? BLWholesale.invoiceExtra(rec) : ''}
         <div class="ws-f wide ws-priv"><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
         ${paymentsHtml(type, rec)}
         <p class="ws-err" role="alert" hidden></p></div>
@@ -1230,11 +1255,11 @@
       }
       if (rec?.revision !== undefined) body.revision = rec.revision;
       form.querySelectorAll('[aria-invalid]').forEach(el => { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
-      const missing = FIELDS[type].find(([k, , , req]) => req && !String(body[k] || '').trim());
+      const missing = fieldsFor(type).find(([k, , , req]) => req && !String(body[k] || '').trim());
       if (missing) { showError(`Please fill in “${missing[1]}”.`, form.querySelector(`[name=${missing[0]}]`)); return; }
       const invalidEmail = [...form.querySelectorAll('[type=email]')].find(el => !el.validity.valid);
       if (invalidEmail) { showError('Enter a valid email address.', invalidEmail); return; }
-      for (const [k, , kind] of FIELDS[type]) if ((kind === 'money' || kind === 'number') && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
+      for (const [k, , kind] of fieldsFor(type)) if ((kind === 'money' || kind === 'number') && body[k] !== '' && !Number.isFinite(Number(String(body[k]).replace(/,/g, '')))) { showError('Enter the amount as a number, for example 1500.', form.querySelector(`[name=${k}]`)); return; }
       err.hidden = true;
       setPending(true); const b = form.querySelector('[type=submit]'); b.textContent = 'Saving…';
       try {
@@ -1266,6 +1291,7 @@
     form.querySelectorAll('[data-pay-remove]').forEach(b => b.addEventListener('click', () => {
       if (confirm('Remove this payment? The amount left goes back up.')) payCall(`/api/ws/payments/${type}/${rec.id}/remove`, { payment_id: b.dataset.payRemove });
     }));
+    if (type === 'invoice' && rec && wholesaleOn()) window.BLWholesale?.invoiceAfter(form, rec, wholesaleApi());
     if (opts.pay) requestAnimationFrame(() => { const a = form.querySelector('#pay-amt'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus(); a.select(); } });
     form.querySelector('[data-del]')?.addEventListener('click', async () => {
       if (busy || !confirm(`Delete this ${NAMES[type]}? This cannot be undone.`)) return;
@@ -1285,13 +1311,20 @@
     const items = [['task', 'Task'], ['reminder', 'Reminder'], ['invoice', 'Customer invoice'], ['bill', 'Supplier bill'], ['entry', 'Other income or cost'], ['project', 'Project'], ['member', 'Person or role'], ['risk', 'Risk'],
       ...(on.has('sales') ? [['customer', 'Customer'], ['sales_order', 'Sales order'], ['receipt', 'Payment received']] : []),
       ...(on.has('purchasing') ? [['supplier', 'Supplier'], ['purchase_order', 'Purchase order']] : []),
-      ...(on.has('catalog') ? [['product', 'Product']] : []), ...(on.has('contracts') ? [['contract', 'Contract']] : [])];
+      ...(on.has('catalog') ? [['product', 'Product']] : []), ...(on.has('contracts') ? [['contract', 'Contract']] : []),
+      ...(on.has('wholesale') && window.BLWholesale ? [['wh:invoice', 'Wholesale invoice (takes stock out)'], ['wh:receive', 'Receive stock from a supplier'], ['wh:upload', 'Bulk upload from Excel']] : [])];
+    items.sort((a, b) => (b[0].startsWith('wh:') ? 1 : 0) - (a[0].startsWith('wh:') ? 1 : 0));
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><div class="ws-sheet ws-menu" role="dialog" aria-modal="true" aria-label="Add something new"><header><h2>Add new</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body">${items.map(([t, l]) => `<button type="button" class="ws-menu-item" data-pick="${t}">${l}</button>`).join('')}</div></div>`;
     sheet.hidden = false;
     const close = () => { focusScope.release(); sheet.hidden = true; sheet.innerHTML = ''; };
     const focusScope = modal(sheet, { initial: () => sheet.querySelector('[data-pick]'), dismiss: close });
     sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
-    sheet.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => openForm(b.dataset.pick)));
+    sheet.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.pick;
+      if (!k.startsWith('wh:')) { openForm(k); return; }
+      close();
+      if (k === 'wh:invoice') BLWholesale.newInvoice(wholesaleApi()); else if (k === 'wh:receive') BLWholesale.receive(wholesaleApi()); else BLWholesale.upload(wholesaleApi(), 'product');
+    }));
   }
 
   /* ---------- profile fields (setup and settings) ---------- */

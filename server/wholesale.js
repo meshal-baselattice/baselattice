@@ -1,0 +1,319 @@
+/* Wholesale and distribution (optional module). No AI.
+   Builds on the ordinary workspace records: products carry stock, customers carry trade terms and a
+   price tier, and invoices carry line items. Server-made fields (invoice and bill lines, product stock
+   moves) live on the record itself, like payments in money.js, so export and delete already cover them.
+   - Invoices with lines take stock out; cancelling an unpaid one puts it back.
+   - Receiving stock on a supplier bill puts stock in and updates the average unit cost.
+   - Bulk upload adds or updates products, customers, suppliers or a stock count, 100 rows at a time.
+   Several records change per request. DynamoDB has no transaction across them here, so stock is changed
+   first and undone if a later step fails: an invoice is never saved without its stock change. */
+import * as store from './store.js';
+import { PilotError } from './pilot.js';
+import { paidSoFar } from './money.js';
+
+const fail = (status, message) => { throw new PilotError(status, message); };
+const cents = n => Math.round((Number(n) || 0) * 100) / 100;
+const qtyOf = n => Math.round((Number(n) || 0) * 1000) / 1000;
+const clip = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const stamp = () => new Date().toISOString();
+const isoDay = t => new Date(t).toISOString().slice(0, 10);
+const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const addDays = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return isoDay(d); };
+/* Numbers as people type them in sheets: "QAR 1,250.50" is 1250.5; text without digits is not a number. */
+const num = v => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  const t = String(v).replace(/[^\d.\-]/g, '');
+  return /\d/.test(t) && Number.isFinite(Number(t)) ? Number(t) : NaN;
+};
+const moveId = () => `mv-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export const MAX_LINES = 60;
+export const MAX_IMPORT_ROWS = 100;
+export const MAX_MOVES = 60;
+const MOVE_KINDS = ['opening', 'sale', 'purchase', 'adjust', 'count', 'return', 'cancel'];
+const ADJUST_REASONS = ['Stock count', 'Damaged', 'Customer return', 'Samples', 'Found stock', 'Other'];
+
+/* A product's recent stock history, newest first, kept short so the record stays small. */
+export function withMove(product, move) {
+  return [{ id: moveId(), at: stamp(), ...move }, ...(product.moves || [])].slice(0, MAX_MOVES);
+}
+/* Next number after the highest one already used with this prefix, from 1001. */
+export function nextNumber(invoices, prefix = 'INV-') {
+  let high = 1000;
+  for (const inv of invoices) {
+    const n = String(inv.number || '');
+    if (!n.startsWith(prefix)) continue;
+    const digits = n.slice(prefix.length);
+    if (/^\d{1,9}$/.test(digits)) high = Math.max(high, Number(digits));
+  }
+  return `${prefix}${high + 1}`;
+}
+/* Price for a customer: their tier's discount off the product's trade (selling) price. */
+export function tierPrice(product, list) {
+  const base = Number(product?.price) || 0;
+  const discount = Number(list?.discount) || 0;
+  return cents(base * (1 - discount / 100));
+}
+export function totals(lines, taxRate) {
+  const subtotal = cents(lines.reduce((a, l) => a + l.qty * l.price, 0));
+  const tax = cents(subtotal * (Number(taxRate) || 0) / 100);
+  return { subtotal, tax, total: cents(subtotal + tax) };
+}
+
+export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE }) {
+  const conflict = err => { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; };
+  async function context(req) {
+    const profile = await store.wsProfile(req.pilot.id);
+    if (!profile?.setupDone) fail(409, 'Finish setting up your workspace first.');
+    if (!(profile.modules || []).includes('wholesale')) fail(409, 'Turn on Wholesale in Settings first.');
+    const records = (await store.wsList(req.pilot.id)).filter(r => !r.deleting);
+    return { profile, records, of: type => records.filter(r => r.type === type) };
+  }
+  const product = (records, id) => records.find(r => r.type === 'product' && r.id === id);
+
+  /* Change stock on one product, reading it fresh so the revision is current. */
+  async function changeStock(pilotId, productId, delta, move) {
+    const p = await store.wsGet(pilotId, 'product', productId);
+    if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
+    const before = Number(p.stock) || 0, after = qtyOf(before + delta);
+    return store.wsUpdate(pilotId, 'product', p.id, { stock: after, moves: withMove(p, { ...move, qty: qtyOf(delta), balance: after }) }, p.revision);
+  }
+  /* Apply several stock changes; if one fails, put back the ones already made. */
+  async function changeStockAll(pilotId, changes) {
+    const done = [];
+    try {
+      for (const c of changes) { await changeStock(pilotId, c.productId, c.delta, c.move); done.push(c); }
+    } catch (err) {
+      for (const c of done.reverse()) {
+        try { await changeStock(pilotId, c.productId, -c.delta, { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date }); }
+        catch (undo) { console.error('stock undo failed', undo?.message); }
+      }
+      throw err;
+    }
+    return () => changeStockAll(pilotId, changes.map(c => ({ ...c, delta: -c.delta, move: { kind: 'cancel', ref: c.move.ref, note: 'Undone: the save did not finish', date: c.move.date } })));
+  }
+  const respond = async (req, res, extra = {}) => res.json({ ...extra, records: await store.wsList(req.pilot.id) });
+
+  function readLines(raw, records, { priceKey, label }) {
+    if (!Array.isArray(raw) || !raw.length) fail(400, `Add at least one ${label} line.`);
+    if (raw.length > MAX_LINES) fail(400, `Use up to ${MAX_LINES} lines. Split larger orders into two.`);
+    return raw.map((l, i) => {
+      if (!l || typeof l !== 'object') fail(400, `Check line ${i + 1}.`);
+      const p = product(records, l.product_id);
+      if (!p) fail(400, `Line ${i + 1}: choose a product from your list.`);
+      const qty = num(l.qty), price = num(l[priceKey]);
+      if (!Number.isFinite(qty) || qty <= 0 || qty > 1e7 || !Number.isInteger(qty)) fail(400, `Line ${i + 1}: the quantity must be a whole number above 0.`);
+      if (!Number.isFinite(price) || price < 0 || price > 1e9) fail(400, `Line ${i + 1}: enter the unit ${priceKey === 'cost' ? 'cost' : 'price'} as a number.`);
+      return { product: p, qty, price: cents(price) };
+    });
+  }
+
+  /* ---------- invoices with lines ---------- */
+  app.post('/api/ws/wholesale/invoices', needPilot, wrap(async (req, res) => {
+    const { profile, records, of } = await context(req);
+    const b = req.body || {};
+    const customer = of('customer').find(c => c.id === b.customer_id);
+    if (!customer) fail(400, 'Choose a customer from your list.');
+    if (of('invoice').length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} invoices.`);
+    const lines = readLines(b.lines, records, { priceKey: 'price', label: 'product' });
+    const need = new Map();
+    for (const l of lines) need.set(l.product.id, (need.get(l.product.id) || 0) + l.qty);
+    for (const [id, q] of need) {
+      const p = product(records, id);
+      if (p.stock !== null && p.stock !== undefined && Number(p.stock) < q) fail(409, `Not enough stock for ${p.name}: ${Number(p.stock)} available, ${q} on this invoice.`);
+    }
+    const issued = b.issued || isoDay(Date.now());
+    if (!validDay(issued)) fail(400, 'Choose a valid invoice date.');
+    const terms = Number.isFinite(Number(customer.terms_days)) && customer.terms_days !== null ? Number(customer.terms_days) : 30;
+    const due = b.due || addDays(issued, terms);
+    if (!validDay(due) || due < issued) fail(400, 'The due date must be on or after the invoice date.');
+    const settings = profile.invoiceSettings || {};
+    const taxRate = b.tax_rate === undefined || b.tax_rate === '' ? Number(settings.taxRate) || 0 : num(b.tax_rate);
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) fail(400, 'The tax rate must be from 0 to 100.');
+    const number = clip(b.number, 60) || nextNumber(of('invoice'), settings.prefix ?? 'INV-');
+    if (of('invoice').some(i => i.number === number)) fail(409, `Invoice number ${number} is already used.`);
+    const notes = clip(b.notes, 1000) || null;
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, price: l.price, case_pack: l.product.case_pack || null }));
+    const t = totals(snap, taxRate);
+    const tracked = [...need].filter(([id]) => { const p = product(records, id); return p.stock !== null && p.stock !== undefined; });
+    const undo = await changeStockAll(req.pilot.id, tracked.map(([productId, q]) => ({ productId, delta: -q, move: { kind: 'sale', ref: number, note: customer.name, date: issued } }))).catch(conflict);
+    let invoice;
+    try {
+      invoice = await store.wsCreate(req.pilot.id, { type: 'invoice', customer: customer.name, customer_id: customer.id, number, amount: t.total, subtotal: t.subtotal, tax: t.tax, tax_rate: taxRate, issued, due, status: 'sent', paid_on: null, project: null, notes, lines: snap, source: 'wholesale' });
+    } catch (err) { await undo().catch(e => console.error('stock undo failed', e?.message)); conflict(err); }
+    await respond(req, res, { invoice });
+  }));
+
+  /* Cancel an unpaid invoice that took stock out: the stock goes back and the invoice is removed. */
+  app.post('/api/ws/wholesale/invoices/:id/cancel', needPilot, wrap(async (req, res) => {
+    const { records } = await context(req);
+    const inv = records.find(r => r.type === 'invoice' && r.id === String(req.params.id).slice(0, 40));
+    if (!inv) fail(404, 'That invoice was not found. It may have been deleted in another window.');
+    if (!Array.isArray(inv.lines) || !inv.lines.length) fail(409, 'Only invoices made with product lines can be cancelled here. Delete other invoices from the invoice form.');
+    if (paidSoFar(inv) > 0 || inv.status === 'paid') fail(409, 'This invoice has payments. Remove them before cancelling it.');
+    if (req.body?.revision !== undefined && req.body.revision !== inv.revision) fail(409, 'This invoice changed in another window. Reload and try again.');
+    const back = new Map();
+    for (const l of inv.lines) { const p = product(records, l.product_id); if (p && p.stock !== null && p.stock !== undefined) back.set(l.product_id, (back.get(l.product_id) || 0) + l.qty); }
+    const undo = await changeStockAll(req.pilot.id, [...back].map(([productId, q]) => ({ productId, delta: q, move: { kind: 'return', ref: inv.number, note: 'Invoice cancelled', date: isoDay(Date.now()) } }))).catch(conflict);
+    try { await store.wsDelete(req.pilot.id, 'invoice', inv.id, inv.revision); }
+    catch (err) { await undo().catch(e => console.error('stock undo failed', e?.message)); conflict(err); }
+    await respond(req, res, { ok: true });
+  }));
+
+  /* ---------- stock ---------- */
+  app.post('/api/ws/wholesale/stock', needPilot, wrap(async (req, res) => {
+    const { records } = await context(req);
+    const b = req.body || {};
+    const p = product(records, b.product_id);
+    if (!p) fail(400, 'Choose a product from your list.');
+    const qty = num(b.qty);
+    if (!Number.isFinite(qty) || qty < 0 || qty > 1e7 || !Number.isInteger(qty)) fail(400, 'Enter a whole number of units.');
+    const mode = ['add', 'remove', 'set'].includes(b.mode) ? b.mode : fail(400, 'Choose add, remove or set.');
+    const current = Number(p.stock) || 0;
+    const delta = mode === 'add' ? qty : mode === 'remove' ? -qty : qty - current;
+    if (current + delta < 0) fail(400, `Only ${current} in stock. Stock cannot go below zero.`);
+    if (delta === 0) fail(400, mode === 'set' ? 'Stock already matches that count.' : 'Enter a quantity above zero.');
+    const reason = ADJUST_REASONS.includes(b.reason) ? b.reason : 'Other';
+    const product2 = await changeStock(req.pilot.id, p.id, delta, { kind: mode === 'set' ? 'count' : 'adjust', ref: reason, note: clip(b.note, 200) || null, date: isoDay(Date.now()) }).catch(conflict);
+    await respond(req, res, { product: product2 });
+  }));
+
+  /* Receive stock against a supplier bill: stock in, average cost updated, bill added to payables. */
+  app.post('/api/ws/wholesale/receive', needPilot, wrap(async (req, res) => {
+    const { records, of } = await context(req);
+    const b = req.body || {};
+    const supplierName = clip(b.supplier, 160);
+    if (!supplierName) fail(400, 'Choose or type the supplier.');
+    const lines = readLines(b.lines, records, { priceKey: 'cost', label: 'stock' });
+    const date = b.date || isoDay(Date.now());
+    if (!validDay(date)) fail(400, 'Choose a valid bill date.');
+    let supplier = of('supplier').find(s => s.name.toLowerCase() === supplierName.toLowerCase());
+    const terms = supplier && supplier.terms_days !== null && supplier.terms_days !== undefined ? Number(supplier.terms_days) : 30;
+    const due = b.due || addDays(date, terms);
+    if (!validDay(due) || due < date) fail(400, 'The pay-by date must be on or after the bill date.');
+    const linesTotal = cents(lines.reduce((a, l) => a + l.qty * l.price, 0));
+    const amount = b.amount === undefined || b.amount === '' || b.amount === null ? linesTotal : num(b.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1e12) fail(400, 'Enter the bill total as a number.');
+    const number = clip(b.number, 60) || null;
+    if (number && of('bill').some(x => x.number === number && x.supplier.toLowerCase() === supplierName.toLowerCase())) fail(409, `Bill ${number} from ${supplierName} is already recorded.`);
+    if (of('bill').length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} bills.`);
+    if (!supplier) supplier = await store.wsCreate(req.pilot.id, { type: 'supplier', name: supplierName, contact_role: null, email: null, phone: null, payment_terms: null, notes: null, terms_days: null }).catch(conflict);
+    const ref = number || 'Stock received';
+    // Weighted average cost: (stock on hand × old cost + received × new cost) ÷ new stock.
+    const done = [];
+    try {
+      for (const l of lines) {
+        const p = await store.wsGet(req.pilot.id, 'product', l.product.id);
+        if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
+        const onHand = Math.max(0, Number(p.stock) || 0), oldCost = Number(p.cost);
+        const cost = Number.isFinite(oldCost) && p.cost !== null && onHand > 0 ? cents((onHand * oldCost + l.qty * l.price) / (onHand + l.qty)) : l.price;
+        const after = qtyOf((Number(p.stock) || 0) + l.qty);
+        await store.wsUpdate(req.pilot.id, 'product', p.id, { stock: after, cost, moves: withMove(p, { kind: 'purchase', qty: l.qty, balance: after, ref, note: supplierName, date }) }, p.revision);
+        done.push(l);
+      }
+    } catch (err) {
+      for (const l of done.reverse()) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the save did not finish', date }).catch(e => console.error('stock undo failed', e?.message));
+      conflict(err);
+    }
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, cost: l.price }));
+    let bill;
+    try {
+      bill = await store.wsCreate(req.pilot.id, { type: 'bill', supplier: supplier.name, number, project: null, category: 'Stock', amount: cents(amount), date, due, status: 'unpaid', paid_on: null, notes: clip(b.notes, 1000) || null, lines: snap, source: 'wholesale' });
+    } catch (err) {
+      for (const l of lines) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the bill was not saved', date }).catch(e => console.error('stock undo failed', e?.message));
+      conflict(err);
+    }
+    await respond(req, res, { bill });
+  }));
+
+  /* ---------- bulk upload ---------- */
+  const IMPORT_KINDS = {
+    product: ['sku', 'name', 'category', 'brand', 'age_group', 'case_pack', 'barcode', 'unit', 'cost', 'price', 'retail_price', 'stock', 'reorder_at'],
+    customer: ['name', 'contact_role', 'email', 'phone', 'address', 'tax_id', 'terms_days', 'credit_limit', 'price_list', 'notes'],
+    supplier: ['name', 'contact_role', 'email', 'phone', 'terms_days', 'notes'],
+    stock: ['sku', 'name', 'stock'],
+  };
+  const NUMERIC = new Set(['case_pack', 'cost', 'price', 'retail_price', 'stock', 'reorder_at', 'terms_days', 'credit_limit']);
+  app.post('/api/ws/wholesale/import', needPilot, wrap(async (req, res) => {
+    if (await limited(req, 'wholesale-import', 300, 3600e3)) fail(429, 'Many uploads in the last hour. Please wait a little and try again.');
+    const { profile, records, of } = await context(req);
+    const kind = req.body?.kind, rows = req.body?.rows;
+    if (!IMPORT_KINDS[kind]) fail(400, 'Choose what you are uploading: products, customers, suppliers or a stock count.');
+    if (!Array.isArray(rows) || !rows.length) fail(400, 'The upload has no rows.');
+    if (rows.length > MAX_IMPORT_ROWS) fail(400, `Send up to ${MAX_IMPORT_ROWS} rows at a time.`);
+    const type = kind === 'stock' ? 'product' : kind;
+    const at = stamp(), today = isoDay(Date.now());
+    const result = { added: 0, updated: 0, unchanged: 0, skipped: [] };
+    const categories = of('category'), lists = of('price_list');
+    let count = of(type).length;
+    const bySku = new Map(of('product').filter(p => p.sku).map(p => [p.sku.toLowerCase(), p]));
+    const byName = new Map(of(type).map(r => [String(r.name).toLowerCase(), r]));
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i], line = Number(req.body.firstRow || 2) + i;
+      const skip = reason => result.skipped.push({ row: line, reason });
+      try {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) { skip('Not a row of values.'); continue; }
+        const data = {};
+        for (const k of IMPORT_KINDS[kind]) {
+          if (!(k in row) || row[k] === null || row[k] === undefined || String(row[k]).trim() === '') continue;
+          if (NUMERIC.has(k)) { const n = num(row[k]); if (!Number.isFinite(n)) { throw new PilotError(400, `${k.replace('_', ' ')} is not a number.`); } data[k] = n; }
+          else data[k] = String(row[k]).trim();
+        }
+        if (data.sku) data.sku = data.sku.toUpperCase();
+        const existing = (data.sku && bySku.get(data.sku.toLowerCase())) || (data.name && byName.get(data.name.toLowerCase())) || null;
+        if (kind === 'stock') {
+          if (!existing) { skip(`No product with ${data.sku ? `SKU ${data.sku}` : `name ${data.name || '(blank)'}`}.`); continue; }
+          if (!('stock' in data) || data.stock < 0 || !Number.isInteger(data.stock)) { skip('Stock must be a whole number of 0 or more.'); continue; }
+          const delta = qtyOf(data.stock - (Number(existing.stock) || 0));
+          if (!delta && existing.stock !== null && existing.stock !== undefined) { result.unchanged++; continue; }
+          const p = await changeStock(req.pilot.id, existing.id, delta, { kind: 'count', ref: 'Stock count upload', note: null, date: today });
+          bySku.set((p.sku || '').toLowerCase(), p); result.updated++; continue;
+        }
+        if (kind === 'product' && data.category) {
+          let cat = categories.find(c => c.name.toLowerCase() === data.category.toLowerCase());
+          if (!cat) { cat = await store.wsPutIfMissing(req.pilot.id, { type: 'category', id: store.wsNewId(), name: data.category.slice(0, 80), notes: null, created_at: at, updated_at: at }); categories.push(cat); }
+          data.category = cat.name;
+        }
+        if (kind === 'customer' && data.price_list) {
+          const list = lists.find(l => l.name.toLowerCase() === data.price_list.toLowerCase() || l.id === data.price_list);
+          if (list) data.price_list = list.id; else { delete data.price_list; }
+        }
+        if (existing) {
+          const { stock, ...rest } = data;
+          const fields = validate(type, rest, { partial: true });
+          const changed = Object.keys(fields).filter(k => String(fields[k] ?? '') !== String(existing[k] ?? ''));
+          const stockChange = kind === 'product' && stock !== undefined && Number.isInteger(stock) && stock >= 0 && stock !== Number(existing.stock);
+          if (!changed.length && !stockChange) { result.unchanged++; continue; }
+          let rec = existing;
+          if (changed.length) rec = await store.wsUpdate(req.pilot.id, type, existing.id, Object.fromEntries(changed.map(k => [k, fields[k]])), existing.revision);
+          if (stockChange) rec = await changeStock(req.pilot.id, existing.id, qtyOf(stock - (Number(rec.stock) || 0)), { kind: 'count', ref: 'Upload', note: null, date: today });
+          if (rec.sku) bySku.set(rec.sku.toLowerCase(), rec);
+          byName.set(String(rec.name).toLowerCase(), rec);
+          result.updated++;
+        } else {
+          if (!data.name) { skip(kind === 'product' ? 'Each new product needs a name.' : 'Each row needs a name.'); continue; }
+          if (count >= MAX_PER_TYPE) { skip(`You have reached ${MAX_PER_TYPE} ${type} records.`); continue; }
+          const { stock, ...rest } = data;
+          const fields = validate(type, rest);
+          const rec = { type, id: store.wsNewId(), ...fields, created_at: at, updated_at: at };
+          if (kind === 'product') {
+            if (stock !== undefined && (stock < 0 || !Number.isInteger(stock))) { skip('Stock must be a whole number of 0 or more.'); continue; }
+            rec.stock = stock ?? null;
+            if (stock) rec.moves = [{ id: moveId(), at, kind: 'opening', qty: stock, balance: stock, ref: 'Upload', note: 'Opening stock', date: today }];
+            if (rec.price != null || rec.cost != null || rec.retail_price != null) rec.currency = profile.currency || 'AED';
+          }
+          const saved = await store.wsPutIfMissing(req.pilot.id, rec);
+          count++;
+          if (saved.sku) bySku.set(saved.sku.toLowerCase(), saved);
+          byName.set(String(saved.name).toLowerCase(), saved);
+          result.added++;
+        }
+      } catch (err) {
+        if (err instanceof PilotError || err instanceof store.WorkspaceConflict) { skip(err.message); continue; }
+        throw err;
+      }
+    }
+    await respond(req, res, { result });
+  }));
+}

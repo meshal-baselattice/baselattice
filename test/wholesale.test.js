@@ -1,0 +1,221 @@
+/* Wholesale module: bulk upload, invoices that take stock out, stock receipts, adjustments. No AI. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+Object.assign(process.env, {
+  AWS_LAMBDA_FUNCTION_NAME: 'baselattice-wholesale-test',
+  AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
+  ADMIN_PASSWORD: 'ws-test-admin-password', SESSION_SECRET: 'p'.repeat(40),
+  PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
+});
+const { app } = await import('../server/app.js');
+const store = await import('../server/store.js');
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+test.after(() => server.close());
+
+let sequence = 0;
+function client(cookies = {}) {
+  const jar = { ...cookies };
+  const ip = `198.51.100.${++sequence}`;
+  const request = async (path, body, method, extraHeaders = {}) => {
+    const response = await fetch(base + path, {
+      method: method || (body === undefined ? 'GET' : 'POST'), redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/json', 'CloudFront-Viewer-Address': `${ip}:1234`,
+        Cookie: Object.entries(jar).map(([key, value]) => `${key}=${value}`).join('; '),
+        ...extraHeaders,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const setCookies = response.headers.getSetCookie();
+    for (const cookie of setCookies) {
+      const first = cookie.split(';')[0];
+      const equal = first.indexOf('=');
+      jar[first.slice(0, equal)] = first.slice(equal + 1);
+    }
+    return {
+      status: response.status, body: await response.json().catch(() => null),
+      headers: response.headers, cookies: setCookies,
+    };
+  };
+  request.jar = jar;
+  return request;
+}
+
+const plan = name => ({
+  business_name: name,
+  one_line: 'Agree client changes before beginning extra work.',
+  how_it_makes_money: 'Project fees and agreed additions.',
+  strategy: { name: 'Low deposit', what_you_offer: 'Ten percent upfront.', why_it_wins: 'Easy commitment.', where_it_can_cost: 'Changes need agreement.' },
+  stages: [{ name: 'Deliver', what_happens: 'Complete the project.', value_created: 'Finished work.', risk: 'Unpriced additions.' }],
+  signals: [{ name: 'Client change', watch_for: 'Extra scope.', act_when: 'Before work.', why_it_matters: 'Paid additions.', where_to_see_it: 'Project messages.' }],
+  playbooks: [{ signal: 'Client change', next_move: 'Price the addition.', owner_role: 'Project manager', due: 'Before work starts', customer_message: 'Please approve this addition.', approved_by: 'Owner', guardrail: 'No unapproved extra work.', check_again: 'On approval.', if_it_works: 'Schedule the change.', if_not: 'Keep original scope.' }],
+  measures: [
+    { name: 'Changes agreed before work', kind: 'profit', how_to_measure: 'Agreed changes divided by all changes.', starting_point: 'Owner must enter baseline.' },
+    { name: 'Days to final payment', kind: 'cash', how_to_measure: 'Payment date minus handover date.', starting_point: 'Owner must enter baseline.' },
+  ],
+  roles: [{ role: 'Project manager', responsibilities: 'Agree changes.' }, { role: 'Owner', responsibilities: 'Approve limits.' }],
+  first_workflow: { name: 'Client changes', why_first: 'Protect project revenue.', steps: ['Record the change.', 'Agree the price before work.'] },
+  assumptions: ['Owner confirms project dates and starting measures.'],
+});
+
+async function fixture({ confirmed = false, withPlan = true, email = true } = {}) {
+  const unique = ++sequence;
+  const name = `Pilot Business ${unique}`;
+  const address = `owner${unique}@example.com`;
+  const invite = await store.createInvite({
+    label: name, max_sessions: 1, budget_usd: null,
+    expires_at: new Date(Date.now() + 864e5).toISOString(),
+    ...(email && { email: address, name: 'Pilot Owner' }),
+  });
+  const token = store.randomToken();
+  const session = await store.createSession(token, invite.code);
+  if (withPlan) {
+    await store.addFramework(session.id, 1, JSON.stringify(plan(name)));
+    if (confirmed) await store.updateFramework(session.id, 1, { confirmed_at: new Date().toISOString() });
+  }
+  await store.updateSession(session.id, { status: confirmed ? 'confirmed' : withPlan ? 'framework' : 'interview', business_name: name });
+  const owner = client({ bl_s: token });
+  if (withPlan && !confirmed) assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'right' } })).status, 200);
+  return { owner, sessionId: session.id, name, email: address, token };
+}
+
+const accessToken = result => new URL(result.access.url).searchParams.get('token');
+async function confirmAndOpen(f) {
+  f ||= await fixture();
+  const result = await f.owner('/api/session/confirm', {});
+  assert.equal(result.status, 200);
+  const pilot = client();
+  const redemption = await pilot('/api/pilot/access/redeem', { token: accessToken(result.body) });
+  assert.equal(redemption.status, 200);
+  assert.ok(redemption.cookies.some(cookie => cookie.startsWith('bl_p=') && /HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie)), 'pilot authentication uses an HttpOnly SameSite cookie');
+  return { ...f, pilot, access: result.body.access, confirmation: result.body, redemption };
+}
+
+async function workspace() {
+  const f = await confirmAndOpen();
+  assert.equal((await f.pilot('/api/ws/setup', { companyName: 'Little Toys Trading', currency: 'QAR', modules: ['wholesale'] })).status, 200);
+  return f;
+}
+
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+const { nextNumber, tierPrice, totals, withMove, MAX_MOVES } = await import('../server/wholesale.js');
+const { modulesByRules, withModuleDeps } = await import('../server/workspace.js');
+
+test('wholesale helpers: numbering, tier price, totals, short move history', () => {
+  assert.equal(nextNumber([], 'INV-'), 'INV-1001');
+  assert.equal(nextNumber([{ number: 'INV-1009' }, { number: 'X-5000' }, { number: 'INV-abc' }], 'INV-'), 'INV-1010');
+  assert.equal(tierPrice({ price: 20 }, { discount: 12.5 }), 17.5);
+  assert.deepEqual(totals([{ qty: 3, price: 10 }, { qty: 1, price: 0.05 }], 5), { subtotal: 30.05, tax: 1.5, total: 31.55 });
+  let p = {};
+  for (let i = 0; i < MAX_MOVES + 5; i++) p = { moves: withMove(p, { kind: 'adjust', qty: 1 }) };
+  assert.equal(p.moves.length, MAX_MOVES);
+});
+
+test('a toy distribution plan switches on wholesale, which brings sales, purchasing and catalog', () => {
+  const picked = modulesByRules('Toys wholesale: we sell to retailers on 30-day credit');
+  for (const m of ['wholesale', 'sales', 'purchasing', 'catalog']) assert.ok(picked.includes(m), m);
+  assert.ok(!modulesByRules('A small hair salon').includes('wholesale'));
+  assert.deepEqual(withModuleDeps(['wholesale']).sort(), ['catalog', 'purchasing', 'sales', 'wholesale']);
+});
+
+test('wholesale routes need the module switched on', async () => {
+  const f = await confirmAndOpen();
+  ok(await f.pilot('/api/ws/setup', { companyName: 'Plain Co', currency: 'AED', modules: ['sales'] }));
+  const r = await f.pilot('/api/ws/wholesale/stock', { product_id: 'x', mode: 'add', qty: 1 });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /Wholesale/);
+});
+
+test('settings save invoice details and turning on wholesale adds its companions', async () => {
+  const f = await confirmAndOpen();
+  ok(await f.pilot('/api/ws/setup', { companyName: 'Toy Hub', currency: 'QAR' }));
+  const p = ok(await f.pilot('/api/ws/profile', { modules: ['wholesale'], invoiceSettings: { prefix: 'TH-', taxRate: '5', paymentDetails: 'QNB 1234', address: 'Doha' } })).profile;
+  assert.deepEqual([...p.modules].sort(), ['catalog', 'purchasing', 'sales', 'wholesale']);
+  assert.deepEqual(p.invoiceSettings, { prefix: 'TH-', taxRate: 5, paymentDetails: 'QNB 1234', address: 'Doha' });
+  assert.equal((await f.pilot('/api/ws/profile', { invoiceSettings: { taxRate: 150 } })).status, 400);
+  assert.equal((await f.pilot('/api/ws/profile', { invoiceSettings: { colour: 'red' } })).status, 400);
+});
+
+test('bulk upload adds and updates products, creates categories, and records opening stock', async () => {
+  const f = await workspace();
+  const rows = [
+    { sku: 'blk-1', name: 'Rainbow Blocks', category: 'Building', case_pack: '12', cost: '8.40', price: 'QAR 13.20', stock: '120', reorder_at: 24 },
+    { sku: 'PLS-2', name: 'Fox Plush', category: 'building', price: 9.6, stock: 40 },
+    { sku: 'BAD-3', name: 'Broken', price: 'twelve' },
+    { sku: 'NONAME' },
+  ];
+  const out = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows }));
+  assert.deepEqual({ added: out.result.added, updated: out.result.updated }, { added: 2, updated: 0 });
+  assert.equal(out.result.skipped.length, 2);
+  assert.deepEqual(out.result.skipped.map(s => s.row), [4, 5], 'rows are numbered as in the sheet');
+  const blocks = out.records.find(r => r.type === 'product' && r.sku === 'BLK-1');
+  assert.equal(blocks.price, 13.2); assert.equal(blocks.stock, 120); assert.equal(blocks.case_pack, 12);
+  assert.equal(blocks.moves[0].kind, 'opening');
+  assert.equal(blocks.currency, 'QAR');
+  assert.equal(out.records.filter(r => r.type === 'category').length, 1, 'one category, matched without case');
+  // Same rows again: nothing changes. A new price and count update in place.
+  const again = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: rows.slice(0, 2) }));
+  assert.equal(again.result.unchanged, 2);
+  const upd = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'BLK-1', price: 14, stock: 100 }] }));
+  const b2 = upd.records.find(r => r.sku === 'BLK-1');
+  assert.equal(b2.price, 14); assert.equal(b2.stock, 100); assert.equal(b2.moves[0].kind, 'count'); assert.equal(b2.moves[0].qty, -20);
+  assert.equal((await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: Array(101).fill({ name: 'x' }) })).status, 400);
+  assert.equal((await f.pilot('/api/ws/wholesale/import', { kind: 'spaceships', rows: [{}] })).status, 400);
+});
+
+test('customers upload with a price tier; invoice takes stock out at the tier price; cancel puts it back', async () => {
+  const f = await workspace();
+  ok(await f.pilot('/api/ws/profile', { invoiceSettings: { prefix: 'LT-', taxRate: 0 } }));
+  const tier = ok(await f.pilot('/api/ws/r/price_list', { name: 'Key accounts', discount: 10 })).record;
+  let recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'A1', name: 'Puzzle', price: 20, cost: 12, stock: 50 }, { sku: 'B2', name: 'Kite', price: 10, stock: 5 }] })).records;
+  recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'customer', rows: [{ name: 'Doha Toy Store', phone: '+974 5555 1234', terms_days: '30', credit_limit: 5000, price_list: 'key accounts' }] })).records;
+  const cust = recs.find(r => r.type === 'customer');
+  assert.equal(cust.price_list, tier.id);
+  const puzzle = recs.find(r => r.sku === 'A1'), kite = recs.find(r => r.sku === 'B2');
+  const short = await f.pilot('/api/ws/wholesale/invoices', { customer_id: cust.id, lines: [{ product_id: kite.id, qty: 6, price: 9 }] });
+  assert.equal(short.status, 409); assert.match(short.body.error, /Not enough stock for Kite/);
+  const out = ok(await f.pilot('/api/ws/wholesale/invoices', { customer_id: cust.id, tax_rate: 5, issued: '2026-12-01', lines: [{ product_id: puzzle.id, qty: 12, price: 18 }, { product_id: kite.id, qty: 5, price: 9 }] }));
+  const inv = out.invoice;
+  assert.equal(inv.number, 'LT-1001');
+  assert.equal(inv.due, '2026-12-31', 'customer terms set the due date');
+  assert.deepEqual([inv.subtotal, inv.tax, inv.amount], [261, 13.05, 274.05]);
+  assert.equal(inv.status, 'sent'); assert.equal(inv.currency, 'QAR');
+  assert.equal(out.records.find(r => r.id === puzzle.id).stock, 38);
+  assert.equal(out.records.find(r => r.id === kite.id).stock, 0);
+  assert.equal(out.records.find(r => r.id === kite.id).moves[0].kind, 'sale');
+  assert.equal((await f.pilot('/api/ws/wholesale/invoices', { customer_id: cust.id, number: 'LT-1001', lines: [{ product_id: puzzle.id, qty: 1, price: 1 }] })).status, 409, 'numbers stay unique');
+  // A paid invoice cannot be cancelled; an unpaid one can, and the stock comes back.
+  const paid = ok(await f.pilot(`/api/ws/payments/invoice/${inv.id}`, { amount: 10, revision: inv.revision })).record;
+  assert.equal((await f.pilot(`/api/ws/wholesale/invoices/${inv.id}/cancel`, {})).status, 409);
+  const unpaid = ok(await f.pilot(`/api/ws/payments/invoice/${inv.id}/remove`, { payment_id: paid.payments[0].id, revision: paid.revision })).record;
+  const back = ok(await f.pilot(`/api/ws/wholesale/invoices/${inv.id}/cancel`, { revision: unpaid.revision }));
+  assert.ok(!back.records.some(r => r.id === inv.id));
+  assert.equal(back.records.find(r => r.id === puzzle.id).stock, 50);
+  assert.equal(back.records.find(r => r.id === kite.id).moves[0].kind, 'return');
+});
+
+test('receiving stock on a bill adds stock, averages the cost and adds a payable', async () => {
+  const f = await workspace();
+  const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'C3', name: 'Robot kit', cost: 20, price: 35, stock: 10 }] })).records;
+  const robot = recs.find(r => r.sku === 'C3');
+  const out = ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Northstar Toys', number: 'NS-1', date: '2026-12-01', lines: [{ product_id: robot.id, qty: 10, cost: 26 }] }));
+  const p = out.records.find(r => r.id === robot.id);
+  assert.equal(p.stock, 20); assert.equal(p.cost, 23); assert.equal(p.moves[0].kind, 'purchase');
+  assert.equal(out.bill.amount, 260); assert.equal(out.bill.status, 'unpaid'); assert.equal(out.bill.due, '2026-12-31');
+  assert.ok(out.records.some(r => r.type === 'supplier' && r.name === 'Northstar Toys'), 'a new supplier is added');
+  assert.equal((await f.pilot('/api/ws/wholesale/receive', { supplier: 'northstar toys', number: 'NS-1', lines: [{ product_id: robot.id, qty: 1, cost: 1 }] })).status, 409, 'no duplicate bill');
+});
+
+test('stock adjustments and stock-count upload keep a movement history and never go below zero', async () => {
+  const f = await workspace();
+  const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'D4', name: 'Ball', stock: 8 }] })).records;
+  const ball = recs.find(r => r.sku === 'D4');
+  assert.equal((await f.pilot('/api/ws/wholesale/stock', { product_id: ball.id, mode: 'remove', qty: 9 })).status, 400);
+  let out = ok(await f.pilot('/api/ws/wholesale/stock', { product_id: ball.id, mode: 'remove', qty: 2, reason: 'Damaged' }));
+  assert.equal(out.product.stock, 6); assert.equal(out.product.moves[0].ref, 'Damaged');
+  out = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'stock', rows: [{ sku: 'd4', stock: 11 }, { sku: 'ZZZ', stock: 1 }] }));
+  assert.equal(out.result.updated, 1); assert.equal(out.result.skipped.length, 1);
+  assert.equal(out.records.find(r => r.id === ball.id).stock, 11);
+});
