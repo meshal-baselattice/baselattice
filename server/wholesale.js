@@ -31,7 +31,7 @@ const moveId = () => `mv-${Date.now().toString(36)}${Math.random().toString(36).
 export const MAX_LINES = 60;
 export const MAX_IMPORT_ROWS = 100;
 export const MAX_MOVES = 60;
-const MOVE_KINDS = ['opening', 'sale', 'purchase', 'adjust', 'count', 'return', 'cancel'];
+const MOVE_KINDS = ['opening', 'sale', 'purchase', 'adjust', 'count', 'return', 'cancel', 'consign'];
 const ADJUST_REASONS = ['Stock count', 'Damaged', 'Customer return', 'Samples', 'Found stock', 'Other'];
 
 /* A product's recent stock history, newest first, kept short so the record stays small. */
@@ -111,7 +111,7 @@ export async function rodoWholesaleInvoice(pilotId, { customer: name, lines: raw
   const settings = profile.invoiceSettings || {};
   const taxRate = Number(settings.taxRate) || 0;
   const number = nextNumber(of('invoice'), settings.prefix ?? 'INV-');
-  const snap = lines.map(l => ({ product_id: l.p.id, sku: l.p.sku || null, name: l.p.name, qty: l.qty, price: l.price, case_pack: l.p.case_pack || null }));
+  const snap = lines.map(l => ({ product_id: l.p.id, sku: l.p.sku || null, name: l.p.name, qty: l.qty, price: l.price, cost: l.p.cost ?? null, case_pack: l.p.case_pack || null }));
   const t = totals(snap, taxRate);
   const tracked = [...need].filter(([id]) => { const p = records.find(r => r.id === id && r.type === 'product'); return p.stock !== null && p.stock !== undefined; });
   const undo = await changeStockAll(pilotId, tracked.map(([productId, q]) => ({ productId, delta: -q, move: { kind: 'sale', ref: number, note: customer.name, date: issued } })));
@@ -171,7 +171,7 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
     const number = clip(b.number, 60) || nextNumber(of('invoice'), settings.prefix ?? 'INV-');
     if (of('invoice').some(i => i.number === number)) fail(409, `Invoice number ${number} is already used.`);
     const notes = clip(b.notes, 1000) || null;
-    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, price: l.price, case_pack: l.product.case_pack || null }));
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, price: l.price, cost: l.product.cost ?? null, case_pack: l.product.case_pack || null }));
     const t = totals(snap, taxRate);
     const tracked = [...need].filter(([id]) => { const p = product(records, id); return p.stock !== null && p.stock !== undefined; });
     const undo = await changeStockAll(req.pilot.id, tracked.map(([productId, q]) => ({ productId, delta: -q, move: { kind: 'sale', ref: number, note: customer.name, date: issued } }))).catch(conflict);
@@ -182,12 +182,87 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
     await respond(req, res, { invoice });
   }));
 
+  /* ---------- consignment ----------
+     Goods go to a shop on a numbered note: stock leaves the warehouse, nothing is invoiced yet.
+     At settlement the shop reports what sold and what comes back: sold items are invoiced at the
+     note's prices, returned items go back on the shelf, and the note stays open until nothing is left. */
+  const remainingOf = l => Math.max(0, Number(l.qty) - Number(l.sold || 0) - Number(l.returned || 0));
+  app.post('/api/ws/wholesale/consignments', needPilot, wrap(async (req, res) => {
+    const { records, of } = await context(req);
+    const b = req.body || {};
+    const customer = of('customer').find(c => c.id === b.customer_id);
+    if (!customer) fail(400, 'Choose a shop from your customers.');
+    if (of('consignment').length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} consignment notes.`);
+    const lines = readLines(b.lines, records, { priceKey: 'price', label: 'product' });
+    const need = new Map();
+    for (const l of lines) need.set(l.product.id, (need.get(l.product.id) || 0) + l.qty);
+    for (const [id, q] of need) {
+      const p = product(records, id);
+      if (p.stock !== null && p.stock !== undefined && Number(p.stock) < q) fail(409, `Not enough stock for ${p.name}: ${Number(p.stock)} available, ${q} on this note.`);
+    }
+    const date = b.date || isoDay(Date.now());
+    if (!validDay(date)) fail(400, 'Choose a valid date.');
+    const number = nextNumber(of('consignment'), 'CN-');
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, price: l.price, sold: 0, returned: 0, case_pack: l.product.case_pack || null }));
+    const tracked = [...need].filter(([id]) => { const p = product(records, id); return p.stock !== null && p.stock !== undefined; });
+    const undo = await changeStockAll(req.pilot.id, tracked.map(([productId, q]) => ({ productId, delta: -q, move: { kind: 'consign', ref: number, note: customer.name, date } }))).catch(conflict);
+    let consignment;
+    try {
+      consignment = await store.wsCreate(req.pilot.id, { type: 'consignment', customer: customer.name, customer_id: customer.id, number, date, status: 'open', notes: clip(b.notes, 1000) || null, lines: snap, settlements: [], source: 'wholesale' });
+    } catch (err) { await undo().catch(e => console.error('stock undo failed', e?.message)); conflict(err); }
+    await respond(req, res, { consignment });
+  }));
+
+  app.post('/api/ws/wholesale/consignments/:id/settle', needPilot, wrap(async (req, res) => {
+    const { profile, records, of } = await context(req);
+    const note = of('consignment').find(c => c.id === req.params.id);
+    if (!note) fail(404, 'That consignment note was not found.');
+    if (note.status !== 'open') fail(409, 'This consignment note is already settled.');
+    const b = req.body || {};
+    if (!Array.isArray(b.lines)) fail(400, 'Enter what was sold and what came back.');
+    const lines = (note.lines || []).map(l => ({ ...l }));
+    let units = 0;
+    for (const x of b.lines) {
+      const l = lines[Number(x?.index)];
+      if (!l) fail(400, 'A line on this settlement does not match the note. Reload and try again.');
+      const sold = Number(x.sold || 0), back = Number(x.returned || 0);
+      if (!Number.isInteger(sold) || !Number.isInteger(back) || sold < 0 || back < 0) fail(400, `${l.name}: enter whole numbers.`);
+      if (sold + back > remainingOf(l)) fail(400, `${l.name}: only ${remainingOf(l)} left at the shop.`);
+      l.sold = Number(l.sold || 0) + sold; l.returned = Number(l.returned || 0) + back; l._sold = sold; l._back = back; units += sold + back;
+    }
+    if (!units) fail(400, 'Enter at least one item sold or returned.');
+    const date = b.date || isoDay(Date.now());
+    if (!validDay(date)) fail(400, 'Choose a valid date.');
+    const customer = of('customer').find(c => c.id === note.customer_id) || of('customer').find(c => c.name === note.customer);
+    const soldLines = lines.filter(l => l._sold > 0).map(l => ({ product_id: l.product_id, sku: l.sku, name: l.name, qty: l._sold, price: l.price, cost: product(records, l.product_id)?.cost ?? null, case_pack: l.case_pack || null }));
+    const back = lines.filter(l => l._back > 0 && product(records, l.product_id) && product(records, l.product_id).stock !== null && product(records, l.product_id).stock !== undefined);
+    const undo = back.length ? await changeStockAll(req.pilot.id, back.map(l => ({ productId: l.product_id, delta: l._back, move: { kind: 'return', ref: note.number, note: `${note.customer}: unsold, back from consignment`, date } }))).catch(conflict) : null;
+    let invoice = null;
+    try {
+      if (soldLines.length) {
+        const settings = profile.invoiceSettings || {};
+        const taxRate = Number(settings.taxRate) || 0, t = totals(soldLines, taxRate);
+        const terms = customer && Number.isFinite(Number(customer.terms_days)) && customer.terms_days !== null ? Number(customer.terms_days) : 30;
+        invoice = await store.wsCreate(req.pilot.id, { type: 'invoice', customer: note.customer, customer_id: customer?.id || note.customer_id, number: nextNumber(of('invoice'), settings.prefix ?? 'INV-'), amount: t.total, subtotal: t.subtotal, tax: t.tax, tax_rate: taxRate, issued: date, due: addDays(date, terms), status: 'sent', paid_on: null, project: null, notes: `Consignment ${note.number}: items sold by the shop`, lines: soldLines, source: 'wholesale', consignment_id: note.id, stock_moved: false });
+      }
+      const clean = lines.map(({ _sold, _back, ...l }) => l);
+      const settlement = { date, invoice: invoice?.number || null, sold: soldLines.reduce((a, l) => a + l.qty, 0), returned: lines.reduce((a, l) => a + (l._back || 0), 0), amount: invoice?.amount || 0 };
+      const updated = await store.wsUpdate(req.pilot.id, 'consignment', note.id, { lines: clean, status: clean.every(l => remainingOf(l) === 0) ? 'settled' : 'open', settlements: [...(note.settlements || []), settlement] }, note.revision);
+      await respond(req, res, { consignment: updated, invoice });
+    } catch (err) {
+      if (invoice) await store.wsDelete(req.pilot.id, 'invoice', invoice.id, invoice.revision).catch(e => console.error('settlement invoice undo failed', e?.message));
+      if (undo) await undo().catch(e => console.error('stock undo failed', e?.message));
+      conflict(err);
+    }
+  }));
+
   /* Cancel an unpaid invoice that took stock out: the stock goes back and the invoice is removed. */
   app.post('/api/ws/wholesale/invoices/:id/cancel', needPilot, wrap(async (req, res) => {
     const { records } = await context(req);
     const inv = records.find(r => r.type === 'invoice' && r.id === String(req.params.id).slice(0, 40));
     if (!inv) fail(404, 'That invoice was not found. It may have been deleted in another window.');
     if (!Array.isArray(inv.lines) || !inv.lines.length) fail(409, 'Only invoices made with product lines can be cancelled here. Delete other invoices from the invoice form.');
+    if (inv.consignment_id) fail(409, 'This invoice settles a consignment note. Record a payment or a credit instead of cancelling it.');
     if (paidSoFar(inv) > 0 || inv.status === 'paid') fail(409, 'This invoice has payments. Remove them before cancelling it.');
     if (req.body?.revision !== undefined && req.body.revision !== inv.revision) fail(409, 'This invoice changed in another window. Reload and try again.');
     const back = new Map();

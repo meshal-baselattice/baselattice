@@ -691,7 +691,7 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws .ws-account { width: 44px; min-width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line2); border-radius: 10px; text-decoration: none; color: var(--mute); }
 .ws .ws-update { flex: none; background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-height: 44px; padding-inline: 11px; }
 .ws .ws-new { display: none; }
-.ws .ws-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ws .ws-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ws .ws-tabs a { min-height: 60px; padding: 9px 6px; font-size: 12px; gap: 4px; }
 .ws .ws-tabs a.on { font-weight: 650; background: var(--accent-soft); }
 .ws .ws-btn, .ws .ws-btn.small { min-height: 44px; }

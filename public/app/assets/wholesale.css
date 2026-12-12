@@ -90,3 +90,7 @@
 .wh-term input:checked + span { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .wh-term input:focus-visible + span { outline: 2px solid var(--accent); }
 @media (max-width: 520px) { .wh-terms { grid-template-columns: 1fr 1fr; } }
+
+.wh-settle input { width: 72px; text-align: right; }
+.wh-settle tr.wh-over td { color: var(--bad, #e5484d); }
+.wh-shops th:last-child, .wh-shops td:last-child { padding-left: 28px; }

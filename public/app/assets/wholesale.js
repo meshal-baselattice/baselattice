@@ -18,7 +18,7 @@
   const bucketOf = days => days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4;
 
   let A = null; // API from workspace.js
-  const ui = { tab: 'overview', side: 'ar', stockQ: '', cat: '', invQ: '', invShow: 'open' };
+  const ui = { tab: 'overview', side: 'ar', stockQ: '', cat: '', invQ: '', invShow: 'open', cnShow: 'open' };
   const recs = type => A.S.records.filter(r => r.type === type && !r.deleting);
   const byId = id => A.S.records.find(r => r.id === id);
   const settings = () => A.S.profile?.invoiceSettings || {};
@@ -35,11 +35,11 @@
   const field = (id, label, control, hint = '', wide = false) => `<div class="ws-f ${wide ? 'wide' : ''}"><label for="${id}">${label}</label>${control}${hint ? `<small>${hint}</small>` : ''}</div>`;
 
   /* ---------- page ---------- */
-  const TABS = [['overview', 'Overview'], ['invoices', 'Invoices'], ['stock', 'Stock'], ['aging', 'Aging'], ['setup', 'Setup']];
+  const TABS = [['overview', 'Overview'], ['invoices', 'Invoices'], ['consign', 'Consignment'], ['stock', 'Stock'], ['aging', 'Aging'], ['setup', 'Setup']];
   function page(api) {
     A = api;
     const tabs = `<div class="ws-seg wh-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" data-wh-tab="${k}">${l}</button>`).join('')}</div>`;
-    return tabs + ({ overview, invoices, stock, aging, setup }[ui.tab] || overview)();
+    return tabs + ({ overview, invoices, consign, stock, aging, setup }[ui.tab] || overview)();
   }
 
   function overview() {
@@ -55,7 +55,7 @@
     const start = steps.every(s => s[2]) ? '' : `<section class="ws-card wh-start"><h3>Get your wholesale desk ready</h3><ol class="wh-steps">${steps.map(([t, d, done, attr, cta]) => `<li class="${done ? 'done' : ''}"><span class="wh-tick" aria-hidden="true">${done ? '✓' : ''}</span><div><b>${t}</b><small>${d}</small></div>${done ? '<span class="ws-chip good">Done</span>' : btn(cta, attr, 'small')}</li>`).join('')}</ol></section>`;
     const recent = inv.filter(i => i.lines?.length || i.source === 'wholesale').sort((a, b) => String(b.issued || b.created_at).localeCompare(String(a.issued || a.created_at))).slice(0, 5);
     return `<p class="ws-lede">Sell, invoice and collect. Stock updates itself when you invoice or receive goods.</p>
-      <div class="wh-actions">${btn('New invoice', 'data-wh-new-invoice', 'primary')}${btn('New bid / quotation', 'data-wh-new-quote')}${btn('Receive stock', 'data-wh-receive')}${btn('Bulk upload', 'data-wh-upload="product"')}${btn('Ask Rodo', 'data-ai="open"', 'ghost')}</div>
+      <div class="wh-actions">${btn('New invoice', 'data-wh-new-invoice', 'primary')}${btn('New bid / quotation', 'data-wh-new-quote')}${btn('Send on consignment', 'data-wh-new-consign')}${btn('Receive stock', 'data-wh-receive')}${btn('Bulk upload', 'data-wh-upload="product"')}${btn('Ask Rodo', 'data-ai="open"', 'ghost')}</div>
       ${start}
       <div class="ws-tiles">${A.tile('To collect', A.money(open.reduce((a, i) => a + bal(i), 0)), `${open.length} open invoice${open.length === 1 ? '' : 's'}`)}${A.tile('Overdue', A.money(late.reduce((a, i) => a + bal(i), 0)), `${late.length} late`, late.length ? 'bad' : '')}${A.tile('Stock value', A.money(value), `${products.length} products at cost`)}${A.tile('To reorder', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}</div>
       <div class="ws-grid2">
@@ -66,6 +66,85 @@
 
   function invoiceTable(list, compact = false) {
     return `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Invoice</th>${compact ? '' : '<th class="hide-s">Date</th>'}<th class="num">Total</th><th class="num hide-s">To collect</th><th>Status</th><th><span class="vh">Share</span></th></tr></thead><tbody>${list.map(i => { const [s, tone] = invStatus(i); return `<tr data-edit="${i.id}" tabindex="0"><td><b>${esc(i.number || 'No number')}</b><br><span class="ws-small">${esc(i.customer)}</span></td>${compact ? '' : `<td class="hide-s">${esc(fmtDate(i.issued))}</td>`}<td class="num">${A.money(i.amount, i.currency)}</td><td class="num hide-s">${bal(i) ? A.money(bal(i), i.currency) : '–'}</td><td><span class="ws-chip ${tone}">${esc(s)}</span></td><td class="num"><button type="button" class="ws-btn small" data-wh-share="${i.id}" aria-label="Share ${esc(i.number || 'invoice')} as PDF">Share</button></td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+
+  /* ---------- consignment ---------- */
+  const leftOf = l => Math.max(0, n0(l.qty) - n0(l.sold) - n0(l.returned));
+  const noteLeft = c => (c.lines || []).reduce((a, l) => a + leftOf(l), 0);
+  const noteValue = c => r2((c.lines || []).reduce((a, l) => a + leftOf(l) * n0(l.price), 0));
+  function consign() {
+    const notes = recs('consignment').sort((a, b) => String(b.date || b.created_at).localeCompare(String(a.date || a.created_at)));
+    const open = notes.filter(c => c.status === 'open');
+    const shops = [...new Set(open.map(c => c.customer))];
+    const byShop = shops.map(name => { const cs = open.filter(c => c.customer === name); return { name, units: cs.reduce((a, c) => a + noteLeft(c), 0), value: r2(cs.reduce((a, c) => a + noteValue(c), 0)), notes: cs }; }).sort((a, b) => b.value - a.value);
+    const shown = notes.filter(c => ui.cnShow === 'all' || c.status === 'open');
+    return `<p class="ws-lede">Goods placed in shops and paid for when they sell. Stock leaves the warehouse on a consignment note; at settlement, what sold is invoiced and the rest comes back.</p>
+      <div class="wh-actions">${btn('Send on consignment', 'data-wh-new-consign', 'primary')}</div>
+      <div class="ws-tiles">${A.tile('Shops holding stock', String(shops.length))}${A.tile('Units at shops', String(byShop.reduce((a, s) => a + s.units, 0)))}${A.tile('Value at shops', A.money(byShop.reduce((a, s) => a + s.value, 0)), 'at consignment prices')}${A.tile('Open notes', String(open.length))}</div>
+      ${byShop.length ? `<section class="ws-card"><div class="ws-card-head"><h3>Stock held by each shop</h3></div><div class="ws-table-wrap"><table class="ws-table wh-shops"><thead><tr><th>Shop</th><th class="num">Units</th><th class="num">Value</th><th class="hide-s">Notes</th></tr></thead><tbody>${byShop.map(s => `<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.units}</td><td class="num">${A.money(s.value)}</td><td class="hide-s">${s.notes.map(c => esc(c.number)).join(', ')}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      <div class="ws-tools"><select data-wh-set="cnShow" aria-label="Show">${[['open', 'Open notes'], ['all', 'All notes']].map(([k, l]) => `<option value="${k}" ${ui.cnShow === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${shown.length ? `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Note</th><th class="hide-s">Date</th><th class="num">Sent</th><th class="num hide-s">Sold</th><th class="num hide-s">Returned</th><th class="num">At shop</th><th>Status</th><th><span class="vh">Actions</span></th></tr></thead><tbody>${shown.map(c => { const L = c.lines || [], sum = k => L.reduce((a, l) => a + n0(l[k]), 0); return `<tr data-wh-settle="${esc(c.id)}" tabindex="0"><td><b>${esc(c.number)}</b><br><span class="ws-small">${esc(c.customer)}</span></td><td class="hide-s">${esc(fmtDate(c.date))}</td><td class="num">${sum('qty')}</td><td class="num hide-s">${sum('sold')}</td><td class="num hide-s">${sum('returned')}</td><td class="num"><b>${noteLeft(c)}</b><br><span class="ws-small">${A.money(noteValue(c))}</span></td><td>${c.status === 'open' ? '<span class="ws-chip warn">At shop</span>' : '<span class="ws-chip good">Settled</span>'}</td><td>${btn('Share', `data-wh-cn-share="${esc(c.id)}"`, 'small')}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="ws-empty"><p>No consignment notes yet. Send goods to a shop to start.</p></div>'}
+      <p class="ws-small wh-foot">Tap a note to settle it: enter what the shop sold and what came back.</p>`;
+  }
+  const cnDoc = c => ({ consign: true, number: c.number, customer: c.customer, customer_id: c.customer_id, issued: c.date, notes: c.notes, currency: A.S.profile.currency, lines: (c.lines || []).map(l => ({ ...l, qty: leftOf(l) })).filter(l => l.qty > 0), get amount() { return r2(this.lines.reduce((a, l) => a + l.qty * l.price, 0)); }, get subtotal() { return this.amount; }, tax: 0 });
+  function newConsign() {
+    if (!recs('product').length) { A.toast('Add or upload your products first.'); upload('product'); return; }
+    if (!recs('customer').length) { A.toast('Add the shop as a customer first.'); A.openForm('customer'); return; }
+    const customers = recs('customer').sort((a, b) => a.name.localeCompare(b.name));
+    const body = `<div class="wh-grid">${field('wh-c', 'Shop', `<select id="wh-c">${customers.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>`)}${field('wh-d', 'Date', `<input id="wh-d" type="date" value="${today()}">`)}</div>
+      <div class="wh-lines" id="wh-lines"></div><button type="button" class="ws-btn small" id="wh-add-line">+ Add product</button>
+      <div class="wh-grid wh-bottom">${field('wh-notes', 'Note', '<textarea id="wh-notes" rows="2" placeholder="Settlement every month, display stand…"></textarea>', '', true)}<dl class="wh-totals"><div class="grand"><dt>Goods value</dt><dd id="wh-total"></dd></div></dl></div>`;
+    const ui2 = openSheet({ title: 'Send on consignment', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Send goods</button>' });
+    const $ = id => ui2.form.querySelector(`#${id}`);
+    const cust = () => byId($('wh-c').value);
+    const editor = lineEditor($('wh-lines'), { price: p => tierPrice(p, cust()), showStock: true, priceLabel: 'Price if sold' });
+    editor.onChange(() => { $('wh-total').textContent = A.money(r2(editor.lines().reduce((a, l) => a + l.qty * l.price, 0))); });
+    $('wh-c').addEventListener('change', () => editor.reprice());
+    $('wh-add-line').addEventListener('click', () => editor.add());
+    editor.add();
+    ui2.form.addEventListener('submit', async e => {
+      e.preventDefault(); ui2.showError('');
+      const lines = editor.lines();
+      if (!lines.length || lines.some(l => l.qty < 1)) { ui2.showError('Each line needs a quantity of 1 or more.'); return; }
+      ui2.pending(true, 'Sending…');
+      try {
+        const out = await A.call('/api/ws/wholesale/consignments', { customer_id: cust().id, date: $('wh-d').value, notes: $('wh-notes').value, lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, price: l.price })) });
+        ui2.close(); ui.tab = 'consign'; A.draw(); cnShareSheet(out.consignment, true);
+      } catch (err) { if (!err.quiet) ui2.showError(err.message); ui2.pending(false, 'Send goods'); }
+    });
+  }
+  function cnShareSheet(c, created = false) {
+    const body = `<p class="wh-done">${created ? 'Goods sent. Stock has left the warehouse; nothing is invoiced yet.' : ''}</p><div class="wh-summary"><div><span>Note</span><b>${esc(c.number)}</b></div><div><span>Shop</span><b>${esc(c.customer)}</b></div><div><span>Units at shop</span><b>${noteLeft(c)}</b></div><div><span>Value</span><b>${A.money(noteValue(c))}</b></div></div>`;
+    const s = openSheet({ title: 'Consignment note', body, wide: false, foot: '<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>' });
+    s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(cnDoc(c)), `${c.number}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.addEventListener('submit', async e => { e.preventDefault(); s.pending(true, 'Preparing…'); try { await share(cnDoc(c), true); } catch (err) { s.showError(err.message); } finally { s.pending(false, 'Share on WhatsApp'); } });
+  }
+  function settle(c) {
+    if (c.status !== 'open') { cnShareSheet(c); return; }
+    const rows = (c.lines || []).map((l, i) => ({ l, i })).filter(({ l }) => leftOf(l) > 0);
+    const body = `<p class="ws-muted">${esc(c.customer)} · ${esc(c.number)} · sent ${esc(fmtDate(c.date))}. Enter what the shop sold and what comes back. Sold items are invoiced at the note's prices; returned items go back on the shelf.</p>
+      <div class="wh-grid">${field('wh-d', 'Settlement date', `<input id="wh-d" type="date" value="${today()}">`)}</div>
+      <div class="ws-table-wrap"><table class="ws-table wh-settle"><thead><tr><th>Product</th><th class="num">At shop</th><th class="num">Sold</th><th class="num">Returned</th><th class="num">Stays</th></tr></thead><tbody>${rows.map(({ l, i }) => `<tr data-i="${i}" data-left="${leftOf(l)}" data-price="${n0(l.price)}"><td>${esc(l.name)}<br><span class="ws-small">${esc(l.sku || '')} · ${A.money(l.price)}</span></td><td class="num">${leftOf(l)}</td><td class="num"><input class="wh-sold" type="number" min="0" max="${leftOf(l)}" step="1" value="0" inputmode="numeric" aria-label="Sold: ${esc(l.name)}"></td><td class="num"><input class="wh-back" type="number" min="0" max="${leftOf(l)}" step="1" value="0" inputmode="numeric" aria-label="Returned: ${esc(l.name)}"></td><td class="num wh-stay">${leftOf(l)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="ws-row"><button type="button" class="ws-btn small" data-all="sold">All sold</button><button type="button" class="ws-btn small" data-all="back">All returned</button></div>
+      <dl class="wh-totals"><div class="grand"><dt>To invoice</dt><dd id="wh-total">${A.money(0)}</dd></div></dl>`;
+    const s = openSheet({ title: `Settle ${esc(c.number)}`, body, foot: `<button type="button" class="ws-btn ghost" data-wh-cn-pdf>Note PDF</button><span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Settle</button>` });
+    const trs = [...s.form.querySelectorAll('tr[data-i]')];
+    const refresh = () => { let tot = 0; for (const tr of trs) { const sold = Math.max(0, Math.floor(n0(tr.querySelector('.wh-sold').value))), back = Math.max(0, Math.floor(n0(tr.querySelector('.wh-back').value))), left = n0(tr.dataset.left); tr.querySelector('.wh-stay').textContent = left - sold - back; tr.classList.toggle('wh-over', sold + back > left); tot += sold * n0(tr.dataset.price); } s.form.querySelector('#wh-total').textContent = A.money(r2(tot)); };
+    s.form.querySelectorAll('input').forEach(x => x.addEventListener('input', refresh));
+    s.form.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => { for (const tr of trs) { tr.querySelector(b.dataset.all === 'sold' ? '.wh-sold' : '.wh-back').value = tr.dataset.left; tr.querySelector(b.dataset.all === 'sold' ? '.wh-back' : '.wh-sold').value = 0; } refresh(); }));
+    s.form.querySelector('[data-wh-cn-pdf]').addEventListener('click', async () => { try { download(await pdfFor(cnDoc(c)), `${c.number}.pdf`); } catch (err) { s.showError(err.message); } });
+    s.form.addEventListener('submit', async e => {
+      e.preventDefault(); s.showError('');
+      const lines = trs.map(tr => ({ index: Number(tr.dataset.i), sold: Math.floor(n0(tr.querySelector('.wh-sold').value)), returned: Math.floor(n0(tr.querySelector('.wh-back').value)) })).filter(x => x.sold || x.returned);
+      if (!lines.length) { s.showError('Enter at least one item sold or returned.'); return; }
+      if (trs.some(tr => tr.classList.contains('wh-over'))) { s.showError('Sold plus returned is more than the shop holds on a line.'); return; }
+      s.pending(true, 'Settling…');
+      try {
+        const out = await A.call(`/api/ws/wholesale/consignments/${encodeURIComponent(c.id)}/settle`, { date: s.form.querySelector('#wh-d').value, lines });
+        s.close(); A.draw();
+        if (out.invoice) shareSheet(out.invoice, true); else A.toast('Returned items are back on the shelf.');
+      } catch (err) { if (!err.quiet) s.showError(err.message); s.pending(false, 'Settle'); }
+    });
   }
 
   function invoices() {
@@ -138,6 +217,9 @@
     const stop = (sel, fn) => main.querySelectorAll(sel).forEach(b => b.addEventListener('click', e => { e.stopPropagation(); fn(b); }));
     stop('[data-wh-new-invoice]', () => newInvoice());
     stop('[data-wh-new-quote]', () => newQuote());
+    stop('[data-wh-new-consign]', () => newConsign());
+    stop('[data-wh-cn-share]', b => { const c = byId(b.dataset.whCnShare); if (c) cnShareSheet(c); });
+    main.querySelectorAll('[data-wh-settle]').forEach(tr => { const go = () => { const c = byId(tr.dataset.whSettle); if (c) settle(c); }; tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
     stop('[data-wh-receive]', () => receive());
     stop('[data-wh-upload]', b => upload(b.dataset.whUpload));
     stop('[data-wh-adjust]', b => adjust(b.dataset.whAdjust));
@@ -301,9 +383,9 @@
 
   function shareSheet(inv, created = false) {
     const c = customerOf(inv);
-    const body = `<p class="wh-done">${created ? 'Invoice created. Stock has been updated.' : ''}</p><div class="wh-summary"><div><span>Invoice</span><b>${esc(inv.number || '')}</b></div><div><span>Customer</span><b>${esc(inv.customer)}</b></div><div><span>Total</span><b>${A.money(inv.amount, inv.currency)}</b></div><div><span>Due</span><b>${esc(fmtDate(inv.due))}</b></div></div>
+    const body = `<p class="wh-done">${created ? (inv.consignment_id ? 'Invoice created for the items the shop sold.' : 'Invoice created. Stock has been updated.') : ''}</p><div class="wh-summary"><div><span>Invoice</span><b>${esc(inv.number || '')}</b></div><div><span>Customer</span><b>${esc(inv.customer)}</b></div><div><span>Total</span><b>${A.money(inv.amount, inv.currency)}</b></div><div><span>Due</span><b>${esc(fmtDate(inv.due))}</b></div></div>
       <p class="ws-muted">${c?.phone ? `Send the PDF to ${esc(c.phone)} on WhatsApp. On a phone, choose WhatsApp in the share menu. On a computer, the PDF downloads and WhatsApp opens so you can attach it.` : 'This customer has no WhatsApp number yet. You can still share or download the PDF.'}</p>`;
-    const s = openSheet({ title: created ? 'Send the invoice' : `Invoice ${esc(inv.number || '')}`, body, wide: false, foot: `${inv.lines?.length && !paid(inv) ? '<button type="button" class="ws-btn ghost danger" data-wh-cancel>Cancel invoice</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>` });
+    const s = openSheet({ title: created ? 'Send the invoice' : `Invoice ${esc(inv.number || '')}`, body, wide: false, foot: `${inv.lines?.length && !paid(inv) && !inv.consignment_id ? '<button type="button" class="ws-btn ghost danger" data-wh-cancel>Cancel invoice</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn" data-wh-dl>Download PDF</button><button type="submit" class="ws-btn primary">Share on WhatsApp</button>` });
     s.form.querySelector('[data-wh-dl]').addEventListener('click', async () => { try { download(await pdfFor(inv), `${inv.number || 'invoice'}.pdf`); } catch (err) { s.showError(err.message); } });
     s.form.querySelector('[data-wh-cancel]')?.addEventListener('click', async () => {
       if (!confirm(`Cancel ${inv.number}? Its stock goes back on the shelf and the invoice is removed.`)) return;
@@ -340,7 +422,7 @@
 
   function adjust(productId) {
     const p = byId(productId); if (!p) return;
-    const kinds = { opening: 'Opening', sale: 'Invoice', purchase: 'Received', adjust: 'Adjusted', count: 'Counted', return: 'Returned', cancel: 'Undone' };
+    const kinds = { opening: 'Opening', sale: 'Invoice', purchase: 'Received', adjust: 'Adjusted', count: 'Counted', return: 'Returned', cancel: 'Undone', consign: 'To shop (consignment)' };
     const moves = (p.moves || []).slice(0, 12);
     const body = `<p class="wh-done"><b>${esc(p.name)}</b> · ${p.stock == null ? 'not counted yet' : `${n0(p.stock)} on hand`}</p><div class="wh-grid">${field('wh-am', 'Change', '<select id="wh-am"><option value="set">Set counted quantity</option><option value="add">Add units</option><option value="remove">Remove units</option></select>')}${field('wh-aq', 'Units', `<input id="wh-aq" inputmode="numeric" pattern="[0-9]*" value="${p.stock ?? ''}">`)}${field('wh-ar', 'Reason', `<select id="wh-ar">${['Stock count', 'Damaged', 'Customer return', 'Samples', 'Found stock', 'Other'].map(r => `<option>${r}</option>`).join('')}</select>`)}${field('wh-an', 'Note', '<input id="wh-an" maxlength="200">')}</div>
       ${moves.length ? `<h3 class="ws-h3">Recent movements</h3><ul class="wh-list wh-moves">${moves.map(m => `<li><span>${esc(kinds[m.kind] || m.kind)} ${m.ref ? `· ${esc(m.ref)}` : ''}<small>${esc(fmtDate(m.date))}${m.note ? ` · ${esc(m.note)}` : ''}</small></span><b class="${m.qty < 0 ? 'bad' : 'good'}">${m.qty > 0 ? '+' : ''}${m.qty}</b><small class="wh-balance">${m.balance}</small></li>`).join('')}</ul>` : ''}`;
@@ -550,22 +632,23 @@
     let ly = y + 10;
     for (const line of [...doc.wrap(s.address || '', 8.5, 120 - tx), s.taxId ? `${s.taxLabel || 'Tax'} no. ${s.taxId}` : '', s.phone || ''].filter(Boolean).slice(0, 5)) { doc.text(tx, ly, line, { size: 8.5, color: mute }); ly += 4; }
     const taxed = n0(inv.tax) > 0 || n0(inv.tax_rate) > 0;
-    const Q = !!inv.quote;
-    doc.text(R, y + 6, Q ? 'QUOTATION' : taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
+    const Q = !!inv.quote, C = !!inv.consign;
+    doc.text(R, y + 6, C ? 'CONSIGNMENT NOTE' : Q ? 'QUOTATION' : taxed ? 'TAX INVOICE' : 'INVOICE', { size: 17, bold: true, align: 'right', color: accent });
     doc.text(R, y + 13, inv.number || '', { size: 10, bold: true, align: 'right', color: ink });
     doc.text(R, y + 18, `Date ${fmtDate(inv.issued || inv.created_at?.slice(0, 10))}`, { size: 8.5, align: 'right', color: mute });
     if (Q && inv.valid_until) doc.text(R, y + 22.5, `Valid until ${fmtDate(inv.valid_until)}`, { size: 8.5, align: 'right', color: mute });
-    if (!Q && inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
+    if (!Q && !C && inv.due) doc.text(R, y + 22.5, `Due ${fmtDate(inv.due)}`, { size: 8.5, align: 'right', color: mute });
     y = Math.max(ly, y + 26, logo ? y + 22 : 0) + 4;
     doc.line(M, y, R, y); y += 8;
-    doc.text(M, y, Q ? 'QUOTE FOR' : 'BILL TO', { size: 7.5, bold: true, color: mute });
-    doc.text(R, y, Q ? 'BID TOTAL' : 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
+    doc.text(M, y, C ? 'DELIVERED TO' : Q ? 'QUOTE FOR' : 'BILL TO', { size: 7.5, bold: true, color: mute });
+    doc.text(R, y, C ? 'GOODS VALUE' : Q ? 'BID TOTAL' : 'AMOUNT DUE', { size: 7.5, bold: true, align: 'right', color: mute });
     y += 5.5;
     doc.text(M, y, inv.customer || '', { size: 11, bold: true, color: ink });
-    doc.text(R, y + 1, m(Q ? inv.amount : bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
+    doc.text(R, y + 1, m(Q || C ? inv.amount : bal(inv)), { size: 14, bold: true, align: 'right', color: ink });
     let by = y + 5;
     for (const line of [c.contact_role, ...doc.wrap(c.address || '', 8.5, 100), c.tax_id ? `${s.taxLabel || 'Tax'} no. ${c.tax_id}` : '', [c.phone, c.email].filter(Boolean).join('  ·  ')].filter(Boolean).slice(0, 6)) { doc.text(M, by, line, { size: 8.5, color: mute }); by += 4; }
     if (Q) doc.text(R, y + 6.5, `Payment terms: ${inv.terms_label}`, { size: 8.5, bold: true, align: 'right', color: accent });
+    else if (C) doc.text(R, y + 6.5, 'Payable only for items sold', { size: 8.5, bold: true, align: 'right', color: accent });
     else if (c.terms_days != null) doc.text(R, y + 6.5, c.terms_days ? `Payment terms: ${c.terms_days} days` : 'Payment due on receipt', { size: 8.5, align: 'right', color: mute });
     y = Math.max(by, y + 10) + 5;
     const X = { n: M + 2.5, d: M + 10, q: 128, u: 158, a: R - 2.5 };
@@ -586,7 +669,7 @@
       doc.text(X.a, y + 5, m(l.qty * l.price), { size: 9, align: 'right', color: ink });
       y += h; doc.line(M, y, R, y, [236, 239, 237]);
     });
-    const paidAmt = Q ? 0 : paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
+    const paidAmt = Q || C ? 0 : paid(inv) + (inv.payments || []).filter(x => x.kind === 'write_off').reduce((a, x) => a + n0(x.amount), 0);
     if (y + (paidAmt ? 40 : 28) > doc.H - 22) newPage();
     y += 7; const lx = 122;
     const row = (label, value, bold = false) => { doc.text(lx, y, label, { size: bold ? 10.5 : 9, bold, color: bold ? ink : mute }); doc.text(R, y, value, { size: bold ? 10.5 : 9, bold, align: 'right', color: ink }); y += bold ? 6.5 : 5.2; };
@@ -598,10 +681,12 @@
     if (paidAmt) { row('Paid', `-${m(paidAmt)}`); row('Balance due', m(bal(inv)), true); }
     y += 4;
     const block = (title, text) => { if (!text) return; const ls = doc.wrap(text.replace(/\s*\n\s*/g, ' • '), 8.5, R - M); if (y + ls.length * 4 + 8 > doc.H - 18) newPage(); if (title) { doc.text(M, y, title, { size: 7.5, bold: true, color: mute }); y += 4.5; } ls.forEach(t => { doc.text(M, y, t, { size: 8.5, color: ink }); y += 4; }); y += 3; };
+    if (C) block('CONSIGNMENT TERMS', `These goods are supplied on consignment and remain the property of ${p.companyName || 'the supplier'} until sold. The shop pays only for items sold, at the prices above, when the note is settled. Unsold items are returned. Please keep the goods in good condition and report any damage.`);
     if (Q) block('TERMS', `Payment: ${inv.terms_label}.${inv.valid_until ? ` Prices valid until ${fmtDate(inv.valid_until)}.` : ''} Subject to stock availability at the time of order.`);
     block('NOTES', inv.lines?.length ? inv.notes : '');
-    block('HOW TO PAY', s.paymentDetails);
-    block('', Q ? `${s.footer || 'Thank you for your business.'} Please quote ${inv.number} when you place the order.` : `${s.footer || 'Thank you for your business.'} Please use ${inv.number || 'the invoice number'} as your payment reference.`);
+    if (!C) block('HOW TO PAY', s.paymentDetails);
+    if (C) block('', 'Received by (name, signature, date): ______________________________');
+    else block('', Q ? `${s.footer || 'Thank you for your business.'} Please quote ${inv.number} when you place the order.` : `${s.footer || 'Thank you for your business.'} Please use ${inv.number || 'the invoice number'} as your payment reference.`);
     const total = doc.pageCount();
     for (let i = 0; i < total; i++) { doc.setPage(i); doc.text(M, doc.H - 10, `${p.companyName || ''} · ${inv.number || ''}`, { size: 7.5, color: [160, 166, 163] }); doc.text(R, doc.H - 10, `Page ${i + 1} of ${total}`, { size: 7.5, align: 'right', color: [160, 166, 163] }); }
     return doc.blob();
@@ -610,16 +695,88 @@
   async function share(inv, fromSheet = false) {
     const c = customerOf(inv), name = `${inv.number || 'invoice'}.pdf`;
     const blob = await pdfFor(inv);
-    const text = inv.quote ? `Hello, please find our quotation ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}. Payment terms: ${inv.terms_label}${inv.valid_until ? `, valid until ${fmtDate(inv.valid_until)}` : ''}. Thank you!` : `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
+    const text = inv.consign ? `Hello, here is consignment note ${inv.number} from ${A.S.profile.companyName}: ${inv.lines.reduce((a, l) => a + l.qty, 0)} items, value ${pdfMoney(inv.amount, inv.currency)}. You pay only for what sells. Thank you!` : inv.quote ? `Hello, please find our quotation ${inv.number} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}. Payment terms: ${inv.terms_label}${inv.valid_until ? `, valid until ${fmtDate(inv.valid_until)}` : ''}. Thank you!` : `Hello, please find invoice ${inv.number || ''} from ${A.S.profile.companyName} for ${pdfMoney(inv.amount, inv.currency)}${inv.due ? `, due ${fmtDate(inv.due)}` : ''}. Thank you!`;
     const file = new File([blob], name, { type: 'application/pdf' });
     if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      try { await navigator.share({ files: [file], text, title: name }); A.toast(inv.quote ? 'Bid ready to send.' : 'Invoice shared.'); return; }
+      try { await navigator.share({ files: [file], text, title: name }); A.toast(inv.consign ? 'Consignment note ready to send.' : inv.quote ? 'Bid ready to send.' : 'Invoice shared.'); return; }
       catch (err) { if (err?.name === 'AbortError') return; }
     }
     download(blob, name);
     const phone = String(c?.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, '');
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     A.toast(fromSheet ? 'PDF downloaded. Attach it in the WhatsApp chat that opened.' : 'PDF downloaded. Attach it in WhatsApp.');
+  }
+
+  /* ---------- customer statement ---------- */
+  function statementData(api, name, from, to) {
+    A = api;
+    const key = String(name || '').trim().toLowerCase();
+    if (!key) return null;
+    const ev = [];
+    for (const i of recs('invoice').filter(x => x.status !== 'draft' && String(x.customer || '').trim().toLowerCase() === key)) {
+      const day = i.issued || String(i.created_at || '').slice(0, 10);
+      ev.push({ date: day, text: `Invoice ${i.number || ''}${i.due ? ` · due ${fmtDate(i.due)}` : ''}`, debit: n0(i.amount), credit: 0 });
+      for (const p of i.payments || []) ev.push({ date: p.date, text: p.kind === 'write_off' ? `Discount / written off · ${i.number || ''}` : `Payment${p.method ? ` (${p.method})` : ''} · ${i.number || ''}`, debit: 0, credit: n0(p.amount) });
+      if (i.status === 'paid' && !(i.payments || []).length) ev.push({ date: i.paid_on || day, text: `Paid · ${i.number || ''}`, debit: 0, credit: n0(i.amount) });
+    }
+    for (const r of recs('receipt').filter(x => String(x.customer || '').trim().toLowerCase() === key && n0(x.unapplied ?? (x.applied ? 0 : x.amount)) > 0)) ev.push({ date: r.date, text: 'Payment on account', debit: 0, credit: n0(r.unapplied ?? r.amount) });
+    ev.sort((a, b) => String(a.date).localeCompare(String(b.date)) || b.debit - a.debit);
+    let opening = 0;
+    for (const e of ev.filter(e => e.date < from)) opening = r2(opening + e.debit - e.credit);
+    let run = opening;
+    const rows = ev.filter(e => e.date >= from && e.date <= to).map(e => { run = r2(run + e.debit - e.credit); return { ...e, balance: run }; });
+    return { name, from, to, opening, closing: run, rows };
+  }
+  async function statementPdf(st) {
+    const p = A.S.profile, s = settings(), c = recs('customer').find(x => x.name === st.name) || {};
+    const cur = p.currency, m = v => pdfMoney(v, cur);
+    const doc = makePdf(), M = 16, R = doc.W - M;
+    const ink = [28, 33, 31], mute = [110, 118, 114], accent = [30, 110, 80];
+    let y = 16, tx = M;
+    const logo = await logoJpeg(p.logo);
+    if (logo) { const r = Math.min(40 / logo.w, 20 / logo.h); const w = logo.w * r, h = logo.h * r; doc.image(logo, M, y, w, h); tx = M + w + 5; }
+    doc.text(tx, y + 5, p.companyName || '', { size: 13, bold: true, color: ink });
+    let ly = y + 10;
+    for (const line of [...doc.wrap(s.address || '', 8.5, 120 - tx), s.phone || ''].filter(Boolean).slice(0, 4)) { doc.text(tx, ly, line, { size: 8.5, color: mute }); ly += 4; }
+    const span = st.from === '0000-01-01' ? `Up to ${fmtDate(st.to === '9999-12-31' ? today() : st.to)}` : `${fmtDate(st.from)} – ${fmtDate(st.to === '9999-12-31' ? today() : st.to)}`;
+    doc.text(R, y + 6, 'STATEMENT', { size: 17, bold: true, align: 'right', color: accent });
+    doc.text(R, y + 13, span, { size: 9, align: 'right', color: mute });
+    y = Math.max(ly, y + 24, logo ? y + 22 : 0) + 4;
+    doc.line(M, y, R, y); y += 8;
+    doc.text(M, y, 'CUSTOMER', { size: 7.5, bold: true, color: mute });
+    doc.text(R, y, 'BALANCE DUE', { size: 7.5, bold: true, align: 'right', color: mute });
+    y += 5.5;
+    doc.text(M, y, st.name, { size: 11, bold: true, color: ink });
+    doc.text(R, y + 1, m(st.closing), { size: 14, bold: true, align: 'right', color: ink });
+    if (c.phone) doc.text(M, y + 5, c.phone, { size: 8.5, color: mute });
+    y += 13;
+    const X = { d: M + 2.5, t: M + 30, dr: 132, cr: 160, b: R - 2.5 };
+    const head = () => { doc.rect(M, y, R - M, 7.5, [243, 246, 244]); for (const [x, t, al] of [[X.d, 'DATE'], [X.t, 'DETAILS'], [X.dr, 'INVOICED', 'right'], [X.cr, 'PAID', 'right'], [X.b, 'BALANCE', 'right']]) doc.text(x, y + 5, t, { size: 7.5, bold: true, align: al || 'left', color: mute }); y += 7.5; };
+    head();
+    const row = (d, t, dr, cr, b, bold = false) => { if (y > doc.H - 30) { doc.addPage(); y = 18; head(); } doc.text(X.d, y + 5, d, { size: 8.5, color: mute }); doc.text(X.t, y + 5, doc.wrap(t, 8.5, X.dr - X.t - 20)[0] || '', { size: 8.5, bold, color: ink }); if (dr) doc.text(X.dr, y + 5, m(dr), { size: 8.5, align: 'right', color: ink }); if (cr) doc.text(X.cr, y + 5, m(cr), { size: 8.5, align: 'right', color: ink }); doc.text(X.b, y + 5, m(b), { size: 8.5, bold, align: 'right', color: ink }); y += 7; doc.line(M, y, R, y, [236, 239, 237]); };
+    row(st.from === '0000-01-01' ? '' : fmtDate(st.from), 'Opening balance', 0, 0, st.opening, true);
+    for (const e of st.rows) row(fmtDate(e.date), e.text, e.debit, e.credit, e.balance);
+    row('', 'Closing balance', 0, 0, st.closing, true);
+    y += 6;
+    if (s.paymentDetails) { doc.text(M, y, 'HOW TO PAY', { size: 7.5, bold: true, color: mute }); y += 4.5; for (const t of doc.wrap(s.paymentDetails.replace(/\s*\n\s*/g, ' • '), 8.5, R - M)) { doc.text(M, y, t, { size: 8.5, color: ink }); y += 4; } }
+    const total = doc.pageCount();
+    for (let i = 0; i < total; i++) { doc.setPage(i); doc.text(M, doc.H - 10, `${p.companyName || ''} · Statement · ${st.name}`, { size: 7.5, color: [160, 166, 163] }); doc.text(R, doc.H - 10, `Page ${i + 1} of ${total}`, { size: 7.5, align: 'right', color: [160, 166, 163] }); }
+    return doc.blob();
+  }
+  async function statement(api, name, from, to, viaShare) {
+    A = api;
+    const st = statementData(api, name, from, to);
+    if (!st) throw new Error('Choose a customer first.');
+    const blob = await statementPdf(st), file = `Statement-${st.name.replace(/[^\w-]+/g, '-')}.pdf`;
+    if (!viaShare) { download(blob, file); return; }
+    const text = `Hello, here is your statement from ${A.S.profile.companyName}. Balance due: ${pdfMoney(st.closing, A.S.profile.currency)}. Thank you!`;
+    const f = new File([blob], file, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [f] }) && navigator.share) { try { await navigator.share({ files: [f], text, title: file }); return; } catch (err) { if (err?.name === 'AbortError') return; } }
+    download(blob, file);
+    const c = recs('customer').find(x => x.name === st.name);
+    const phone = String(c?.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, '');
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    A.toast('PDF downloaded. Attach it in the WhatsApp chat that opened.');
   }
 
   /* Extra controls on the ordinary invoice form: the lines, share and cancel. */
@@ -648,7 +805,7 @@
 
   window.BLWholesale = {
     page, after, invoiceExtra, invoiceAfter,
-    newInvoice: (api, id) => { A = api; newInvoice(id); }, newQuote: (api, id) => { A = api; newQuote(id); }, receive: api => { A = api; receive(); }, upload: (api, kind) => { A = api; upload(kind); },
+    newInvoice: (api, id) => { A = api; newInvoice(id); }, setTab: k => { ui.tab = k; }, statementData, statement, newQuote: (api, id) => { A = api; newQuote(id); }, receive: api => { A = api; receive(); }, upload: (api, kind) => { A = api; upload(kind); },
     _test: { pdf: (api, inv) => { A = api; return pdfFor(inv); }, parseTable, mapRows, makePdf, widthOf, bucketOf, tierPrice: (p, d) => r2(n0(p.price) * (1 - n0(d) / 100)) },
   };
 })();
