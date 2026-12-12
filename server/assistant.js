@@ -12,6 +12,7 @@ import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './worksp
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
+import { rodoWholesaleInvoice } from './wholesale.js';
 import { needSession } from './onboarding.js';
 import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar } from './money.js';
@@ -64,6 +65,7 @@ Your job:
 - Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice, a delivery note, a receipt), first work out what it is and say so in one line, for example "This looks like a sales order from Toy Town Doha: 3 items, total 948." Kinds to recognise: sales order, customer invoice, supplier bill or purchase invoice, purchase order, payment receipt, delivery or consignment note, price list, product or stock list, customer list, supplier list, task or to-do list.
   Lists of master data (products, customers, suppliers, price lists, tasks): propose the records straight away. Mention useful details that are missing (for example category or trade price for products) in one short sentence, without blocking.
   Transactions (sales order, invoice, bill, purchase order, receipt, delivery or consignment note): do not propose records yet. Write out the details you read (party, document number, date, each item with quantity and price, total) in your message, because the file is not available in later turns. Then ask the questions needed to record it correctly, at most two per reply, in this order as they apply: should I record it, and as what (for a sales order: record it as a sales order, or invoice it now); is it already paid, part paid or not paid; how will it be paid (ready cash, or credit of 30, 60 or 90 days, or the customer's usual terms) so you can set the due date; for a supplier document, has the stock arrived. Skip a question when the document or the workspace data already answers it. When the owner has answered, propose the records with those answers applied (status, due date worked out from the terms, paid_on when paid) and, if the party is not yet a customer or supplier in the workspace, also propose adding them.
+  Invoices for products in the catalogue: when proposing an invoice (op add) for products that are in the workspace product list, also fill lines_json with a JSON array of the items, each {"sku": "...", "qty": whole number, "price": unit price}, using the catalogue SKU. Saving it then takes the stock off and gives the invoice its number. Set amount to the line total. For every other action, lines_json is an empty string.
   In choices, give the owner up to 4 short one-tap answers to your question (for example "Yes, record it", "Not paid", "30 days", "Ready cash"). Leave choices empty when you ask nothing.
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
@@ -101,8 +103,9 @@ const ASSISTANT_SCHEMA = {
           id: { type: 'string' },
           summary: { type: 'string' },
           fields_json: { type: 'string' },
+          lines_json: { type: 'string' },
         },
-        required: ['op', 'type', 'id', 'summary', 'fields_json'],
+        required: ['op', 'type', 'id', 'summary', 'fields_json', 'lines_json'],
         additionalProperties: false,
       },
     },
@@ -225,8 +228,29 @@ export function cleanActions(raw, records, profile = {}) {
       if (a.op === 'add') for (const [k, f] of Object.entries(TYPES[a.type])) if (f.k === 'enum' && data[k] === undefined) data[k] = f.def;
       const current = a.op === 'update' ? records.find(r => r.type === a.type && r.id === a.id) : null;
       const monetary = ['amount', 'value', 'price', 'cost'].some(key => Object.hasOwn(data, key));
-      out.push({ op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || profile.currency || 'AED' }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
+      const wholesale = a.type === 'invoice' && a.op === 'add' && (profile.modules || []).includes('wholesale') ? wholesaleLines(a.lines_json, records) : null;
+      if (wholesale) { data.amount = Math.round(wholesale.reduce((s, l) => s + l.qty * l.price, 0) * 100) / 100; data.notes = clip(wholesale.map(l => `${l.qty} x ${l.sku || l.name} at ${l.price}`).join('; '), 1000); }
+      out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || profile.currency || 'AED' }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
     } catch { /* invalid proposal: leave it out */ }
+  }
+  return out;
+}
+
+/* Rodo's invoice lines matched to the catalogue by SKU (then by exact name). All lines must match,
+   or the proposal stays a plain invoice without stock changes. */
+export function wholesaleLines(raw, records) {
+  let list;
+  try { list = JSON.parse(raw || '[]'); } catch { return null; }
+  if (!Array.isArray(list) || !list.length || list.length > 60) return null;
+  const products = records.filter(r => r.type === 'product' && !r.deleting);
+  const out = [];
+  for (const l of list) {
+    if (!l || typeof l !== 'object') return null;
+    const key = String(l.sku ?? '').trim().toLowerCase(), name = String(l.name ?? '').trim().toLowerCase();
+    const p = (key && products.find(x => String(x.sku || '').toLowerCase() === key)) || (name && products.find(x => String(x.name || '').toLowerCase() === name));
+    const qty = Number(l.qty), price = Number(l.price ?? p?.price);
+    if (!p || !Number.isInteger(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) return null;
+    out.push({ product_id: p.id, sku: p.sku || null, name: p.name, qty, price: Math.round(price * 100) / 100 });
   }
   return out;
 }
@@ -270,7 +294,7 @@ async function mockReply(text, records, file, executeTool) {
   const terms = !file && t.trim().match(/^(ready cash|(30|60|90) days)$/i);
   if (terms) {
     const due = new Date(Date.now() + Number(terms[2] || 0) * DAY).toISOString().slice(0, 10);
-    return { message: `(Test mode) Here is the invoice, due ${due}. Tap Add to save it.`, choices: [], actions: [{ op: 'add', type: 'invoice', id: '', summary: `Invoice: sales order from the sheet, due ${due}`, fields_json: JSON.stringify({ customer: 'Toy Town Doha', amount: 948, status: 'sent', issued: new Date().toISOString().slice(0, 10), due, notes: `Payment terms: ${terms[1]}` }) }] };
+    return { message: `(Test mode) Here is the invoice, due ${due}. Tap Add to save it.`, choices: [], actions: [{ op: 'add', type: 'invoice', id: '', summary: `Invoice: sales order from the sheet, due ${due}`, fields_json: JSON.stringify({ customer: 'Toy Town Doha', amount: 1459, status: 'sent', issued: new Date().toISOString().slice(0, 10), due, notes: `Payment terms: ${terms[1]}` }), lines_json: JSON.stringify([{ sku: 'DS1099H', qty: 6, price: 79 }, { sku: 'TY6155', qty: 2, price: 239 }, { sku: 'TY5894DB', qty: 3, price: 169 }]) }] };
   }
   if (file?.kind === 'table') {
     const rows = file.text.split(/\r?\n/).slice(1).map(r => r.split(',')[0].replace(/^"|"$/g, '').trim()).filter(Boolean).slice(0, 5);
@@ -578,7 +602,15 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         if (!Object.keys(data).length) fail(400, 'There are no changes to save.');
         if (suggestion.currency) data.currency = suggestion.currency;
       }
-      const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: suggestion.type, ...(suggestion.op === 'update' && { id: suggestion.id, revision: suggestion.revision }), data });
+      let undoStock = null;
+      if (suggestion.state === 'new' && suggestion.wholesale?.lines?.length) {
+        const w = await rodoWholesaleInvoice(req.pilot.id, { customer: data.customer, lines: suggestion.wholesale.lines, issued: data.issued, due: data.due, status: data.status, paid_on: data.paid_on, notes: data.notes });
+        data = w.data; undoStock = w.undo;
+      }
+      let result;
+      try { result = await store.applyAssistantAction(req.pilot.id, key, index, { type: suggestion.type, ...(suggestion.op === 'update' && { id: suggestion.id, revision: suggestion.revision }), data }); }
+      catch (err) { if (undoStock) await undoStock().catch(e => console.error('stock undo failed', e?.message)); throw err; }
+      if (undoStock && result.existing) await undoStock().catch(e => console.error('stock undo failed', e?.message));
       if (message.team_note) await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'added' });
       const record = result.existing && result.record ? await store.wsGet(req.pilot.id, result.record.type, result.record.id) : result.record;
       res.json({ record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
