@@ -849,25 +849,34 @@ function pilotReadyHtml(sheet = false) {
     ? `Check ${access.email.to ? esc(access.email.to) : 'your email'} for your sign-in link.`
     : valid ? 'Email could not be sent. Use your private link below.' : '';
   const steps = S.pilot?.actions?.length || 0, roles = S.pilot?.roles?.length || 0;
-  // Bottom-sheet version for the chat: short, one main button, the details folded away.
-  if (sheet) return `<section class="pilot-ready pr-sheet" aria-labelledby="pilot-ready-heading">
+  // Bottom-sheet version for the chat: Rodo, one line, one button. Everything else waits under "Details".
+  if (sheet) {
+    const made = prepared ? `I set up ${steps} first step${steps === 1 ? '' : 's'}${roles ? ` and ${roles} role${roles === 1 ? '' : 's'}` : ''} from your plan.` : 'Set up your workspace to start on the first steps.';
+    const sentTo = valid && access.email?.sent ? `Also sent to ${access.email.to ? esc(access.email.to) : 'your email'}. ` : '';
+    const note = valid ? `<p class="pr-note">${sentTo}This link works once, until ${esc(until)}. <button class="linkbtn" id="pilot-copy" type="button">Copy link</button></p>`
+      : access ? '<p class="pr-note">Your last link has expired. Get a new one to open your workspace.</p>' : '';
+    return `<section class="pilot-ready pr-sheet" aria-labelledby="pilot-ready-heading">
     <div class="dk-sheet-in">
       <div class="pr-burst" aria-hidden="true"><span class="pr-hero"><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span><span class="pr-check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span></div>
       <h2 class="pr-title" id="pilot-ready-heading">${prepared ? 'Your workspace is ready' : 'Your plan is approved'}</h2>
-      <p class="pr-sub">${prepared ? 'I’ve turned your approved plan into first steps and roles you can start on.' : 'Set up your workspace to start on the first steps.'}</p>
-      ${prepared ? `<div class="pr-stats"><div><b>${steps}</b><span>First step${steps === 1 ? '' : 's'}</span></div><div><b>${roles}</b><span>Role${roles === 1 ? '' : 's'}</span></div></div>` : ''}
-      ${delivery ? `<p class="pilot-delivery" role="status">${delivery}</p>` : ''}
-      <details class="dk-more"><summary>What’s agreed, and what to check</summary><dl class="discovery-receipt">
-        <div><dt>Agreed</dt><dd>Business action plan · version ${Number(S.framework?.version) || 1}</dd></div>
-        <div><dt>Still to check</dt><dd>Current dates, named responsibility and real-world results. Plan assumptions come from your review, not independent verification.</dd></div>
-      </dl><p class="pilot-access-note">Advisor support requires separate confirmation. For help, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p></details>
-      ${valid ? `<p class="pilot-access-note">This sign-in link works once and expires at ${esc(until)}. <button class="linkbtn" id="pilot-copy" type="button">Copy it</button> · <button class="linkbtn" id="pilot-new" type="button">Get a new one</button></p>`
-        : access ? '<p class="pilot-access-note">Your last sign-in link has expired. Get a new one to open your saved workspace.</p>' : ''}
-      <p class="sub" id="pilot-copy-status" role="status" hidden></p>
-      <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
+      <p class="pr-sub">${made}</p>
     </div>
-    <div class="dk-acts">${valid ? `<a class="dk-go" id="pilot-open" href="${esc(access.url)}">Open my workspace</a>` : `<button class="dk-go" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Set up my workspace'}</button>`}</div>
+    <div class="dk-acts">${valid ? `<a class="dk-go" id="pilot-open" href="${esc(access.url)}">Open my workspace</a>` : `<button class="dk-go" id="pilot-new" type="button">${prepared ? 'Get my sign-in link' : 'Set up my workspace'}</button>`}
+      ${note}
+      <p class="sub pr-note" id="pilot-copy-status" role="status" hidden></p>
+      <div class="msg err" id="pilot-access-error" role="alert" hidden></div>
+      <div class="pr-links"><button class="linkbtn" id="dk-see" type="button">See your plan</button><span aria-hidden="true">·</span><button class="linkbtn" id="pr-more-btn" type="button" aria-expanded="false" aria-controls="pr-more">Details</button></div>
+      <div class="pr-more" id="pr-more" hidden>
+        <dl class="discovery-receipt">
+          <div><dt>Agreed</dt><dd>Your business plan, version ${Number(S.framework?.version) || 1}</dd></div>
+          <div><dt>Still to check</dt><dd>Dates, who does what, and real results. The plan is based on what you told me, not checked by anyone else.</dd></div>
+        </dl>
+        ${valid ? '<p><button class="linkbtn" id="pilot-new" type="button">Get a new sign-in link</button></p>' : ''}
+        <p>Need help? Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>. Advisor support needs a separate yes from us.</p>
+      </div>
+    </div>
   </section>`;
+  }
   return `<section class="pilot-ready card" aria-labelledby="pilot-ready-heading">
     <p class="onboarding-eyebrow">Step 3 · Your workspace</p>
     <h2 id="pilot-ready-heading">${prepared ? 'Your workspace is ready.' : 'Your plan is approved.'}</h2>
@@ -905,6 +914,12 @@ function bindPilotAccess() {
       if (S?.framework?.confirmed) refreshPilotCard();
     }, access.expires - Date.now() + 50);
   }
+  $('dk-see')?.addEventListener('click', () => { fullPlan = true; window.scrollTo(0, 0); render(); });
+  $('pr-more-btn')?.addEventListener('click', e => {
+    const box = $('pr-more'), open = box.hidden;
+    box.hidden = !open; e.currentTarget.setAttribute('aria-expanded', String(open));
+    if (open) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
   $('pilot-new')?.addEventListener('click', async e => {
     if (pilotLinkBusy) return;
     pilotLinkBusy = true;
@@ -1275,9 +1290,8 @@ function renderFramework() {
   if (confirmed) {
     view.innerHTML = `<div class="deck dk-chat iv">${deckHead('plan approved')}<div class="dk-thread" id="dk-thread"><div class="say ai tail dk-say"><div class="dk-b"><span class="dk-t">Done. Your plan is approved, and I’ve set up your workspace with the first steps.</span></div></div>
 </div>
-      <section class="dk-sheet dk-in dk-ready" aria-label="Your workspace">${pilotReadyHtml(true)}<div class="dk-see-row"><button class="linkbtn" id="dk-see" type="button">See your plan</button></div></section></div>`;
+      <section class="dk-sheet dk-in dk-ready" aria-label="Your workspace">${pilotReadyHtml(true)}</section></div>`;
     bindDeckHead(); bindPilotAccess();
-    $('dk-see').addEventListener('click', () => { fullPlan = true; window.scrollTo(0, 0); render(); });
     return;
   }
 
