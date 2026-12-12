@@ -203,11 +203,33 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
       proposal: followup(`Follow up delivery from ${text(order.supplier || 'the supplier')}`, `Check purchase order ${order.number || order.id}, expected ${due}, and confirm the arrival date.`) });
   }
 
+  /* Consignment: goods sit in a shop until it reports what sold. A note with items still at the
+     shop and no settlement for 30 days or more needs a visit: ask what sold, invoice it, take back
+     the rest. Counted from the last settlement, or from the date the goods went out. */
+  for (const note of of('consignment').filter(row => row.status === 'open' && Array.isArray(row.lines))) {
+    const left = l => Math.max(0, amount(Number(l.qty)) - amount(Number(l.sold || 0)) - amount(Number(l.returned || 0)));
+    const units = note.lines.reduce((sum, l) => sum + left(l), 0);
+    if (!units) continue;
+    const value = Math.round(note.lines.reduce((sum, l) => sum + left(l) * amount(Number(l.price)), 0) * 100) / 100;
+    const settled = (note.settlements || []).map(x => date(x?.date)).filter(Boolean).sort().at(-1);
+    const since = settled || date(note.date);
+    if (!since) continue;
+    const days = dayGap(since, localToday);
+    if (days < 30) continue;
+    const shop = text(note.customer || 'the shop');
+    add({ condition: 'consignment-settle', record: note, level: days >= 60 ? 'bad' : 'warn', rank: days >= 60 ? 20 : 38, due: addDays(since, 30),
+      title: `Settle ${text(note.number || 'consignment', 40)} with ${shop}`,
+      detail: `${units} item${units === 1 ? '' : 's'} worth ${money(value, currency)} at consignment prices ${units === 1 ? 'has' : 'have'} been at ${shop} for ${days} days since ${settled ? `the last settlement on ${settled}` : `they went out on ${since}`}.`,
+      next_step: 'Ask the shop what sold, then settle the note: sold items are invoiced and the rest come back to stock.', link: '#consignment',
+      evidence: [note.number, note.customer, units, value, since],
+      proposal: followup(`Settle ${note.number || 'consignment'} with ${shop}`, `Visit or call ${shop}: count what is left of consignment note ${note.number || note.id}, settle what sold and bring back slow items.`, days >= 60 ? 'high' : 'medium') });
+  }
+
   for (const product of of('product').filter(row => row.status === 'active')) {
     if (typeof product.stock !== 'number' || !Number.isFinite(product.stock) || typeof product.reorder_at !== 'number' || !Number.isFinite(product.reorder_at) || product.stock > product.reorder_at) continue;
     add({ condition: 'stock-low', record: product, level: product.stock <= 0 ? 'bad' : 'warn', rank: 50,
       title: `Check stock for ${text(product.name || 'the product')}`,
-      detail: `Recorded stock is ${product.stock}${product.unit ? ` ${text(product.unit, 30)}` : ''}; the recorded reorder point is ${product.reorder_at}. Quantities are entered manually.`,
+      detail: `Recorded stock is ${product.stock}${product.unit ? ` ${text(product.unit, 30)}` : ''}; the recorded reorder point is ${product.reorder_at}. ${(profile.modules || []).includes('wholesale') ? 'Stock updates as you invoice, consign and receive goods.' : 'Quantities are entered manually.'}`,
       next_step: 'Check the actual quantity and demand before placing an order.', link: '#products',
       evidence: [product.name, product.stock, product.reorder_at, product.unit, product.status],
       proposal: followup(`Check stock for ${text(product.name || 'the product')}`, `Verify the physical quantity and expected demand. The recorded stock is a manual snapshot, not an automatic inventory count.`) });

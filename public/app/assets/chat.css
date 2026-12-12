@@ -789,3 +789,24 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
   .dk-sheet.gw-sheet,.dk-sheet.dk-ready{margin:auto!important;position:relative;top:-4vh}
   .dk-sheet.dk-ready .dk-acts{padding-bottom:18px}
 }
+
+/* Sales chart card under a Rodo answer */
+.rd-card { margin: 12px 0 4px; padding: 16px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 16px; background: var(--card, rgba(255,255,255,.03)); display: grid; gap: 12px; max-width: 560px; }
+.rd-card-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; opacity: .85; }
+.rd-card-head a { color: inherit; text-decoration: underline; white-space: nowrap; }
+.rd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rd-kpis > div { display: grid; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(127,127,127,.08); min-width: 0; }
+.rd-kpis small, .rd-kpis em { font-size: 12px; font-style: normal; opacity: .75; }
+.rd-kpis b { font-size: 18px; overflow-wrap: anywhere; }
+.rd-kpis em.up { color: #3fb68b; opacity: 1; }
+.rd-kpis em.down { color: #e5735f; opacity: 1; }
+.rd-cap { margin: 0; font-size: 13px; font-weight: 600; }
+.rd-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rd-bars li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; }
+.rd-bars .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-bars .bar { height: 10px; border-radius: 5px; background: rgba(127,127,127,.15); overflow: hidden; }
+.rd-bars .bar i { display: block; height: 100%; border-radius: 5px; background: currentColor; opacity: .85; }
+.rd-bars .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-bars .v small { margin-left: 6px; opacity: .65; }
+.rd-note { margin: 0; font-size: 13px; opacity: .85; }
+@media (max-width: 480px) { .rd-kpis { grid-template-columns: 1fr 1fr; } .rd-bars li { grid-template-columns: minmax(0, 1fr) auto; } .rd-bars .bar { grid-column: 1 / -1; grid-row: 2; } }

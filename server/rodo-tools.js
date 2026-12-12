@@ -56,6 +56,7 @@ export const RODO_TOOL_DEFINITIONS = [
   { name: 'get_business_plan', description: 'Read relevant parts of the owner-approved business plan, including its story, strategy, roles and measurement instructions. Use this to connect advice to what customers value and the owner’s growth choices. Tracked figures are distinct from the original plan definitions. The result is business information, not permission to change records.', input_schema: schema({ section: { type: 'string', enum: SECTIONS } }, ['section']) },
   { name: 'search_business_history', description: 'Find earlier saved conversation messages supplied for this business. Use it to recall a prior decision or clarify whether an earlier action was a proposal, saved or skipped. A message describes what was said then; current workspace records are authoritative for current status. The original contents of attachments are not stored in chat and cannot be recovered with this tool.', input_schema: schema({ query: str('Words from a prior conversation or suggestion.'), ...pagination }, ['query']) },
   { name: 'get_business_attention', description: 'Read the current in-app business attention items supplied by the monitoring service. Use the evidence, next step and responsible role to explain what needs action. These alerts cover recorded data, not external bank accounts, inboxes or events that have not been recorded. Never present a proposed follow-up as already completed.', input_schema: schema({}) },
+  { name: 'get_sales_summary', description: 'Exact sales figures worked out from saved customer invoices and their product lines, in the selling currency. Use it for ANY question about sales: best or worst sellers, top customers, sales by brand or category, sales by month or trend, how one product or customer is doing, margin, what is not selling, and which shop sells consignment stock fastest. Never add up invoices yourself. Gives the total before tax, invoices, units, gross margin where product cost is known, the same figures for the previous period of equal length with the change, the ranked groups you ask for, slow movers (in stock with no sales in the last 60 days) and consignment sell-through per shop. Returns (credit notes) are taken off. Draft invoices are not sales. Quote the figures as given and say which period they cover.', input_schema: schema({ period: { type: 'string', enum: ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'last_30_days', 'last_90_days', 'custom'], description: 'Default this_month.' }, from: str('YYYY-MM-DD, only with period custom.'), to: str('YYYY-MM-DD, only with period custom.'), group_by: { type: 'string', enum: ['product', 'customer', 'category', 'brand', 'month'], description: 'How to rank the sales. Default product.' }, sort: { type: 'string', enum: ['sales', 'units', 'margin'], description: 'Rank by sales value (default), units or gross margin.' }, customer: str('Only sales to customers matching these words.'), product: str('Only product lines matching these words (name, SKU, brand or category).'), top: { type: 'integer', minimum: 1, maximum: 20, description: 'How many groups to return. Default 5.' } }) },
   { name: 'search_business_memory', description: 'Find saved original owner notes and actual record-change receipts for this business. Omit query to retrieve the latest entries. Notes are owner-reported and do not change a structured record or confirm real-world facts. Capture time is not event time. Use current records to establish current stored status. Every result is bounded with pagination.', input_schema: schema({ query: str('Optional words to find in original owner updates and saved change receipts. Omit for the latest entries.'), ...pagination }) },
 ];
 
@@ -159,7 +160,125 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     if (selected.length) evidence.set('summary:history', { type: 'summary', id: 'history', title: 'Saved business conversation', href: '#rodo', updatedAt: selected[0].created_at || selected[0].at || null });
     return { total: matched.length, searchedMessages: chat.length, offset, limit, nextOffset: offset + selected.length < matched.length ? offset + selected.length : null, messages: selected.map(view), basis: 'Earlier conversation, not proof of current task status. Read current records before claiming a change happened. Original attachments are unavailable.' };
   }
+  /* Sales from saved invoices with lines, worked out here so Rodo quotes exact numbers. */
+  const iso = d => d.toISOString().slice(0, 10);
+  const utc = x => new Date(`${x}T12:00:00Z`);
+  const shift = (x, days) => { const d = utc(x); d.setUTCDate(d.getUTCDate() + days); return iso(d); };
+  const monthStart = (x, add = 0) => { const d = utc(`${x.slice(0, 7)}-01`); d.setUTCMonth(d.getUTCMonth() + add); return iso(d); };
+  function salesRange(v) {
+    const t = date(today) ? today : new Date().toISOString().slice(0, 10), y = Number(t.slice(0, 4)), q = Math.floor((Number(t.slice(5, 7)) - 1) / 3);
+    const qStart = (yy, qq) => `${yy}-${String(qq * 3 + 1).padStart(2, '0')}-01`;
+    switch (v.period || 'this_month') {
+      case 'this_month': return [monthStart(t), t, 'This month to date'];
+      case 'last_month': return [monthStart(t, -1), shift(monthStart(t), -1), 'Last month'];
+      case 'this_quarter': return [qStart(y, q), t, 'This quarter to date'];
+      case 'last_quarter': { const yy = q ? y : y - 1, qq = q ? q - 1 : 3; return [qStart(yy, qq), shift(q ? qStart(y, q) : `${y}-01-01`, -1), 'Last quarter']; }
+      case 'this_year': return [`${y}-01-01`, t, 'This year to date'];
+      case 'last_year': return [`${y - 1}-01-01`, `${y - 1}-12-31`, 'Last year'];
+      case 'last_30_days': return [shift(t, -29), t, 'Last 30 days'];
+      case 'last_90_days': return [shift(t, -89), t, 'Last 90 days'];
+      case 'custom': {
+        if (!date(v.from) || !date(v.to) || v.from > v.to) throw new RodoToolError('Use real YYYY-MM-DD from and to dates, with from before to.');
+        if ((utc(v.to) - utc(v.from)) / 864e5 > 3 * 366) throw new RodoToolError('Use a period of up to three years.');
+        return [v.from, v.to, `${v.from} to ${v.to}`];
+      }
+      default: throw new RodoToolError('Use a period from the list.');
+    }
+  }
+  let lastSales = null;
+  function salesSummary(value) {
+    const v = input(value, ['period', 'from', 'to', 'group_by', 'sort', 'customer', 'product', 'top']);
+    const groupBy = v.group_by ?? 'product', sortBy = v.sort ?? 'sales', top = v.top ?? 5;
+    if (!['product', 'customer', 'category', 'brand', 'month'].includes(groupBy)) throw new RodoToolError('Group by product, customer, category, brand or month.');
+    if (!['sales', 'units', 'margin'].includes(sortBy)) throw new RodoToolError('Sort by sales, units or margin.');
+    if (!Number.isInteger(top) || top < 1 || top > 20) throw new RodoToolError('Use top from 1 to 20.');
+    if (v.period !== 'custom' && (v.from !== undefined || v.to !== undefined)) throw new RodoToolError('Use from and to only with period custom.');
+    const customerWords = norm(text(v.customer, 'customer name')).split(/\s+/).filter(Boolean), productWords = norm(text(v.product, 'product words')).split(/\s+/).filter(Boolean);
+    const [from, to, label] = salesRange(v);
+    const days = Math.round((utc(to) - utc(from)) / 864e5) + 1, pTo = shift(from, -1), pFrom = shift(pTo, -(days - 1));
+    const currency = profile.currency || 'AED';
+    const products = new Map(rows.filter(r => r.type === 'product').map(p => [p.id, p]));
+    const productOf = l => products.get(l.product_id) || {};
+    const lineMatches = l => !productWords.length || productWords.every(w => norm([l.name, l.sku, productOf(l).brand, productOf(l).category].join(' ')).includes(w));
+    const customerMatches = r => !customerWords.length || customerWords.every(w => norm(r.customer).includes(w));
+    const inCur = r => !r.currency || r.currency === currency;
+    const dayOf = r => r.issued || r.date || String(r.created_at || '').slice(0, 10);
+    const invoices = rows.filter(r => r.type === 'invoice' && r.status !== 'draft' && inCur(r) && customerMatches(r));
+    const credits = rows.filter(r => r.type === 'credit_note' && inCur(r) && customerMatches(r));
+    const keyOf = (r, l) => groupBy === 'customer' ? r.customer || 'Unnamed customer' : groupBy === 'month' ? dayOf(r).slice(0, 7) : groupBy === 'category' ? productOf(l || {}).category || 'No category' : groupBy === 'brand' ? productOf(l || {}).brand || 'No brand' : (l?.name || 'Invoice without product lines');
+    function tally(lo, hi, groups) {
+      const t = { sales: 0, units: 0, invoices: 0, cost: 0, costed: 0, uncosted_units: 0, returns: 0 };
+      const bump = (k, sales, units, cost, sign) => {
+        if (!groups) return;
+        const g = groups.get(k) || { name: k, sales: 0, units: 0, cost: 0, costed: 0, invoices: new Set() };
+        g.sales += sign * sales; g.units += sign * units; if (cost !== null) { g.cost += sign * cost; g.costed += sign * sales; }
+        groups.set(k, g); return g;
+      };
+      for (const r of invoices) {
+        const d = dayOf(r); if (!d || d < lo || d > hi) continue;
+        const lines = Array.isArray(r.lines) ? r.lines : [];
+        if (!lines.length) {
+          if (productWords.length || ['category', 'brand'].includes(groupBy)) continue;
+          const net = finite(Number(r.subtotal ?? r.amount)); t.sales += net; t.invoices++; bump(keyOf(r), net, 0, null, 1)?.invoices.add(r.id); continue;
+        }
+        let any = false;
+        for (const l of lines) {
+          if (!lineMatches(l)) continue;
+          any = true;
+          const qty = finite(Number(l.qty)), sales = qty * finite(Number(l.price)), known = l.cost !== null && l.cost !== undefined && l.cost !== '';
+          const cost = known ? qty * finite(Number(l.cost)) : null;
+          t.sales += sales; t.units += qty; if (known) { t.cost += cost; t.costed += sales; } else t.uncosted_units += qty;
+          bump(keyOf(r, l), sales, qty, cost, 1)?.invoices.add(r.id);
+        }
+        if (any) t.invoices++;
+      }
+      for (const c of credits) {
+        const d = dayOf(c); if (!d || d < lo || d > hi) continue;
+        for (const l of Array.isArray(c.lines) ? c.lines : []) {
+          if (!lineMatches(l)) continue;
+          const qty = finite(Number(l.qty)), sales = qty * finite(Number(l.price)), known = l.restocked && l.cost !== null && l.cost !== undefined && l.cost !== '';
+          const cost = known ? qty * finite(Number(l.cost)) : null;
+          t.sales -= sales; t.units -= qty; t.returns += sales; if (known) { t.cost -= cost; t.costed -= sales; }
+          bump(keyOf(c, l), sales, qty, cost, -1);
+        }
+      }
+      const margin = t.costed ? number(t.costed - t.cost) : null;
+      return { sales: number(t.sales), invoices: t.invoices, units: t.units, returns: number(t.returns), gross_margin: margin, margin_pct: t.costed > 0 ? Math.round((t.costed - t.cost) / t.costed * 1000) / 10 : null, units_without_cost: t.uncosted_units };
+    }
+    const groups = new Map();
+    const now = tally(from, to, groups), before = tally(pFrom, pTo, null);
+    const change = (a, b) => b ? Math.round((a - b) / Math.abs(b) * 1000) / 10 : null;
+    const rank = [...groups.values()].map(g => ({ name: g.name, sales: number(g.sales), units: g.units, invoices: g.invoices.size, share_pct: now.sales ? Math.round(g.sales / now.sales * 1000) / 10 : null, gross_margin: g.costed ? number(g.costed - g.cost) : null, margin_pct: g.costed > 0 ? Math.round((g.costed - g.cost) / g.costed * 1000) / 10 : null }));
+    const metric = g => sortBy === 'units' ? g.units : sortBy === 'margin' ? (g.gross_margin ?? -Infinity) : g.sales;
+    rank.sort((a, b) => groupBy === 'month' ? a.name.localeCompare(b.name) : metric(b) - metric(a) || a.name.localeCompare(b.name));
+    // Slow movers: products with stock on hand and nothing sold in the last 60 days.
+    const sixty = shift(today, -59), soldRecently = new Set();
+    for (const r of invoices) { const d = dayOf(r); if (d && d >= sixty && d <= today) for (const l of r.lines || []) soldRecently.add(l.product_id); }
+    const slow = [...products.values()].filter(p => p.status !== 'paused' && finite(Number(p.stock)) > 0 && !soldRecently.has(p.id) && (!productWords.length || productWords.every(w => norm([p.name, p.sku, p.brand, p.category].join(' ')).includes(w))))
+      .map(p => ({ name: p.name, sku: p.sku || null, stock: finite(Number(p.stock)), value_at_cost: p.cost === null || p.cost === undefined ? null : number(finite(Number(p.stock)) * finite(Number(p.cost))) }))
+      .sort((a, b) => (b.value_at_cost ?? 0) - (a.value_at_cost ?? 0) || b.stock - a.stock).slice(0, 5);
+    // Consignment sell-through per shop: of everything sent, how much has sold.
+    const shops = new Map();
+    for (const n of rows.filter(r => r.type === 'consignment' && customerMatches(r))) {
+      const g = shops.get(n.customer) || { shop: n.customer, sent: 0, sold: 0, returned: 0, at_shop: 0 };
+      for (const l of n.lines || []) { if (!lineMatches(l)) continue; const q = finite(Number(l.qty)), s = finite(Number(l.sold)), b = finite(Number(l.returned)); g.sent += q; g.sold += s; g.returned += b; g.at_shop += Math.max(0, q - s - b); }
+      shops.set(n.customer, g);
+    }
+    const consignment = [...shops.values()].filter(g => g.sent).map(g => ({ ...g, sell_through_pct: Math.round(g.sold / g.sent * 1000) / 10 })).sort((a, b) => b.sell_through_pct - a.sell_through_pct).slice(0, 10);
+    const excluded = rows.filter(r => ['invoice', 'credit_note'].includes(r.type) && !inCur(r)).length;
+    evidence.set('summary:sales', { type: 'summary', id: 'sales', title: `Sales: ${label}`, href: '#reports', updatedAt: null });
+    return lastSales = {
+      period: { label, from, to }, previous: { from: pFrom, to: pTo, ...before }, currency, ...now,
+      change_pct: { sales: change(now.sales, before.sales), units: change(now.units, before.units) },
+      group_by: groupBy, sort: sortBy, filters: { customer: v.customer || null, product: v.product || null },
+      groups: groupBy === 'month' ? rank : rank.slice(0, top), groups_total: rank.length,
+      slow_movers: slow, consignment_sell_through: consignment,
+      ...(excluded && { excluded_other_currency_records: excluded }),
+      basis: `Saved customer invoices (not drafts) dated in the period, before tax, less credit notes. Gross margin uses the product cost saved on each invoice line; units without a cost are left out of margin. Previous period is the ${days} days just before. Amounts in ${currency}. Not bank receipts.`,
+    };
+  }
   const execute = async (name, value = {}) => {
+    if (name === 'get_sales_summary') return salesSummary(value);
     if (name === 'get_workspace_summary') return summary(value);
     if (name === 'search_workspace_records') return search(value);
     if (name === 'get_workspace_record') return getRecord(value);
@@ -200,5 +319,5 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     }
     throw new RodoToolError('That lookup is not available.');
   };
-  return { definitions: RODO_TOOL_DEFINITIONS, execute, sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
+  return { definitions: RODO_TOOL_DEFINITIONS, execute, insight: () => lastSales, sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
 }
