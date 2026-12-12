@@ -233,3 +233,30 @@ test('sales summary ranks products, customers, brands and months from invoice li
   assert.equal(card.kind, 'sales'); assert.equal(card.sales, s.sales); assert.equal(card.groups.length, 2);
   assert.equal(salesCard(null), null);
 });
+
+test('profit and loss matches the app report: net sales, cost of goods, expenses with AED bills converted', async () => {
+  const invoice = (id, issued, lines, extra = {}) => ({ type: 'invoice', id, customer: 'Toy Town', issued, status: 'sent', currency: 'QAR', lines, amount: lines.reduce((a, l) => a + l.qty * l.price, 0), ...extra });
+  const records = [
+    invoice('a', '2026-12-03', [{ product_id: 'car', name: 'car', qty: 10, price: 100, cost: 60 }, { product_id: 'kite', name: 'kite', qty: 2, price: 50 }]),
+    invoice('b', '2026-11-10', [{ product_id: 'car', name: 'car', qty: 5, price: 100, cost: 60 }]),
+    invoice('d', '2026-12-04', [{ product_id: 'car', name: 'car', qty: 50, price: 100, cost: 60 }], { status: 'draft' }),
+    { type: 'credit_note', id: 'r', customer: 'Toy Town', date: '2026-12-05', currency: 'QAR', amount: 100, lines: [{ product_id: 'car', name: 'car', qty: 1, price: 100, cost: 60, restocked: true }] },
+    { type: 'entry', id: 'e1', kind: 'cost', category: 'Rent', amount: 300, date: '2026-12-01' },
+    { type: 'entry', id: 'e2', kind: 'income', category: 'Rebate', amount: 50, date: '2026-12-02' },
+    { type: 'entry', id: 'e3', kind: 'cost', category: 'Rent', amount: 300, date: '2026-11-01' },
+    { type: 'bill', id: 'b1', supplier: 'Dubai Freight', category: 'Shipping', amount: 100, currency: 'AED', fx_rate: 0.99, date: '2026-12-06' },
+    { type: 'bill', id: 'b2', supplier: 'Dubai Toys', category: 'Stock', amount: 5000, currency: 'AED', date: '2026-12-06' },
+  ];
+  const t = createRodoTools({ pilot: { id: 'm' }, profile: { currency: 'QAR', purchaseCurrency: 'AED' }, records, today: '2026-12-12' });
+  const p = await t.execute('get_profit_and_loss', {});
+  assert.equal(p.sales_before_returns, 1100); assert.equal(p.returns, 100); assert.equal(p.net_sales, 1000);
+  assert.equal(p.cost_of_goods, 600 - 60, 'restocked return puts its cost back');
+  assert.equal(p.gross_profit, 460); assert.equal(p.other_income, 50);
+  assert.deepEqual(p.expenses_by_category, [{ name: 'Rent', amount: 300 }, { name: 'Shipping', amount: 99 }], 'stock bills are not expenses; AED bill at its own rate');
+  assert.equal(p.net_profit, 460 + 50 - 399);
+  assert.equal(p.units_without_cost, 2); assert.match(p.warnings[0], /2 units/);
+  assert.equal(t.card(), 'pnl');
+  const year = await t.execute('get_profit_and_loss', { period: 'custom', from: '2026-10-01', to: '2026-12-12' });
+  assert.deepEqual(year.by_month.map(m => [m.month, m.net_profit]), [['2026-10', 0], ['2026-11', -100], ['2026-12', 111]]);
+  await assert.rejects(t.execute('get_profit_and_loss', { from: '2026-01-01' }), /only with period custom/);
+});

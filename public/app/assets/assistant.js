@@ -68,13 +68,17 @@
     app.querySelector('[data-rodo-corner]')?.remove();
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
+    app.querySelector('.ws-rodo-fab')?.remove(); app.querySelector('.ws-rodo-overlay')?.remove(); app.querySelector('.ws-rodoside')?.remove();
     // No floating Rodo over business screens: Rodo is reached from the menu and the Rodo tab.
     app.insertAdjacentHTML('beforeend', `
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>
-      <aside class="ws-rodoside" id="ws-rodoside" aria-label="Ask ${NAME}" hidden><div class="ws-rodoside-head">${R ? R.portrait(32) : ''}<b>Ask ${NAME}</b><a class="ws-link" href="#rodo" data-ai="side-full">Full page</a><button type="button" class="ws-rodoside-x" data-ai="side-close" aria-label="Close Ask ${NAME}">${ICON.close}</button></div><div class="ws-rodoside-body" id="ws-rodoside-body"></div></aside>`);
+      <button type="button" class="ws-rodo-fab" data-ai="side" aria-label="Ask ${NAME}">${R ? R.avatar(44, 'idle') : ''}<span>Ask ${NAME}</span></button>
+      <div class="ws-rodo-overlay" data-ai="side-close" hidden></div>
+      <aside class="ws-rodoside" id="ws-rodoside" role="dialog" aria-modal="true" aria-label="Ask ${NAME}" hidden><div class="ws-rodoside-head">${R ? R.portrait(32) : ''}<b>Ask ${NAME}</b><a class="ws-link" href="#rodo" data-ai="side-full">Full page</a><button type="button" class="ws-rodoside-x" data-ai="side-close" aria-label="Close Ask ${NAME}">${ICON.close}</button></div><div class="ws-rodoside-body" id="ws-rodoside-body"></div></aside>`);
     // A bell in the top bar, next to New.
     const top = app.querySelector('.ws-top');
-    if (top && !top.querySelector('.ws-ask')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-ask" data-ai="side" aria-label="Ask ${NAME}">${R ? R.avatar(24, 'idle') : ''}<span>Ask ${NAME}</span></button>`);
+    const onRodo = () => app.classList.toggle('on-rodo', /^#rodo\b/.test(location.hash));
+    onRodo(); if (!app.dataset.rodoHash) { app.dataset.rodoHash = '1'; window.addEventListener('hashchange', onRodo); }
     if (top && !top.querySelector('.ws-bell')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-bell" data-ai="alerts" aria-label="Alerts">${ICON.bell}<span class="ws-bell-n" hidden></span></button>`);
     if (!app.dataset.aiWired) {
       app.dataset.aiWired = '1';
@@ -211,13 +215,14 @@
     if (st.open === 'alerts') close();
     if (location.hash === '#rodo') { host()?.querySelector('#ws-ai-text')?.focus(); return; }
     side.hidden = false; api.app.classList.add('has-side');
-    if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; }
+    const ov = api.app.querySelector('.ws-rodo-overlay'); if (ov) ov.hidden = false;
     dock(side.querySelector('#ws-rodoside-body'));
     setTimeout(() => side.querySelector('#ws-ai-text')?.focus(), 0);
   }
   function closeSide() {
     const side = sideEl(); if (side) { side.hidden = true; side.querySelector('#ws-rodoside-body').innerHTML = ''; }
     api?.app?.classList.remove('has-side');
+    const ov = api?.app?.querySelector('.ws-rodo-overlay'); if (ov) ov.hidden = true;
     if (inSide() || dockEl?.id === 'ws-rodoside-body') dockEl = null;
   }
   function dock(el) {
@@ -411,7 +416,35 @@
   /* Chart card under a sales answer. Figures come from the sales lookup on the server, never from
      the model's own sums. Bars are plain HTML so they read well on a phone and to a screen reader. */
   const CARD_BY = { product: 'Top products', customer: 'Top customers', category: 'By category', brand: 'By brand', month: 'By month' };
+  /* P&L card under a profit answer, from get_profit_and_loss on the server. */
+  function pnlHtml(c) {
+    const cur = c.currency || 'QAR', p = c.previous || {}, ch = c.change_pct || {};
+    const fmt = v => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: 0 }).format(Number(v) || 0).replace(/\u00a0/g, ' '); } catch { return `${cur} ${Math.round(Number(v) || 0)}`; } };
+    const delta = (x, prev) => x === null || x === undefined ? '<em>no figure for the period before</em>' : `<em class="${x >= 0 ? 'up' : 'down'}">${x >= 0 ? '↑' : '↓'} ${Math.abs(x)}% vs ${esc(fmt(prev))}</em>`;
+    const before = Boolean(p.net_sales || p.expenses || p.other_income);
+    const row = (label, a, b, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="num${a < 0 ? ' bad' : ''}">${esc(fmt(a))}</td>${before ? `<td class="num${b < 0 ? ' bad' : ''}">${esc(fmt(b))}</td>` : ''}</tr>`;
+    const cats = (c.expenses_by_category || []).map(x => `<tr class="sub"><td>${esc(x.name)}</td><td class="num">${esc(fmt(-x.amount))}</td>${before ? '<td></td>' : ''}</tr>`).join('');
+    const months = c.by_month || [], max = Math.max(...months.map(m => Math.abs(Number(m.net_profit) || 0)), 1);
+    const bars = months.map(m => `<li><span class="n">${esc(new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit' }).format(new Date(`${m.month}-15T12:00:00`)))}</span><span class="bar${m.net_profit < 0 ? ' neg' : ''}" aria-hidden="true"><i style="width:${Math.max(2, Math.round(Math.abs(m.net_profit) / max * 100))}%"></i></span><span class="v">${esc(fmt(m.net_profit))}</span></li>`).join('');
+    return `<section class="rd-card" aria-label="Profit and loss ${esc(c.label)}">
+      <div class="rd-card-head"><span>Profit &amp; loss · ${esc(c.label)}</span><a href="#reports">Open report</a></div>
+      <div class="rd-kpis"><div><small>Net sales</small><b>${esc(fmt(c.net_sales))}</b>${delta(ch.net_sales, p.net_sales)}</div><div><small>Gross profit</small><b>${esc(fmt(c.gross_profit))}</b><em>${c.gross_margin_pct === null ? '–' : `${c.gross_margin_pct}% margin`}</em></div><div><small>Net profit</small><b class="${c.net_profit < 0 ? 'bad' : ''}">${esc(fmt(c.net_profit))}</b>${delta(ch.net_profit, p.net_profit)}</div></div>
+      <div class="ws-table-wrap"><table class="ws-table rd-pnl"><thead><tr><th></th><th class="num">This period</th>${before ? '<th class="num">Period before</th>' : ''}</tr></thead><tbody>
+        ${c.returns ? row('Returns &amp; credits', -c.returns, -(p.returns || 0)) : ''}
+        ${row('Net sales', c.net_sales, p.net_sales, 'b')}
+        ${row('Cost of goods sold', -c.cost_of_goods, -(p.cost_of_goods || 0))}
+        ${row('Gross profit', c.gross_profit, p.gross_profit, 'b')}
+        ${c.other_income || p.other_income ? row('Other income', c.other_income, p.other_income || 0) : ''}
+        ${cats}
+        ${row('Total expenses', -c.expenses, -(p.expenses || 0))}
+        ${row('Net profit', c.net_profit, p.net_profit, 'b rd-total')}
+      </tbody></table></div>
+      ${bars ? `<p class="rd-cap">Net profit by month</p><ol class="rd-bars">${bars}</ol>` : ''}
+      ${(c.warnings || []).map(w => `<p class="rd-note"><b>Check</b> ${esc(w)}</p>`).join('')}
+    </section>`;
+  }
   function insightHtml(c) {
+    if (c?.kind === 'pnl') return pnlHtml(c);
     if (!c || c.kind !== 'sales') return '';
     const cur = c.currency || 'QAR';
     const fmt = v => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: 0 }).format(Number(v) || 0).replace(/\u00a0/g, ' '); } catch { return `${cur} ${Math.round(Number(v) || 0)}`; } };
@@ -748,7 +781,7 @@
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
     else if (k === 'side') { if (!sideEl()?.hidden) closeSide(); else openSide(); }
-    else if (k === 'side-close') { closeSide(); api.app.querySelector('.ws-ask')?.focus(); }
+    else if (k === 'side-close') { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); }
     else if (k === 'side-full') closeSide();
     else if (k === 'wa-send') waSend(t.dataset.k);
     else if (k === 'choice') send(t.dataset.text);
@@ -802,7 +835,7 @@
     const ed = st.waEdits[e.target.dataset.k] ||= {}; ed[w] = e.target.value;
     if (w === 'phone') { const b = e.target.closest('.rd-wa')?.querySelector('.rd-wa-go'); if (b) b.disabled = !waDigits(e.target.value); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sideEl()?.hidden && sideEl()?.contains(e.target)) { closeSide(); api.app.querySelector('.ws-ask')?.focus(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sideEl()?.hidden && sideEl()?.contains(e.target)) { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-ai-text') { st.draft = e.target.value; grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(st.draft.trim() || file)); } });
   document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
   document.addEventListener('keydown', e => {

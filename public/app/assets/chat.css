@@ -810,3 +810,10 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .rd-bars .v small { margin-left: 6px; opacity: .65; }
 .rd-note { margin: 0; font-size: 13px; opacity: .85; }
 @media (max-width: 480px) { .rd-kpis { grid-template-columns: 1fr 1fr; } .rd-bars li { grid-template-columns: minmax(0, 1fr) auto; } .rd-bars .bar { grid-column: 1 / -1; grid-row: 2; } }
+/* P&L card */
+.rd-pnl td, .rd-pnl th { padding: 6px 8px; }
+.rd-pnl tr.b td { font-weight: 600; }
+.rd-pnl tr.sub td:first-child { padding-left: 20px; opacity: .8; }
+.rd-pnl tr.rd-total td { border-top: 2px solid var(--line, rgba(255,255,255,.2)); font-weight: 700; }
+.rd-pnl td.bad, .rd-kpis b.bad { color: #e5735f; }
+.rd-bars .bar.neg i { background: #e5735f; }

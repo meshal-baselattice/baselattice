@@ -948,13 +948,17 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 @keyframes ws-ai-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .ws-ai-dots i { animation: none; opacity: .6; } }
 
-/* Ask Rodo: a chat drawer on the right of any page, and messages Rodo writes for WhatsApp. */
-.ws-ask { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 6px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-.ws-ask:hover { border-color: var(--accent); }
-.ws-rodoside { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); display: flex; flex-direction: column; background: var(--bg, var(--panel)); border-left: 1px solid var(--line2); box-shadow: -12px 0 32px rgba(0,0,0,.12); animation: ws-rodoside-in .18s ease-out; }
+/* Ask Rodo: Rodo waits in the bottom-right corner; tapping opens a chat pop-up over a dimmed page. */
+.ws-rodo-fab { position: fixed; z-index: 55; right: 20px; bottom: 20px; display: inline-flex; align-items: center; gap: 10px; padding: 4px 18px 4px 4px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: transform .15s ease; }
+.ws-rodo-fab:hover { transform: translateY(-2px); border-color: var(--accent); }
+.ws-app.on-rodo .ws-rodo-fab, .ws-app.has-side .ws-rodo-fab { display: none; }
+.ws-rodo-overlay { position: fixed; inset: 0; z-index: 58; background: rgba(0,0,0,.55); backdrop-filter: blur(2px); animation: ws-fade .15s ease-out; }
+.ws-rodo-overlay[hidden] { display: none; }
+@keyframes ws-fade { from { opacity: 0; } }
+.ws-rodoside { position: fixed; z-index: 60; right: 20px; bottom: 20px; width: min(420px, calc(100vw - 24px)); height: min(680px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; background: var(--bg, var(--panel)); border: 1px solid var(--line2); box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: ws-pop .18s ease-out; transform-origin: bottom right; }
 .ws-rodoside[hidden] { display: none; }
-@keyframes ws-rodoside-in { from { transform: translateX(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ws-rodoside { animation: none; } }
+@keyframes ws-pop { from { transform: translateY(12px) scale(.97); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ws-rodoside, .ws-rodo-overlay, .ws-rodo-fab { animation: none; transition: none; } }
 .ws-rodoside-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line2); }
 .ws-rodoside-head b { flex: 1; }
 .ws-rodoside-x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
@@ -965,8 +969,13 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-rodoside-body .ws-ai-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .ws-rodoside-body .ws-ai-foot { padding-bottom: 12px; }
 .ws-rodoside-body .ws-ai-foot > .ws-ai-note { display: none; }
-.ws-rodoside-body .rd-home { overflow-y: auto; padding: 0 12px 12px; }
-@media (min-width: 1400px) { .ws-app.has-side { padding-right: 420px; } }
+.ws-rodoside-body .rd-home { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px 12px; }
+.ws-rodoside-body .rd-home .rd-mhead { display: none; }
+@media (max-width: 600px) {
+  .ws-rodo-fab { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 3px; }
+  .ws-rodo-fab span { display: none; }
+  .ws-rodoside { inset: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+}
 .rd-wa { margin-top: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); display: grid; gap: 10px; }
 .rd-wa-head { display: flex; align-items: center; gap: 10px; }
 .rd-wa-head div { display: grid; }
@@ -979,4 +988,3 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-wa-row .ws-btn { display: inline-flex; align-items: center; gap: 6px; }
 .rd-wa-go { background: #1fa855 !important; border-color: #1fa855 !important; color: #fff !important; }
 .rd-wa-go:disabled { opacity: .5; }
-@media (max-width: 600px) { .ws-ask { padding: 0 4px; } .ws-ask span { display: none; } }
