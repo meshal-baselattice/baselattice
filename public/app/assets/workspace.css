@@ -938,3 +938,12 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-bars .v small { margin-left: 6px; opacity: .65; }
 .rd-note { margin: 0; font-size: 13px; opacity: .85; }
 @media (max-width: 480px) { .rd-kpis { grid-template-columns: 1fr 1fr; } .rd-bars li { grid-template-columns: minmax(0, 1fr) auto; } .rd-bars .bar { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Rodo is working on a reply: three bouncing dots so a long wait never looks frozen. */
+.ws-ai-say.typing { display: flex; align-items: center; gap: 12px; }
+.ws-ai-dots { display: inline-flex; gap: 5px; padding: 10px 14px; border-radius: 16px 16px 16px 6px; background: var(--panel, #161616); border: 1px solid var(--line2, #262626); flex: none; }
+.ws-ai-dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .3; animation: ws-ai-dot 1.2s infinite ease-in-out; }
+.ws-ai-dots i:nth-child(2) { animation-delay: .15s; }
+.ws-ai-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes ws-ai-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .ws-ai-dots i { animation: none; opacity: .6; } }
