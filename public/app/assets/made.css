@@ -38,6 +38,39 @@
 .mf-check input { width: auto; }
 .mf-del { margin-left: auto; color: #ff6961; }
 .mf-foot { margin: 0; font-size: 13px; }
+/* Pilot 2.0 cards: the state word sits quietly on the right, one sentence, one full-width action. */
+.mf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mf-card { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.mf-card > p { margin: 0; color: var(--mute); font-size: 14px; line-height: 1.45; flex: 1; }
+.mf-card-h { display: flex; gap: 10px; align-items: center; }
+.mf-card-h h3 { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
+.mf-state { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--mute); }
+.mf-state.ok { color: var(--accent); }
+.mf-state.test { color: #6aa8ff; }
+.mf-state.warn { color: #e0a33a; }
+.mf-wide { width: 100%; justify-content: center; text-align: center; }
+.mf-small { margin: 0; font-size: 12px; color: var(--faint); }
+.mf-detail { max-width: 760px; }
+.mf-detail > p { margin: 0; }
+.mf-card-big > p { flex: none; }
+.mf-checks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mf-checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.mf-checks li > span { width: 18px; flex: none; text-align: center; font-weight: 700; }
+.mf-checks li.ok > span { color: var(--accent); }
+.mf-checks li.wait > span { color: var(--faint); }
+.mf-checks li > div { flex: 1; }
+.mf-checks li b { font-weight: 500; display: block; }
+.mf-checks li small { color: var(--mute); font-size: 12px; line-height: 1.4; }
+.mf-cost { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line2); padding-top: 10px; font-size: 14px; }
+.mf-cost span { color: var(--mute); }
+.mf-note { margin: 0; font-size: 14px; font-weight: 600; }
+.mf-sec h3 { margin: 0 0 6px; font-size: 15px; }
+.mf-sec .ws-small { margin: 0 0 8px; }
+.mf-sec .mf-ent { margin-bottom: 10px; }
+.mf-hist { margin: 0 0 6px; padding-left: 18px; font-size: 13px; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
+.mf-hist small { color: var(--faint); margin-right: 6px; }
+.mf-sandbox { border: 1px dashed #6aa8ff; background: rgba(106,168,255,.08); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+.mf-confirm { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 /* the document: a clean page; the browser saves it as PDF */
 .mf-doc-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .mf-doc { background: #fff; color: #111; max-width: 794px; padding: 56px 64px; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 15px/1.6 Georgia, 'Times New Roman', serif; }
