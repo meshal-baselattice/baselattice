@@ -1,6 +1,7 @@
 /* ADMIN module: login, requests and invites, AI cost and limits, onboardings, pilots.
    See docs/MODULES.md for which files each module owns. */
 import crypto from 'node:crypto';
+import express from 'express';
 import { config } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
@@ -10,6 +11,8 @@ import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
 import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
+import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS } from './journey.js';
+import { validate } from './workspace.js';
 import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
 
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -86,9 +89,55 @@ function installTextRoutes({ app }) {
   }));
 }
 
+/* ---------- Rodo: which character and colour the Pilot app shows ----------
+   The admin picks a character (classic, Christmas, squishy, cupcake) and a colour on the "Rodo" tab.
+   A new colour is baked in the admin's browser into two finished pictures (live 640 px, portrait 373 px),
+   uploaded here one by one, then published with the choice. Stored as the setting 'rodo_theme'; each
+   picture in setting chunks 'rodo_pic_<id>_<i>' (one DynamoDB item holds at most 400 KB).
+   The Pilot app reads it with GET /api/pilot/rodo-theme and /api/pilot/rodo-pic/<id> (server/onboarding.js). */
+export const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
+const RODO_PIC_MAX = 1.5e6, RODO_CHUNK = 300e3;
+const rodoTheme = async () => ({ character: 'classic', color: null, v: 0, at: null, live: null, portrait: null, previous: null, ...(await store.getSetting('rodo_theme', {})) });
+const picKind = b => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp'
+  : b.length > 8 && b[0] === 0x89 && b.toString('ascii', 1, 4) === 'PNG' ? 'image/png' : null;
+async function dropRodoPic(meta) {
+  if (!meta?.id) return;
+  for (let i = 0; i < (meta.parts || 0); i++) await store.setSetting(`rodo_pic_${meta.id}_${i}`, null);
+}
+function installRodoRoutes({ app }) {
+  app.get('/api/admin/rodo', needAdmin, wrap(async (req, res) => res.json(await rodoTheme())));
+  // One finished picture as raw bytes (WebP, or PNG from browsers that cannot write WebP). Returns its id.
+  app.post('/api/admin/rodo/picture', needAdmin, express.raw({ type: ['image/webp', 'image/png'], limit: RODO_PIC_MAX }), wrap(async (req, res) => {
+    const b = Buffer.isBuffer(req.body) ? req.body : null, type = b && picKind(b);
+    if (!type) return res.status(400).json({ error: 'That is not a WebP or PNG picture.' });
+    const id = store.randomToken(12), data = b.toString('base64'), parts = Math.ceil(data.length / RODO_CHUNK);
+    for (let i = 0; i < parts; i++) await store.setSetting(`rodo_pic_${id}_${i}`, data.slice(i * RODO_CHUNK, (i + 1) * RODO_CHUNK));
+    res.json({ id, type, parts, bytes: b.length });
+  }));
+  // Publish: { character, color: '#rrggbb' | null, live, portrait } (the two picture answers above; only with a colour).
+  app.post('/api/admin/rodo', needAdmin, wrap(async (req, res) => {
+    const b = req.body || {}, character = String(b.character || '');
+    if (!RODO_CHARACTERS.includes(character)) return res.status(400).json({ error: 'Pick one of the characters.' });
+    const color = b.color == null || b.color === '' ? null : String(b.color).toLowerCase();
+    if (color && !/^#[0-9a-f]{6}$/.test(color)) return res.status(400).json({ error: 'The colour must look like #8fc7bd.' });
+    const pic = p => p && /^[A-Za-z0-9_-]{8,40}$/.test(p.id) && Number.isInteger(p.parts) && p.parts > 0 && p.parts < 10 && ['image/webp', 'image/png'].includes(p.type) ? { id: p.id, parts: p.parts, type: p.type } : null;
+    const live = color ? pic(b.live) : null, portrait = color ? pic(b.portrait) : null;
+    if (color && (!live || !portrait)) return res.status(400).json({ error: 'The coloured pictures are missing. Try saving again.' });
+    if (live) for (let i = 0; i < live.parts; i++) if (!(await store.getSetting(`rodo_pic_${live.id}_${i}`, null))) return res.status(400).json({ error: 'The coloured pictures did not arrive. Try saving again.' });
+    const t = await rodoTheme();
+    // Keep the pictures of the theme before this one (pages still open may load them), drop the older ones.
+    if (t.previous) { await dropRodoPic(t.previous.live); await dropRodoPic(t.previous.portrait); }
+    const next = { character, color, v: (t.v || 0) + 1, at: new Date().toISOString(), live, portrait,
+      previous: t.v ? { live: t.live, portrait: t.portrait } : null };
+    await store.setSetting('rodo_theme', next);
+    res.json(next);
+  }));
+}
+
 export function installAdminRoutes({ app }) {
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
+  installRodoRoutes({ app });
   installPilotAdminRoutes({ app });
 
   app.post('/api/admin/login', wrap(async (req, res) => {
@@ -255,6 +304,7 @@ function installPilotAdminRoutes({ app }) {
         project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
         createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
         credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
+        ...(await setupOf(pilot.id)),
       });
     }
     res.json({ pilots: rows });
@@ -269,6 +319,54 @@ function installPilotAdminRoutes({ app }) {
     if (!Number.isInteger(n) || n < 1 || n > 1000) fail(400, 'Add between 1 and 1,000 messages.');
     const c = await store.grantAssistantCredits(pilot.id, n, config.assistantCredits);
     res.json({ credits: { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: null } });
+  }));
+  /* Module journey: send an estimate (preparing), mark modules ready, answer change requests.
+     Each step also leaves a Rodo message in the owner's chat, so they hear it where they work. */
+  const setupOf = async id => {
+    const [profile, records] = await Promise.all([store.wsProfile(id), store.wsList(id)]);
+    return { journey: journeyOf(profile), requirements: requirementSummary(records), changeRequests: changeRequests(records) };
+  };
+  const tellOwner = (id, content) => store.addAssistantMessage(id, { role: 'assistant', content, kind: 'setup' }).catch(e => console.error('setup message failed', e?.message));
+  const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  app.post('/api/admin/pilots/:id/journey', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const b = req.body || {};
+    if (Object.keys(b).some(k => !['stage', 'estimateReadyBy', 'note'].includes(k))) fail(400, 'Send a stage, an estimate date and an optional note.');
+    const before = journeyOf(await store.wsProfile(pilot.id));
+    const estimate = b.estimateReadyBy || undefined;
+    if (b.stage === 'preparing' && !estimate) fail(400, 'Give the estimated ready date with the estimate.');
+    const j = await setJourneyStage(pilot.id, { stage: b.stage, ...(estimate && { estimateReadyBy: estimate }), ...(typeof b.note === 'string' && { note: b.note }) });
+    const note = j.teamNote ? ` ${j.teamNote}` : '';
+    if (j.stage === 'preparing') await tellOwner(pilot.id, `We’ve reviewed your setup. Your modules should be ready by ${day(j.estimateReadyBy)}.${note} We’ll keep you posted if that changes. In the meantime, keep talking with me about your day-to-day work.`);
+    if (j.stage === 'ready') await tellOwner(pilot.id, `Good news: your modules are ready.${note} Open Setup and tap “Start using my modules”. Your three free months start then. Next we’ll bring in your full business files and check the figures together.`);
+    res.json({ before: before.stage, ...(await setupOf(pilot.id)) });
+  }));
+  app.post('/api/admin/pilots/:id/estimate', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const date = req.body?.estimateReadyBy;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, 'Give the new estimated date.');
+    const profile = await store.wsProfile(pilot.id), j = journeyOf(profile);
+    if (j.stage !== 'preparing') fail(409, `The estimate can change only while modules are being prepared (now: ${STAGE_LABELS[j.stage]}).`);
+    if (j.estimateReadyBy === date) fail(400, 'That is already the estimate.');
+    await store.wsSaveProfile(pilot.id, { journey: { ...profile.journey, estimateReadyBy: date, estimateChangedAt: new Date().toISOString().slice(0, 10) } });
+    await tellOwner(pilot.id, `An update on your modules: the new estimated ready date is ${day(date)} (before: ${day(j.estimateReadyBy)}).`);
+    res.json(await setupOf(pilot.id));
+  }));
+  app.post('/api/admin/pilots/:id/change-requests/:rid', needAdmin, wrap(async (req, res) => {
+    const { pilot } = await pilotFor(req.params.id);
+    const b = req.body || {};
+    if (Object.keys(b).some(k => !['status', 'estimate', 'credit_impact'].includes(k))) fail(400, 'Send a status, estimate and credit impact.');
+    const current = await store.wsGet(pilot.id, 'change_request', String(req.params.rid).slice(0, 40));
+    if (!current) fail(404, 'That change request was not found.');
+    const data = validate('change_request', b, { partial: true });
+    if (!Object.keys(data).length) fail(400, 'Nothing to update.');
+    const rec = await store.wsUpdate(pilot.id, 'change_request', current.id, data, current.revision);
+    if (data.status && data.status !== current.status) {
+      const extra = [rec.estimate && `Estimate: ${rec.estimate}.`, rec.credit_impact && `Effect on your credits: ${rec.credit_impact}.`].filter(Boolean).join(' ');
+      const msg = { reviewing: `We’re reviewing your request “${rec.title}”.`, accepted: `We can do “${rec.title}”. ${extra} Reply here if you want to go ahead.`, declined: `We won’t add “${rec.title}” for now. Ask me if you’d like to talk through another way to do it.`, live: `“${rec.title}” is now live in your workspace.` }[data.status];
+      if (msg) await tellOwner(pilot.id, msg.trim());
+    }
+    res.json(await setupOf(pilot.id));
   }));
   app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);

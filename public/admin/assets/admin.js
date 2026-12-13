@@ -69,7 +69,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 /* One page per job, so nothing is crammed onto one screen. */
 const TABS = [
   ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
 ];
 const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
 const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
@@ -121,7 +121,107 @@ const stat = (label, value, sub = '', extra = '') => `<div class="stat"><span>${
 const table = (head, rows, empty, cols) => `<div class="tbl"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="sub">${empty}</td></tr>`}</tbody></table></div>`;
 const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class="hl">${esc(label)}</span><span class="ht"><i style="width:${max ? Math.max(value ? 2 : 0, Math.round(value / max * 100)) : 0}%"></i></span><b class="mono">${value}${suffix}</b></div>`;
 
+/* ---------- Rodo: which character and colour the Pilot app shows (server/admin.js, installRodoRoutes) ----------
+   A new colour is baked here, in this browser, into the two finished pictures the app uses
+   (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
+const RODO_AT = '/admin/assets/';
+const RODO_CHARS = [
+  { key: 'classic', label: 'Classic', note: 'The plush Rodo in mint fur.', art: 'hd', live: 'rodo-hd-medium.webp', portraitArt: 'standard', portrait: 'rodo.webp', own: '#8fc7bd' },
+  { key: 'christmas', label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
+  { key: 'squishy', label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
+  { key: 'cupcake', label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
+];
+const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
+let RT = null, RSEL = null, rodoPreview = null, rodoSeq = 0;
+const rodoChar = key => RODO_CHARS.find(c => c.key === key) || RODO_CHARS[0];
+// The finished pictures for a choice: the character's own files, or recoloured copies (blob URLs, cached by rodo-character.js).
+async function rodoPictures(sel) {
+  const c = rodoChar(sel.character), live = RODO_AT + c.live, portrait = RODO_AT + c.portrait;
+  if (!sel.color) return { live, portrait };
+  const [l, p] = await Promise.all([window.Rodo.tintURL(live, sel.color, window.Rodo.tintSpec(c.art)), window.Rodo.tintURL(portrait, sel.color, window.Rodo.tintSpec(c.portraitArt || c.art))]);
+  return { live: l, portrait: p };
+}
+async function rodoTab() {
+  try { RT = await api('/api/admin/rodo'); RSEL = { character: RT.character, color: RT.color }; paintRodo(); }
+  catch (e) { const n = $('rodo-app'); if (n) n.innerHTML = `<p class="msg err">Could not load Rodo's settings: ${esc(e.message)}</p>`; }
+}
+function paintRodo() {
+  const n = $('rodo-app'); if (!n || !RT || !RSEL) return;
+  if (typeof window.Rodo !== 'function') { n.innerHTML = '<p class="msg err">The Rodo character did not load. Refresh the page.</p>'; return; }
+  const c = rodoChar(RSEL.character), changed = RSEL.character !== RT.character || (RSEL.color || null) !== (RT.color || null);
+  const swatch = (hex, label, on) => `<button type="button" class="rt-dot${on ? ' on' : ''}" data-rodo-color="${hex || ''}" style="--c:${hex || c.own}" aria-pressed="${on}" title="${esc(label)}"><span class="sr">${esc(label)}</span></button>`;
+  n.innerHTML = `
+    <div class="rt-grid">
+      <section class="adm-sec rt-stagebox">
+        <div class="rt-stage" id="rodo-stage"></div>
+        <div class="rt-under"><img id="rodo-portrait" class="rt-portrait" alt="" width="373" height="520"><p class="sub" id="rodo-msg" role="status" aria-live="polite">${changed ? 'Preview. Not saved yet.' : `Live in the Pilot app${RT.at ? ` since ${esc(when(RT.at))}` : ''}.`}</p></div>
+      </section>
+      <div>
+        <section class="adm-sec"><h2>Character</h2>
+          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
+        </section>
+        <section class="adm-sec"><h2>Colour</h2>
+          <p class="sub">His own colour, or any other. Only his fur, frosting or jelly changes; his face, eyes and cheeks stay.</p>
+          <div class="rt-dots">${swatch(null, `${c.label} colour (as drawn)`, !RSEL.color)}${RODO_COLORS.map(([name, hex]) => swatch(hex, name, RSEL.color === hex)).join('')}
+            <label class="rt-any" title="Any colour"><input type="color" id="rodo-any" value="${RSEL.color || c.own}"><span>Any colour</span></label></div>
+        </section>
+        <section class="adm-sec">
+          <div class="row" style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
+            ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
+          </div>
+          <p class="sub" style="margin-top:10px">Shown in onboarding and the pilot workspace from the next page load. The website keeps its own Rodo.</p>
+        </section>
+      </div>
+    </div>`;
+  n.querySelectorAll('[data-rodo-char]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, character: b.dataset.rodoChar }; paintRodo(); }));
+  n.querySelectorAll('[data-rodo-color]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, color: b.dataset.rodoColor || null }; paintRodo(); }));
+  $('rodo-any').addEventListener('change', e => { RSEL = { ...RSEL, color: e.target.value.toLowerCase() }; paintRodo(); });
+  $('rodo-undo')?.addEventListener('click', () => { RSEL = { character: RT.character, color: RT.color }; paintRodo(); });
+  $('rodo-save').addEventListener('click', () => action('rodo-save', () => $('rodo-save'), saveRodo, 'Saved. The Pilot app shows this Rodo from the next page load.', RSEL.color ? 'Colouring and saving…' : 'Saving…'));
+  showRodoPreview();
+}
+async function showRodoPreview() {
+  const seq = ++rodoSeq, sel = { ...RSEL }, c = rodoChar(sel.character), stage = $('rodo-stage'), msg = $('rodo-msg');
+  if (!stage) return;
+  const keep = msg?.textContent;
+  if (sel.color && msg) msg.textContent = 'Colouring…';
+  let pics;
+  try { pics = await rodoPictures(sel); }
+  catch (e) { if (seq === rodoSeq && msg) msg.textContent = 'Could not colour him in this browser. Try Chrome or Edge.'; return; }
+  if (seq !== rodoSeq || !$('rodo-stage')) return;
+  if (msg) msg.textContent = keep;
+  const still = new Image(); still.src = pics.live; await still.decode().catch(() => {});
+  if (seq !== rodoSeq || !$('rodo-stage')) return;
+  rodoPreview?.destroy();
+  rodoPreview = new window.Rodo($('rodo-stage'), { art: c.art, picture: pics.live, color: sel.color, width: 230 });
+  rodoPreview.popIn?.();
+  $('rodo-portrait').src = pics.portrait;
+}
+async function saveRodo() {
+  const sel = { ...RSEL }, body = { character: sel.character, color: sel.color || null };
+  if (sel.color) {
+    const pics = await rodoPictures(sel);
+    const send = async url => {
+      const blob = await (await fetch(url)).blob();
+      const r = await fetch('/api/admin/rodo/picture', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { const e = new Error(j.error || 'Could not upload the picture.'); e.status = r.status; throw e; }
+      return j;
+    };
+    body.live = await send(pics.live); body.portrait = await send(pics.portrait);
+  }
+  RT = await api('/api/admin/rodo', body);
+  RSEL = { character: RT.character, color: RT.color };
+  paintRodo();
+}
+
 const PAGES = {
+  rodo() {
+    return `<h1 class="adm-h1">Rodo</h1>
+      <p class="sub">Choose which Rodo the Pilot app shows, and his colour. Everyone in the app sees the same Rodo.</p>
+      <div id="rodo-app"><p class="sub">Loading…</p></div>`;
+  },
   text() {
     return `<h1 class="adm-h1">Page text</h1>
       <p class="sub">Every piece of text on the website, the invite page and onboarding. Download it, change the <b>new_text</b> column in Excel or Google Sheets, upload it, check the preview, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
@@ -232,6 +332,7 @@ const PAGES = {
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
         <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        ${setupBlock(x)}
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
       <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
   },
@@ -476,6 +577,7 @@ function render() {
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
   if (t === 'text') textTab();
+  if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
 }
 addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
@@ -555,10 +657,38 @@ function bind() {
     if (t.dataset.credits && confirm(`Add 100 assistant messages for ${t.dataset.label}? That is about ${usd(D.assistantUsd100?.typical)} of AI use (at most ${usd(D.assistantUsd100?.worst)}).`)) {
       action(`credits-${t.dataset.credits}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.credits)}/credits`, { add: 100 }); P = null; await load({ throwOnFailure: true }); }, 'Added 100 assistant messages.');
     }
+    if (t.dataset.jstage) {
+      const pid = t.dataset.jid, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '', note = document.querySelector(`[data-note-for="${pid}"]`)?.value || '';
+      const ask = t.dataset.jstage === 'preparing' ? `Send ${t.dataset.label} an estimated ready date of ${est || '(no date)'}? Rodo tells them in their chat.` : `Mark the modules ready for ${t.dataset.label}? Rodo tells them, and their three free months start when they tap Start.`;
+      if (confirm(ask)) action(`journey-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/journey`, { stage: t.dataset.jstage, ...(est && { estimateReadyBy: est }), ...(note.trim() && { note: note.trim() }) }); await loadPilots({ throwOnFailure: true }); }, t.dataset.jstage === 'preparing' ? 'Estimate sent.' : 'Marked ready. The owner has been told.');
+    }
+    if (t.dataset.jmove) {
+      const pid = t.dataset.jmove, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '';
+      if (confirm(`Move the estimate to ${est}? Rodo tells the owner the new date.`)) action(`estimate-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/estimate`, { estimateReadyBy: est }); await loadPilots({ throwOnFailure: true }); }, 'Estimate updated. The owner has been told.');
+    }
+    if ('crSave' in t.dataset) {
+      const li = t.closest('[data-cr]');
+      action(`cr-${li.dataset.cr}`, li, async () => { await api(`/api/admin/pilots/${encodeURIComponent(li.dataset.crPilot)}/change-requests/${encodeURIComponent(li.dataset.cr)}`, { status: li.querySelector('[data-cr-status]').value, estimate: li.querySelector('[data-cr-estimate]').value.trim(), credit_impact: li.querySelector('[data-cr-credits]').value.trim() }); await loadPilots({ throwOnFailure: true }); }, 'Saved. If the status changed, Rodo told the owner.');
+    }
     if (t.dataset.preset && confirm(`Reset the password for ${t.dataset.label}? They will need a sign-in link to choose a new one.`)) {
       action(`password-${t.dataset.preset}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; await loadPilots({ throwOnFailure: true }); }, 'Password reset. Get a sign-in link so the owner can choose a new password.');
     }
   });
+}
+
+/* Module journey on each workspace card: what the owner agreed, the estimate, ready, change requests. */
+const STAGE_NAMES = { pilot: 'Pilot', submitted: 'Requirements sent', preparing: 'Preparing', ready: 'Modules ready', live: 'Live' };
+const CR_NAMES = { recorded: 'Recorded', reviewing: 'Reviewing', accepted: 'Accepted', declined: 'Not planned', live: 'Live' };
+function setupBlock(x) {
+  const j = x.journey; if (!j) return '';
+  const id = esc(x.id), req = x.requirements, crs = x.changeRequests || [];
+  const scope = req?.total ? `<details class="pil-scope"><summary>${int(req.total)} agreed item${req.total === 1 ? '' : 's'}</summary>${req.groups.filter(g => g.items.length).map(g => `<p class="pil-sh">${esc(g.label)}</p><ul>${g.items.map(i => `<li>${esc(i.title)}${i.details ? ` <span class="sub">· ${esc(i.details)}</span>` : ''}</li>`).join('')}</ul>`).join('')}</details>` : `<p class="sub">${j.stage === 'pilot' ? 'Nothing agreed yet. The owner is still talking it through with Rodo.' : 'No agreed items.'}</p>`;
+  const dates = [j.submittedAt && `sent ${esc(j.submittedAt)}`, j.estimateReadyBy && `estimate ${esc(j.estimateReadyBy)}${j.estimateChangedAt ? ' (moved)' : ''}`, j.activatedAt && `live ${esc(j.activatedAt)}`, j.freeUntil && `free until ${esc(j.freeUntil)}`].filter(Boolean).join(' · ');
+  const controls = j.stage === 'submitted' ? `<div class="pil-row"><label>Ready by <input type="date" data-est-for="${id}"></label><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="preparing" data-jid="${id}" data-label="${esc(x.businessName)}">Send estimate</button></div>`
+    : j.stage === 'preparing' ? `<div class="pil-row"><label>New date <input type="date" data-est-for="${id}" value="${esc(j.estimateReadyBy || '')}"></label><button class="linkbtn" type="button" data-jmove="${id}">Change estimate</button><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="ready" data-jid="${id}" data-label="${esc(x.businessName)}">Mark modules ready</button></div>` : '';
+  const crList = crs.length ? `<p class="pil-sh">Change requests</p><ul class="pil-crs">${crs.map(c => `<li data-cr="${esc(c.id)}" data-cr-pilot="${id}"><div><b>${esc(c.title)}</b> <span class="tag">${esc(c.kind === 'limit' ? 'Usage limit' : 'Feature')}</span>${c.details ? `<p class="sub">${esc(c.details)}</p>` : ''}<p class="sub">${esc(when(c.created_at).slice(0, 10))}</p></div>
+      <div class="pil-row"><select data-cr-status aria-label="Status">${Object.entries(CR_NAMES).map(([k, l]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="text" maxlength="200" placeholder="Estimate, e.g. 2 weeks" value="${esc(c.estimate)}" data-cr-estimate><input type="text" maxlength="200" placeholder="Credit impact" value="${esc(c.credit_impact)}" data-cr-credits><button class="linkbtn" type="button" data-cr-save>Save and tell owner</button></div></li>`).join('')}</ul>` : '';
+  return `<section class="pil-setup"><div class="pil-top"><p class="pil-sh">Module setup</p><span class="tag stage-${esc(j.stage)}">${esc(j.legacy ? 'Live (set up before the journey)' : STAGE_NAMES[j.stage] || j.stage)}</span></div>${dates ? `<p class="sub">${dates}</p>` : ''}${j.legacy ? '' : scope}${controls}${crList}</section>`;
 }
 
 const inviteResult = result => result?.existing ? 'Existing invite recovered. No additional email was sent. Copy the link below.' : 'Invite created. Check delivery status and copy the link below.';

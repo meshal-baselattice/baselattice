@@ -127,3 +127,30 @@ test('the Rodo allowance resets once a month and never below a top-up', async ()
   await store.refreshMonthlyCredits(id, 3, '2000-02');
   assert.equal((await store.assistantCredits(id)).left, 13, 'a top-up above the base is kept');
 });
+
+test('admin sends an estimate, marks ready and answers a change request; Rodo tells the owner', async () => {
+  const { p, id } = await pilotClient();
+  assert.equal((await setup(p)).status, 200);
+  const admin = client();
+  assert.equal((await admin('/api/admin/login', { password: 'assistant-test-admin-password' })).status, 200);
+  await p('/api/ws/r/requirement', { kind: 'module', title: 'Inventory' });
+  assert.equal((await admin(`/api/admin/pilots/${id}/journey`, { stage: 'preparing', estimateReadyBy: '2027-01-10' })).status, 409, 'not sent yet');
+  await p('/api/ws/journey/submit', {});
+  const row = (await admin('/api/admin/pilots')).body.pilots.find(x => x.id === id);
+  assert.equal(row.journey.stage, 'submitted');
+  assert.equal(row.requirements.total, 1);
+  assert.equal((await admin(`/api/admin/pilots/${id}/journey`, { stage: 'preparing' })).status, 400, 'an estimate needs a date');
+  assert.equal((await admin(`/api/admin/pilots/${id}/journey`, { stage: 'preparing', estimateReadyBy: '2027-01-10', note: 'Two modules.' })).body.journey.stage, 'preparing');
+  assert.equal((await admin(`/api/admin/pilots/${id}/estimate`, { estimateReadyBy: '2027-01-15' })).status, 200);
+  assert.equal((await admin(`/api/admin/pilots/${id}/journey`, { stage: 'ready' })).body.journey.stage, 'ready');
+  const chat = (await p('/api/assistant')).body.messages.map(m => m.content).join('\n');
+  assert.match(chat, /ready by 10 January 2027\. Two modules\./);
+  assert.match(chat, /new estimated ready date is 15 January 2027/);
+  assert.match(chat, /your modules are ready/);
+  await p('/api/ws/journey/start', {});
+  const cr = (await p('/api/ws/r/change_request', { title: 'Barcode scan' })).body.record;
+  const out = (await admin(`/api/admin/pilots/${id}/change-requests/${cr.id}`, { status: 'accepted', estimate: '2 weeks', credit_impact: 'None' })).body;
+  assert.equal(out.changeRequests[0].status, 'accepted');
+  assert.match((await p('/api/assistant')).body.messages.at(-1).content, /We can do “Barcode scan”\. Estimate: 2 weeks\./);
+  assert.equal((await admin(`/api/admin/pilots/${id}/change-requests/${cr.id}`, { status: 'bogus' })).status, 400);
+});
