@@ -26,6 +26,7 @@
     "setup:secrets:test": "node scripts/setup-secrets.mjs test",
     "setup:voice": "node scripts/setup-voice.mjs",
     "setup:voice:test": "node scripts/setup-voice.mjs test",
+    "setup:admin-key": "node scripts/setup-admin-key.mjs",
     "email:preview": "node scripts/email-preview.mjs"
   },
   "engines": {

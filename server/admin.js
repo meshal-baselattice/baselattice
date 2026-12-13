@@ -2,6 +2,7 @@
    See docs/MODULES.md for which files each module owns. */
 import crypto from 'node:crypto';
 import express from 'express';
+import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
@@ -25,6 +26,69 @@ function isAdmin(req) {
   return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
 }
 export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+
+/* ---------- AI cost per customer ----------
+   Added up from the call log, where every AI call is kept with the customer it was for. (The
+   running total on each onboarding undercounted Rodo's calls before the store fix, so it is not
+   used here.) Onboarding calls carry the invite code; Rodo and workspace calls do not. */
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+async function customerCosts(currentMonthCalls) {
+  const now = thisMonth();
+  const months = [...new Set(await store.spendMonths())].filter(m => m !== now).sort();
+  const lists = [...await Promise.all(months.map(m => store.callsInMonth(m))), currentMonthCalls];
+  const per = {};
+  for (const c of lists.flat()) {
+    if (c.mock || !c.cost_usd) continue;
+    const id = c.session_id || '';
+    const p = per[id] ||= { id, onboarding_usd: 0, rodo_usd: 0, month_usd: 0, rodo_month_usd: 0, calls: 0, month_calls: 0, last_at: '' };
+    const rodo = !c.invite_code, cur = String(c.created_at).startsWith(now);
+    p[rodo ? 'rodo_usd' : 'onboarding_usd'] += c.cost_usd;
+    p.calls++;
+    if (cur) { p.month_usd += c.cost_usd; p.month_calls++; if (rodo) p.rodo_month_usd += c.cost_usd; }
+    if (c.created_at > p.last_at) p.last_at = c.created_at;
+  }
+  return per;
+}
+
+/* ---------- The real Anthropic bill ----------
+   Read from Anthropic's Usage and Cost Analytics API with an Admin API key (sk-ant-admin…), kept in
+   Parameter Store as anthropic_admin_key. It covers every use of the organization, not only this
+   app, and lags by up to a day. Cached for ten minutes. */
+let billCache = null;
+async function anthropicBill(fresh) {
+  const key = process.env.ANTHROPIC_ADMIN_KEY;
+  if (!key) return { configured: false };
+  if (!fresh && billCache && Date.now() - billCache.at < 10 * 60e3) return billCache.body;
+  const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 20e3 });
+  const start = `${thisMonth()}-01T00:00:00Z`;
+  let body;
+  try {
+    const rows = [];
+    let page = await client.beta.organization.analytics.cost.list({ starting_at: start, group_by: ['api_key_id', 'model'], limit: 1000 });
+    const refreshed = page.data_refreshed_at;
+    for (;;) { rows.push(...page.data); if (!page.hasNextPage()) break; page = await page.getNextPage(); }
+    const names = {};
+    try { for await (const k of client.beta.organization.apiKeys.list({ limit: 100 })) names[k.id] = k.name; } catch { /* names are optional */ }
+    const keys = {};
+    for (const r of rows) {
+      const id = r.group.api_key_id || '';
+      const usd = Number(r.cost.amount) / 100;
+      const k = keys[id] ||= { api_key_id: id || null, name: id ? (names[id] || null) : 'Not from an API key (Console, Workbench)', usd: 0, requests: 0, models: {} };
+      k.usd += usd; k.requests += r.cost.requests || 0;
+      if (r.group.model) k.models[r.group.model] = (k.models[r.group.model] || 0) + usd;
+    }
+    const list = Object.values(keys).sort((a, b) => b.usd - a.usd);
+    body = { configured: true, from: start, refreshed_at: refreshed, total_usd: list.reduce((a, k) => a + k.usd, 0), keys: list };
+  } catch (e) {
+    const error = e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError
+      ? 'Anthropic did not accept the admin key. Store a valid sk-ant-admin key with npm run setup:admin-key.'
+      : 'Could not read the bill from Anthropic just now. Try again in a minute.';
+    console.error('anthropic bill', e?.status, e?.message);
+    return { configured: true, error };
+  }
+  billCache = { at: Date.now(), body };
+  return body;
+}
 
 /* ---------- Page text: the wording on the website and onboarding pages ----------
    The admin page lists every piece of text, the admin edits a CSV and uploads it as a draft, previews
@@ -166,9 +230,24 @@ export function installAdminRoutes({ app }) {
       p.calls++; p.usd += c.cost_usd; p.tin += c.input_tokens; p.tcache += c.cache_read_tokens; p.twrite += c.cache_write_tokens; p.tout += c.output_tokens; p.failed += c.ok ? 0 : 1;
       return acc;
     }, {})).map(p => ({ ...p, avg_usd: p.usd / p.calls }));
-    const rows = sessions.map(s => ({ ...s, usd: Math.max(0, s.spent_usd || 0) }));
-    const done = rows.filter(x => x.versions > 0);
-    const avgPerOnboarding = done.length ? done.reduce((a, x) => a + x.usd, 0) / done.length : null;
+    const cost = await customerCosts(calls);
+    const none = { onboarding_usd: 0, rodo_usd: 0, month_usd: 0, rodo_month_usd: 0, calls: 0, month_calls: 0, last_at: '' };
+    const costOfId = id => cost[id] || none;
+    const rows = sessions.map(s => ({ ...s, usd: costOfId(s.id).onboarding_usd + costOfId(s.id).rodo_usd }));
+    for (const d of deleted) d.spent_usd = costOfId(d.id).onboarding_usd + costOfId(d.id).rodo_usd;
+    const done = sessions.filter(x => x.versions > 0);
+    const avgPerOnboarding = done.length ? done.reduce((a, x) => a + costOfId(x.id).onboarding_usd, 0) / done.length : null;
+    const known = new Set([...sessions.map(s => s.id), ...deleted.map(d => d.id)]);
+    const customers = [
+      ...sessions.map(s => ({ id: s.id, business_name: s.business_name || '', invite_code: s.invite_code, status: s.status, deleted: false })),
+      ...deleted.map(d => ({ id: d.id, business_name: d.business_name || '', invite_code: d.invite_code || '', status: d.status || '', deleted: true })),
+    ].map(c => { const k = costOfId(c.id); return { ...c, ...k, total_usd: k.onboarding_usd + k.rodo_usd }; })
+      .filter(c => c.calls || !c.deleted)
+      .sort((a, b) => b.month_usd - a.month_usd || b.total_usd - a.total_usd);
+    const loose = Object.values(cost).filter(c => !known.has(c.id));
+    const unlinked = loose.length ? loose.reduce((a, c) => ({ total_usd: a.total_usd + c.onboarding_usd + c.rodo_usd, month_usd: a.month_usd + c.month_usd, calls: a.calls + c.calls }), { total_usd: 0, month_usd: 0, calls: 0 }) : null;
+    const rodoActive = customers.filter(c => c.rodo_month_usd > 0);
+    const rodoPerCustomerMonth = rodoActive.length ? rodoActive.reduce((a, c) => a + c.rodo_month_usd, 0) / rodoActive.length : null;
     const remaining = Math.max(0, L.monthlyUsd - sp.month.usd);
     res.json({
       aiMode: config.aiMode, aiEnabled: enabled, models: config.models, effort: config.effort, prices: PRICES, limits: L,
@@ -185,6 +264,7 @@ export function installAdminRoutes({ app }) {
         confirmed: sessions.filter(s => s.status === 'confirmed').length,
       },
       byPurpose, sessions: rows, deletedSessions: deleted,
+      customers, unlinkedCost: unlinked, rodoPerCustomerMonthUsd: rodoPerCustomerMonth, rodoCustomersThisMonth: rodoActive.length,
       mockCalls: sp.all.mock,
       recordScope: 'All retained records. Counts show current stages, not a single conversion cohort; deleted onboardings are excluded.',
       invites, requests, imports, creditRequests,
@@ -193,6 +273,8 @@ export function installAdminRoutes({ app }) {
       recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
     });
   }));
+
+  app.get('/api/admin/anthropic-bill', needAdmin, wrap(async (req, res) => res.json(await anthropicBill(req.query.fresh === '1'))));
 
   app.post('/api/admin/imports/:id', needAdmin, wrap(async (req, res) => {
     const status = clean(req.body?.status, 20);

@@ -517,6 +517,10 @@ export async function logCall(row, reservation) {
   await kv.put({ pk: `CALLS#${t.slice(0, 7)}`, sk, ...item });
   const fix = row.cost_usd - (reservation?.worst || 0);
   const counts = { calls: 1, ...(row.mock && { mock_calls: 1 }) };
+  // Only an onboarding call reserved against the session; Rodo and workspace calls name the
+  // session but reserved nothing there, so they add their real cost to rodo_usd instead.
+  const reservedHere = !!reservation?.sessionId && reservation.sessionId === row.session_id;
+  const sessionCost = reservedHere ? { spent_usd: fix } : { rodo_usd: row.cost_usd };
   const dayKey = reservation?.day || `D#${day()}`, monthKey = reservation?.month || `M#${month()}`;
   await Promise.all([
     kv.update('SPEND', dayKey, { add: { usd: fix, ...counts } }),
@@ -524,7 +528,7 @@ export async function logCall(row, reservation) {
     kv.update('SPEND', 'ALL', { add: { usd: row.cost_usd, ...counts } }),
     row.session_id && kv.transact([
       { pk: `S#${row.session_id}`, sk: `C#${sk}`, set: item },
-      { pk: 'SESSION', sk: row.session_id, add: { spent_usd: fix, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
+      { pk: 'SESSION', sk: row.session_id, add: { ...sessionCost, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
     ]).catch(() => {}),
   ]);
 }
@@ -536,6 +540,9 @@ export async function spend() {
   return { today, month: m, all };
 }
 export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: true, limit }).then(x => x.map(strip));
+export const callsInMonth = m => kv.query(`CALLS#${m}`).then(x => x.map(strip));
+/* Months (YYYY-MM) that have any AI spend recorded. */
+export const spendMonths = () => kv.query('SPEND', { begins: 'M#' }).then(x => x.map(i => i.sk.slice(2)));
 
 /* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company

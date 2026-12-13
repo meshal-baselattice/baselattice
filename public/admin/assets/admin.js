@@ -116,6 +116,32 @@ async function load({ throwOnFailure = false } = {}) {
   }
 }
 
+/* The real Anthropic bill: loaded on its own when the AI cost tab opens, so a slow or missing
+   admin key never holds up the dashboard. */
+let BILL = null, billLoading = false;
+async function loadBill(fresh = false) {
+  if (billLoading) return; billLoading = true;
+  try { BILL = await api(`/api/admin/anthropic-bill${fresh ? '?fresh=1' : ''}`); }
+  catch (e) { BILL = { configured: true, error: e.message }; }
+  finally { billLoading = false; }
+  if ($('bill')) { $('bill').innerHTML = billHtml(); bindBill(); }
+}
+function billHtml() {
+  const head = '<h2>Real Anthropic bill this month</h2>';
+  if (!BILL) return `${head}<p class="sub">Loading…</p>`;
+  if (!BILL.configured) return `${head}<p class="sub">Not connected yet. Create an Admin API key (starts with sk-ant-admin) in the Anthropic Console under Settings → Admin keys, then run <span class="mono">npm run setup:admin-key</span> in your own Terminal and redeploy the admin app. Until then the numbers on this page are this app’s own count.</p>`;
+  if (BILL.error) return `${head}<p class="sub">${esc(BILL.error)} <button class="linkbtn" id="bill-refresh" type="button">Try again</button></p>`;
+  const ours = D?.spend?.month?.usd || 0, other = BILL.total_usd - ours;
+  return `${head}<p class="sub">From Anthropic’s own records, ${esc(BILL.from.slice(0, 10))} to ${esc((BILL.refreshed_at || 'now').replace('T', ' ').slice(0, 16))} UTC (Anthropic’s data lags by a few hours, up to a day). Before discounts and credits; the invoice is final. <button class="linkbtn" id="bill-refresh" type="button">Refresh</button></p>
+    <div class="stats">
+      ${stat('Anthropic says', price(BILL.total_usd), 'this month, every key')}
+      ${stat('This app logged', price(ours), 'this month, live site')}
+      ${stat('Used outside this app', price(Math.max(0, other)), other > 0.01 ? 'other keys, testing, Console' : 'none: the two match')}
+    </div>
+    ${table('<th>API key</th><th class="n">Requests</th><th>Models</th><th class="n">Cost</th>', BILL.keys.map(k => `<tr><td>${esc(k.name || 'Unnamed key')}<br><span class="sub mono">${esc(k.api_key_id || '')}</span></td><td class="n">${int(k.requests)}</td><td class="mono">${Object.entries(k.models).sort((a, b) => b[1] - a[1]).map(([m, v]) => `${esc(m)} ${usd(v)}`).join('<br>')}</td><td class="n"><b>${price(k.usd)}</b></td></tr>`).join(''), 'No usage recorded by Anthropic yet this month.', 4)}`;
+}
+function bindBill() { $('bill-refresh')?.addEventListener('click', () => { BILL = null; $('bill').innerHTML = billHtml(); loadBill(true); }); }
+
 const meter = (used, cap) => `<div class="bar cost"><i style="width:${cap ? Math.min(100, (used / cap) * 100) : 0}%"></i></div>`;
 const stat = (label, value, sub = '', extra = '') => `<div class="stat"><span>${label}</span><b class="mono">${value}</b>${sub ? `<span>${sub}</span>` : ''}${extra}</div>`;
 const table = (head, rows, empty, cols) => `<div class="tbl"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="sub">${empty}</td></tr>`}</tbody></table></div>`;
@@ -298,7 +324,12 @@ const PAGES = {
         ${stat('Spent this month', price(sp.month.usd), `of ${usd(L.monthlyUsd)} monthly cap`, meter(sp.month.usd, L.monthlyUsd))}
         ${stat('Average per onboarding', price(D.avgPerOnboardingUsd), 'onboardings that reached a plan')}
         ${stat('Onboardings left this month', D.onboardingsLeftThisMonth ?? '–', 'at the current average')}
+        ${stat('Rodo per customer this month', price(D.rodoPerCustomerMonthUsd), `average of ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} using Rodo`)}
       </div>
+      <section class="adm-sec" id="bill">${billHtml()}</section>
+      <section class="adm-sec"><h2>Each customer</h2>
+        <p class="sub">Added up from every AI call. Onboarding is the interview and plan (paid once). Rodo is the workspace assistant, the checkups and module design: the running cost each month.</p>
+        ${table('<th>Business</th><th class="n">This month</th><th class="n">Rodo this month</th><th class="n">Onboarding</th><th class="n">Rodo all time</th><th class="n">Total</th><th class="n">AI calls</th><th>Last AI use</th>', (D.customers || []).map(c => `<tr><td>${esc(c.business_name || '(not given yet)')}${c.deleted ? ' <span class="tag">deleted</span>' : ''}<br><span class="sub mono">${esc(c.invite_code || '')}</span></td><td class="n">${price(c.month_usd)}</td><td class="n">${price(c.rodo_month_usd)}</td><td class="n">${price(c.onboarding_usd)}</td><td class="n">${price(c.rodo_usd)}</td><td class="n"><b>${price(c.total_usd)}</b></td><td class="n">${int(c.calls)}</td><td class="mono">${when(c.last_at)}</td></tr>`).join('') + (D.unlinkedCost ? `<tr><td class="sub">Not linked to a customer (tests, smoke checks)</td><td class="n">${price(D.unlinkedCost.month_usd)}</td><td></td><td></td><td></td><td class="n">${price(D.unlinkedCost.total_usd)}</td><td class="n">${int(D.unlinkedCost.calls)}</td><td></td></tr>` : ''), 'No customers yet.', 8)}</section>
       <section class="card strong">
         <div class="toggle"><b>AI is ${D.aiEnabled ? 'ON' : 'PAUSED'}</b>
           <button class="btn sm ${D.aiEnabled ? 'ghost' : ''}" id="toggle-ai" type="button">${D.aiEnabled ? 'Pause all AI now' : 'Turn AI back on'}</button>
@@ -590,6 +621,7 @@ async function loadPilots({ throwOnFailure = false } = {}) {
 
 let dashBound = false;
 function bind() {
+  if ($('bill')) { bindBill(); if (!BILL) loadBill(); }
   $('dash').querySelectorAll('[data-queue]').forEach(form => {
     form.addEventListener('submit', event => {
       event.preventDefault(); const state = queueState(form.dataset.queue), values = new FormData(form);

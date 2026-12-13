@@ -181,6 +181,36 @@ test('rate limit on admin login', async () => {
   assert.equal(last.status, 429);
 });
 
+test('admin shows each customer: onboarding and Rodo cost, never lowered by Rodo calls', async () => {
+  const store = await import('../server/store.js');
+  const s = await store.createSession('customer-cost-token', 'CUST1');
+  const limits = { monthlyUsd: 1000, dailyUsd: 1000, sessionUsd: 5 };
+  const call = (cost, extra) => ({ session_id: s.id, purpose: 'interview', model: 'm', input_tokens: 1, output_tokens: 1, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: cost, ok: 1, mock: 0, ...extra });
+  // Onboarding call: reserved against the session, carries the invite code.
+  await store.logCall(call(0.2, { invite_code: 'CUST1' }), await store.reserveSpend({ worst: 1, sessionId: s.id, limits }));
+  // Rodo calls: name the session but reserve only against the day and month (as assistantCall does).
+  for (let i = 0; i < 3; i++) await store.logCall(call(0.05, { purpose: 'assistant', invite_code: null }), await store.reserveSpend({ worst: 1, sessionId: null, limits }));
+  const saved = await store.getSession(s.id);
+  assert.ok(Math.abs(saved.spent_usd - 0.2) < 1e-9, 'Rodo calls leave the onboarding budget alone');
+  assert.ok(Math.abs(saved.rodo_usd - 0.15) < 1e-9, 'Rodo cost is kept on the session');
+
+  // Signed like a real admin login (the login itself is rate limited and other tests use it up).
+  const { ADMIN_COOKIE } = await import('../server/http.js');
+  const crypto = await import('node:crypto');
+  const exp = String(Date.now() + 60e3), cookie = `${ADMIN_COOKIE}=${exp}.${crypto.createHmac('sha256', process.env.SESSION_SECRET).update(exp).digest('base64url')}`;
+  const admin = async path => (await fetch(base + path, { headers: { Cookie: cookie } })).json();
+  const ov = await admin('/api/admin/overview');
+  const c = ov.customers.find(x => x.id === s.id);
+  assert.ok(Math.abs(c.onboarding_usd - 0.2) < 1e-9);
+  assert.ok(Math.abs(c.rodo_usd - 0.15) < 1e-9);
+  assert.ok(Math.abs(c.rodo_month_usd - 0.15) < 1e-9);
+  assert.ok(Math.abs(c.total_usd - 0.35) < 1e-9);
+  assert.equal(c.calls, 4);
+  assert.ok(Math.abs(ov.sessions.find(x => x.id === s.id).usd - 0.35) < 1e-9, 'Onboardings tab shows the full cost');
+  assert.ok(ov.rodoPerCustomerMonthUsd > 0);
+  assert.deepEqual(await admin('/api/admin/anthropic-bill'), { configured: false }, 'no admin key: says so instead of failing');
+});
+
 test('spend reservation never goes over a limit, and settles to the real cost', async () => {
   const store = await import('../server/store.js');
   const s = await store.createSession('budget-test-token', 'X');
