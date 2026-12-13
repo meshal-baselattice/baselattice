@@ -24,7 +24,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 
-  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null;
+  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
 
   const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
   const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
@@ -159,6 +159,37 @@
       </ol></section></div>`;
   }
   const design = body => { designStart = Date.now(); designAsk = body.change || ''; return act('design', async () => { V = await A.call('/api/ws/made/design', body); follow(); }); };
+
+
+  /* ---------- #made?ask=<key>&l=<label>: ask the team for a feature that is not set up ---------- */
+  function askView(key, label) {
+    if (!ask || ask.key !== key) {
+      ask = { key, label, conv: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), msgs: [], done: false, note: null };
+      setTimeout(() => askSend(''), 0);
+    }
+    const prior = V?.asked?.[key];
+    return `<div class="mf"><p><a class="ws-link" href="#modules">← Modules</a></p><section class="mf-talk">
+      <div class="mf-talk-head">${A.avatar(44)}<div><b>Rodo</b><small>${esc(label)} · not set up yet</small></div></div>
+      ${prior && !ask.note ? `<p class="mf-small">You already asked for this (“${esc(prior.title)}”). Anything new is added as another note.</p>` : ''}
+      <div class="mf-talk-log" id="mf-ask-log">${ask.msgs.map(m => `<div class="mf-bub-row"><p class="mf-bub${m.role === 'me' ? ' me' : ''}">${esc(m.text)}</p></div>`).join('')}
+        ${busy === 'ask' ? '<div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="Rodo is typing"><i></i><i></i><i></i></p></div>' : ''}</div>
+      ${ask.note ? `<div class="mf-note-card"><small>Noted for the team</small><b>${esc(ask.note.title)}</b><p>${esc(ask.note.details.split('\n\n')[0])}</p><p class="mf-small">Nothing is switched on or charged. The team will look at it and you’ll see the answer in <a class="ws-link" href="#setup">Setup &amp; requests</a>.</p></div>`
+        : `<form class="mf-ask" id="mf-ask"><label class="vh" for="mf-ask-text">Your answer</label><textarea id="mf-ask-text" rows="2" maxlength="600" placeholder="Type your answer" ${busy ? 'disabled' : ''}></textarea><button class="ws-btn primary" type="submit" ${busy || !ask.msgs.length ? 'disabled' : ''}>Send</button></form>`}
+      ${errorRow()}</section></div>`;
+  }
+  function askSend(text) {
+    if (!ask || ask.done) return;
+    if (text) ask.msgs.push({ role: 'me', text });
+    const cur = ask;
+    act('ask', async () => {
+      const out = await A.call('/api/ws/made/ask', { key: cur.key, label: cur.label, conv: cur.conv, messages: cur.msgs });
+      if (ask !== cur) return;
+      cur.msgs.push({ role: 'rodo', text: out.reply });
+      if (out.done) { cur.done = true; cur.note = out.note; V = null; load(); }
+    }).then(() => { document.querySelector('#mf-ask-text')?.focus(); const log = document.querySelector('#mf-ask-log'); if (log) log.scrollTop = log.scrollHeight; });
+  }
+  /* For the Modules page: has the owner already asked for this one? */
+  const asked = (api, key) => { A = api; if (!V && !loading) load(); return V?.asked?.[key] || null; };
 
   /* ---------- the Modules page: what is made for you ---------- */
   function launcher(api) {
@@ -333,6 +364,7 @@
       autoDesigned = true;
       setTimeout(() => design({}), 0);
     }
+    if (p.get('ask')) return askView(p.get('ask').replace(/[^a-z0-9-]/g, '').slice(0, 30), (p.get('l') || p.get('ask')).slice(0, 40));
     const d = modOf(p.get('d'));
     if (d) return detail(d);
     if (!m) return designing() && !V.modules.length ? `<div class="mf">${loaderView()}</div>` : overview();
@@ -343,11 +375,13 @@
     if (open && byId(open) && editing !== open && !busy) editing = open;
     return modulePage(m, e);
   }
-  const title = () => { const p = query(), m = modOf(p.get('m')) || modOf(p.get('d')); return m ? m.name : 'Made for you'; };
+  const title = () => { const p = query(), m = modOf(p.get('m')) || modOf(p.get('d')); return m ? m.name : p.get('ask') ? `Ask for ${(p.get('l') || 'a feature').slice(0, 40)}` : 'Made for you'; };
 
   function after(main, api) {
     A = api;
     const on = (sel, fn) => main.querySelectorAll(sel).forEach(el => el.addEventListener('click', fn));
+    main.querySelector('#mf-ask')?.addEventListener('submit', ev => { ev.preventDefault(); const t = main.querySelector('#mf-ask-text').value.trim(); if (t) askSend(t); });
+    main.querySelector('#mf-ask-text')?.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); main.querySelector('#mf-ask').requestSubmit(); } });
     if (designing()) follow();
     if (main.querySelector('.mf-talk[aria-busy]')) { tickLoader(); if (!ticker) ticker = setInterval(tickLoader, 250); }
     const key = () => query().get('d');
@@ -395,5 +429,5 @@
   }
   const setChange = v => { change = v; };
 
-  window.BLMade = { page, after, launcher, title, reset: () => { clearTimeout(poll); poll = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, asked, reset: () => { clearTimeout(poll); poll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

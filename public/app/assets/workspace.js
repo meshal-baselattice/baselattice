@@ -108,7 +108,7 @@
     ['Reports & money', [['dashboard', 'Dashboard', ''], ['reports', 'Reports', ''], ['expenses', 'Expenses', ''], ['pnl', 'Revenue & costs', 'entry'], ['contracts', 'Contracts', 'contract']]],
     ['Operations', [['projects', 'Projects', 'project'], ['tasks', 'Tasks', 'task'], ['reminders', 'Reminders', 'reminder'], ['team', 'People & roles', 'member']]],
   ];
-  const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', contracts: 'contracts' };
+  const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', 'money-in': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', 'money-out': 'purchasing', contracts: 'contracts' };
   const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
@@ -1177,10 +1177,12 @@
     const q = (ui.listQ.modules || '').toLowerCase();
     const count = t => t ? all(t).length : null;
     // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
-    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    // The owner sees every built-in screen: the ones not set up are greyed out, and Rodo asks about them (made.js).
+    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => (builtInOn(k) || window.BLMade) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    const offTile = ([k, l]) => { const asked = BLMade.asked(madeApi(), k); return `<a class="ws-mod-tile mf-off" href="#made?ask=${encodeURIComponent(k)}&l=${encodeURIComponent(l)}" aria-label="${esc(l)}: not set up. ${asked ? 'Requested' : 'Ask for it'}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Not set up</small><span class="mf-off-tag">${asked ? 'Requested ✓' : 'Request'}</span></span></a>`; };
     return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
-      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
+      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { if (!builtInOn(k)) return offTile([k, l]); const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
   PAGES.categories = () => {
     const prods = all('product');

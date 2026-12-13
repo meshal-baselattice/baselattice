@@ -36,18 +36,22 @@ export const config = {
     framework: str('AI_MODEL_FRAMEWORK', 'claude-opus-5-5'),
     assistant: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
     checkup: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
+    design: str('AI_MODEL_DESIGN', 'claude-opus-5-5'),
   },
   effort: {
     interview: str('AI_EFFORT_INTERVIEW', 'low'),
     framework: str('AI_EFFORT_FRAMEWORK', 'medium'),
     assistant: str('AI_EFFORT_ASSISTANT', 'low'),
     checkup: str('AI_EFFORT_ASSISTANT', 'low'),
+    design: str('AI_EFFORT_DESIGN', 'low'),
   },
   maxTokens: {
     interview: num('AI_MAX_TOKENS_INTERVIEW', 4000),
     framework: num('AI_MAX_TOKENS_FRAMEWORK', 16000),
     assistant: num('AI_MAX_TOKENS_ASSISTANT', 3000),
     checkup: num('AI_MAX_TOKENS_ASSISTANT', 3000),
+    // Rodo designs a whole set of modules (with document templates) in one answer; it runs on the worker.
+    design: num('AI_MAX_TOKENS_DESIGN', 12000),
   },
   // Messages each pilot owner can send the workspace assistant before asking for more.
   assistantCredits: num('ASSISTANT_CREDITS', 100),

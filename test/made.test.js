@@ -290,3 +290,27 @@ test('the design runs as a job: the page can follow it, a second click joins it,
   assert.notEqual(v.job.id, 'job2', 'a dead job does not block a new one');
   assert.equal(v.job.status, 'done');
 });
+
+test('asking for a feature that is not set up: Rodo asks, then notes it once for the team', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  const base = { key: 'products', label: 'Products', conv: 'abc12345' };
+  let r = ok(await p('/api/ws/made/ask', { ...base, messages: [] }));
+  assert.match(r.reply, /Products/);
+  assert.equal(r.done, false);
+  const msgs = [{ role: 'rodo', text: r.reply }, { role: 'me', text: 'To list the plans I sell' }];
+  r = ok(await p('/api/ws/made/ask', { ...base, messages: msgs }));
+  assert.equal(r.done, false, 'one more question first');
+  msgs.push({ role: 'rodo', text: r.reply }, { role: 'me', text: 'Just me, monthly' });
+  r = ok(await p('/api/ws/made/ask', { ...base, messages: msgs }));
+  assert.equal(r.done, true);
+  const crs = (await store.wsList(id)).filter(x => x.type === 'change_request');
+  assert.equal(crs.length, 1);
+  assert.equal(crs[0].module, 'products');
+  assert.match(crs[0].details, /list the plans I sell/);
+  r = ok(await p('/api/ws/made/ask', { ...base, messages: msgs }));
+  assert.equal(r.note.id, crs[0].id, 'sending the last answer again finds the same note');
+  assert.equal((await store.wsList(id)).filter(x => x.type === 'change_request').length, 1);
+  assert.equal(ok(await p('/api/ws/made')).asked.products.title, crs[0].title);
+  assert.equal((await p('/api/ws/made/ask', { key: 'products', conv: 'bad!', messages: [] })).status, 400);
+});
