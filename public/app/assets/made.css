@@ -48,6 +48,8 @@
 .mf-state.ok { color: var(--accent); }
 .mf-state.test { color: #6aa8ff; }
 .mf-state.warn { color: #e0a33a; }
+.mf-state.testing { color: #3fb36b; }
+.mf-gate { border-color: #e0a33a; }
 .mf-wide { width: 100%; justify-content: center; text-align: center; }
 .mf-small { margin: 0; font-size: 12px; color: var(--faint); }
 .mf-detail { max-width: 760px; }

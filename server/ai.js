@@ -290,6 +290,7 @@ function mockFramework(map, feedback) {
       { name: 'Client rating of communication', kind: 'customer', how_to_measure: 'One question at handover', starting_point: 'Not measured yet' },
     ],
     roles: [{ role: 'Project manager', responsibilities: 'Prices changes, sends updates, owns the pre-handover summary' }, { role: 'Owner', responsibilities: 'Approves additions above the agreed limit and any discount' }],
+    priorities: { now: ['Get paid on time after handover'], outcomes: ['Final payments within 7 days of handover'], long_term: ['Grow repeat clients'] },
     first_workflow: { name: 'Client changes through handover', why_first: 'This is where profit and the final payment are most at risk.', steps: ['Confirm scope and payment trigger at kickoff', 'Price every change before work', 'Send a pre-handover summary', 'Invoice on sign-off and follow up'] },
     assumptions: feedback ? [`Updated after your note: ${feedback.slice(0, 120)}`] : ['Final payment is due 7 days after sign-off', 'The project manager can price small changes without the owner'],
   };

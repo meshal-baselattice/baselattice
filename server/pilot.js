@@ -138,6 +138,9 @@ function readCookie(value) {
   return { id, expiresAt: Number(expiry) };
 }
 
+/* The signed-in workspace on this request, if any (for public reads such as which Rodo to show). */
+export const pilotIdFromCookie = req => readCookie(req.cookies?.[COOKIE])?.id || null;
+
 function object(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Please provide the requested pilot details.');
   if (Object.keys(body).some(key => !allowed.includes(key))) fail(400, 'Some pilot details were not recognised. Please reload and try again.');

@@ -35,7 +35,8 @@ test('assumption review is saved, version-specific and required before confirmat
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'anything' } })).status, 400);
   await store.addFramework(session.id, 2, JSON.stringify(plan));
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'right', 1: 'right' } })).status, 409);
-  assert.deepEqual((await owner('/api/session')).body.review, { version: 2, checks: {} });
+  assert.deepEqual((await owner('/api/session')).body.review, { version: 2, checks: { 0: 'right' } }, 'an unchanged guess already marked right stays confirmed; the one to change is asked again (ROD-010)');
+  assert.ok((await owner('/api/session')).body.changes, 'the page can show what changed since draft 1');
   await owner('/api/session/review', { version: 2, checks: { 0: 'right', 1: 'right' } });
   assert.equal((await owner('/api/session/confirm', {})).status, 200);
   assert.equal((await owner('/api/session/review', { version: 2, checks: {} })).status, 409, 'confirmed review is not silently changed');

@@ -280,3 +280,24 @@ export function notifyAdminOfCredits(r, base = SITE()) {
 <p style="margin:0"><a href="${esc(base)}/admin#pilots" style="color:#ffffff">Open workspaces in admin</a></p>` });
   return send({ to: m.adminTo, subject: `AI credit request: ${r.business || 'a workspace'}`, text, html });
 }
+
+/* A short update for the workspace owner (module ready to test, import needs attention, a request is live…). */
+export function renderOwnerNotice({ name, title, text, link, button = 'Open my workspace', site = SITE() }) {
+  const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
+  const plain = `${hi}\n\n${text}\n\n${button}: ${link}${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Your workspace', preheader: text.slice(0, 120), body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">${esc(text)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 8px"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">${esc(button)} &rarr;</a></td></tr></table>` });
+  return { subject: title, text: plain, html };
+}
+export const sendOwnerNotice = ({ to, ...rest }) => send({ to, ...renderOwnerNotice(rest) });
+export function notifyAdminOfIncident(r, base = SITE()) {
+  if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
+  const lines = [`Business: ${r.business || '-'}`, `File: ${r.file || '-'}`, `Rows affected: ${r.rows ?? '-'}`, `Error: ${r.error || '-'}`];
+  const text = `An import needs review.\n\n${lines.join('\n')}\n\nOpen the incident queue: ${base}/admin#incidents`;
+  const html = wrap({ site: base, title: `Import incident: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: r.error || 'Import incident', body: `
+<p style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0"><a href="${esc(base)}/admin#incidents" style="color:#ffffff">Open the incident queue</a></p>` });
+  return send({ to: m.adminTo, subject: `Import incident: ${r.business || 'a workspace'}`, text, html });
+}

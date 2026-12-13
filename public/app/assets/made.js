@@ -38,7 +38,7 @@
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
   /* A preview shows only its sample records; a live module only real ones. */
-  const records = (app, entity) => { const sb = PREVIEW.includes(modOf(app)?.status); return (V?.records || []).filter(r => r.app === app && r.entity === entity && !!r.sandbox === sb); };
+  const records = (app, entity) => { const sb = PREVIEW.includes(modOf(app)?.status); return (V?.records || []).filter(r => r.app === app && r.entity === entity && !!r.sandbox === sb && !r.locked); };
   const byId = id => (V?.records || []).find(r => r.id === id);
   const findEntity = ref => { const [m, e] = String(ref).split('.'); return modOf(m)?.spec.entities.find(x => x.key === e) || null; };
   const titleOf = (rec, entity) => { const v = rec?.values?.[entity?.title]; return v == null || v === '' ? '(no name)' : String(v); };
@@ -85,8 +85,10 @@
   const setupNeeded = m => (m.spec.needs || []).some(n => n.essential && V.registry?.capabilities.find(c => c.id === n.capability)?.availability === 'setup');
   function state(m) {
     switch (m.status) {
-      case 'ACTIVE': return { word: 'Ready', tone: 'ok', line: m.purpose, action: 'Open module', href: `#made?m=${m.key}` };
-      case 'TEST_MODE': case 'TESTING': case 'AWAITING_CUSTOMER': return { word: 'Test mode', tone: 'test', line: 'Try it with sample records first. Nothing here touches your real records.', action: 'Explore test mode', href: `#made?d=${m.key}` };
+      case 'ACTIVE': if (m.gate?.length) return { word: 'Data setup needed', tone: 'warn', line: m.gate[0], action: 'Set up its data', href: '#delivery?tab=data' };
+        return { word: 'Ready', tone: 'ok', line: m.purpose, action: 'Open module', href: `#made?m=${m.key}` };
+      case 'TESTING': return { word: 'Testing', tone: 'testing', line: 'You are trying it with sample records. Approve it when it works for you.', action: 'Continue testing', href: `#made?d=${m.key}` };
+      case 'TEST_MODE': case 'AWAITING_CUSTOMER': return { word: 'Test mode', tone: 'test', line: 'Try it with sample records first. Nothing here touches your real records.', action: 'Explore test mode', href: `#made?d=${m.key}` };
       case 'REVIEW_REQUIRED': return setupNeeded(m)
         ? { word: 'Setup needed', tone: 'warn', line: 'A connection has to be set up and approved before it can work.', action: 'View setup', href: `#made?d=${m.key}` }
         : { word: 'Review needed', tone: 'warn', line: 'It needs something the platform does not do yet, so the team reviews it first.', action: 'Explore review request', href: `#made?d=${m.key}` };
@@ -198,6 +200,7 @@
     const on = V.modules.filter(m => m.status === 'ACTIVE').map(m => {
       const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
       const lists = m.spec.entities.map(e => e.plural).join(' · ');
+      if (m.gate?.length) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
       return `<a class="mf-tile" href="#made?m=${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
     }).join('');
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
@@ -246,7 +249,7 @@
       ${!f.active && !f.requested ? `<button type="button" class="ws-btn small" data-mf-feature="${esc(f.capability)}" ${busy ? 'disabled' : ''}>Ask the team</button>` : ''}</li>`).join('');
     const btn = (what, label, primary) => `<button type="button" class="ws-btn${primary ? ' primary' : ''}" data-mf-act="${what}" ${busy ? 'disabled' : ''}>${busy === `${what}:${m.key}` ? 'One moment…' : esc(label)}</button>`;
     const acts = {
-      ACTIVE: [`<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), m.next && m.next.decision?.level === 'instant' && btn('apply-update', `Use version ${m.next.version}`), btn('disable', 'Switch off')],
+      ACTIVE: [m.gate?.length ? '<a class="ws-btn primary" href="#delivery?tab=data">Set up its data</a>' : `<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), m.next && m.next.decision?.level === 'instant' && btn('apply-update', `Use version ${m.next.version}`), btn('disable', 'Switch off')],
       TEST_MODE: [btn('sample', 'Try it with sample records', true), `<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`],
       TESTING: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
       AWAITING_CUSTOMER: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
@@ -322,7 +325,8 @@
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const rows = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     const sum = modOf(m.key), preview = PREVIEW.includes(sum?.status);
-    const banner = preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '';
+    const gated = !preview && sum?.gate?.length ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
+    const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     return `<div class="mf">${banner}${tabs}${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : ''}${counts}
       ${editing ? form(m, e) : ''}
       ${tilesView(m, e)}

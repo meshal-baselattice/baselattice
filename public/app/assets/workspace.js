@@ -100,7 +100,7 @@
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
-    ['Your setup', [['setup', 'Setup & requests', '']]],
+    ['Your setup', [['setup', 'Setup & requests', ''], ['delivery', 'Delivery & data', '']]],
     ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale', '']]],
     ['Consignment', [['consignment', 'Stock at shops', 'consignment']]],
     ['Sales', [['customers', 'Customers', 'customer'], ['sales-orders', 'Sales orders', 'sales_order'], ['money-in', 'Customer invoices', 'invoice'], ['receipts', 'Payments received', 'receipt']]],
@@ -313,7 +313,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -1170,6 +1170,9 @@
   const madeApi = () => ({ call, draw, upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
   PAGES.made = () => { const html = window.BLMade ? BLMade.page(madeApi()) : lede('This page could not load. Reload the page.'); const t = root.querySelector('#ws-title'); if (t && window.BLMade) t.textContent = BLMade.title(); return html; };
   after.made = main => window.BLMade?.after(main, madeApi());
+  const deliveryApi = () => ({ call, draw, avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), profile: () => S.profile, toast: m => ctx.toast(m), money: v => money(v), readFile: f => window.BLAssistant.readAttachment(f, { pdf: false }) });
+  PAGES.delivery = () => window.BLDelivery ? BLDelivery.page(deliveryApi()) : lede('This page could not load. Reload the page.');
+  after.delivery = main => window.BLDelivery?.after(main, deliveryApi());
   PAGES.interview = () => window.BLInterview ? BLInterview.page(interviewApi()) : lede('The interview could not load. Reload the page.');
   after.interview = main => window.BLInterview?.after(main, interviewApi());
 
@@ -1674,7 +1677,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
-    window.BLMade?.reset();
+    window.BLMade?.reset(); window.BLDelivery?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {

@@ -115,25 +115,26 @@
     const bar = `<div class="sy-prog big" role="progressbar" aria-label="Requirements checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? Math.round(done / total * 100) : 100}%"></i></div>`;
     const head = `${crumbs(1)}<div class="sy-deck-h"><h2>Check your requirements</h2><span>${open.length ? `${done + 1} of ${total}` : `${total} checked`}</span></div>${bar}${asideRow()}`;
     if (!open.length) {
-      const added = all.filter(r => r.status === 'agreed').length, removed = total - added;
+      const added = all.filter(r => r.status === 'agreed').length, later = all.filter(r => r.status === 'deferred').length, removed = total - added - later;
       return `<div class="sy sy-review">${head}
-        <div class="sy-cheer">${A.avatar(40)}<p>All ${total} checked: ${added} added${removed ? `, ${removed} removed` : ''}. Thank you for your patience. We worked this out together, and that’s what makes the setup right for you.</p></div>
+        <div class="sy-cheer">${A.avatar(40)}<p>All ${total} checked: ${added} added${later ? `, ${later} for later` : ''}${removed ? `, ${removed} removed` : ''}. Thank you for your patience. We worked this out together, and that’s what makes the setup right for you.</p></div>
         ${added ? `<div class="sy-card sy-build">${A.avatar(40)}<div><h3>Let Rodo build your modules now</h3><p>Rodo designs the modules you need from what you agreed: your names, your fields, your documents. You preview them and switch them on.</p><a class="ws-btn primary" href="#made?design=1">Build my modules</a></div></div>` : ''}
         <div class="sy-card done"><h3>Anything Rodo cannot build?</h3><p>Send the list to the BaseLattice team. They build what Rodo’s modules cannot do yet and send you an estimated date.</p>
           ${errorRow()}
+          <p class="sy-d">Read and approve the whole scope as a version, and download it as a PDF, in <a href="#delivery?tab=scope">Delivery &amp; data</a>.</p>
           <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="resume" ${busy ? 'disabled' : ''}>Add something else</button><button type="button" class="ws-btn primary" data-sy="send" ${added && !busy ? '' : 'disabled'}>${busy === 'send' ? 'Sending…' : 'Send to the team'}</button></div>
           ${decided.length ? '<button type="button" class="ws-link" data-sy="back">Back to the last one</button>' : ''}</div></div>`;
     }
     const r = open[0], line = cheer(done, total);
     const past = decided.slice(-3).reverse();
     return `<div class="sy sy-review">${head}
-      ${past.length ? `<ul class="sy-past">${past.map(p => `<li class="${p.ok ? 'sy-yes' : 'sy-no'}"><span>${p.ok ? '✓' : '–'}</span><b>${esc(p.title)}</b></li>`).join('')}${decided.length > 3 ? `<li class="more">+${decided.length - 3} earlier</li>` : ''}</ul>` : ''}
+      ${past.length ? `<ul class="sy-past">${past.map(p => `<li class="${p.ok ? 'sy-yes' : 'sy-no'}"><span>${p.ok ? '✓' : p.later ? '⏱' : '–'}</span><b>${esc(p.title)}</b></li>`).join('')}${decided.length > 3 ? `<li class="more">+${decided.length - 3} earlier</li>` : ''}</ul>` : ''}
       ${line ? `<div class="sy-cheer">${A.avatar(40)}<p>${esc(line)}</p></div>` : ''}
       <div class="sy-card"><p class="sy-ck"><span>${esc(KIND_ONE[r.kind] || 'Requirement')}</span><span>From the interview</span></p>
         <h3>${esc(r.title)}</h3>${r.details ? `<p class="sy-d">${esc(r.details)}</p>` : ''}
         ${r.why ? `<div class="sy-view">${A.avatar(28)}<p>${esc(r.why)}</p></div>` : '<p class="sy-q">Does your business need this?</p>'}
         ${errorRow()}
-        <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy-dec="removed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Remove</button><button type="button" class="ws-btn primary" data-sy-dec="agreed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Looks right</button></div>
+        <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy-dec="removed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Remove</button><button type="button" class="ws-btn ghost" data-sy-dec="deferred" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''} title="Keep it for a later phase">Later</button><button type="button" class="ws-btn primary" data-sy-dec="agreed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Looks right</button></div>
         <p class="sy-links">${decided.length ? '<button type="button" class="ws-link" data-sy="back">‹ Back</button>' : '<span></span>'}<button type="button" class="ws-link" data-sy="resume">Add something else</button></p>${restartRow()}</div></div>`;
   }
 
@@ -204,7 +205,7 @@
       act('decide', async () => {
         const rec = (await A.call(`/api/ws/r/requirement/${encodeURIComponent(id)}`, { status, revision: r.revision })).record;
         A.upsert(rec); Object.assign(r, { status: rec.status, revision: rec.revision });
-        decided.push({ id, title: r.title, ok: status === 'agreed' });
+        decided.push({ id, title: r.title, ok: status === 'agreed', later: status === 'deferred' });
       });
     });
     on('[data-sy=back]', () => {

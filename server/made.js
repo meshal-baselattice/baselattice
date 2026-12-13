@@ -276,6 +276,21 @@ function move(rec, to, note, by) {
   return { status: to, history: log(rec, rec?.status, to, note, by) };
 }
 const modulesOf = records => records.filter(r => r.type === 'made_module' && !r.deleting);
+/* Why a module cannot be used live yet (empty = it can): its data setup is not done (ROD-038), or the team's
+   quality check found a critical issue in it (ROD-036). Modules made before these gates have no data field. */
+export function gateOf(rec, records) {
+  const reasons = [];
+  const d = rec?.data;
+  if (d && !['done', 'fresh'].includes(d.status)) reasons.push(d.status === 'integration' ? 'Waiting for the connection to your other system.' : d.status === 'importing' ? 'Waiting for your data import to be checked and accepted.' : 'Choose how your existing data comes in.');
+  const critical = records.filter(r => r.type === 'requirement' && !r.deleting && r.qa?.state === 'issue' && r.qa?.critical && r.qa?.module === rec?.key);
+  if (critical.length) reasons.push(`The team is fixing ${critical.length === 1 ? 'an issue' : `${critical.length} issues`} found in the quality check.`);
+  return reasons;
+}
+/* Trial records are kept, locked and read-only, when a preview ends (ROD-049); they never count anywhere. */
+async function lockTrial(pilotId, records, key) {
+  for (const r of records.filter(x => x.type === 'made' && x.sandbox && x.app === key && !x.locked && !x.deleting)) await store.wsUpdate(pilotId, 'made', r.id, { locked: true, locked_at: new Date().toISOString() }, r.revision).catch(() => {});
+}
+const tell = async (pilotId, notice) => { try { const { notifyOwner } = await import('./delivery.js'); await notifyOwner(pilotId, notice); } catch (e) { console.error('module notice failed', e?.message); } };
 const moduleRec = (records, key) => modulesOf(records).find(r => r.key === key) || null;
 const save = async (pilotId, rec, data) => {
   try { return await store.wsUpdate(pilotId, 'made_module', rec.id, data, rec.revision); }
@@ -284,13 +299,13 @@ const save = async (pilotId, rec, data) => {
 const statusOfLevel = { instant: 'READY', test: 'TEST_MODE', review: 'REVIEW_REQUIRED' };
 
 /* The modules that can be used now (drawn by the page) and the ones whose records may be saved. */
-const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE').map(r => r.spec);
+const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE' && !gateOf(r, records).length).map(r => r.spec);
 const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(r.status)).map(r => r.spec);
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
-const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting).map(r => [r.id, `${r.app}.${r.entity}`]));
+const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
 
-function summary(r) {
-  return { key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
+function summary(r, records = []) {
+  return { gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
     spec: r.spec, decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision } : null, history: (r.history || []).slice(-8) };
 }
 async function view(pilotId) {
@@ -299,8 +314,9 @@ async function view(pilotId) {
     job: profile?.madeJob ? { id: profile.madeJob.id, status: running(profile.madeJob) ? 'running' : profile.madeJob.status === 'running' ? 'failed' : profile.madeJob.status, change: profile.madeJob.change || '', started_at: profile.madeJob.started_at, error: profile.madeJob.status === 'running' && !running(profile.madeJob) ? 'Rodo took too long. Please try again.' : profile.madeJob.error || '', placed: profile.madeJob.placed || [] } : null,
     asked: Object.fromEntries(records.filter(r => r.type === 'change_request' && /^fr-/.test(r.id) && r.module && !r.deleting).map(r => [r.module, { title: r.title, status: r.status || 'recorded' }])),
     steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
-    modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(summary),
+    modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records)),
     records: records.filter(r => r.type === 'made' && !r.deleting),
+    newsOff: !!profile?.newsOff,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30), cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
     registry: { version: REGISTRY_VERSION, capabilities: CAPABILITIES.map(({ id, name, availability, cost, description }) => ({ id, name, availability, cost, description })) },
   };
@@ -329,8 +345,8 @@ async function place(pilotId, records, spec, design) {
   if (!rec || rec.status === 'RETIRED') {
     const history = log(null, null, status, note, 'policy');
     // Level 1: every check passed and only tested blocks are used, so it switches on by itself.
-    if (status === 'READY') return store.wsCreate(pilotId, { type: 'made_module', key: spec.key, version: 1, spec, decision, status: 'ACTIVE', history: log({ history }, 'READY', 'ACTIVE', 'Switched on by itself: built only from tested blocks.', 'policy') });
-    return store.wsCreate(pilotId, { type: 'made_module', key: spec.key, version: 1, spec, decision, status, history });
+    if (status === 'READY') return store.wsCreate(pilotId, { type: 'made_module', key: spec.key, version: 1, spec, decision, status: 'ACTIVE', data: { status: 'needed' }, history: log({ history }, 'READY', 'ACTIVE', 'Switched on by itself: built only from tested blocks.', 'policy') });
+    return store.wsCreate(pilotId, { type: 'made_module', key: spec.key, version: 1, spec, decision, status, data: { status: 'needed' }, history });
   }
   const version = Math.max(rec.version || 1, rec.next?.version || 0) + 1;
   if (rec.status === 'ACTIVE' || rec.status === 'DISABLED') {
@@ -370,7 +386,10 @@ async function syncReviews(pilotId) {
   for (const rec of modulesOf(records).filter(r => r.status === 'AWAITING_INTERNAL_REVIEW' && r.request?.id)) {
     const cr = records.find(r => r.type === 'change_request' && r.id === rec.request.id);
     const to = ['accepted', 'live'].includes(cr?.status) ? 'APPROVED' : cr?.status === 'declined' ? 'BLOCKED' : null;
-    if (to) await save(pilotId, rec, move(rec, to, to === 'APPROVED' ? 'The team approved it.' : `The team declined it${cr.reply ? `: ${cr.reply}` : '.'}`, 'team')).catch(e => { if (e.status !== 409) throw e; });
+    if (to) {
+      const ok = await save(pilotId, rec, move(rec, to, to === 'APPROVED' ? 'The team approved it.' : `The team declined it${cr.reply ? `: ${cr.reply}` : '.'}`, 'team')).then(() => true).catch(e => { if (e.status !== 409) throw e; return false; });
+      if (ok) await tell(pilotId, { title: to === 'APPROVED' ? `${rec.spec.name} is approved` : `${rec.spec.name} was not approved`, text: to === 'APPROVED' ? `The team approved ${rec.spec.name}. Open Modules to switch it on.` : `The team could not approve ${rec.spec.name} for now. Ask me if you’d like to talk about other options.`, link: '#made', chat: false });
+    }
   }
 }
 
@@ -426,6 +445,10 @@ export async function runMadeDesign(pilotId, jobId) {
     const builtIn = known ? (profile?.modules || []).filter(k => (MODULE_TYPES_SEEN[k] || []).some(t => fresh.some(r => r.type === t && !r.deleting))) : profile?.modules;
     await store.wsSaveProfile(pilotId, { ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
     await finish({ status: 'done', placed });
+    const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key));
+    const n = s => after.filter(r => s.includes(r.status)).length;
+    const parts = [n(['ACTIVE']) && `${n(['ACTIVE'])} ready`, n(PREVIEW) && `${n(PREVIEW)} to test first`, n(PROPOSED) && `${n(PROPOSED)} for the team to review`].filter(Boolean);
+    await tell(pilotId, { title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
   } catch (err) {
     console.error('made design job failed', err?.message);
     await finish({ status: 'failed', error: 'Rodo could not finish the design. Please try again.' });
@@ -537,8 +560,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
       await save(req.pilot.id, rec, { decision, request: { id: request.id, at: request.created_at }, ...move(rec, 'AWAITING_INTERNAL_REVIEW', 'Approved by the owner; the team checks it next.') });
     } else {
       await save(req.pilot.id, rec, { decision, ...move(rec, 'ACTIVE', 'Approved by the owner after the preview.') });
-      // Sample records were only for the preview.
-      for (const r of records.filter(x => x.type === 'made' && x.sandbox && x.app === rec.key)) await store.wsDelete(req.pilot.id, 'made', r.id, r.revision).catch(() => {});
+      // Trial records stay apart, locked and read-only; they never become live records.
+      await lockTrial(req.pilot.id, records, rec.key);
     }
     res.json(await view(req.pilot.id));
   }));
@@ -573,6 +596,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const rec = moduleRec(records, keyOf(req.params.key));
     if (!rec) fail(404, 'That module was not found.');
     const act = req.params.act;
+    if (['disable', 'retire'].includes(act) && PREVIEW.includes(rec.status)) await lockTrial(req.pilot.id, records, rec.key);
     if (act === 'disable') await save(req.pilot.id, rec, move(rec, 'DISABLED', 'Switched off by the owner.'));
     else if (act === 'activate') {
       if (rec.status !== 'APPROVED') fail(409, 'Only a module the team approved can be switched on here.');
@@ -614,6 +638,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const records = await store.wsList(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
     if (!current) fail(404, 'That record was not found. It may have been deleted in another window.');
+    if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
     const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
     const values = { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) };
@@ -625,7 +650,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const records = await store.wsList(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
     if (!current) fail(404, 'That record was not found.');
-    const pointing = records.filter(r => r.type === 'made' && r.id !== current.id && Object.values(r.values || {}).includes(current.id)).length;
+    if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only.');
+    const pointing = records.filter(r => r.type === 'made' && r.id !== current.id && !r.locked && Object.values(r.values || {}).includes(current.id)).length;
     if (pointing) fail(409, `${pointing} other record${pointing === 1 ? ' links' : 's link'} to this one. Change those first.`);
     try { await store.wsDelete(req.pilot.id, 'made', current.id, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }

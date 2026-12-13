@@ -110,7 +110,9 @@ export async function sessionState(s) {
     login: await loginState(s),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
-    review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
+    review: fw ? { version: fw.version, checks: fw.review_checks || carriedChecks(fw, frameworks.at(-2)) } : null,
+    // What changed since the previous draft (ROD-010): the parts that differ, and the guesses that are new.
+    changes: fw && frameworks.length > 1 ? planChanges(JSON.parse(frameworks.at(-2).json), JSON.parse(fw.json), frameworks.at(-2).version) : null,
     generationError: s.gen_error || null,
     // Only expose actual persisted lifecycle state. No inferred research/verification phases.
     generation: {
@@ -146,6 +148,11 @@ const RODO_STILLS = {
 function installRodoThemeRoutes({ app }) {
   app.get('/api/pilot/rodo-theme', wrap(async (req, res) => {
     const t = await store.getSetting('rodo_theme', null);
+    // A workspace owner's own pick (ROD-017) wins inside their workspace; everyone else sees the team's choice.
+    const { pilotIdFromCookie } = await import('./pilot.js');
+    const pid = pilotIdFromCookie(req);
+    const own = pid ? (await store.wsProfile(pid).catch(() => null))?.rodoLook : null;
+    if (own && RODO_STILLS[own.character]) { const c = RODO_STILLS[own.character]; return res.json({ v: `own-${own.character}-${own.color || ''}`, character: own.character, art: c.art, color: own.color || null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}` }); }
     const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
     const coloured = !!(t?.color && t.live?.id && t.portrait?.id);
     const pic = (meta, own) => coloured ? `/api/pilot/rodo-pic/${meta.id}` : `/app/assets/${own}`;
@@ -167,6 +174,20 @@ function installRodoThemeRoutes({ app }) {
     res.set({ 'Content-Type': meta.type === 'image/png' ? 'image/png' : 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
     res.send(Buffer.from(parts.join(''), 'base64'));
   }));
+}
+
+/* A guess the owner already marked right keeps that mark in the next draft when its words are unchanged. */
+function carriedChecks(fw, prev) {
+  if (!prev?.review_checks) return {};
+  const before = JSON.parse(prev.json).assumptions || [], now = JSON.parse(fw.json).assumptions || [], out = {};
+  now.forEach((a, i) => { const j = before.indexOf(a); if (j >= 0 && prev.review_checks[j] === 'right') out[i] = 'right'; });
+  return out;
+}
+const PLAN_PARTS = [['one_line', 'Your business in one line'], ['how_it_makes_money', 'How you make money'], ['strategy', 'Why customers pick you'], ['priorities', 'Your priorities'], ['stages', 'How a job runs'], ['signals', 'Warning signs'], ['measures', 'Your numbers'], ['first_workflow', 'Where to start']];
+function planChanges(a, b, fromVersion) {
+  const same = k => JSON.stringify(a?.[k] ?? null) === JSON.stringify(b?.[k] ?? null);
+  const before = new Set(a?.assumptions || []);
+  return { from: fromVersion, parts: PLAN_PARTS.filter(([k]) => !same(k)).map(([, label]) => label), newGuesses: (b?.assumptions || []).filter(x => !before.has(x)), dropped: (a?.assumptions || []).filter(x => !(b?.assumptions || []).includes(x)).length };
 }
 
 export function installOnboardingRoutes({ app }) {

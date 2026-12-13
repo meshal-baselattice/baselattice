@@ -897,3 +897,21 @@ export async function teamNotes(id, { memberId, limit = 50 } = {}) {
 }
 export async function teamNote(id, noteId) { const it = await kv.get(`S#${id}`, `T#NOTE#${noteId}`, { consistent: true }); return it && strip(it); }
 export const updateTeamNote = (id, noteId, set) => kv.update(`S#${id}`, `T#NOTE#${noteId}`, { set }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+
+/* ---------- delivery (13 Dec 2026): original files, the incident queue, owner notices ----------
+   Files sit outside the workspace records (W#FILE#) so the workspace list stays small; deleting the
+   business deletes them with everything else under S#<id>. Incidents are also indexed under INCIDENT
+   so the admin can see every open one without reading each workspace. */
+export async function wsFilePut(id, file) {
+  const row = { pk: `S#${id}`, sk: `W#FILE#${file.id}`, ...file, created_at: file.created_at || now() };
+  await kv.put(row); return strip(row);
+}
+export const wsFileGet = async (id, fid) => { const it = await kv.get(`S#${id}`, `W#FILE#${fid}`, { consistent: true }); return it && strip(it); };
+export const wsFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
+export async function putIncident(id, inc) {
+  await kv.put({ pk: 'INCIDENT', sk: `${inc.created_at}#${inc.id}`, session_id: id, ...inc });
+  return inc;
+}
+export const listIncidents = async (limit = 200) => (await kv.query('INCIDENT', { desc: true, limit })).map(strip);
+export async function updateIncident(key, set) { await kv.update('INCIDENT', key, { set: { ...set, updated_at: now() } }, [{ exists: true }]); return strip(await kv.get('INCIDENT', key, { consistent: true })); }
+export const getIncident = async key => { const it = await kv.get('INCIDENT', key, { consistent: true }); return it && strip(it); };
