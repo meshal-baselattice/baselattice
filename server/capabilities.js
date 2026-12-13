@@ -10,7 +10,7 @@
                    review        never automatic; the team reviews cost, security and design (Level 3)
      cost          included (part of the platform, bounded by existing limits) · metered (paid per use; needs a
                    verified price and a budget) · unknown (treated as review). Prices are never guessed. */
-export const REGISTRY_VERSION = '2026-12-13.1';
+export const REGISTRY_VERSION = '2026-12-13.2';
 
 const C = (id, name, o) => ({ id, name, provider: 'BaseLattice', inputs: [], outputs: [], sensitivity: 'low', cost: 'included', testing: 'automatic', environments: ['dev', 'test', 'live'], ...o });
 export const CAPABILITIES = [
@@ -21,7 +21,12 @@ export const CAPABILITIES = [
   C('document', 'Printable documents with your logo (save as PDF)', { availability: 'approved', activation: 'instant', description: 'A template filled from a record; the browser saves it as PDF. No server rendering.' }),
   C('counts', 'Simple counts and status tiles', { availability: 'approved', activation: 'instant', description: 'Counts worked out in the page.' }),
   // Exists in the platform, but anything that reaches people or runs on a timer is checked first.
-  C('reminders', 'In-app reminders and Rodo’s attention list', { availability: 'approved', activation: 'test', testing: 'customer', description: 'Shown inside the workspace only; nothing is sent outside.' }),
+  // The page already shows "ending soon" and "overdue" from the period / due blocks (Level 1). Reminders that
+  // reach the owner outside the module page (Rodo's attention list, a notice) are not wired yet: listed honestly.
+  C('reminders', 'Reminders outside the module page (attention list, notices)', { availability: 'unsupported', activation: 'test', testing: 'customer', description: 'Not wired yet. In the module page, period and due dates already show ending soon and overdue.' }),
+  C('csv_export', 'Download a list as a spreadsheet (CSV)', { availability: 'approved', activation: 'instant', description: 'Made in the browser from records the owner can already see. Nothing leaves the workspace through the server.' }),
+  C('tiles', 'Totals and counts at the top of a list', { availability: 'approved', activation: 'instant', description: 'Counts and sums of an amount field, worked out in the page from the module’s own records.' }),
+  C('doc_style', 'Document colour and style', { availability: 'approved', activation: 'instant', description: 'A heading colour for printed documents.' }),
   C('email', 'Sending email', { availability: 'setup', activation: 'review', sensitivity: 'medium', testing: 'team', description: 'Email is sent today for sign-in and plan notices only. Sending business email for an owner needs a verified sender and limits.' }),
   // Not available yet. Rodo may propose them; the team decides.
   C('files', 'Storing files (images, IDs, PDFs)', { availability: 'unsupported', activation: 'review', sensitivity: 'high', cost: 'metered', testing: 'team', description: 'No file storage yet. Needs storage, scanning, size limits and per-workspace isolation.' }),
@@ -41,6 +46,7 @@ export const registryForPrompt = () => CAPABILITIES.map(c => `${c.id}: ${c.name}
 /* Every module uses the record blocks it was built from, whatever Rodo listed. */
 export function blocksOf(module) {
   const ids = new Set(['records']);
-  for (const e of module.entities || []) { if (e.period) ids.add('period'); if (e.due) ids.add('due'); if (e.document) ids.add('document'); if (e.period) ids.add('counts'); }
+  for (const e of module.entities || []) { if (e.period) ids.add('period'); if (e.due) ids.add('due'); if (e.document) ids.add('document'); if (e.document?.color) ids.add('doc_style'); if (e.period) ids.add('counts'); if (e.tiles?.length) ids.add('tiles'); }
+  ids.add('csv_export');
   return [...ids];
 }

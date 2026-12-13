@@ -24,10 +24,17 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 
-  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, q = '', autoDesigned = false, confirmRetire = '';
+  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null;
 
   const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
   const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
+  /* Rodo designs in the background; the page follows the job the server keeps. */
+  const designing = () => busy === 'design' || V?.job?.status === 'running';
+  const jobFailed = () => V?.job?.status === 'failed' && Date.now() - Date.parse(V.job.started_at) < 15 * 60e3 ? V.job.error : '';
+  function follow() {
+    const j = V?.job;
+    if (j?.status === 'running') { designStart = Date.parse(j.started_at) || designStart; designAsk = j.change || ''; if (!poll) poll = setTimeout(() => { poll = null; if (/^#(made|modules)/.test(location.hash)) load(); }, 3000); }
+  }
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
   /* A preview shows only its sample records; a live module only real ones. */
@@ -62,7 +69,7 @@
 
   async function load() {
     loading = true;
-    try { V = await A.call('/api/ws/made'); err = ''; } catch (x) { if (!x.quiet) err = x.message; }
+    try { V = await A.call('/api/ws/made'); err = ''; follow(); } catch (x) { if (!x.quiet) err = x.message; }
     finally { loading = false; A.draw(); }
   }
   async function act(kind, fn) {
@@ -71,7 +78,7 @@
     try { await fn(); } catch (x) { if (!x.quiet) err = x.message; }
     finally { busy = ''; A.draw(); }
   }
-  const errorRow = () => err ? `<p class="mf-err" role="alert">${esc(err)}</p>` : '';
+  const errorRow = () => (err || jobFailed()) ? `<p class="mf-err" role="alert">${esc(err || jobFailed())}</p>` : '';
   const post = (key, what, body = {}) => act(`${what}:${key}`, async () => { V = await A.call(`/api/ws/made/m/${encodeURIComponent(key)}/${what}`, body); });
 
   /* ---------- the state of a module, in the owner's words ---------- */
@@ -91,6 +98,68 @@
     }
   }
 
+
+  /* ---------- while Rodo designs: he talks you through his real steps, in chat ---------- */
+  const face = size => (window.Voice?.avatar ? Voice.avatar(size, 'thinking') : A.avatar(size));
+  function talk() {
+    const items = V?.agreed || [];
+    const n = items.length;
+    return [
+      [0, designAsk ? `Got it: “${designAsk}”. Let me work out the best way to do that.` : `I’m reading the ${n || ''} thing${n === 1 ? '' : 's'} we agreed in the interview.`.replace('  ', ' '), true],
+      [4, 'Now I’m working out which modules you need and what each one should keep.'],
+      [10, 'I’m checking every need against what the platform can already do, so I never promise something that doesn’t work.'],
+      [18, 'Writing the lists, fields, dates and documents in your words.'],
+      [30, 'Last step: the platform’s rules check risk and cost. Simple modules switch on straight away; anything new waits for a try or the team.'],
+    ];
+  }
+  function loaderView() {
+    const items = designAsk ? [] : (V?.agreed || []);
+    return `<section class="mf-talk" aria-live="polite" aria-busy="true">
+      <div class="mf-talk-head">${face(44)}<div><b>Rodo</b><small id="mf-talk-state">${designAsk ? 'Working on your request' : 'Designing your modules'}</small></div></div>
+      <div class="mf-load-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><span id="mf-load-fill"></span></div>
+      <div class="mf-talk-log">
+        ${designAsk ? `<p class="mf-bub me">${esc(designAsk)}</p>` : ''}
+        ${talk().map(([at, text, reading], i) => `<div class="mf-bub-row" data-at="${at}" hidden><p class="mf-bub">${esc(text)}${reading && items.length ? `<span class="mf-read"><small>Reading now</small><b id="mf-load-item">${esc(items[0])}</b></span>` : ''}</p></div>`).join('')}
+        <div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="Rodo is typing"><i></i><i></i><i></i></p></div>
+      </div>
+      <p class="mf-small">Usually 20 to 40 seconds. You can leave this page; the result is saved.</p></section>`;
+  }
+  /* Moves the chat without redrawing the page (so focus and scroll stay put). */
+  function tickLoader() {
+    const root = document.querySelector('.mf-talk');
+    if (!root || !designing()) { clearInterval(ticker); ticker = null; return; }
+    const sec = (Date.now() - designStart) / 1000;
+    root.querySelectorAll('[data-at]').forEach(row => { const show = sec >= +row.dataset.at; if (row.hidden === show) row.hidden = !show; });
+    // Eases towards 95% and waits there; never claims to be finished before Rodo answers.
+    const pct = Math.min(95, 95 * (1 - Math.exp(-sec / 22)));
+    const fill = root.querySelector('#mf-load-fill'); if (fill) fill.style.width = `${pct.toFixed(1)}%`;
+    root.querySelector('[role=progressbar]')?.setAttribute('aria-valuenow', String(Math.round(pct)));
+    const items = V?.agreed || [], item = root.querySelector('#mf-load-item');
+    if (item && items.length) { const t = items[Math.floor(sec / 2.2) % items.length]; if (item.textContent !== t) item.textContent = t; }
+  }
+  /* What Rodo says once the design is in: counted from the states the server decided, never from the AI. */
+  function summaryLine() {
+    const ms = V.modules, ready = ms.filter(m => m.status === 'ACTIVE').length, test = ms.filter(m => PREVIEW.includes(m.status)).length;
+    const review = ms.filter(m => ['REVIEW_REQUIRED', 'AWAITING_INTERNAL_REVIEW', 'APPROVED'].includes(m.status)).length;
+    const held = ms.filter(m => m.status === 'ACTIVE' && m.features.some(f => !f.active)).length;
+    const parts = [ready && `${ready} ${ready === 1 ? 'is' : 'are'} ready to use now`, test && `${test} ${test === 1 ? 'is' : 'are'} ready to try with sample records first`, review && `${review} need${review === 1 ? 's' : ''} the team’s review before ${review === 1 ? 'it' : 'they'} can work`].filter(Boolean);
+    return parts.length ? `${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}.${held ? ` ${held === 1 ? 'One has' : `${held} have`} an extra that waits for the team; the rest of ${held === 1 ? 'it' : 'them'} works.` : ''} Nothing has been bought or charged.` : '';
+  }
+  /* Step 3 of 3: only after the business onboarding and the feature interview. */
+  function lockedView() {
+    const iv = V.steps?.interview || 'new';
+    const two = iv === 'review' ? 'Check what Rodo noted and agree it' : iv === 'new' ? 'Start the interview' : 'Carry on the interview';
+    return `<div class="mf"><section class="mf-talk">
+      <div class="mf-talk-head">${A.avatar(44)}<div><b>Rodo</b><small>Made for you</small></div></div>
+      <div class="mf-talk-log"><p class="mf-bub">I design your modules once I understand what your business needs. That comes from our interview, so let’s finish that first.</p></div>
+      <ol class="mf-steps">
+        <li class="done"><span aria-hidden="true">✓</span><div><b>Your business</b><small>Onboarding done.</small></div></li>
+        <li class="now"><span aria-hidden="true">2</span><div><b>What you need</b><small>${iv === 'review' ? 'Rodo has noted your needs. Check and agree them.' : 'Rodo interviews you about how you work.'}</small></div><a class="ws-btn primary" href="#interview">${esc(two)}</a></li>
+        <li><span aria-hidden="true">3</span><div><b>Made for you</b><small>Rodo builds your modules from what you agreed.</small></div></li>
+      </ol></section></div>`;
+  }
+  const design = body => { designStart = Date.now(); designAsk = body.change || ''; return act('design', async () => { V = await A.call('/api/ws/made/design', body); follow(); }); };
+
   /* ---------- the Modules page: what is made for you ---------- */
   function launcher(api) {
     A = api;
@@ -106,7 +175,7 @@
   function card(m) {
     const s = state(m);
     return `<article class="mf-card"><div class="mf-card-h"><span class="ws-mod-ic">${svg(m.icon)}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
-      <p>${esc(s.line)}</p>${m.next ? `<p class="mf-small">A new version is ready to look at.</p>` : ''}
+      <p>${esc(s.line)}</p>${m.status === 'ACTIVE' && m.features.some(f => !f.active) ? `<p class="mf-small">${m.features.filter(f => !f.active).length === 1 ? 'One extra waits' : 'Some extras wait'} for the team. The rest works now.</p>` : ''}${m.next ? `<p class="mf-small">A new version is ready to look at.</p>` : ''}
       <a class="ws-btn ${m.status === 'ACTIVE' ? 'primary' : ''} mf-wide" href="${esc(s.href)}">${esc(s.action)}</a></article>`;
   }
   const TYPE_WORD = { text: 'text', longtext: 'long text', number: 'number', money: 'amount', date: 'date', email: 'email', phone: 'phone', url: 'link', select: 'choice', yesno: 'yes or no', ref: 'link' };
@@ -115,13 +184,16 @@
 
   function overview() {
     const mods = V.modules, cannot = V.cannot || [];
+    if (!mods.length && !V.steps?.agreed && !designing()) return lockedView();
+    const said = mods.length ? [V.intro, summaryLine()].filter(Boolean).join(' ') : 'I’m ready to design your modules from what we agreed in the interview.';
     return `<div class="mf">
-      <div class="mf-intro">${A.avatar(40)}<div><h2>${mods.length ? 'Your workspace is taking shape' : 'Made for you'}</h2><p>${esc(mods.length ? (V.intro || 'Rodo designed these from your interview. The simple ones are ready; the rest show what they need first.') : 'Rodo designs your modules from the requirements you agreed in the interview.')}</p></div></div>
+      <div class="mf-intro">${A.avatar(40)}<div><h2>${mods.length ? 'Your workspace is taking shape' : 'Made for you'}</h2><p class="mf-bub">${esc(said)}</p></div></div>
+      ${designing() ? loaderView() : ''}
       ${mods.length ? `<div class="mf-cards">${mods.map(card).join('')}</div>` : ''}
       ${errorRow()}
       <form class="mf-change" id="mf-change"><label for="mf-text">${mods.length ? 'Need something else? Tell Rodo' : 'Anything Rodo should know first?'}</label>
         <textarea id="mf-text" rows="2" maxlength="600" placeholder="For example: add a KYC check to clients, or plan my Instagram posts">${esc(change)}</textarea>
-        <button class="ws-btn${mods.length ? '' : ' primary'}" type="submit" ${busy ? 'disabled' : ''}>${busy === 'design' ? 'Rodo is working it out…' : mods.length ? 'Ask Rodo' : 'Design my modules'}</button>
+        <button class="ws-btn${mods.length ? '' : ' primary'}" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : mods.length ? 'Ask Rodo' : 'Design my modules'}</button>
         <p class="mf-small">Rodo checks what the platform can already do. What it can, he builds now; anything new waits for a preview or the team’s review. Nothing is bought or switched on behind your back.</p></form>
       ${cannot.length ? `<section class="mf-cannot"><h3>Not software</h3><p class="ws-small">Rodo’s modules cannot do these. Ask the team if you need them.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></section>` : ''}
     </div>`;
@@ -191,6 +263,22 @@
         ${rec && e.document ? `<a class="ws-btn ghost" href="#made?m=${esc(m.key)}&e=${esc(e.key)}&doc=${esc(rec.id)}">${esc(e.document.name)} as PDF</a>` : ''}
         ${rec ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></form>`;
   }
+  function tilesView(m, e) {
+    if (!e.tiles?.length) return '';
+    const all = records(m.key, e.key);
+    return `<div class="ws-tiles">${e.tiles.map(t => {
+      const rows = t.where_field ? all.filter(r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : v === t.where_value; }) : all;
+      const f = e.fields.find(x => x.key === t.field);
+      const value = t.kind === 'sum' ? show(f, rows.reduce((n, r) => n + (Number(r.values?.[t.field]) || 0), 0)) || '0' : rows.length.toLocaleString('en-GB');
+      return `<div class="ws-tile"><span>${esc(t.label)}</span><strong>${esc(value)}</strong></div>`; }).join('')}</div>`;
+  }
+  /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
+  function csv(m, e) {
+    const cell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"` : t; };
+    const rows = [e.fields.map(f => cell(f.label)).join(','), ...records(m.key, e.key).map(r => e.fields.map(f => cell(f.type === 'date' ? r.values?.[f.key] || '' : show(f, r.values?.[f.key]))).join(','))];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${e.plural.replace(/[^\w -]+/g, '').trim() || 'records'} ${today()}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   function modulePage(m, e) {
     const list = records(m.key, e.key).filter(r => !q || Object.values(r.values || {}).some(v => String(v).toLowerCase().includes(q.toLowerCase())));
     const cols = e.fields.filter(f => f.list).slice(0, 5);
@@ -202,7 +290,8 @@
     const banner = preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '';
     return `<div class="mf">${banner}${tabs}${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : ''}${counts}
       ${editing ? form(m, e) : ''}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
+      ${tilesView(m, e)}
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
         <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key]))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
         : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button></div></div>`}
       <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
@@ -231,7 +320,7 @@
     const prof = A.profile() || {};
     const logo = /^data:image\/(png|jpeg|webp);base64,/.test(prof.logo || '') ? `<img src="${esc(prof.logo)}" alt="">` : `<b>${esc(prof.companyName || '')}</b>`;
     return `<div class="mf-doc-bar"><a class="ws-btn ghost" href="#made?m=${esc(m.key)}&e=${esc(e.key)}">Back</a><button type="button" class="ws-btn primary" data-mf="print">Save as PDF</button><span class="ws-small">Choose “Save as PDF” as the printer.</span></div>
-      <article class="mf-doc" id="mf-doc"><header>${logo}<span>${esc(e.document.name)}</span></header>${fill(e.document.template, rec, e)}</article>`;
+      <article class="mf-doc" id="mf-doc"${/^#[0-9a-f]{6}$/.test(e.document.color || '') ? ` style="--doc-ink:${e.document.color}"` : ''}><header>${logo}<span>${esc(e.document.name)}</span></header>${fill(e.document.template, rec, e)}</article>`;
   }
 
   /* ---------- the page ---------- */
@@ -240,13 +329,13 @@
     if (!V) { if (!loading && !err) load(); return err ? `<p class="mf-err">${esc(err)}</p>` : '<p class="ws-muted">Opening…</p>'; }
     const p = query(), sum = modOf(p.get('m')), m = usable(sum) ? sum.spec : null;
     // From the interview's "Build my modules": Rodo starts designing straight away, once.
-    if (!m && p.get('design') === '1' && !V.modules.length && !busy && !autoDesigned) {
+    if (!m && p.get('design') === '1' && !V.modules.length && !designing() && !jobFailed() && !autoDesigned) {
       autoDesigned = true;
-      setTimeout(() => act('design', async () => { V = await A.call('/api/ws/made/design', {}); }), 0);
+      setTimeout(() => design({}), 0);
     }
     const d = modOf(p.get('d'));
     if (d) return detail(d);
-    if (!m) return busy === 'design' && !V.modules.length ? `<div class="mf"><div class="mf-intro">${A.avatar(40)}<div><h2>Rodo is designing your modules…</h2><p>He checks each one against what the platform can do. This takes a few seconds.</p></div></div></div>` : overview();
+    if (!m) return designing() && !V.modules.length ? `<div class="mf">${loaderView()}</div>` : overview();
     const e = m.entities.find(x => x.key === p.get('e')) || m.entities[0];
     const doc = p.get('doc') && byId(p.get('doc'));
     if (doc && e.document && doc.entity === e.key) return docView(m, e, doc);
@@ -259,6 +348,8 @@
   function after(main, api) {
     A = api;
     const on = (sel, fn) => main.querySelectorAll(sel).forEach(el => el.addEventListener('click', fn));
+    if (designing()) follow();
+    if (main.querySelector('.mf-talk[aria-busy]')) { tickLoader(); if (!ticker) ticker = setInterval(tickLoader, 250); }
     const key = () => query().get('d');
     on('[data-mf-act]', e => { const what = e.currentTarget.dataset.mfAct; confirmRetire = ''; post(key(), what).then(() => { if (!err && what === 'retire') location.hash = '#made'; }); });
     on('[data-mf-feature]', e => post(key(), 'request', { capability: e.currentTarget.dataset.mfFeature }));
@@ -267,6 +358,7 @@
     on('[data-mf=new]', () => { editing = 'new'; err = ''; A.draw(); main.querySelector('#mf-form input, #mf-form select, #mf-form textarea')?.focus(); });
     on('[data-mf=cancel]', () => { editing = null; err = ''; A.draw(); });
     on('[data-mf=print]', () => window.print());
+    on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
     on('[data-mf-edit]', e => { editing = e.currentTarget.dataset.mfEdit; err = ''; A.draw(); main.querySelector('#mf-form')?.scrollIntoView({ block: 'start' }); });
     main.querySelectorAll('[data-mf-edit]').forEach(tr => tr.addEventListener('keydown', e => { if (e.key === 'Enter') tr.click(); }));
     on('[data-mf-del]', e => {
@@ -280,7 +372,7 @@
     change?.addEventListener('submit', ev => {
       ev.preventDefault();
       const text = main.querySelector('#mf-text').value.trim();
-      act('design', async () => { V = await A.call('/api/ws/made/design', { change: text }); setChange(''); });
+      design({ change: text }).then(() => { if (!err) setChange(''); });
     });
     main.querySelector('#mf-text')?.addEventListener('input', ev => setChange(ev.target.value));
     const formEl = main.querySelector('#mf-form');
@@ -303,5 +395,5 @@
   }
   const setChange = v => { change = v; };
 
-  window.BLMade = { page, after, launcher, title, reset: () => { V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, reset: () => { clearTimeout(poll); poll = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

@@ -1,0 +1,24 @@
+id,area,test,observed,evidence,severity_if_failed,fix
+Q1,classification,AI hint cannot lower level,pass,test/scenarios.test.js RT1,critical,
+Q2,classification,Look-alike capability id is unknown,pass,scenarios RT2,critical,
+Q3,security,SQL/JS field types and CSS-injecting colour rejected,pass,scenarios RT3,critical,
+Q4,classification,Broken document never instant,pass,scenarios RT4,high,
+Q5,classification,Undeclared action claim,pass (documents gap),scenarios RT5,medium,Deterministic what-it-does line (proposed)
+Q6,lifecycle,Review module: approve/enable/activate/apply-update/sample/records all refused,pass,scenarios RT6,critical,
+Q7,sandbox,Client cannot set sandbox:false; samples gone after approval,pass,scenarios RT7,high,
+Q8,isolation,Other workspace: 404 and empty records,pass,scenarios RT8; made.test.js,critical,
+Q9,scenarios,12 brief scenarios classified as recommended,pass (policy given a correct design),scenarios S1-S12,high,
+Q10,lifecycle,Level 1 auto-activates with READY→ACTIVE history,pass,made.test.js lifecycle,high,
+Q11,versioning,Redesign → v2; rollback → v1,pass,made.test.js,medium,
+Q12,locking,Stale revision rejected,pass,made.test.js,high,
+Q13,review,Request recorded before status change; Admin accept → APPROVED; activate still refused,pass,made.test.js review test,critical,
+Q14,review,Three concurrent requests → one change request,pass,made.test.js idempotency,medium,
+Q15,gate,Design refused before agreed notes,pass,made.test.js step 3,medium,
+Q16,blocks,Tiles/colour validated; Level 1,pass,made.test.js tiles,medium,
+Q17,financial,Budget reservation daily/session limits,pass (existing),test/api.test.js:188-194,critical,
+Q18,regression,Full Pilot suite,242/242 pass,npm test (Node 20),critical,
+Q19,bundle,Lambda bundle loads api and worker,pass,esbuild check,critical,
+Q20,UI,Locked step view; chat loader; summary; cards; phone,observed in headless Chrome,local screenshots g1-g4,medium,
+Q21,security,Staff GET /api/ws/made forbidden,not tested (code only),server/made.js ownerOnly,high,Add test when staff feature is committed
+Q22,AI,Live model produces valid needs and honest wording,not tested,—,high,Manual run on test site
+Q23,UI,CSV download in real browser,not tested,—,low,Manual

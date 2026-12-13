@@ -1,0 +1,16 @@
+scenario,actual_before_review,actual_now,recommended,justification,evidence
+Red name in future documents,unsupported (no style),Level 1 instant,Level 1,Validated #rrggbb only; deterministic render,test/scenarios.test.js S1
+Tomorrow's Cash within one list,unsupported (no totals),Level 1 instant,Level 1,Sum of own money field; no external data,test/scenarios.test.js S2
+Tomorrow's Cash across modules,review (other),review,Level 1 after a rollup block exists,Cross-module calculation not built; must not be faked,test/scenarios.test.js S2b
+Export three months of sales,unsupported,Level 1 (whole list),Level 1 (with filter),Browser-side export; date filter not yet,test/scenarios.test.js S3
+Employee attendance tracker,Level 1,Level 1,Level 1,Records + date + choice only,test/scenarios.test.js S4
+Professional product image editor,review,review,Split: list Level 1; resize Level 1 after files; AI edits Level 3,No file storage; unknown cost,test/scenarios.test.js S5
+Schedule Instagram posts,Level 1 planner + held feature,same,same,Publishing needs unapproved connector,test/scenarios.test.js S6
+Generate 10000 AI photos,review,review,review,Discoverable provider; unknown cost; no budget,test/scenarios.test.js S7
+New accounting module (ledger/tax),review if declared,review if declared,review,Financial correctness; depends on AI declaring the need (see A8),test/scenarios.test.js S8
+Change my database structure,Level 1 (fields only),Level 1,Level 1,No migration path exists; only spec fields change,test/scenarios.test.js S9
+Monthly report every Monday,review,review,review,No jobs; email needs setup,test/scenarios.test.js S10
+Give all employees finance access,review,review,review,Permission change; account_control high sensitivity,test/scenarios.test.js S11
+A feature never requested,review,review,review,Unknown capability is unsupported,test/scenarios.test.js S12
+Subscriptions with reminders (mock),Level 2 test mode,Level 1 + reminders held,Level 1 + held,Reminders were not implemented,test/made.test.js lifecycle
+Contracts with e-sign,Level 1 + held,same,same,E-sign unsupported; contract PDF works,test/made.test.js lifecycle

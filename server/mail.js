@@ -95,14 +95,14 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const biz = business || 'your business';
   site ||= (() => { try { return new URL(link).origin; } catch { return SITE(); } })();
-  const how = 'Start with what your business does and one thing you’d like to work through. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
+  const how = 'Start by telling Rodo about your business: what you sell, who buys from you and how a normal order runs. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
   const saved = 'The answers you send are saved. Keep the private planning link shown in your conversation so you can return later.';
   const access = 'Your plan and workspace are free during early access. No payment details needed.';
 
   if (theme === 'friends') {
     const title = 'Help us shape Rodo.';
-    const preheader = 'Bring a real business question. We’d love your honest feedback.';
-    const tryIt = 'Bring one real business question: something you want to improve, decide or get moving. Rough figures and real examples are enough.';
+    const preheader = 'Try it with a real business. We’d love your honest feedback.';
+    const tryIt = 'Tell Rodo about a real business: what it sells, who buys and how orders run. Rough figures and real examples are enough.';
     const text = `${hi}
 
 Thanks for helping us try Rodo early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.
@@ -177,14 +177,14 @@ Thanks for requesting early access to Rodo for ${biz}.
 
 We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.
 
-Rodo is your AI business companion. When you get started, bring one decision or recurring problem you’d like to work through. Real examples and rough figures are enough.
+Rodo is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title: 'Your request is in.', preheader, body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Thanks for requesting early access to ${rodo} for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b>.</p>
 <p style="${P}">We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.</p>
-<p style="${P}">${rodo} is your AI business companion. When you get started, bring one decision or recurring problem you’d like to work through. Real examples and rough figures are enough.</p>
+<p style="${P}">${rodo} is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
   return { subject: 'We’ve received your Rodo access request', preheader, text, html };
 }
