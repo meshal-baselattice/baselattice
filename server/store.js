@@ -276,6 +276,11 @@ export async function pilotForEmail(email) {
   const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
   return it?.session_id && await getSession(it.session_id) ? getPilot(it.session_id) : null;
 }
+/* The onboarding an email signs in to, also before its workspace exists (owner sign-in while the plan is written). */
+export async function sessionIdForEmail(email) {
+  const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
+  return it?.session_id && await getSession(it.session_id) ? it.session_id : null;
+}
 /* Pilot sign-in: a readable address and an optional owner-chosen password (hash only). */
 export const getPilotLogin = async id => { const it = await kv.get(`S#${id}`, 'P#LOGIN', { consistent: true }); return it && strip(it); };
 export async function claimPilotSlug(slug, id) {

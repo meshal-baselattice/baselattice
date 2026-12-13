@@ -53,7 +53,8 @@
 .sy-log { display: flex; flex-direction: column; gap: 10px; }
 .sy-turn { display: flex; gap: 8px; align-items: flex-start; }
 .sy-turn.me { justify-content: flex-end; }
-.sy-sp { width: 30px; flex: none; }
+.sy-av { width: 36px; flex: none; display: flex; justify-content: center; }
+.sy-av:empty { height: 1px; }
 .sy-me { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 18px; padding: 10px 14px; max-width: 560px; line-height: 1.5; }
 .sy-me p { margin: 0; }
 .sy-file { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line2); margin: 0 6px 6px 0; }
@@ -64,7 +65,7 @@
 .sy-chip { margin: 0; display: flex; gap: 8px; align-items: center; }
 .sy-chip .sy-file { margin: 0; }
 .sy-row { display: flex; gap: 8px; align-items: flex-end; }
-.sy-attach { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); cursor: pointer; font-size: 13px; white-space: nowrap; flex: none; }
+.sy-attach { display: flex; align-self: flex-end; align-items: center; justify-content: center; gap: 6px; width: 44px; height: 44px; padding: 0; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); cursor: pointer; font-size: 13px; white-space: nowrap; flex: none; }
 .sy-attach > span:first-child { font-size: 20px; line-height: 1; color: var(--accent); }
 .sy-attach small { color: var(--faint); font-size: 12px; }
 .sy-attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -84,15 +85,25 @@
 .sy-ok { position: absolute; top: 8px; right: 9px; color: var(--accent); font-size: 12px; }
 @media (max-width: 760px) {
   .sy-kinds { grid-template-columns: 1fr; }
-  .sy-attach small, .sy-attach > span:nth-child(2) { display: none; }
-  .sy-attach { width: 44px; padding: 0; justify-content: center; }
   .sy-opts { padding-left: 0; }
+}
+/* Phones and tablets: the answer box stays in reach at the bottom of the screen. */
+@media (max-width: 1099px) {
+  .sy-input { position: sticky; bottom: 0; z-index: 5; padding: 8px 0; background: var(--bg); }
+}
+/* Below 900px the workspace's tab bar is pinned at the bottom: the answer box sits just above it. */
+@media (max-width: 899px) {
+  .sy-input { bottom: calc(64px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1100px) {
   .sy-ask { grid-template-columns: 220px minmax(0, 1fr) 290px; align-items: start; }
   .sy-rail { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 76px; }
   .sy-strip { display: none; }
-  .sy-log { max-height: calc(100dvh - 330px); overflow-y: auto; padding-right: 6px; }
+  /* A real chat panel: it fits the window under the header, the messages scroll inside it and the
+     answer box stays at the bottom, so the page itself never scrolls and nothing hides under the header. */
+  .sy-chat { position: sticky; top: 76px; height: calc(100dvh - 110px); }
+  .sy-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 8px 0; }
+  .sy-opts, .sy-input, .sy-under, .sy-chat > .sy-err { flex: none; }
   .sy-notes { position: sticky; top: 76px; max-height: calc(100dvh - 110px); overflow-y: auto; }
 }
 
@@ -132,3 +143,19 @@
 
 /* The workspace's stage bar links here; keep its button on one line. */
 .ws-journey-bar .ws-btn { white-space: nowrap; flex: none; }
+
+.sy-restart { margin-top: 14px; }
+.sy-restart .sy-btns { margin-top: 8px; }
+.sy-aside { border: 1px solid var(--line2); border-radius: 14px; padding: 10px 14px; background: var(--panel); }
+.sy-aside summary { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; color: var(--mute); list-style: none; }
+.sy-aside summary::-webkit-details-marker { display: none; }
+.sy-aside[open] summary { color: var(--ink); margin-bottom: 8px; }
+.sy-aside ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.sy-aside li { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.sy-aside li b { font-weight: 500; display: block; }
+.sy-aside li small { color: var(--mute); }
+.sy-view { display: flex; gap: 10px; align-items: flex-start; background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; }
+.sy-view p { margin: 0; line-height: 1.45; font-size: 15px; }
+.sy-build { flex-direction: row; gap: 14px; align-items: flex-start; border-color: var(--accent); }
+.sy-build h3 { margin: 0 0 4px; }
+.sy-build p { margin: 0 0 12px; color: var(--mute); }

@@ -108,9 +108,11 @@
     ['Reports & money', [['dashboard', 'Dashboard', ''], ['reports', 'Reports', ''], ['expenses', 'Expenses', ''], ['pnl', 'Revenue & costs', 'entry'], ['contracts', 'Contracts', 'contract']]],
     ['Operations', [['projects', 'Projects', 'project'], ['tasks', 'Tasks', 'task'], ['reminders', 'Reminders', 'reminder'], ['team', 'People & roles', 'member']]],
   ];
+  const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', contracts: 'contracts' };
+  const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -311,7 +313,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -1064,7 +1066,7 @@
   /* ---------- the module journey: Pilot → requirements → preparing → ready → live ---------- */
   const J = () => S.journey?.journey || { stage: 'live', legacy: true };
   const STAGE_TEXT = {
-    pilot: ['Pilot', 'You can start today with customers and products. Next, Rodo interviews you, like an expert would, to work out the system that fits your business. Nothing else is set up until you check it and send it.', ''],
+    pilot: ['Pilot', 'Your workspace is open with Rodo. Next, Rodo interviews you, like an expert would, to work out the system that fits your business. Nothing else is set up until you check it and send it.', ''],
     submitted: ['Requirements sent', 'Thank you for the details. We’ll review your setup and send you an estimated timeline. Keep talking with Rodo about your day-to-day work in the meantime.', 'Keep talking with Rodo'],
     preparing: ['Preparing your modules', 'We’re preparing your modules. Keep using Rodo for your day-to-day work, ideas and plans.', 'Keep talking with Rodo'],
     ready: ['Your modules are ready', 'Your agreed modules are ready. Start using them to bring in your full business files and check the numbers with us.', ''],
@@ -1164,15 +1166,20 @@
 
   /* Your system: Rodo's requirements interview (requirements.js). */
   const interviewApi = () => ({ call, draw, upsert, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), readFile: f => window.BLAssistant.readAttachment(f, { pdf: true }), refreshJourney: async () => { S.journey = await call('/api/ws/journey'); } });
+  // Modules Rodo designed for this business (made.js): drawn from his design, with its own wording.
+  const madeApi = () => ({ call, draw, upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
+  PAGES.made = () => { const html = window.BLMade ? BLMade.page(madeApi()) : lede('This page could not load. Reload the page.'); const t = root.querySelector('#ws-title'); if (t && window.BLMade) t.textContent = BLMade.title(); return html; };
+  after.made = main => window.BLMade?.after(main, madeApi());
   PAGES.interview = () => window.BLInterview ? BLInterview.page(interviewApi()) : lede('The interview could not load. Reload the page.');
   after.interview = main => window.BLInterview?.after(main, interviewApi());
 
   PAGES.modules = () => {
     const q = (ui.listQ.modules || '').toLowerCase();
     const count = t => t ? all(t).length : null;
-    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
-    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') +
-      `<div class="ws-tools">${listSearch('modules', 'Find a module: products, customers, vendors…')}</div>` +
+    // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
+    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
+      `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
   PAGES.categories = () => {
@@ -1665,6 +1672,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
+    window.BLMade?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {

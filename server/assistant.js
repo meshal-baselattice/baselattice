@@ -222,7 +222,7 @@ export function welcomeText(pilot, profile, records) {
   if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
   if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
   steps.push('Try one step of your plan with your team this week.');
-  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. You can start today with your customers and products.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
+  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. I’ll interview you next to work out exactly what your business needs.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
 
 Next, let’s work out the tools and reports that fit your business. Open “Your system” and I’ll ask you the questions an expert would, one at a time. Bring a sample of the files you use today: CSV, Excel, PDF or a photo.
 

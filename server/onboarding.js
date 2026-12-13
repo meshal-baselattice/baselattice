@@ -1,21 +1,50 @@
 /* PILOT & INTERVIEW module: invite code → conversation → plan → confirm (which starts the pilot).
    Pilot sign-in, workspace and assistant routes live in pilot.js, workspace.js and assistant.js.
    See docs/MODULES.md for which files each module owns. */
+import crypto from 'node:crypto';
+import { config } from './config.js';
 import * as store from './store.js';
 import { sessionIdFor, randomToken } from './store.js';
-import { interviewTurn, effectiveLimits } from './ai.js';
+import { interviewTurn, effectiveLimits, assistantCall } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
-import { ensurePilot, issuePilotAccess, pilotView } from './pilot.js';
+import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 
 const GENERATION_TIMEOUT_MS = 6 * 60e3;
+const WAIT_READS_SYSTEM = `You are Rodo, a calm business assistant. The owner is waiting about a minute while their business plan is written.
+Pick 3 short reads worth their minute, each about businesses like theirs: one practical idea (kind "idea"), one common pattern in their kind of business (kind "pattern"), and one thing to keep an eye on (kind "watch").
+Use general, well-established business knowledge only. Never invent news, events, dates, statistics, prices, studies or company names, and never say something happened recently.
+Plain, warm, specific to what they told you. Title up to 8 words; text one or two short sentences. No names of people.`;
+const WAIT_READS_SCHEMA = { type: 'object', additionalProperties: false, required: ['reads'], properties: { reads: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['kind', 'title', 'text'], properties: { kind: { type: 'string', enum: ['idea', 'pattern', 'watch'] }, title: { type: 'string' }, text: { type: 'string' } } } } } };
+
+/* Owner sign-in before the workspace exists: while the plan is written the owner sets an email and
+   password (stored on the same login record the workspace uses later), gets an email when the plan
+   is ready, and signs in with them. That sign-in is this signed cookie: <session id>.<expiry>.<mac>. */
+const OWNER_COOKIE = 'bl_o', OWNER_MS = 30 * 864e5;
+const ownerMac = v => crypto.createHmac('sha256', config.sessionSecret).update(`onboard:${v}`).digest('base64url');
+const ownerCookie = (id, exp) => `${id}.${exp}.${ownerMac(`${id}.${exp}`)}`;
+function ownerCookieId(value) {
+  const m = typeof value === 'string' && value.match(/^([a-f0-9]{32})\.(\d{10,16})\.([A-Za-z0-9_-]{43})$/);
+  if (!m || Number(m[2]) < Date.now()) return null;
+  const want = ownerMac(`${m[1]}.${m[2]}`);
+  return crypto.timingSafeEqual(Buffer.from(m[3]), Buffer.from(want)) ? m[1] : null;
+}
+const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// The email the owner gave when asking for access (or the one on the invitation): sign-in uses it.
+async function registeredEmail(s) {
+  const inv = s.invite_code ? await store.getInvite(s.invite_code).catch(() => null) : null;
+  const request = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
+  const email = clean(request?.email || inv?.email, 200).toLowerCase();
+  return emailPattern.test(email) ? email : '';
+}
 
 async function loadSession(req) {
   const token = req.cookies[SESSION_COOKIE];
-  if (!token) return null;
-  let s = await store.getSession(sessionIdFor(token));
+  const signedIn = token ? null : ownerCookieId(req.cookies[OWNER_COOKIE]);
+  if (!token && !signedIn) return null;
+  let s = await store.getSession(token ? sessionIdFor(token) : signedIn);
   // A plan draft that never finished (for example the server stopped) must not block the owner.
   if (s?.status === 'generating' && Date.now() - (s.gen_started || 0) > GENERATION_TIMEOUT_MS) {
     s = await store.updateSession(s.id, { status: s.gen_prev_status || 'interview', gen_error: 'Creating your plan took too long. Please try again.' }, [{ attr: 'status', ne: 'x' }], ['gen_started', 'gen_feedback', 'gen_prev_status']);
@@ -48,6 +77,12 @@ function mergeNotes(prev, incoming, turn, source) {
   return out.slice(0, 16);
 }
 
+async function loginState(s) {
+  const login = (await store.getPilotLogin(s.id).catch(() => null)) || {};
+  const registered = login.email ? '' : await registeredEmail(s);
+  return { email: login.email || registered || null, emailLocked: !!(login.email || registered), hasPassword: !!login.hash };
+}
+
 // What the owner's page shows. Admin uses it too, to view an onboarding.
 export async function sessionState(s) {
   const map = getMap(s);
@@ -72,6 +107,7 @@ export async function sessionState(s) {
     // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
     canGenerate: answers >= 5 || (!!s.ready && answers >= 3),
     turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
+    login: await loginState(s),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
     review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
@@ -170,7 +206,68 @@ export function installOnboardingRoutes({ app }) {
     res.redirect('/onboard');
   }));
 
-  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` })));
+  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: req.cookies[SESSION_COOKIE] ? `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` : null })));
+
+  /* Set the email and password the owner signs in with (also their workspace sign-in later). */
+  app.post('/api/session/login-setup', needSession, wrap(async (req, res) => {
+    if (await limited(req, `login-setup:${req.s.id}`, 10, 3600e3)) return res.status(429).json({ error: 'Too many changes. Please try again later.' });
+    const password = req.body?.password;
+    if (typeof password !== 'string' || password.length < 10 || password.length > 200) return res.status(400).json({ error: 'Use a password of at least 10 characters.' });
+    if (/^(.)\1+$/.test(password) || /^(?:0123456789|1234567890|password\d*|qwertyuiop)$/i.test(password)) return res.status(400).json({ error: 'That password is too easy to guess. Try a short phrase you will remember.' });
+    const login = (await store.getPilotLogin(req.s.id)) || {};
+    const email = (login.email || await registeredEmail(req.s) || clean(req.body?.email, 200)).toLowerCase();
+    if (!emailPattern.test(email)) return res.status(400).json({ error: 'Enter the email you will sign in with.' });
+    // Signing in looks the owner up by email; never take over another business's sign-in.
+    const other = await store.sessionIdForEmail(email).catch(() => null);
+    if (other && other !== req.s.id) return res.status(409).json({ error: 'This email already signs in to another BaseLattice workspace. Use a different email.' });
+    await store.updatePilotLogin(req.s.id, { email, hash: await hashPassword(password), passwordSetAt: new Date().toISOString() });
+    await store.indexPilotLoginEmail({ id: req.s.id, createdAt: req.s.created_at || new Date().toISOString() }, email, login.email);
+    res.json({ login: await loginState(req.s) });
+  }));
+
+  /* Sign in with email and password before the workspace exists. ?signin=<id> from the plan-ready email
+     names the onboarding; without it the email is looked up. Once the workspace exists, the page signs
+     in there instead (workspace: true). */
+  app.post('/api/session/login', wrap(async (req, res) => {
+    const wrong = () => res.status(401).json({ error: 'That email and password don’t match.' });
+    if (await limited(req, 'owner-login', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const email = clean(req.body?.email, 200).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password.slice(0, 200) : '';
+    if (!emailPattern.test(email) || !password) return wrong();
+    if (!(await store.rateLimit(`owner-login:${store.sha256(email)}`, 8, 900e3))) return res.status(429).json({ error: 'Too many attempts for this email. Please wait 15 minutes.' });
+    const hint = typeof req.body?.signin === 'string' && /^[a-f0-9]{32}$/.test(req.body.signin) ? req.body.signin : '';
+    const id = hint || (await store.sessionIdForEmail(email).catch(() => null)) || '';
+    const login = id ? await store.getPilotLogin(id) : null;
+    const ok = await checkPassword(password, login?.hash);
+    if (!ok || login.email !== email || !(await store.getSession(id))) return wrong();
+    const pilot = await store.getPilot(id);
+    if (pilot) return res.json({ ok: true, workspace: true, slug: (await ensurePilotLogin(pilot)).slug });
+    const exp = Date.now() + OWNER_MS;
+    res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
+    res.json({ ok: true });
+  }));
+
+  /* While the plan is written: a few short reads Rodo picks for businesses like this one. General
+     knowledge only (no live news), made once per draft and kept on the onboarding. */
+  app.get('/api/session/wait-reads', needSession, wrap(async (req, res) => {
+    const s = req.s, { frameworks } = await store.sessionData(s.id), round = frameworks.length;
+    let kept = null; try { kept = JSON.parse(s.wait_reads_json || 'null'); } catch { /* none */ }
+    if (kept?.round === round) return res.json({ reads: kept.reads });
+    if (!['generating', 'framework'].includes(s.status) || await limited(req, `wait-reads:${s.id}`, 3, 3600e3)) return res.json({ reads: [] });
+    let reads = [];
+    try {
+      const out = await assistantCall({ pilotId: s.id, purpose: 'wait_reads', system: WAIT_READS_SYSTEM, schema: WAIT_READS_SCHEMA,
+        messages: [{ role: 'user', content: `Business: ${s.business_name || 'unnamed'}\nWhat the owner told Rodo:\n${(getNotes(s) || []).map(n => `- ${n.text}`).join('\n') || '(little so far)'}` }],
+        mock: () => ({ reads: [
+          { kind: 'idea', title: 'Ask for a deposit up front', text: 'Many businesses like yours take part of the price when the order is agreed. It protects cash and shows the customer is committed.' },
+          { kind: 'pattern', title: 'Repeat customers carry the year', text: 'For most small businesses a handful of regular customers bring most of the profit. Knowing who they are is worth an afternoon.' },
+          { kind: 'watch', title: 'Late payments add up quietly', text: 'Slow payers rarely feel urgent on their own. A weekly look at who owes what keeps them from becoming a cash problem.' },
+        ] }) });
+      reads = (out?.reads || []).slice(0, 4).map(r => ({ kind: ['idea', 'pattern', 'watch'].includes(r.kind) ? r.kind : 'idea', title: clean(r.title, 70), text: clean(r.text, 260) })).filter(r => r.title && r.text);
+    } catch (err) { return res.json({ reads: [] }); }
+    await store.updateSession(s.id, { wait_reads_json: JSON.stringify({ round, reads }) }).catch(() => {});
+    res.json({ reads });
+  }));
 
   app.post('/api/session/consent', needSession, wrap(async (req, res) => {
     if (req.body?.agree !== true) return res.status(400).json({ error: 'Please agree to continue.' });
@@ -325,6 +422,7 @@ export function installOnboardingRoutes({ app }) {
     await store.deleteSession(req.s.id); // the monthly cost log keeps numbers only
     res.clearCookie(SESSION_COOKIE, cookieOpts);
     res.clearCookie('bl_p', cookieOpts);
+    res.clearCookie(OWNER_COOKIE, cookieOpts);
     res.json({ ok: true });
   }));
 }

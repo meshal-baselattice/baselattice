@@ -2,6 +2,7 @@ import { config } from './config.js';
 import * as store from './store.js';
 import { generateFramework } from './ai.js';
 import { ownerError } from './errors.js';
+import { sendPlanReady } from './mail.js';
 
 export const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 const DONE = ['gen_started', 'gen_feedback', 'gen_prev_status'];
@@ -19,10 +20,21 @@ export async function runGeneration(id) {
     if (prev && feedback) await store.updateFramework(id, prev.version, { feedback });
     await store.addFramework(id, frameworks.length + 1, JSON.stringify(data));
     await store.updateSession(id, { status: 'framework', business_name: clean(data.business_name, 120) || s.business_name || null }, [], DONE);
+    // First draft: email the owner if they set a sign-in while waiting (never blocks the plan).
+    if (!prev) await planReadyEmail(s, id, clean(data.business_name, 120) || s.business_name).catch(e => console.error('plan-ready email failed', e.message));
   } catch (err) {
     console.error('plan drafting failed', err);
     await store.updateSession(id, { status: s.gen_prev_status || 'interview', gen_error: ownerError(err)[1] }, [], DONE);
   }
+}
+
+async function planReadyEmail(s, id, business) {
+  const login = await store.getPilotLogin(id);
+  if (!login?.email || !login.hash) return;
+  const inv = s.invite_code ? await store.getInvite(s.invite_code).catch(() => null) : null;
+  const request = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
+  const site = config.publicUrl || 'https://baselattice.com';
+  await sendPlanReady({ to: login.email, name: request?.name || inv?.name, business, link: `${site}/onboard?signin=${id}`, site });
 }
 
 /* On AWS, hand the work to the worker function and return at once. Locally, run it in this process. */

@@ -31,6 +31,10 @@
   }
 
   const rodo = (html, cls = '') => `<div class="sy-b ${cls}">${html}</div>`;
+  let restartAsk = false;
+  const restartRow = () => restartAsk
+    ? `<div class="sy-restart" role="group" aria-label="Start again"><p class="ws-small">Start again from Rodo’s read of your business? Notes you have not checked yet are set aside; ones you agreed stay.</p><div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="restart-no">Keep going</button><button type="button" class="ws-btn" data-sy="restart-yes" ${busy ? 'disabled' : ''}>${busy === 'restart' ? 'Starting again…' : 'Start again'}</button></div></div>`
+    : `<p class="sy-restart"><button type="button" class="ws-link" data-sy="restart" ${busy ? 'disabled' : ''}>Not what you need? Start again</button></p>`;
   const thinking = text => `<div class="sy-think" role="status">${A.avatar(30)}<span>${esc(text)}</span><i></i><i></i><i></i></div>`;
   const errorRow = () => err ? `<p class="sy-err" role="alert">${esc(err)}${again ? ' <button type="button" class="ws-link" data-sy="retry">Try again</button>' : ''}</p>` : '';
   const crumbs = at => `<ol class="sy-crumbs" aria-label="Where you are">${['Your business', 'Your system', 'Team prepares'].map((l, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${i < at ? '✓ ' : ''}${esc(l)}</li>`).join('')}</ol>`;
@@ -45,7 +49,7 @@
       ${V.read ? rodo(`<p class="sy-k">My read, from our first talk</p>${para(V.read.text)}`, 'sy-read') : ''}
       <p class="sy-q">What are you mainly looking for? Pick one, or more than one.</p>
       <div class="sy-kinds" role="group" aria-label="Kind of system">${keys.map(k => `<button type="button" class="sy-kindbtn${picked.has(k) ? ' on' : ''}" data-sy-kind="${k}" aria-pressed="${picked.has(k)}"><b>${esc(V.systems[k].label)}</b><span>${esc(V.systems[k].note)}</span>${k === V.read?.pick ? '<em>Rodo’s pick</em>' : ''}</button>`).join('')}
-        <button type="button" class="sy-kindbtn ghost" data-sy-kind="unsure"><b>Not sure</b><span>Go with Rodo’s pick. You can add more later.</span></button></div>
+        <button type="button" class="sy-kindbtn ghost" data-sy-kind="unsure"><b>Not sure</b><span>${V.read?.pick ? 'Go with Rodo’s pick. You can add more later.' : 'Rodo asks a few questions to work it out with you.'}</span></button></div>
       ${errorRow()}
       <div class="sy-foot"><button type="button" class="ws-btn primary" data-sy="kind-go" ${picked.size && !busy ? '' : 'disabled'}>${busy === 'kind' ? 'Starting…' : picked.size > 1 ? 'Yes, these' : 'Yes, that’s it'}</button></div>
       ${busy === 'kind' ? thinking('Rodo is getting his first question ready…') : ''}</div>`;
@@ -62,16 +66,16 @@
     const topics = V.topics, done = topics.filter(t => t.done).length, now = topics.find(t => t.current);
     const last = V.turns.at(-1), options = !busy && last?.role === 'rodo' ? last.options || [] : [];
     const proposed = V.requirements.filter(r => r.status === 'proposed').length;
-    const label = V.kinds.map(k => V.systems[k]?.label).filter(Boolean).join(' + ');
+    const label = V.kinds.map(k => V.systems[k]?.label).filter(Boolean).join(' + ') || 'Working it out together';
     const log = V.turns.map((t, i) => t.role === 'rodo'
-      ? `<div class="sy-turn rodo">${i === 0 || V.turns[i - 1].role !== 'rodo' ? A.avatar(30) : '<span class="sy-sp"></span>'}${rodo(para(t.text))}</div>`
+      ? `<div class="sy-turn rodo"><span class="sy-av">${i === 0 || V.turns[i - 1].role !== 'rodo' ? A.avatar(30) : ''}</span>${rodo(para(t.text))}</div>`
       : `<div class="sy-turn me"><div class="sy-me">${t.file ? `<span class="sy-file">${esc(t.file.name)}</span>` : ''}${para(t.text)}</div></div>`).join('');
     return `<div class="sy sy-ask">
       <aside class="sy-rail" aria-label="Interview topics"><div class="sy-rail-h">${A.avatar(34)}<div><b>Your system</b><span>${esc(label)}</span></div></div>
         <div class="sy-prog" role="progressbar" aria-label="Topics covered" aria-valuemin="0" aria-valuemax="${topics.length}" aria-valuenow="${done}"><i style="width:${Math.round(done / Math.max(1, topics.length) * 100)}%"></i></div>
         <ol class="sy-topics">${topics.map(t => `<li class="${t.done ? 'done' : t.current ? 'now' : ''}"><span>${t.done ? '✓' : ''}</span>${esc(t.label)}</li>`).join('')}</ol>
         <button type="button" class="ws-btn${proposed && !now ? ' primary' : ''}" data-sy="review" ${proposed && !busy ? '' : 'disabled'}>Check what we noted${proposed ? ` (${proposed})` : ''}</button>
-        <p class="ws-small">Stop any time. Your answers are saved, and you can carry on later.</p></aside>
+        <p class="ws-small">Stop any time. Your answers are saved, and you can carry on later.</p>${restartRow()}</aside>
       <section class="sy-chat" aria-label="Interview with Rodo">
         <p class="sy-strip">${now ? `Topic ${done + 1} of ${topics.length} · ${esc(now.label)}` : 'All topics covered'}${proposed ? ` · <button type="button" class="ws-link" data-sy="review" ${busy ? 'disabled' : ''}>Check ${proposed} noted</button>` : ''}</p>
         <div class="sy-log" id="sy-log" aria-live="polite">${log}${busy === 'answer' ? thinking(file ? 'Rodo is reading your file…' : 'Rodo is thinking…') : ''}</div>
@@ -79,11 +83,11 @@
         ${errorRow()}
         <form class="sy-input" id="sy-form">
           ${file ? `<p class="sy-chip"><span class="sy-file">${esc(file.name)}</span><span class="ws-small">${esc(file.label || '')}</span><button type="button" class="ws-link" data-sy="file-clear" aria-label="Remove ${esc(file.name)}">Remove</button></p>` : ''}
-          <div class="sy-row"><label class="sy-attach" for="sy-file" title="Attach a sample"><span aria-hidden="true">+</span><span>Attach a sample</span></label><input id="sy-file" type="file" class="vh" accept=".csv,.tsv,.txt,.xlsx,.pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif,image/heic">
+          <div class="sy-row"><label class="sy-attach" for="sy-file" title="Attach a sample"><span aria-hidden="true">+</span><span class="vh">Attach a sample</span></label><input id="sy-file" type="file" class="vh" accept=".csv,.tsv,.txt,.xlsx,.pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif,image/heic">
             <textarea id="sy-text" rows="1" maxlength="2000" placeholder="${now ? 'Type your answer' : 'Anything else?'}" aria-label="Your answer">${esc(draft)}</textarea>
             <button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>Send</button></div>
         </form>
-        ${now ? `<p class="sy-under"><button type="button" class="ws-link" data-sy="skip" ${busy ? 'disabled' : ''}>Skip this topic</button><span>Attach anything you use today, in any format: CSV, Excel, PDF or a photo of an invoice, price list or stock sheet.</span></p>` : ''}
+        ${now ? `<p class="sy-under"><button type="button" class="ws-link" data-sy="skip" ${busy ? 'disabled' : ''}>Skip this topic</button><span>Attach anything you use today, in any format: CSV, Excel, PDF or a phone photo.</span></p>` : ''}
       </section>
       <details class="sy-notes" ${matchMedia('(min-width: 1100px)').matches ? 'open' : ''}><summary>Your requirements so far (${V.requirements.filter(r => r.status !== 'removed').length})</summary>${notesHtml()}</details>
     </div>`;
@@ -98,16 +102,24 @@
     if (total >= 10 && done % 5 === 0) return `${done} checked. You’re doing great, keep going.`;
     return '';
   }
-  const ordered = () => KIND_ORDER.flatMap(k => V.requirements.filter(r => r.kind === k));
+  const ordered = () => KIND_ORDER.flatMap(k => V.requirements.filter(r => r.kind === k && !(r.status === 'removed' && r.aside)));
+  /* What Rodo set aside before the check (not the owner's own business, or a repeat): shown, and any can be put back. */
+  function asideRow() {
+    const list = V.requirements.filter(r => r.status === 'removed' && r.aside);
+    if (!list.length) return '';
+    return `<details class="sy-aside"><summary>${A.avatar(26)}<span>Rodo set aside ${list.length} ${list.length === 1 ? 'note that does' : 'notes that do'} not fit your business. See why</span></summary>
+      <ul>${list.map(r => `<li><div><b>${esc(r.title)}</b><small>${esc(r.aside)}</small></div><button type="button" class="ws-link" data-sy-back="${esc(r.id)}" ${busy ? 'disabled' : ''}>Put back</button></li>`).join('')}</ul></details>`;
+  }
   function reviewView() {
     const all = ordered(), total = all.length, open = all.filter(r => r.status === 'proposed'), done = total - open.length;
     const bar = `<div class="sy-prog big" role="progressbar" aria-label="Requirements checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? Math.round(done / total * 100) : 100}%"></i></div>`;
-    const head = `${crumbs(1)}<div class="sy-deck-h"><h2>Check your requirements</h2><span>${open.length ? `${done + 1} of ${total}` : `${total} checked`}</span></div>${bar}`;
+    const head = `${crumbs(1)}<div class="sy-deck-h"><h2>Check your requirements</h2><span>${open.length ? `${done + 1} of ${total}` : `${total} checked`}</span></div>${bar}${asideRow()}`;
     if (!open.length) {
       const added = all.filter(r => r.status === 'agreed').length, removed = total - added;
       return `<div class="sy sy-review">${head}
         <div class="sy-cheer">${A.avatar(40)}<p>All ${total} checked: ${added} added${removed ? `, ${removed} removed` : ''}. Thank you for your patience. We worked this out together, and that’s what makes the setup right for you.</p></div>
-        <div class="sy-card done"><h3>Ready to send to the team?</h3><p>The team prepares what you agreed and sends you an estimated date. You can start with customers and products today.</p>
+        ${added ? `<div class="sy-card sy-build">${A.avatar(40)}<div><h3>Let Rodo build your modules now</h3><p>Rodo designs the modules you need from what you agreed: your names, your fields, your documents. You preview them and switch them on.</p><a class="ws-btn primary" href="#made?design=1">Build my modules</a></div></div>` : ''}
+        <div class="sy-card done"><h3>Anything Rodo cannot build?</h3><p>Send the list to the BaseLattice team. They build what Rodo’s modules cannot do yet and send you an estimated date.</p>
           ${errorRow()}
           <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="resume" ${busy ? 'disabled' : ''}>Add something else</button><button type="button" class="ws-btn primary" data-sy="send" ${added && !busy ? '' : 'disabled'}>${busy === 'send' ? 'Sending…' : 'Send to the team'}</button></div>
           ${decided.length ? '<button type="button" class="ws-link" data-sy="back">Back to the last one</button>' : ''}</div></div>`;
@@ -119,19 +131,19 @@
       ${line ? `<div class="sy-cheer">${A.avatar(40)}<p>${esc(line)}</p></div>` : ''}
       <div class="sy-card"><p class="sy-ck"><span>${esc(KIND_ONE[r.kind] || 'Requirement')}</span><span>From the interview</span></p>
         <h3>${esc(r.title)}</h3>${r.details ? `<p class="sy-d">${esc(r.details)}</p>` : ''}
-        <p class="sy-q">Is this right for your business?</p>
+        ${r.why ? `<div class="sy-view">${A.avatar(28)}<p>${esc(r.why)}</p></div>` : '<p class="sy-q">Does your business need this?</p>'}
         ${errorRow()}
         <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy-dec="removed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Remove</button><button type="button" class="ws-btn primary" data-sy-dec="agreed" data-id="${esc(r.id)}" ${busy ? 'disabled' : ''}>Looks right</button></div>
-        <p class="sy-links">${decided.length ? '<button type="button" class="ws-link" data-sy="back">‹ Back</button>' : '<span></span>'}<button type="button" class="ws-link" data-sy="resume">Add something else</button></p></div></div>`;
+        <p class="sy-links">${decided.length ? '<button type="button" class="ws-link" data-sy="back">‹ Back</button>' : '<span></span>'}<button type="button" class="ws-link" data-sy="resume">Add something else</button></p>${restartRow()}</div></div>`;
   }
 
   /* ---------- 4 · sent ---------- */
   function sentView() {
     const n = V.requirements.filter(r => r.status === 'agreed').length;
     return `<div class="sy sy-sent">${crumbs(2)}
-      <div class="sy-sent-h">${A.avatar(56)}<div><h2>Your ${n} requirement${n === 1 ? ' is' : 's are'} with the team. Thank you${V.business ? `, ${esc(V.business)}` : ''}.</h2><p>You can start today with customers and products. I’ll tell you when each module is ready.</p></div></div>
+      <div class="sy-sent-h">${A.avatar(56)}<div><h2>Your ${n} requirement${n === 1 ? ' is' : 's are'} with the team. Thank you${V.business ? `, ${esc(V.business)}` : ''}.</h2><p>The modules Rodo built for you are ready to use now. I’ll tell you when the team finishes the rest.</p></div></div>
       <ol class="sy-next"><li class="done"><span>✓</span>Requirements sent</li><li class="now"><span>2</span>The team prepares your modules and sends an estimated date</li><li><span>3</span>You check them</li><li><span>4</span>Press Start. Your free months begin</li></ol>
-      <div class="sy-btns wrap"><a class="ws-btn primary" href="#customers">Add customers</a><a class="ws-btn" href="#products">Add products</a><a class="ws-btn ghost" href="#setup">Track your setup</a></div>
+      <div class="sy-btns wrap"><a class="ws-btn primary" href="#made">Modules made for you</a><a class="ws-btn" href="#customers">Add customers</a><a class="ws-btn" href="#products">Add products</a><a class="ws-btn ghost" href="#setup">Track your setup</a></div>
       <p class="ws-small">Need a change? Ask Rodo. It goes to the team as a change request.</p></div>`;
   }
 
@@ -174,6 +186,17 @@
     on('[data-sy=skip]', () => act('answer', () => post('/api/ws/interview/answer', { skip: true })));
     on('[data-sy=review]', () => act('review', async () => { await post('/api/ws/interview/review'); decided = []; }));
     on('[data-sy=resume]', () => act('resume', () => post('/api/ws/interview/resume')));
+    on('[data-sy-back]', e => {
+      const id = e.currentTarget.dataset.syBack, r = V.requirements.find(x => x.id === id);
+      if (!r) return;
+      act('decide', async () => {
+        const rec = (await A.call(`/api/ws/r/requirement/${encodeURIComponent(id)}`, { status: 'proposed', aside: '', revision: r.revision })).record;
+        A.upsert(rec); Object.assign(r, { status: rec.status, aside: '', revision: rec.revision });
+      });
+    });
+    on('[data-sy=restart]', () => { restartAsk = true; A.draw(); });
+    on('[data-sy=restart-no]', () => { restartAsk = false; A.draw(); });
+    on('[data-sy=restart-yes]', () => act('restart', async () => { await post('/api/ws/interview/restart'); restartAsk = false; decided = []; picked = null; draft = ''; file = null; busy = 'read'; A.draw(); await post('/api/ws/interview/start'); }));
     on('[data-sy=file-clear]', () => { file = null; A.draw(); });
     on('[data-sy-dec]', e => {
       const id = e.currentTarget.dataset.id, status = e.currentTarget.dataset.syDec, r = V.requirements.find(x => x.id === id);
@@ -201,7 +224,9 @@
     const form = main.querySelector('#sy-form'), ta = main.querySelector('#sy-text');
     if (form) {
       form.addEventListener('submit', e => { e.preventDefault(); const t = ta.value.trim(); if (!t && !file) { ta.focus(); return; } send(t, file); });
-      ta.addEventListener('input', () => { draft = ta.value; ta.style.height = 'auto'; ta.style.height = `${Math.min(160, ta.scrollHeight)}px`; });
+      const fit = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(160, ta.scrollHeight)}px`; };
+      ta.addEventListener('input', () => { draft = ta.value; fit(); });
+      if (draft) fit();
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch()) { e.preventDefault(); form.requestSubmit(); } });
       main.querySelector('#sy-file').addEventListener('change', async e => {
         const f = e.target.files[0]; e.target.value = '';

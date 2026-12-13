@@ -55,10 +55,10 @@ async function pilotClient() {
 const setup = p => p('/api/ws/setup', { companyName: 'Dana Toys', teamSize: '2-5', currency: 'QAR', theme: 'dark', accent: 'green' });
 const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 
-test('day one opens a tiny core; Rodo reads the business, the owner picks the system, and the interview notes proposed requirements', async () => {
+test('day one opens with no modules assumed; Rodo reads the business, the owner picks the system, and the interview notes proposed requirements', async () => {
   const { p, id } = await pilotClient();
   const s = ok(await setup(p));
-  assert.deepEqual([...s.profile.modules].sort(), ['catalog', 'sales'], 'customers and products only, nothing picked silently');
+  assert.deepEqual(s.profile.modules, [], 'no business modules are assumed; Rodo works them out');
   assert.match((await p('/api/assistant')).body.messages[0].content, /Your system/);
 
   let v = ok(await p('/api/ws/interview'));
@@ -128,7 +128,8 @@ test('day one opens a tiny core; Rodo reads the business, the owner picks the sy
   await setJourneyStage(id, { stage: 'ready' });
   ok(await p('/api/ws/journey/start', {}));
   const profile = await store.wsProfile(id);
-  assert.ok(profile.modules.includes('catalog') && profile.modules.includes('sales'));
+  const agreedModules = (await store.wsList(id)).filter(r => r.type === 'requirement' && r.status === 'agreed' && r.module).map(r => r.module);
+  assert.ok(agreedModules.length && agreedModules.every(m => profile.modules.includes(m)), 'the modules the owner agreed switch on');
 });
 
 test('the interview walks every topic to the review, and "not sure" takes Rodo’s pick', async () => {
@@ -149,4 +150,60 @@ test('several systems share the reports, team and files topics once', async () =
   assert.equal(keys.filter(k => k === 'reports').length, 1);
   assert.deepEqual(keys.slice(-3), ['reports', 'team', 'files']);
   assert.ok(keys.includes('crm-leads') && keys.includes('erp-products'));
+});
+
+test('Rodo only picks a kind of system when one clearly fits; otherwise no pick and an open interview', async () => {
+  const { pickByRules } = await import('../server/requirements.js');
+  assert.equal(pickByRules('We hold stock in a warehouse and sell to shops'), 'erp');
+  assert.equal(pickByRules('We build software for startups and bill them monthly by usage'), null);
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  let v = ok(await p('/api/ws/interview/start', {}));
+  if (!v.read.pick) {
+    v = ok(await p('/api/ws/interview/kind', { kinds: ['unsure'] }));
+    assert.deepEqual(v.kinds, []);
+    assert.equal(v.topics[0].key, 'needs');
+  }
+});
+
+test('the owner can start the interview again: unchecked notes are set aside, agreed ones stay', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/interview/start', {}));
+  let v = ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
+  v = ok(await p('/api/ws/interview/answer', { text: 'About 210 toys in one warehouse' }));
+  v = ok(await p('/api/ws/interview/answer', { text: 'Joseph counts every Thursday' }));
+  assert.ok(v.requirements.length >= 2);
+  const keep = v.requirements[0];
+  ok(await p(`/api/ws/r/requirement/${encodeURIComponent(keep.id)}`, { status: 'agreed', revision: keep.revision }));
+
+  v = ok(await p('/api/ws/interview/restart', {}));
+  assert.equal(v.status, 'new');
+  assert.deepEqual(v.topics, []);
+  assert.deepEqual(v.turns, []);
+  const left = v.requirements.filter(r => r.status !== 'removed');
+  assert.deepEqual(left.map(r => r.id), [keep.id], 'only the agreed one stays');
+  const all = (await store.wsList(id)).filter(r => r.type === 'requirement');
+  assert.ok(all.length >= 2, 'set-aside notes are kept as history, not deleted');
+  assert.equal(ok(await p('/api/ws/interview/start', {})).status, 'kind', 'Rodo reads the business again');
+});
+
+test('notes Rodo sets aside before the check show their reason and can be put back', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/interview/start', {}));
+  ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
+  ok(await p('/api/ws/interview/answer', { text: 'About 210 toys in one warehouse' }));
+  let v = ok(await p('/api/ws/interview/answer', { text: 'Joseph counts every Thursday' }));
+  const r = v.requirements[0];
+  await store.wsUpdate(id, 'requirement', r.id, { status: 'removed', aside: 'This is about your client’s shop, not your business.' }, r.revision);
+  v = ok(await p('/api/ws/interview/review', {}));
+  assert.equal(v.status, 'review');
+  const a = v.requirements.find(x => x.id === r.id);
+  assert.equal(a.status, 'removed');
+  assert.match(a.aside, /client/);
+  assert.ok(v.requirements.filter(x => x.status === 'proposed').every(x => x.why), 'Rodo gives his view on every note he keeps');
+  const back = ok(await p(`/api/ws/r/requirement/${encodeURIComponent(r.id)}`, { status: 'proposed', aside: '', revision: a.revision })).record;
+  assert.equal(back.status, 'proposed');
+  assert.equal(back.aside || '', '');
 });
