@@ -195,11 +195,15 @@
   function launcher(api) {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
-    const on = V.modules.filter(m => m.status === 'ACTIVE').map(m => { const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0); return `<a class="ws-mod-tile" href="#made?m=${esc(m.key)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="ws-mod-txt"><strong>${esc(m.name)}</strong><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : esc(m.purpose || 'Open')}</small></span></a>`; }).join('');
+    const on = V.modules.filter(m => m.status === 'ACTIVE').map(m => {
+      const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
+      const lists = m.spec.entities.map(e => e.plural).join(' · ');
+      return `<a class="mf-tile" href="#made?m=${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
+    }).join('');
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (!on && !note) return '';
-    return `<section class="ws-mod-group mf-group"><p class="ws-mod-h">Made for you <a class="ws-link" href="#made">Manage</a></p>${note}${on ? `<div class="ws-mod-grid">${on}</div>` : ''}</section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">Made for you</p><a class="ws-link" href="#made">Manage modules</a></div>${note}${on ? `<div class="mf-tiles">${on}</div>` : ''}</section>`;
   }
 
   /* ---------- #made: the cards ---------- */
