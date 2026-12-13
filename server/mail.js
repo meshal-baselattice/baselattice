@@ -81,7 +81,7 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const biz = business || 'your business';
   site ||= (() => { try { return new URL(link).origin; } catch { return SITE(); } })();
-  const how = 'We’ll start with an easy chat: what you sell, who buys from you and what’s on your mind. Type or talk, whichever suits you. Everything saves as you go, so you can stop and come back any time.';
+  const how = 'We’ll start with an easy chat: what you sell, who buys from you and how a normal order runs. Type or talk, whichever suits you. Everything saves as you go, so you can stop and come back any time.';
 
   if (theme === 'friends') {
     const title = first ? `You’re in, ${first}.` : 'You’re in.';
@@ -144,14 +144,14 @@ Thanks for asking about Rodo. We’ve got your request for ${business}.
 
 We read every request ourselves. As soon as yours is approved, you’ll get an email with your invite code and a link to start.
 
-Nothing to prepare. When you start, Rodo will ask about your business in plain words, and a rough idea of what’s on your mind is plenty.
+Nothing to prepare. When you start, Rodo will ask about your business in plain words, and a rough idea of how things run day to day is plenty.
 
 Rodo and the BaseLattice team`;
   const html = wrap({ site, title: 'Your request is in.', preheader: 'We read every request ourselves and will email you soon.', body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Thanks for asking about ${rodo}. We’ve got your request for <b style="color:#ffffff;font-weight:600">${esc(business)}</b>.</p>
 <p style="${P}">We read every request ourselves. As soon as yours is approved, you’ll get an email with your invite code and a link to start.</p>
-<p style="${P}">Nothing to prepare. When you start, ${rodo} will ask about your business in plain words, and a rough idea of what’s on your mind is plenty.</p>
+<p style="${P}">Nothing to prepare. When you start, ${rodo} will ask about your business in plain words, and a rough idea of how things run day to day is plenty.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">${rodo} and the BaseLattice team</p>` });
   return { subject: 'Got it: your Rodo request is in', text, html };
 }
