@@ -55,7 +55,7 @@ const setup = p => p('/api/ws/setup', { companyName: 'Dana Toys', teamSize: '2-5
 const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 
 
-const { designSpec, smokeTest, TRANSITIONS } = await import('../server/made.js');
+const { designSpec, smokeTest, TRANSITIONS, runMadeDesign } = await import('../server/made.js');
 const { decide, judgeCapability } = await import('../server/policy.js');
 
 test('a design is checked strictly: unknown types, broken links and bad blocks never get through', () => {
@@ -95,7 +95,8 @@ test('the policy decides, not the AI: unknown or unpriced capabilities always ne
   assert.equal(decide(mod({ level_hint: 3 }), { smoke: { ok: true } }).level, 'instant', 'a hint of 3 is recorded, not used');
   assert.equal(decide(mod({ needs: [{ capability: 'teleport', what: 'x', essential: true }] }), { smoke: { ok: true } }).level, 'review', 'unknown capability');
   assert.equal(judgeCapability('teleport').state, 'unsupported');
-  assert.equal(decide(mod({ needs: [{ capability: 'reminders', what: 'x', essential: true }] }), { smoke: { ok: true } }).level, 'test');
+  assert.equal(decide(mod({ needs: [{ capability: 'reminders', what: 'x', essential: true }] }), { smoke: { ok: true } }).level, 'review', 'reminders are not wired yet, so they cannot be promised');
+  assert.equal(decide(mod(), { smoke: { ok: true }, conflict: 'Another module is already called Notes.' }).level, 'review', 'a clash is a hard stop');
   assert.equal(decide(plain, { smoke: { ok: false, why: 'x' } }).level, 'test', 'a failed smoke test never goes live by itself');
   assert.equal(decide(plain, {}).level, 'test', 'untested is not instant');
   const held = decide(mod({ needs: [{ capability: 'social_publish', what: 'publish', essential: false }] }), { smoke: { ok: true } });
@@ -125,7 +126,8 @@ test('Rodo designs the modules; the policy switches on the simple ones and holds
   const by = k => v.modules.find(m => m.key === k);
   assert.equal(by('clients').status, 'ACTIVE', 'level 1 switches on by itself');
   assert.deepEqual(by('clients').history.map(h => h.to), ['READY', 'ACTIVE']);
-  assert.equal(by('subscriptions').status, 'TEST_MODE', 'reminders need a try first');
+  assert.equal(by('subscriptions').status, 'ACTIVE', 'dates and ending soon are tested blocks');
+  assert.deepEqual(by('subscriptions').features.map(f => [f.capability, f.active]), [['reminders', false]], 'reminders are held back, not promised');
   assert.equal(by('contracts').status, 'ACTIVE');
   assert.deepEqual(by('contracts').features.map(f => [f.capability, f.active]), [['esign', false]], 'e-signing is held back on its own');
   assert.ok(v.cannot.length);
@@ -140,7 +142,9 @@ test('Rodo designs the modules; the policy switches on the simple ones and holds
   assert.equal((await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'B', email: 'not-an-email' } })).status, 400);
   assert.equal((await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'B', secret: 1 } })).status, 400, 'unknown field');
 
-  // A preview keeps only sample (sandbox) records, which go when it is approved.
+  // A preview keeps only sample (sandbox) records, which go when it is approved. (Fixture: put Subscriptions in test mode.)
+  const subRec = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'subscriptions');
+  await store.wsUpdate(id, 'made_module', subRec.id, { status: 'TEST_MODE' }, subRec.revision);
   const trial = ok(await p('/api/ws/made/r', { app: 'subscriptions', entity: 'subscription', values: { client: acme.id, plan: 'Starter', starts: '2027-01-01', ends: '2027-04-01' } })).record;
   assert.equal(trial.sandbox, true, 'records in a preview are sandbox records');
   v = ok(await p('/api/ws/made/m/subscriptions/sample', {}));
@@ -227,4 +231,62 @@ test('a module that needs review creates a request for the team, and nothing swi
   assert.deepEqual(ok(await other.p('/api/ws/made')).modules, []);
   assert.equal((await other.p('/api/ws/made/m/content_planner/disable', {})).status, 404);
   assert.equal((await other.p('/api/ws/made/r', { app: 'content_planner', entity: 'post', values: { title: 'x', channel: 'Instagram', publish_on: '2027-01-01' } })).status, 404);
+});
+
+test('Made for you is step 3: no design before the interview is agreed, even with a request', async () => {
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  const v = ok(await p('/api/ws/made'));
+  assert.equal(v.steps.agreed, false);
+  assert.equal((await p('/api/ws/made/design', { change: 'schedule my posts' })).status, 409);
+});
+
+test('a review request is recorded once, however many times it is sent', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Photos', details: 'x', module: '', status: 'agreed', source: 'interview' });
+  ok(await p('/api/ws/made/design', { change: 'product photo backgrounds' }));
+  const sent = await Promise.all([p('/api/ws/made/m/image_studio/request', {}), p('/api/ws/made/m/image_studio/request', {}), p('/api/ws/made/m/image_studio/request', {})]);
+  assert.ok(sent.some(r => r.status === 200));
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'change_request').length, 1, 'no duplicate requests from a double click');
+});
+
+test('tiles, document colour and the spreadsheet export are tested blocks', () => {
+  const d = designSpec({ intro: '', cannot: [], modules: [{ key: 'sales', name: 'Sales', purpose: 'p', icon: 'money', why: '', needs: [], level_hint: 1, entities: [
+    { key: 'sale', base: 'order', role: 'sale', name: 'Sale', plural: 'Sales', intro: '', empty: '', add: '', title: 'ref', fields: [
+      { key: 'ref', label: 'Ref', type: 'text', required: true, list: true, options: [], ref: '', help: '' },
+      { key: 'amount', label: 'Amount', type: 'money', required: true, list: true, options: [], ref: '', help: '' },
+      { key: 'paid', label: 'Paid', type: 'yesno', required: false, list: true, options: [], ref: '', help: '' }],
+      period: { on: false }, due: { on: false }, document: { on: true, name: 'Receipt', template: '# {{ref}}\n\n{{amount}}', color: '#C0392B' },
+      tiles: [{ label: 'Unpaid', kind: 'sum', field: 'amount', where_field: 'paid', where_value: 'no' }, { label: 'Bad', kind: 'sum', field: 'ref', where_field: '', where_value: '' }, { label: 'All', kind: 'count', field: '', where_field: '', where_value: '' }] }] }] }).modules[0];
+  const e = d.entities[0];
+  assert.deepEqual(e.tiles, [{ label: 'Unpaid', kind: 'sum', field: 'amount', where_field: 'paid', where_value: 'no' }, { label: 'All', kind: 'count' }], 'a sum of a text field is dropped');
+  assert.equal(e.document.color, '#c0392b');
+  const r = decide(d, { smoke: smokeTest(d) });
+  assert.equal(r.level, 'instant', 'red headings and totals switch on by themselves');
+});
+
+test('the design runs as a job: the page can follow it, a second click joins it, and a dead job can be retried', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Notes', details: 'x', module: '', status: 'agreed', source: 'interview' });
+  // As the worker would see it: the job is recorded first, then run.
+  await store.wsSaveProfile(id, { madeJob: { id: 'job1', status: 'running', change: '', started_at: new Date().toISOString() } });
+  let v = ok(await p('/api/ws/made'));
+  assert.equal(v.job.status, 'running');
+  v = ok(await p('/api/ws/made/design', {}));
+  assert.equal(v.job.id, 'job1', 'a second click joins the running job');
+  await runMadeDesign(id, 'job1');
+  v = ok(await p('/api/ws/made'));
+  assert.equal(v.job.status, 'done');
+  assert.ok(v.modules.length >= 3);
+  await runMadeDesign(id, 'job1'); // a retried worker event does nothing twice
+  assert.equal(ok(await p('/api/ws/made')).modules.length, v.modules.length);
+  await store.wsSaveProfile(id, { madeJob: { id: 'job2', status: 'running', change: '', started_at: new Date(Date.now() - 7 * 60e3).toISOString() } });
+  v = ok(await p('/api/ws/made'));
+  assert.equal(v.job.status, 'failed');
+  assert.match(v.job.error, /too long/);
+  v = ok(await p('/api/ws/made/design', { change: 'tidy my notes' }));
+  assert.notEqual(v.job.id, 'job2', 'a dead job does not block a new one');
+  assert.equal(v.job.status, 'done');
 });

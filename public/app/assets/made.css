@@ -71,14 +71,45 @@
 .mf-hist small { color: var(--faint); margin-right: 6px; }
 .mf-sandbox { border: 1px dashed #6aa8ff; background: rgba(106,168,255,.08); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
 .mf-confirm { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+/* While Rodo designs: a short chat */
+.mf-talk { background: var(--panel); border: 1px solid var(--line2); border-radius: 20px; padding: 18px 20px; max-width: 720px; display: flex; flex-direction: column; gap: 12px; }
+.mf-talk-head { display: flex; gap: 10px; align-items: center; }
+.mf-talk-head b { display: block; font-size: 15px; }
+.mf-talk-head small { color: var(--mute); font-size: 12px; }
+.mf-load-bar { height: 4px; border-radius: 99px; background: var(--line2); overflow: hidden; }
+.mf-load-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .25s linear; }
+.mf-talk-log { display: flex; flex-direction: column; gap: 8px; }
+.mf-bub-row { display: flex; animation: mf-in .35s ease-out both; }
+.mf-bub-row[hidden] { display: none; }
+@keyframes mf-in { from { opacity: 0; transform: translateY(6px); } }
+.mf-bub { margin: 0; max-width: 560px; padding: 10px 14px; border-radius: 4px 16px 16px 16px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.mf-bub.me { align-self: flex-end; border-radius: 16px 4px 16px 16px; background: var(--line2); }
+.mf-intro .mf-bub { max-width: 680px; }
+.mf-read { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line2); }
+.mf-read small { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.mf-read b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-typing { display: inline-flex; gap: 4px; padding: 12px 14px; }
+.mf-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--mute); animation: mf-dot 1.2s infinite ease-in-out; }
+.mf-typing i:nth-child(2) { animation-delay: .15s; } .mf-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes mf-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.mf-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mf-steps li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; opacity: .5; }
+.mf-steps li.done, .mf-steps li.now { opacity: 1; }
+.mf-steps li > span { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 2px solid var(--line2); }
+.mf-steps li.done > span { background: var(--accent); border-color: var(--accent); color: #0b0b0c; }
+.mf-steps li.now > span { border-color: var(--accent); color: var(--accent); }
+.mf-steps li > div { flex: 1; min-width: 180px; }
+.mf-steps b { display: block; font-size: 14px; }
+.mf-steps small { color: var(--mute); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .mf-bub-row, .mf-typing i { animation: none; } }
 /* the document: a clean page; the browser saves it as PDF */
 .mf-doc-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .mf-doc { background: #fff; color: #111; max-width: 794px; padding: 56px 64px; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 15px/1.6 Georgia, 'Times New Roman', serif; }
 .mf-doc header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 16px; margin-bottom: 28px; font-family: system-ui, sans-serif; }
 .mf-doc header img { max-height: 48px; max-width: 200px; }
 .mf-doc header span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #666; }
-.mf-doc h1 { font-size: 26px; margin: 0 0 18px; color: #111; }
-.mf-doc h2 { font-size: 17px; margin: 24px 0 8px; color: #111; }
+.mf-doc h1 { font-size: 26px; margin: 0 0 18px; color: var(--doc-ink, #111); }
+.mf-doc h2 { font-size: 17px; margin: 24px 0 8px; color: var(--doc-ink, #111); }
 .mf-doc p { margin: 0 0 12px; color: #111; }
 .mf-blank { color: #999; }
 @media print {

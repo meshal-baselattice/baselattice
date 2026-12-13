@@ -46,6 +46,10 @@ export const worker = async (event, context) => {
     const { runAssistantJob } = await import('./assistant.js');
     return runAssistantJob(String(event.sessionId || ''), String(event.jobId || ''));
   }
+  if (event.kind === 'made-design') {
+    const { runMadeDesign } = await import('./made.js');
+    return runMadeDesign(String(event.sessionId || ''), String(event.jobId || ''));
+  }
   if (event.kind === 'rodo-watch') {
     const { runRodoWatch } = await import('./rodo-agent.js');
     return runRodoWatch(String(event.sessionId || ''), { manual: event.manual === true });

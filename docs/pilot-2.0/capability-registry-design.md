@@ -18,7 +18,8 @@ Source: `server/capabilities.js`, version `2026-12-13.1`.
 | Id | Availability | Activation | Cost | Notes |
 |---|---|---|---|---|
 | records, period, due, document, counts | approved | instant | included | The tested renderer's blocks. |
-| reminders | approved | test | included | In-app only. The owner tries it first. |
+| reminders | unsupported | test | included | Not wired yet (fixed in final QC; was wrongly approved). |
+| csv_export, tiles, doc_style | approved | instant | included | Added in final QC. |
 | email | setup | review | included | Today email covers sign-in and notices only. A verified sender is needed. |
 | files | unsupported | review | metered | No storage yet. |
 | image_edit | unsupported | review | unknown | Needs files and an image service. |
