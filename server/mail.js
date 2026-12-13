@@ -230,6 +230,28 @@ The BaseLattice team${textFooter(site)}`;
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
 
+/* Sent when the first draft of the plan is written, to owners who set a sign-in while they waited. */
+export function renderPlanReady({ name, business, link, site = SITE() }) {
+  const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
+  const title = 'Your plan is ready.';
+  const text = `${hi}
+
+Rodo has written the plan for ${business || 'your business'}. Have a look, check what he understood, and confirm it to open your workspace.
+
+Review my plan: ${link}
+
+Sign in with the email and password you chose while the plan was being written.
+
+BaseLattice`;
+  const html = wrap({ site, title, eyebrow: 'Your plan', preheader: 'Rodo has written your plan. Sign in to review it.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">Rodo has written the plan for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b>. Have a look, check what he understood, and confirm it to open your workspace.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">Review my plan &rarr;</a></td></tr></table>
+<p style="${P};margin-bottom:0">Sign in with the email and password you chose while the plan was being written.</p>` });
+  return { subject: 'Your BaseLattice plan is ready', text, html };
+}
+export const sendPlanReady = ({ to, ...rest }) => send({ to, ...renderPlanReady(rest) });
+
 export function notifyAdminOfImport(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Data is in: ${r.systems || '-'}`, `What to move: ${r.what || '-'}`, `Size: ${r.size || '-'}`, `Details: ${r.details || '-'}`];

@@ -11,6 +11,7 @@ import * as store from './store.js';
 import { installPilotRoutes } from './pilot.js';
 import { installWorkspaceRoutes } from './workspace.js';
 import { installAssistantRoutes } from './assistant.js';
+import { installRequirementRoutes } from './requirements.js';
 import { installTeamRoutes } from './team.js';
 import { installSiteRoutes, installStaticSite } from './site.js';
 import { installOnboardingRoutes, needSession } from './onboarding.js';
@@ -26,6 +27,7 @@ const INSTALL = {
     const { needPilot } = installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts });
     installWorkspaceRoutes({ app, wrap, needPilot, limited });
     installAssistantRoutes({ app, wrap, needPilot, limited });
+    installRequirementRoutes({ app, wrap, needPilot, limited });
     installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, baseUrl });
   },
   admin: app => installAdminRoutes({ app }),
@@ -44,9 +46,10 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.set('trust proxy', true);
   // Workspace setup and profile carry a small logo image; every other request stays small.
   // The admin's page-text upload can be larger too.
-  // The pilot assistant, and a teammate's note to Rodo, also take one attached file (a picture or a spreadsheet as text).
+  // The pilot assistant, the requirements interview, and a teammate's note to Rodo, also take one attached file
+  // (a picture, a PDF or a spreadsheet as text).
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/pilot/member/notes' ? jsonFile : jsonSmall)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });

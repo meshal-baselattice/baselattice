@@ -1,0 +1,89 @@
+/* Modules made for this business (made.js). Uses the workspace colours. */
+.mf { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
+.mf-err { color: #ff6961; margin: 0; }
+.mf-intro { display: flex; gap: 14px; align-items: flex-start; }
+.mf-intro h2 { margin: 2px 0 4px; font-size: clamp(20px, 2.4vw, 26px); }
+.mf-intro p { margin: 0; color: var(--mute); line-height: 1.5; max-width: 680px; }
+.mf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.mf-mod { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.mf-mod-h { display: flex; gap: 12px; align-items: flex-start; }
+.mf-mod-h h3 { margin: 0; font-size: 17px; }
+.mf-mod-h p { margin: 2px 0 0; color: var(--mute); font-size: 13px; line-height: 1.4; }
+.mf-why { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 13px; background: var(--accent-soft); border-radius: 10px; padding: 8px 10px; }
+.mf-ent b { font-size: 13px; font-weight: 600; }
+.mf-ent ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mf-ent li { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 9px; }
+.mf-ent li small { color: var(--faint); margin-left: 5px; }
+.mf-blk { margin: 6px 0 0; font-size: 12px; color: var(--accent); }
+.mf-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mf-change { display: flex; flex-direction: column; gap: 8px; max-width: 680px; }
+.mf-change label { font-weight: 600; font-size: 14px; }
+.mf-change textarea { min-height: 64px; resize: vertical; }
+.mf-change .ws-btn { align-self: flex-start; }
+.mf-cannot { border: 1px dashed var(--line2); border-radius: 14px; padding: 14px 16px; max-width: 680px; }
+.mf-cannot h3 { margin: 0; font-size: 15px; }
+.mf-cannot ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mf-cannot li b { display: block; font-weight: 500; font-size: 14px; }
+.mf-cannot li small { color: var(--mute); }
+.mf-banner { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); text-decoration: none; margin-bottom: 10px; }
+.mf-group .ws-mod-h { display: flex; justify-content: space-between; align-items: baseline; }
+.mf-form { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.mf-form h3 { margin: 0; }
+.mf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
+.mf-field { display: flex; flex-direction: column; gap: 5px; }
+.mf-field label { font-size: 13px; font-weight: 600; }
+.mf-field small, .mf-check small { color: var(--faint); font-size: 12px; }
+.mf-field textarea { min-height: 96px; }
+.mf-check { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; padding-top: 22px; }
+.mf-check input { width: auto; }
+.mf-del { margin-left: auto; color: #ff6961; }
+.mf-foot { margin: 0; font-size: 13px; }
+/* Pilot 2.0 cards: the state word sits quietly on the right, one sentence, one full-width action. */
+.mf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mf-card { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.mf-card > p { margin: 0; color: var(--mute); font-size: 14px; line-height: 1.45; flex: 1; }
+.mf-card-h { display: flex; gap: 10px; align-items: center; }
+.mf-card-h h3 { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
+.mf-state { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--mute); }
+.mf-state.ok { color: var(--accent); }
+.mf-state.test { color: #6aa8ff; }
+.mf-state.warn { color: #e0a33a; }
+.mf-wide { width: 100%; justify-content: center; text-align: center; }
+.mf-small { margin: 0; font-size: 12px; color: var(--faint); }
+.mf-detail { max-width: 760px; }
+.mf-detail > p { margin: 0; }
+.mf-card-big > p { flex: none; }
+.mf-checks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mf-checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.mf-checks li > span { width: 18px; flex: none; text-align: center; font-weight: 700; }
+.mf-checks li.ok > span { color: var(--accent); }
+.mf-checks li.wait > span { color: var(--faint); }
+.mf-checks li > div { flex: 1; }
+.mf-checks li b { font-weight: 500; display: block; }
+.mf-checks li small { color: var(--mute); font-size: 12px; line-height: 1.4; }
+.mf-cost { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line2); padding-top: 10px; font-size: 14px; }
+.mf-cost span { color: var(--mute); }
+.mf-note { margin: 0; font-size: 14px; font-weight: 600; }
+.mf-sec h3 { margin: 0 0 6px; font-size: 15px; }
+.mf-sec .ws-small { margin: 0 0 8px; }
+.mf-sec .mf-ent { margin-bottom: 10px; }
+.mf-hist { margin: 0 0 6px; padding-left: 18px; font-size: 13px; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
+.mf-hist small { color: var(--faint); margin-right: 6px; }
+.mf-sandbox { border: 1px dashed #6aa8ff; background: rgba(106,168,255,.08); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+.mf-confirm { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+/* the document: a clean page; the browser saves it as PDF */
+.mf-doc-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.mf-doc { background: #fff; color: #111; max-width: 794px; padding: 56px 64px; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 15px/1.6 Georgia, 'Times New Roman', serif; }
+.mf-doc header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 16px; margin-bottom: 28px; font-family: system-ui, sans-serif; }
+.mf-doc header img { max-height: 48px; max-width: 200px; }
+.mf-doc header span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #666; }
+.mf-doc h1 { font-size: 26px; margin: 0 0 18px; color: #111; }
+.mf-doc h2 { font-size: 17px; margin: 24px 0 8px; color: #111; }
+.mf-doc p { margin: 0 0 12px; color: #111; }
+.mf-blank { color: #999; }
+@media print {
+  body * { visibility: hidden !important; }
+  .mf-doc, .mf-doc * { visibility: visible !important; }
+  .mf-doc { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none; border-radius: 0; padding: 0; }
+  @page { margin: 20mm; }
+}

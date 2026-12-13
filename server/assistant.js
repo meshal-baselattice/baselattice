@@ -222,11 +222,11 @@ export function welcomeText(pilot, profile, records) {
   if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
   if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
   steps.push('Try one step of your plan with your team this week.');
-  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. Start talking with me, and together we’ll work out the tools and reports that fit your business.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
+  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. I’ll interview you next to work out exactly what your business needs.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
 
-What’s ready now: tasks, people, invoices, bills, revenue and costs${(profile?.modules || []).length ? `, and ${(profile.modules || []).join(', ')}` : ''}. The rest we agree together, then the team prepares it.
+Next, let’s work out the tools and reports that fit your business. Open “Your system” and I’ll ask you the questions an expert would, one at a time. Bring a sample of the files you use today: CSV, Excel, PDF or a photo.
 
-A good start: attach a sample invoice, stock list or a report you use today, and I’ll tell you what it shows about your business.`;
+Nothing else is set up until you check it and send it to the team.`;
   return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` We start with “${pilot.workflow.name}”.` : ''}
 
 Good first steps:
@@ -311,6 +311,12 @@ export function readFile(f) {
     if (f.data.length > MAX_IMAGE_CHARS) fail(413, 'That picture is too large. Try a smaller photo or a screenshot.');
     return { name, kind: 'image', mediaType: f.mediaType, data: f.data };
   }
+  // A PDF (an invoice, a quote, a report): read as it is, pages and all.
+  if (f.kind === 'pdf') {
+    if (typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data) || !f.data.startsWith('JVBER')) fail(400, 'That PDF could not be read. Try another copy, or a photo of the page.');
+    if (f.data.length > MAX_IMAGE_CHARS) fail(413, 'That PDF is too large. Attach one under 1 MB, or a photo of the page.');
+    return { name, kind: 'pdf', mediaType: 'application/pdf', data: f.data };
+  }
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
@@ -319,6 +325,11 @@ const messageView = m => ({ key: m.key, role: m.role, content: m.content, action
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
   const actions = [];
+  // Test mode: setup requirements, so the one-by-one check can be tried without live AI.
+  if (!file && /what should we set ?up|work out what i need/i.test(t)) {
+    const reqs = [['module', 'Consignment stock at each shop', 'Sent, sold, returned and damaged per shop; balance worked out, never typed.'], ['workflow', 'Month-end settlement from the sales report', 'Sold quantity becomes an invoice; returns go back to stock or damaged.'], ['report', 'Stock value at shops, by shop and brand', ''], ['question', 'Which hypermarket has not sent its report?', ''], ['file', 'Supplier price list in AED', 'Bills stay in AED; stock cost is turned into QAR when goods arrive.'], ['access', 'Drivers see shops and stock, not cost or profit', '']];
+    return { message: `(Test mode) I've drafted ${reqs.length} requirements. Let's check them one at a time.`, actions: reqs.map(([kind, title, details]) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind, title, details }) })) };
+  }
   const ORDERISH = /\b(qty|quantity)\b/i;
   if (file?.kind === 'table' && ORDERISH.test(file.text.split(/\r?\n/).slice(0, 5).join(' '))) {
     const lines = file.text.split(/\r?\n/).slice(1).filter(l => l.trim()).length;
@@ -546,6 +557,7 @@ function turnContent(text, file, now) {
   const when = now ? `[Owner's local time now: ${now.replace('T', ' ')}, ${new Date(`${now.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}]\n` : '';
   if (file?.kind === 'table') return `${when}Attached spreadsheet "${file.name}" as CSV${file.cut ? ' (cut short: only the first part fits)' : ''}:\n${file.text}\n\n${text}`;
   if (file?.kind === 'image') return [{ type: 'image', source: { type: 'base64', media_type: file.mediaType, data: file.data } }, { type: 'text', text: `${when}Attached picture "${file.name}".\n\n${text}` }];
+  if (file?.kind === 'pdf') return [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.data } }, { type: 'text', text: `${when}Attached PDF "${file.name}".\n\n${text}` }];
   return `${when}${text}`;
 }
 
