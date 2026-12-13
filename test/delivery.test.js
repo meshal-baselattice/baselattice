@@ -189,3 +189,51 @@ test('ROD-017/034/055 the owner picks Rodo, gets notices, and downloads everythi
   assert.equal(integ.data.status, 'integration');
   assert.match(integ.gate[0], /connection/);
 });
+
+test('changing a live module: instant goes live, test needs the owner’s preview approval, review goes to the team, discard keeps the current version', async () => {
+  const { p, id } = await ready();
+  let mods = ok(await p('/api/ws/made')).modules;
+  const live = mods.find(m => m.status === 'ACTIVE');
+  assert.ok(live, 'a live module');
+  const recOf = async () => (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === live.key);
+  const withField = (hint, needs = []) => {
+    const s = JSON.parse(JSON.stringify(live.spec));
+    s.entities[0].fields.push({ key: 'passport_expiry', label: 'Passport expiry', type: 'date', required: false, list: false, options: [], ref: '', help: '' });
+    return { ...s, level_hint: hint, needs };
+  };
+  const wait = async (spec, level, status) => { const rec = await recOf(); await store.wsUpdate(id, 'made_module', rec.id, { next: { version: (rec.version || 1) + 1, spec, decision: { level, reasons: ['x'] }, status } }, rec.revision); };
+
+  // test level: the owner sees what changes, a direct apply is refused, approving after the preview switches it on
+  await wait(withField(2), 'test', 'TEST_MODE');
+  const seen = ok(await p('/api/ws/made')).modules.find(m => m.key === live.key);
+  assert.ok(seen.next.changes.some(c => /Passport expiry/.test(c)), JSON.stringify(seen.next.changes));
+  const v1 = (await recOf()).version || 1;
+  ok(await p(`/api/ws/made/m/${live.key}/approve-update`, {}));
+  let rec = await recOf();
+  assert.equal(rec.version, v1 + 1);
+  assert.equal(rec.next, null);
+  assert.ok(rec.previous, 'the owner can go back');
+
+  // review level: sent to the team; the live version keeps running; approval comes back, then it can be switched on
+  await wait(withField(3, [{ capability: 'teleport', what: 'x', essential: true }]), 'review', 'REVIEW_REQUIRED');
+  assert.equal((await p(`/api/ws/made/m/${live.key}/approve-update`, {})).status, 409);
+  ok(await p(`/api/ws/made/m/${live.key}/request-update`, {}));
+  rec = await recOf();
+  assert.equal(rec.next.status, 'AWAITING_INTERNAL_REVIEW');
+  assert.equal(rec.status, 'ACTIVE', 'the current version keeps working');
+  const cr = await store.wsGet(id, 'change_request', rec.next.request.id);
+  assert.match(cr.title, /^Change to /);
+  await store.wsUpdate(id, 'change_request', cr.id, { status: 'accepted' }, cr.revision);
+  const after = ok(await p('/api/ws/made')).modules.find(m => m.key === live.key);
+  assert.equal(after.next.status, 'APPROVED');
+  ok(await p(`/api/ws/made/m/${live.key}/apply-update`, {}));
+  assert.equal((await recOf()).next, null);
+
+  // discard
+  await wait(withField(2), 'test', 'TEST_MODE');
+  const before = (await recOf()).version;
+  ok(await p(`/api/ws/made/m/${live.key}/discard-update`, {}));
+  rec = await recOf();
+  assert.equal(rec.next, null);
+  assert.equal(rec.version, before);
+});

@@ -240,6 +240,20 @@
   /* ---------- #made?d=…: one module, its checks and what it needs ---------- */
   const CHECK_WORD = { schema: 'Module design prepared', smoke: 'Tested with sample records', conflict: 'Fits with your other modules', isolation: 'Kept inside your workspace', permissions: 'Only you can use and change it', cost: 'No extra cost', capabilities: 'Everything it needs is available' };
   const capName = id => V.registry?.capabilities.find(c => c.id === id)?.name || 'Something the platform does not do yet';
+  /* A new version of a live module: what changes, and the step its level needs (instant, preview, team review). */
+  function nextView(m, btn) {
+    const n = m.next, lvl = n.level, changes = n.changes || [];
+    const what = changes.length ? `<ul class="mf-checks">${changes.map(c => `<li class="ok"><span aria-hidden="true">•</span><div><b>${esc(c)}</b></div></li>`).join('')}</ul>` : '<p class="ws-small">No visible change to lists or fields.</p>';
+    const step = n.status === 'APPROVED' ? { word: 'Approved by the team', tone: 'ok', line: 'The team approved this change. Switch it on when you are ready.', acts: [btn('apply-update', `Switch on version ${n.version}`, true)] }
+      : n.status === 'AWAITING_INTERNAL_REVIEW' ? { word: 'With the team', tone: 'muted', line: `The team is reviewing this change${n.request?.at ? ` (sent ${esc(A.date(String(n.request.at).slice(0, 10)))})` : ''}. The current version keeps working.`, acts: [] }
+      : n.status === 'BLOCKED' ? { word: 'Not possible yet', tone: 'muted', line: 'The team could not take this change on yet. The current version keeps working.', acts: [] }
+      : lvl === 'instant' ? { word: 'Ready', tone: 'ok', line: 'Every check passed. You can use it now and go back if needed.', acts: [btn('apply-update', `Use version ${n.version}`, true)] }
+      : lvl === 'test' ? { word: 'Preview needed', tone: 'test', line: 'Look at what changes below. Approve it to switch it on; until then the current version keeps working.', acts: [btn('approve-update', `Approve version ${n.version}`, true)] }
+      : { word: 'Team review needed', tone: 'warn', line: `It needs something the platform does not do yet: ${esc((n.decision?.reasons || []).join(' '))}`, acts: [btn('request-update', 'Send to the team', true)] };
+    return `<section class="mf-sec mf-next" aria-label="Version ${n.version} waiting"><div class="mf-card-h"><h3>Version ${n.version}: your change</h3><span class="mf-state ${step.tone}">${esc(step.word)}</span></div>
+      <p class="ws-small">${step.line}</p>${what}
+      <div class="mf-acts">${step.acts.join('')}${n.status === 'AWAITING_INTERNAL_REVIEW' ? '' : btn('discard-update', 'Discard this change')}</div></section>`;
+  }
   function detail(m) {
     const s = state(m), d = m.decision || {}, live = m.status === 'ACTIVE';
     const checks = (d.checks || []).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(CHECK_WORD[c.id] || c.id)}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
@@ -249,7 +263,7 @@
       ${!f.active && !f.requested ? `<button type="button" class="ws-btn small" data-mf-feature="${esc(f.capability)}" ${busy ? 'disabled' : ''}>Ask the team</button>` : ''}</li>`).join('');
     const btn = (what, label, primary) => `<button type="button" class="ws-btn${primary ? ' primary' : ''}" data-mf-act="${what}" ${busy ? 'disabled' : ''}>${busy === `${what}:${m.key}` ? 'One moment…' : esc(label)}</button>`;
     const acts = {
-      ACTIVE: [m.gate?.length ? '<a class="ws-btn primary" href="#delivery?tab=data">Set up its data</a>' : `<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), m.next && m.next.decision?.level === 'instant' && btn('apply-update', `Use version ${m.next.version}`), btn('disable', 'Switch off')],
+      ACTIVE: [m.gate?.length ? '<a class="ws-btn primary" href="#delivery?tab=data">Set up its data</a>' : `<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), btn('disable', 'Switch off')],
       TEST_MODE: [btn('sample', 'Try it with sample records', true), `<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`],
       TESTING: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
       AWAITING_CUSTOMER: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
@@ -271,7 +285,11 @@
         ${errorRow()}
         <div class="mf-acts">${acts.filter(Boolean).join('')}</div></div>
       ${features ? `<section class="mf-sec"><h3>Extra features</h3><p class="ws-small">These are separate. The module works without them.</p><ul class="mf-checks">${features}</ul></section>` : ''}
-      ${m.next ? `<section class="mf-sec"><h3>Version ${m.next.version} is waiting</h3><p class="ws-small">${esc((m.next.decision?.reasons || []).join(' '))}</p></section>` : ''}
+      ${m.next ? nextView(m, btn) : ''}
+      ${live && !m.next ? `<form class="mf-sec mf-change" id="mf-mod-change"><h3>Change or add something</h3><label for="mf-mod-text" class="ws-small">Tell Rodo what to change in ${esc(m.name)}: a new field, a new list, a document, a reminder. The current version keeps working while he prepares it.</label>
+        <textarea id="mf-mod-text" rows="2" maxlength="500" placeholder="For example: add a field for the passport expiry date"></textarea>
+        <button class="ws-btn" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : 'Ask Rodo to change it'}</button>
+        <p class="mf-small">Small changes made from tested blocks go live straight away, and you can go back to the previous version. Bigger ones wait for you to preview them, and anything new is checked by the team first.</p></form>` : ''}
       <section class="mf-sec"><h3>What it keeps</h3>${shape(m)}</section>
       <section class="mf-sec"><h3>History</h3><ol class="mf-hist">${m.history.slice().reverse().map(h => `<li><small>${esc(A.date(String(h.at).slice(0, 10)))}</small> ${esc(h.note || h.to)}</li>`).join('')}</ol>
         <p class="mf-small">Version ${m.version} · decided by the platform’s rules${d.ai_suggested ? `; Rodo suggested level ${d.ai_suggested}` : ''}.</p></section>
@@ -410,6 +428,12 @@
     });
     const qEl = main.querySelector('#mf-q');
     qEl?.addEventListener('input', () => { q = qEl.value; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
+    main.querySelector('#mf-mod-change')?.addEventListener('submit', ev => {
+      ev.preventDefault();
+      const text = main.querySelector('#mf-mod-text').value.trim(), m = modOf(key());
+      if (!text || !m) return;
+      design({ change: `Change the ${m.name} module (key ${m.key}): ${text}`.slice(0, 600) }).then(() => { if (!err) location.hash = '#made'; });
+    });
     const change = main.querySelector('#mf-change');
     change?.addEventListener('submit', ev => {
       ev.preventDefault();

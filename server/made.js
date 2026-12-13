@@ -299,6 +299,24 @@ const save = async (pilotId, rec, data) => {
 const statusOfLevel = { instant: 'READY', test: 'TEST_MODE', review: 'REVIEW_REQUIRED' };
 
 /* The modules that can be used now (drawn by the page) and the ones whose records may be saved. */
+/* What a new version changes, in the owner's words: lists and fields added, removed or renamed. */
+export function specChanges(from, to) {
+  if (!from || !to) return [];
+  const out = [], fe = new Map((from.entities || []).map(e => [e.key, e]));
+  for (const e of to.entities || []) {
+    const old = fe.get(e.key);
+    if (!old) { out.push(`New list: ${e.plural}`); continue; }
+    if (old.plural !== e.plural) out.push(`${old.plural} renamed to ${e.plural}`);
+    const of = new Map(old.fields.map(f => [f.key, f]));
+    for (const f of e.fields) { const o = of.get(f.key); if (!o) out.push(`${e.plural}: new field “${f.label}”`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`); }
+    for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
+    if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
+    if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}` : `${e.plural}: no longer flags overdue`);
+  }
+  for (const e of from.entities || []) if (!(to.entities || []).some(x => x.key === e.key)) out.push(`List removed: ${e.plural} (its records are kept)`);
+  if (from.name !== to.name) out.push(`Module renamed to ${to.name}`);
+  return out.slice(0, 30);
+}
 const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE' && !gateOf(r, records).length).map(r => r.spec);
 const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(r.status)).map(r => r.spec);
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
@@ -306,7 +324,7 @@ const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.de
 
 function summary(r, records = []) {
   return { gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
-    spec: r.spec, decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision } : null, history: (r.history || []).slice(-8) };
+    spec: r.spec, decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
 }
 async function view(pilotId) {
   const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);
@@ -359,9 +377,9 @@ async function place(pilotId, records, spec, design) {
 }
 
 /* A request for the team: recorded first; the module only says "with the team" once the record exists. */
-async function requestReview(pilot, rec, feature) {
+async function requestReview(pilot, rec, feature, opts = {}) {
   const spec = rec.spec, d = rec.decision;
-  const title = feature ? `${spec.name}: ${clip(feature.what || capability(feature.capability)?.name || feature.capability, 120)}` : `New module: ${spec.name}`;
+  const title = opts.title ? opts.title : feature ? `${spec.name}: ${clip(feature.what || capability(feature.capability)?.name || feature.capability, 120)}` : `New module: ${spec.name}`;
   const needs = feature ? [feature] : (spec.needs || []);
   const details = [
     `Asked for: ${spec.purpose}`, spec.why && `Why: ${spec.why}`,
@@ -383,6 +401,14 @@ async function requestReview(pilot, rec, feature) {
 /* The team answers in Admin (change requests). Accepted → APPROVED; declined → BLOCKED. Nothing switches on by itself. */
 async function syncReviews(pilotId) {
   const records = await store.wsList(pilotId);
+  // A change to a live module waiting for the team: the live version keeps running meanwhile.
+  for (const rec of modulesOf(records).filter(r => r.next?.status === 'AWAITING_INTERNAL_REVIEW' && r.next.request?.id)) {
+    const cr = records.find(r => r.type === 'change_request' && r.id === rec.next.request.id);
+    const to = ['accepted', 'live'].includes(cr?.status) ? 'APPROVED' : cr?.status === 'declined' ? 'BLOCKED' : null;
+    if (!to) continue;
+    const ok = await save(pilotId, rec, { next: { ...rec.next, status: to }, history: log(rec, rec.status, rec.status, to === 'APPROVED' ? `The team approved version ${rec.next.version}.` : `The team declined version ${rec.next.version}${cr.reply ? `: ${cr.reply}` : '.'}`, 'team') }).then(() => true).catch(e => { if (e.status !== 409) throw e; return false; });
+    if (ok) await tell(pilotId, { title: to === 'APPROVED' ? `Your change to ${rec.spec.name} is approved` : `Your change to ${rec.spec.name} was not approved`, text: to === 'APPROVED' ? `The team approved version ${rec.next.version} of ${rec.spec.name}. Open the module to switch it on.` : `The team could not approve the change to ${rec.spec.name} for now. The current version keeps working.`, link: `#made?d=${rec.key}` });
+  }
   for (const rec of modulesOf(records).filter(r => r.status === 'AWAITING_INTERNAL_REVIEW' && r.request?.id)) {
     const cr = records.find(r => r.type === 'change_request' && r.id === rec.request.id);
     const to = ['accepted', 'live'].includes(cr?.status) ? 'APPROVED' : cr?.status === 'declined' ? 'BLOCKED' : null;
@@ -591,7 +617,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   // Switch off, back on, roll back, remove. Records are always kept.
   app.post('/api/ws/made/m/:key/:act', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
-    if (!['disable', 'enable', 'activate', 'rollback', 'retire', 'apply-update'].includes(req.params.act)) fail(404, 'Not found.');
+    if (!['disable', 'enable', 'activate', 'rollback', 'retire', 'apply-update', 'approve-update', 'request-update', 'discard-update'].includes(req.params.act)) fail(404, 'Not found.');
     const records = await store.wsList(req.pilot.id);
     const rec = moduleRec(records, keyOf(req.params.key));
     if (!rec) fail(404, 'That module was not found.');
@@ -611,10 +637,22 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     } else if (act === 'rollback') {
       if (rec.status !== 'ACTIVE' || !rec.previous) fail(409, 'There is no earlier version to go back to.');
       await save(req.pilot.id, rec, { spec: rec.previous.spec, decision: rec.previous.decision, version: rec.previous.version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, history: log(rec, 'ACTIVE', 'ACTIVE', `Back to version ${rec.previous.version}.`) });
-    } else if (act === 'apply-update') {
+    } else if (act === 'discard-update') {
+      if (!rec.next) fail(409, 'There is no change waiting.');
+      await save(req.pilot.id, rec, { next: null, history: log(rec, rec.status, rec.status, `Version ${rec.next.version} discarded by the owner. The current version stays.`) });
+    } else if (act === 'request-update') {
+      // Level 3 change to a live module: a request for the team; the live version keeps running.
+      if (!rec.next) fail(409, 'There is no change waiting.');
+      if (rec.next.status === 'AWAITING_INTERNAL_REVIEW') fail(409, 'The team already has this change.');
+      const request = await requestReview(req.pilot, { key: rec.key, version: rec.next.version, spec: rec.next.spec, decision: rec.next.decision }, null, { title: `Change to ${rec.spec.name}: version ${rec.next.version}` });
+      await save(req.pilot.id, rec, { next: { ...rec.next, status: 'AWAITING_INTERNAL_REVIEW', request: { id: request.id, at: request.created_at } }, history: log(rec, rec.status, rec.status, `Version ${rec.next.version} sent to the team for review.`) });
+    } else if (act === 'apply-update' || act === 'approve-update') {
       if (!rec.next || rec.status !== 'ACTIVE') fail(409, 'There is no update waiting.');
       const decision = decide(rec.next.spec, { smoke: smokeTest(rec.next.spec, { modules: modulesOf(records).map(r => r.key === rec.key ? rec.next.spec : r.spec) }) });
-      if (decision.level !== 'instant') fail(409, 'This update needs a preview or the team’s review first.');
+      // Instant changes apply directly; a test-level change after the owner looked at its preview (approve-update);
+      // a review-level change only once the team approved it.
+      const ok = decision.level === 'instant' || (act === 'approve-update' && decision.level === 'test') || rec.next.status === 'APPROVED';
+      if (!ok) fail(409, decision.level === 'test' ? 'Look at the preview of this change, then approve it.' : 'This change needs the team’s review first. Send it to the team.');
       await save(req.pilot.id, rec, { spec: rec.next.spec, decision, version: rec.next.version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, next: null, history: log(rec, 'ACTIVE', 'ACTIVE', `Updated to version ${rec.next.version}.`) });
     } else await save(req.pilot.id, rec, move(rec, 'RETIRED', 'Removed by the owner. Its records are kept.'));
     res.json(await view(req.pilot.id));
