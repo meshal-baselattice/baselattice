@@ -16,6 +16,8 @@
 
   if (typeof window.Rodo !== 'function') return;
   const CALM = { art: 'hd', detail: 'medium', gloss: true, breathe: false, idle: false, blink: true, follow: true, floor: true, rim: true };
+  // The character and colour chosen in Admin (rodo-theme.js): his finished picture is used as is.
+  const look = () => { const t = window.RodoTheme?.get(); return t ? { art: t.art, picture: t.live, color: t.color } : {}; };
 
   function mount(slot) {
     if (slot.dataset.rodoMounted) return;
@@ -27,7 +29,7 @@
     // decoded, so there is never an empty frame while he takes over.
     const still = slot.querySelector(':scope > img');
     try {
-      const rodo = new window.Rodo(slot, { ...CALM, width, floor: slot.dataset.floor !== 'off' });
+      const rodo = new window.Rodo(slot, { ...CALM, ...look(), width, floor: slot.dataset.floor !== 'off' });
       const fur = rodo.root.querySelector('.rodo-body');
       const swap = () => still?.remove();
       if (fur?.decode) fur.decode().then(swap, swap); else swap();
@@ -59,6 +61,18 @@
       mount(slot);
     }
   }
+
+  // Admin chose another Rodo while this page was open: rodo-theme.js has loaded his picture; rebuild each one.
+  addEventListener('rodo-theme', () => {
+    document.querySelectorAll('.rodo-live[data-rodo-mounted]').forEach(slot => {
+      const old = slot.rodo; if (!old) return;
+      try {
+        slot.rodo = new window.Rodo(slot, { ...CALM, ...look(), width: old.o.width, floor: slot.dataset.floor !== 'off' });
+        old.destroy();
+        requestAnimationFrame(() => slot.rodo.readSurface());
+      } catch (error) { slot.rodo = old; }
+    });
+  });
 
   const start = () => {
     scan(document.body);

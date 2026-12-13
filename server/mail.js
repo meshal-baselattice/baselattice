@@ -95,7 +95,7 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const biz = business || 'your business';
   site ||= (() => { try { return new URL(link).origin; } catch { return SITE(); } })();
-  const how = 'Start with what your business does and one thing you’d like to work through. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
+  const how = 'Start with what your business does: what you sell, who buys from you and how a normal order runs. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
   const saved = 'The answers you send are saved. Keep the private planning link shown in your conversation so you can return later.';
   const access = 'Your plan and workspace are free during early access. No payment details needed.';
 
@@ -177,14 +177,14 @@ Thanks for requesting early access to Rodo for ${biz}.
 
 We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.
 
-Rodo is your AI business companion. When you get started, bring one decision or recurring problem you’d like to work through. Real examples and rough figures are enough.
+Rodo is your AI business companion. When you get started, he will ask about your business in plain words. A rough idea of how things run day to day is plenty.
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title: 'Your request is in.', preheader, body: `
 <p style="${P}">${esc(hi)}</p>
 <p style="${P}">Thanks for requesting early access to ${rodo} for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b>.</p>
 <p style="${P}">We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.</p>
-<p style="${P}">${rodo} is your AI business companion. When you get started, bring one decision or recurring problem you’d like to work through. Real examples and rough figures are enough.</p>
+<p style="${P}">${rodo} is your AI business companion. When you get started, he will ask about your business in plain words. A rough idea of how things run day to day is plenty.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
   return { subject: 'We’ve received your Rodo access request', preheader, text, html };
 }
@@ -229,6 +229,28 @@ The BaseLattice team${textFooter(site)}`;
   return { subject: 'Your Rodo workspace sign-in link', preheader, text, html };
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
+
+/* Sent when the first draft of the plan is written, to owners who set a sign-in while they waited. */
+export function renderPlanReady({ name, business, link, site = SITE() }) {
+  const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
+  const title = 'Your plan is ready.';
+  const text = `${hi}
+
+Rodo has written the plan for ${business || 'your business'}. Have a look, check what he understood, and confirm it to open your workspace.
+
+Review my plan: ${link}
+
+Sign in with the email and password you chose while the plan was being written.
+
+BaseLattice`;
+  const html = wrap({ site, title, eyebrow: 'Your plan', preheader: 'Rodo has written your plan. Sign in to review it.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">Rodo has written the plan for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b>. Have a look, check what he understood, and confirm it to open your workspace.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">Review my plan &rarr;</a></td></tr></table>
+<p style="${P};margin-bottom:0">Sign in with the email and password you chose while the plan was being written.</p>` });
+  return { subject: 'Your BaseLattice plan is ready', text, html };
+}
+export const sendPlanReady = ({ to, ...rest }) => send({ to, ...renderPlanReady(rest) });
 
 export function notifyAdminOfImport(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });

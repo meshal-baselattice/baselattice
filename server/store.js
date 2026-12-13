@@ -276,6 +276,11 @@ export async function pilotForEmail(email) {
   const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
   return it?.session_id && await getSession(it.session_id) ? getPilot(it.session_id) : null;
 }
+/* The onboarding an email signs in to, also before its workspace exists (owner sign-in while the plan is written). */
+export async function sessionIdForEmail(email) {
+  const it = await kv.get('PILOT_EMAIL', sha256(email.toLowerCase()), { consistent: true });
+  return it?.session_id && await getSession(it.session_id) ? it.session_id : null;
+}
 /* Pilot sign-in: a readable address and an optional owner-chosen password (hash only). */
 export const getPilotLogin = async id => { const it = await kv.get(`S#${id}`, 'P#LOGIN', { consistent: true }); return it && strip(it); };
 export async function claimPilotSlug(slug, id) {
@@ -309,6 +314,17 @@ export const refundAssistantCredit = (id, n = 1) => kv.update(`S#${id}`, 'A#CRED
 export async function grantAssistantCredits(id, n, base) {
   await ensureAssistantCredits(id, base);
   return strip(await kv.update(`S#${id}`, 'A#CREDITS', { add: { left: n, granted: n }, remove: ['requested_at'] }, [{ exists: true }]));
+}
+/* Rodo's allowance resets each month: on the first use in a new month, credits left are raised to the
+   monthly base (an admin top-up above the base is kept). Only one reset per month can succeed. */
+export async function refreshMonthlyCredits(id, base, period) {
+  for (let i = 0; i < 3; i++) {
+    const c = await assistantCredits(id);
+    if (!c || c.period === period) return c;
+    try { return strip(await kv.update(`S#${id}`, 'A#CREDITS', { set: { period, left: Math.max(c.left ?? 0, base), period_started_at: now() } }, [{ exists: true }, { attr: 'period', ne: period }, { attr: 'left', eq: c.left }])); }
+    catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
+  }
+  return assistantCredits(id);
 }
 export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
 /* Clear chat hides earlier messages from the chat and from Rodo; they stay stored (and in data

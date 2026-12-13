@@ -1,0 +1,28 @@
+id,area,case,expected,automated,where
+Q1,Policy,Hint 1 on module needing ai_generation,Level review,yes,test/made.test.js
+Q2,Policy,Hint 3 on plain module,Level instant,yes,test/made.test.js
+Q3,Policy,Unknown capability id,review / unsupported,yes,test/made.test.js
+Q4,Policy,Reminders essential,Level test,yes,test/made.test.js
+Q5,Policy,Failed or missing smoke test,Level test,yes,test/made.test.js
+Q6,Policy,Non-essential social_publish,Module instant; feature held at review,yes,test/made.test.js
+Q7,Policy,Metered capability,cost check fails,yes,test/made.test.js
+Q8,Smoke,Document mentions missing field,smoke fails with field name,yes,test/made.test.js
+Q9,Lifecycle,First design,Clients/Contracts/Notes ACTIVE; Subscriptions TEST_MODE,yes,test/made.test.js
+Q10,Sandbox,Record created in preview,sandbox true,yes,test/made.test.js
+Q11,Sandbox,Approve preview,ACTIVE; sample records deleted,yes,test/made.test.js
+Q12,Lifecycle,Approve a live module,409,yes,test/made.test.js
+Q13,Lifecycle,Disable then add record,404; enable restores,yes,test/made.test.js
+Q14,Lifecycle,Rollback without previous,409,yes,test/made.test.js
+Q15,Versioning,Redesign live Level 1 module,version 2; rollback to 1,yes,test/made.test.js
+Q16,Locking,Stale module revision,WorkspaceConflict,yes,test/made.test.js
+Q17,Review,Image studio design,REVIEW_REQUIRED; no records; no sample,yes,test/made.test.js
+Q18,Review,Send to team,change_request created first; AWAITING_INTERNAL_REVIEW,yes,test/made.test.js
+Q19,Review,Admin accepts,APPROVED; activate still refused,yes,test/made.test.js
+Q20,Features,Ask team for held feature,feature marked requested; one request,yes,test/made.test.js
+Q21,Isolation,Other workspace acts on module,404,yes,test/made.test.js
+Q22,Records,Bad email; unknown field; bad link; stale revision,400/400/400/409,yes,test/made.test.js
+Q23,Regression,Full Pilot suite (Node 20),217 pass,yes,npm test
+Q24,UI,Cards desktop and phone,Status word right; one line; full-width action,manual (headless Chrome),local 3190
+Q25,UI,Preview banner and sample rows,Dashed banner; rows linked to real client,manual,local 3190
+Q26,UI,Live AI design on test,Valid needs; sensible levels,manual,test site after deploy
+Q27,Bundle,Lambda bundle loads,api and worker load; no deadlock,manual script,esbuild check

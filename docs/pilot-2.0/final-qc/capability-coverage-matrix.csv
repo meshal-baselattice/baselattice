@@ -1,0 +1,24 @@
+capability,state,implementation,tests,reusable_across_customers,notes
+records (lists/forms/links),implemented and tested,server/made.js recordValues; public/app/assets/made.js,test/made.test.js,yes (registry),11 field types
+period (start/end status),implemented and tested,made.js status(),made.test.js,yes,
+due (overdue),implemented and tested,made.js status(),scenarios S6,yes,
+document (print/PDF),implemented and tested,made.js docView/fill; smokeTest placeholders,made.test.js; RT4,yes,Browser print to PDF
+doc_style (colour),implemented and tested,designSpec color; CSS --doc-ink,S1; RT3,yes,new
+tiles (totals/counts),implemented and tested,designSpec tiles; tilesView,made.test.js tiles,yes,new
+csv_export,implemented; partially validated,made.js csv(),scenario S3 (policy only; download verified by code),yes,new; no date filter
+counts (period tiles),implemented,modulePage,manual screenshot,yes,
+sandbox preview,implemented and tested,records route sandbox flag; approve cleanup,made.test.js; RT7,yes,
+versioning/rollback,implemented and tested,place(); rollback action,made.test.js redesign test,yes,
+review requests,implemented and tested,requestReview; notifyChangeRequest,made.test.js; idempotency test,yes,
+admin review sync,implemented and tested,syncReviews,made.test.js,yes,Admin UI shows change requests (module/admin)
+reminders outside page,not implemented,—,—,—,registry: unsupported
+email (business),dependent on setup,mail.js (sign-in/notices only),—,—,needs verified sender
+files,unsupported,—,—,—,no storage
+image_edit,unsupported,—,—,—,
+ai_generation,dependent on unapproved services,—,—,—,
+scheduled_jobs,unsupported,worker exists for plans only,—,—,
+social_publish,dependent on unapproved services,—,—,—,
+payments / esign / account_control / external_api,unsupported,—,—,—,
+AI design budget,implemented and tested,ai.js assistantCall; store.reserveSpend,test/api.test.js:188,yes,
+per-role module access,not implemented,ownerOnly everywhere,—,—,
+cross-module rollups,not implemented,—,—,—,proposed Level 1 block

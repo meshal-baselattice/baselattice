@@ -8,6 +8,7 @@ let editing = null;      // section id being edited
 let sending = false;
 let generating = false;
 let answerDraft = '';
+let earlyAsk = false;     // owner tapped "Create my plan now" before Rodo had the full picture
 let uncertainAnswer = null, checkingAnswer = false, answerNotice = '';
 let dialogTrigger = null;
 let pilotLinkBusy = false;
@@ -106,7 +107,7 @@ async function checkGeneration() {
       if (!$('overlay').hidden) closeDialog();
       window.scrollTo(0, 0); render(); return;
     }
-    if ($('gen-status')) $('gen-status').textContent = 'Usually about a minute. You can close this page; your plan will be here when you come back.';
+    if ($('gen-status')) $('gen-status').textContent = genWaitText();
     if ($('gen-elapsed')) $('gen-elapsed').textContent = generationWaitTime();
     if ($('gen-connection')) $('gen-connection').hidden = true;
   } catch (error) {
@@ -116,6 +117,57 @@ async function checkGeneration() {
     generationCheckBusy = false;
     if (S?.status === 'generating' && lastApiStatus !== 401) pollTimer = setTimeout(checkGeneration, 4000);
   }
+}
+// While the plan is written: point the owner at setting their sign-in, so they can leave and come back.
+const genWaitText = () => S?.login?.hasPassword ? 'Usually about a minute. We’ll email you when it’s ready.' : 'Usually about a minute.';
+function genLoginHtml() {
+  const L = S.login || {};
+  if (L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p><b>Your sign-in is set.</b> We’ll email ${esc(L.email)} when your plan is ready. Come back any time and sign in with your email and password. You can close this page.</p></div>`;
+  return `<form class="gw-login" id="gen-login" novalidate>
+      <p class="gw-login-t"><b>Set your sign-in while you wait.</b> We’ll email you when your plan is ready, and you can come back any time with this email and password.</p>
+      <label class="vh" for="gl-email">Email</label>
+      <input id="gl-email" type="email" autocomplete="username" placeholder="Your email" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly aria-describedby="gl-email-note"' : 'required'}>
+      ${L.emailLocked ? '<span class="vh" id="gl-email-note">This is the email you registered with.</span>' : ''}
+      <label class="vh" for="gl-pass">Password</label>
+      <input id="gl-pass" type="password" autocomplete="new-password" minlength="10" placeholder="Choose a password (10+ characters)" required>
+      <button class="btn" id="gl-save" type="submit">Save my sign-in</button>
+      <p class="msg err" id="gl-err" role="alert" hidden></p>
+    </form>`;
+}
+function bindGenLogin() {
+  const form = $('gen-login'); if (!form || form.tagName !== 'FORM') return;
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('gl-err'); err.hidden = true;
+    const btn = $('gl-save'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      const r = await api('/api/session/login-setup', { email: $('gl-email').value.trim(), password: $('gl-pass').value });
+      S = { ...S, login: r.login };
+      form.outerHTML = genLoginHtml();
+      if ($('gen-status')) $('gen-status').textContent = genWaitText();
+    } catch (error) { err.textContent = error.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Save my sign-in'; }
+  });
+}
+// A few short reads Rodo picks for businesses like this one, so the wait is worth something.
+let readTick = 0;
+const READ_KIND = { idea: 'Idea', pattern: 'Common pattern', watch: 'Worth watching' };
+async function loadWaitReads() {
+  try {
+    const { reads } = await api('/api/session/wait-reads');
+    const box = $('gen-reads'); if (!box || !reads?.length) return;
+    // One read at a time, changing every 9 seconds (or with the dots); still under reduced motion.
+    let at = 0;
+    const show = i => {
+      at = (i + reads.length) % reads.length; const r = reads[at];
+      box.querySelector('.gw-read').innerHTML = `<span class="gw-read-k">${esc(READ_KIND[r.kind] || 'Idea')}</span><h3>${esc(r.title)}</h3><p>${esc(r.text)}</p>`;
+      box.querySelectorAll('[data-read]').forEach(d => d.setAttribute('aria-current', String(Number(d.dataset.read) === at)));
+    };
+    box.innerHTML = `<p class="gw-reads-h">While you wait · ${Voice.NAME}’s picks for businesses like yours</p><article class="gw-read" aria-live="polite"></article>${reads.length > 1 ? `<div class="gw-dots">${reads.map((_, i) => `<button type="button" data-read="${i}" aria-label="Read ${i + 1} of ${reads.length}"></button>`).join('')}</div>` : ''}`;
+    box.querySelectorAll('[data-read]').forEach(d => d.addEventListener('click', () => { show(Number(d.dataset.read)); clearInterval(readTick); }));
+    show(0); box.hidden = false;
+    clearInterval(readTick);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) readTick = setInterval(() => { if (!$('gen-reads')) return clearInterval(readTick); show(at + 1); }, 9000);
+  } catch { /* the wait still works without them */ }
 }
 function renderGenerating() {
   stepper(3);
@@ -132,14 +184,18 @@ function renderGenerating() {
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-hd-medium.webp" width="640" height="800" alt=""></span></span>
         <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Writing your plan'}</h2>
-        <p class="gw-sub" id="gen-status" role="status" aria-live="polite">Usually about a minute. You can close this page; your plan will be here when you come back.</p>
+        <p class="gw-sub" id="gen-status" role="status" aria-live="polite">${genWaitText()}</p>
         <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
         <p class="msg" id="gen-connection" hidden></p>
+        <div class="gw-reads" id="gen-reads" hidden></div>
+        ${genLoginHtml()}
       </div>
       <div class="gw-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></div>
     </section></div>`;
   bindDeckHead();
   $('gen-check').addEventListener('click', checkGeneration);
+  bindGenLogin();
+  loadWaitReads();
   $('gen-later').addEventListener('click', () => $('save-exit').click());
   clearTimeout(pollTimer);
   pollTimer = setTimeout(checkGeneration, 4000);
@@ -336,10 +392,24 @@ function renderInterview() {
   }).join('');
   shownMsgs = S.messages.length;
   // One slim bar in the flow above the message box, so it never covers the conversation.
-  const gen = S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
+  // Before Rodo has the full picture the owner may still create the plan, but the bar says plainly that
+  // more answers make a stronger plan and names what is still open; the early button is quiet, and
+  // tapping it first asks once ("Keep chatting" is the main choice).
+  const open = S.sections.filter(x => x.status !== 'done').map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
+  const openList = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.length > 1 ? `${open.slice(0, -1).join(', ')} and ${open.at(-1)}` : open[0] || '';
+  const early = S.canGenerate && !finished ? (earlyAsk
+    ? `<div class="iv-ready is-early is-ask" role="status">
+        <p class="iv-ready-t"><b>${openList ? `Your plan will be thin on ${esc(openList)}.` : 'Your plan will have less detail.'}</b> A few more answers now make it sharper and let ${Voice.NAME} take on more for you.</p>
+        <div class="iv-ready-acts"><button class="iv-keep" id="keep-chatting" type="button">Keep chatting</button><button class="iv-early" id="generate" type="button" ${sending ? 'disabled' : ''}>Create it anyway</button></div>
+      </div>`
+    : `<div class="iv-ready is-early">
+        <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
+        <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my plan now</button>
+      </div>`) : '';
+  const gen = early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
       <p class="iv-ready-t">${finished ? 'All set. Your plan is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
       <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-    </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '';
+    </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
   const hello = `<div class="iv-hello">
@@ -353,7 +423,7 @@ function renderInterview() {
   // Progress: how much of the business picture Rodo has, so the conversation has a visible end.
   const answered = S.messages.filter(m => m.role === 'user').length;
   const pct = finished ? 100 : Math.min(S.canGenerate ? 95 : 85, Math.max(6, answered * 8, Math.round((done + started * 0.5) / (S.sections.length || 1) * 100)));
-  const idleLine = finished ? 'ready for your plan' : S.canGenerate ? 'enough for a first plan' : welcome ? 'here to help you plan' : 'learning your business';
+  const idleLine = finished ? 'ready for your plan' : S.canGenerate ? 'more answers, a stronger plan' : welcome ? 'here to help you plan' : 'learning your business';
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
   // One chat header, like a messenger: Rodo and his status on the left; progress, notes and close on the right.
   const ring = welcome ? '' : `<span class="iv-ring${finished ? ' is-done' : ''}" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" title="How much ${Voice.NAME} knows about your business"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle class="on" cx="18" cy="18" r="15.5" stroke-dasharray="${(pct / 100 * 97.4).toFixed(1)} 97.4"/></svg>${finished ? `<span class="vh">100%</span>${CHECK}` : `<span>${pct}%</span>`}</span>`;
@@ -468,7 +538,11 @@ function bindInterview() {
     $('answer')?.focus();
   });
   bindNotes();
-  $('generate')?.addEventListener('click', generate);
+  $('generate')?.addEventListener('click', e => {
+    if (e.currentTarget.dataset.early === 'ask') { earlyAsk = true; renderInterview(); $('keep-chatting')?.focus(); return; }
+    generate();
+  });
+  $('keep-chatting')?.addEventListener('click', () => { earlyAsk = false; renderInterview(); $('answer')?.focus(); });
   $('dictate')?.addEventListener('click', toggleDictation);
   bindHold(talkBtn);
   vnLoadMissing();
@@ -1597,7 +1671,33 @@ window.addEventListener('beforeunload', event => {
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
-  view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.status === 401 ? 'Use your invitation code, or open your private planning link.' : err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`;
+  if (err.status !== 401) { view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`; return; }
+  // Signed out: sign in with the email and password set while the plan was written.
+  const signin = new URLSearchParams(location.search).get('signin') || '';
+  view.innerHTML = `<div class="narrow card ob-signin"><h2>Sign in to your plan</h2>
+    <p class="sub">Use the email and password you set while ${Voice.NAME} wrote your plan.</p>
+    <form id="ob-login" novalidate>
+      <div class="field"><label for="ol-email">Email</label><input id="ol-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="ol-pass">Password</label><input id="ol-pass" type="password" autocomplete="current-password" required></div>
+      <p class="msg err" id="ol-err" role="alert" hidden></p>
+      <button class="btn block" id="ol-go" type="submit">Sign in</button>
+    </form>
+    <p class="sub" style="margin-top:14px">No sign-in yet? <a href="/start?invite=1">Enter your invitation code</a> or open your private planning link.</p></div>`;
+  $('ob-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = $('ol-email').value.trim(), password = $('ol-pass').value, out = $('ol-err');
+    out.hidden = true; $('ol-go').disabled = true;
+    try {
+      const r = await api('/api/session/login', { email, password, signin });
+      if (r.workspace) {
+        // The plan was confirmed: the workspace has its own sign-in with the same email and password.
+        await api('/api/pilot/login', { email, password, ...(r.slug ? { slug: r.slug } : {}) });
+        location.href = r.slug ? `/pilot/${r.slug}` : '/pilot'; return;
+      }
+      location.href = '/onboard';
+    } catch (error) { out.textContent = error.status === 401 ? 'That email and password don’t match.' : error.message; out.hidden = false; $('ol-go').disabled = false; }
+  });
+  $('ol-email').focus();
 });
 }
 

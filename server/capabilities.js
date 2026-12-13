@@ -1,0 +1,52 @@
+/* The capability registry (Pilot 2.0, 13 Dec 2026). What Rodo may build modules from, versioned.
+   Only capabilities marked approved may run. Anything Rodo names that is not here is "unsupported" until the
+   team adds it: discovering that a provider exists never makes it trusted.
+     availability  approved      tested here; runs today
+                   setup         a tested provider exists but needs connecting or configuring before use
+                   discoverable  a possible provider is known but has not been approved
+                   unsupported   needs new engineering, permissions or architecture
+     activation    instant       may switch on by itself when every check passes (Level 1)
+                   test          isolated preview first; the owner (or the team) approves (Level 2)
+                   review        never automatic; the team reviews cost, security and design (Level 3)
+     cost          included (part of the platform, bounded by existing limits) · metered (paid per use; needs a
+                   verified price and a budget) · unknown (treated as review). Prices are never guessed. */
+export const REGISTRY_VERSION = '2026-12-13.2';
+
+const C = (id, name, o) => ({ id, name, provider: 'BaseLattice', inputs: [], outputs: [], sensitivity: 'low', cost: 'included', testing: 'automatic', environments: ['dev', 'test', 'live'], ...o });
+export const CAPABILITIES = [
+  // Trusted building blocks: schema-driven records, drawn by the tested renderer (made.js).
+  C('records', 'Records you can add, edit, search and link', { availability: 'approved', activation: 'instant', description: 'Lists and forms drawn from a checked design; one stable table per workspace.', limits: { records_per_list: 2000 } }),
+  C('period', 'Start and end dates with active / ending soon / ended', { availability: 'approved', activation: 'instant', description: 'Status worked out in the page from two dates.' }),
+  C('due', 'Due dates that flag overdue items', { availability: 'approved', activation: 'instant', description: 'Status worked out in the page from a date and a done tick.' }),
+  C('document', 'Printable documents with your logo (save as PDF)', { availability: 'approved', activation: 'instant', description: 'A template filled from a record; the browser saves it as PDF. No server rendering.' }),
+  C('counts', 'Simple counts and status tiles', { availability: 'approved', activation: 'instant', description: 'Counts worked out in the page.' }),
+  // Exists in the platform, but anything that reaches people or runs on a timer is checked first.
+  // The page already shows "ending soon" and "overdue" from the period / due blocks (Level 1). Reminders that
+  // reach the owner outside the module page (Rodo's attention list, a notice) are not wired yet: listed honestly.
+  C('reminders', 'Reminders outside the module page (attention list, notices)', { availability: 'unsupported', activation: 'test', testing: 'customer', description: 'Not wired yet. In the module page, period and due dates already show ending soon and overdue.' }),
+  C('csv_export', 'Download a list as a spreadsheet (CSV)', { availability: 'approved', activation: 'instant', description: 'Made in the browser from records the owner can already see. Nothing leaves the workspace through the server.' }),
+  C('tiles', 'Totals and counts at the top of a list', { availability: 'approved', activation: 'instant', description: 'Counts and sums of an amount field, worked out in the page from the module’s own records.' }),
+  C('doc_style', 'Document colour and style', { availability: 'approved', activation: 'instant', description: 'A heading colour for printed documents.' }),
+  C('email', 'Sending email', { availability: 'setup', activation: 'review', sensitivity: 'medium', testing: 'team', description: 'Email is sent today for sign-in and plan notices only. Sending business email for an owner needs a verified sender and limits.' }),
+  // Not available yet. Rodo may propose them; the team decides.
+  C('files', 'Storing files (images, IDs, PDFs)', { availability: 'unsupported', activation: 'review', sensitivity: 'high', cost: 'metered', testing: 'team', description: 'No file storage yet. Needs storage, scanning, size limits and per-workspace isolation.' }),
+  C('image_edit', 'Editing images (background removal, resizing)', { availability: 'unsupported', activation: 'review', cost: 'unknown', testing: 'team', description: 'Needs file storage and an image service.' }),
+  C('ai_generation', 'AI-generated images or video', { availability: 'discoverable', activation: 'review', provider: 'Third party (not approved)', cost: 'unknown', testing: 'team', description: 'Paid per image or second; prices and providers not verified.' }),
+  C('ai_recurring', 'AI that runs by itself on a schedule', { availability: 'unsupported', activation: 'review', cost: 'metered', testing: 'team', description: 'Recurring paid AI work needs its own budget and limits.' }),
+  C('social_publish', 'Publishing to Instagram, YouTube or other social networks', { availability: 'discoverable', activation: 'review', provider: 'Meta / Google APIs (not approved)', sensitivity: 'medium', cost: 'unknown', testing: 'team', description: 'Needs account connection, provider app review and a timed job.' }),
+  C('scheduled_jobs', 'Actions that run at a set time', { availability: 'unsupported', activation: 'review', testing: 'team', description: 'Background jobs per module are not available yet.' }),
+  C('payments', 'Taking or sending payments', { availability: 'unsupported', activation: 'review', sensitivity: 'high', cost: 'metered', testing: 'team', description: 'Payment providers, fees and compliance need review.' }),
+  C('esign', 'Signing documents online', { availability: 'unsupported', activation: 'review', sensitivity: 'high', testing: 'team', description: 'Needs a signing flow with identity and audit evidence.' }),
+  C('external_api', 'Connecting to another system', { availability: 'unsupported', activation: 'review', sensitivity: 'medium', cost: 'unknown', testing: 'team', description: 'Every new connection is reviewed for credentials, data and cost.' }),
+  C('account_control', 'Locking or changing accounts automatically', { availability: 'unsupported', activation: 'review', sensitivity: 'high', testing: 'team', description: 'Irreversible actions on accounts need review.' }),
+];
+export const capability = id => CAPABILITIES.find(c => c.id === id) || null;
+/* What Rodo is shown when he designs: ids, names and whether they run today. */
+export const registryForPrompt = () => CAPABILITIES.map(c => `${c.id}: ${c.name} (${c.availability === 'approved' ? 'available' : c.availability === 'setup' ? 'needs setup' : 'not available yet'})`).join('; ');
+/* Every module uses the record blocks it was built from, whatever Rodo listed. */
+export function blocksOf(module) {
+  const ids = new Set(['records']);
+  for (const e of module.entities || []) { if (e.period) ids.add('period'); if (e.due) ids.add('due'); if (e.document) ids.add('document'); if (e.document?.color) ids.add('doc_style'); if (e.period) ids.add('counts'); if (e.tiles?.length) ids.add('tiles'); }
+  ids.add('csv_export');
+  return [...ids];
+}

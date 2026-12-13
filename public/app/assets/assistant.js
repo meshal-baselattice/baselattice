@@ -11,7 +11,7 @@
     send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
-  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
+  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request' };
   const NAME = R?.NAME || 'Assistant';
   const SPEAKER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 
@@ -379,7 +379,18 @@
     // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
     const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const n = (st.alerts || []).filter(a => !snoozed(a)).length;
-    const lines = [
+    // While modules are being agreed or prepared, Rodo leads the setup conversation instead of daily priorities.
+    const journey = window.BLWorkspace?.journey?.() || {}, setupStage = ['pilot', 'submitted', 'preparing', 'ready'].includes(journey.stage) ? journey.stage : '';
+    const readyBy = journey.estimateReadyBy ? new Date(`${journey.estimateReadyBy}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
+    const setupLines = {
+      pilot: ['Your workspace is ready. Let’s work out the tools and reports that fit your business.', 'Send me a sample invoice, stock list or a report you use today, and I’ll tell you what it shows. Or tell me how a normal day goes.', 'I’ll suggest modules, reports and daily questions. You add the ones that fit, then send them from Setup.'],
+      submitted: ['Thanks for sending your setup. The team is reviewing it and will send you an estimated timeline.', 'In the meantime, keep talking with me about your day-to-day work, ideas and plans. Get it out of your head and make room to focus on growth.'],
+      preparing: [`Your modules are being prepared${readyBy ? `, estimated ready by ${readyBy}` : ''}.`, 'Keep talking with me about your day-to-day work while you wait. Anything new you think of, I can note as a change request.'],
+      ready: ['Your modules are ready. Open Setup and tap “Start using my modules” to begin your three free months.'],
+    }[setupStage];
+    const SETUP_CHIPS = [['ask', 'Help me work out what I need', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'], ['file', 'Send a sample file', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5'], ['setup', 'See my setup', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11']];
+    const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
+    const lines = setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
       `${hello}! I’m ${NAME}.`,
       hasHistory ? 'What’s changed since last time? Tell me in your own words, or send me a file.' : 'Tell me what happened today in your own words, or send me a file. I’ll prepare it for you to check.',
       n ? `${n === 1 ? 'One thing needs' : `${n} things need`} your attention today. Tap “Show today’s priorities” and I’ll walk you through ${n === 1 ? 'it' : 'them'}.` : 'You can also ask me about your sales, stock, or who owes you.',
@@ -388,7 +399,7 @@
       <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
-      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${CHIPS.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : CHIPS).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <span class="rd-grow"></span>
@@ -491,7 +502,42 @@
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
     window.blLog?.('rodo_whatsapp_open');
   }
+  /* Setup requirements are checked one at a time, like the plan check: one card, a progress bar,
+     and a short line from Rodo as the owner goes. The lines are fixed text, so they use no credits. */
+  const REQ_KIND = { module: 'Module', workflow: 'Workflow', report: 'Report', question: `Question you will ask ${NAME}`, file: 'File or data needed', access: 'Team and access', open_question: 'Still to clarify' };
+  const isDeck = m => (m.actions || []).filter(a => a.type === 'requirement').length > 1;
+  function cheer(done, total) {
+    if (done === 0) return `Let’s check these together, one at a time. ${total} to go, it only takes a minute.`;
+    if (total - done === 1) return 'Last one. Nearly there.';
+    if (done === Math.ceil(total / 2)) return 'Halfway there. Thank you for your patience. This is what makes the setup fit your business.';
+    if (done === 1) return 'Good start. We’ll get this right together.';
+    if (total >= 10 && done % 5 === 0) return `${done} checked. You’re doing great, keep going.`;
+    return '';
+  }
+  function deckHtml(m) {
+    const reqs = m.actions.map((a, i) => [a, i]).filter(([a]) => a.type === 'requirement');
+    const total = reqs.length, done = reqs.filter(([a]) => a.state !== 'new').length, added = reqs.filter(([a]) => a.state === 'done').length;
+    const cur = reqs.find(([a]) => a.state === 'new');
+    // While checking, only the last 3 decisions stay in view, so a long setup never becomes a long list.
+    const decided = reqs.filter(([a]) => a.state !== 'new'), shown = cur ? decided.slice(-3) : decided, earlier = decided.length - shown.length;
+    const past = (earlier ? `<li class="more">+${earlier} earlier</li>` : '') + shown.map(([a]) => `<li class="${a.state === 'done' ? 'rq-ok' : 'rq-skip'}"><span aria-hidden="true">${a.state === 'done' ? '✓' : '–'}</span><b>${esc(a.fields?.title || a.summary)}</b><em>${a.state === 'done' ? 'Added' : 'Skipped'}</em></li>`).join('');
+    const bar = `<div class="rq-prog" role="progressbar" aria-label="Setup items checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${Math.round(done / total * 100)}%"></i></div>`;
+    if (!cur) return `<section class="rq-deck done">${bar}<ul class="rq-past">${past}</ul>
+      <p class="rq-cheer">All ${total} checked: ${added} added${total - added ? `, ${total - added} skipped` : ''}. Thank you for your patience. We worked this out together, and that’s what makes the setup right for you.</p>
+      <div class="ws-row"><a class="ws-btn primary small" href="#setup">Review and send from Setup</a></div></section>`;
+    const [a, i] = cur, f = a.fields || {}, line = cheer(done, total), saving = st.pendingAction === `${m.key}:${i}`;
+    return `<section class="rq-deck" aria-label="Check your setup, ${done + 1} of ${total}">${bar}${past ? `<ul class="rq-past">${past}</ul>` : ''}
+      ${line ? `<p class="rq-cheer">${esc(line)}</p>` : ''}
+      <div class="rq-card" data-action-key="${esc(m.key)}" data-action-index="${i}">
+        <p class="rq-k"><span>${esc(REQ_KIND[f.kind] || 'Add to your setup')}</span><span>${done + 1} of ${total}</span></p>
+        <h4>${esc(f.title || a.summary)}</h4>${f.details ? `<p class="rq-d">${esc(f.details)}</p>` : ''}
+        <p class="rq-q">Does this fit your business?</p>
+        <div class="rq-btns"><button type="button" class="ws-btn ghost" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button><button type="button" class="ws-btn primary" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${saving ? 'Saving…' : 'Yes, add it'}</button></div>
+        <button type="button" class="ws-link rq-change" data-ai="rq-change" data-t="${esc(f.title || a.summary)}" ${pending() ? 'disabled' : ''}>Change it</button>
+        ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</div></section>`;
+  }
   function msgHtml(m, mi) {
+    const deck = m.role !== 'user' && isDeck(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : (m.actions || []);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
@@ -499,8 +545,9 @@
       ${m.role !== 'user' ? (m.drafts || []).map((d, di) => draftHtml(d, mi, di)).join('') : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
-      ${(m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${(m.actions || []).length ? `<div class="ws-ai-acts">${m.actions.map((a, i) => `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+      ${deck ? deckHtml(m) : ''}
+      ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
+      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
         ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved after your approval' : 'Skipped; no record change'}</span>${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
@@ -647,19 +694,30 @@
       img.src = u;
     });
   }
+  /* Turn a chosen file into what the server reads: a spreadsheet as CSV text, a picture, or (where the
+     caller allows it, as the requirements interview does) a PDF. Throws a message for the owner. */
+  async function readAttachment(f, { pdf = false } = {}) {
+    if (f.size > 15e6) throw new Error('That file is too large. Attach one under 15 MB.');
+    const name = f.name.slice(0, 120);
+    try {
+      if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) return { name, kind: 'image', mediaType: 'image/jpeg', data: await shrinkPicture(f), label: 'Picture' };
+      if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); return { name, kind: 'table', text: table.text, cut: table.cut, label: `Excel · ${table.cut ? 'Limited extract' : `${table.rows} rows`}` }; }
+      if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const cut = text.length > 40000; return { name, kind: 'table', text: text.slice(0, 40000), cut, label: cut ? 'Spreadsheet · Limited extract' : `Spreadsheet · ${text.split(/\r?\n/).filter(Boolean).length} rows` }; }
+      if (pdf && (/\.pdf$/i.test(name) || f.type === 'application/pdf')) {
+        if (f.size > 1.1e6) throw new Error('That PDF is too large. Attach one under 1 MB, or a photo of the page.');
+        const bytes = new Uint8Array(await f.arrayBuffer()); let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { name, kind: 'pdf', mediaType: 'application/pdf', data: btoa(bin), label: 'PDF' };
+      }
+      if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read here. Save it as .xlsx or CSV and attach that.');
+      throw new Error(pdf ? 'Attach a CSV, Excel (.xlsx) or PDF file, or a picture.' : 'Attach a CSV or Excel (.xlsx) file, or a picture.');
+    } catch (e) { throw new Error(e.message === 'bad zip' ? 'We could not open that Excel file. Try saving it as CSV.' : e.message); }
+  }
   async function attachFile(f) {
     if (!f) return;
-    if (f.size > 15e6) { api.toast('That file is too large. Attach one under 15 MB.'); return; }
     st.reading = true; paint();
-    try {
-      const name = f.name.slice(0, 120);
-      if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) file = { name, kind: 'image', mediaType: 'image/jpeg', data: await shrinkPicture(f), label: 'Picture' };
-      else if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); file = { name, kind: 'table', text: table.text, cut: table.cut, label: `First worksheet · ${table.cut ? 'Limited extract' : `${table.rows} rows`}` }; }
-      else if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const cut = text.length > 40000; file = { name, kind: 'table', text: text.slice(0, 40000), cut, label: cut ? 'Spreadsheet · Limited extract' : `Spreadsheet · ${text.split(/\r?\n/).length} rows` }; }
-      else if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read here. Save it as .xlsx or CSV and attach that.');
-      else throw new Error('Attach a CSV or Excel (.xlsx) file, or a picture.');
-      window.blLog?.('assistant_attach', { l: file.kind });
-    } catch (e) { api.toast(e.message === 'bad zip' ? 'We could not open that Excel file. Try saving it as CSV.' : e.message); }
+    try { file = await readAttachment(f); window.blLog?.('assistant_attach', { l: file.kind }); }
+    catch (e) { api.toast(e.message); }
     finally { st.reading = false; paint(); host()?.querySelector('#ws-ai-text')?.focus(); }
   }
 
@@ -769,7 +827,7 @@
       st.pendingAction = null;
       paint();
       const action = [...(host()?.querySelectorAll('[data-action-key]') || [])].find(el => el.dataset.actionKey === key && el.dataset.actionIndex === String(i));
-      (saved ? action?.querySelector('.s') : action?.querySelector('[data-ai=apply]'))?.focus({ preventScroll: true });
+      (saved ? (action?.querySelector('.s') || host()?.querySelector('.rq-card [data-ai=apply], .rq-deck.done a')) : action?.querySelector('[data-ai=apply]'))?.focus({ preventScroll: true });
     }
   }
 
@@ -780,6 +838,11 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'setup-quick') {
+      if (t.dataset.k === 'ask') send('Help me work out which modules, reports and daily questions my business needs.');
+      else if (t.dataset.k === 'file') host()?.querySelector('#ws-ai-file')?.click();
+      else { if (!docked()) close(); location.hash = '#setup'; }
+    }
     else if (k === 'clear-chat') {
       if (pending() || !confirm(`Clear this chat with ${NAME}? Earlier messages are hidden from the chat and ${NAME} starts fresh. Records you saved are not changed.`)) return;
       try { await api.call('/api/assistant/clear', {}); st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; paint(); api.toast('Chat cleared.'); }
@@ -820,6 +883,7 @@
     else if (k === 'speak-stop') { const i = speakingIndex; speakingIndex = null; R?.hush(); paint(); host()?.querySelector(`[data-ai=speak][data-i="${i}"]`)?.focus({ preventScroll: true }); }
     else if (k === 'apply-all') applyAll(t.dataset.k);
     else if (k === 'ask-about') { const a = st.alerts[+t.dataset.i]; st.draft = a ? `About “${a.title}”: what should we do?` : ''; if (st.open === 'alerts') close(); if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
+    else if (k === 'rq-change') { st.draft = `Change “${t.dataset.t}”: `; if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'apply') act(t.dataset.k, +t.dataset.i, true);
     else if (k === 'dismiss') act(t.dataset.k, +t.dataset.i, false);
     else if (k === 'more') {
@@ -852,5 +916,5 @@
 
   // A new sign-in (another business) must not show the previous thread.
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
-  window.BLAssistant = { attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

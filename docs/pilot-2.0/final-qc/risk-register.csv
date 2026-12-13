@@ -1,0 +1,16 @@
+id,area,risk,severity,likelihood,control_now,residual,owner
+F1,honesty,Capability listed as available without implementation (reminders),critical,occurred,Downgraded to unsupported; feature held,low,Engineering
+F2,honesty,AI wording claims actions the blocks cannot do,medium,medium,Prompt rule; detail page lists real blocks,medium,Product
+F3,classification,Need not declared by AI (accounting/ledger) gives Level 1 records module,medium,medium,No formula engine so nothing wrong is computed beyond sums,medium,Engineering
+F4,security,Staff read access to module records,high,low,Owner-only GET,low (test pending),Engineering
+F5,security,Cross-tenant access,critical,low,Session pilot id; key prefix; RT8,low,Engineering
+F6,security,Code/markup injection via design,critical,low,Schema types; escaped render; colour regex; RT3,low,Engineering
+F7,security,CSV formula injection,medium,low,Leading quote for =+-@,low,Engineering
+F8,financial,AI design cost runaway,medium,low,reserveSpend + 6/h + 20/day,low,Engineering
+F9,financial,Paid capability activated without budget,critical,low,Registry cost != included forces review; activate re-checks,low,Engineering
+F10,reliability,Duplicate review requests,low,medium,Deterministic id,low,Engineering
+F11,reliability,Concurrent module edits,medium,medium,Revision checks; 409,low,Engineering
+F12,reliability,Sample records left after failed cleanup,low,low,Hidden from live; not counted in live limit,low,Engineering
+F13,UX,Customer expects Level 2 previews but none exist,medium,medium,Documented; roadmap,medium,Product
+F14,validation,Live AI not exercised by automated tests,high,certain,Schema + policy independent of AI; manual test on test site,medium,QA
+F15,ops,Deploy ships uncommitted work from other sessions,high,occurred,Noted to owner,high,Owner

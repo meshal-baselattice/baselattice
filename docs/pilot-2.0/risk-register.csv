@@ -1,0 +1,15 @@
+id,risk,likelihood,impact,control,owner,status
+R1,AI designs a module that claims to be safe but needs paid or unsupported services,high,high,Policy ignores level_hint; registry decides; unknown capability means review,Engineering,controlled
+R2,Guessed or example prices shown to customers,medium,high,Registry stores cost model only; UI says to be confirmed,Product,controlled
+R3,Sandbox sample data mixed with real records,medium,medium,sandbox flag; live screens filter it; approval deletes samples,Engineering,controlled
+R4,Two windows change the same module,medium,medium,Revision-checked writes; 409 with reload message,Engineering,controlled
+R5,Team approval taken as permission to switch on unsupported features,medium,high,activate re-runs decide and refuses review-level modules,Engineering,controlled
+R6,Cross-tenant data access,low,critical,Session-derived pilot id; S#pilot key prefix; tested 404,Engineering,controlled
+R7,AI cost runaway from repeated redesigns,medium,medium,reserveSpend budgets plus 6/hour and 20/day design limits,Engineering,controlled
+R8,Redesign silently breaks a live module,medium,high,Non-instant redesign waits in next; previous version kept for rollback,Engineering,controlled
+R9,Customer expects Instagram/YouTube publishing to work,high,medium,Planner live; publishing held back as feature with explicit not-available text,Product,controlled
+R10,Change request flood to the team,low,low,10 requests per day per workspace; one request per module or feature,Operations,controlled
+R11,Large module records (spec + history + previous) approach item size limits,low,medium,Spec limits (8 modules; 16 fields; 6000-char template); history capped at 40,Engineering,monitor
+R12,Mock AI hides real-model behaviour differences,medium,medium,Schema-validated output; verify on test with live AI before live,QA,open
+R13,Owner-only modules block team use,medium,low,Documented; per-role permissions on roadmap,Product,open
+R14,File storage requested for KYC documents,high,high,files is unsupported; help text says files cannot be stored yet,Product,open
