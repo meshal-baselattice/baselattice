@@ -108,3 +108,32 @@ test('the admin adds its own module through Rodo, then keeps records in it', asy
   assert.equal((await a(`/api/admin/modules/${key}/hide`, { hidden: true })).body.module.hidden, true);
   assert.equal((await a(`/api/admin/modules/${key}/records/${rec.body.record.id}`, undefined, 'DELETE')).status, 200);
 });
+
+test('New chat keeps the old one in past chats, and a past chat can be opened again or deleted', async () => {
+  const a = client();
+  await adminLogin(a);
+  await a('/api/admin/rodo/clear', {});
+  const before = (await a('/api/admin/rodo/chats')).body.chats.length;
+  await a('/api/admin/rodo/clear', {});
+  assert.equal((await a('/api/admin/rodo/chats')).body.chats.length, before, 'an empty chat is not kept');
+
+  await a('/api/admin/rodo/chat', { text: 'Any leads waiting?' });
+  await a('/api/admin/rodo/clear', {});
+  let chats = (await a('/api/admin/rodo/chats')).body.chats;
+  assert.equal(chats.length, before + 1);
+  assert.equal(chats[0].title, 'Any leads waiting?');
+  assert.equal(chats[0].count, 2);
+
+  await a('/api/admin/rodo/chat', { text: 'What did we spend this month?' });
+  const opened = await a(`/api/admin/rodo/chats/${chats[0].id}/open`, {});
+  assert.equal(opened.status, 200);
+  assert.equal(opened.body.messages[0].text, 'Any leads waiting?');
+  assert.equal((await a('/api/admin/rodo/chat')).body.messages[0].text, 'Any leads waiting?', 'it is the current chat now');
+  chats = (await a('/api/admin/rodo/chats')).body.chats;
+  assert.equal(chats[0].title, 'What did we spend this month?', 'the chat you were in is kept');
+  assert.ok(!chats.some(c => c.title === 'Any leads waiting?'));
+
+  assert.equal((await a(`/api/admin/rodo/chats/${chats[0].id}`, undefined, 'DELETE')).status, 200);
+  assert.equal((await a(`/api/admin/rodo/chats/${chats[0].id}/open`, {})).status, 404);
+  assert.equal((await a('/api/admin/rodo/chats')).body.chats.length, chats.length - 1);
+});

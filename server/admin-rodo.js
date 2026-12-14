@@ -7,7 +7,8 @@
    The admin's own modules are DATA, never code (docs/module-config/SPEC.md): a name, an icon from a
    fixed list and one list of records whose fields use the fixed field kinds of made.js. Rodo proposes
    a new module on an Allow card; designSpec checks it the same way it checks a client's design.
-   Settings: admin_chat (the thread), admin_modules (the modules), admin_records_<key> (their records). */
+   Settings: admin_chat (the thread), admin_chats (past chats: id, title, time, count) with each past
+   chat's messages in admin_chat_<id>, admin_modules (the modules), admin_records_<key> (their records). */
 import * as store from './store.js';
 import { assistantCall, aiEnabled } from './ai.js';
 import { designSpec, recordValues, FIELD_TYPES, ICONS } from './made.js';
@@ -15,7 +16,7 @@ import { wrap } from './http.js';
 import { costReport, onboardingToday } from './admin-costs.js';
 import { listClients, clientDetail, liveReport } from './admin-clients.js';
 
-const MAX_MESSAGES = 60, HISTORY = 12, MAX_MODULES = 12, MAX_RECORDS = 500;
+const MAX_MESSAGES = 60, HISTORY = 12, MAX_MODULES = 12, MAX_RECORDS = 500, MAX_PAST = 30;
 const BUILT_IN = new Set(['chat', 'costs', 'clients', 'live', 'requests', 'overview', 'onboardings', 'pilots', 'activity', 'cost', 'imports', 'invites', 'text', 'rodo', 'more']);
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const keyOf = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
@@ -27,6 +28,27 @@ const today = () => new Date().toISOString().slice(0, 10);
 /* ---------- storage ---------- */
 const chatOf = async () => (await store.getSetting('admin_chat', null))?.messages || [];
 const saveChat = messages => store.setSetting('admin_chat', { messages: messages.slice(-MAX_MESSAGES) });
+/* Past chats. New chat keeps the old one here (only if Meshal said something in it); opening a past chat
+   puts the current one here and brings that one back, so its Allow cards still work. Newest first. */
+const pastChats = async () => (await store.getSetting('admin_chats', null)) || [];
+async function keepChat(messages) {
+  const mine = messages.filter(m => m.role === 'me');
+  if (!mine.length) return;
+  const id = newId(), list = await pastChats();
+  await store.setSetting(`admin_chat_${id}`, { messages });
+  list.unshift({ id, title: clip(mine[0].text, 70), at: messages.at(-1)?.at || new Date().toISOString(), count: messages.length });
+  for (const old of list.splice(MAX_PAST)) await store.setSetting(`admin_chat_${old.id}`, null);
+  await store.setSetting('admin_chats', list);
+}
+async function takePast(id) {
+  const list = await pastChats(), i = list.findIndex(c => c.id === id);
+  if (i < 0) return null;
+  const messages = (await store.getSetting(`admin_chat_${id}`, null))?.messages || [];
+  list.splice(i, 1);
+  await store.setSetting('admin_chats', list);
+  await store.setSetting(`admin_chat_${id}`, null);
+  return messages;
+}
 export const adminModules = async () => (await store.getSetting('admin_modules', null)) || [];
 const saveModules = list => store.setSetting('admin_modules', list);
 const recordsOf = async key => (await store.getSetting(`admin_records_${key}`, null)) || [];
@@ -299,7 +321,19 @@ export function installAdminRodoRoutes({ app, needAdmin, anthropicCost }) {
     res.json({ cards: [cost, attention] });
   }));
   app.get('/api/admin/rodo/chat', needAdmin, wrap(async (req, res) => res.json({ messages: await ensureFresh() })));
-  app.post('/api/admin/rodo/clear', needAdmin, wrap(async (req, res) => { await saveChat([]); res.json({ messages: [] }); }));
+  // New chat: the current one moves to past chats.
+  app.post('/api/admin/rodo/clear', needAdmin, wrap(async (req, res) => { await keepChat(await chatOf()); await saveChat([]); res.json({ messages: [] }); }));
+  app.get('/api/admin/rodo/chats', needAdmin, wrap(async (req, res) => res.json({ chats: await pastChats() })));
+  app.post('/api/admin/rodo/chats/:id/open', needAdmin, wrap(async (req, res) => {
+    const current = await chatOf(), messages = await takePast(String(req.params.id));
+    if (!messages) return res.status(404).json({ error: 'That chat is no longer there.' });
+    await keepChat(current); await saveChat(messages);
+    res.json({ messages });
+  }));
+  app.delete('/api/admin/rodo/chats/:id', needAdmin, wrap(async (req, res) => {
+    if (!(await takePast(String(req.params.id)))) return res.status(404).json({ error: 'That chat is no longer there.' });
+    res.json({ chats: await pastChats() });
+  }));
 
   app.post('/api/admin/rodo/chat', needAdmin, wrap(async (req, res) => {
     const text = String(req.body?.text ?? '').replace(/\r/g, '').trim().slice(0, 2000);

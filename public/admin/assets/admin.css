@@ -402,6 +402,31 @@ a.rc-card:hover{border-color:var(--mute)}
 .rc-compose textarea{flex:1;min-height:36px;max-height:200px;padding:7px 0;border:0;background:none;color:var(--ink);font:inherit;resize:none;outline:none}
 .rc-compose button{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:var(--ink);color:var(--bg);cursor:pointer}
 .rc-fine{margin:8px 0 0;text-align:center;font-size:12px;color:var(--mute)}
+/* Top right: past chats (clock) and new chat; both round icon buttons. */
+.rc-acts{margin-left:auto;display:flex;gap:8px;flex:none}
+.rc-ico{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.rc-ico:hover{border-color:var(--mute)}
+.rc-ico[hidden]{display:none}
+/* Talk: the mic sits left of send; while listening it turns solid and a soft ring pulses. */
+.rc-compose .rc-mic{background:none;color:var(--ink)}
+.rc-compose .rc-mic.on{background:var(--ink);color:var(--bg);animation:rc-rec 1.6s ease-out infinite}
+@keyframes rc-rec{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--ink) 35%,transparent)}to{box-shadow:0 0 0 10px transparent}}
+@media (prefers-reduced-motion:reduce){.rc-compose .rc-mic.on{animation:none}}
+/* Past chats sheet. */
+.rc-past{list-style:none;margin:0;padding:0;display:grid}
+.rc-past li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.rc-past-open{flex:1;min-width:0;display:grid;gap:2px;padding:14px 4px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rc-past-open b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-past-open .sub{font-size:13px}
+.rc-past-del{flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer}
+.rc-past-del:hover{color:var(--ink)}
+/* Phone header: a smaller Rodo (still on the line: the seat follows --w) and a one-line subtitle. */
+.rc-who .rc-short{display:none}
+@media (max-width:640px){
+  .rc-top .rc-char.rodo-seat{--w:44px}
+  .rc-who .rc-long{display:none}
+  .rc-who .rc-short{display:inline}
+}
 @media (max-width:759px){
   .rc-new span{display:none}
   .rc-new{width:38px;padding:0;justify-content:center}
@@ -439,7 +464,20 @@ html{background:var(--bg)}
 body.on-chat{overflow:hidden}
 body.on-chat .app-main{height:100vh;height:100dvh;padding:0;display:flex;flex-direction:column;max-width:none}
 body.on-chat #dash,body.on-chat .adm-page{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:none}
-body.on-chat .admin-status{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:40;width:min(520px,calc(100% - 32px));margin:0;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+/* Chat toasts: a small pill just above the message box (admin.js sets --toast-bottom from the box),
+   centred, never over the header. Success is a solid pill with a tick and fades by itself; errors keep
+   a border and stay until the next message, with Try again when it helps. */
+body.on-chat .admin-status{position:fixed;left:var(--toast-x,50%);bottom:var(--toast-bottom,140px);top:auto;z-index:40;width:max-content;max-width:calc(100% - 32px);margin:0;
+  padding:10px 16px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:500;line-height:1.35;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);transform:translateX(-50%);animation:rc-toast .22s cubic-bezier(.2,.9,.25,1)}
+body.on-chat .admin-status:not(.err)::before{content:"";flex:none;width:16px;height:16px;margin-right:-4px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}
+body.on-chat .admin-status.busy::before{display:none}
+body.on-chat .admin-status.err{border-radius:16px;background:var(--card);color:var(--ink);border:1px solid var(--mute)}
+body.on-chat .admin-status .linkbtn{color:inherit}
+@keyframes rc-toast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){body.on-chat .admin-status{animation:none}}
 @media (max-width:759px){
   body.on-chat .app-main{padding-bottom:env(safe-area-inset-bottom,0px)}
 }

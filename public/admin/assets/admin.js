@@ -32,8 +32,11 @@ function notice(message, kind = 'success', retry = null) {
   box.classList.toggle('err', kind === 'error');
   box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   $('admin-status-text').textContent = message;
-  // On the chat page notices float over it and fade, so they never push the chat around.
+  // On the chat page notices float just above the message box and fade, so they never push the chat around.
   clearTimeout(notice.t);
+  box.classList.toggle('busy', /…$/.test(message));
+  const dock = document.querySelector('.rc-dock');
+  if (dock) { const r = dock.getBoundingClientRect(); box.style.setProperty('--toast-bottom', `${Math.max(16, innerHeight - r.top + 12)}px`); box.style.setProperty('--toast-x', `${r.left + r.width / 2}px`); }
   if (kind !== 'error' && document.body.classList.contains('on-chat')) notice.t = setTimeout(() => { box.hidden = true; }, 2500);
   retryAction = retry;
   $('admin-retry').hidden = !retry;

@@ -9,6 +9,8 @@
   const money = n => `$${Number(n || 0).toFixed(2)}`;
   const KIND = { text: 'Text', longtext: 'Long text', number: 'Number', money: 'Money', date: 'Date', email: 'Email', phone: 'Phone', url: 'Link', select: 'Choice', yesno: 'Yes / no' };
   const SUGGEST = ['What did we spend this month?', 'Who is onboarding now?', 'Any leads waiting?', 'How are my clients doing?', 'Add a module for suppliers'];
+  // Under his name: "typing…" while he answers; otherwise the long line on wide screens, a short one on phones.
+  const state = () => S.sending ? 'typing…' : '<span class="rc-long">your assistant · asks before changing anything</span><span class="rc-short">your assistant</span>';
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
   /* ---------- cards ---------- */
@@ -63,7 +65,7 @@
   function paint(c, { scroll = true } = {}) {
     const n = c.$('rc-thread');
     if (!n) return;
-    if (c.$('rc-state')) c.$('rc-state').textContent = S.sending ? 'typing…' : 'your assistant · asks before changing anything';
+    if (c.$('rc-state')) c.$('rc-state').innerHTML = state();
     if (c.$('rc-clear')) c.$('rc-clear').hidden = !S.messages?.length;
     n.innerHTML = threadHtml(c);
     bindThread(c);
@@ -142,16 +144,77 @@
   }
   const grow = box => { box.style.height = 'auto'; box.style.height = `${Math.min(200, box.scrollHeight)}px`; };
 
+  /* Past chats (the clock at the top right): a sheet listing earlier chats, newest first. Opening one
+     brings it back as the current chat; the chat you were in is kept in the list. */
+  async function pastChats(c, trigger) {
+    const sheet = list => `<div class="adm-dialog-head"><h2 id="dialog-title">Past chats</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
+      ${list.length ? `<ul class="rc-past">${list.map(p => `<li><button type="button" class="rc-past-open" data-open="${c.esc(p.id)}"><b>${c.esc(p.title)}</b><span class="sub">${c.esc(c.when(p.at))} · ${p.count} ${p.count === 1 ? 'message' : 'messages'}</span></button>
+        <button type="button" class="rc-past-del" data-del="${c.esc(p.id)}" aria-label="Delete this chat"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`).join('')}</ul>`
+        : '<p class="sub">No past chats yet. When you start a new chat, the one you were in is kept here.</p>'}`;
+    let list;
+    try { list = (await c.api('/api/admin/rodo/chats')).chats; } catch (e) { c.notice(e.message, 'error'); return; }
+    const dlg = c.openDialog(sheet(list), trigger);
+    const bind = () => {
+      dlg.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => c.action('rodo-open', b, async () => {
+        stopTalk();
+        S.messages = (await c.api(`/api/admin/rodo/chats/${encodeURIComponent(b.dataset.open)}/open`, {})).messages;
+        S.error = null; c.closeDialog(); paint(c);
+      }, '', 'Opening…')));
+      dlg.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => c.action('rodo-del', b, async () => {
+        list = (await c.api(`/api/admin/rodo/chats/${encodeURIComponent(b.dataset.del)}`, undefined, 'DELETE')).chats;
+        dlg.innerHTML = sheet(list); c.$('close')?.addEventListener('click', c.closeDialog); bind();
+      }, 'Chat deleted.', 'Deleting…')));
+    };
+    bind();
+  }
+
+  /* Talk instead of typing: the browser's own speech-to-text (Safari and Chrome) fills the message box
+     as you speak; nothing is sent until you tap send. No AI cost. Where the browser can't do it (or the
+     page is not https), the mic says why instead. */
+  const SR = window.isSecureContext !== false && (window.SpeechRecognition || window.webkitSpeechRecognition) || null;
+  let rec = null;
+  // Stopping drops any words still on their way, so a sent message never comes back into the box.
+  function stopTalk() { const r = rec; rec = null; if (!r) return; r.off?.(); try { r.stop(); } catch { /* already stopped */ } }
+  function talk(c) {
+    if (rec) { stopTalk(); return; }
+    const box = c.$('rc-input'), mic = c.$('rc-mic');
+    if (!box || !mic) return;
+    if (!SR) {
+      c.notice(window.isSecureContext === false ? 'Voice works only on a secure (https) link, like admin-test.baselattice.com. Type here for now.' : 'This browser can’t turn speech into text. Use Safari or Chrome, or type.', 'error');
+      return;
+    }
+    const r = new SR(); rec = r;
+    r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
+    const before = box.value.trim() ? `${box.value.trim()} ` : '';
+    const hint = box.placeholder;
+    const on = yes => { mic.classList.toggle('on', yes); mic.setAttribute('aria-pressed', String(yes)); mic.setAttribute('aria-label', yes ? 'Stop talking' : 'Talk'); box.placeholder = yes ? 'Listening… tap the mic to stop' : hint; };
+    r.off = () => on(false);
+    r.onresult = e => {
+      if (rec !== r) return;
+      let said = '';
+      for (const x of e.results) said += x[0].transcript;
+      box.value = before + said.trim(); S.draft = box.value; grow(box);
+    };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') c.notice('Allow the microphone for this site to talk to Rodo.', 'error');
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') c.notice('Could not hear that. Try again, or type.', 'error');
+    };
+    r.onend = () => { if (rec === r) { rec = null; on(false); } };
+    try { r.start(); on(true); } catch { rec = null; on(false); }
+  }
+
   (window.ADMIN_SPACES ||= []).push({
     key: 'chat', label: 'Rodo', order: -10,
-    leave: () => { S.rodo?.destroy(); S.rodo = null; },
+    leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
     render: c => `<div class="rc">
       <div class="rc-top"><button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button><div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="${c.esc(S.avatar || '/admin/assets/rodo.webp')}" alt="" width="373" height="520"></div>
-        <div class="rc-who"><b>Rodo</b><span id="rc-state">${S.sending ? 'typing…' : 'your assistant · asks before changing anything'}</span></div>
-        <button class="rc-new" type="button" id="rc-clear"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New chat</span></button></div>
+        <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
+        <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+        <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button></div></div>
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
       <div class="rc-dock"><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
         <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo, or tell him what to do">${c.esc(S.draft)}</textarea>
+        ${`<button class="rc-mic" type="button" id="rc-mic" aria-label="Talk" aria-pressed="false" title="Talk: your browser turns what you say into text"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`}
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
       <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div></div>`,
@@ -162,7 +225,10 @@
       c.$('rc-form').addEventListener('submit', e => { e.preventDefault(); send(c, box.value); });
       box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(c, box.value); } });
       box.addEventListener('input', () => { S.draft = box.value; grow(box); });
-      c.$('rc-clear').addEventListener('click', () => c.action('rodo-clear', c.$('rc-clear'), async () => { S.messages = (await c.api('/api/admin/rodo/clear', {})).messages; paint(c); c.$('rc-clear').hidden = true; }, 'New chat started.'));
+      c.$('rc-clear').addEventListener('click', () => c.action('rodo-clear', c.$('rc-clear'), async () => { stopTalk(); S.messages = (await c.api('/api/admin/rodo/clear', {})).messages; paint(c); c.$('rc-clear').hidden = true; }, 'New chat started. The last one is in past chats.'));
+      c.$('rc-past').addEventListener('click', e => pastChats(c, e.currentTarget));
+      c.$('rc-mic')?.addEventListener('click', () => talk(c));
+      c.$('rc-form').addEventListener('submit', stopTalk, true);
       bindThread(c);
       // His character in the header: the live Rodo clients see now (Rodo's look). He blinks, follows
       // the pointer, waves hello, thinks while answering and nods when he replies.
