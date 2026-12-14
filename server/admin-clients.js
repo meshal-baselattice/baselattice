@@ -82,7 +82,7 @@ const moduleView = m => ({
   entities: (m.spec?.entities || []).map(e => ({ name: e.plural || e.name, intro: e.intro || '', document: !!e.document?.on, fields: (e.fields || []).map(f => ({ label: f.label, type: f.type, list: !!f.list, required: !!f.required })) })),
 });
 
-async function clientDetail(id, req) {
+export async function clientDetail(id, req) {
   const s = await store.getSession(id);
   if (!s) return null;
   const [{ messages, frameworks }, pilot, login, records, profile, credits, rodoChat, notes, cost] = await Promise.all([
@@ -167,16 +167,45 @@ function mockComment(d) {
   };
 }
 
-export function installClientRoutes({ app, needAdmin }) {
-  app.get('/api/admin/clients', needAdmin, wrap(async (req, res) => {
-    const [sessions, notes, cost] = await Promise.all([store.listSessions(null), adminData(), monthCostBySession()]);
-    // Drop what the admin kept for clients that no longer exist (owners can delete their own data).
-    const ids = new Set(sessions.map(s => s.id));
-    for (const id of Object.keys(notes)) if (!ids.has(id)) await forgetClient(id);
-    const clients = await Promise.all(sessions.map(s => clientRow(s, req, cost, notes)));
-    clients.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    res.json({ clients, month: month() });
+/* Every client, newest activity first (the Clients list and Rodo both use it). */
+export async function listClients(req) {
+  const [sessions, notes, cost] = await Promise.all([store.listSessions(null), adminData(), monthCostBySession()]);
+  // Drop what the admin kept for clients that no longer exist (owners can delete their own data).
+  const ids = new Set(sessions.map(s => s.id));
+  for (const id of Object.keys(notes)) if (!ids.has(id)) await forgetClient(id);
+  const clients = await Promise.all(sessions.map(s => clientRow(s, req, cost, notes)));
+  return clients.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+}
+
+/* Who is onboarding now and in the last two days, today's onboarding cost against the cap, leads waiting. */
+export async function liveReport() {
+  const since = Date.now() - 48 * 3600e3, now = Date.now();
+  const sessions = (await store.listSessions(null)).filter(s => Date.parse(s.updated_at || s.created_at) >= since);
+  const rows = await Promise.all(sessions.map(async s => {
+    const [login, pilot] = await Promise.all([store.getPilotLogin(s.id).catch(() => null), store.getPilot(s.id)]);
+    const last = Date.parse(s.updated_at || s.created_at);
+    return { id: s.id, business: s.business_name || '', code: s.invite_code, status: s.status, created_at: s.created_at, updated_at: s.updated_at,
+      live: now - last < LIVE_MINUTES * 60e3 && !pilot, answers: s.turns || 0, notes: notesOf(s).length, usd: Math.max(0, s.spent_usd || 0),
+      ...stepsOf(s, { hasLogin: !!login?.email, hasPilot: !!pilot }) };
   }));
+  rows.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const requests = await store.listRequests(null);
+  return { now: new Date(now).toISOString(), liveMinutes: LIVE_MINUTES, sessions: rows, onboarding: await onboardingToday(), leadsWaiting: requests.filter(r => r.status === 'new').length };
+}
+
+/* The AI comment for one client (Clients screen and Rodo's "write a comment" action). */
+export async function writeComment(id, req) {
+  const d = await clientDetail(id, req);
+  if (!d) return null;
+  // Logged under "admin", so it is not counted as the client's own AI use.
+  const out = await assistantCall({ pilotId: 'admin', purpose: 'checkup', system: COMMENT_SYSTEM, schema: COMMENT_SCHEMA, messages: [{ role: 'user', content: commentInput(d) }], mock: () => mockComment(d) });
+  const comment = { headline: text(out.headline, 120), looking_for: text(out.looking_for, 600), verdict: ['good', 'watch', 'act'].includes(out.verdict) ? out.verdict : 'watch', why: text(out.why, 400), todo: (out.todo || []).slice(0, 5).map(t => text(t, 200)).filter(Boolean), at: new Date().toISOString() };
+  await saveClient(d.id, { comment });
+  return comment;
+}
+
+export function installClientRoutes({ app, needAdmin }) {
+  app.get('/api/admin/clients', needAdmin, wrap(async (req, res) => res.json({ clients: await listClients(req), month: month() })));
 
   app.get('/api/admin/clients/:id', needAdmin, wrap(async (req, res) => {
     const d = await clientDetail(String(req.params.id).slice(0, 40), req);
@@ -185,12 +214,8 @@ export function installClientRoutes({ app, needAdmin }) {
   }));
 
   app.post('/api/admin/clients/:id/comment', needAdmin, wrap(async (req, res) => {
-    const d = await clientDetail(String(req.params.id).slice(0, 40), req);
-    if (!d) return res.status(404).json({ error: 'That client no longer exists.' });
-    // Logged under "admin", so it is not counted as the client's own AI use.
-    const out = await assistantCall({ pilotId: 'admin', purpose: 'checkup', system: COMMENT_SYSTEM, schema: COMMENT_SCHEMA, messages: [{ role: 'user', content: commentInput(d) }], mock: () => mockComment(d) });
-    const comment = { headline: text(out.headline, 120), looking_for: text(out.looking_for, 600), verdict: ['good', 'watch', 'act'].includes(out.verdict) ? out.verdict : 'watch', why: text(out.why, 400), todo: (out.todo || []).slice(0, 5).map(t => text(t, 200)).filter(Boolean), at: new Date().toISOString() };
-    await saveClient(d.id, { comment });
+    const comment = await writeComment(String(req.params.id).slice(0, 40), req);
+    if (!comment) return res.status(404).json({ error: 'That client no longer exists.' });
     res.json({ comment });
   }));
 
@@ -232,18 +257,5 @@ export function installClientRoutes({ app, needAdmin }) {
   }));
 
   /* Live onboarding: who is talking to Rodo now and in the last two days, and today's cost against the cap. */
-  app.get('/api/admin/live', needAdmin, wrap(async (req, res) => {
-    const since = Date.now() - 48 * 3600e3, now = Date.now();
-    const sessions = (await store.listSessions(null)).filter(s => Date.parse(s.updated_at || s.created_at) >= since);
-    const rows = await Promise.all(sessions.map(async s => {
-      const [login, pilot] = await Promise.all([store.getPilotLogin(s.id).catch(() => null), store.getPilot(s.id)]);
-      const last = Date.parse(s.updated_at || s.created_at);
-      return { id: s.id, business: s.business_name || '', code: s.invite_code, status: s.status, created_at: s.created_at, updated_at: s.updated_at,
-        live: now - last < LIVE_MINUTES * 60e3 && !pilot, answers: s.turns || 0, notes: notesOf(s).length, usd: Math.max(0, s.spent_usd || 0),
-        ...stepsOf(s, { hasLogin: !!login?.email, hasPilot: !!pilot }) };
-    }));
-    rows.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    const requests = await store.listRequests(null);
-    res.json({ now: new Date(now).toISOString(), liveMinutes: LIVE_MINUTES, sessions: rows, onboarding: await onboardingToday(), leadsWaiting: requests.filter(r => r.status === 'new').length });
-  }));
+  app.get('/api/admin/live', needAdmin, wrap(async (req, res) => res.json(await liveReport())));
 }

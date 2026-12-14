@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin | BaseLattice</title>
-<meta name="claude:search" content="BaseLattice admin dashboard. Opens on running cost (AI and total, by source and period), then clients, live onboarding, AI spend today and this month against budget caps, average cost per onboarding, an AI on/off switch, editable limits, access requests, invite codes, onboarding sessions with tokens and cost, and a log of recent AI calls.">
+<meta name="claude:search" content="BaseLattice admin. Opens on a chat with Rodo that starts with running cost and what needs attention; Rodo answers with cards and asks before changing anything. A left menu holds cost (AI and total, by source and period), then clients, live onboarding, AI spend today and this month against budget caps, average cost per onboarding, an AI on/off switch, editable limits, access requests, invite codes, onboarding sessions with tokens and cost, and a log of recent AI calls.">
 <link rel="icon" href="/admin/assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,8 +18,9 @@
 </head>
 <body>
 <header class="nav">
-  <a class="brand" href="/"><img class="logo" src="/admin/assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"></a>
-  <span class="sub" style="margin-left:auto" id="admin-who">Admin</span>
+  <a class="brand" href="#chat" title="Rodo"><img class="logo" src="/admin/assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"><img class="rail-mark" src="/admin/assets/apple-touch-icon.png" width="180" height="180" alt=""></a>
+  <nav class="rail" id="rail-links" aria-label="Admin sections"></nav>
+  <span class="sub" id="admin-who" hidden>Admin</span>
   <button class="btn sm ghost" id="logout" type="button" hidden>Sign out</button>
 </header>
 <main class="app-main">
@@ -39,9 +40,11 @@
 <div class="overlay" id="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1" id="dialog" style="max-width:760px;max-height:90vh;overflow:auto"></div></div>
 <script src="/admin/assets/rodo-character.js" data-assets="/admin/assets/"></script>
 <!-- Admin spaces: each file adds one page to the menu (see the top of admin.js). -->
+<script src="/admin/assets/space-chat.js"></script>
 <script src="/admin/assets/space-costs.js"></script>
 <script src="/admin/assets/space-clients.js"></script>
 <script src="/admin/assets/space-live.js"></script>
+<script src="/admin/assets/space-modules.js"></script>
 <script src="/admin/assets/admin.js"></script>
 </body>
 </html>

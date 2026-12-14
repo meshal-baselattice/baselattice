@@ -69,13 +69,34 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
      { key, label, order, render(ctx) → html, mount(ctx), leave(), badge(ctx) }
    ctx (below) gives it the shared helpers. Nothing here changes when a space is added (ADM-6.1).
    The space with the lowest order opens first after sign-in: the cost dashboard (ADM-2). */
-const SPACES = (window.ADMIN_SPACES || []).slice().sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-const TABS = [
-  ...SPACES.map(x => [x.key, x.label]),
+const BUILT_SPACES = (window.ADMIN_SPACES || []).slice();
+const LEGACY = [
   ['overview', 'To do'], ['requests', 'Leads & requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI calls'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
+  ['cost', 'AI calls'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
 ];
-const HOME = TABS[0][0];
+let SPACES = [], TABS = [], MODS = [];
+/* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
+   generic screen (space-modules.js) from their config: never a hand-built page. */
+function setSpaces(mods = MODS) {
+  MODS = mods;
+  const made = mods.filter(m => !m.hidden && window.ADMIN_MODULE_SPACE).map(m => window.ADMIN_MODULE_SPACE(m));
+  SPACES = [...BUILT_SPACES, ...made].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+  TABS = [...SPACES.map(x => [x.key, x.label]), ...LEGACY];
+}
+setSpaces([]);
+const HOME = SPACES[0].key;
+/* The rail (left on desktop, bottom on phones): Rodo first, then the everyday spaces, the admin's
+   own modules, and More for everything else. Phones show the first four and More. */
+const RAIL = ['chat', 'costs', 'clients', 'live', 'requests'];
+const ICON = {
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>', costs: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
+  live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', requests: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', note: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>', shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.box}</svg>`;
 const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : HOME; };
 const spaceOf = key => SPACES.find(x => x.key === key) || null;
 let leaving = null;
@@ -113,7 +134,8 @@ async function api(url, body, method) {
 
 async function load({ throwOnFailure = false } = {}) {
   try {
-    D = await api('/api/admin/overview'); $('login').hidden = true; document.body.classList.remove('signing-in'); $('logout').hidden = false; render();
+    const [d, mods, look] = await Promise.all([api('/api/admin/overview'), api('/api/admin/modules').catch(() => ({ modules: MODS })), api('/api/admin/theme').catch(() => ({ theme: 'dark' }))]);
+    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); document.body.classList.add('has-rail'); render();
     sessionClock();
     if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
   }
@@ -601,8 +623,9 @@ function render() {
   $('dash').hidden = false;
   const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
   for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
-  $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
-    <div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
+  paintRail(t, badge);
+  document.body.classList.toggle('on-chat', t === 'chat');
+  $('dash').innerHTML = `<div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
   Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   $('dash').querySelectorAll('table').forEach(table => {
     const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim() || 'Actions');
@@ -614,8 +637,6 @@ function render() {
       cell.append(content);
     }));
   });
-  const nav = $('dash').querySelector('.adm-tabs'), current = nav.querySelector('[aria-current]');
-  if (current) nav.scrollLeft = Math.max(0, current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2);
   bind();
   space?.mount?.(ctx);
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
@@ -623,6 +644,38 @@ function render() {
   if (t === 'text') textTab();
   if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
 }
+function paintRail(t, badge) {
+  const label = k => TABS.find(x => x[0] === k)?.[1] || k;
+  const item = (k, l, ic, cls = '') => `<a href="#${k}" class="rail-i${k === t ? ' on' : ''}${cls}"${k === t ? ' aria-current="page"' : ''} title="${esc(l)}">${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
+  const mods = SPACES.filter(x => x.module);
+  const phoneMore = !RAIL.slice(0, 4).includes(t), more = !RAIL.includes(t) && !mods.some(m => m.key === t);
+  $('rail-links').innerHTML = RAIL.map((k, i) => item(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads' : label(k), k, i >= 4 ? ' rail-x' : '')).join('')
+    + mods.map(m => item(m.key, m.label, m.icon, ' rail-x')).join('')
+    + `<button type="button" class="rail-i${more ? ' on' : ''}${phoneMore ? ' on-sm' : ''}" id="rail-more" title="More">${icon('more')}<span>More</span></button>`;
+  $('rail-more').onclick = e => openMore(e.currentTarget, badge);
+}
+/* More: every page, the admin's own modules (hidden ones can come back), and signing out. */
+function openMore(trigger, badge = {}) {
+  const mods = MODS;
+  const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
+  openDialog(`<div class="adm-dialog-head"><h2 id="dialog-title">More</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
+    <div class="more-list">${row('chat', 'Rodo', 'chat')}${row('costs', 'Cost', 'costs')}${row('clients', 'Clients', 'clients')}${row('live', 'Live', 'live')}${row('requests', 'Leads & requests', 'requests')}</div>
+    <h3 class="more-h">Your modules</h3>
+    <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
+      ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
+    <h3 class="more-h">Everything else</h3>
+    <div class="more-list">${LEGACY.filter(([k]) => k !== 'requests').map(([k, l]) => row(k, l, 'doc')).join('')}</div>
+    <div class="more-foot"><span class="sub" id="more-who">${esc($('admin-who').textContent)}</span><button class="btn sm ghost" type="button" id="more-out">Sign out</button></div>`, trigger);
+  $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  $('dialog').querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
+    await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
+    await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
+  }, 'The module is back in your menu.')));
+  $('more-out').onclick = () => $('logout').click();
+}
+/* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
+function setTheme(theme) { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; }
+async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
 addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
@@ -874,7 +927,7 @@ function openDialog(html, trigger) {
 }
 const ctx = {
   $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
-  render: () => { if (D) render(); }, tab, overview: () => D, download: (name, content, type = 'text/plain;charset=utf-8') => {
+  render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, home: () => HOME, download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type }));
     a.download = name; document.body.append(a); a.click(); a.remove();
@@ -897,7 +950,8 @@ async function sessionClock() {
 /* Sign-in with the admin password; the session lasts 5 hours. */
 function showLogin(message) {
   D = null; A = null; P = null;
-  $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true; $('admin-who').textContent = 'Admin';
+  $('login').hidden = false; $('dash').hidden = true; $('admin-who').textContent = 'Admin';
+  document.body.classList.remove('has-rail', 'on-chat'); delete document.documentElement.dataset.theme; $('rail-links').innerHTML = '';
   document.body.classList.add('signing-in');
   if (message) { $('login-err').textContent = message; $('login-err').hidden = false; }
   $('pw').focus();
@@ -910,7 +964,7 @@ $('login-form').addEventListener('submit', async e => {
   button.disabled = true; button.textContent = 'Signing in…'; $('login-err').hidden = true;
   try {
     await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true;
-    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on cost (ADM-2)
+    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on Rodo, whose first card is cost (ADM-2)
     await load();
   } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
   finally { pending.delete('login'); button.disabled = false; button.textContent = 'Continue'; }
