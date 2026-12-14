@@ -137,3 +137,67 @@ test('New chat keeps the old one in past chats, and a past chat can be opened ag
   assert.equal((await a(`/api/admin/rodo/chats/${chats[0].id}/open`, {})).status, 404);
   assert.equal((await a('/api/admin/rodo/chats')).body.chats.length, chats.length - 1);
 });
+
+test('Rodo asks first, then offers options: ready now, now plus a build request, or build it first', async () => {
+  const a = client();
+  await adminLogin(a);
+  await a('/api/admin/rodo/clear', {});
+  const asked = (await a('/api/admin/rodo/chat', { text: 'Create a module to send a proposal to customers' })).body.messages[1];
+  assert.equal(asked.actions.length, 0, 'questions first, nothing proposed yet');
+  assert.match(asked.text, /\?/);
+
+  const plan = (await a('/api/admin/rodo/chat', { text: 'For the proposal: a PDF and send it by email please' })).body.messages[1];
+  assert.deepEqual(plan.actions.map(x => [x.option, x.kind, x.plan || '']), [[1, 'create_module', 'now'], [2, 'create_module', 'now_later'], [3, 'build_request', '']]);
+  assert.equal(new Set(plan.actions.map(x => x.group)).size, 1, 'one set of options');
+  assert.equal(plan.actions[0].module.item.document.name, 'Proposal', 'the PDF is ready now');
+  assert.match(plan.actions[0].summary, /Not included: send the proposal/);
+
+  // Choose option 2: the module is made, the email part goes to the team, the other options are set aside.
+  const two = plan.actions[1];
+  const made = await a(two.request.url, { proposal: two.id });
+  assert.equal(made.status, 200);
+  assert.equal(made.body.module.item.document.name, 'Proposal');
+  assert.equal((await a(`/api/admin/rodo/actions/${two.id}`, { status: 'done' })).status, 200);
+  const after = (await a('/api/admin/rodo/chat')).body.messages.at(-1).actions;
+  assert.deepEqual(after.map(x => x.status), ['skipped', 'done', 'skipped']);
+  assert.equal((await a(plan.actions[2].request.url, { proposal: plan.actions[2].id })).status, 409, 'a set-aside option cannot run');
+
+  const builds = (await a('/api/admin/rodo/builds')).body.builds;
+  assert.equal(builds[0].title, 'Proposals');
+  assert.equal(builds[0].module_key, 'proposals');
+  assert.deepEqual(builds[0].needs.map(n => [n.capability, n.readiness]), [['email', 'setup']]);
+  assert.equal(builds[0].ready_now, false);
+  const brief = (await a('/api/admin/rodo/brief')).body.cards[1];
+  assert.ok(brief.items.some(i => /build request/.test(i.label)), 'the team sees it under Needs you');
+  assert.equal((await a(`/api/admin/rodo/builds/${builds[0].id}`, { status: 'done' })).body.build.status, 'done');
+  assert.equal((await a(`/api/admin/rodo/builds/${builds[0].id}`, { status: 'maybe' })).status, 400);
+});
+
+test('Rodo tells Meshal what clients asked for: added for them, not possible yet, and requests waiting for him', async () => {
+  const a = client();
+  await adminLogin(a);
+  await a('/api/admin/rodo/clear', {});
+  const invite = await store.createInvite({ label: 'Ask Co', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString(), email: 'ask@example.com', name: 'Owner' });
+  const s = await store.createSession(store.randomToken(), invite.code, 'Ask Co');
+  await store.createPilot(s.id, { revision: 1, id: s.id, businessName: 'Ask Co', status: 'active', createdAt: new Date().toISOString() });
+  await store.wsCreate(s.id, { type: 'made_module', key: 'contracts', version: 1, status: 'ACTIVE', spec: { name: 'Contracts', purpose: 'Agreements with clients.', needs: [{ capability: 'esign', what: 'Clients sign online' }] } });
+  const cr = await store.wsCreate(s.id, { type: 'change_request', title: 'Barcode scan', details: 'Scan items at the door.', status: 'recorded' });
+
+  const brief = (await a('/api/admin/rodo/brief')).body.cards;
+  assert.ok(brief[1].items.some(i => /1 client request waits/.test(i.label)), 'Needs you says a request waits');
+  const card = brief.find(c => c.type === 'client_requests');
+  assert.ok(card, 'the brief shows what clients asked for');
+  assert.equal(card.waiting[0].title, 'Barcode scan');
+  const mod = card.modules.find(m => m.name === 'Contracts');
+  assert.equal(mod.state, 'added');
+  assert.deepEqual(mod.not_possible.map(n => n.what), ['Clients sign online'], 'and what is not possible yet');
+
+  const reply = (await a('/api/admin/rodo/chat', { text: 'What have clients asked for?' })).body.messages[1];
+  assert.equal(reply.cards[0].type, 'client_requests');
+  const p = reply.actions[0];
+  assert.equal(p.kind, 'accept_request');
+  assert.match(p.summary, /Ask Co gets this message/);
+  assert.equal((await store.wsGet(s.id, 'change_request', cr.id)).status, 'recorded', 'nothing changes before Allow');
+  assert.equal((await a(p.request.url, p.request.body, p.request.method)).status, 200);
+  assert.equal((await store.wsGet(s.id, 'change_request', cr.id)).status, 'accepted');
+});

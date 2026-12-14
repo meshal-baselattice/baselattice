@@ -20,7 +20,20 @@
         <div class="rc-big"><b class="mono">${money(x.total_usd)}</b><span class="sub">total</span><b class="mono">${money(x.ai_usd)}</b><span class="sub">AI</span></div>
         <div class="rc-rows">${x.sources.map(s => `<span>${c.esc(s.name)}</span><span class="mono">${money(s.usd)}</span>`).join('')}</div>
         <div class="sub">Onboarding today ${money(x.onboarding.usd)} of the ${money(x.onboarding.cap)} cap${x.onboarding.reached ? ' · <b>cap reached</b>' : ''}</div></a>`;
-      case 'attention': return `<div class="rc-card"><div class="rc-k">Needs you</div>${x.items.length ? `<ul class="rc-list">${x.items.map(i => `<li><a href="${c.esc(i.href)}">${c.esc(i.label)}</a></li>`).join('')}</ul>` : '<p class="sub">Nothing waiting. All calm.</p>'}</div>`;
+      case 'attention': return `<div class="rc-card"><div class="rc-k">Needs you</div>${x.items.length ? `<ul class="rc-list">${x.items.map(i => `<li>${i.say ? `<button type="button" class="rc-linkish" data-say="${c.esc(i.say)}">${c.esc(i.label)}</button>` : `<a href="${c.esc(i.href)}">${c.esc(i.label)}</a>`}</li>`).join('')}</ul>` : '<p class="sub">Nothing waiting. All calm.</p>'}</div>`;
+      // What clients asked for in their workspaces: requests waiting for Meshal's answer first, then
+      // modules added for them, with anything that is not possible yet and why.
+      case 'client_requests': {
+        const go = id => `#clients?record=${encodeURIComponent(id)}`;
+        const wait = x.waiting.map(r => `<li><a href="${go(r.client_id)}"><span><b>${c.esc(r.business)}</b> asked for ${c.esc(r.title)}${r.details ? `<br><span class="sub">${c.esc(r.details.slice(0, 140))}</span>` : ''}</span><span class="sub">${c.esc(r.status === 'reviewing' ? 'reviewing' : 'new')} · ${c.esc(c.when(r.at))}</span></a></li>`).join('');
+        const mods = x.modules.map(m => `<li><a href="${go(m.client_id)}"><span><b>${c.esc(m.business)}</b> asked for ${c.esc(m.name)}<br><span class="sub">${c.esc(m.label)}${m.not_possible.length ? `. Not possible yet: ${m.not_possible.map(n => `${c.esc(n.what)} (${c.esc(n.why)})`).join('; ')}` : ''}</span></span><span class="sub">${c.esc(c.when(m.at))}</span></a></li>`).join('');
+        return `<div class="rc-card"><div class="rc-k">From clients</div>
+          ${wait ? `<p class="rc-sub-k">Waiting for your answer</p><ul class="rc-list">${wait}</ul>` : ''}
+          ${mods ? `<p class="rc-sub-k">Modules they asked for</p><ul class="rc-list">${mods}</ul>` : ''}
+          ${!wait && !mods ? '<p class="sub">Nothing from clients in the last 30 days.</p>' : ''}</div>`;
+      }
+      // What is waiting for the team; "ready now" once every part of it can be added without a developer.
+      case 'builds': return `<div class="rc-card"><div class="rc-k">Waiting to be built</div><ul class="rc-list">${x.builds.map(b => `<li><span><b>${c.esc(b.title)}</b>${b.ready_now ? ' <span class="rc-tag">ready now</span>' : ''}<br><span class="sub">${b.needs.map(n => `${c.esc(n.what || n.name)} (${c.esc(n.readiness === 'ready' ? 'ready now' : n.readiness === 'setup' ? 'needs setting up' : n.readiness === 'admin' ? 'built for clients' : 'not built yet')})`).join(' · ')}</span></span><span class="sub">${c.esc(c.when(b.at))}</span></li>`).join('') || '<li class="sub">Nothing waiting.</li>'}</ul></div>`;
       case 'clients': return `<div class="rc-card"><div class="rc-k">Clients</div><ul class="rc-list">${x.clients.map(k => `<li><a href="#clients?record=${encodeURIComponent(k.id)}"><span>${c.esc(k.business)}</span><span class="sub">${c.esc(k.step)} · ${money(k.month_usd)}</span></a></li>`).join('') || '<li class="sub">No clients yet.</li>'}</ul></div>`;
       case 'client': return `<a class="rc-card" href="#clients?record=${encodeURIComponent(x.id)}"><div class="rc-k">Client</div><b>${c.esc(x.business)}</b>
         <div class="rc-steps">${x.steps.map(s => `<i class="${s.done ? 'on' : ''}" title="${c.esc(s.label)}"></i>`).join('')}<span class="sub">${c.esc(x.step)}</span></div>
@@ -36,14 +49,17 @@
       default: return '';
     }
   };
-  const STATUS = { done: 'Done', denied: 'Not done', failed: 'Did not work' };
-  const actionCard = (c, a) => `<div class="rc-ask${a.status === 'pending' ? '' : ' decided'}" data-action="${c.esc(a.id)}">
-      <div class="rc-k">${a.status === 'pending' ? 'Rodo asks to' : c.esc(STATUS[a.status] || a.status)}</div>
+  const STATUS = { done: 'Done', denied: 'Not done', failed: 'Did not work', skipped: 'Not chosen' };
+  // Options (a.group) come in a set of up to three: one Choose each, picking one sets the others aside.
+  // The fields and the PDF show on the first option only, so the set stays short.
+  const actionCard = (c, a) => `<div class="rc-ask${a.status === 'pending' ? '' : ' decided'}${a.group ? ' rc-opt' : ''}" data-action="${c.esc(a.id)}">
+      <div class="rc-k">${a.status === 'pending' ? (a.group ? `Option ${a.option}` : 'Rodo asks to') : c.esc(STATUS[a.status] || a.status)}</div>
       <b>${c.esc(a.title)}</b><p class="sub">${c.esc(a.summary)}</p>
-      ${a.module ? `<div class="rc-fields">${a.module.item.fields.map(f => `<span>${c.esc(f.label)}<small>${c.esc(KIND[f.type] || f.type)}${f.options?.length ? `: ${c.esc(f.options.join(', '))}` : ''}</small></span>`).join('')}</div>` : ''}
-      ${a.status === 'pending' ? `<div class="rc-ask-btns"><button class="rc-allow" type="button" data-allow="${c.esc(a.id)}">Allow</button><button class="rc-deny" type="button" data-deny="${c.esc(a.id)}">Deny</button></div>` : ''}
+      ${a.module && (a.option || 1) === 1 ? `<div class="rc-fields">${a.module.item.fields.map(f => `<span>${c.esc(f.label)}<small>${c.esc(KIND[f.type] || f.type)}${f.options?.length ? `: ${c.esc(f.options.join(', '))}` : ''}</small></span>`).join('')}${a.module.item.document ? `<span>${c.esc(a.module.item.document.name)}<small>PDF</small></span>` : ''}</div>` : ''}
+      ${a.status === 'pending' ? `<div class="rc-ask-btns"><button class="rc-allow" type="button" data-allow="${c.esc(a.id)}">${a.group ? 'Choose this' : 'Allow'}</button>${a.group ? '' : `<button class="rc-deny" type="button" data-deny="${c.esc(a.id)}">Deny</button>`}</div>` : ''}
       ${a.status === 'failed' && a.error ? `<p class="sub">${c.esc(a.error)}</p>` : ''}
       ${a.status === 'done' && a.kind === 'create_module' ? `<a class="linkbtn" href="#m-${encodeURIComponent(a.module.key)}">Open ${c.esc(a.module.name)}</a>` : ''}
+      ${a.status === 'done' && a.build_id ? '<p class="sub">Sent to the team as a build request.</p>' : ''}
     </div>`;
   const text = (c, t) => c.esc(t).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
   // ChatGPT-style replies (full width, no picture); WhatsApp-style bubbles for Meshal, with the time.
@@ -67,7 +83,9 @@
     if (!n) return;
     if (c.$('rc-state')) c.$('rc-state').innerHTML = state();
     if (c.$('rc-clear')) c.$('rc-clear').hidden = !S.messages?.length;
+    const keep = n.scrollTop;
     n.innerHTML = threadHtml(c);
+    if (!scroll) n.scrollTop = keep;   // a decision repaints in place, it does not jump to the top
     bindThread(c);
     // Only the messages scroll; the header and the message box stay put.
     if (scroll) requestAnimationFrame(() => n.scrollTo({ top: n.scrollHeight, behavior: 'smooth' }));
@@ -109,18 +127,20 @@
       let status = 'denied', error = '';
       if (allow) {
         try {
-          const body = a.kind === 'create_module' ? { proposal: a.id } : a.request.body;
+          const body = ['create_module', 'build_request'].includes(a.kind) ? { proposal: a.id } : a.request.body;
           await c.api(a.request.url, body, a.request.method);
           status = 'done';
         } catch (e) { if (e.status === 401) throw e; status = 'failed'; error = e.message; }
       }
       const r = await c.api(`/api/admin/rodo/actions/${encodeURIComponent(id)}`, { status, error });
       Object.assign(a, r.action);
+      // A chosen option sets the others aside on the server; show that too.
+      if (a.group && status === 'done') S.messages = (await c.api('/api/admin/rodo/chat')).messages;
       if (a.kind === 'create_module' && status === 'done') await c.refreshModules();
       if (a.kind === 'set_theme' && status === 'done') c.setTheme(a.request.body.theme);
       paint(c, { scroll: false });
       if (status === 'failed') throw new Error(error);
-    }, allow ? 'Done.' : 'Left as it is.', allow ? 'Working…' : 'Saving…');
+    }, allow ? (a.kind === 'build_request' ? 'Sent to the team.' : 'Done.') : 'Left as it is.', allow ? 'Working…' : 'Saving…');
   }
   function bindThread(c) {
     const n = c.$('rc-thread');

@@ -35,6 +35,31 @@
     return out;
   }
 
+  /* The module's document (SPEC block "document"): its template filled from one record, on a clean
+     printable page with the BaseLattice logo. The browser saves it as PDF; nothing goes through the
+     server. Template: "# " title, "## " heading, blank lines between paragraphs, {{field_key}},
+     {{business}}, {{today}}. */
+  function printDoc(c, m, values) {
+    const doc = m.item.document;
+    const fill = t => c.esc(t).replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/gi, (_, k) => {
+      if (k === 'business') return 'BaseLattice';
+      if (k === 'today') return new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+      const f = m.item.fields.find(x => x.key === k);
+      return f ? c.esc(show(f, values[f.key])) : '';
+    });
+    const body = doc.template.split(/\n{2,}/).map(b => b.trim()).filter(Boolean).map(b =>
+      b.startsWith('## ') ? `<h2>${fill(b.slice(3))}</h2>` : b.startsWith('# ') ? `<h1>${fill(b.slice(2))}</h1>` : `<p>${fill(b).replace(/\n/g, '<br>')}</p>`).join('');
+    const w = window.open('', '_blank');
+    if (!w) { c.notice('Allow pop-ups for this site to make the PDF.', 'error'); return; }
+    w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${c.esc(doc.name)}</title>
+      <style>@page{margin:18mm}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;max-width:720px;margin:32px auto;padding:0 20px}
+      .logo{height:28px;margin-bottom:36px}h1{font-size:26px;margin:0 0 18px;color:${doc.color || '#000'}}h2{font-size:17px;margin:26px 0 8px;color:${doc.color || '#000'}}p{margin:0 0 12px}
+      .bar{position:sticky;top:0;display:flex;gap:10px;justify-content:flex-end;padding:10px 0;background:#fff}.bar button{font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
+      @media print{.bar{display:none}body{margin:0}}</style></head>
+      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/logo-lockup.png" alt="BaseLattice">${body}</body></html>`);
+    w.document.close();
+  }
+
   async function load(c, m) {
     const s = st(m.key);
     try { s.records = (await c.api(`/api/admin/modules/${encodeURIComponent(m.key)}/records`)).records; s.error = null; }
@@ -60,7 +85,7 @@
     const s = st(m.key), editing = !!record;
     const dlg = c.openDialog(`<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(editing ? m.item.name : m.item.add)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
       <form id="md-form" class="md-form">${m.item.fields.map(f => input(c, f, record?.values[f.key])).join('')}
-        <div class="adm-actions"><button class="btn" type="submit">${editing ? 'Save' : 'Add'}</button>${editing ? '<button class="linkbtn" type="button" id="md-del">Delete</button>' : ''}</div></form>`, trigger);
+        <div class="adm-actions"><button class="btn" type="submit">${editing ? 'Save' : 'Add'}</button>${editing && m.item.document ? `<button class="btn ghost" type="button" id="md-doc">${c.esc(m.item.document.name)} PDF</button>` : ''}${editing ? '<button class="linkbtn" type="button" id="md-del">Delete</button>' : ''}</div></form>`, trigger);
     const form = dlg.querySelector('#md-form');
     form.querySelector('input, textarea, select')?.focus();
     form.addEventListener('submit', e => {
@@ -72,6 +97,8 @@
         c.closeDialog(); paint(c, m);
       }, editing ? 'Saved.' : `${m.item.name} added.`);
     });
+    // Made from what is in the form now, so an edit shows before it is saved.
+    dlg.querySelector('#md-doc')?.addEventListener('click', () => printDoc(c, m, { ...record.values, ...valuesOf(form, m) }));
     dlg.querySelector('#md-del')?.addEventListener('click', e => {
       if (!confirm(`Delete this ${m.item.name.toLowerCase()}? This cannot be undone.`)) return;
       c.action(`md-del-${record.id}`, e.currentTarget, async () => {

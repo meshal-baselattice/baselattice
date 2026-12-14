@@ -420,6 +420,9 @@ a.rc-card:hover{border-color:var(--mute)}
 .rc-past-open .sub{font-size:13px}
 .rc-past-del{flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer}
 .rc-past-del:hover{color:var(--ink)}
+.rc-linkish{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.rc-sub-k{margin:10px 0 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.rc-tag{display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:500}
 /* Phone header: a smaller Rodo (still on the line: the seat follows --w) and a one-line subtitle. */
 .rc-who .rc-short{display:none}
 @media (max-width:640px){
