@@ -264,13 +264,13 @@ export function installOnboardingRoutes({ app }) {
   }));
 
   /* Start: is there room for a new conversation today? started: this device already has one. */
-  app.get('/api/start', wrap(async (req, res) => {
+  app.get('/api/session/start', wrap(async (req, res) => {
     const s = await loadSession(req).catch(() => null);
     res.set('cache-control', 'no-store').json({ open: await startOpen(), ...(s ? { started: { status: s.status } } : {}), message: START_FULL });
   }));
 
   /* Start a conversation with Rodo with no invitation code. A device that already has one carries on with it. */
-  app.post('/api/start', wrap(async (req, res) => {
+  app.post('/api/session/start', wrap(async (req, res) => {
     const mine = await loadSession(req).catch(() => null);
     if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` });
     if (await limited(req, 'start', 6, 3600e3)) return res.status(429).json({ error: 'Too many new conversations from here. Please try again later.' });
@@ -283,7 +283,7 @@ export function installOnboardingRoutes({ app }) {
   }));
 
   /* When today's conversations are full: name and contact details, saved as an access request. */
-  app.post('/api/start/lead', wrap(async (req, res) => {
+  app.post('/api/session/start/lead', wrap(async (req, res) => {
     if (await limited(req, 'start-lead', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
     const b = req.body || {};
     const r = { name: clean(b.name, 120), email: clean(b.email, 200).toLowerCase(), phone: clean(b.phone, 40), business: clean(b.business, 160), note: clean(b.note, 1500), offer: 'plan', source: 'start-full' };
@@ -321,7 +321,7 @@ export function installOnboardingRoutes({ app }) {
 
   /* Sign in with a code sent to the email: to the workspace when it exists, else back to the conversation.
      The reply never says whether the email is known. */
-  app.post('/api/signin/code', wrap(async (req, res) => {
+  app.post('/api/session/signin/code', wrap(async (req, res) => {
     if (await limited(req, 'signin-code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
     const email = clean(req.body?.email, 200).toLowerCase();
     if (!emailPattern.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
@@ -334,7 +334,7 @@ export function installOnboardingRoutes({ app }) {
     res.status(out.status || 200).json(out.body);
   }));
 
-  app.post('/api/signin/verify', wrap(async (req, res) => {
+  app.post('/api/session/signin/verify', wrap(async (req, res) => {
     if (await limited(req, 'signin-verify', 20, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
     const email = clean(req.body?.email, 200).toLowerCase();
     const id = emailPattern.test(email) ? await store.sessionIdForEmail(email).catch(() => null) : null;

@@ -28,8 +28,8 @@ function client() {
 
 test('Start opens a conversation with no code; a second Start carries on with it', async () => {
   const owner = client();
-  assert.equal((await owner('/api/start')).body.open, true);
-  const r = await owner('/api/start', {});
+  assert.equal((await owner('/api/session/start')).body.open, true);
+  const r = await owner('/api/session/start', {});
   assert.equal(r.body.ok, true);
   assert.match(r.body.resumeUrl, /\/resume\//);
   let s = (await owner('/api/session')).body;
@@ -38,9 +38,9 @@ test('Start opens a conversation with no code; a second Start carries on with it
   assert.equal(s.messages.length, 1, 'Rodo asks the first question');
   s = (await owner('/api/session/answer', { text: 'We sell office furniture to companies in Dubai.' })).body;
   assert.equal(s.answers, 1, 'the conversation runs with no invitation');
-  const again = await owner('/api/start', {});
+  const again = await owner('/api/session/start', {});
   assert.equal(again.body.resumed, true);
-  assert.equal((await owner('/api/start')).body.started.status, 'interview');
+  assert.equal((await owner('/api/session/start')).body.started.status, 'interview');
 });
 
 test('the daily onboarding limit turns Start into a contact form', async () => {
@@ -48,16 +48,16 @@ test('the daily onboarding limit turns Start into a contact form', async () => {
   await store.setSetting('limits', { ...limits, onboardingDailyUsd: 0 });
   try {
     const visitor = client();
-    assert.equal((await visitor('/api/start')).body.open, false);
-    const r = await visitor('/api/start', {});
+    assert.equal((await visitor('/api/session/start')).body.open, false);
+    const r = await visitor('/api/session/start', {});
     assert.equal(r.body.full, true);
     assert.match(r.body.message, /Leave your details/);
     assert.equal((await visitor('/api/session')).status, 401, 'no conversation was made');
 
-    assert.equal((await visitor('/api/start/lead', { name: 'Omar', email: 'bad', consent: true })).status, 400);
-    assert.equal((await visitor('/api/start/lead', { name: 'Omar', email: 'omar@example.com', phone: 'call me', consent: true })).status, 400);
-    assert.equal((await visitor('/api/start/lead', { name: 'Omar', email: 'omar@example.com' })).status, 400, 'consent needed');
-    assert.equal((await visitor('/api/start/lead', { name: 'Omar', email: 'Omar@Example.com', phone: '+971 50 123 4567', business: 'Omar Trading', consent: true })).body.ok, true);
+    assert.equal((await visitor('/api/session/start/lead', { name: 'Omar', email: 'bad', consent: true })).status, 400);
+    assert.equal((await visitor('/api/session/start/lead', { name: 'Omar', email: 'omar@example.com', phone: 'call me', consent: true })).status, 400);
+    assert.equal((await visitor('/api/session/start/lead', { name: 'Omar', email: 'omar@example.com' })).status, 400, 'consent needed');
+    assert.equal((await visitor('/api/session/start/lead', { name: 'Omar', email: 'Omar@Example.com', phone: '+971 50 123 4567', business: 'Omar Trading', consent: true })).body.ok, true);
     const saved = (await store.listRequests()).find(x => x.email === 'omar@example.com');
     assert.equal(saved.source, 'start-full');
     assert.equal(saved.phone, '+971 50 123 4567');
@@ -75,7 +75,7 @@ test('onboarding spend is kept per day', async () => {
 
 test('the owner confirms their email with a code at the end, then signs back in with a code', async () => {
   const owner = client();
-  await owner('/api/start', {});
+  await owner('/api/session/start', {});
   await owner('/api/session/consent', { agree: true });
   assert.equal((await owner('/api/session/details', { name: '', email: 'nadia@example.com' })).status, 400);
   assert.equal((await owner('/api/session/details', { name: 'Nadia', email: 'nope' })).status, 400);
@@ -96,23 +96,23 @@ test('the owner confirms their email with a code at the end, then signs back in 
 
   // Another phone: sign in with a code. Unknown emails get the same reply and no code.
   const phone = client();
-  const unknown = (await phone('/api/signin/code', { email: 'nobody@example.com' })).body;
+  const unknown = (await phone('/api/session/signin/code', { email: 'nobody@example.com' })).body;
   assert.deepEqual(unknown, { sent: true });
-  const code = (await phone('/api/signin/code', { email: 'nadia@example.com' })).body.devCode;
+  const code = (await phone('/api/session/signin/code', { email: 'nadia@example.com' })).body.devCode;
   assert.match(code, /^\d{6}$/);
-  const done = (await phone('/api/signin/verify', { email: 'nadia@example.com', code })).body;
+  const done = (await phone('/api/session/signin/verify', { email: 'nadia@example.com', code })).body;
   assert.deepEqual(done, { ok: true, workspace: false });
   assert.equal((await phone('/api/session')).body.id, (await owner('/api/session')).body.id);
 
   // The email cannot be taken by another conversation.
   const someone = client();
-  await someone('/api/start', {});
+  await someone('/api/session/start', {});
   assert.equal((await someone('/api/session/details', { name: 'X', email: 'nadia@example.com' })).status, 409);
 });
 
 test('five wrong codes use the code up', async () => {
   const owner = client();
-  await owner('/api/start', {});
+  await owner('/api/session/start', {});
   const { devCode } = (await owner('/api/session/details', { name: 'Sam', email: 'sam@example.com' })).body;
   const wrong = devCode === '000000' ? '111111' : '000000';
   let last;
