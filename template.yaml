@@ -88,6 +88,7 @@ Conditions:
   HasMailDomain: !And [!Condition HasDomain, !Condition HasMailFrom]
   HasMailDkimRecords: !And [!Condition HasMailDomain, !Condition HasZone]
   HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
+  HasMailAlert: !And [!Condition HasMailDomain, !Condition HasAlarm]
   HasWebsiteApi: !Not [!Equals [!Ref WebsiteApi, '']]
   HasPilotApi: !Not [!Equals [!Ref PilotApi, '']]
   HasAdminApi: !Not [!Equals [!Ref AdminApi, '']]
@@ -488,6 +489,88 @@ Resources:
     Condition: HasMailDomain
     Properties:
       EmailIdentity: !Ref DomainName
+      # Every email from the domain goes through this set, so bounces and complaints are
+      # reported without the apps having to name it.
+      ConfigurationSetAttributes: { ConfigurationSetName: !Ref MailConfigSet }
+
+  MailConfigSet:
+    Type: AWS::SES::ConfigurationSet
+    Condition: HasMailDomain
+    Properties:
+      ReputationOptions: { ReputationMetricsEnabled: true }
+      SendingOptions: { SendingEnabled: true }
+
+  # One email to AlarmEmail for each bounce or spam complaint. Its own topic and subscription,
+  # so the confirmation email is sent fresh when this is first deployed.
+  MailAlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasMailAlert
+    Properties:
+      DisplayName: BaseLattice email
+
+  MailAlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasMailAlert
+    Properties:
+      TopicArn: !Ref MailAlertTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  MailAlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Condition: HasMailAlert
+    Properties:
+      Topics: [!Ref MailAlertTopic]
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref MailAlertTopic
+            Condition: { StringEquals: { 'AWS:SourceAccount': !Ref AWS::AccountId } }
+
+  MailBounceComplaintEvents:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Condition: HasMailAlert
+    DependsOn: MailAlertTopicPolicy
+    Properties:
+      ConfigurationSetName: !Ref MailConfigSet
+      EventDestination:
+        Name: bounces-and-complaints
+        Enabled: true
+        MatchingEventTypes: [bounce, complaint]
+        SnsDestination: { TopicARN: !Ref MailAlertTopic }
+
+  # Early warning, well below the rates at which AWS reviews (5% / 0.1%) or pauses sending.
+  MailBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasMailAlert
+    Properties:
+      AlarmDescription: Over 3% of BaseLattice emails are bouncing. AWS reviews the account at 5%.
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.03
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MailAlertTopic]
+
+  MailComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasMailAlert
+    Properties:
+      AlarmDescription: Over 0.05% of BaseLattice emails were marked as spam. AWS reviews the account at 0.1%.
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.0005
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MailAlertTopic]
 
   MailDkimRecords:
     Type: AWS::Route53::RecordSetGroup
