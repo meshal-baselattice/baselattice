@@ -41,14 +41,23 @@ function apply(item, pk, sk, { set = {}, add = {}, remove = [] }) {
   return next;
 }
 
+/* DynamoDB refuses a key that is empty or not a string; the laptop store does the same, so tests
+   catch a lookup with a missing value (for example an onboarding begun with no invitation code). */
+function key(pk, sk) {
+  if (typeof pk !== 'string' || !pk || typeof sk !== 'string' || !sk) {
+    throw Object.assign(new Error('ValidationException: The provided key element does not match the schema'), { name: 'ValidationException' });
+  }
+}
+
 export function memoryKV() {
   const t = new Map();
   const part = pk => { if (!t.has(pk)) t.set(pk, new Map()); return t.get(pk); };
   const copy = x => (x ? structuredClone(x) : null);
   return {
     kind: 'memory',
-    async get(pk, sk) { return copy(t.get(pk)?.get(sk)); },
+    async get(pk, sk) { key(pk, sk); return copy(t.get(pk)?.get(sk)); },
     async put(item, { ifNotExists } = {}) {
+      key(item.pk, item.sk);
       const p = part(item.pk);
       if (ifNotExists && p.has(item.sk)) throw new ConditionFailed();
       p.set(item.sk, copy(Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined))));

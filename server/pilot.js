@@ -26,11 +26,16 @@ export function pilotView(pilot) {
   const completed = pilot.actions.filter(action => action.status === 'done').length;
   return { ...pilot, progress: { total, completed, percent: total ? Math.round(completed / total * 100) : 0 } };
 }
+/* Who the pilot belongs to: the email and name on the invitation (or its access request), or for a
+   conversation begun from Start (no invitation) the email the owner confirmed with a code. */
 async function registeredContact(owner) {
-  const invitation = await store.getInvite(owner.invite_code);
+  // No invitation code: DynamoDB refuses a lookup with an empty key, so never ask.
+  const invitation = owner.invite_code ? await store.getInvite(owner.invite_code) : null;
   const request = invitation?.request_id ? await store.getRequest(invitation.request_id) : null;
-  const email = clip(request?.email || invitation?.email, 200);
-  return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name, 120) };
+  const login = !invitation ? await store.getPilotLogin(owner.id).catch(() => null) : null;
+  const confirmed = login?.emailVerifiedAt ? login.email : '';
+  const email = clip(request?.email || invitation?.email || confirmed, 200);
+  return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name || owner.owner_name, 120) };
 }
 
 /* The plan's workflow steps usually start with the role that does them ("Sales lead fills…").
