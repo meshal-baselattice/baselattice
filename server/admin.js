@@ -334,6 +334,8 @@ export function installAdminRoutes({ app }) {
         const v = Number(b.limits[k]);
         if (b.limits[k] !== undefined && b.limits[k] !== '' && Number.isFinite(v) && v >= 0) cur[k] = v;
       }
+      // When the daily onboarding cap is reached: 1 = chats already going stop too, 0 = they can finish.
+      if (typeof b.limits.onboardingCapStopsChats === 'boolean') cur.onboardingCapStopsChats = b.limits.onboardingCapStopsChats ? 1 : 0;
       await store.setSetting('limits', cur);
     }
     res.json({ ok: true, aiEnabled: await aiEnabled(), limits: await effectiveLimits() });

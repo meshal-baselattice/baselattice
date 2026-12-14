@@ -81,20 +81,23 @@
     badge: () => (S.data?.sessions || []).filter(s => s.live).length,
     render(c) {
       const L = c.overview()?.limits || {}, cap = S.data?.onboarding?.cap ?? L.onboardingDailyUsd ?? 5;
+      const stops = S.data?.onboarding?.stopsChats ?? !!Number(L.onboardingCapStopsChats);
       return `<h1 class="adm-h1">Live onboarding</h1>
         <p class="sub">From the moment someone clicks Start until their pilot is created. Each dot is a step: started, chatting with Rodo, notes taken, plan made, details given, pilot created. Open one to watch the chat as it happens.</p>
         <div id="lv-body">${bodyHtml(c)}</div>
         <section class="adm-sec"><h2>Daily cap for onboarding chats</h2>
-          <p class="sub">No one pays yet, so onboarding chat cost is capped per day. When today’s cost reaches the cap, new onboarding chats stop until tomorrow and people are asked for their details instead; they show up under Leads &amp; requests. Chats already going can finish. (The stop itself is done by the onboarding app.)</p>
-          <form class="formrow" id="lv-cap"><div class="field"><label for="lv-cap-usd">Cap per day (US$)</label><input id="lv-cap-usd" type="number" min="0" step="0.5" value="${c.esc(cap)}"></div><button class="btn sm" type="submit">Save cap</button></form></section>`;
+          <p class="sub">No one pays yet, so onboarding chat cost is capped per day. When today’s cost reaches the cap, new onboarding chats stop until tomorrow and people are asked for their details instead; they show up under Leads &amp; requests. ${stops ? 'Chats already going stop too.' : 'Chats already going can finish.'} (The stop itself is done by the onboarding app.)</p>
+          <form class="formrow" id="lv-cap"><div class="field"><label for="lv-cap-usd">Cap per day (US$)</label><input id="lv-cap-usd" type="number" min="0" step="0.5" value="${c.esc(cap)}"></div>
+            <div class="field"><label for="lv-cap-stops">When the cap is reached</label><select id="lv-cap-stops"><option value="0"${stops ? '' : ' selected'}>Chats already going can finish</option><option value="1"${stops ? ' selected' : ''}>Stop chats already going too</option></select></div>
+            <button class="btn sm" type="submit">Save cap</button></form></section>`;
     },
     mount(c) {
       bindBody(c);
       if (!S.timer) start(c);
       document.getElementById('lv-cap')?.addEventListener('submit', e => {
         e.preventDefault();
-        const v = document.getElementById('lv-cap-usd').value;
-        c.action('lv-cap', e.target, async () => { await c.api('/api/admin/settings', { limits: { onboardingDailyUsd: v } }); await poll(c); }, 'Daily cap saved.');
+        const v = document.getElementById('lv-cap-usd').value, stops = document.getElementById('lv-cap-stops').value === '1';
+        c.action('lv-cap', e.target, async () => { await c.api('/api/admin/settings', { limits: { onboardingDailyUsd: v, onboardingCapStopsChats: stops } }); await poll(c); }, 'Daily cap saved.');
       });
     },
     leave() { stop(); stopWatch(); },

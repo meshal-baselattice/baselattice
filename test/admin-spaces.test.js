@@ -152,10 +152,19 @@ test('clients: list, one screen per client, AI comment, contract; live onboardin
   assert.equal(live.onboarding.cap, 5, 'US$5 a day unless the admin changes it');
   assert.ok(Math.abs(live.onboarding.usd - 0.4) < 1e-9);
   assert.equal(live.onboarding.reached, false);
-  await a('/api/admin/settings', { limits: { onboardingDailyUsd: 0.3 } });
+  // A conversation begun from Start has no invite code; its calls carry onboarding: 1 and count too.
+  await store.logCall({ session_id: 'a'.repeat(32), invite_code: null, onboarding: 1, purpose: 'interview', model: 'm', input_tokens: 1, output_tokens: 1, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0.1, ok: 1, mock: 0 }, null);
+  live = (await a('/api/admin/live')).body;
+  assert.ok(Math.abs(live.onboarding.usd - 0.5) < 1e-9, 'Start conversations count towards the cap');
+  assert.equal(live.onboarding.stopsChats, false, 'chats already going can finish unless the admin says otherwise');
+  await a('/api/admin/settings', { limits: { onboardingDailyUsd: 0.3, onboardingCapStopsChats: true } });
   live = (await a('/api/admin/live')).body;
   assert.equal(live.onboarding.cap, 0.3);
   assert.equal(live.onboarding.reached, true);
+  assert.equal(live.onboarding.stopsChats, true);
+  assert.equal((await store.getSetting('limits', {})).onboardingCapStopsChats, 1, 'stored as 1 or 0, as the onboarding app reads it');
+  await a('/api/admin/settings', { limits: { onboardingCapStopsChats: 'yes' } });
+  assert.equal((await store.getSetting('limits', {})).onboardingCapStopsChats, 1, 'only true or false changes it');
   assert.equal((await a('/api/admin/costs')).body.onboarding.reached, true);
   const watch = (await a(`/api/admin/sessions/${s.id}`)).body;
   assert.equal(watch.messages.length, 2);

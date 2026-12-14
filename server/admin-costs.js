@@ -51,14 +51,15 @@ async function loggedAi(from, to) {
   return { usd, calls };
 }
 
-/* Today's onboarding chat cost (calls made for an onboarding carry its invite code; Rodo's do not). */
+/* Today's onboarding chat cost. Onboarding calls carry onboarding: 1 (conversations begun from Start have
+   no invite code); older ones only their invite code. Rodo's workspace calls carry neither. */
 export async function onboardingToday() {
   const day = today();
   const calls = await store.callsThisMonth();
-  const usd = calls.filter(c => !c.mock && c.invite_code && String(c.created_at).startsWith(day)).reduce((a, c) => a + (c.cost_usd || 0), 0);
+  const usd = calls.filter(c => !c.mock && (c.onboarding || c.invite_code) && String(c.created_at).startsWith(day)).reduce((a, c) => a + (c.cost_usd || 0), 0);
   const L = await effectiveLimits();
   const cap = Number.isFinite(Number(L.onboardingDailyUsd)) && L.onboardingDailyUsd !== '' && L.onboardingDailyUsd != null ? Number(L.onboardingDailyUsd) : ONBOARDING_CAP_DEFAULT_USD;
-  return { day, usd: round(usd), cap, reached: usd >= cap };
+  return { day, usd: round(usd), cap, reached: usd >= cap, stopsChats: !!Number(L.onboardingCapStopsChats) };
 }
 
 export async function costReport({ from, to, anthropicCost, fresh = false }) {
