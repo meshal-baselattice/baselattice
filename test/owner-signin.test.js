@@ -36,7 +36,7 @@ test('owner sets a sign-in while the plan is written, then signs back in with it
   for (let i = 0; i < 5; i++) await owner('/api/session/answer', { text: `We arrange flowers for events, answer ${i + 1}.` });
 
   let s = (await owner('/api/session')).body;
-  assert.deepEqual(s.login, { email: null, emailLocked: false, hasPassword: false });
+  assert.deepEqual(s.login, { email: null, emailLocked: false, hasPassword: false, verified: false, name: null, phone: null });
   assert.equal((await owner('/api/session/login-setup', { email: 'lina@example.com', password: 'short' })).status, 400);
   assert.equal((await owner('/api/session/login-setup', { email: 'not-an-email', password: 'roses in the morning' })).status, 400);
 
@@ -49,7 +49,7 @@ test('owner sets a sign-in while the plan is written, then signs back in with it
   assert.deepEqual((await owner('/api/session/wait-reads')).body.reads, reads);
 
   const set = (await owner('/api/session/login-setup', { email: 'Lina@Example.com', password: 'roses in the morning' })).body;
-  assert.deepEqual(set.login, { email: 'lina@example.com', emailLocked: true, hasPassword: true });
+  assert.deepEqual(set.login, { email: 'lina@example.com', emailLocked: true, hasPassword: true, verified: false, name: null, phone: null });
   for (let i = 0; i < 50 && (await owner('/api/session')).body.status === 'generating'; i++) await sleep(50);
   s = (await owner('/api/session')).body;
   assert.equal(s.status, 'framework');

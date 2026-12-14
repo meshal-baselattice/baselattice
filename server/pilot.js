@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sendPilotAccess } from './mail.js';
-import { SESSION_COOKIE } from './http.js';
+import { SESSION_COOKIE, cookieOpts as httpCookieOpts } from './http.js';
 
 export const PILOT_LINK_MS = 5 * 60e3;
 export const PILOT_SESSION_MS = 12 * 3600e3;
@@ -129,6 +129,13 @@ export async function ensurePilotLogin(pilot) {
 export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
 
 const signature = value => crypto.createHmac('sha256', config.sessionSecret).update(`pilot:${value}`).digest('base64url');
+/* Signs the owner in to their workspace (the password sign-in and the emailed-code sign-in). */
+export async function signInToPilot(req, res, id) {
+  await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
+  const ms = sessionLength(req), expiresAt = Date.now() + ms;
+  res.cookie(COOKIE, signedCookie(id, expiresAt), { ...httpCookieOpts, maxAge: ms });
+  return new Date(expiresAt).toISOString();
+}
 function signedCookie(id, expiresAt) { const value = `${id}.${expiresAt}`; return `${value}.${signature(value)}`; }
 function readCookie(value) {
   if (typeof value !== 'string' || !/^[a-f0-9]{32}\.\d{10,16}\.[A-Za-z0-9_-]{43}$/.test(value)) return null;
@@ -248,10 +255,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const login = id ? await store.getPilotLogin(id) : null;
     const ok = await checkPassword(password, login?.hash);
     if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
-    await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
-    const ms = sessionLength(req), expiresAt = Date.now() + ms;
-    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: ms });
-    res.json({ ok: true, sessionExpiresAt: new Date(expiresAt).toISOString() });
+    res.json({ ok: true, sessionExpiresAt: await signInToPilot(req, res, id) });
   }));
   const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail });
   app.get('/api/pilot/login-details', needPilot, wrap(async (req, res) => {

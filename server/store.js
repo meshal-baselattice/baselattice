@@ -492,21 +492,33 @@ export const unlockSession = id => kv.update('SESSION', id, { remove: ['busy_unt
 /* Before a call: add its worst-case cost to today's, this month's and the session's spend,
    but only if none of them would go over its limit. All three change together or not at all,
    so parallel calls on different servers can never overspend. */
-export async function reserveSpend({ worst, sessionId, limits }) {
+export async function reserveSpend({ worst, sessionId, onboarding = false, limits }) {
   const r = { worst, day: `D#${day()}`, month: `M#${month()}`, sessionId };
   const list = [
     { pk: 'SPEND', sk: r.month, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.monthlyUsd - worst }] },
     { pk: 'SPEND', sk: r.day, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.dailyUsd - worst }] },
   ];
-  if (sessionId) list.push({ pk: 'SESSION', sk: sessionId, add: { spent_usd: worst }, cond: [{ exists: true }, { attr: 'spent_usd', missingOrLte: limits.sessionUsd - worst }] });
+  const codes = ['monthly', 'daily'];
+  // All onboardings together per day: held only when the admin chose that the limit stops chats already going.
+  if (onboarding && limits.onboardingCapStopsChats && Number.isFinite(limits.onboardingDailyUsd)) {
+    r.onboardingDay = `OD#${day()}`;
+    list.push({ pk: 'SPEND', sk: r.onboardingDay, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.onboardingDailyUsd - worst }] });
+    codes.push('onboarding_day');
+  }
+  if (sessionId) { list.push({ pk: 'SESSION', sk: sessionId, add: { spent_usd: worst }, cond: [{ exists: true }, { attr: 'spent_usd', missingOrLte: limits.sessionUsd - worst }] }); codes.push('onboarding'); }
   try { await kv.transact(list); }
   catch (e) {
     if (!(e instanceof ConditionFailed)) throw e;
-    if (e.index === 0) throw new LimitError('monthly', 'Monthly AI budget reached.');
-    if (e.index === 1) throw new LimitError('daily', 'Daily AI budget reached.');
-    throw new LimitError('onboarding', 'This onboarding has reached its AI budget.');
+    const code = codes[e.index] || 'onboarding';
+    throw new LimitError(code, { monthly: 'Monthly AI budget reached.', daily: 'Daily AI budget reached.', onboarding_day: 'Today’s onboarding AI budget reached.' }[code] || 'This onboarding has reached its AI budget.');
   }
   return r;
+}
+
+/* What onboarding conversations cost today (UTC), all together: the daily onboarding limit and the admin read it. */
+export async function onboardingSpend(d = day()) {
+  const it = await kv.get('SPEND', `OD#${d}`, { consistent: true });
+  return { day: d, usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0 };
 }
 
 /* After a call: record it and swap the reserved worst case for the real cost. */
@@ -526,6 +538,8 @@ export async function logCall(row, reservation) {
     kv.update('SPEND', dayKey, { add: { usd: fix, ...counts } }),
     kv.update('SPEND', monthKey, { add: { usd: fix, ...counts } }),
     kv.update('SPEND', 'ALL', { add: { usd: row.cost_usd, ...counts } }),
+    // Onboarding spend per day, kept whether or not the daily onboarding limit holds chats.
+    row.onboarding && kv.update('SPEND', reservation?.onboardingDay || `OD#${dayKey.slice(2)}`, { add: { usd: reservation?.onboardingDay ? fix : row.cost_usd, ...counts } }),
     row.session_id && kv.transact([
       { pk: `S#${row.session_id}`, sk: `C#${sk}`, set: item },
       { pk: 'SESSION', sk: row.session_id, add: { ...sessionCost, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
