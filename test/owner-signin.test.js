@@ -4,6 +4,7 @@
    Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', GTM_ID: '', META_PIXEL_ID: '',
@@ -29,7 +30,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('owner sets a sign-in while the plan is written, then signs back in with it', async () => {
   const admin = client(), owner = client();
-  await admin('/api/admin/login', { password: 'owner-signin-admin-pass' });
+  await adminLogin(admin);
   const inv = (await admin('/api/admin/invites', { label: 'Lina Florals', max_sessions: 1 })).body;
   await owner('/api/invite/redeem', { code: inv.code });
   await owner('/api/session/consent', { agree: true });

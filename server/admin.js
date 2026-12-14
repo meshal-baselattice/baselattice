@@ -1,12 +1,10 @@
 /* ADMIN module: login, requests and invites, AI cost and limits, onboardings, pilots.
    See docs/MODULES.md for which files each module owns. */
-import crypto from 'node:crypto';
 import express from 'express';
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
-import { sha256 } from './store.js';
 import { aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
 import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
@@ -14,18 +12,12 @@ import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
 import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS } from './journey.js';
 import { validate } from './workspace.js';
-import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
+import { wrap, baseUrl } from './http.js';
 
-const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
-function isAdmin(req) {
-  const c = req.cookies[ADMIN_COOKIE];
-  if (!c) return false;
-  const [exp, mac] = c.split('.');
-  if (!exp || !mac || Number(exp) < Date.now()) return false;
-  const good = sign(exp);
-  return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
-}
-export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+import { needAdmin, installAdminAuthRoutes } from './admin-auth.js';
+import { installCostRoutes } from './admin-costs.js';
+import { installClientRoutes, forgetClient } from './admin-clients.js';
+export { needAdmin };
 
 /* ---------- AI cost per customer ----------
    Added up from the call log, where every AI call is kept with the customer it was for. (The
@@ -54,17 +46,19 @@ async function customerCosts(currentMonthCalls) {
    Read from Anthropic's Usage and Cost Analytics API with an Admin API key (sk-ant-admin…), kept in
    Parameter Store as anthropic_admin_key. It covers every use of the organization, not only this
    app, and lags by up to a day. Cached for ten minutes. */
-let billCache = null;
-async function anthropicBill(fresh) {
+const billCache = new Map();
+const anthropicBill = fresh => anthropicCost(`${thisMonth()}-01T00:00:00Z`, null, fresh);
+/* Any period (the cost dashboard asks for its own dates): start inclusive, end exclusive (null = now). */
+async function anthropicCost(start, end, fresh) {
   const key = process.env.ANTHROPIC_ADMIN_KEY;
   if (!key) return { configured: false };
-  if (!fresh && billCache && Date.now() - billCache.at < 10 * 60e3) return billCache.body;
+  const cacheKey = `${start}|${end || ''}`, hit = billCache.get(cacheKey);
+  if (!fresh && hit && Date.now() - hit.at < 10 * 60e3) return hit.body;
   const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 20e3 });
-  const start = `${thisMonth()}-01T00:00:00Z`;
   let body;
   try {
     const rows = [];
-    let page = await client.beta.organization.analytics.cost.list({ starting_at: start, group_by: ['api_key_id', 'model'], limit: 1000 });
+    let page = await client.beta.organization.analytics.cost.list({ starting_at: start, ...(end && { ending_at: end }), group_by: ['api_key_id', 'model'], limit: 1000 });
     const refreshed = page.data_refreshed_at;
     for (;;) { rows.push(...page.data); if (!page.hasNextPage()) break; page = await page.getNextPage(); }
     const names = {};
@@ -86,7 +80,8 @@ async function anthropicBill(fresh) {
     console.error('anthropic bill', e?.status, e?.message);
     return { configured: true, error };
   }
-  billCache = { at: Date.now(), body };
+  if (billCache.size > 50) billCache.clear();
+  billCache.set(cacheKey, { at: Date.now(), body });
   return body;
 }
 
@@ -199,21 +194,13 @@ function installRodoRoutes({ app }) {
 }
 
 export function installAdminRoutes({ app }) {
+  installAdminAuthRoutes({ app });
+  installCostRoutes({ app, needAdmin, anthropicCost });
+  installClientRoutes({ app, needAdmin });
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
   installRodoRoutes({ app });
   installPilotAdminRoutes({ app });
-
-  app.post('/api/admin/login', wrap(async (req, res) => {
-    if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
-    const pw = String(req.body?.password || '');
-    const a = Buffer.from(sha256(pw)), b = Buffer.from(sha256(config.adminPassword));
-    if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Wrong password.' });
-    const exp = String(Date.now() + 12 * 3600e3);
-    res.cookie(ADMIN_COOKIE, `${exp}.${sign(exp)}`, { ...cookieOpts, maxAge: 12 * 3600e3 });
-    res.json({ ok: true });
-  }));
-  app.post('/api/admin/logout', (req, res) => { res.clearCookie(ADMIN_COOKIE, cookieOpts); res.json({ ok: true }); });
 
   app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
@@ -341,7 +328,7 @@ export function installAdminRoutes({ app }) {
     if (typeof b.ai_enabled === 'boolean') await store.setSetting('ai_enabled', b.ai_enabled);
     if (b.limits && typeof b.limits === 'object') {
       const cur = await store.getSetting('limits', {});
-      for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions']) {
+      for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions', 'onboardingDailyUsd']) {
         const v = Number(b.limits[k]);
         if (b.limits[k] !== undefined && b.limits[k] !== '' && Number.isFinite(v) && v >= 0) cur[k] = v;
       }
@@ -362,6 +349,7 @@ export function installAdminRoutes({ app }) {
     if (!s) return res.status(404).json({ error: 'That onboarding was already deleted.' });
     if (String(req.body?.confirm || '').trim().toUpperCase() !== String(s.invite_code || '').toUpperCase()) return res.status(400).json({ error: `Type the code ${s.invite_code} to confirm.` });
     await store.deleteSession(s.id, { keepName: true });
+    await forgetClient(s.id);
     res.json({ ok: true });
   }));
 }

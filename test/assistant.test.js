@@ -1,6 +1,7 @@
 /* Workspace assistant: credits, welcome, validated suggestions and alerts. Mock AI, in-memory store. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-assistant-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
@@ -79,7 +80,7 @@ test('welcome is free, messages use credits, run-out asks admin, admin tops up',
   const asked = (await p('/api/assistant/credits/request', {})).body.credits;
   assert.ok(asked.requestedAt);
   const admin = client();
-  await admin('/api/admin/login', { password: 'assistant-test-admin-password' });
+  await adminLogin(admin);
   const ov = (await admin('/api/admin/overview')).body;
   assert.ok(ov.creditRequests.some(c => c.id === id), 'request shows in admin');
   assert.ok(ov.assistantUsd100.typical > 0);

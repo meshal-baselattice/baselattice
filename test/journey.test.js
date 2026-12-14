@@ -2,6 +2,7 @@
    change requests, and the monthly Rodo allowance. Mock AI, in-memory store. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-journey-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
@@ -132,7 +133,7 @@ test('admin sends an estimate, marks ready and answers a change request; Rodo te
   const { p, id } = await pilotClient();
   assert.equal((await setup(p)).status, 200);
   const admin = client();
-  assert.equal((await admin('/api/admin/login', { password: 'assistant-test-admin-password' })).status, 200);
+  assert.equal((await adminLogin(admin)).status, 200);
   await p('/api/ws/r/requirement', { kind: 'module', title: 'Inventory' });
   assert.equal((await admin(`/api/admin/pilots/${id}/journey`, { stage: 'preparing', estimateReadyBy: '2027-01-10' })).status, 409, 'not sent yet');
   await p('/api/ws/journey/submit', {});

@@ -1,6 +1,7 @@
 /* Owner pilot integration checks. All fixtures are mock/in-memory; no AI, SES or AWS calls. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-pilot-test',
@@ -299,7 +300,7 @@ test('pilot address and owner-chosen password: hashed, email-bound, admin can li
 
   const admin = client();
   assert.equal((await admin('/api/admin/pilots')).status, 401, 'admin only');
-  assert.equal((await admin('/api/admin/login', { password: 'pilot-test-admin-password' })).status, 200);
+  assert.equal((await adminLogin(admin)).status, 200);
   const row = (await admin('/api/admin/pilots')).body.pilots.find(x => x.id === f.sessionId);
   assert.equal(row.login.url, details.url);
   assert.equal(row.login.hasPassword, true);

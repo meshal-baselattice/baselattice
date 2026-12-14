@@ -2,6 +2,7 @@
    Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 /* With TEST_DYNAMODB_ENDPOINT (e.g. DynamoDB Local) the same tests run against a real DynamoDB table. */
 let TABLE = '';
@@ -54,7 +55,7 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
   assert.equal((await admin('/api/admin/overview')).status, 401);
   assert.equal((await admin('/api/admin/login', { password: 'wrong' })).status, 401);
-  assert.equal((await admin('/api/admin/login', { password: 'test-admin-password' })).status, 200);
+  assert.equal((await adminLogin(admin)).status, 200);
   let ov = (await admin('/api/admin/overview')).body;
   assert.equal(ov.requests.length, 1);
   const inv = (await admin('/api/admin/invites', { label: 'Biz', request_id: ov.requests[0].id })).body;
@@ -147,7 +148,7 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
 test('admin pause stops AI calls and settings apply', async () => {
   const admin = client(), owner = client();
-  await admin('/api/admin/login', { password: 'test-admin-password' });
+  await adminLogin(admin);
   const { code } = (await admin('/api/admin/invites', { label: 'Pause test' })).body;
   await owner('/api/invite/redeem', { code });
   await owner('/api/session/consent', { agree: true });
@@ -163,7 +164,7 @@ test('admin pause stops AI calls and settings apply', async () => {
 
 test('admin can invite by email with a chosen message', async () => {
   const admin = client();
-  await admin('/api/admin/login', { password: 'test-admin-password' });
+  await adminLogin(admin);
   assert.equal((await admin('/api/admin/invites', { label: 'Friend', email: 'not-an-email' })).status, 400);
   const r = (await admin('/api/admin/invites', { label: 'Friend Co', name: 'Sam', email: 'sam@example.com', theme: 'friends' })).body;
   assert.equal(r.email.to, 'sam@example.com');
@@ -197,7 +198,10 @@ test('admin shows each customer: onboarding and Rodo cost, never lowered by Rodo
   // Signed like a real admin login (the login itself is rate limited and other tests use it up).
   const { ADMIN_COOKIE } = await import('../server/http.js');
   const crypto = await import('node:crypto');
-  const exp = String(Date.now() + 60e3), cookie = `${ADMIN_COOKIE}=${exp}.${crypto.createHmac('sha256', process.env.SESSION_SECRET).update(exp).digest('base64url')}`;
+  // Cookie: <expires>.<epoch>.<signature> (server/admin-auth.js); signing out changes the stored epoch.
+  let ep = (await store.getSetting('admin_epoch', null))?.id;
+  if (!ep) { ep = 'test-epoch'; await store.setSetting('admin_epoch', { id: ep }); }
+  const exp = String(Date.now() + 60e3), cookie = `${ADMIN_COOKIE}=${exp}.${ep}.${crypto.createHmac('sha256', process.env.SESSION_SECRET).update(`${exp}.${ep}`).digest('base64url')}`;
   const admin = async path => (await fetch(base + path, { headers: { Cookie: cookie } })).json();
   const ov = await admin('/api/admin/overview');
   const c = ov.customers.find(x => x.id === s.id);

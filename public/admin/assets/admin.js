@@ -55,10 +55,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
     } else if (err.status === 401) {
       savedDraft = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
       closeDialog();
-      D = null; A = null; P = null;
-      $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true;
-      notice('Your admin session expired. Log in again to continue.', 'error');
-      $('pw').focus();
+      showLogin('Your admin session ended (sessions last 5 hours). Sign in again.');
     } else notice(err.message || 'Could not save. Please try again.', 'error', () => action(key, control, task, success, working));
   } finally {
     pending.delete(key);
@@ -66,12 +63,22 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
   }
 }
 
-/* One page per job, so nothing is crammed onto one screen. */
+/* One page per job, so nothing is crammed onto one screen.
+   Spaces: a new admin page is its own file (public/admin/assets/space-<name>.js), loaded before this
+   one in admin.html, that adds itself to window.ADMIN_SPACES:
+     { key, label, order, render(ctx) → html, mount(ctx), leave(), badge(ctx) }
+   ctx (below) gives it the shared helpers. Nothing here changes when a space is added (ADM-6.1).
+   The space with the lowest order opens first after sign-in: the cost dashboard (ADM-2). */
+const SPACES = (window.ADMIN_SPACES || []).slice().sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
 const TABS = [
-  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
+  ...SPACES.map(x => [x.key, x.label]),
+  ['overview', 'To do'], ['requests', 'Leads & requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
+  ['cost', 'AI calls'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
 ];
-const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
+const HOME = TABS[0][0];
+const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : HOME; };
+const spaceOf = key => SPACES.find(x => x.key === key) || null;
+let leaving = null;
 const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
 const queueState = name => queues[name] ||= { q: '', status: ['requests', 'imports'].includes(name) ? 'new' : 'all', page: 1, record: '' };
 const inviteState = i => i.revoked ? 'revoked' : Date.parse(i.expires_at) <= Date.now() ? 'expired' : i.used_sessions >= i.max_sessions ? 'used' : 'ready';
@@ -106,11 +113,12 @@ async function api(url, body, method) {
 
 async function load({ throwOnFailure = false } = {}) {
   try {
-    D = await api('/api/admin/overview'); $('login').hidden = true; $('logout').hidden = false; render();
+    D = await api('/api/admin/overview'); $('login').hidden = true; document.body.classList.remove('signing-in'); $('logout').hidden = false; render();
+    sessionClock();
     if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
   }
   catch (e) {
-    if (e.status === 401) { D = null; A = null; P = null; $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true; }
+    if (e.status === 401) showLogin();
     if (throwOnFailure) { e.refreshOnly = () => load({ throwOnFailure: true }); throw e; }
     if (e.status !== 401) notice(`Could not refresh the dashboard: ${e.message}`, 'error', load);
   }
@@ -585,10 +593,14 @@ function render() {
     pilots: [P || [], []],
   };
   const tools = lists[t] ? queueTools(t, ...lists[t]) : '';
-  const content = PAGES[t]();
+  const space = spaceOf(t);
+  if (leaving && leaving !== space) { leaving.leave?.(ctx); }
+  leaving = space;
+  const content = space ? space.render(ctx) : PAGES[t]();
   const pageContent = tools ? content.replace('</p>', `</p>${tools}`) : content;
   $('dash').hidden = false;
   const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
+  for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
   $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
     <div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
   Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
@@ -605,6 +617,7 @@ function render() {
   const nav = $('dash').querySelector('.adm-tabs'), current = nav.querySelector('[aria-current]');
   if (current) nav.scrollLeft = Math.max(0, current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2);
   bind();
+  space?.mount?.(ctx);
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
   if (t === 'text') textTab();
@@ -845,16 +858,63 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* What every space gets (see SPACES at the top). */
+function openDialog(html, trigger) {
+  $('dialog').innerHTML = html;
+  dialogTrigger = trigger || document.activeElement;
+  $('admin-status').hidden = true;
+  $('overlay').hidden = false;
+  document.querySelector('main').inert = true;
+  document.querySelector('header').inert = true;
+  document.body.style.overflow = 'hidden';
+  $('dialog').scrollTop = 0;
+  $('close')?.addEventListener('click', closeDialog);
+  $('close')?.focus();
+  return $('dialog');
+}
+const ctx = {
+  $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
+  render: () => { if (D) render(); }, tab, overview: () => D, download: (name, content, type = 'text/plain;charset=utf-8') => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type }));
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+};
+
+/* The 5-hour session: show when it ends, and go back to sign-in when it does. */
+let clockTimer = null;
+async function sessionClock() {
+  try {
+    const me = await api('/api/admin/me');
+    const end = new Date(me.expiresAt);
+    $('admin-who').textContent = `Admin · signed in until ${end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    clearTimeout(clockTimer);
+    clockTimer = setTimeout(() => { closeDialog(); showLogin('Your 5-hour session ended. Sign in again.'); }, Math.max(0, end - Date.now()) + 1000);
+  } catch { /* the next request shows sign-in if the session is gone */ }
+}
+
+/* Sign-in with the admin password; the session lasts 5 hours. */
+function showLogin(message) {
+  D = null; A = null; P = null;
+  $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true; $('admin-who').textContent = 'Admin';
+  document.body.classList.add('signing-in');
+  if (message) { $('login-err').textContent = message; $('login-err').hidden = false; }
+  $('pw').focus();
+}
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (pending.has('login')) return;
   pending.add('login');
-  const button = $('login-form').querySelector('button');
-  button.disabled = true; button.textContent = 'Logging in…'; $('login-err').hidden = true;
-  try { await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true; await load(); }
-  catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
-  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Log in'; }
+  const button = $('login-btn');
+  button.disabled = true; button.textContent = 'Signing in…'; $('login-err').hidden = true;
+  try {
+    await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true;
+    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on cost (ADM-2)
+    await load();
+  } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
+  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Continue'; }
 });
-$('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.reload(); }, '', 'Logging out…'));
+$('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
 load();
 }

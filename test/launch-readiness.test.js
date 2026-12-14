@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-readiness-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
@@ -62,7 +63,7 @@ test('admin retained-record counts and queues include records older than the 200
     const session = await store.createSession(store.randomToken(), inv.code);
     if (n === 0) { oldestRequest = id; oldestInvite = inv.code; oldestSession = session.id; }
   }
-  const admin = client(); await admin('/api/admin/login', { password: 'readiness-test-password' });
+  const admin = client(); await adminLogin(admin);
   const result = await admin('/api/admin/overview');
   assert.equal(result.status, 200);
   assert.ok(result.body.requests.some(r => r.id === oldestRequest));
@@ -75,7 +76,7 @@ test('admin retained-record counts and queues include records older than the 200
 
 test('invitation resend reuses the code and recipient, records the outcome and guards repeated sends', async () => {
   const requestId = await store.createRequest({ business: 'QA Resend', name: 'QA Owner', email: 'qa-resend@example.com' });
-  const admin = client(); await admin('/api/admin/login', { password: 'readiness-test-password' });
+  const admin = client(); await adminLogin(admin);
   const created = await admin('/api/admin/invites', { label: 'QA Resend', request_id: requestId });
   const code = created.body.code;
   const initial = await store.getInvite(code);
