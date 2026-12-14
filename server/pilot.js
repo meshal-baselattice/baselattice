@@ -136,6 +136,8 @@ export async function signInToPilot(req, res, id) {
   res.cookie(COOKIE, signedCookie(id, expiresAt), { ...httpCookieOpts, maxAge: ms });
   return new Date(expiresAt).toISOString();
 }
+// The business whose workspace this request is signed in to (the bl_p cookie), or null.
+export const pilotSignedIn = req => readCookie(req.cookies?.[COOKIE])?.id || null;
 function signedCookie(id, expiresAt) { const value = `${id}.${expiresAt}`; return `${value}.${signature(value)}`; }
 function readCookie(value) {
   if (typeof value !== 'string' || !/^[a-f0-9]{32}\.\d{10,16}\.[A-Za-z0-9_-]{43}$/.test(value)) return null;

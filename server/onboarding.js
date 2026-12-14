@@ -12,6 +12,7 @@ import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_G
 import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin, signInToPilot } from './pilot.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
+import { installPasskeyRoutes } from './passkeys.js';
 
 const GENERATION_TIMEOUT_MS = 6 * 60e3;
 const WAIT_READS_SYSTEM = `You are Rodo, a calm business assistant. The owner is waiting about a minute while their business plan is written.
@@ -86,6 +87,18 @@ async function loginState(s) {
     // Details collected at the end of a conversation begun from Start (no invitation): the email is confirmed with a code.
     verified: !!login.emailVerifiedAt, name: s.owner_name || null, phone: s.owner_phone || null,
   };
+}
+
+/* Signed in (with an emailed code or a passkey): to the workspace when it exists, else back to the conversation. */
+async function finishSignIn(req, res, id) {
+  const pilot = await store.getPilot(id);
+  if (pilot) {
+    const slug = (await ensurePilotLogin(pilot)).slug;
+    return res.json({ ok: true, workspace: true, slug, sessionExpiresAt: await signInToPilot(req, res, id) });
+  }
+  const exp = Date.now() + OWNER_MS;
+  res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
+  res.json({ ok: true, workspace: false });
 }
 
 /* ---------- Start with no invitation code ----------
@@ -343,15 +356,11 @@ export function installOnboardingRoutes({ app }) {
     if (result !== 'ok') return res.status(400).json({ error: CODE_PROBLEM[result], problem: result });
     const login = (await store.getPilotLogin(id).catch(() => null)) || {};
     if (!login.emailVerifiedAt) await store.updatePilotLogin(id, { emailVerifiedAt: new Date().toISOString() });
-    const pilot = await store.getPilot(id);
-    if (pilot) {
-      const slug = (await ensurePilotLogin(pilot)).slug;
-      return res.json({ ok: true, workspace: true, slug, sessionExpiresAt: await signInToPilot(req, res, id) });
-    }
-    const exp = Date.now() + OWNER_MS;
-    res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
-    res.json({ ok: true, workspace: false });
+    return finishSignIn(req, res, id);
   }));
+
+  // Face ID or Touch ID instead of a code (server/passkeys.js); the same answer as a code.
+  installPasskeyRoutes({ app, wrap, baseUrl, limited, finishSignIn });
 
   app.get('/resume/:token', wrap(async (req, res) => {
     const token = clean(req.params.token, 64);
