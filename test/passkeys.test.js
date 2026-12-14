@@ -171,3 +171,46 @@ test('CBOR reader refuses what WebAuthn never sends', () => {
   assert.throws(() => cborDecode(Buffer.from([0xf9, 0x00, 0x00])), /unsupported/);
   assert.throws(() => cborDecode(Buffer.from(Array(20).fill(0x81))), /deep/);
 });
+
+/* The web page's passkeys.js, run against the server with the software authenticator as the browser's. */
+test('the web page adds a passkey and signs in with it', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const { owner } = await ownerWithWorkspace('web@example.com');
+  const key = authenticator();
+  const page = jar => {
+    const call = client(); Object.assign(call.jar, jar);
+    const fetchFor = async (path, init = {}) => {
+      const r = await call(path, init.body === undefined ? undefined : JSON.parse(init.body));
+      return { ok: r.status < 300, status: r.status, json: async () => r.body };
+    };
+    const toB64u = u => b64u(Buffer.from(u));
+    const bytes = s => new Uint8Array(Buffer.from(s, 'base64url')).buffer;
+    const credentials = {
+      create: async ({ publicKey }) => {
+        const made = key.create({ ...publicKey, challenge: toB64u(publicKey.challenge), user: { ...publicKey.user, id: toB64u(publicKey.user.id) } });
+        return { rawId: bytes(made.id), response: { clientDataJSON: bytes(made.response.clientDataJSON), attestationObject: bytes(made.response.attestationObject) } };
+      },
+      get: async ({ publicKey }) => {
+        const used = key.get({ challenge: toB64u(publicKey.challenge) });
+        return { rawId: bytes(used.id), response: { clientDataJSON: bytes(used.response.clientDataJSON), authenticatorData: bytes(used.response.authenticatorData), signature: bytes(used.response.signature), userHandle: bytes(used.response.userHandle) } };
+      },
+    };
+    const window = { PublicKeyCredential: function () {}, isSecureContext: true };
+    const sandbox = { window, navigator: { credentials, userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit Safari/605.1.15' }, fetch: fetchFor, btoa, atob, Intl, Uint8Array, String, Date };
+    vm.runInNewContext(fs.readFileSync(new URL('../public/app/assets/passkeys.js', import.meta.url), 'utf8'), sandbox);
+    return { api: window.BLPasskeys, call };
+  };
+  const signedIn = page(owner.jar);
+  assert.equal(signedIn.api.supported(), true);
+  const added = await signedIn.api.add();
+  assert.equal(added.passkey.name, 'iPhone · Safari');
+  assert.equal((await signedIn.api.list()).passkeys.length, 1);
+
+  const fresh = page({});
+  const answer = await fresh.api.signIn();
+  assert.equal(answer.workspace, true);
+  assert.equal((await fresh.call('/api/pilot')).status, 200, 'the new browser is signed in');
+  assert.deepEqual((await signedIn.api.remove(added.passkey.id)).passkeys, []);
+  await assert.rejects(fresh.api.signIn(), /didn’t work|passkey/);
+});

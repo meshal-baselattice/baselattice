@@ -89,7 +89,7 @@
       <h1 id="gate-title"${!token && gateMode !== 'link' ? ' data-signin="1"' : ''}>${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Sign in to your workspace'}</h1>
       <p>${token ? 'Open your saved workspace.' : gateMode === 'link' ? 'Use the email linked to your workspace.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
-      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary"><button type="button" id="use-link">Sign in with an email link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
+      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary">${window.BLPasskeys?.supported() ? '<button type="button" id="use-passkey">Sign in with a passkey</button>' : ''}<button type="button" id="use-link">Sign in with an email link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
       <p class="gate-powered" hidden>Powered by <b>BaseLattice</b> · with Rodo, your business companion</p>
     </section>`;
     applyBrand();
@@ -97,6 +97,7 @@
     $('pilot-login')?.addEventListener('submit', signIn);
     const useLink = () => { gateMode='link'; const email=$('login-email')?.value; showGate(); if(email) $('pilot-email').value=email; $('pilot-email')?.focus(); };
     $('use-link')?.addEventListener('click', useLink);
+    $('use-passkey')?.addEventListener('click', passkeySignIn);
     $('forgot-password')?.addEventListener('click', useLink);
     $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide password':'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
     $('use-password')?.addEventListener('click', () => { gateMode='password'; showGate(); $('login-email')?.focus(); });
@@ -129,6 +130,24 @@
       saving=false; button.disabled=false; button.textContent='Sign in';
       window.blLog?.('pilot_sign_in_error', { l: String(err.status || '') });
       error.textContent=err.message; error.hidden=false; $('login-password').value=''; $('login-password').focus();
+    }
+  }
+  // Face ID, Touch ID or the screen lock with a passkey added in the workspace's Sign-in settings (passkeys.js).
+  async function passkeySignIn(event) {
+    if (saving) return;
+    const button = event.currentTarget, error = $('login-error');
+    saving = true; button.disabled = true; error.hidden = true;
+    try {
+      const answer = await window.BLPasskeys.signIn();
+      saving = false; button.disabled = false;
+      if (!answer) return;
+      window.blLog?.('pilot_sign_in', { l: 'passkey' });
+      if (!answer.workspace) { location.href = '/onboard'; return; }
+      showLoader();
+      await loadPilot();
+    } catch (err) {
+      saving = false; button.disabled = false;
+      error.textContent = err.message; error.hidden = false;
     }
   }
   // Signed in: Rodo holds the screen until the workspace is open (rodo-live.js).

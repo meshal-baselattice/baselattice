@@ -1028,3 +1028,10 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rq-past li.rq-skip b { color: var(--faint); text-decoration: line-through; }
 @media (prefers-reduced-motion: reduce) { .rq-prog i { transition: none; } }
 .rq-past li.more { color: var(--faint); font-size: 12px; }
+
+/* Passkeys in the Sign-in settings (passkeys.js) */
+.ws-passkeys-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line, rgba(127,127,127,.25)); }
+.ws-passkeys-panel h4 { margin: 0 0 6px; }
+.ws-passkeys-panel > .ws-small { margin: 10px 0; }
+.ws-passkeys { list-style: none; margin: 10px 0; padding: 0; }
+.ws-passkeys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
