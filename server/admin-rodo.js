@@ -77,7 +77,7 @@ function makeReader({ req, anthropicCost }) {
       costReport({ from: monthStart(), to: today(), anthropicCost }), liveReport(), clients(), leads(), aiEnabled(), adminModules()]);
     const creditAsks = (await Promise.all(list.filter(c => c.has_pilot).map(async c => ((await store.assistantCredits(c.id))?.requested_at ? c : null)))).filter(Boolean);
     return {
-      today: today(), ai_enabled: enabled,
+      today: today(), ai_enabled: enabled, admin_look: (await store.getSetting('admin_theme', 'dark')) || 'dark',
       cost_this_month: { from: cost.from, to: cost.to, ai_usd: cost.ai_usd, total_usd: cost.total_usd, sources: cost.sources.map(s => ({ name: s.name, usd: s.usd, ai: s.ai })) },
       onboarding_today: cost.onboarding,
       leads_waiting: requests.filter(r => r.status === 'new').slice(0, 10).map(r => ({ id: r.id, business: r.business, name: r.name, created_at: r.created_at })),
@@ -226,7 +226,9 @@ const SCHEMA = { type: 'object', properties: {
 const SYSTEM = `You are Rodo, the assistant inside the BaseLattice admin. You help Meshal, who runs BaseLattice, see how the business is doing: costs, clients, live onboarding and leads. BaseLattice is the first client of its own product, so the admin also has its own modules (simple lists Meshal keeps).
 
 How to answer:
-- Look things up with the tools before you answer. Never guess a number.
+- Look things up with the tools before you answer. Never guess a number. The summary tool shows the current state (including admin_look); trust it over your memory of the chat.
+- Lines in square brackets after your earlier messages record what happened to your suggestions. "he allowed it and it ran" means the change is made: never say it was not.
+- Only say there is a card below if you put an action in actions or a page in open.
 - Write short, plain, calm sentences. Use dollars with two decimals. No markdown tables or headings.
 - Pick cards to show under your answer (show): cost, attention, clients, live, leads, modules. Put a client id in client to show that client's card. The cards carry the numbers, so do not repeat every figure.
 - You cannot change anything yourself. When Meshal asks for a change, propose it in actions (invite_lead, decline_lead, add_credits, set_onboarding_cap, pause_ai, resume_ai, write_client_comment) with the lead or client id as target. He sees an Allow / Deny card; it runs only if he allows it. Say "I can do that once you allow it", never that it is done.
@@ -239,7 +241,7 @@ How to answer:
 const EMPTY_MODULE = { on: false, name: '', item_name: '', purpose: '', icon: 'box', fields: [] };
 function mockAnswer(text, ctx) {
   const t = text.toLowerCase(), out = { message: '', show: [], client: '', open: '', actions: [], new_module: EMPTY_MODULE };
-  if (/background|theme|mode|look|colou?r/.test(t) && /white|light|black|dark/.test(t) && !/rodo/.test(t)) {
+  if (/background|theme|mode|look|colou?r|switch|make|change/.test(t) && /white|light|black|dark/.test(t) && !/rodo/.test(t)) {
     const theme = /white background|light/.test(t) ? 'light' : 'dark';
     return { ...out, message: `(Test mode) I can switch the admin to ${theme} once you allow it.`, actions: [{ kind: 'set_theme', target: theme, amount: 0 }] };
   }
@@ -279,7 +281,7 @@ function historyFor(messages) {
   for (const m of messages.slice(-HISTORY)) {
     const role = m.role === 'me' ? 'user' : 'assistant';
     let content = m.text || '';
-    if (role === 'assistant' && m.actions?.length) content += `\n(${m.actions.map(a => `${a.title}: ${a.status}`).join('; ')})`;
+    if (role === 'assistant' && m.actions?.length) content += `\n[Your suggestions and Meshal's answers: ${m.actions.map(a => `${a.title}: ${{ pending: 'waiting for his answer', done: 'he allowed it and it ran', denied: 'he denied it', failed: `he allowed it but it failed${a.error ? ` (${a.error})` : ''}` }[a.status] || a.status}`).join('; ')}]`;
     if (!content) continue;
     if (out.at(-1)?.role === role) out.at(-1).content += `\n\n${content}`; else out.push({ role, content });
   }

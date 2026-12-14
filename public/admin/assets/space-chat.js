@@ -44,10 +44,12 @@
       ${a.status === 'done' && a.kind === 'create_module' ? `<a class="linkbtn" href="#m-${encodeURIComponent(a.module.key)}">Open ${c.esc(a.module.name)}</a>` : ''}
     </div>`;
   const text = (c, t) => c.esc(t).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
-  const rodoSays = (c, body) => `<div class="rc-msg rodo"><img class="rc-av" src="/admin/assets/rodo.webp" alt="" width="373" height="520"><div class="rc-body">${body}</div></div>`;
+  // ChatGPT-style replies (full width, no picture); WhatsApp-style bubbles for Meshal, with the time.
+  const time = iso => iso ? `<time class="rc-time">${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>` : '';
+  const rodoSays = (c, body, at) => `<div class="rc-msg rodo"><div class="rc-body">${body}${time(at)}</div></div>`;
   const message = (c, m) => m.role === 'me'
-    ? `<div class="rc-msg me"><div class="rc-bubble">${text(c, m.text)}</div></div>`
-    : rodoSays(c, `${text(c, m.text)}${m.cards?.length ? `<div class="rc-cards">${m.cards.map(x => card(c, x)).join('')}</div>` : ''}${(m.actions || []).map(a => actionCard(c, a)).join('')}`);
+    ? `<div class="rc-msg me"><div class="rc-bubble">${text(c, m.text)}${time(m.at)}</div></div>`
+    : rodoSays(c, `${text(c, m.text)}${m.cards?.length ? `<div class="rc-cards">${m.cards.map(x => card(c, x)).join('')}</div>` : ''}${(m.actions || []).map(a => actionCard(c, a)).join('')}`, m.at);
 
   function threadHtml(c) {
     const brief = S.brief ? `<div class="rc-cards">${S.brief.cards.map(x => card(c, x)).join('')}</div>` : '<p class="sub">Loading…</p>';
@@ -61,9 +63,12 @@
   function paint(c, { scroll = true } = {}) {
     const n = c.$('rc-thread');
     if (!n) return;
+    if (c.$('rc-state')) c.$('rc-state').textContent = S.sending ? 'typing…' : 'your assistant · asks before changing anything';
+    if (c.$('rc-clear')) c.$('rc-clear').hidden = !S.messages?.length;
     n.innerHTML = threadHtml(c);
     bindThread(c);
-    if (scroll) requestAnimationFrame(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }));
+    // Only the messages scroll; the header and the message box stay put.
+    if (scroll) requestAnimationFrame(() => n.scrollTo({ top: n.scrollHeight, behavior: 'smooth' }));
   }
 
   async function load(c) {
@@ -77,12 +82,14 @@
     const t = String(raw || '').trim();
     if (!t || S.sending) return;
     S.sending = true; S.error = null;
+    (async () => { while (S.sending && S.rodo?.think) await S.rodo.think(1500); })();   // thinks until the answer comes
     S.messages.push({ id: 'tmp', role: 'me', text: t });
     S.draft = ''; const box = c.$('rc-input'); if (box) { box.value = ''; grow(box); }
     paint(c);
     try {
       const r = await c.api('/api/admin/rodo/chat', { text: t });
       S.messages = S.messages.filter(m => m.id !== 'tmp').concat(r.messages);
+      setTimeout(() => S.rodo?.nod?.(), 900);
     } catch (e) {
       S.messages = S.messages.filter(m => m.id !== 'tmp');
       S.draft = t; if (c.$('rc-input')) c.$('rc-input').value = t;
@@ -119,25 +126,47 @@
     n.querySelectorAll('[data-deny]').forEach(b => b.addEventListener('click', () => decide(c, b.dataset.deny, false, b)));
     n.querySelectorAll('[data-say]').forEach(b => b.addEventListener('click', () => send(c, b.dataset.say)));
   }
+  async function character(c) {
+    S.rodo?.destroy(); S.rodo = null;
+    if (typeof window.Rodo !== 'function') return;
+    try {
+      const o = S.live || (S.live = await c.rodoLive());
+      const box = c.$('rc-char');
+      if (!box || S.rodo) return;
+      // Classic Rodo sits on the header's bottom line, legs hanging over the chat; the other characters stand.
+      if (o.art === 'hd' && c.rodoSeat) S.rodo = c.rodoSeat(box, { color: o.color });
+      else { box.innerHTML = ''; S.rodo = new window.Rodo(box, { art: o.art, picture: o.picture, color: o.color, width: 50, floor: false, rim: false, snow: false }); }
+      S.rodo.popIn?.();
+      if (!S.waved) { S.waved = true; setTimeout(() => S.rodo?.wave?.(), 700); }
+    } catch { /* the still picture stays */ }
+  }
   const grow = box => { box.style.height = 'auto'; box.style.height = `${Math.min(200, box.scrollHeight)}px`; };
 
   (window.ADMIN_SPACES ||= []).push({
     key: 'chat', label: 'Rodo', order: -10,
+    leave: () => { S.rodo?.destroy(); S.rodo = null; },
     render: c => `<div class="rc">
-      <div class="rc-head"><img class="rc-av" src="/admin/assets/rodo.webp" alt="" width="373" height="520"><b>Rodo</b><button class="linkbtn" type="button" id="rc-clear"${S.messages?.length ? '' : ' hidden'}>New chat</button></div>
+      <div class="rc-top"><button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button><div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="${c.esc(S.avatar || '/admin/assets/rodo.webp')}" alt="" width="373" height="520"></div>
+        <div class="rc-who"><b>Rodo</b><span id="rc-state">${S.sending ? 'typing…' : 'your assistant · asks before changing anything'}</span></div>
+        <button class="rc-new" type="button" id="rc-clear"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>New chat</span></button></div>
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
-      <form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
+      <div class="rc-dock"><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
         <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo, or tell him what to do">${c.esc(S.draft)}</textarea>
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
-      <p class="rc-fine">Rodo can read everything here. He asks before he changes anything.</p></div>`,
+      <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div></div>`,
     mount: c => {
       const box = c.$('rc-input');
+      c.$('rc-menu').addEventListener('click', e => c.openMenu(e.currentTarget));
+      if (c.menuDot() && !c.$('rc-menu').querySelector('.menu-dot')) c.$('rc-menu').insertAdjacentHTML('beforeend', '<i class="menu-dot"></i>');
       c.$('rc-form').addEventListener('submit', e => { e.preventDefault(); send(c, box.value); });
       box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(c, box.value); } });
       box.addEventListener('input', () => { S.draft = box.value; grow(box); });
       c.$('rc-clear').addEventListener('click', () => c.action('rodo-clear', c.$('rc-clear'), async () => { S.messages = (await c.api('/api/admin/rodo/clear', {})).messages; paint(c); c.$('rc-clear').hidden = true; }, 'New chat started.'));
       bindThread(c);
+      // His character in the header: the live Rodo clients see now (Rodo's look). He blinks, follows
+      // the pointer, waves hello, thinks while answering and nods when he replies.
+      character(c);
       if (!S.messages) load(c); else c.api('/api/admin/rodo/brief').then(b => { S.brief = b; paint(c, { scroll: false }); }).catch(() => {});
     },
   });

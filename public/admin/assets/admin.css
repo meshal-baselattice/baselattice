@@ -306,12 +306,20 @@ body.has-rail .rail{display:flex}
   body.has-rail .adm-page{max-width:1200px;margin-inline:auto}
 }
 @media (max-width:759px){
-  body.has-rail .nav{left:0;right:0;bottom:0;top:auto;padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));border-bottom:0;border-top:1px solid var(--line)}
-  body.has-rail .nav .brand{display:none}
-  body.has-rail .rail{flex:1;justify-content:space-around}
-  body.has-rail .rail-x{display:none}
-  body.has-rail .rail-i.on-sm{color:var(--ink)}
-  body.has-rail .app-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  /* Phones: a slim top bar with ☰ and the page name; the menu opens from the left. */
+  body.has-rail .nav{top:0;left:0;right:0;height:56px;padding:0 12px;gap:8px;border-bottom:1px solid var(--line)}
+  body.has-rail .nav .brand,body.has-rail .rail{display:none}
+  body.has-rail .menu-btn{display:grid}
+  body.has-rail .page-title{display:block}
+  body.has-rail .app-main{padding-top:76px}
+  body.has-rail.on-chat .nav{display:none}
+  body.has-rail.on-chat .app-main{padding-top:0}
+  body .rc-menu{display:grid}
+  .overlay:has(.more-list){padding:0;align-items:stretch;justify-content:flex-start}
+  .dialog:has(.more-list){width:min(320px,86vw);max-width:none!important;height:100dvh;max-height:none!important;border-radius:0 22px 22px 0;animation:menu-in .25s cubic-bezier(.2,.9,.25,1)}
+}
+@keyframes menu-in{from{transform:translateX(-100%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.dialog:has(.more-list){animation:none!important}}
 }
 .more-list{display:grid;gap:2px;margin-bottom:8px}
 .more-i{position:relative;display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:12px;color:var(--ink);text-decoration:none}
@@ -320,26 +328,38 @@ a.more-i:hover{background:var(--soft)}
 .more-i .rail-b{position:static}
 .more-i.off{color:var(--mute)}
 .more-h{font-size:13px;font-weight:500;color:var(--mute);margin:14px 10px 4px}
-.more-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-@media (max-width:640px){
-  .overlay:has(.more-list){padding:0;align-items:end}
-  .dialog:has(.more-list){max-height:90vh!important;border-radius:22px 22px 0 0;animation:inv-up .3s cubic-bezier(.2,.9,.25,1)}
-}
+.dialog:has(.menu-body){display:flex;flex-direction:column;overflow:hidden!important;padding:0}
+.menu-head{flex:none;display:flex;align-items:center;justify-content:space-between;padding:14px 12px 10px 20px}
+.menu-head h2{font-size:22px}
+.menu-x{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.menu-x:hover{background:var(--soft)}
+.menu-body{flex:1;min-height:0;overflow-y:auto;padding:0 10px 10px}
+.more-foot{flex:none;padding:8px 10px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.more-foot .more-i{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
+.more-foot .more-i:hover{background:var(--soft)}
+.more-foot .sub{margin:0 10px;font-size:13px}
 
 /* ---------- Rodo chat (home) ---------- */
-.rc{max-width:760px;margin:0 auto;display:flex;flex-direction:column;min-height:calc(100dvh - 80px)}
-.rc-head{display:flex;align-items:center;gap:10px;padding:4px 0 16px}
-.rc-head b{font-size:17px}
-.rc-head .linkbtn{margin-left:auto}
-.rc-av{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:50% 18%;background:var(--soft);flex:none}
-.rc-thread{flex:1;display:flex;flex-direction:column;gap:18px;padding-bottom:16px}
+.rc{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;--gut:max(16px,calc((100% - 760px) / 2))}
+.rc-top{flex:none;display:flex;align-items:center;gap:12px;padding:12px var(--gut);border-bottom:1px solid var(--line)}
+.rc-av{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 16%;background:var(--soft);flex:none;border:1px solid var(--line)}
+.rc-who{display:grid;line-height:1.25}
+.rc-who b{font-size:17px}
+.rc-who span{font-size:13px;color:var(--mute)}
+.rc-new{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.rc-new:hover{border-color:var(--mute)}
+.rc-thread{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:22px var(--gut) 16px}
+.rc-time{display:block;margin-top:4px;font-size:11px;color:var(--mute);text-align:right}
+.rc-msg.rodo .rc-time{text-align:left}
+.rc-dock{flex:none;padding:8px var(--gut) 12px}
 .rc-msg{display:flex;gap:10px;align-items:flex-start}
 .rc-msg.me{justify-content:flex-end}
+.rc-msg.me .rc-bubble{border-bottom-right-radius:6px}
 .rc-bubble{max-width:80%;padding:10px 14px;border-radius:20px;background:var(--soft);border:1px solid var(--line)}
 .rc-bubble p,.rc-body p{margin:0 0 .5em}
 .rc-bubble p:last-child,.rc-body>p:last-of-type{margin-bottom:0}
 .rc-body{flex:1;display:grid;gap:10px;padding-top:5px}
-.rc-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.rc-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .rc-card{display:grid;gap:8px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);text-decoration:none}
 a.rc-card:hover{border-color:var(--mute)}
 .rc-k{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
@@ -369,7 +389,7 @@ a.rc-card:hover{border-color:var(--mute)}
 .rc-fields{display:flex;flex-wrap:wrap;gap:6px}
 .rc-fields span{display:inline-flex;flex-direction:column;padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.3}
 .rc-fields small{font-size:11px;color:var(--mute)}
-.rc-chips{display:flex;flex-wrap:wrap;gap:8px;padding-left:44px}
+.rc-chips{display:flex;flex-wrap:wrap;gap:8px}
 .rc-chips button{padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .rc-chips button:hover{border-color:var(--mute)}
 .rc-dots{display:flex;gap:5px;padding-top:6px}
@@ -377,14 +397,14 @@ a.rc-card:hover{border-color:var(--mute)}
 .rc-dots i:nth-child(2){animation-delay:.15s}.rc-dots i:nth-child(3){animation-delay:.3s}
 @keyframes rc-dot{0%,60%,100%{opacity:.3}30%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.rc-dots i{animation:none}}
-.rc-compose{position:sticky;bottom:12px;display:flex;align-items:flex-end;gap:8px;padding:8px 8px 8px 16px;border:1px solid var(--line);border-radius:26px;background:var(--card)}
+.rc-compose{display:flex;align-items:flex-end;gap:8px;padding:8px 8px 8px 16px;border:1px solid var(--line);border-radius:26px;background:var(--card)}
 .rc-compose:focus-within{border-color:var(--mute)}
 .rc-compose textarea{flex:1;min-height:36px;max-height:200px;padding:7px 0;border:0;background:none;color:var(--ink);font:inherit;resize:none;outline:none}
 .rc-compose button{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:var(--ink);color:var(--bg);cursor:pointer}
 .rc-fine{margin:8px 0 0;text-align:center;font-size:12px;color:var(--mute)}
 @media (max-width:759px){
-  .rc{min-height:calc(100dvh - 130px)}
-  .rc-compose{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .rc-new span{display:none}
+  .rc-new{width:38px;padding:0;justify-content:center}
   .rc-chips{padding-left:0}
   .rc-bubble{max-width:88%}
 }
@@ -412,3 +432,70 @@ a.rc-card:hover{border-color:var(--mute)}
 /* Light look for the admin (chosen with Rodo). Sign-in stays black. */
 :root[data-theme=light]{--bg:#ffffff;--ink:#0a0a0a;--mute:#666666;--line:#e2e2e2;--soft:#f3f3f3;--card:#fafafa;--accent:#000000}
 :root[data-theme=light] body.has-rail .rail-mark{filter:none;mix-blend-mode:multiply}
+
+/* The chat page is a fixed frame: header and message box stay, only the messages scroll.
+   The page itself never scrolls, so the background is one colour everywhere. */
+html{background:var(--bg)}
+body.on-chat{overflow:hidden}
+body.on-chat .app-main{height:100vh;height:100dvh;padding:0;display:flex;flex-direction:column;max-width:none}
+body.on-chat #dash,body.on-chat .adm-page{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:none}
+body.on-chat .admin-status{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:40;width:min(520px,calc(100% - 32px));margin:0;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+@media (max-width:759px){
+  body.on-chat .app-main{padding-bottom:env(safe-area-inset-bottom,0px)}
+}
+
+.menu-btn,.rc-menu,.page-title{display:none}
+.menu-btn,.rc-menu{position:relative;place-items:center;width:42px;height:42px;margin-left:-8px;border:0;border-radius:12px;background:none;color:var(--ink);cursor:pointer;flex:none}
+.menu-btn:hover,.rc-menu:hover{background:var(--soft)}
+.menu-dot{position:absolute;top:8px;right:7px;width:8px;height:8px;border-radius:50%;background:#FF453A}
+.page-title{font-size:17px}
+.rc,.rc-thread,body.on-chat .app-main{background:var(--bg)}
+.overlay:has(.more-list){background:rgba(0,0,0,.6)}
+
+/* Rodo himself in the chat header (the live character, not a photo). */
+.rc-char{flex:none;width:50px;height:70px;display:grid;place-items:end center;margin:-6px 0 -6px}
+.rc-char .rc-av{width:44px;height:44px;align-self:center}
+/* Classic Rodo sits on the header's bottom border: his seat line (83% of his 640×905 picture) lands on the
+   middle of the 1px line (12px padding + .5px), and his legs (the last 17%) hang over the chat below. */
+.rc-char.rodo-seat{--w:58px;display:block;width:var(--w);height:auto;align-self:flex-end;margin:0 0 calc(-12.5px - var(--w) * .24039);position:relative;z-index:3}
+.more-list>.sub{padding:0 10px;margin:0 0 4px}
+
+/* The menu opens with the BaseLattice logo, not a heading. */
+.menu-logo img{height:30px;width:auto}
+.menu-logo .logo-light,:root[data-theme=light] .menu-logo .logo-dark{display:none}
+:root[data-theme=light] .menu-logo .logo-light{display:block}
+
+/* Sign-in on phones: a black sheet (half the screen) rises from the bottom with Rodo at the top and a
+   password pill with a round →. Desktop keeps the centred black sign-in (the sheet wrapper does nothing there). */
+.adm-login-sheet{display:contents}
+.adm-login-cast{display:none}
+@media (max-width:640px){
+  body.signing-in .app-main{padding:0;justify-content:stretch;align-items:stretch}
+  body.signing-in .adm-login{max-width:none;min-height:100dvh;padding:0;display:flex;flex-direction:column}
+  body.signing-in .admin-status{position:fixed;top:12px;left:16px;right:16px;width:auto;z-index:5}
+  .adm-login-mark{margin:22px auto 12px;width:40px;height:40px}
+  .adm-login-sheet{display:flex;flex-direction:column;margin-top:auto;min-height:38dvh;background:#000;color:#f5f5f5;border:1px solid #262626;border-bottom:0;border-radius:30px 30px 0 0;padding:10px 22px calc(28px + env(safe-area-inset-bottom,0px));animation:adm-sheet-up .45s cubic-bezier(.2,.9,.25,1)}
+  .adm-login-sheet h1{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:28px;margin:0 0 20px}
+  /* Sitting on the edge. His seat line is 83% down his picture (640×905): where his right paw rests
+     and his legs part. That line sits on the middle of the sheet's 1px top border (11px = border +
+     padding above the cast). He is nudged 3% left so his body, not the picture, is centred. */
+  .adm-login-cast{--cast:128px;display:flex;justify-content:center;align-items:flex-end;min-height:0;width:var(--cast);margin:calc(-10.5px - var(--cast) * 1.17367) auto 0;left:calc(var(--cast) * -.03);position:relative;z-index:1}
+  .adm-login-cast img{width:var(--cast);height:auto}
+  /* Password: a black pill like the chat's message box, with a round → to sign in. */
+  .adm-login-sheet form{position:relative;margin:0 0 auto}
+  .adm-login-sheet input{min-height:58px;margin:0;padding:0 64px 0 22px;border:1px solid #2a2a2a;border-radius:999px;background:#0b0b0b;box-shadow:none;text-align:left;font-size:17px;color:#f5f5f5}
+  .adm-login-sheet input:focus{border-color:#8a8a8a}
+  .adm-login-sheet input:-webkit-autofill{-webkit-box-shadow:0 0 0 100px #0b0b0b inset;-webkit-text-fill-color:#f5f5f5;caret-color:#f5f5f5}
+  .adm-login-sheet input::placeholder{color:#6f6f6f}
+  .adm-login-sheet .adm-login-err{margin:10px 6px 0}
+  .adm-login-sheet .adm-login-btn{position:absolute;top:8px;right:8px;width:42px;min-height:42px;height:42px;padding:0;border-radius:50%;background:#f5f5f5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center/20px no-repeat;color:transparent;font-size:0;overflow:hidden}
+}
+@keyframes adm-sheet-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes adm-leg{from{transform:rotate(-5deg)}to{transform:rotate(4deg)}}
+/* Rodo sitting on a line (admin.js rodoSeat): body cut at the seat (83% of his picture), lower legs
+   hang below as their own swinging pieces, and he sways around his seat instead of his feet. */
+.rodo-seat .rodo-body{clip-path:inset(0 0 17% 0)}
+.rodo-seat .rodo-actor,.rodo-seat .rodo-breath,.rodo-seat .rodo-art{transform-origin:50% 83%}
+.adm-leg{position:absolute;z-index:2;background-repeat:no-repeat;transform-origin:50% 10%;-webkit-mask-image:linear-gradient(transparent,#000 10%);mask-image:linear-gradient(transparent,#000 10%);animation:adm-leg 2.8s ease-in-out infinite alternate}
+.adm-leg.r{animation-duration:3.4s;animation-delay:-1.3s}
+@media (prefers-reduced-motion:reduce){.adm-login-sheet,.adm-leg{animation:none!important}}

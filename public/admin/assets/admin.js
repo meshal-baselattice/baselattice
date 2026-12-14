@@ -17,7 +17,8 @@ function notice(message, kind = 'success', retry = null) {
     if (!box) {
       box = document.createElement('div'); box.id = 'dialog-status'; box.className = 'msg';
       box.innerHTML = '<span></span><button class="linkbtn" type="button" hidden>Try again</button>';
-      $('dialog').querySelector('.adm-dialog-head, .inv-head').after(box);
+      const head = $('dialog').querySelector('.adm-dialog-head, .inv-head, .menu-head');
+      if (head) head.after(box); else $('dialog').prepend(box);
     }
     box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     box.classList.toggle('err', kind === 'error');
@@ -31,6 +32,9 @@ function notice(message, kind = 'success', retry = null) {
   box.classList.toggle('err', kind === 'error');
   box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   $('admin-status-text').textContent = message;
+  // On the chat page notices float over it and fade, so they never push the chat around.
+  clearTimeout(notice.t);
+  if (kind !== 'error' && document.body.classList.contains('on-chat')) notice.t = setTimeout(() => { box.hidden = true; }, 2500);
   retryAction = retry;
   $('admin-retry').hidden = !retry;
   if (kind === 'error') box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -91,7 +95,7 @@ const RAIL = ['chat', 'costs', 'clients', 'live', 'requests'];
 const ICON = {
   chat: '<path d="M4 5h16v11H9l-5 4z"/>', costs: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
-  live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', requests: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', signout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/>', requests: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', note: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>', shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
   box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -135,7 +139,7 @@ async function api(url, body, method) {
 async function load({ throwOnFailure = false } = {}) {
   try {
     const [d, mods, look] = await Promise.all([api('/api/admin/overview'), api('/api/admin/modules').catch(() => ({ modules: MODS })), api('/api/admin/theme').catch(() => ({ theme: 'dark' }))]);
-    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); document.body.classList.add('has-rail'); render();
+    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); castStop(); document.body.classList.add('has-rail'); render();
     sessionClock();
     if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
   }
@@ -226,7 +230,7 @@ function paintRodo() {
             <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
             ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
           </div>
-          <p class="sub" style="margin-top:10px">Shown in onboarding and the pilot workspace from the next page load. The website keeps its own Rodo.</p>
+          <p class="sub" style="margin-top:10px">${changed ? 'Shown in onboarding and the pilot workspace from the next page load.' : 'This is the Rodo clients see now. Pick another character or colour above, then this button turns on.'} The website keeps its own Rodo.</p>
         </section>
       </div>
     </div>`;
@@ -653,25 +657,34 @@ function paintRail(t, badge) {
     + mods.map(m => item(m.key, m.label, m.icon, ' rail-x')).join('')
     + `<button type="button" class="rail-i${more ? ' on' : ''}${phoneMore ? ' on-sm' : ''}" id="rail-more" title="More">${icon('more')}<span>More</span></button>`;
   $('rail-more').onclick = e => openMore(e.currentTarget, badge);
+  // Phones: a slim top bar with the menu (☰) and the page name; the chat page shows ☰ in Rodo's own header.
+  lastBadge = badge;
+  $('page-title').textContent = t === 'chat' ? 'Rodo' : label(t);
+  $('menu-dot').hidden = !Object.values(badge).some(Boolean);
 }
 /* More: every page, the admin's own modules (hidden ones can come back), and signing out. */
+let lastBadge = {};
+const openMenu = trigger => openMore(trigger, lastBadge);
+$('menu-btn').addEventListener('click', e => openMenu(e.currentTarget));
 function openMore(trigger, badge = {}) {
   const mods = MODS;
   const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
-  openDialog(`<div class="adm-dialog-head"><h2 id="dialog-title">More</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
-    <div class="more-list">${row('chat', 'Rodo', 'chat')}${row('costs', 'Cost', 'costs')}${row('clients', 'Clients', 'clients')}${row('live', 'Live', 'live')}${row('requests', 'Leads & requests', 'requests')}</div>
+  const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
+  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/logo-white.png" width="960" height="239" alt=""><img class="logo-light" src="/admin/assets/logo-lockup.png" width="960" height="239" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="menu-body"><div class="more-list">${row('chat', 'Rodo', 'chat')}${row('costs', 'Cost', 'costs')}${row('clients', 'Clients', 'clients')}${row('live', 'Live', 'live')}${row('requests', 'Leads & requests', 'requests')}</div>
     <h3 class="more-h">Your modules</h3>
     <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
       ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
     <h3 class="more-h">Everything else</h3>
     <div class="more-list">${LEGACY.filter(([k]) => k !== 'requests').map(([k, l]) => row(k, l, 'doc')).join('')}</div>
-    <div class="more-foot"><span class="sub" id="more-who">${esc($('admin-who').textContent)}</span><button class="btn sm ghost" type="button" id="more-out">Sign out</button></div>`, trigger);
+    </div>
+    <div class="more-foot"><button class="more-i" type="button" id="more-out">${icon('signout')}<span>Sign out</span></button>${until && until !== 'Admin' ? `<p class="sub">${esc(until)}</p>` : ''}</div>`, trigger);
   $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
   $('dialog').querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
     await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
     await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
   }, 'The module is back in your menu.')));
-  $('more-out').onclick = () => $('logout').click();
+  $('more-out').onclick = () => { closeDialog(); $('logout').click(); };
 }
 /* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
 function setTheme(theme) { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; }
@@ -927,7 +940,11 @@ function openDialog(html, trigger) {
 }
 const ctx = {
   $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
-  render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, home: () => HOME, download: (name, content, type = 'text/plain;charset=utf-8') => {
+  render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, openMenu, menuDot: () => Object.values(lastBadge).some(Boolean), home: () => HOME,
+  // The live Rodo (the one clients see now): character art, coloured picture and colour, for the chat header.
+  rodoSeat,
+  rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
+  rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type }));
     a.download = name; document.body.append(a); a.click(); a.remove();
@@ -947,12 +964,54 @@ async function sessionClock() {
   } catch { /* the next request shows sign-in if the session is gone */ }
 }
 
+/* Rodo (Classic) sitting on a line, used on the phone sign-in and in the chat header (rodo-character.js,
+   picture 640×905). His seat line is 83% down the picture, where his right paw rests and his legs part.
+   The body is cut there (CSS .rodo-seat), and his lower legs hang below it as their own pieces, each
+   swinging a little on its own slow timing. The legs sit inside his moving layer, so they follow when
+   he waves, nods or thinks. Leg areas are fractions of the picture, split where his legs part (x .528);
+   each piece starts a little above the cut and fades in there, so no seam shows. With a colour, the
+   legs use the recoloured picture once it is drawn. Returns the Rodo. */
+const SEAT = .83;
+function rodoSeat(box, { color = null, ...o } = {}) {
+  const pic = RODO_AT + 'rodo-sit.webp';
+  box.innerHTML = ''; box.classList.add('rodo-seat');
+  const W = box.clientWidth, H = W * 905 / 640, TOP = .81;
+  const rodo = new window.Rodo(box, { art: 'sit', ...(color ? { color } : { picture: pic }), width: W, floor: false, rim: false, snow: false, ...o });
+  const art = box.querySelector('.rodo-art'), body = box.querySelector('.rodo-body');
+  const legs = src => {
+    if (!src || !art) return;
+    art.querySelectorAll('.adm-leg').forEach(n => n.remove());
+    for (const [side, x, w] of [['l', .24, .288], ['r', .528, .292]]) {
+      const leg = document.createElement('i');
+      leg.className = `adm-leg ${side}`;
+      Object.assign(leg.style, { left: `${x * W}px`, top: `${TOP * H}px`, width: `${w * W}px`, height: `${(1 - TOP) * H}px`,
+        backgroundImage: `url("${src}")`, backgroundSize: `${W}px ${H}px`, backgroundPosition: `${-x * W}px ${-TOP * H}px` });
+      art.append(leg);
+    }
+  };
+  if (color && body) { body.addEventListener('load', () => legs(body.currentSrc || body.src)); if (body.complete && body.src) legs(body.src); }
+  else legs(pic);
+  return rodo;
+}
+
+/* Phone sign-in: he sits on the top edge of the sheet, kept calm: he only breathes and blinks now
+   and then, and his legs swing a little. Stopped once signed in. */
+let CAST = [];
+function castStart() {
+  castStop();
+  const box = document.querySelector('.adm-login-cast');
+  if (!box || typeof window.Rodo !== 'function' || !matchMedia('(max-width:640px)').matches) return;
+  CAST.push(rodoSeat(box, { follow: false, idle: false }));
+}
+function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
+
 /* Sign-in with the admin password; the session lasts 5 hours. */
 function showLogin(message) {
   D = null; A = null; P = null;
   $('login').hidden = false; $('dash').hidden = true; $('admin-who').textContent = 'Admin';
   document.body.classList.remove('has-rail', 'on-chat'); delete document.documentElement.dataset.theme; $('rail-links').innerHTML = '';
   document.body.classList.add('signing-in');
+  castStart();
   if (message) { $('login-err').textContent = message; $('login-err').hidden = false; }
   $('pw').focus();
 }

@@ -42,6 +42,18 @@
       ],
       xmas: { hat: { x: 560, y: 300, r: -7, s: .96 }, bell: { x: 734, y: 884, s: 1.05 }, nose: { x: 565, y: 500 } },
     },
+    /* Sitting (640×905, the client's picture): Classic Rodo sitting and waving, used on the
+       admin's phone sign-in, where his lower legs are drawn as separate swinging pieces. */
+    sit: {
+      w: 640, h: 905, k: 1.4, feetX: .5, eyeY: .29, head: .5, look: .62,
+      src: { old: A('rodo-sit.webp'), clean: A('rodo-sit.webp') },
+      detail: { none: A('rodo-sit.webp'), light: A('rodo-sit.webp'), medium: A('rodo-sit.webp'), strong: A('rodo-sit.webp') },
+      wave: null,
+      eyes: [
+        { x: 248.7, y: 267.4, rx: 23, ry: 25, top: '#dfcbb5', bottom: '#f8e7d7' },
+        { x: 429.4, y: 257.9, rx: 23, ry: 25, top: '#c1a98f', bottom: '#e7d4c2' },
+      ],
+    },
     /* Christmas edition (1818×2272, the client's picture): Santa hat and suit are part of the
        picture, so nothing is drawn on top. Same pose and rig as the HD picture, 1.62× larger. */
     xmas: {
