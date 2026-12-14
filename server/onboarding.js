@@ -5,11 +5,12 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sessionIdFor, randomToken } from './store.js';
-import { interviewTurn, effectiveLimits, assistantCall } from './ai.js';
+import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
-import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
+import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin, signInToPilot } from './pilot.js';
+import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 
 const GENERATION_TIMEOUT_MS = 6 * 60e3;
@@ -80,7 +81,71 @@ function mergeNotes(prev, incoming, turn, source) {
 async function loginState(s) {
   const login = (await store.getPilotLogin(s.id).catch(() => null)) || {};
   const registered = login.email ? '' : await registeredEmail(s);
-  return { email: login.email || registered || null, emailLocked: !!(login.email || registered), hasPassword: !!login.hash };
+  return {
+    email: login.email || registered || null, emailLocked: !!(login.email || registered), hasPassword: !!login.hash,
+    // Details collected at the end of a conversation begun from Start (no invitation): the email is confirmed with a code.
+    verified: !!login.emailVerifiedAt, name: s.owner_name || null, phone: s.owner_phone || null,
+  };
+}
+
+/* ---------- Start with no invitation code ----------
+   Anyone can start a conversation with Rodo. All onboarding conversations together may spend
+   limits.onboardingDailyUsd a day (admin setting); once reached, Start shows a short contact form
+   instead. Whether chats already going may finish is limits.onboardingCapStopsChats. */
+async function startOpen() {
+  if (!(await aiEnabled())) return false;
+  const L = await effectiveLimits();
+  const { usd } = await store.onboardingSpend();
+  return Number.isFinite(L.onboardingDailyUsd) && usd < L.onboardingDailyUsd;
+}
+const START_FULL = 'Rodo has met a lot of businesses today. Leave your details and we’ll get back to you, usually within a day.';
+
+/* ---------- 6-digit email codes ----------
+   One code at a time per purpose, kept (as a MAC, never the code) on the onboarding record. 10 minutes,
+   5 tries, a new code at most every 30 seconds. With no email set up and canned AI (laptop and test
+   site) the reply carries the code, so the flow can be tried without email. */
+const CODE_MS = 10 * 60e3, CODE_TRIES = 5, CODE_GAP_MS = 30e3;
+const codeMac = (purpose, id, code) => crypto.createHmac('sha256', config.sessionSecret).update(`code:${purpose}:${id}:${code}`).digest('base64url');
+const showCodeInReply = () => !mailEnabled && config.aiMode === 'mock';
+const readJson = v => { try { return JSON.parse(v || 'null'); } catch { return null; } };
+async function sendCode(req, { s, purpose, email, name }) {
+  const field = `${purpose}_code_json`, prev = readJson(s[field]);
+  const wait = prev?.sent_at ? CODE_GAP_MS - (Date.now() - prev.sent_at) : 0;
+  if (wait > 0) return { status: 429, body: { error: `Please wait ${Math.ceil(wait / 1000)} seconds before asking for a new code.`, wait: Math.ceil(wait / 1000) } };
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  await store.updateSession(s.id, { [field]: JSON.stringify({ email, mac: codeMac(purpose, s.id, code), exp: Date.now() + CODE_MS, tries: 0, sent_at: Date.now() }) });
+  if (showCodeInReply()) { console.log(`[code] ${purpose} code for ${email}: ${code}`); return { body: { sent: true, devCode: code } }; }
+  const sent = await sendSignInCode({ to: email, name, code, site: baseUrl(req) });
+  if (!sent.sent) {
+    console.error('[code] email not sent:', sent.reason);
+    return { status: 502, body: { error: 'We couldn’t send the email just now. Check the address and try again in a minute.' } };
+  }
+  return { body: { sent: true } };
+}
+// ok | wrong | expired | tries
+async function checkCode(s, purpose, email, code) {
+  const field = `${purpose}_code_json`, c = readJson(s[field]);
+  if (!c || c.email !== email) return 'expired';
+  if (c.exp < Date.now()) return 'expired';
+  if (c.tries >= CODE_TRIES) return 'tries';
+  const want = codeMac(purpose, s.id, String(code || '').replace(/\D/g, '').slice(0, 6));
+  if (!crypto.timingSafeEqual(Buffer.from(want), Buffer.from(c.mac))) {
+    await store.updateSession(s.id, { [field]: JSON.stringify({ ...c, tries: c.tries + 1 }) });
+    return c.tries + 1 >= CODE_TRIES ? 'tries' : 'wrong';
+  }
+  await store.updateSession(s.id, {}, [], [field]);
+  return 'ok';
+}
+const CODE_PROBLEM = {
+  wrong: 'That code isn’t right. Check the email and try again.',
+  expired: 'That code has expired. Ask for a new one.',
+  tries: 'Too many wrong codes. Ask for a new one.',
+};
+// The owner confirmed this email with a code: it becomes their sign-in.
+async function confirmEmail(s, email) {
+  const login = (await store.getPilotLogin(s.id).catch(() => null)) || {};
+  await store.updatePilotLogin(s.id, { email, emailVerifiedAt: new Date().toISOString() });
+  if (login.email !== email) await store.indexPilotLoginEmail({ id: s.id, createdAt: s.created_at || new Date().toISOString() }, email, login.email);
 }
 
 // What the owner's page shows. Admin uses it too, to view an onboarding.
@@ -196,6 +261,96 @@ export function installOnboardingRoutes({ app }) {
     await store.createSession(token, code, known || null);
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
     res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+  }));
+
+  /* Start: is there room for a new conversation today? started: this device already has one. */
+  app.get('/api/start', wrap(async (req, res) => {
+    const s = await loadSession(req).catch(() => null);
+    res.set('cache-control', 'no-store').json({ open: await startOpen(), ...(s ? { started: { status: s.status } } : {}), message: START_FULL });
+  }));
+
+  /* Start a conversation with Rodo with no invitation code. A device that already has one carries on with it. */
+  app.post('/api/start', wrap(async (req, res) => {
+    const mine = await loadSession(req).catch(() => null);
+    if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` });
+    if (await limited(req, 'start', 6, 3600e3)) return res.status(429).json({ error: 'Too many new conversations from here. Please try again later.' });
+    if (!(await startOpen())) return res.json({ ok: false, full: true, message: START_FULL });
+    const token = randomToken();
+    const s = await store.createSession(token, null, null);
+    await store.updateSession(s.id, { source: 'start' });
+    res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+  }));
+
+  /* When today's conversations are full: name and contact details, saved as an access request. */
+  app.post('/api/start/lead', wrap(async (req, res) => {
+    if (await limited(req, 'start-lead', 5, 3600e3)) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    const b = req.body || {};
+    const r = { name: clean(b.name, 120), email: clean(b.email, 200).toLowerCase(), phone: clean(b.phone, 40), business: clean(b.business, 160), note: clean(b.note, 1500), offer: 'plan', source: 'start-full' };
+    if (!r.name || !emailPattern.test(r.email)) return res.status(400).json({ error: 'Please add your name and a valid email.' });
+    if (r.phone && !/^\+?[0-9 ()-]{6,20}$/.test(r.phone)) return res.status(400).json({ error: 'Check the phone number.' });
+    if (b.consent !== true) return res.status(400).json({ error: 'Confirm that we can store your details and contact you.' });
+    await store.createRequest(r);
+    await Promise.all([sendRequestReceived({ to: r.email, name: r.name, business: r.business, site: baseUrl(req) }), notifyAdminOfRequest({ ...r, business: r.business || '(not given)' }, baseUrl(req))]);
+    res.json({ ok: true });
+  }));
+
+  /* End of a conversation begun from Start: name, phone and email; the email is confirmed with a code
+     and becomes the owner's sign-in (no password needed). */
+  app.post('/api/session/details', needSession, wrap(async (req, res) => {
+    if (await limited(req, `details:${req.s.id}`, 8, 3600e3)) return res.status(429).json({ error: 'Too many codes. Please try again later.' });
+    const name = clean(req.body?.name, 120), phone = clean(req.body?.phone, 40);
+    const email = clean(req.body?.email, 200).toLowerCase();
+    if (!name) return res.status(400).json({ error: 'Please add your name.' });
+    if (!emailPattern.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
+    if (phone && !/^\+?[0-9 ()-]{6,20}$/.test(phone)) return res.status(400).json({ error: 'Check the phone number.' });
+    const other = await store.sessionIdForEmail(email).catch(() => null);
+    if (other && other !== req.s.id) return res.status(409).json({ error: 'This email already signs in to another BaseLattice workspace. Sign in with it, or use a different email.' });
+    const s = await store.updateSession(req.s.id, { owner_name: name, ...(phone ? { owner_phone: phone } : {}) }) || req.s;
+    const out = await sendCode(req, { s, purpose: 'email', email, name });
+    res.status(out.status || 200).json(out.body);
+  }));
+
+  app.post('/api/session/details/verify', needSession, wrap(async (req, res) => {
+    const email = clean(req.body?.email, 200).toLowerCase();
+    const result = await checkCode(req.s, 'email', email, req.body?.code);
+    if (result !== 'ok') return res.status(400).json({ error: CODE_PROBLEM[result], problem: result });
+    await confirmEmail(req.s, email);
+    res.json(await stateOf(req.s.id));
+  }));
+
+  /* Sign in with a code sent to the email: to the workspace when it exists, else back to the conversation.
+     The reply never says whether the email is known. */
+  app.post('/api/signin/code', wrap(async (req, res) => {
+    if (await limited(req, 'signin-code', 10, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const email = clean(req.body?.email, 200).toLowerCase();
+    if (!emailPattern.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
+    if (!(await store.rateLimit(`signin-code:${store.sha256(email)}`, 5, 900e3))) return res.status(429).json({ error: 'Too many codes for this email. Please wait 15 minutes.' });
+    const id = await store.sessionIdForEmail(email).catch(() => null);
+    const s = id ? await store.getSession(id) : null;
+    const login = s ? await store.getPilotLogin(id).catch(() => null) : null;
+    if (!s || login?.email !== email) return res.json({ sent: true });
+    const out = await sendCode(req, { s, purpose: 'signin', email, name: s.owner_name });
+    res.status(out.status || 200).json(out.body);
+  }));
+
+  app.post('/api/signin/verify', wrap(async (req, res) => {
+    if (await limited(req, 'signin-verify', 20, 600e3)) return res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+    const email = clean(req.body?.email, 200).toLowerCase();
+    const id = emailPattern.test(email) ? await store.sessionIdForEmail(email).catch(() => null) : null;
+    const s = id ? await store.getSession(id) : null;
+    const result = s ? await checkCode(s, 'signin', email, req.body?.code) : 'expired';
+    if (result !== 'ok') return res.status(400).json({ error: CODE_PROBLEM[result], problem: result });
+    const login = (await store.getPilotLogin(id).catch(() => null)) || {};
+    if (!login.emailVerifiedAt) await store.updatePilotLogin(id, { emailVerifiedAt: new Date().toISOString() });
+    const pilot = await store.getPilot(id);
+    if (pilot) {
+      const slug = (await ensurePilotLogin(pilot)).slug;
+      return res.json({ ok: true, workspace: true, slug, sessionExpiresAt: await signInToPilot(req, res, id) });
+    }
+    const exp = Date.now() + OWNER_MS;
+    res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
+    res.json({ ok: true, workspace: false });
   }));
 
   app.get('/resume/:token', wrap(async (req, res) => {

@@ -70,6 +70,10 @@ export const config = {
     monthlyUsd: num('BUDGET_MONTHLY_USD', 50),
     dailyUsd: num('BUDGET_DAILY_USD', 10),
     perOnboardingUsd: num('BUDGET_PER_ONBOARDING_USD', 3),
+    // All onboarding conversations together, per day (UTC). Once reached, Start shows a short
+    // contact form instead of a new conversation. 1 = conversations already going stop too; 0 = they finish.
+    onboardingDailyUsd: num('BUDGET_ONBOARDING_DAILY_USD', 5),
+    onboardingCapStopsChats: num('ONBOARDING_CAP_STOPS_CHATS', 0),
     maxInterviewTurns: num('MAX_INTERVIEW_TURNS', 30),
     maxFrameworkVersions: num('MAX_FRAMEWORK_VERSIONS', 3),
     maxAnswerChars: num('MAX_ANSWER_CHARS', 3000),
