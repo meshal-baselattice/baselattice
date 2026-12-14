@@ -14,6 +14,8 @@
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
   /* ---------- cards ---------- */
+  const day = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+  const STATE = { added: 'Added', preview: 'In preview', needs_team: 'Needs the team', yours: 'Waiting for you', approved: 'Approved', declined: 'Declined' };
   const card = (c, x) => {
     switch (x.type) {
       case 'cost': return `<a class="rc-card" href="#costs"><div class="rc-k">Cost this month</div>
@@ -25,15 +27,17 @@
       // modules added for them, with anything that is not possible yet and why.
       case 'client_requests': {
         const go = id => `#clients?record=${encodeURIComponent(id)}`;
-        const wait = x.waiting.map(r => `<li><a href="${go(r.client_id)}"><span><b>${c.esc(r.business)}</b> asked for ${c.esc(r.title)}${r.details ? `<br><span class="sub">${c.esc(r.details.slice(0, 140))}</span>` : ''}</span><span class="sub">${c.esc(r.status === 'reviewing' ? 'reviewing' : 'new')} · ${c.esc(c.when(r.at))}</span></a></li>`).join('');
-        const mods = x.modules.map(m => `<li><a href="${go(m.client_id)}"><span><b>${c.esc(m.business)}</b> asked for ${c.esc(m.name)}<br><span class="sub">${c.esc(m.label)}${m.not_possible.length ? `. Not possible yet: ${m.not_possible.map(n => `${c.esc(n.what)} (${c.esc(n.why)})`).join('; ')}` : ''}</span></span><span class="sub">${c.esc(c.when(m.at))}</span></a></li>`).join('');
-        return `<div class="rc-card"><div class="rc-k">From clients</div>
+        const groups = [];
+        for (const m of x.modules) { let g = groups.find(k => k.id === m.client_id); if (!g) groups.push(g = { id: m.client_id, business: m.business, items: [] }); g.items.push(m); }
+        const wait = x.waiting.map(r => `<li><a href="${go(r.client_id)}"><span class="rc-cl-main"><span class="rc-cl-name"><b>${c.esc(r.title)}</b><i class="rc-chip wait">${r.status === 'reviewing' ? 'Reviewing' : 'New'}</i></span><span class="sub">${c.esc(r.business)}${r.details ? ` · ${c.esc(r.details.slice(0, 120))}` : ''}</span></span><time>${day(r.at)}</time></a></li>`).join('');
+        const mods = groups.map(g => `<div class="rc-cl"><a class="rc-cl-who" href="${go(g.id)}">${c.esc(g.business)}</a><ul class="rc-list">${g.items.map(m => `<li><a href="${go(g.id)}"><span class="rc-cl-main"><span class="rc-cl-name">${c.esc(m.name)}<i class="rc-chip${m.state === 'yours' ? ' wait' : ''}">${c.esc(STATE[m.state] || m.label)}</i></span>${m.not_possible.length ? `<span class="sub">Not built yet: ${m.not_possible.map(n => c.esc(n.what)).join(' · ')}</span>` : ''}</span><time>${day(m.at)}</time></a></li>`).join('')}</ul></div>`).join('');
+        return `<div class="rc-card rc-wide"><div class="rc-k">From clients</div>
           ${wait ? `<p class="rc-sub-k">Waiting for your answer</p><ul class="rc-list">${wait}</ul>` : ''}
-          ${mods ? `<p class="rc-sub-k">Modules they asked for</p><ul class="rc-list">${mods}</ul>` : ''}
+          ${mods ? `<p class="rc-sub-k">Modules they asked for</p>${mods}` : ''}
           ${!wait && !mods ? '<p class="sub">Nothing from clients in the last 30 days.</p>' : ''}</div>`;
       }
       // What is waiting for the team; "ready now" once every part of it can be added without a developer.
-      case 'builds': return `<div class="rc-card"><div class="rc-k">Waiting to be built</div><ul class="rc-list">${x.builds.map(b => `<li><span><b>${c.esc(b.title)}</b>${b.ready_now ? ' <span class="rc-tag">ready now</span>' : ''}<br><span class="sub">${b.needs.map(n => `${c.esc(n.what || n.name)} (${c.esc(n.readiness === 'ready' ? 'ready now' : n.readiness === 'setup' ? 'needs setting up' : n.readiness === 'admin' ? 'built for clients' : 'not built yet')})`).join(' · ')}</span></span><span class="sub">${c.esc(c.when(b.at))}</span></li>`).join('') || '<li class="sub">Nothing waiting.</li>'}</ul></div>`;
+      case 'builds': return `<div class="rc-card rc-wide"><div class="rc-k">Waiting to be built</div><ul class="rc-list">${x.builds.map(b => `<li><span><b>${c.esc(b.title)}</b>${b.ready_now ? ' <span class="rc-tag">ready now</span>' : ''}<br><span class="sub">${b.needs.map(n => `${c.esc(n.what || n.name)} (${c.esc(n.readiness === 'ready' ? 'ready now' : n.readiness === 'setup' ? 'needs setting up' : n.readiness === 'admin' ? 'built for clients' : 'not built yet')})`).join(' · ')}</span></span><time>${day(b.at)}</time></li>`).join('') || '<li class="sub">Nothing waiting.</li>'}</ul></div>`;
       case 'clients': return `<div class="rc-card"><div class="rc-k">Clients</div><ul class="rc-list">${x.clients.map(k => `<li><a href="#clients?record=${encodeURIComponent(k.id)}"><span>${c.esc(k.business)}</span><span class="sub">${c.esc(k.step)} · ${money(k.month_usd)}</span></a></li>`).join('') || '<li class="sub">No clients yet.</li>'}</ul></div>`;
       case 'client': return `<a class="rc-card" href="#clients?record=${encodeURIComponent(x.id)}"><div class="rc-k">Client</div><b>${c.esc(x.business)}</b>
         <div class="rc-steps">${x.steps.map(s => `<i class="${s.done ? 'on' : ''}" title="${c.esc(s.label)}"></i>`).join('')}<span class="sub">${c.esc(x.step)}</span></div>
