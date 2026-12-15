@@ -53,10 +53,10 @@
     if (!w) { c.notice('Allow pop-ups for this site to make the PDF.', 'error'); return; }
     w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${c.esc(doc.name)}</title>
       <style>@page{margin:18mm}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;max-width:720px;margin:32px auto;padding:0 20px}
-      .logo{height:28px;margin-bottom:36px}h1{font-size:26px;margin:0 0 18px;color:${doc.color || '#000'}}h2{font-size:17px;margin:26px 0 8px;color:${doc.color || '#000'}}p{margin:0 0 12px}
+      .logo{height:40px;margin-bottom:32px}h1{font-size:26px;margin:0 0 18px;color:${doc.color || '#000'}}h2{font-size:17px;margin:26px 0 8px;color:${doc.color || '#000'}}p{margin:0 0 12px}
       .bar{position:sticky;top:0;display:flex;gap:10px;justify-content:flex-end;padding:10px 0;background:#fff}.bar button{font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
       @media print{.bar{display:none}body{margin:0}}</style></head>
-      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/logo-lockup.png" alt="BaseLattice">${body}</body></html>`);
+      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-mark-black.png" alt="BaseLattice">${body}</body></html>`);
     w.document.close();
   }
 

@@ -69,11 +69,11 @@
       ${x.reject_reason ? block('Rejected because', x.reject_reason) : ''}</section>`).join('');
     w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${c.esc(title)}</title>
       <style>@page{margin:16mm}body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;max-width:760px;margin:28px auto;padding:0 20px}
-      .logo{height:26px;margin-bottom:20px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 4px}h3{font-size:13px;margin:14px 0 2px;text-transform:uppercase;letter-spacing:.04em;color:#444}p{margin:0 0 8px}.meta{color:#555}
+      .logo{height:40px;margin-bottom:20px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 4px}h3{font-size:13px;margin:14px 0 2px;text-transform:uppercase;letter-spacing:.04em;color:#444}p{margin:0 0 8px}.meta{color:#555}
       section{border-top:2px solid #111;padding-top:14px;margin-top:22px;break-inside:avoid-page}section+section{break-before:page}
       .bar{position:sticky;top:0;display:flex;justify-content:flex-end;padding:10px 0;background:#fff}.bar button{font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
       @media print{.bar{display:none}body{margin:0}}</style></head>
-      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/logo-lockup.png" alt="BaseLattice"><h1>${c.esc(title)}</h1><p class="meta">Challenging Module · ${list.length} challenge${list.length === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)}</p>${body}</body></html>`);
+      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-mark-black.png" alt="BaseLattice"><h1>${c.esc(title)}</h1><p class="meta">Challenging Module · ${list.length} challenge${list.length === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)}</p>${body}</body></html>`);
     w.document.close();
   }
   function download(c, list, format, name) {
