@@ -727,7 +727,11 @@ function bind() {
   $('invite')?.addEventListener('submit', e => {
     e.preventDefault();
     const body = { label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value };
-    action('invite-manual', () => $('invite'), () => createInvite(body), inviteResult, 'Creating invite…');
+    // Say so on the button itself: the status line is at the top of the page, out of view from this form.
+    const button = e.target.querySelector('button[type="submit"]');
+    if (button) button.textContent = 'Creating invite…';
+    action('invite-manual', () => $('invite'), () => createInvite(body), inviteResult, 'Creating invite…')
+      .finally(() => { const b = $('invite')?.querySelector('button[type="submit"]'); if (b) b.textContent = 'Create invite'; });
   });
   // #dash stays in the page between renders, so its listeners are attached once only.
   if (dashBound) return;
@@ -811,6 +815,8 @@ function setupBlock(x) {
 const inviteResult = result => result?.existing ? 'Existing invite recovered. No additional email was sent. Copy the link below.' : 'Invite created. Check delivery status and copy the link below.';
 async function createInvite(body) {
   const r = await api('/api/admin/invites', body);
+  // Show the code straight away; the dashboard refresh behind it can take several seconds on live data.
+  inviteSheet(r, body.label, body.name);
   let refreshError = null;
   try { await load({ throwOnFailure: true }); } catch (err) { refreshError = err; }
   const out = $('invite-out');
@@ -818,8 +824,7 @@ async function createInvite(body) {
   out.hidden = false;
   const mailNote = r.existing ? '<br>This request already has an invite. No additional email was sent. You can copy the existing link.' : r.email?.sent ? `<br><b>Emailed to ${esc(r.email.to)}.</b>` : r.email?.to ? `<br>Email was not sent (${esc(r.email.reason)}). Send the link yourself.` : '';
   out.innerHTML = `${r.existing ? 'Existing invite' : 'Invite created'}: <b class="mono">${esc(r.code)}</b><br>Link to send: <span class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(r.link)}</span>${mailNote}<br><button class="linkbtn" type="button" data-copy="${esc(r.link)}">Copy invite link</button>`;
-  out.scrollIntoView({ block: 'center' });
-  inviteSheet(r, body.label, body.name);
+  if ($('overlay').hidden) out.scrollIntoView({ block: 'center' });
   if (refreshError) throw refreshError;
   return r;
 }
