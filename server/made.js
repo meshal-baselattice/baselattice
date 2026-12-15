@@ -46,7 +46,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   period: { type: 'object', properties: { on: { type: 'boolean' }, start: str(30), end: str(30), soon_days: { type: 'integer' }, active: str(24), soon: str(24), ended: str(24) }, required: ['on', 'start', 'end', 'soon_days', 'active', 'soon', 'ended'], additionalProperties: false },
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
-  tiles: { type: 'array', items: { type: 'object', properties: { label: str(30), kind: { type: 'string', enum: ['count', 'sum'] }, field: str(30), where_field: str(30), where_value: str(30) }, required: ['label', 'kind', 'field', 'where_field', 'where_value'], additionalProperties: false } },
+  tiles: { type: 'array', items: { type: 'object', properties: { label: str(30), kind: { type: 'string', enum: ['count', 'sum'] }, field: str(30), where_field: str(30), where_op: { type: 'string', enum: ['is', 'is_not'] }, where_value: str(30) }, required: ['label', 'kind', 'field', 'where_field', 'where_op', 'where_value'], additionalProperties: false } },
 }, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
   key: str(30), name: str(40), purpose: str(200), icon: { type: 'string', enum: ICONS }, why: str(240),
@@ -98,10 +98,10 @@ export function designSpec(raw, others = []) {
         const w = fields.find(f => f.key === wf && ['select', 'yesno'].includes(f.type));
         const wv = w ? (w.type === 'yesno' ? (/^(yes|true)$/i.test(t.where_value) ? 'yes' : 'no') : (w.options.includes(t.where_value) ? t.where_value : null)) : null;
         if (w && wv === null) return null;
-        return { label: clip(t.label, 30) || (kind === 'sum' ? 'Total' : 'Count'), kind, ...(kind === 'sum' && { field }), ...(w && { where_field: wf, where_value: wv }) };
+        return { label: clip(t.label, 30) || (kind === 'sum' ? 'Total' : 'Count'), kind, ...(kind === 'sum' && { field }), ...(w && { where_field: wf, where_value: wv, ...(t.where_op === 'is_not' && { where_op: 'is_not' }) }) };
       }).filter(Boolean);
       const base = Object.hasOwn(BASES, e.base) ? e.base : 'other', role = BASES[base].includes(e.role) ? e.role : BASES[base][0];
-      entities.push({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles });
+      entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles }));
     }
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
@@ -113,6 +113,35 @@ export function designSpec(raw, others = []) {
   for (const m of modules) for (const e of m.entities) for (const f of e.fields) if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
 }
+
+/* ---------- money and currency ----------
+   A money field says which currency it is in, so renderers never show a USD or QAR amount as AED:
+     currency_code   the label names one currency ("Monthly cost AED incl. fee"): always that currency
+     currency_field  else, the entity's currency choice field (options are all 3-letter codes): the record's own currency
+   Neither: the workspace currency, as before. Documents that write "{{currency}} {{fee}}" drop the extra
+   {{currency}}, since the amount now carries its code. Pure and idempotent: run on new designs and on every view. */
+const CODE = /^[A-Z]{3}$/;
+export function linkCurrency(entity) {
+  const cur = entity.fields.find(f => f.type === 'select' && f.options.length > 0 && f.options.every(o => CODE.test(o)) && /currenc/i.test(`${f.key} ${f.label}`))
+    || entity.fields.find(f => f.type === 'select' && f.options.length > 1 && f.options.every(o => CODE.test(o)));
+  const fields = entity.fields.map(f => {
+    if (f.type !== 'money') return f;
+    const { currency_code, currency_field, ...rest } = f;
+    const named = (f.label.match(/\b[A-Z]{3}\b/g) || []).filter(c => c !== 'VAT');
+    if (named.length === 1) return { ...rest, currency_code: named[0] };
+    return cur ? { ...rest, currency_field: cur.key } : rest;
+  });
+  let document = entity.document;
+  const coded = new Set(fields.filter(f => f.currency_code || f.currency_field).map(f => f.key));
+  if (document && coded.size) {
+    // "{{currency}} {{fee}}" or "QAR {{fee}}" would print the code twice: the amount carries it now.
+    const before = cur ? `\\{\\{\\s*${cur.key}\\s*\\}\\}|\\b[A-Z]{3}` : '\\b[A-Z]{3}';
+    const template = document.template.replace(new RegExp(`(?:${before})[ \\u00a0]*(\\{\\{\\s*([a-z0-9_]+)\\s*\\}\\})`, 'g'), (all, money, key) => (coded.has(key) ? money : all));
+    if (template !== document.template) document = { ...document, template };
+  }
+  return { ...entity, fields, document };
+}
+const withCurrency = spec => (spec?.entities ? { ...spec, entities: spec.entities.map(linkCurrency) } : spec);
 
 /* ---------- records ---------- */
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -155,7 +184,8 @@ Building blocks:
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"). list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
-- tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (for example "Unpaid": sum of amount where paid = no). Leave empty when not useful.
+- tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
+- money: when amounts can be in more than one currency, add a choice field "currency" whose options are the 3-letter codes (AED, USD, QAR); amounts then show in each record's own currency. A money field that is always in one currency names the code in its label ("Monthly cost AED"). In a document write just {{amount}}, not {{currency}} {{amount}}: the amount already shows its code.
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
 - document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines).
 
@@ -291,7 +321,7 @@ const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.de
 
 function summary(r) {
   return { key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
-    spec: r.spec, decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision } : null, history: (r.history || []).slice(-8) };
+    spec: withCurrency(r.spec), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision } : null, history: (r.history || []).slice(-8) };
 }
 async function view(pilotId) {
   const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);

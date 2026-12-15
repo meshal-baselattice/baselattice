@@ -41,6 +41,34 @@ export const CAPABILITIES = [
   C('account_control', 'Locking or changing accounts automatically', { availability: 'unsupported', activation: 'review', sensitivity: 'high', testing: 'team', description: 'Irreversible actions on accounts need review.' }),
 ];
 export const capability = id => CAPABILITIES.find(c => c.id === id) || null;
+
+/* Advice for capabilities that are not built yet but that owners ask about (16 Dec 2026). Rodo uses it to help the
+   owner choose and prepare, instead of only saying "not available": the realistic options, what each needs, and how
+   keys and accounts are handled. Prices change often and are never stored or quoted here: Rodo says what the cost
+   depends on and where the owner checks the current price. Review this list when a provider changes. */
+export const ADVICE = {
+  ai_generation: {
+    options: [
+      'Google Veo (video) and Imagen or Gemini image models, through the Gemini API: a Google account with billing and an API key from Google AI Studio; good fit if the owner already makes clips in Gemini',
+      'OpenAI image models (gpt-image), through the OpenAI API: an OpenAI platform account with billing and an API key; strong at images with text and brand layouts',
+      'Runway (video), through the Runway API: a Runway account with API credits and an API key',
+      'Adobe Firefly (images, video): an Adobe account; trained on licensed content, which matters for commercial use',
+    ],
+    cost: 'charged per image or per second of video, and it changes often: work out the weekly amount from their plan (for example 5 Reels x 8 seconds = 40 seconds a week) and tell them to check the price on the provider’s pricing page',
+  },
+  social_publish: {
+    options: [
+      'Instagram: a Professional (business or creator) account linked to a Facebook Page, and a Meta developer app with the content publishing permission, which needs Meta’s app review',
+      'YouTube: a Google Cloud project with the YouTube Data API v3 turned on, and the channel owner signs in with Google to allow uploads; until the app passes Google’s API audit, uploaded videos stay private',
+    ],
+    cost: 'the platforms do not charge for posting through their APIs; the work is the app review and the build',
+  },
+  keys: 'Never paste a key, token or password into the chat or a record. When the team builds a connection, accounts connect by signing in on the provider’s own page (so BaseLattice never sees the password), and any API key is typed once into a settings screen, kept encrypted for this workspace only, never shown again, and can be removed at any time.',
+};
+export const adviceForPrompt = () => [
+  ...Object.entries(ADVICE).filter(([, a]) => a.options).map(([id, a]) => `${id}: options: ${a.options.join('; ')}. Cost: ${a.cost}.`),
+  `Keys and accounts: ${ADVICE.keys}`,
+].join('\n');
 /* What Rodo is shown when he designs: ids, names and whether they run today. */
 export const registryForPrompt = () => CAPABILITIES.map(c => `${c.id}: ${c.name} (${c.availability === 'approved' ? 'available' : c.availability === 'setup' ? 'needs setup' : 'not available yet'})`).join('; ');
 /* Every module uses the record blocks it was built from, whatever Rodo listed. */

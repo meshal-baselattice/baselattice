@@ -60,6 +60,9 @@ export const TYPES = {
 export const MAX_PER_TYPE = 2000;
 const CURRENCIES = ['AED', 'SAR', 'USD', 'EUR', 'GBP', 'INR', 'QAR', 'KWD', 'BHD', 'OMR'];
 const TEAM_SIZES = ['1', '2-5', '6-10', '11-25', '26-50', '51-200', '200+'];
+/* The setup form's starting team size, from the approved plan's roles: a solo founder's plan has one role
+   (the owner), so it starts at "1" instead of "2-5". The owner can still change it. */
+const suggestedTeamSize = pilot => { const n = (pilot?.roles || []).length; return n <= 1 ? '1' : n <= 5 ? '2-5' : n <= 10 ? '6-10' : '11-25'; };
 const ACCENTS = ['green', 'blue', 'orange', 'purple', 'mono'];
 /* Optional modules. The core (tasks, projects, team, money in and out, profit, risks, reminders) is always on. */
 export const MODULES = {
@@ -296,7 +299,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     }
     try { profile = await noteVisit(req.pilot.id, profile); } catch (err) { console.error('visit note failed', err?.message); }
     const imports = requests.filter(r => r.session_id === req.pilot.id).map(({ id, systems, what, status, created_at, updated_at }) => ({ id, systems, what, status, created_at, updated_at }));
-    res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, accents: ACCENTS, modules: MODULES } });
+    res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, teamSize: suggestedTeamSize(req.pilot), accents: ACCENTS, modules: MODULES } });
   }));
 
   app.post('/api/ws/setup-draft', needPilot, wrap(async (req, res) => {
