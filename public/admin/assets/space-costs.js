@@ -3,7 +3,7 @@
    sources (Google APIs, AWS, and any service added below) are copied from their bills.
    Server: server/admin-costs.js. */
 (() => {
-  const PERIODS = [['1m', 'This month'], ['2m', '2 months'], ['3m', '3 months'], ['custom', 'Custom']];
+  const PERIODS = [['1m', 'This month'], ['3m', 'Last 3 months'], ['custom', 'Custom']];
   const day = d => d.toISOString().slice(0, 10);
   const today = () => day(new Date());
   const monthStart = back => { const n = new Date(); return day(new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() - back, 1))); };
@@ -69,46 +69,60 @@
     }));
   }
 
+  /* Add a bill: which service, the amount, the date. */
+  function billSheet(c, trigger) {
+    const manual = S.data.sources.filter(s => !s.auto);
+    c.openDialog(`<form class="nc" id="cs-bill-form">
+        <div class="inv-head"><h2 id="dialog-title">Add a bill</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+        <p class="nc-sub">Copy the amount from the provider’s bill (Google Cloud, AWS…).</p>
+        <label class="nc-f"><span>Service</span><select id="ca-src">${manual.map(s => `<option value="${c.esc(s.key)}">${c.esc(s.name)}</option>`).join('')}</select></label>
+        <label class="nc-f"><span>Amount (US$)</span><input id="ca-usd" type="number" min="0" step="0.01" required placeholder="0.00"></label>
+        <label class="nc-f"><span>Bill date</span><input id="ca-date" type="date" max="${today()}" value="${today()}" required></label>
+        <label class="nc-f"><span>Note</span><input id="ca-note" maxlength="160" placeholder="Optional, e.g. November invoice"></label>
+        <button class="hm-btn nc-go" type="submit">Add bill</button>
+      </form>`, trigger);
+    document.getElementById('ca-usd').focus();
+    document.getElementById('cs-bill-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const body = { source: document.getElementById('ca-src').value, date: document.getElementById('ca-date').value, usd: document.getElementById('ca-usd').value, note: document.getElementById('ca-note').value };
+      c.action('cost-add', e.target, async () => { await c.api('/api/admin/costs/entries', body); c.closeDialog(); await fetchCosts(c); }, 'Bill added.');
+    });
+  }
+  /* New service: something new we pay for gets its own line. */
+  function serviceSheet(c, trigger) {
+    c.openDialog(`<form class="nc" id="cs-new-form">
+        <div class="inv-head"><h2 id="dialog-title">New service</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+        <p class="nc-sub">Started paying for something new? It gets its own line.</p>
+        <label class="nc-f"><span>Name</span><input id="cn-name" maxlength="40" placeholder="For example, Twilio" required></label>
+        <label class="adm-check"><input type="checkbox" id="cn-ai"> It is an AI service</label>
+        <button class="hm-btn nc-go" type="submit">Add service</button>
+      </form>`, trigger);
+    document.getElementById('cn-name').focus();
+    document.getElementById('cs-new-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const body = { name: document.getElementById('cn-name').value, ai: document.getElementById('cn-ai').checked };
+      c.action('cost-src-new', e.target, async () => { await c.api('/api/admin/costs/sources', body); c.closeDialog(); await fetchCosts(c); }, 'Service added.');
+    });
+  }
+
   (window.ADMIN_SPACES ||= []).push({
     key: 'costs', label: 'Cost', order: 0,
     render(c) {
+      // Simple on purpose (Dec 2026): one total, one line per source, two buttons. Details open in sheets.
       const R = S.data, [from, to] = range(), fresh = R && R.from === from && R.to === to;
-      const head = `<h1 class="adm-h1">Running cost</h1>
-        <p class="sub">What BaseLattice has cost to run, from every source. Dates in UTC.</p>
-        <div class="cost-period"><div class="adm-seg" role="group" aria-label="Period">${PERIODS.map(([k, l]) => `<button type="button" data-cost-period="${k}" class="${S.period === k ? 'on' : ''}" aria-pressed="${S.period === k}">${l}</button>`).join('')}</div>
+      const head = `<div class="cs">
+        <h1 class="adm-h1">Cost</h1>
+        <div class="cs-period"><div class="adm-seg" role="group" aria-label="Period">${PERIODS.map(([k, l]) => `<button type="button" data-cost-period="${k}" class="${S.period === k ? 'on' : ''}" aria-pressed="${S.period === k}">${l}</button>`).join('')}</div>
         ${S.period === 'custom' ? `<form class="cost-custom" id="cost-custom"><label>From <input type="date" id="cost-from" value="${c.esc(S.from)}" max="${today()}" required></label><label>To <input type="date" id="cost-to" value="${c.esc(S.to)}" max="${today()}" required></label><button class="btn sm" type="submit">Show</button></form>` : ''}</div>`;
-      if (S.error && !fresh) return `${head}<p class="msg err">Could not load the cost: ${c.esc(S.error)} <button class="linkbtn" type="button" data-cost-retry>Try again</button></p>`;
-      if (!fresh) return `${head}<p class="sub">Loading…</p>`;
-      const max = Math.max(...R.sources.map(s => s.usd), 0.0001), manual = R.sources.filter(s => !s.auto), ob = R.onboarding;
+      if (S.error && !fresh) return `${head}<p class="msg err">Could not load the cost: ${c.esc(S.error)} <button class="linkbtn" type="button" data-cost-retry>Try again</button></p></div>`;
+      if (!fresh) return `${head}<p class="sub">Loading…</p></div>`;
+      const ob = R.onboarding;
       return `${head}
-        <p class="sub cost-range">${c.esc(nice(R.from))} – ${c.esc(nice(R.to))}</p>
-        <div class="cost-hero">
-          <div class="cost-big"><span>AI cost</span><b class="mono">${money(R.ai_usd)}</b><small>${R.sources.filter(s => s.ai).map(s => c.esc(s.name)).join(' + ') || 'No source counts as AI'}</small></div>
-          <div class="cost-big total"><span>Total cost</span><b class="mono">${money(R.total_usd)}</b><small>all ${R.sources.length} sources, spent so far</small></div>
-        </div>
-        <div class="cost-sources">${R.sources.map(s => `<button type="button" class="cost-src" data-cost-src="${c.esc(s.key)}">
-          <span class="cost-src-top"><b>${c.esc(s.name)}</b>${s.ai ? '<span class="tag">AI</span>' : ''}${s.auto ? '<span class="tag">Automatic</span>' : ''}</span>
-          <span class="cost-src-usd mono">${money(s.usd)}</span>
-          <span class="ht"><i style="width:${s.usd ? Math.max(2, Math.round(s.usd / max * 100)) : 0}%"></i></span>
-          <span class="sub">${method(c, s)}</span></button>`).join('')}</div>
-        <a class="cost-cap" href="#live"><span>Onboarding chat today</span><b class="mono">${money(ob.usd)} <small>of ${money(ob.cap)} a day</small></b>${c.meter(ob.usd, ob.cap)}<small>${ob.reached ? 'Cap reached for today.' : 'Change the cap on Live.'}</small></a>
-        <section class="adm-sec"><h2>Add a cost from a bill</h2>
-          <p class="sub">For sources without an automatic total. Copy the amount from the provider’s bill (Google Cloud Billing, AWS Billing).</p>
-          <form class="formrow" id="cost-add">
-            <div class="field"><label for="ca-src">Source</label><select id="ca-src">${manual.map(s => `<option value="${c.esc(s.key)}">${c.esc(s.name)}</option>`).join('')}</select></div>
-            <div class="field"><label for="ca-date">Bill date</label><input id="ca-date" type="date" max="${today()}" value="${today()}" required></div>
-            <div class="field"><label for="ca-usd">Amount (US$)</label><input id="ca-usd" type="number" min="0" step="0.01" required></div>
-            <div class="field"><label for="ca-note">Note (optional)</label><input id="ca-note" maxlength="160" placeholder="e.g. November invoice"></div>
-            <button class="btn" type="submit">Add</button>
-          </form></section>
-        <section class="adm-sec"><h2>New service</h2>
-          <p class="sub">Started paying for something new? Add it here and it gets its own card.</p>
-          <form class="formrow" id="cost-src-new">
-            <div class="field"><label for="cn-name">Name</label><input id="cn-name" maxlength="40" placeholder="e.g. Twilio" required></div>
-            <label class="adm-check"><input type="checkbox" id="cn-ai"> Counts as AI cost</label>
-            <button class="btn sm" type="submit">Add service</button>
-          </form></section>
-        <p class="sub"><button class="linkbtn" type="button" data-cost-refresh>Refresh figures</button></p>`;
+        <div class="cs-total"><span>${c.esc(nice(R.from))} – ${c.esc(nice(R.to))}</span><b class="mono">${money(R.total_usd)}</b><small>of which AI ${money(R.ai_usd)}</small></div>
+        <ul class="cs-list">${R.sources.map(s => `<li><button type="button" data-cost-src="${c.esc(s.key)}"><span><b>${c.esc(s.name)}</b><small>${s.auto ? 'Counted by itself' : s.entries ? `${s.entries} ${s.entries === 1 ? 'bill' : 'bills'} added` : 'No bill added yet'}</small></span><span class="mono">${money(s.usd)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`).join('')}
+          <li><a href="#live"><span><b>Onboarding chat today</b><small>${ob.reached ? 'Daily cap reached' : 'Daily cap, change it on Live'}</small></span><span class="mono">${money(ob.usd)} <small>of ${money(ob.cap)}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></li></ul>
+        <div class="cs-acts"><button class="btn" type="button" id="cs-bill">Add a bill</button><button class="btn ghost" type="button" id="cs-new">New service</button></div>
+        <p class="cs-foot">Dates in UTC. <button class="linkbtn" type="button" data-cost-refresh>Refresh</button></p></div>`;
     },
     mount(c) {
       const [from, to] = range();
@@ -124,16 +138,8 @@
         S.from = f; S.to = t; S.error = null; c.render();
       });
       page.querySelectorAll('[data-cost-src]').forEach(b => b.addEventListener('click', () => sourceDialog(c, b.dataset.costSrc, b)));
-      document.getElementById('cost-add')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const body = { source: document.getElementById('ca-src').value, date: document.getElementById('ca-date').value, usd: document.getElementById('ca-usd').value, note: document.getElementById('ca-note').value };
-        c.action('cost-add', e.target, async () => { await c.api('/api/admin/costs/entries', body); await fetchCosts(c); }, 'Added. The figures are updated.');
-      });
-      document.getElementById('cost-src-new')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const body = { name: document.getElementById('cn-name').value, ai: document.getElementById('cn-ai').checked };
-        c.action('cost-src-new', e.target, async () => { await c.api('/api/admin/costs/sources', body); await fetchCosts(c); }, 'Service added.');
-      });
+      document.getElementById('cs-bill')?.addEventListener('click', e => billSheet(c, e.currentTarget));
+      document.getElementById('cs-new')?.addEventListener('click', e => serviceSheet(c, e.currentTarget));
     },
   });
 })();

@@ -132,8 +132,10 @@
       if (allow) {
         try {
           const body = ['create_module', 'build_request'].includes(a.kind) ? { proposal: a.id } : a.request.body;
-          await c.api(a.request.url, body, a.request.method);
+          const result = await c.api(a.request.url, body, a.request.method);
           status = 'done';
+          // An invite made from the chat: show its code and ways to send it, as the New client button does.
+          if (['invite_lead', 'invite_email'].includes(a.kind)) { c.inviteSheet?.(result, a.request.body.label, ''); c.reload?.(); }
         } catch (e) { if (e.status === 401) throw e; status = 'failed'; error = e.message; }
       }
       const r = await c.api(`/api/admin/rodo/actions/${encodeURIComponent(id)}`, { status, error });
@@ -141,7 +143,6 @@
       // A chosen option sets the others aside on the server; show that too.
       if (a.group && status === 'done') S.messages = (await c.api('/api/admin/rodo/chat')).messages;
       if (a.kind === 'create_module' && status === 'done') await c.refreshModules();
-      if (a.kind === 'set_theme' && status === 'done') c.setTheme(a.request.body.theme);
       paint(c, { scroll: false });
       if (status === 'failed') throw new Error(error);
     }, allow ? (a.kind === 'build_request' ? 'Sent to the team.' : 'Done.') : 'Left as it is.', allow ? 'Working…' : 'Saving…');
@@ -154,7 +155,8 @@
   }
   async function character(c) {
     S.rodo?.destroy(); S.rodo = null;
-    if (typeof window.Rodo !== 'function') return;
+    // The new Rodo (the dumpling, as in the iPhone app) is a still picture: no animated bear here.
+    return;
     try {
       const o = S.live || (S.live = await c.rodoLive());
       const box = c.$('rc-char');
@@ -231,10 +233,10 @@
     key: 'chat', label: 'Rodo', order: -10,
     leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
     render: c => `<div class="rc">
-      <div class="rc-top"><button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button><div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="${c.esc(S.avatar || '/admin/assets/rodo.webp')}" alt="" width="373" height="520"></div>
+      <div class="rc-top">${c.panel ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="/admin/assets/rodo-bun.png" alt="" width="320" height="319"></div>
         <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
-        <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button></div></div>
+        <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
       <div class="rc-dock"><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
         <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo, or tell him what to do">${c.esc(S.draft)}</textarea>
@@ -244,8 +246,11 @@
       <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div></div>`,
     mount: c => {
       const box = c.$('rc-input');
-      c.$('rc-menu').addEventListener('click', e => c.openMenu(e.currentTarget));
-      if (c.menuDot() && !c.$('rc-menu').querySelector('.menu-dot')) c.$('rc-menu').insertAdjacentHTML('beforeend', '<i class="menu-dot"></i>');
+      if (c.panel) c.$('rc-close').addEventListener('click', () => c.closePanel());
+      else {
+        c.$('rc-menu').addEventListener('click', e => c.openMenu(e.currentTarget));
+        if (c.menuDot() && !c.$('rc-menu').querySelector('.menu-dot')) c.$('rc-menu').insertAdjacentHTML('beforeend', '<i class="menu-dot"></i>');
+      }
       c.$('rc-form').addEventListener('submit', e => { e.preventDefault(); send(c, box.value); });
       box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(c, box.value); } });
       box.addEventListener('input', () => { S.draft = box.value; grow(box); });

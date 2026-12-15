@@ -51,6 +51,14 @@ test('Rodo answers with cards built from real data, and changes wait for Allow',
   assert.equal((await a(`/api/admin/rodo/actions/${p.id}`, { status: 'denied' })).status, 409, 'one answer per suggestion');
   assert.equal((await store.getRequest(leadId)).status, 'invited');
 
+  // Someone new, by email: an Allow card that makes the invite and emails it.
+  const fresh = (await a('/api/admin/rodo/chat', { text: 'we have to give access to sam@newco.com for a new access' })).body.messages[1].actions[0];
+  assert.equal(fresh.kind, 'invite_email');
+  assert.deepEqual(fresh.request.body, { label: 'Newco', email: 'sam@newco.com', theme: 'request', expires_days: 30 });
+  const made = await a(fresh.request.url, fresh.request.body, fresh.request.method);
+  assert.equal(made.status, 200);
+  assert.ok(made.body.code && made.body.link, 'the invite exists, with a link to send');
+
   const pause = (await a('/api/admin/rodo/chat', { text: 'pause the AI please' })).body.messages[1].actions[0];
   assert.equal(pause.kind, 'pause_ai');
   assert.equal((await a(`/api/admin/rodo/actions/${pause.id}`, { status: 'denied' })).body.action.status, 'denied');
@@ -62,15 +70,16 @@ test('Rodo answers with cards built from real data, and changes wait for Allow',
   const vague = (await a('/api/admin/rodo/chat', { text: 'add a module to send newsletters' })).body.messages[1];
   assert.equal(vague.actions.length, 0, 'test mode does not guess a module from a sentence');
 
-  const look = (await a('/api/admin/rodo/chat', { text: 'i need white background with black text' })).body.messages[1].actions[0];
-  assert.equal(look.kind, 'set_theme');
-  assert.deepEqual(look.request.body, { theme: 'light' });
-  assert.equal((await a('/api/admin/theme')).body.theme, 'dark', 'unchanged before Allow');
-  assert.equal((await a(look.request.url, look.request.body)).body.theme, 'light');
-  assert.equal((await a('/api/admin/theme', { theme: 'pink' })).status, 400, 'dark or light only');
+  // How did onboarding go: Rodo reads that client's own chat (read-only).
+  const chatter = await store.createSession('rodo-chat-read-token', null, 'Chatty Cafe');
+  await store.addMessage(chatter.id, 'assistant', 'What does a normal day look like?');
+  await store.addMessage(chatter.id, 'user', 'I am not sure what you mean by stock levels.');
+  const went = (await a('/api/admin/rodo/chat', { text: 'how did onboarding go for chatty cafe? any blockers?' })).body.messages[1];
+  assert.match(went.text, /2 onboarding messages/);
+  assert.match(went.text, /not sure what you mean by stock levels/);
 
   const chat = await a('/api/admin/rodo/chat');
-  assert.equal(chat.body.messages.length, 12);
+  assert.equal(chat.body.messages.length, 14);
   assert.equal((await a('/api/admin/rodo/clear', {})).body.messages.length, 0);
 });
 
@@ -200,4 +209,33 @@ test('Rodo tells Meshal what clients asked for: added for them, not possible yet
   assert.equal((await store.wsGet(s.id, 'change_request', cr.id)).status, 'recorded', 'nothing changes before Allow');
   assert.equal((await a(p.request.url, p.request.body, p.request.method)).status, 200);
   assert.equal((await store.wsGet(s.id, 'change_request', cr.id)).status, 'accepted');
+});
+
+test('the button actions Rodo can suggest become the same requests the buttons send', async () => {
+  const { buildProposal } = await import('../server/admin-rodo.js');
+  const ch = { id: 'CH-2026-001', business: 'Fake Florist', status: 'rejected', priority: null };
+  const reader = {
+    invites: async () => [{ code: 'ABCD-1234', label: 'Leem', email: 'meshal@leem.com', expires_at: '2999-01-01', used_sessions: 0, max_sessions: 1 },
+      { code: 'OLD1-0000', label: 'Old', email: 'x@y.com', expires_at: '2000-01-01', used_sessions: 0, max_sessions: 1 }],
+    findClient: async q => (/sara/i.test(q) ? { id: 'sid1', business: 'Sara Bakes' } : null),
+    challenges: async () => [ch], points: async () => [{ id: 'RP-2026-001', title: 'Email sending', status: 'new', challenge_ids: [] }],
+  };
+  const p = (kind, target, amount = 0, note = '') => buildProposal({ kind, target, amount, note }, reader);
+  assert.deepEqual((await p('resend_invite', 'meshal@leem.com')).request, { method: 'POST', url: '/api/admin/invites/ABCD-1234/resend', body: {} });
+  assert.equal((await p('revoke_invite', 'ABCD-1234')).request.url, '/api/admin/invites/ABCD-1234/revoke');
+  assert.equal(await p('revoke_invite', 'OLD1-0000'), null, 'an expired invite is left alone');
+  assert.deepEqual((await p('set_monthly_cap', '', 80)).request.body, { limits: { monthlyUsd: 80 } });
+  assert.deepEqual((await p('set_daily_cap', '', 5)).request.body, { limits: { dailyUsd: 5 } });
+  assert.equal(await p('set_daily_cap', '', 0), null, 'a cap above zero');
+  assert.deepEqual((await p('set_background', 'sara/review', 0)).request, { method: 'POST', url: '/api/admin/clients/sid1/background', body: { review: false } });
+  assert.equal(await p('set_background', 'sara/everything', 1), null);
+  assert.deepEqual((await p('set_challenge_business', 'sara bakes', 1)).request.body, { challenge: true });
+  assert.deepEqual((await p('add_challenge', 'Fake Florist|Send flower orders to drivers', 0, 'Add a drivers list')).request.body, { business: 'Fake Florist', request: 'Send flower orders to drivers', suggestion: 'Add a drivers list' });
+  assert.deepEqual((await p('reopen_challenge', 'ch-2026-001')).request.body, { reopen: true });
+  assert.equal(await p('reject_challenge', 'CH-2026-001'), null, 'a reason is needed');
+  assert.equal(await p('move_challenge', 'CH-2026-001/closed'), null, 'closing is only by retest');
+  assert.deepEqual((await p('add_research', 'Email sending|CH-2026-001')).request.body, { title: 'Email sending', challenge_ids: ['CH-2026-001'] });
+  assert.equal(await p('add_research', 'X|CH-2099-999'), null, 'linked challenges must exist');
+  assert.deepEqual((await p('move_research', 'RP-2026-001/done', 0, 'Not needed now')).request.body, { status: 'done', done_reason: 'Not needed now' });
+  assert.equal(await p('set_theme', 'dark'), null, 'the admin look is fixed now');
 });

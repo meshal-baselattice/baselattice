@@ -88,15 +88,17 @@ function setSpaces(mods = MODS) {
   MODS = mods;
   const made = mods.filter(m => !m.hidden && window.ADMIN_MODULE_SPACE).map(m => window.ADMIN_MODULE_SPACE(m));
   SPACES = [...BUILT_SPACES, ...made].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-  TABS = [...SPACES.map(x => [x.key, x.label]), ...LEGACY];
+  TABS = [['home', 'Home'], ...SPACES.map(x => [x.key, x.label]), ...LEGACY];
 }
 setSpaces([]);
-const HOME = SPACES[0].key;
+// Home opens first: onboarding a new client is one button there.
+const HOME = 'home';
 /* The rail (left on desktop, bottom on phones): Rodo first, then the everyday spaces, the admin's
    own modules, and More for everything else. Phones show the first four and More. */
-const RAIL = ['chat', 'costs', 'clients', 'live', 'challengers', 'requests'];
+// Rodo is not in the menu: he waits in the bottom-right corner of every page (openRodo).
+const RAIL = ['home', 'clients', 'costs', 'challengers'];
 const ICON = {
-  chat: '<path d="M4 5h16v11H9l-5 4z"/>', costs: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
+  home: '<path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-6h4v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', costs: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
   live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', challengers: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8-4.3-4.1 5.9-.9z"/>', signout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/>', requests: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
@@ -142,7 +144,7 @@ async function api(url, body, method) {
 async function load({ throwOnFailure = false } = {}) {
   try {
     const [d, mods, look] = await Promise.all([api('/api/admin/overview'), api('/api/admin/modules').catch(() => ({ modules: MODS })), api('/api/admin/theme').catch(() => ({ theme: 'dark' }))]);
-    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); castStop(); document.body.classList.add('has-rail'); render();
+    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); castStop(); document.body.classList.add('has-rail'); if ($('rodo-panel').hidden) $('rodo-fab').hidden = false; render();
     sessionClock();
     if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
   }
@@ -279,7 +281,44 @@ async function saveRodo() {
   paintRodo();
 }
 
+const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
+const greetingNow = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const PAGES = {
+  home() {
+    const waiting = D.requests.filter(r => r.status === 'new');
+    const now = D.sessions.filter(s => s.status !== 'confirmed').sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    const invites = [...D.invites].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 4);
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const say = [
+      waiting.length ? `${plural(waiting.length, 'person is', 'people are')} waiting for an invite.` : 'Nobody is waiting for an invite.',
+      now.length ? `${plural(now.length, 'business is', 'businesses are')} onboarding now.` : '',
+      `AI this month: $${Number(D.spend.month.usd || 0).toFixed(2)} of $${Number(D.limits.monthlyUsd || 0).toFixed(0)}.`,
+    ].filter(Boolean).join(' ');
+    const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const more = (href, text) => `<a class="hm-more" href="${href}">${text}</a>`;
+    return `<div class="hm">
+      <p class="hm-date">${esc(date)}</p>
+      <h1 class="hm-h1">${greetingNow()}, Meshal</h1>
+      <div class="hm-rodo"><img src="/admin/assets/rodo-bun.png" width="320" height="319" alt=""><p class="hm-say">${esc(say)}</p></div>
+      <section class="hm-hero">
+        <h2>Onboard a new client</h2>
+        <p>Make their invite link, then send it on WhatsApp, Messages or email. Rodo takes it from there.</p>
+        <button class="hm-btn" type="button" id="hm-new"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New client</button>
+      </section>
+      <section class="hm-card"><div class="hm-head"><h2>Waiting for an invite${waiting.length ? ` <i class="hm-n">${waiting.length}</i>` : ''}</h2>${more('#requests', 'All requests')}</div>
+        ${waiting.length ? `<ul class="hm-list">${waiting.slice(0, 5).map(r => `<li><div class="hm-who"><b>${esc(r.business || r.name)}</b><span>${esc([r.name, r.sector].filter(Boolean).join(' · '))}</span>${r.note ? `<span class="hm-note">${esc(r.note)}</span>` : ''}</div>
+          <div class="hm-acts"><button class="hm-small" type="button" data-approve="${esc(r.id)}" data-label="${esc(r.business)}">Invite</button><button class="hm-link" type="button" data-decline="${esc(r.id)}">Decline</button></div></li>`).join('')}</ul>` : '<p class="hm-empty">Nobody is waiting. People who ask on the website appear here.</p>'}
+      </section>
+      <section class="hm-card"><div class="hm-head"><h2>Onboarding now</h2>${more('#onboardings', 'All onboardings')}</div>
+        ${now.length ? `<ul class="hm-list">${now.slice(0, 5).map(x => `<li><div class="hm-who"><b>${esc(x.business_name || 'Name not given yet')}</b><span>${esc(SESSION_STAGE[x.status] || x.status)} · ${esc(when(x.updated_at))}</span></div>
+          <div class="hm-acts"><button class="hm-link" type="button" data-view="${esc(x.id)}">View</button></div></li>`).join('')}</ul>` : '<p class="hm-empty">No one is onboarding right now.</p>'}
+      </section>
+      <section class="hm-card"><div class="hm-head"><h2>Recent invites</h2>${more('#invites', 'All invites')}</div>
+        ${invites.length ? `<ul class="hm-list">${invites.map(i => { const st = inviteState(i); return `<li><div class="hm-who"><b>${esc(i.label || i.code)}</b><span><span class="mono">${esc(i.code)}</span> · ${{ ready: 'Not used yet', used: 'Used', expired: 'Expired', revoked: 'Revoked' }[st]}</span></div>
+          <div class="hm-acts">${st === 'ready' ? `<button class="hm-link" type="button" data-copy="${esc(`${location.origin}/start?code=${encodeURIComponent(i.code)}`)}">Copy link</button>` : ''}</div></li>`; }).join('')}</ul>` : '<p class="hm-empty">No invites yet.</p>'}
+      </section>
+    </div>`;
+  },
   rodo() {
     return `<h1 class="adm-h1">Rodo</h1>
       <p class="sub">Choose which Rodo the Pilot app shows, and his colour. Everyone in the app sees the same Rodo.</p>
@@ -613,6 +652,8 @@ function paintText() {
   }));
 }
 function render() {
+  // Old links to the Rodo page open him over Home instead.
+  if (tab() === 'chat') { history.replaceState(null, '', `#${HOME}`); setTimeout(openRodo); }
   const t = tab();
   const drafts = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
   const lists = {
@@ -677,7 +718,7 @@ function openMore(trigger, badge = {}) {
   const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
   openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/bl-mark-white.png" width="893" height="499" alt=""><img class="logo-light" src="/admin/assets/bl-mark-black.png" width="893" height="499" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="menu-body"><div class="more-list">${[...RAIL, ...BUILT_SPACES.map(x => x.key).filter(k => !RAIL.includes(k))].map(k => row(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads & requests' : TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
+    <div class="menu-body"><div class="more-list">${[...RAIL, ...BUILT_SPACES.map(x => x.key).filter(k => !RAIL.includes(k) && k !== 'chat')].map(k => row(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads & requests' : TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
     <h3 class="more-h">Your modules</h3>
     <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
       ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
@@ -693,7 +734,7 @@ function openMore(trigger, badge = {}) {
   $('more-out').onclick = () => { closeDialog(); $('logout').click(); };
 }
 /* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
-function setTheme(theme) { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; }
+function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
 addEventListener('hashchange', () => { if (D) { INC = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
@@ -706,6 +747,7 @@ async function loadPilots({ throwOnFailure = false } = {}) {
 
 let dashBound = false;
 function bind() {
+  $('hm-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
   if ($('bill')) { bindBill(); if (!BILL) loadBill(); }
   $('dash').querySelectorAll('[data-queue]').forEach(form => {
     form.addEventListener('submit', event => {
@@ -757,8 +799,8 @@ function bind() {
     if (t.dataset.queuePage) { queueState(t.dataset.queuePage).page += Number(t.dataset.offset); render(); $('dash').querySelector('.adm-queue input')?.focus(); return; }
     if (t.dataset.queueClear) { const state = queueState(t.dataset.queueClear); Object.assign(state, { q: '', status: 'all', page: 1, record: '' }); history.replaceState(null, '', `#${tab()}`); render(); return; }
     if (t.dataset.days) { activityDays = Number(t.dataset.days); render(); return; }
-    if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
-    if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
+    if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr, li'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
+    if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr, li'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
     if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) action(`revoke-${t.dataset.revoke}`, t, async () => { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); await load({ throwOnFailure: true }); }, 'Invite revoked.');
     if (t.dataset.resend && confirm('Resend this existing invitation to its registered recipient? The code and expiry stay the same.')) action(`resend-${t.dataset.resend}`, t.closest('tr'), async () => {
       const result = await api(`/api/admin/invites/${encodeURIComponent(t.dataset.resend)}/resend`, {});
@@ -827,6 +869,32 @@ async function createInvite(body) {
   if ($('overlay').hidden) out.scrollIntoView({ block: 'center' });
   if (refreshError) throw refreshError;
   return r;
+}
+
+/* New client: three plain fields in a sheet. Creating it swaps the sheet for "Invite ready" with ways to send the link. */
+function newClientSheet(trigger) {
+  openDialog(`<form class="nc" id="nc-form">
+      <div class="inv-head"><h2 id="dialog-title">New client</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+      <p class="nc-sub">Rodo will interview them and write their plan.</p>
+      <label class="nc-f"><span>Business name</span><input id="nc-label" required maxlength="120" placeholder="For example, Sara Bakes" autocomplete="off"></label>
+      <label class="nc-f"><span>Their first name</span><input id="nc-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="nc-f"><span>Their email</span><input id="nc-email" type="email" maxlength="200" placeholder="Optional: we email the link for you" autocomplete="off"></label>
+      <details class="nc-more"><summary>More options</summary>
+        <label class="nc-f"><span>Email message</span><select id="nc-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></label>
+        <label class="nc-f"><span>AI budget (US$)</span><input id="nc-budget" type="number" min="0" step="0.5" placeholder="Default"></label>
+        <label class="nc-f"><span>Link works for (days)</span><input id="nc-days" type="number" min="1" value="30"></label>
+      </details>
+      <button class="hm-btn nc-go" type="submit">Create invite link</button>
+    </form>`, trigger);
+  $('nc-label').focus();
+  $('nc-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const body = { label: $('nc-label').value.trim(), name: $('nc-name').value.trim(), email: $('nc-email').value.trim(), theme: $('nc-theme').value, budget_usd: $('nc-budget').value, expires_days: $('nc-days').value };
+    const go = e.currentTarget.querySelector('.nc-go');
+    go.textContent = 'Creating…';
+    action('new-client', () => $('nc-form'), () => createInvite(body), inviteResult, 'Creating invite…')
+      .finally(() => { if (go.isConnected) go.textContent = 'Create invite link'; });
+  });
 }
 
 /* After an invite is made: one sheet with the code, a copy button and ways to send the link. */
@@ -953,7 +1021,7 @@ const ctx = {
   $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
   render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, openMenu, menuDot: () => Object.values(lastBadge).some(Boolean), home: () => HOME,
   // The live Rodo (the one clients see now): character art, coloured picture and colour, for the chat header.
-  rodoSeat,
+  rodoSeat, inviteSheet, reload: () => load(),
   rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
   rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
@@ -1011,17 +1079,42 @@ let CAST = [];
 function castStart() {
   castStop();
   const box = document.querySelector('.adm-login-cast');
-  if (!box || typeof window.Rodo !== 'function' || !matchMedia('(max-width:640px)').matches) return;
+  if (!box || typeof window.Rodo !== 'function' || box.dataset.still !== undefined || !matchMedia('(max-width:640px)').matches) return;
   CAST.push(rodoSeat(box, { follow: false, idle: false }));
 }
 function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
+
+/* Rodo in the corner: a round button on every page. It opens his chat in a panel (full screen on
+   phones); the chat itself is the 'chat' space, drawn into the panel instead of the page. */
+const chatSpace = () => BUILT_SPACES.find(x => x.key === 'chat');
+function openRodo() {
+  const sp = chatSpace();
+  if (!sp || !D || !$('rodo-panel').hidden) return;
+  const pc = { ...ctx, panel: true, closePanel: closeRodo };
+  $('rodo-panel').innerHTML = sp.render(pc);
+  $('rodo-panel').hidden = false; $('rodo-scrim').hidden = false; $('rodo-fab').hidden = true; document.body.classList.add('rodo-open');
+  document.querySelector('main').inert = true; document.querySelector('header').inert = true;
+  sp.mount(pc);
+  $('rc-input')?.focus();
+}
+function closeRodo() {
+  if ($('rodo-panel').hidden) return;
+  chatSpace()?.leave?.(ctx);
+  $('rodo-panel').hidden = true; $('rodo-panel').innerHTML = ''; $('rodo-scrim').hidden = true; document.body.classList.remove('rodo-open');
+  document.querySelector('main').inert = false; document.querySelector('header').inert = false;
+  if (D) { $('rodo-fab').hidden = false; $('rodo-fab').focus(); }
+}
+$('rodo-fab').addEventListener('click', openRodo);
+$('rodo-scrim').addEventListener('click', closeRodo);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rodo-panel').hidden && $('overlay').hidden) closeRodo(); });
 
 /* Sign-in with the admin password; the session lasts 5 hours. */
 function showLogin(message) {
   D = null; A = null; P = null;
   $('login').hidden = false; $('dash').hidden = true; $('admin-who').textContent = 'Admin';
-  document.body.classList.remove('has-rail', 'on-chat'); delete document.documentElement.dataset.theme; $('rail-links').innerHTML = '';
+  document.body.classList.remove('has-rail', 'on-chat'); document.documentElement.dataset.theme = 'light'; $('rail-links').innerHTML = '';
   document.body.classList.add('signing-in');
+  closeRodo(); $('rodo-fab').hidden = true;
   castStart();
   if (message) { $('login-err').textContent = message; $('login-err').hidden = false; }
   $('pw').focus();
@@ -1037,7 +1130,7 @@ $('login-form').addEventListener('submit', async e => {
     if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on Rodo, whose first card is cost (ADM-2)
     await load();
   } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
-  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Continue'; }
+  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Sign in'; }
 });
 $('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
 /* ---------- Incidents (review queue) and QA review (delivery checks per workspace) ---------- */

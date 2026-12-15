@@ -70,6 +70,8 @@ who owns research by default. (Research is admin-only for now.)
 
 ## Already live (keep these)
 
+- Admin sign-in is burgundy (maroon BL); inside is plain white and black, with the dumpling Rodo. It opens on **Home**: one **New client** button makes an invite link (business, name, email), then a sheet to send it on WhatsApp, Messages or email. Home also lists people waiting for an invite, onboardings in progress and recent invites. Menu: Home, Clients, Cost, Challengers, More. Rodo is a round button in the bottom-right corner of every page; it opens his chat in a panel (full screen on phones). Ask Rodo to give someone access by email ("give access to name@company.com"): he shows an Allow card, and Allow makes the invite, emails it and shows the link to send. Rodo can also read one client's chats when asked ("how did onboarding go for XYZ, any blockers?"), read-only, latest ~40 onboarding and ~30 workspace messages, so each question costs cents. With Allow he can also resend or cancel invites, set the monthly and daily AI caps, switch a client's background jobs and challenge-business flag, and add, move, prioritise, mark implemented, reject or reopen challenges and research points. Not through Rodo on purpose: deleting an onboarding, and closing a challenge (only by a retest). *(built 2026-12-15, local; not deployed yet)*
+
 - AI pause for everything: Admin → "Pause all AI now".
 - Daily onboarding cost cap, with a choice of whether reaching it stops new chats.
 - Rodo credits per client, and AI cost per client in Admin → Clients.

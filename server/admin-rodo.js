@@ -18,6 +18,7 @@ import { wrap } from './http.js';
 import { costReport, onboardingToday } from './admin-costs.js';
 import { listClients, clientDetail, liveReport } from './admin-clients.js';
 import { listChallenges } from './admin-challenges.js';
+import { listPoints } from './admin-research.js';
 
 const MAX_MESSAGES = 60, HISTORY = 12, MAX_MODULES = 12, MAX_RECORDS = 500, MAX_PAST = 30;
 const BUILT_IN = new Set(['chat', 'costs', 'clients', 'live', 'requests', 'overview', 'onboardings', 'pilots', 'activity', 'cost', 'imports', 'invites', 'text', 'rodo', 'more']);
@@ -137,6 +138,9 @@ const toolDefs = [
   { name: 'list_leads', description: 'Access requests (leads). status: new, invited, declined or all.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['new', 'invited', 'declined', 'all'] } }, required: ['status'], additionalProperties: false } },
   { name: 'list_client_requests', description: 'What clients asked for in their workspaces in the last 30 days: modules (added for them, in preview, or needing the team, with what is not possible yet and why) and change requests (status recorded, reviewing, accepted, declined, live). Each has client_id and id.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'list_build_requests', description: 'What Meshal asked for that the platform could not do yet (for the team), with whether each part is ready now.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'read_client_chat', description: 'Read one client’s conversations to judge how onboarding went: the onboarding interview, their chat with Rodo in the workspace, and the notes Rodo kept. Use it when Meshal asks how a client’s onboarding went, where they got stuck, what confused or annoyed them, or to compare clients. Read-only. Give the id or part of the business name.', input_schema: { type: 'object', properties: { client: { type: 'string' } }, required: ['client'], additionalProperties: false } },
+  { name: 'list_invites', description: 'Invite codes, newest first: code, who it is for, email, state (ready, used, expired, revoked), whether the email went out.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'list_challenges', description: 'Challenges from the Challenging Module (fake businesses testing what Rodo cannot do yet): id, business, request, status, priority, whether a suggestion exists. Also research points: id, title, status, linked challenges.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'list_module_records', description: 'Records in one of the admin’s own modules (by module key).', input_schema: { type: 'object', properties: { module: { type: 'string' } }, required: ['module'], additionalProperties: false } },
 ];
 
@@ -146,6 +150,9 @@ function makeReader({ req, anthropicCost }) {
   const clients = () => once('clients', () => listClients(req));
   const leads = () => once('leads', () => store.listRequests(null));
   const asks = () => once('asks', async () => clientAsks(await clients()));
+  const invites = () => once('invites', () => store.listInvites());
+  const challenges = () => once('challenges', async () => (await listChallenges()).challenges);
+  const points = () => once('points', async () => (await listPoints()).points || []);
   const findClient = async q => {
     const s = String(q || '').toLowerCase().trim();
     if (!s) return null;
@@ -194,6 +201,22 @@ function makeReader({ req, anthropicCost }) {
       }
       case 'live_onboarding': { const r = await liveReport(); return { onboarding: r.onboarding, leads_waiting: r.leadsWaiting, sessions: r.sessions.slice(0, 20).map(s => ({ id: s.id, business: s.business, step: s.stage, live: s.live, answers: s.answers, updated_at: s.updated_at })) }; }
       case 'list_leads': return (await leads()).filter(r => input.status === 'all' || r.status === (input.status || 'new')).slice(0, 25).map(r => ({ id: r.id, business: r.business, name: r.name, status: r.status, created_at: r.created_at, note: clip(r.message || r.note, 200) }));
+      case 'read_client_chat': {
+        // Only the latest part of each conversation, clipped: enough to judge how it went at a small, known cost.
+        const c = await findClient(input.client);
+        if (!c) return { found: false };
+        const d = await clientDetail(c.id, req);
+        const last = (list, n) => list.slice(-n).map(m => ({ who: m.role === 'user' ? 'client' : 'rodo', text: clip(m.content, 600), ...(m.at && { at: m.at }) }));
+        return { found: true, id: d.id, business: d.business, steps: d.steps, status: d.status, started: d.created_at, last_activity: d.updated_at,
+          onboarding_messages: d.chat.onboarding.length, onboarding: last(d.chat.onboarding, 40),
+          workspace_messages: d.chat.rodo.length, workspace_chat: last(d.chat.rodo, 30),
+          notes: d.chat.notes.slice(0, 30).map(n => clip(`${n.group}: ${n.text}`, 300)), plan_sections: d.chat.map };
+      }
+      case 'list_invites': return (await invites()).slice(0, 30).map(i => ({ code: i.code, for: i.label, email: i.email || null, state: inviteStateOf(i), email_sent: i.delivery ? i.delivery.sent : null, expires_at: i.expires_at }));
+      case 'list_challenges': return {
+        challenges: (await challenges()).slice(0, 30).map(c => ({ id: c.id, business: c.business, request: clip(c.request, 200), status: c.status, priority: c.priority, has_suggestion: !!(c.suggestion || c.suggestion_unknown) })),
+        research: (await points()).slice(0, 30).map(p => ({ id: p.id, title: p.title, status: p.status, challenges: p.challenge_ids })),
+      };
       case 'list_module_records': {
         const m = (await adminModules()).find(x => x.key === keyOf(input.module));
         if (!m) return { found: false };
@@ -202,7 +225,7 @@ function makeReader({ req, anthropicCost }) {
       default: throw new Error('Unknown lookup');
     }
   }
-  return { executeTool, summary, clients, leads, findClient, asks };
+  return { executeTool, summary, clients, leads, findClient, asks, invites, challenges, points };
 }
 
 /* Pages that already do a job. Rodo points to one of these instead of making a module for it. */
@@ -258,11 +281,19 @@ async function clientCard(c, req) {
 }
 
 /* ---------- proposals: Rodo suggests, the admin allows ---------- */
-const ACTION_KINDS = ['invite_lead', 'decline_lead', 'add_credits', 'set_onboarding_cap', 'pause_ai', 'resume_ai', 'write_client_comment', 'set_theme', 'review_request', 'accept_request', 'decline_request', 'request_live'];
+const ACTION_KINDS = ['invite_lead', 'invite_email', 'decline_lead', 'resend_invite', 'revoke_invite', 'add_credits', 'set_onboarding_cap', 'set_monthly_cap', 'set_daily_cap', 'pause_ai', 'resume_ai', 'write_client_comment',
+  'set_background', 'set_challenge_business', 'review_request', 'accept_request', 'decline_request', 'request_live',
+  'add_challenge', 'move_challenge', 'set_challenge_priority', 'challenge_implemented', 'reject_challenge', 'reopen_challenge', 'add_research', 'move_research'];
+const inviteStateOf = i => i.revoked ? 'revoked' : Date.parse(i.expires_at) <= Date.now() ? 'expired' : i.used_sessions >= i.max_sessions ? 'used' : 'ready';
+const BACKGROUND_NAMES = { jobs: 'Business checks', review: 'AI review', modules: 'Module suggestions' };
+const CHALLENGE_MOVES = { new: 'New', triaged: 'Triaged', research: 'Research needed', strategy: 'Strategy ready', implementing: 'Implementing' };
+const RESEARCH_MOVES = { new: 'New', researching: 'Researching', strategy: 'Strategy ready', implementing: 'Implementing', done: 'Done' };
+const onOff = n => Number(n) === 1;
 /* Answering a client's change request: the same admin endpoint the Clients page uses; the client gets this message. */
 const REQUEST_ANSWERS = { review_request: ['reviewing', 'Mark as reviewing', t => `We’re reviewing your request “${t}”.`], accept_request: ['accepted', 'Accept', t => `We can do “${t}”. Reply here if you want to go ahead.`], decline_request: ['declined', 'Decline', t => `We won’t add “${t}” for now. Ask me if you’d like to talk through another way to do it.`], request_live: ['live', 'Mark as live', t => `“${t}” is now live in your workspace.`] };
 /* The admin's look: a fixed choice, never colours the AI makes up (SPEC: the AI never picks colours). */
 export const THEMES = { dark: 'Dark (black background, white text)', light: 'Light (white background, black text)' };
+export { proposal as buildProposal }; // for tests: what one suggested action turns into
 async function proposal(a, reader) {
   const base = { id: newId(), kind: a.kind, status: 'pending' };
   switch (a.kind) {
@@ -272,6 +303,14 @@ async function proposal(a, reader) {
       return a.kind === 'invite_lead'
         ? { ...base, title: `Invite ${r.business || r.name}`, summary: `Send ${r.name || 'them'} an invite to start with Rodo${r.email ? ` (${r.email})` : ''}. The link works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label: r.business || r.name || 'Invite', request_id: r.id, expires_days: 30 } } }
         : { ...base, title: `Decline ${r.business || r.name}`, summary: 'Mark this request as declined. No email is sent.', request: { method: 'POST', url: `/api/admin/requests/${encodeURIComponent(r.id)}/decline`, body: {} } };
+    }
+    case 'invite_email': {
+      // Someone new, by email: "name@company.com" or "name@company.com|Business name".
+      const [raw, given] = String(a.target || '').split('|');
+      const email = String(raw || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return null;
+      const label = String(given || '').trim().slice(0, 120) || email.split('@')[1].split('.')[0].replace(/^./, ch => ch.toUpperCase());
+      return { ...base, title: `Invite ${email}`, summary: `Make an invite link for ${label} and email it to ${email}. They start with Rodo from the link. It works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label, email, theme: 'request', expires_days: 30 } } };
     }
     case 'add_credits': case 'write_client_comment': {
       const c = await reader.findClient(a.target);
@@ -287,10 +326,63 @@ async function proposal(a, reader) {
       if (!Number.isFinite(n) || n < 0 || n > 500) return null;
       return { ...base, title: `Set the onboarding cap to $${n} a day`, summary: `Today so far: $${(await onboardingToday()).usd}.`, request: { method: 'POST', url: '/api/admin/settings', body: { limits: { onboardingDailyUsd: n } } } };
     }
-    case 'set_theme': {
-      const theme = String(a.target || '').toLowerCase();
-      if (!THEMES[theme]) return null;
-      return { ...base, title: `Switch the admin to ${THEMES[theme].split(' (')[0].toLowerCase()}`, summary: `${THEMES[theme]}. Only this admin changes; clients see no difference.`, request: { method: 'POST', url: '/api/admin/theme', body: { theme } } };
+    case 'resend_invite': case 'revoke_invite': {
+      const q = String(a.target || '').trim().toLowerCase();
+      const i = q && (await reader.invites()).find(x => x.code.toLowerCase() === q || (x.email && x.email.toLowerCase() === q) || (x.label && x.label.toLowerCase().includes(q)));
+      if (!i || inviteStateOf(i) !== 'ready') return null;
+      if (a.kind === 'resend_invite') return i.email ? { ...base, title: `Resend the invite to ${i.email}`, summary: `The same code (${i.code}) and link go to ${i.email} again. The expiry date stays the same.`, request: { method: 'POST', url: `/api/admin/invites/${encodeURIComponent(i.code)}/resend`, body: {} } } : null;
+      return { ...base, title: `Cancel invite ${i.code}`, summary: `${i.label || 'This invite'}: the link stops working. Anyone already onboarding keeps going.`, request: { method: 'POST', url: `/api/admin/invites/${encodeURIComponent(i.code)}/revoke`, body: {} } };
+    }
+    case 'set_monthly_cap': case 'set_daily_cap': {
+      const n = Math.round(Number(a.amount) * 100) / 100;
+      if (!Number.isFinite(n) || n <= 0 || n > 10000) return null;
+      const monthly = a.kind === 'set_monthly_cap';
+      return { ...base, title: `Set the ${monthly ? 'monthly' : 'daily'} AI cap to $${n}`, summary: `All AI calls together stop at $${n} a ${monthly ? 'month' : 'day'}.`, request: { method: 'POST', url: '/api/admin/settings', body: { limits: { [monthly ? 'monthlyUsd' : 'dailyUsd']: n } } } };
+    }
+    case 'set_background': {
+      const [cq, key] = String(a.target || '').split('/');
+      const c = await reader.findClient(cq);
+      if (!c || !BACKGROUND_NAMES[key]) return null;
+      const on = onOff(a.amount);
+      return { ...base, title: `Turn ${BACKGROUND_NAMES[key]} ${on ? 'on' : 'off'} for ${c.business}`, summary: on ? 'This runs in the background for them again.' : 'This stops running in the background for them. Nothing else changes.', request: { method: 'POST', url: `/api/admin/clients/${encodeURIComponent(c.id)}/background`, body: { [key]: on } } };
+    }
+    case 'set_challenge_business': {
+      const c = await reader.findClient(a.target);
+      if (!c) return null;
+      const on = onOff(a.amount);
+      return { ...base, title: `${on ? 'Mark' : 'Unmark'} ${c.business} as a challenge business`, summary: on ? 'A fake business for testing: left out of client numbers and costs per client.' : 'A real client again: counted in client numbers.', request: { method: 'POST', url: `/api/admin/clients/${encodeURIComponent(c.id)}/challenge`, body: { challenge: on } } };
+    }
+    case 'add_challenge': {
+      const [business, request] = String(a.target || '').split('|').map(x => x.trim());
+      if (!business || !request) return null;
+      const suggestion = clip(a.note, 3000);
+      return { ...base, title: `Record a challenge for ${business.slice(0, 80)}`, summary: `They asked for: ${clip(request, 200)}${suggestion ? ` Suggested change: ${clip(suggestion, 200)}` : ' No suggested change yet.'}`, request: { method: 'POST', url: '/api/admin/challenges', body: { business: business.slice(0, 160), request: request.slice(0, 2000), ...(suggestion && { suggestion }) } } };
+    }
+    case 'move_challenge': case 'set_challenge_priority': case 'challenge_implemented': case 'reject_challenge': case 'reopen_challenge': {
+      const [cid, value] = String(a.target || '').split('/');
+      const c = (await reader.challenges()).find(x => x.id === String(cid || '').toUpperCase());
+      if (!c) return null;
+      const url = `/api/admin/challenges/${encodeURIComponent(c.id)}`, name = `${c.id} (${c.business})`, note = clip(a.note, 3000);
+      if (a.kind === 'move_challenge') return CHALLENGE_MOVES[value] && c.status !== value ? { ...base, title: `Move ${name} to ${CHALLENGE_MOVES[value]}`, summary: `Now: ${c.status}.`, request: { method: 'POST', url, body: { status: value } } } : null;
+      if (a.kind === 'set_challenge_priority') return ['high', 'medium', 'low'].includes(value) ? { ...base, title: `Set ${name} to ${value} priority`, summary: c.status === 'new' ? 'With a suggestion already written, this also triages it.' : `Priority now: ${c.priority || 'none'}.`, request: { method: 'POST', url, body: { priority: value } } } : null;
+      if (a.kind === 'challenge_implemented') return note ? { ...base, title: `Mark ${name} implemented`, summary: `What changed: ${clip(note, 240)} It then waits for a retest of the same request.`, request: { method: 'POST', url: `${url}/implemented`, body: { note } } } : null;
+      if (a.kind === 'reject_challenge') return note ? { ...base, title: `Reject ${name}`, summary: `Reason: ${clip(note, 240)}`, request: { method: 'POST', url: `${url}/reject`, body: { reason: note } } } : null;
+      return c.status === 'rejected' ? { ...base, title: `Reopen ${name}`, summary: 'It goes back to New.', request: { method: 'POST', url: `${url}/reject`, body: { reopen: true } } } : null;
+    }
+    case 'add_research': {
+      const [title, linked] = String(a.target || '').split('|').map(x => x.trim());
+      if (!title) return null;
+      const ids = linked ? linked.split(/[,\s]+/).map(x => x.toUpperCase()).filter(Boolean) : [];
+      const known = new Set((await reader.challenges()).map(c => c.id));
+      if (ids.some(id => !known.has(id))) return null;
+      return { ...base, title: `Add research point: ${title.slice(0, 100)}`, summary: `${clip(a.note, 240) || 'What to learn before Rodo can do this.'}${ids.length ? ` Linked to ${ids.join(', ')}.` : ''}`, request: { method: 'POST', url: '/api/admin/research', body: { title: title.slice(0, 160), ...(a.note && { description: clip(a.note, 5000) }), challenge_ids: ids } } };
+    }
+    case 'move_research': {
+      const [pid, value] = String(a.target || '').split('/');
+      const pt = (await reader.points()).find(x => x.id === String(pid || '').toUpperCase());
+      if (!pt || !RESEARCH_MOVES[value] || pt.status === value) return null;
+      const reason = clip(a.note, 1000);
+      return { ...base, title: `Move ${pt.id} (${clip(pt.title, 60)}) to ${RESEARCH_MOVES[value]}`, summary: value === 'done' ? (reason ? `Closed by hand: ${reason}` : 'Done because a linked challenge passed its retest.') : `Now: ${pt.status}.`, request: { method: 'POST', url: `/api/admin/research/${encodeURIComponent(pt.id)}`, body: { status: value, ...(value === 'done' && reason && { done_reason: reason }) } } };
     }
     case 'review_request': case 'accept_request': case 'decline_request': case 'request_live': {
       const [cid, rid] = String(a.target || '').split('/');
@@ -344,8 +436,9 @@ const SCHEMA = { type: 'object', properties: {
   client: { type: 'string', description: 'Id of one client whose card to show, or empty.' },
   open: { type: 'string', enum: ['', ...Object.keys(PAGES)], description: 'A page that already does what Meshal asks, shown as a button. Empty if none.' },
   actions: { type: 'array', items: { type: 'object', properties: {
-    kind: { type: 'string', enum: ACTION_KINDS }, target: { type: 'string', description: 'lead id or client id; dark or light for set_theme; client id/request id for a client request; or empty' }, amount: { type: 'number', description: 'messages to add, or dollars for the cap; 0 otherwise' },
-  }, required: ['kind', 'target', 'amount'], additionalProperties: false } },
+    kind: { type: 'string', enum: ACTION_KINDS }, target: { type: 'string', description: 'lead id or client id; for invite_email the email, or email|business name; invite code or email for resend_invite and revoke_invite; client id/jobs, /review or /modules for set_background; client id/request id for a client request; business|request for add_challenge; challenge id/status or challenge id/priority for move_challenge and set_challenge_priority; challenge id for the other challenge actions; title|challenge ids for add_research; research id/status for move_research; or empty' }, amount: { type: 'number', description: 'messages to add; dollars for a cap; 1 on or 0 off for set_background and set_challenge_business; 0 otherwise' },
+    note: { type: 'string', description: 'text the action needs: the suggested change for add_challenge, what changed for challenge_implemented, the reason for reject_challenge or for closing research by hand, the description for add_research; empty otherwise' },
+  }, required: ['kind', 'target', 'amount', 'note'], additionalProperties: false } },
   new_module: { type: 'object', properties: {
     on: { type: 'boolean', description: 'true only when the admin asks for a new module' },
     name: { type: 'string', description: 'plural, e.g. Suppliers' }, item_name: { type: 'string', description: 'singular, e.g. Supplier' }, purpose: { type: 'string' },
@@ -363,8 +456,11 @@ How to answer:
 - Only say there is a card below if you put an action in actions or a page in open.
 - Write short, plain, calm sentences. Use dollars with two decimals. No markdown tables or headings.
 - Pick cards to show under your answer (show): cost, attention, clients, live, leads, modules. Put a client id in client to show that client's card. The cards carry the numbers, so do not repeat every figure.
-- You cannot change anything yourself. When Meshal asks for a change, propose it in actions (invite_lead, decline_lead, add_credits, set_onboarding_cap, pause_ai, resume_ai, write_client_comment) with the lead or client id as target. He sees an Allow / Deny card; it runs only if he allows it. Say "I can do that once you allow it", never that it is done.
-- The admin's look can be dark or light only (set_theme with target dark or light). If he asks for other colours or fonts, say only dark and light are available.
+- You cannot change anything yourself. When Meshal asks for a change, propose it in actions with the right target (see the actions list) and put any text it needs in note. He sees an Allow / Deny card; it runs only if he allows it. Say "I can do that once you allow it", never that it is done.
+- To give someone new access (an email that is not a lead), propose invite_email with the email as target, or "email|business name" if he said the business. Allowing it makes an invite link and emails it to them. Ask for the email if he did not give one.
+- What you can propose: invite a lead or a new email; decline a lead; resend or cancel an invite; give a client more messages; set the onboarding, monthly or daily AI cap; pause or resume AI; write a client's AI comment; switch a client's background jobs (Business checks = jobs, AI review = review, Module suggestions = modules) on or off; mark a client as a challenge business or not; answer client requests; add, move, prioritise, mark implemented, reject or reopen a challenge; add or move a research point. A challenge closes only through a retest on the Challengers page, and deleting an onboarding is only done on its page: say so if asked.
+- When Meshal asks how a client's onboarding went, whether they got stuck, or what they found hard, read their chat with read_client_chat first. Answer from what they actually said: where they hesitated, repeated themselves, asked for help, complained or went quiet, and what Rodo could not do. Quote a few of their own words when it helps. Do not invent problems; if it went smoothly, say so. Say how many messages you read.
+- The admin's look is fixed (white, burgundy sign-in). If he asks to change colours, say that needs the team.
 - Some jobs already have a page. If Meshal asks for one of these, put its key in open and tell him where it is; do not make a module for it: ${Object.entries(PAGES).map(([k, [n, d]]) => `${k} (${n}: ${d})`).join('; ')}.
 - New modules and features: think like a product designer, not an order taker. First understand the job: interview Meshal with 1 to 3 short questions per message, with simple choices where you can. Cover who uses it, what one record is, which details matter, and what should happen with it (a PDF to send, sending by email, reminders, payments, anything automatic). One or two rounds are usually enough. Stop asking when you can describe the solution in two sentences, or when he says to just make it. While you are asking, new_module.on is false.
 - Then propose it: set new_module.on to true with a plural name, a singular item name, one sentence of purpose, an icon and 3 to 8 fields (kinds: ${FIELD_TYPES.filter(t => t !== 'ref').join(', ')}; select needs 2 to 12 options; the field that names a record first). If he needs a printable page or a PDF, turn document on and write its template: "# " a title, "## " a heading, blank lines between paragraphs, {{field_key}} for a field (the key is the label in lower case with underscores, e.g. {{customer_email}}), {{business}} for BaseLattice, {{today}} for the date. Put every part he wants that is not ready now in needs (capability id and what exactly).
@@ -378,10 +474,6 @@ const NO_DOC = { on: false, name: '', template: '' };
 const EMPTY_MODULE = { on: false, name: '', item_name: '', purpose: '', icon: 'box', fields: [], document: NO_DOC, needs: [] };
 async function mockAnswer(text, ctx) {
   const t = text.toLowerCase(), out = { message: '', show: [], client: '', open: '', actions: [], new_module: EMPTY_MODULE };
-  if (/background|theme|mode|look|colou?r|switch|make|change/.test(t) && /white|light|black|dark/.test(t) && !/rodo/.test(t)) {
-    const theme = /white background|light/.test(t) ? 'light' : 'dark';
-    return { ...out, message: `(Test mode) I can switch the admin to ${theme} once you allow it.`, actions: [{ kind: 'set_theme', target: theme, amount: 0 }] };
-  }
   if (/home ?page|website|page text|wording|copy on|headline/.test(t)) return { ...out, message: '(Test mode) You can change the homepage and the other pages under Page text. Edit the wording, save a draft, then publish.', open: 'text' };
   if (/rodo/.test(t) && /look|colou?r|character|picture|change/.test(t)) return { ...out, message: '(Test mode) You can change how Rodo looks under Rodo’s look.', open: 'rodo' };
   const s = ctx.summary, num = Number((t.match(/\$?\s*(\d+(?:\.\d+)?)/) || [])[1]);
@@ -405,10 +497,18 @@ async function mockAnswer(text, ctx) {
     return { ...out, message: `(Test mode) Here is what clients asked for. ${w.length ? `${w.length} ${w.length === 1 ? 'request waits' : 'requests wait'} for your answer.` : 'Nothing waits for your answer.'}`, show: ['client_requests'],
       actions: w[0] ? [{ kind: 'accept_request', target: `${w[0].client_id}/${w[0].id}`, amount: 0 }] : [] };
   }
+  const email = t.match(/[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,}/);
+  if (email && /\b(access|invite|add|onboard|give)\b/.test(t)) return { ...out, message: `(Test mode) I can invite ${email[0]} once you allow it. They get an email with their link.`, actions: [{ kind: 'invite_email', target: email[0], amount: 0 }] };
   if (/\b(pause|stop)\b.*\bai\b/.test(t)) return { ...out, message: '(Test mode) I can pause the AI once you allow it.', actions: [{ kind: 'pause_ai', target: '', amount: 0 }] };
   if (/\b(resume|turn on|switch on|start)\b.*\bai\b/.test(t)) return { ...out, message: '(Test mode) I can turn the AI back on once you allow it.', actions: [{ kind: 'resume_ai', target: '', amount: 0 }] };
   if (/\bcap\b/.test(t) && Number.isFinite(num)) return { ...out, message: `(Test mode) Today’s onboarding spend is $${s.onboarding_today.usd.toFixed(2)}. I can set the cap to $${num} a day once you allow it.`, show: ['live'], actions: [{ kind: 'set_onboarding_cap', target: '', amount: num }] };
   const client = ctx.clients.find(c => c.business && t.includes(c.business.toLowerCase()));
+  // Test mode reads the chat for real and reports what it found, so the tool can be tried without AI.
+  if (client && /onboard|went|stuck|block|hard|confus|chat/.test(t)) {
+    const r = await ctx.read('read_client_chat', { client: client.id });
+    const said = r.onboarding.filter(m => m.who === 'client');
+    return { ...out, message: `(Test mode) I read ${client.business}’s chat: ${r.onboarding_messages} onboarding messages and ${r.workspace_messages} in their workspace. ${said.length ? `Their last words in onboarding: “${clip(said.at(-1).text, 140)}”.` : 'They have not answered yet.'} With the real AI I would tell you where they got stuck.`, client: client.id };
+  }
   if (client) {
     const actions = /credit|message/.test(t) ? [{ kind: 'add_credits', target: client.id, amount: Number.isFinite(num) ? num : 100 }] : /comment|verdict|review/.test(t) ? [{ kind: 'write_client_comment', target: client.id, amount: 0 }] : [];
     return { ...out, message: `(Test mode) Here is ${client.business}.${actions.length ? ' I can do that once you allow it.' : ''}`, client: client.id, actions };
@@ -476,7 +576,7 @@ export function installAdminRodoRoutes({ app, needAdmin, anthropicCost }) {
     try {
       out = await assistantCall({ pilotId: 'admin', purpose: 'checkup', system: SYSTEM, schema: SCHEMA, tools: toolDefs, executeTool: reader.executeTool,
         messages: historyFor([...messages, mine]),
-        mock: async () => mockAnswer(text, { summary: await reader.summary(), clients: await reader.clients(), asks: reader.asks }) });
+        mock: async () => mockAnswer(text, { summary: await reader.summary(), clients: await reader.clients(), asks: reader.asks, read: reader.executeTool }) });
     } catch (e) {
       return res.status(e.status || 502).json({ error: e.message || 'Rodo could not answer. Try again.' });
     }
