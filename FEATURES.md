@@ -1,0 +1,78 @@
+# BaseLattice features
+
+One list of what the product does, so features we turned on are not lost.
+Add a line whenever a feature is built, switched on, switched off or planned.
+
+Status: **Live** (in production) · **Built** (in code, not live yet) · **Half built** (some apps still need work) · **Idea** (agreed, not started)
+
+---
+
+## Client level (set for each client)
+
+Set in Admin → Clients → open a client → **Rodo behind the scenes**.
+Each switch is the admin's permission. The owner's own choice ("Rodo watch" in their workspace) still applies:
+something runs only when both say yes.
+
+| Feature | What it does | Starts as | Uses AI | Status |
+|---|---|---|---|---|
+| Business checks | Every hour: overdue invoices, unpaid bills, late tasks. Reads saved records only. | On | No | Half built: the admin switch is saved (Dec 2026); the pilot app does not read it yet |
+| AI review | Daily or weekly, Rodo reads the records and the approved plan and flags up to 3 things the checks miss. Read only; the owner taps to turn a flag into a task. | On | Yes | Half built: the admin switch is saved; the pilot app does not read it yet |
+| Module suggestions | Rodo suggests new modules on its own from what the business records. | Off | Yes | Idea: the admin switch is saved; today Rodo suggests modules only inside a chat |
+
+Where the switches are saved: setting `client_admin` → `[client id].background` = `{ jobs, review, modules }`.
+If nothing is saved, use on / on / off.
+
+**Pilot app still to do** (in `BaseLattice-pilot`, `server/rodo-agent.js`):
+- If Business checks is off, skip that client's hourly run.
+- If AI review is off, skip the AI call.
+- Build the background module suggestions, and run them only when that switch is on.
+
+---
+
+## Rodo level (one setting for the whole product, not per client)
+
+| Feature | What it does | Uses AI | Status |
+|---|---|---|---|
+| Rodo learns to reduce cost | Rodo regularly reviews our own AI spend (cost per call, per purpose, per client) and suggests ways to spend less: a cheaper model for simple jobs, shorter prompts, caching, fewer repeat calls. | Yes | Idea |
+| Rodo keeps up with new technology | Rodo watches for new models, tools and services and tells the admin when one would make our work easier or cheaper (for example a service we should add). | Yes | Idea |
+
+Rules for the Rodo-level features:
+- Rodo **suggests only**. The admin decides; Rodo never changes models, settings or services by itself.
+- It has its own monthly AI budget and an on/off switch in Admin, so it cannot raise costs unnoticed.
+- Each suggestion says what it saves or makes easier, what it costs, and what we would need to change.
+- It uses our own cost records (already logged for every AI call), never client business data.
+
+---
+
+## Challenging Module (QC challenges Rodo past what it can do)
+
+Spec: "Challenging Module — Documentation" v1.0, 15 Dec 2026 (rules CH-01 to CH-25, AC-01 to AC-06).
+
+| Part | Where | Status |
+|---|---|---|
+| Challengers tab: list, search, filter by status and category, counts (CH-10, CH-11, CH-18) | Admin | Built (Dec 2026) |
+| Challenge record with every field from section 5, IDs never reused (CH-2026-001…) | Admin | Built |
+| Open a challenge: full record, suggestion, original exchange, history (CH-12) | Admin | Built |
+| Download one, the filtered list or all as Markdown, CSV or PDF (CH-13) | Admin | Built |
+| Priority and status; Implemented only with a note; retest pass/fail; Closed only after a passing retest of the same request; Reject with a reason (CH-09, CH-14 to CH-16, AC-05) | Admin | Built |
+| Add a challenge by hand, or import JSON from a QC run | Admin | Built |
+| Mark a client as a "Challenge business": tagged Fake, left out of client counts and cost totals in admin (CH-05, CH-17) | Admin | Built |
+| Challenge businesses use no customer credits and stay out of billing (CH-07) | Pilot app | Not started: read `client_admin[id].challenge` |
+| Rodo checks its own capability and writes the suggestion (or "unknown") when it cannot build a module (CH-02, CH-09) | Pilot app | Not started: should save the challenge record itself |
+| Separate daily AI cost cap for QC runs | Pilot app + admin setting | Not started |
+| Research Needed tab: add, categorise, link to challenges, status flow, outcome (CH-19 to CH-25) | Website app | Not started |
+
+Open questions from the spec (for Meshal): how often QC runs a new story; the QC daily cost cap;
+whether Research Needed is admin-only; who owns research by default.
+
+---
+
+## Already live (keep these)
+
+- AI pause for everything: Admin → "Pause all AI now".
+- Daily onboarding cost cap, with a choice of whether reaching it stops new chats.
+- Rodo credits per client, and AI cost per client in Admin → Clients.
+- AI comment on each client in Admin.
+- Contract record and PDF for each client in Admin.
+- Email alerts for bounces and spam complaints.
+- Google Tag Manager loads only after the visitor accepts cookies.

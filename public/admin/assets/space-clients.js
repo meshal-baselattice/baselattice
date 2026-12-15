@@ -35,6 +35,23 @@
   }
   const fileName = (d, what) => `${(d.business || 'client').replace(/[^\w-]+/g, '-').toLowerCase()}-${what}.txt`;
 
+  const BACKGROUND = [
+    ['jobs', 'Business checks', 'Every hour, without AI: overdue invoices, unpaid bills, late tasks. No AI cost.'],
+    ['review', 'AI review', 'Rodo reads their records and plan and flags up to 3 things the checks miss. Uses AI.'],
+    ['modules', 'Module suggestions', 'Rodo suggests new modules from what the business records. Uses AI.'],
+  ];
+  function backgroundHtml(c, d) {
+    const b = d.background, ow = d.owner_watch;
+    return `<section class="cl-box"><h3>Rodo behind the scenes</h3>
+      <p class="sub">What Rodo may do for this client when nobody is chatting. It only reads; nothing is changed or sent until the owner says yes.</p>
+      ${BACKGROUND.map(([k, name, help]) => `<label class="adm-check cl-bg"><input type="checkbox" data-cl-bg="${k}" ${b[k] ? 'checked' : ''}><span><b>${name}</b><br><span class="sub">${help}</span></span></label>`).join('')}
+      <p class="sub">${ow ? `The owner has ${ow.enabled ? `turned Rodo watch on (${ow.cadence})` : 'not turned Rodo watch on yet, so checks and reviews wait for them'}.` : d.workspace ? 'The owner has not finished setting up their workspace, so nothing runs yet.' : 'No workspace yet, so nothing runs yet.'}${b.updated_at ? ` Changed ${c.esc(c.when(b.updated_at))}.` : ''}</p></section>`;
+  }
+
+  const challengeHtml = (c, d) => `<section class="cl-box"><h3>Challenge business</h3>
+      <label class="adm-check"><input type="checkbox" id="cl-challenge" ${d.challenge ? 'checked' : ''}><span>This is a made-up business QC uses to challenge Rodo, not a real client</span></label>
+      <p class="sub">Marked “Fake” everywhere in admin and left out of client counts and cost totals here. Its challenges are under <a href="#challengers">Challengers</a>.</p></section>`;
+
   function detailHtml(c, d) {
     const cm = d.comment, v = cm && VERDICT[cm.verdict];
     const w = d.workspace, req = d.wanted.requirements, open = d.wanted.requests.filter(r => !['live', 'declined'].includes(r.status));
@@ -58,6 +75,9 @@
           <dl class="pil-facts"><div><dt>Rodo credits used</dt><dd>${d.credits ? c.int(d.credits.used) : '0'}</dd></div><div><dt>Credits left</dt><dd>${d.credits ? `${c.int(d.credits.left)} of ${c.int(d.credits.granted)}` : 'Not started'}${d.credits?.requested_at ? ' · <span class="price">asked for more</span>' : ''}</dd></div>
           <div><dt>Rodo this month</dt><dd>${c.int(d.cost.rodo_month_calls)} AI calls · ${c.price(d.cost.rodo_month_usd)}</dd></div><div><dt>AI cost this month</dt><dd>${c.price(d.cost.month_usd)}</dd></div><div><dt>AI cost all time</dt><dd>${c.price(d.cost.total_usd)}</dd></div></dl></section>
       </div>
+
+      ${backgroundHtml(c, d)}
+      ${challengeHtml(c, d)}
 
       <section class="cl-box"><h3>Modules they have · ${d.modules.length}</h3>
         ${d.modules.length ? `<div class="cl-mods">${d.modules.map(m => `<article class="cl-mod"><div class="cl-mod-top"><span class="cl-ico" aria-hidden="true">${ICON[m.icon] || '📄'}</span><b>${c.esc(m.name)}</b><span class="tag">${c.esc(MOD_STATUS[m.status] || m.status)}</span></div>
@@ -110,6 +130,21 @@
            ${d.chat.rodo.length ? `<details class="adm-detail"><summary>In the workspace · ${d.chat.rodo.length} messages</summary><div class="thread">${d.chat.rodo.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${c.esc(m.content)}</div>`).join('')}</div></details>` : ''}`;
       view.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }));
+    box.querySelectorAll('[data-cl-bg]').forEach(x => x.addEventListener('change', () => {
+      const on = x.checked, name = BACKGROUND.find(([k]) => k === x.dataset.clBg)[1];
+      c.action(`cl-bg-${id}-${x.dataset.clBg}`, x, async () => {
+        try { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/background`, { [x.dataset.clBg]: on }); }
+        catch (err) { x.checked = !on; throw err; }
+      }, `${name} ${on ? 'on' : 'off'}.`);
+    }));
+    document.getElementById('cl-challenge').addEventListener('change', e => {
+      const on = e.target.checked;
+      c.action(`cl-ch-${id}`, e.target, async () => {
+        try { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/challenge`, { challenge: on }); }
+        catch (err) { e.target.checked = !on; throw err; }
+        S.list = null;
+      }, on ? 'Marked as a challenge business.' : 'Marked as a real client.');
+    });
     document.getElementById('ct-remove')?.addEventListener('click', e => { if (confirm('Remove the contract record and its file?')) c.action(`ct-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/contract`, { remove: true }); S.list = null; await reopen(); }, 'Contract removed.'); });
     document.getElementById('ct-form').addEventListener('submit', e => {
       e.preventDefault();
@@ -135,16 +170,16 @@
       const head = `<h1 class="adm-h1">Clients</h1><p class="sub">Everyone who started onboarding. Open a client to see their workspace, modules, what they want, their documents, contract, credits and an AI comment.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load clients: ${c.esc(S.error)} <button class="linkbtn" type="button" data-cl-retry>Try again</button></p>`;
       if (!S.list) return `${head}<p class="sub">Loading…</p>`;
-      const L = S.list, q = S.q.toLowerCase();
-      const shown = L.filter(x => !q || `${x.business} ${x.email || ''} ${x.code}`.toLowerCase().includes(q));
+      const L = S.list.filter(x => !x.challenge), fakes = S.list.length - L.length, q = S.q.toLowerCase();
+      const shown = S.list.filter(x => !q || `${x.business} ${x.email || ''} ${x.code}`.toLowerCase().includes(q));
       const attention = L.filter(x => ['act', 'watch'].includes(x.comment?.verdict) || x.wanted > 0).length;
       return `${head}
-        <div class="stats">${c.stat('Clients', c.int(L.length))}${c.stat('With a workspace', c.int(L.filter(x => x.has_pilot).length))}${c.stat('Need a look', c.int(attention), 'open requests or AI flags')}${c.stat('AI cost this month', c.price(L.reduce((a, x) => a + x.month_usd, 0)), 'all clients')}</div>
+        <div class="stats">${c.stat('Clients', c.int(L.length), fakes ? `plus ${fakes} challenge business${fakes === 1 ? '' : 'es'}` : '')}${c.stat('With a workspace', c.int(L.filter(x => x.has_pilot).length))}${c.stat('Need a look', c.int(attention), 'open requests or AI flags')}${c.stat('AI cost this month', c.price(L.reduce((a, x) => a + x.month_usd, 0)), 'all clients')}</div>
         <form class="adm-queue" id="cl-find"><div class="field"><label for="cl-q">Find a client</label><input id="cl-q" type="search" value="${c.esc(S.q)}" placeholder="Business, email or code"></div><button class="btn sm" type="submit">Search</button></form>
         <div class="cl-list">${shown.map(x => { const v = x.comment && VERDICT[x.comment.verdict]; return `<button type="button" class="cl-card" data-client="${c.esc(x.id)}">
           <span class="cl-card-top"><b>${c.esc(x.business || '(no name yet)')}</b>${v ? `<span class="cl-dot ${v[1]}" title="${v[0]}"></span>` : ''}</span>
           <span class="sub">${c.esc(x.email || x.code)}</span>
-          <span class="cl-chips"><span class="tag">${c.esc(x.stage)}</span>${x.modules ? `<span class="tag">${x.modules} module${x.modules === 1 ? '' : 's'}</span>` : ''}${x.wanted ? `<span class="tag">${x.wanted} open request${x.wanted === 1 ? '' : 's'}</span>` : ''}${x.contract ? '<span class="tag">Contract</span>' : ''}</span>
+          <span class="cl-chips">${x.challenge ? '<span class="tag ch-fake">Fake · challenge</span>' : ''}<span class="tag">${c.esc(x.stage)}</span>${x.modules ? `<span class="tag">${x.modules} module${x.modules === 1 ? '' : 's'}</span>` : ''}${x.wanted ? `<span class="tag">${x.wanted} open request${x.wanted === 1 ? '' : 's'}</span>` : ''}${x.contract ? '<span class="tag">Contract</span>' : ''}</span>
           ${x.comment ? `<span class="sub cl-head">${c.esc(x.comment.headline)}</span>` : ''}
           <span class="cl-card-foot"><span>${x.credits ? `${c.int(x.credits.used)} credits used` : 'No credits used'}</span><span>${c.price(x.month_usd)} this month</span></span></button>`; }).join('') || '<p class="sub">No clients match.</p>'}</div>`;
     },

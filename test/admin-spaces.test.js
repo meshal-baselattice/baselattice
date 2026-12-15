@@ -127,6 +127,16 @@ test('clients: list, one screen per client, AI comment, contract; live onboardin
   assert.ok(comment.looking_for && comment.headline);
   assert.equal((await a('/api/admin/clients')).body.clients.find(x => x.id === s.id).comment.verdict, comment.verdict);
 
+  // Rodo behind the scenes: defaults keep today's behaviour; the admin turns each one on or off.
+  assert.deepEqual(d.background, { jobs: true, review: true, modules: false, updated_at: null });
+  assert.equal((await a(`/api/admin/clients/${s.id}/background`, { review: 'yes' })).status, 400);
+  assert.equal((await a(`/api/admin/clients/${s.id}/background`, { other: true })).status, 400);
+  assert.equal((await a('/api/admin/clients/nope/background', { jobs: false })).status, 404);
+  await a(`/api/admin/clients/${s.id}/background`, { review: false, modules: true });
+  d = (await a(`/api/admin/clients/${s.id}`)).body;
+  assert.deepEqual({ ...d.background, updated_at: null }, { jobs: true, review: false, modules: true, updated_at: null });
+  assert.deepEqual((await a('/api/admin/clients')).body.clients.find(x => x.id === s.id).background, { jobs: true, review: false, modules: true });
+
   // Contract: details, then the PDF, then download it.
   assert.equal((await a(`/api/admin/clients/${s.id}/contract`, { link: 'http://insecure' })).status, 400);
   await a(`/api/admin/clients/${s.id}/contract`, { title: 'Pilot agreement', sent_at: '2026-12-01', note: 'Sent by email' });

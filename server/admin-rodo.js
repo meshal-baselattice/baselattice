@@ -17,6 +17,7 @@ import { CAPABILITIES, capability } from './capabilities.js';
 import { wrap } from './http.js';
 import { costReport, onboardingToday } from './admin-costs.js';
 import { listClients, clientDetail, liveReport } from './admin-clients.js';
+import { listChallenges } from './admin-challenges.js';
 
 const MAX_MESSAGES = 60, HISTORY = 12, MAX_MODULES = 12, MAX_RECORDS = 500, MAX_PAST = 30;
 const BUILT_IN = new Set(['chat', 'costs', 'clients', 'live', 'requests', 'overview', 'onboardings', 'pilots', 'activity', 'cost', 'imports', 'invites', 'text', 'rodo', 'more']);
@@ -162,8 +163,11 @@ function makeReader({ req, anthropicCost }) {
       leads_waiting: requests.filter(r => r.status === 'new').slice(0, 10).map(r => ({ id: r.id, business: r.business, name: r.name, created_at: r.created_at })),
       onboarding_now: live.sessions.filter(s => s.live).map(s => ({ id: s.id, business: s.business, step: s.stage })),
       started_today: live.sessions.filter(s => String(s.created_at).startsWith(today())).length,
-      clients: list.length, credit_requests: creditAsks.map(c => ({ id: c.id, business: c.business })),
-      wanted_features: list.reduce((a, c) => a + (c.wanted || 0), 0),
+      // Challenge businesses are fake (QC): never counted as clients (CH-07, CH-17).
+      clients: list.filter(c => !c.challenge).length, challenge_businesses: list.filter(c => c.challenge).length,
+      challenges: (({ open, research, retest, closed, incomplete }) => ({ open, awaiting_research: research, awaiting_retest: retest, closed_by_retest: closed, missing_suggestion: incomplete }))((await listChallenges()).counts),
+      credit_requests: creditAsks.map(c => ({ id: c.id, business: c.business })),
+      wanted_features: list.filter(c => !c.challenge).reduce((a, c) => a + (c.wanted || 0), 0),
       modules: await Promise.all(modules.filter(m => !m.hidden).map(moduleSummary)),
       build_requests_open: (await buildsOf()).filter(b => b.status === 'open').length,
       client_requests_waiting: waitingForYou(await asks()).length,
@@ -181,7 +185,7 @@ function makeReader({ req, anthropicCost }) {
         const r = await costReport({ from: input.from, to: input.to, anthropicCost });
         return { from: r.from, to: r.to, ai_usd: r.ai_usd, total_usd: r.total_usd, sources: r.sources.map(s => ({ name: s.name, usd: s.usd, ai: s.ai, method: s.method })) };
       }
-      case 'list_clients': return (await clients()).map(c => ({ id: c.id, business: c.business, step: c.stage, month_usd: c.month_usd, credits: c.credits, modules: c.modules, wanted: c.wanted, verdict: c.comment?.verdict || null }));
+      case 'list_clients': return (await clients()).map(c => ({ id: c.id, business: c.business, ...(c.challenge && { challenge_business: true }), step: c.stage, month_usd: c.month_usd, credits: c.credits, modules: c.modules, wanted: c.wanted, verdict: c.comment?.verdict || null }));
       case 'get_client': {
         const c = await findClient(input.client);
         if (!c) return { found: false };
@@ -231,10 +235,12 @@ async function buildCard(type, reader) {
       if (s.onboarding_now.length) items.push({ label: `${s.onboarding_now.length} talking to Rodo now`, href: '#live' });
       if (s.client_requests_waiting) items.push({ label: `${s.client_requests_waiting} client ${s.client_requests_waiting === 1 ? 'request waits' : 'requests wait'} for your answer`, say: 'What have clients asked for?' });
       if (s.build_requests_open) items.push({ label: `${s.build_requests_open} build ${s.build_requests_open === 1 ? 'request' : 'requests'} for the team`, say: 'What is waiting to be built?' });
+      if (s.challenges.awaiting_retest) items.push({ label: `${s.challenges.awaiting_retest} ${s.challenges.awaiting_retest === 1 ? 'challenge waits' : 'challenges wait'} for a retest`, href: '#challengers' });
+      if (s.challenges.missing_suggestion) items.push({ label: `${s.challenges.missing_suggestion} ${s.challenges.missing_suggestion === 1 ? 'challenge has' : 'challenges have'} no suggestion yet`, href: '#challengers' });
       if (s.wanted_features) items.push({ label: `${s.wanted_features} feature ${s.wanted_features === 1 ? 'request' : 'requests'} from clients`, href: '#clients' });
       return { type, items };
     }
-    case 'clients': return { type, clients: (await reader.clients()).slice(0, 6).map(c => ({ id: c.id, business: c.business || c.code, step: c.stage, month_usd: c.month_usd, verdict: c.comment?.verdict || null })) };
+    case 'clients': return { type, clients: (await reader.clients()).filter(c => !c.challenge).slice(0, 6).map(c => ({ id: c.id, business: c.business || c.code, step: c.stage, month_usd: c.month_usd, verdict: c.comment?.verdict || null })) };
     case 'live': return { type, now: s.onboarding_now, started_today: s.started_today, onboarding: s.onboarding_today };
     case 'leads': return { type, leads: s.leads_waiting.slice(0, 6) };
     case 'client_requests': {

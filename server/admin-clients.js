@@ -3,7 +3,13 @@
    What only the admin adds to a client (the AI comment and the contract that was sent) is kept in one
    setting, 'client_admin' = { <id>: { comment, contract } }; the contract PDF itself in setting chunks
    'client_file_<fileId>_<i>'. Both are removed when the client is deleted, and dropped on the next
-   list load if the owner deleted their own data. */
+   list load if the owner deleted their own data.
+   Rodo behind the scenes, per client: 'client_admin'[id].background = { jobs, review, modules, updated_at }
+   (booleans; missing = BACKGROUND_DEFAULTS, which keep today's behaviour). The pilot app reads it:
+     jobs     the hourly checks without AI (overdue invoices, unpaid bills, late tasks);
+     review   Rodo's AI review of the records (daily or weekly), still only if the owner opted in;
+     modules  Rodo suggesting new modules by itself from what the business records.
+   These are the admin's permission on top of the owner's own choice, never instead of it. */
 import express from 'express';
 import * as store from './store.js';
 import { assistantCall } from './ai.js';
@@ -18,6 +24,12 @@ const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').
 const month = () => new Date().toISOString().slice(0, 7);
 const notesOf = s => { try { const n = JSON.parse(s.notes_json || '[]'); return Array.isArray(n) ? n : []; } catch { return []; } };
 const mapOf = s => { try { return JSON.parse(s.map_json || '{}') || {}; } catch { return {}; } };
+
+export const BACKGROUND_DEFAULTS = Object.freeze({ jobs: true, review: true, modules: false });
+export const backgroundOf = saved => {
+  const b = saved && typeof saved === 'object' ? saved : {};
+  return Object.fromEntries(Object.entries(BACKGROUND_DEFAULTS).map(([k, v]) => [k, typeof b[k] === 'boolean' ? b[k] : v]));
+};
 
 const adminData = async () => { const d = await store.getSetting('client_admin', {}); return d && typeof d === 'object' ? d : {}; };
 async function saveClient(id, patch) {
@@ -70,6 +82,8 @@ async function clientRow(s, req, cost, notes) {
     modules: modules.length, live_modules: modules.filter(m => m.status === 'ACTIVE').length,
     wanted: changeRequests(records).filter(r => !['live', 'declined'].includes(r.status)).length,
     month_usd: c.usd, credits: credits ? { left: Math.max(0, credits.left), granted: credits.granted, used: credits.used } : null,
+    background: backgroundOf(notes[s.id]?.background),
+    challenge: notes[s.id]?.challenge === true,
     comment: note ? { verdict: note.verdict, headline: note.headline, at: note.at } : null,
     contract: !!notes[s.id]?.contract,
     ...stepsOf(s, { hasLogin: !!login?.email, hasPilot: !!pilot }),
@@ -119,6 +133,9 @@ export async function clientDetail(id, req) {
     credits: credits ? { left: Math.max(0, credits.left), granted: credits.granted, used: credits.used, period: credits.period || null, requested_at: credits.requested_at || null } : null,
     cost: { month_usd: cost[id]?.usd || 0, rodo_month_usd: cost[id]?.rodo_usd || 0, rodo_month_calls: cost[id]?.rodo_calls || 0, total_usd: Math.max(0, s.spent_usd || 0) + Math.max(0, s.rodo_usd || 0) },
     comment: mine.comment || null,
+    background: { ...backgroundOf(mine.background), updated_at: mine.background?.updated_at || null },
+    challenge: mine.challenge === true,
+    owner_watch: profile ? { enabled: profile.rodoWatchEnabled === true, cadence: profile.watchCadence === 'weekly' ? 'weekly' : 'daily' } : null,
   };
 }
 
@@ -217,6 +234,26 @@ export function installClientRoutes({ app, needAdmin }) {
     const comment = await writeComment(String(req.params.id).slice(0, 40), req);
     if (!comment) return res.status(404).json({ error: 'That client no longer exists.' });
     res.json({ comment });
+  }));
+
+  /* Rodo behind the scenes for this client: send any of jobs, review, modules as true or false. */
+  app.post('/api/admin/clients/:id/background', needAdmin, wrap(async (req, res) => {
+    const id = String(req.params.id).slice(0, 40);
+    if (!(await store.getSession(id))) return res.status(404).json({ error: 'That client no longer exists.' });
+    const b = req.body || {}, keys = Object.keys(BACKGROUND_DEFAULTS);
+    if (Object.keys(b).some(k => !keys.includes(k)) || !Object.values(b).length || Object.values(b).some(v => typeof v !== 'boolean')) return res.status(400).json({ error: 'Choose on or off for each setting.' });
+    const background = { ...backgroundOf((await adminData())[id]?.background), ...b, updated_at: new Date().toISOString() };
+    await saveClient(id, { background });
+    res.json({ background });
+  }));
+
+  /* A fake business used by QC for the Challenging Module (CH-05, CH-17): marked, and left out of client figures. */
+  app.post('/api/admin/clients/:id/challenge', needAdmin, wrap(async (req, res) => {
+    const id = String(req.params.id).slice(0, 40);
+    if (!(await store.getSession(id))) return res.status(404).json({ error: 'That client no longer exists.' });
+    if (typeof req.body?.challenge !== 'boolean') return res.status(400).json({ error: 'Choose whether this is a challenge business.' });
+    await saveClient(id, { challenge: req.body.challenge });
+    res.json({ challenge: req.body.challenge });
   }));
 
   /* The contract sent to the client (ADM-3.6): sent date, a note or link, and optionally the PDF. */
