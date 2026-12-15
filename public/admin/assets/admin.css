@@ -702,3 +702,29 @@ body.rodo-open{overflow:hidden}
 .cs-acts{display:flex;gap:10px;flex-wrap:wrap}
 .cs-acts .btn{flex:1;min-width:150px}
 .cs-foot{color:var(--mute);font-size:13px;margin-top:16px}
+
+/* Clients, simple: a search box and one list; the client sheet has facts and buttons on top, the rest folded. */
+.cl{max-width:720px;margin:0 auto;padding-bottom:40px}
+.cl-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.cl-head .adm-h1{margin:0}
+.cl-search{width:100%;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:16px;background:#fff;color:var(--ink);box-sizing:border-box}
+.cl-search:focus{outline:none;border-color:var(--ink)}
+.cl-count{color:var(--mute);font-size:13px;margin:14px 4px 8px}
+.cl-flag{font-style:normal;font-weight:600;color:var(--ink)}
+.cl-fold{border:1px solid var(--line);border-radius:18px;margin:10px 0;background:#fff}
+.cl-fold>summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.cl-fold>summary::-webkit-details-marker{display:none}
+.cl-fold>summary::after{content:"";width:8px;height:8px;border-right:1.8px solid var(--mute);border-bottom:1.8px solid var(--mute);transform:rotate(45deg);margin-right:4px;transition:transform .15s}
+.cl-fold[open]>summary::after{transform:rotate(-135deg)}
+.cl-fold-body{padding:0 14px 14px}
+.cl-fold-body .cl-box{border:0;padding:4px 4px 0;margin:0}
+.cl-fold-body .cl-box>h3{display:none}
+.cl-fakes .cs-list{margin:0 12px 12px}
+.cl-who{color:var(--mute);margin:-4px 0 12px;overflow-wrap:anywhere}
+.cl-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.cl-facts div{background:var(--soft);border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.cl-facts span{color:var(--mute);font-size:12px}
+.cl-facts b{font-size:17px}
+.cl-acts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.cl-acts .btn{flex:1;min-width:180px}
+@media (max-width:640px){.cl-facts{grid-template-columns:1fr 1fr}}

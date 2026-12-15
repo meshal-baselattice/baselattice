@@ -1021,7 +1021,9 @@ const ctx = {
   $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
   render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, openMenu, menuDot: () => Object.values(lastBadge).some(Boolean), home: () => HOME,
   // The live Rodo (the one clients see now): character art, coloured picture and colour, for the chat header.
-  rodoSeat, inviteSheet, reload: () => load(),
+  rodoSeat, inviteSheet, reload: () => load(), newClient: t => newClientSheet(t),
+  // Open Rodo's panel and ask him something (e.g. from a client's sheet).
+  askRodo: text => { closeDialog(); if ($('rodo-panel').hidden) openRodo(text); else { const box = $('rc-input'); box.value = text; $('rc-form').requestSubmit(); } },
   rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
   rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
@@ -1087,10 +1089,10 @@ function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
 /* Rodo in the corner: a round button on every page. It opens his chat in a panel (full screen on
    phones); the chat itself is the 'chat' space, drawn into the panel instead of the page. */
 const chatSpace = () => BUILT_SPACES.find(x => x.key === 'chat');
-function openRodo() {
+function openRodo(ask = '') {
   const sp = chatSpace();
   if (!sp || !D || !$('rodo-panel').hidden) return;
-  const pc = { ...ctx, panel: true, closePanel: closeRodo };
+  const pc = { ...ctx, panel: true, closePanel: closeRodo, ask: typeof ask === 'string' ? ask : '' };
   $('rodo-panel').innerHTML = sp.render(pc);
   $('rodo-panel').hidden = false; $('rodo-scrim').hidden = false; $('rodo-fab').hidden = true; document.body.classList.add('rodo-open');
   document.querySelector('main').inert = true; document.querySelector('header').inert = true;

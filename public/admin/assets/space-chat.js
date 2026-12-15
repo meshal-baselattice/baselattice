@@ -262,7 +262,10 @@
       // His character in the header: the live Rodo clients see now (Rodo's look). He blinks, follows
       // the pointer, waves hello, thinks while answering and nods when he replies.
       character(c);
-      if (!S.messages) load(c); else c.api('/api/admin/rodo/brief').then(b => { S.brief = b; paint(c, { scroll: false }); }).catch(() => {});
+      // c.ask: a question to send as soon as the chat is ready ("Ask Rodo how it went" on a client).
+      if (!S.messages) load(c).then(() => { if (c.ask) send(c, c.ask); });
+      else if (c.ask) send(c, c.ask);
+      if (S.messages) c.api('/api/admin/rodo/brief').then(b => { S.brief = b; paint(c, { scroll: false }); }).catch(() => {});
     },
   });
 })();
