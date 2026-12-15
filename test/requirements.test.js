@@ -207,3 +207,25 @@ test('notes Rodo sets aside before the check show their reason and can be put ba
   assert.equal(back.status, 'proposed');
   assert.equal(back.aside || '', '');
 });
+
+test('with many notes, Rodo checks them in batches and every kept note gets his view (15 Dec 2026: 74 notes timed out)', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/interview/start', {}));
+  ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
+  ok(await p('/api/ws/interview/answer', { text: 'About 210 toys in one warehouse' }));
+  for (let i = 0; i < 40; i++) await store.wsCreate(id, { type: 'requirement', kind: 'module', title: `Extra note ${i}`, details: 'x', module: '', status: 'proposed', source: 'interview' });
+  const v = ok(await p('/api/ws/interview/review', {}));
+  assert.equal(v.status, 'review');
+  const kept = v.requirements.filter(x => x.status === 'proposed');
+  assert.ok(kept.length > 30);
+  assert.ok(kept.every(x => x.why), 'every batch was checked');
+});
+
+test('long replies are cut at a sentence or a word, never mid-word', async () => {
+  const { clipWhole } = await import('../server/requirements.js');
+  assert.equal(clipWhole('Short.', 50), 'Short.');
+  assert.equal(clipWhole('One sentence here. Two sentence here that runs on and on.', 30), 'One sentence here.');
+  const cut = clipWhole('(4) Recipe-based stock use when a hamper is built and more words', 30);
+  assert.ok(cut.endsWith('…') && !/stock u…$/.test(cut), cut);
+});
