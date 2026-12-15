@@ -105,7 +105,9 @@ test('RT7 a preview record cannot be smuggled into real data, and edits stop onc
   const r = await p('/api/ws/made/r', { app: 'notes', entity: 'note', values: { title: 'x' }, sandbox: false });
   assert.equal(r.body.record.sandbox, true, 'the server decides sandbox, not the request');
   await p('/api/ws/made/m/notes/approve', {});
-  assert.equal((await p(`/api/ws/made/r/${r.body.record.id}`, { values: { title: 'y' }, revision: r.body.record.revision })).status, 404, 'sample records are gone after approval');
+  const after = await p(`/api/ws/made/r/${r.body.record.id}`, { values: { title: 'y' }, revision: r.body.record.revision });
+  assert.equal(after.status, 409, 'trial records are locked after approval');
+  assert.match(after.body.error, /read-only/);
 });
 test('RT8 unknown actions and other workspaces get nothing', async () => {
   const a = await pilot(), b = await pilot();

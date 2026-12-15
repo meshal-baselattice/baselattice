@@ -53,7 +53,7 @@ export const TYPES = {
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
   // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
-  requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed'], 'agreed'), source: T(20), aside: T(300), why: T(300) },
+  requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question', 'rule', 'document', 'data_source', 'integration'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed', 'deferred'], 'agreed'), source: T(20), aside: T(300), why: T(300) },
   change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
   risk: { title: T(200, true), watch_for: T(600), act_when: T(300), owner: T(120), likelihood: E(LEVEL, 'medium'), impact: E(LEVEL, 'medium'), status: E(['watching', 'triggered', 'handled'], 'watching'), last_seen: D(), next_step: T(600), notes: T(1000), source: T(20) },
 };
@@ -334,7 +334,14 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/ws/profile', needPilot, wrap(async (req, res) => {
     const existing = await store.wsProfile(req.pilot.id);
     if (!existing) fail(409, 'Finish setting up your workspace first.');
-    await store.wsSaveProfile(req.pilot.id, validProfile(req.body || {}, true));
+    const data = validProfile(req.body || {}, true);
+    await store.wsSaveProfile(req.pilot.id, data);
+    // A new business name or currency can change what was agreed: Rodo asks the owner to look again (ROD-016).
+    const changed = ['companyName', 'currency'].filter(k => k in data && data[k] !== existing[k]);
+    if (changed.length && (await store.wsList(req.pilot.id)).some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting)) {
+      const { notifyOwner } = await import('./delivery.js');
+      await notifyOwner(req.pilot.id, { title: 'Check your requirements still fit', text: `You changed your ${changed.map(k => (k === 'companyName' ? 'business name' : 'currency')).join(' and ')}. Have a look at your agreed requirements in case any of them should change too.`, link: '#delivery', email: false });
+    }
     res.json({ profile: await store.wsProfile(req.pilot.id) });
   }));
   app.get('/api/ws/memory/event/:eventId', needPilot, wrap(async (req, res) => {

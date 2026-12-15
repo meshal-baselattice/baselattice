@@ -73,7 +73,7 @@ test('day one opens with no modules assumed; Rodo reads the business, the owner 
 
   v = ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
   assert.equal(v.status, 'asking');
-  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Sample files and data to bring in']);
+  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Where your records live today', 'When something goes wrong', 'What you will ask Rodo', 'Sample files and data to bring in'], 'every business also gets data, risks and everyday questions (ROD-022/027/028)');
   assert.equal(v.topics[0].current, true);
   assert.equal(v.turns.at(-2).role, 'owner');
   assert.equal(v.turns.at(-1).role, 'rodo');

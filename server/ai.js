@@ -56,7 +56,8 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   const L = await effectiveLimits();
   if (!(await aiEnabled())) throw new LimitError('paused', 'AI is paused by the administrator.');
   const live = config.aiMode === 'live';
-  const invite = session ? await store.getInvite(session.invite_code) : null;
+  // Conversations started from Start have no invitation.
+  const invite = session?.invite_code ? await store.getInvite(session.invite_code) : null;
   // Tool definitions also consume input tokens. Reserve each provider round separately.
   const inputChars = system.length + JSON.stringify(messages).length + JSON.stringify(schema).length + JSON.stringify(tools).length + tools.length * 1500;
   const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) : 0;
@@ -65,9 +66,9 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
 
   if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
   try {
-    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd } }) : null;
+    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats } }) : null;
     const started = Date.now();
-    const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
+    const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, onboarding: session ? 1 : 0, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
     try {
       if (!live) {
         const out = await mock();
@@ -290,6 +291,7 @@ function mockFramework(map, feedback) {
       { name: 'Client rating of communication', kind: 'customer', how_to_measure: 'One question at handover', starting_point: 'Not measured yet' },
     ],
     roles: [{ role: 'Project manager', responsibilities: 'Prices changes, sends updates, owns the pre-handover summary' }, { role: 'Owner', responsibilities: 'Approves additions above the agreed limit and any discount' }],
+    priorities: { now: ['Get paid on time after handover'], outcomes: ['Final payments within 7 days of handover'], long_term: ['Grow repeat clients'] },
     first_workflow: { name: 'Client changes through handover', why_first: 'This is where profit and the final payment are most at risk.', steps: ['Confirm scope and payment trigger at kickoff', 'Price every change before work', 'Send a pre-handover summary', 'Invoice on sign-off and follow up'] },
     assumptions: feedback ? [`Updated after your note: ${feedback.slice(0, 120)}`] : ['Final payment is due 7 days after sign-off', 'The project manager can price small changes without the owner'],
   };

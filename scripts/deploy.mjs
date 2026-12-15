@@ -85,7 +85,7 @@ if (target === 'core') {
   const dropLegacy = all && process.argv.includes('--drop-legacy');
   for (const [app, api] of Object.entries(apis)) console.log(`  ${app.padEnd(8)} → ${api || 'original all-in-one API (no app stack yet)'}`);
   sam('template.yaml', CORE, [
-    ...params({ DomainName: settings.DOMAIN_NAME, HostedZoneId: settings.HOSTED_ZONE_ID, AiMode: settings.AI_MODE, MailFrom: settings.MAIL_FROM, MailReplyTo: settings.MAIL_REPLY_TO,
+    ...params({ DomainName: settings.DOMAIN_NAME, HostedZoneId: settings.HOSTED_ZONE_ID, AdminDomainName: settings.ADMIN_DOMAIN_NAME, AiMode: settings.AI_MODE, MailFrom: settings.MAIL_FROM, MailReplyTo: settings.MAIL_REPLY_TO,
       MailAdminTo: settings.MAIL_ADMIN_TO, GtmId: settings.GTM_ID, MetaPixelId: settings.META_PIXEL_ID, AlarmEmail: settings.ALARM_EMAIL, BudgetMonthlyUsd: settings.BUDGET_MONTHLY_USD,
       BudgetDailyUsd: settings.BUDGET_DAILY_USD, BudgetPerOnboardingUsd: settings.BUDGET_PER_ONBOARDING_USD, SecretsPrefix: SECRETS_PREFIX,
       WebsiteApi: apis.website, PilotApi: apis.pilot, AdminApi: apis.admin }),

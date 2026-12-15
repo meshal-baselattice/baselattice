@@ -10,8 +10,9 @@ import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
 import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
-import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS } from './journey.js';
+import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS, crRef } from './journey.js';
 import { validate } from './workspace.js';
+import { installDeliveryAdminRoutes, notifyOwner } from './delivery.js';
 import { wrap, baseUrl } from './http.js';
 
 import { needAdmin, installAdminAuthRoutes } from './admin-auth.js';
@@ -443,9 +444,12 @@ function installPilotAdminRoutes({ app }) {
       const extra = [rec.estimate && `Estimate: ${rec.estimate}.`, rec.credit_impact && `Effect on your credits: ${rec.credit_impact}.`].filter(Boolean).join(' ');
       const msg = { reviewing: `We’re reviewing your request “${rec.title}”.`, accepted: `We can do “${rec.title}”. ${extra} Reply here if you want to go ahead.`, declined: `We won’t add “${rec.title}” for now. Ask me if you’d like to talk through another way to do it.`, live: `“${rec.title}” is now live in your workspace.` }[data.status];
       if (msg) await tellOwner(pilot.id, msg.trim());
+      // The owner also gets it in their notification inbox and by email, with the request's reference.
+      if (['accepted', 'live', 'declined'].includes(data.status)) await notifyOwner(pilot.id, { title: data.status === 'live' ? `Ready: ${rec.title}` : `Update on ${crRef(rec.id)}`, text: (msg || `Your request “${rec.title}” is now ${data.status}.`).trim(), link: '#setup', chat: false });
     }
     res.json(await setupOf(pilot.id));
   }));
+  installDeliveryAdminRoutes({ app, wrap, pilotFor, needAdmin });
   app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);
     await store.updatePilotLogin(pilot.id, {}, ['hash', 'passwordSetAt']);

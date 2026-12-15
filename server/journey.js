@@ -19,7 +19,9 @@ import { notifyAdminOfImport } from './mail.js';
 const fail = (status, message) => { throw new PilotError(status, message); };
 export const STAGES = ['pilot', 'submitted', 'preparing', 'ready', 'live'];
 export const STAGE_LABELS = { pilot: 'Pilot', submitted: 'Requirements sent', preparing: 'Preparing your modules', ready: 'Modules ready', live: 'Live' };
-export const REQUIREMENT_KINDS = { module: 'Modules', workflow: 'Workflows', report: 'Reports', question: 'Questions you will ask Rodo', file: 'Files and data needed', access: 'Team and access', open_question: 'Still to clarify' };
+export const REQUIREMENT_KINDS = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules and exceptions', access: 'Team and permissions', document: 'Documents', report: 'Reports', question: 'Questions you will ask Rodo', data_source: 'Data sources and how they come in', file: 'Files and data needed', integration: 'Connections to other systems', open_question: 'Still to clarify' };
+/* A short reference the owner can quote for a request (ROD-052). Derived from the id, so it never changes. */
+export const crRef = id => `CR-${String(id).replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase()}`;
 const today = () => new Date(Date.now()).toISOString().slice(0, 10);
 
 /* What the owner sees. Old workspaces (no journey saved) are live with no offer dates. */
@@ -36,11 +38,11 @@ const isAgreed = r => r.type === 'requirement' && !r.deleting && (r.status || 'a
 export function requirementSummary(records) {
   const agreed = records.filter(isAgreed);
   const groups = Object.entries(REQUIREMENT_KINDS).map(([kind, label]) => ({ kind, label, items: agreed.filter(r => (r.kind || 'module') === kind).map(r => ({ id: r.id, title: r.title, details: r.details || '', module: r.module || '' })) }));
-  return { total: agreed.length, groups, proposed: records.filter(r => r.type === 'requirement' && !r.deleting && r.status === 'proposed').length };
+  return { total: agreed.length, groups, proposed: records.filter(r => r.type === 'requirement' && !r.deleting && r.status === 'proposed').length, deferred: records.filter(r => r.type === 'requirement' && !r.deleting && r.status === 'deferred').map(r => ({ id: r.id, title: r.title })) };
 }
 export const changeRequests = records => records.filter(r => r.type === 'change_request' && !r.deleting)
   .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-  .map(r => ({ id: r.id, title: r.title, details: r.details || '', module: r.module || '', kind: r.kind || 'feature', status: r.status || 'recorded', estimate: r.estimate || '', credit_impact: r.credit_impact || '', created_at: r.created_at }));
+  .map(r => ({ id: r.id, ref: crRef(r.id), title: r.title, details: r.details || '', module: r.module || '', kind: r.kind || 'feature', status: r.status || 'recorded', estimate: r.estimate || '', credit_impact: r.credit_impact || '', created_at: r.created_at }));
 
 /* For Rodo's workspace data: where this business is in the journey. */
 export function journeyText(profile, records) {
@@ -86,7 +88,10 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
     if (j.stage !== 'pilot') fail(409, j.legacy ? 'Your modules are already live. Ask Rodo for a change instead.' : 'Your requirements were already sent.');
     const s = requirementSummary(await store.wsList(req.pilot.id));
     if (!s.groups.find(g => g.kind === 'module').items.length && !s.groups.find(g => g.kind === 'workflow').items.length) fail(400, 'Agree at least one module or workflow with Rodo before sending.');
-    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'submitted', submittedAt: today(), submittedCount: s.total }, ...(profile.interview && { interview: { ...profile.interview, status: 'sent', sentAt: today() } }) });
+    // The scope is approved as a numbered version first (ROD-031): nothing still waiting for a check.
+    const { snapshotScope } = await import('./delivery.js');
+    const scope = await snapshotScope(req.pilot.id, { business: profile.companyName || req.pilot.businessName });
+    await store.wsSaveProfile(req.pilot.id, { journey: { ...profile.journey, stage: 'submitted', submittedAt: today(), submittedCount: s.total, scopeVersion: scope.version }, ...(profile.interview && { interview: { ...profile.interview, status: 'sent', sentAt: today() } }) });
     const details = s.groups.filter(g => g.items.length).map(g => `${g.label}: ${g.items.map(i => i.title).join('; ')}`).join('\n').slice(0, 2000);
     await notifyAdminOfImport({ business: req.pilot.businessName, email: req.pilot.ownerEmail, systems: 'Module requirements submitted', what: `${s.total} agreed items`, size: '', details }).catch(e => console.error('journey notify failed', e?.message));
     res.json(await view(req.pilot));

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sendPilotAccess } from './mail.js';
-import { SESSION_COOKIE } from './http.js';
+import { SESSION_COOKIE, cookieOpts as httpCookieOpts } from './http.js';
 
 export const PILOT_LINK_MS = 5 * 60e3;
 export const PILOT_SESSION_MS = 12 * 3600e3;
@@ -26,11 +26,16 @@ export function pilotView(pilot) {
   const completed = pilot.actions.filter(action => action.status === 'done').length;
   return { ...pilot, progress: { total, completed, percent: total ? Math.round(completed / total * 100) : 0 } };
 }
+/* Who the pilot belongs to: the email and name on the invitation (or its access request), or for a
+   conversation begun from Start (no invitation) the email the owner confirmed with a code. */
 async function registeredContact(owner) {
-  const invitation = await store.getInvite(owner.invite_code);
+  // No invitation code: DynamoDB refuses a lookup with an empty key, so never ask.
+  const invitation = owner.invite_code ? await store.getInvite(owner.invite_code) : null;
   const request = invitation?.request_id ? await store.getRequest(invitation.request_id) : null;
-  const email = clip(request?.email || invitation?.email, 200);
-  return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name, 120) };
+  const login = !invitation ? await store.getPilotLogin(owner.id).catch(() => null) : null;
+  const confirmed = login?.emailVerifiedAt ? login.email : '';
+  const email = clip(request?.email || invitation?.email || confirmed, 200);
+  return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name || owner.owner_name, 120) };
 }
 
 /* The plan's workflow steps usually start with the role that does them ("Sales lead fills…").
@@ -129,6 +134,15 @@ export async function ensurePilotLogin(pilot) {
 export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
 
 const signature = value => crypto.createHmac('sha256', config.sessionSecret).update(`pilot:${value}`).digest('base64url');
+/* Signs the owner in to their workspace (the password sign-in and the emailed-code sign-in). */
+export async function signInToPilot(req, res, id) {
+  await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
+  const ms = sessionLength(req), expiresAt = Date.now() + ms;
+  res.cookie(COOKIE, signedCookie(id, expiresAt), { ...httpCookieOpts, maxAge: ms });
+  return new Date(expiresAt).toISOString();
+}
+// The business whose workspace this request is signed in to (the bl_p cookie), or null.
+export const pilotSignedIn = req => readCookie(req.cookies?.[COOKIE])?.id || null;
 function signedCookie(id, expiresAt) { const value = `${id}.${expiresAt}`; return `${value}.${signature(value)}`; }
 function readCookie(value) {
   if (typeof value !== 'string' || !/^[a-f0-9]{32}\.\d{10,16}\.[A-Za-z0-9_-]{43}$/.test(value)) return null;
@@ -137,6 +151,9 @@ function readCookie(value) {
   if (Number(expiry) <= Date.now() || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
   return { id, expiresAt: Number(expiry) };
 }
+
+/* The signed-in workspace on this request, if any (for public reads such as which Rodo to show). */
+export const pilotIdFromCookie = req => readCookie(req.cookies?.[COOKIE])?.id || null;
 
 function object(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Please provide the requested pilot details.');
@@ -245,10 +262,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const login = id ? await store.getPilotLogin(id) : null;
     const ok = await checkPassword(password, login?.hash);
     if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
-    await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
-    const ms = sessionLength(req), expiresAt = Date.now() + ms;
-    res.cookie(COOKIE, signedCookie(id, expiresAt), { ...cookieOpts, maxAge: ms });
-    res.json({ ok: true, sessionExpiresAt: new Date(expiresAt).toISOString() });
+    res.json({ ok: true, sessionExpiresAt: await signInToPilot(req, res, id) });
   }));
   const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail });
   app.get('/api/pilot/login-details', needPilot, wrap(async (req, res) => {

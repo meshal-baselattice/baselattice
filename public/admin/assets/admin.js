@@ -79,7 +79,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 const BUILT_SPACES = (window.ADMIN_SPACES || []).slice();
 const LEGACY = [
   ['overview', 'To do'], ['requests', 'Leads & requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI calls'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
+  ['cost', 'AI calls'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
 ];
 let SPACES = [], TABS = [], MODS = [];
 /* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
@@ -400,6 +400,7 @@ const PAGES = {
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
         <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        <p class="pil-act"><a class="linkbtn" href="#qa?p=${encodeURIComponent(x.id)}">QA review</a> · <a class="linkbtn" href="/api/admin/pilots/${encodeURIComponent(x.id)}/scope/print#print" target="_blank" rel="noopener">Approved scope (PDF)</a></p>
         ${setupBlock(x)}
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
       <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
@@ -628,7 +629,7 @@ function render() {
   const content = space ? space.render(ctx) : PAGES[t]();
   const pageContent = tools ? content.replace('</p>', `</p>${tools}`) : content;
   $('dash').hidden = false;
-  const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
+  const badge = { incidents: (INC || []).filter(i => i.status === 'open').length, requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
   for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
   paintRail(t, badge);
   document.body.classList.toggle('on-chat', t === 'chat');
@@ -648,6 +649,8 @@ function render() {
   space?.mount?.(ctx);
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
+  if (t === 'incidents' && !INC) loadIncidents();
+  if (t === 'qa') { if (!P) loadPilots(); const pid = qaPilot(); if (pid && (!QA || QA.id !== pid)) loadQa(pid); }
   if (t === 'text') textTab();
   if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
 }
@@ -692,9 +695,9 @@ function openMore(trigger, badge = {}) {
 /* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
 function setTheme(theme) { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; }
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
-addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+addEventListener('hashchange', () => { if (D) { INC = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
-  try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
+  try { P = (await api('/api/admin/pilots')).pilots; if (['pilots', 'qa'].includes(tab())) render(); }
   catch (e) {
     if (throwOnFailure) { e.refreshOnly = () => loadPilots({ throwOnFailure: true }); throw e; }
     const n = $('pil-loading'); if (n) n.textContent = `Could not load pilots: ${e.message}`;
@@ -1032,5 +1035,57 @@ $('login-form').addEventListener('submit', async e => {
   finally { pending.delete('login'); button.disabled = false; button.textContent = 'Continue'; }
 });
 $('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
+/* ---------- Incidents (review queue) and QA review (delivery checks per workspace) ---------- */
+let INC = null, QA = null;
+const INC_STATES = [['open', 'Open'], ['reviewing', 'Reviewing'], ['waiting_customer', 'Waiting for the owner'], ['resolved', 'Resolved']];
+const qaPilot = () => new URLSearchParams(location.hash.split('?')[1] || '').get('p') || '';
+async function loadIncidents() { try { INC = (await api('/api/admin/incidents')).incidents; } catch (e) { INC = []; notice(`Could not load incidents: ${e.message}`, 'error'); } if (tab() === 'incidents') render(); }
+async function loadQa(id) { try { QA = { id, ...(await api(`/api/admin/pilots/${encodeURIComponent(id)}/qa`)) }; } catch (e) { QA = { id, error: e.message }; } if (tab() === 'qa') render(); }
+PAGES.incidents = () => {
+  const head = '<h1 class="adm-h1">Incidents</h1><p class="sub">Files and rows Rodo could not import. The owner was told nothing was imported from them. Set a status: “Waiting for the owner” and “Resolved” email the owner with your note.</p>';
+  if (!INC) return head + '<p class="sub">Loading…</p>';
+  return head + `<div class="pil-list">${INC.map(i => `<article class="pil" data-inc-card="${esc(i.sk || `${i.created_at}#${i.id}`)}">
+    <div class="pil-top"><div><h2>${esc(i.business || 'Workspace')} · ${esc(i.file?.name || 'Unnamed file')}${i.file?.version ? ` v${esc(i.file.version)}` : ''}</h2><p class="sub">${esc(when(i.created_at))} · ${esc(i.entity || '')} · ${esc(i.error)}</p></div><span class="tag">${esc((INC_STATES.find(s => s[0] === i.status) || [, i.status])[1])}</span></div>
+    ${i.rejected?.length ? `<details><summary>${i.rejected.length} row${i.rejected.length === 1 ? '' : 's'}</summary><ul>${i.rejected.map(r => `<li>Row ${esc(r.row)}: ${esc(r.why)}</li>`).join('')}</ul></details>` : ''}
+    ${i.file?.id ? `<p><a class="linkbtn" href="/api/admin/incidents/${encodeURIComponent(i.sk || `${i.created_at}#${i.id}`)}/file">Download the file</a></p>` : ''}
+    <form class="pil-act" data-inc-form><label>Status <select name="status">${INC_STATES.map(([k, l]) => `<option value="${k}" ${k === i.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Reviewer <input name="reviewer" maxlength="80" value="${esc(i.reviewer || '')}"></label>
+      <label>Note to the owner <input name="resolution" maxlength="600" size="40" value="${esc(i.resolution || '')}"></label>
+      <button class="btn sm" type="submit">Save</button></form></article>`).join('') || '<p class="sub">No incidents. Every file so far was read.</p>'}</div>`;
+};
+PAGES.qa = () => {
+  const head = '<h1 class="adm-h1">QA review</h1><p class="sub">Check each approved requirement against the modules before you call the workspace delivered. A critical issue stops that module from being used until it is fixed. A missed need sends the owner one follow-up question through Rodo; a defect is fixed by the team without asking the owner.</p>';
+  const id = qaPilot();
+  const pick = `<form class="adm-seg" data-qa-pick><label>Workspace <select name="p"><option value="">Choose…</option>${(P || []).map(x => `<option value="${esc(x.id)}" ${x.id === id ? 'selected' : ''}>${esc(x.businessName)}</option>`).join('')}</select></label></form>`;
+  if (!id) return head + pick;
+  if (!QA || QA.id !== id) return head + pick + '<p class="sub">Loading…</p>';
+  if (QA.error) return head + pick + `<p class="sub">${esc(QA.error)}</p>`;
+  const mods = QA.modules.map(m => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).join('');
+  const done = QA.requirements.filter(r => r.qa?.state === 'delivered' || r.qa?.state === 'deferred').length;
+  return head + pick + `<p class="sub">${QA.approved ? `Scope approved (version ${QA.scope.at(-1)?.version}).` : 'The current scope is not approved yet.'} ${done} of ${QA.requirements.length} checked. <a class="linkbtn" href="/api/admin/pilots/${encodeURIComponent(id)}/scope/print#print" target="_blank" rel="noopener">Scope PDF</a></p>
+    <p class="sub">${QA.modules.map(m => `${esc(m.name)}: ${esc(m.status)}${m.gate.length ? ` (blocked: ${esc(m.gate.join(' '))})` : ''}`).join(' · ')}</p>
+    <div class="pil-list">${QA.requirements.map(r => `<article class="pil"><div class="pil-top"><div><h2>${esc(r.title)}</h2><p class="sub">${esc(r.kind)}${r.status === 'deferred' ? ' · agreed for later' : ''} · ${esc(r.details)}</p></div><span class="tag">${r.qa ? esc(r.qa.state === 'issue' ? `Issue${r.qa.critical ? ' (critical)' : ''}` : r.qa.state) : 'Not checked'}</span></div>
+      <form class="pil-act" data-qa-form="${esc(r.id)}"><label>Result <select name="state"><option value="">Not checked</option><option value="delivered" ${r.qa?.state === 'delivered' ? 'selected' : ''}>Delivered</option><option value="issue" ${r.qa?.state === 'issue' ? 'selected' : ''}>Issue found</option><option value="deferred" ${r.qa?.state === 'deferred' ? 'selected' : ''}>Deferred (owner agreed)</option></select></label>
+        <label>Module <select name="module"><option value="">—</option>${mods.replace(`value="${esc(r.qa?.module || '')}"`, `value="${esc(r.qa?.module || '')}" selected`)}</select></label>
+        <label>Cause <select name="cause"><option value="">—</option><option value="missed_need" ${r.qa?.cause === 'missed_need' ? 'selected' : ''}>Discovery missed a need</option><option value="defect" ${r.qa?.cause === 'defect' ? 'selected' : ''}>Module differs from approved</option></select></label>
+        <label><input type="checkbox" name="critical" ${r.qa?.critical ? 'checked' : ''}> Critical</label>
+        <label><input type="checkbox" name="customerAccepted" ${r.status === 'deferred' ? 'checked disabled' : ''}> Owner agreed to defer</label>
+        <label>Note <input name="note" maxlength="400" size="34" value="${esc(r.qa?.note || '')}"></label>
+        <button class="btn sm" type="submit">Save</button></form></article>`).join('') || '<p class="sub">No agreed requirements yet.</p>'}</div>`;
+};
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (f.matches('[data-inc-form]')) {
+    e.preventDefault();
+    const key = f.closest('[data-inc-card]').dataset.incCard, v = new FormData(f);
+    action(`inc-${key}`, f, async () => { await api(`/api/admin/incidents/${encodeURIComponent(key)}`, { status: v.get('status'), reviewer: v.get('reviewer'), resolution: v.get('resolution') }); INC = null; await loadIncidents(); }, 'Incident updated.');
+  }
+  if (f.matches('[data-qa-form]')) {
+    e.preventDefault();
+    const v = new FormData(f), id = qaPilot();
+    action(`qa-${f.dataset.qaForm}`, f, async () => { await api(`/api/admin/pilots/${encodeURIComponent(id)}/qa/${encodeURIComponent(f.dataset.qaForm)}`, { state: v.get('state'), module: v.get('module'), cause: v.get('cause'), critical: v.get('critical') === 'on', customerAccepted: v.get('customerAccepted') === 'on', note: v.get('note') }); await loadQa(id); }, 'QA result saved.');
+  }
+});
+document.addEventListener('change', e => { const f = e.target.closest?.('[data-qa-pick]'); if (f) { QA = null; location.hash = `qa?p=${encodeURIComponent(e.target.value)}`; } });
 load();
 }

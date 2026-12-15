@@ -4,6 +4,7 @@ import { TYPES } from './workspace.js';
 import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
+import { runReport, checkSpec, RANGES, MEASURES } from './reports.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -59,6 +60,8 @@ export const RODO_TOOL_DEFINITIONS = [
   { name: 'get_sales_summary', description: 'Exact sales figures worked out from saved customer invoices and their product lines, in the selling currency. Use it for ANY question about sales: best or worst sellers, top customers, sales by brand or category, sales by month or trend, how one product or customer is doing, margin, what is not selling, and which shop sells consignment stock fastest. Never add up invoices yourself. Gives the total before tax, invoices, units, gross margin where product cost is known, the same figures for the previous period of equal length with the change, the ranked groups you ask for, slow movers (in stock with no sales in the last 60 days) and consignment sell-through per shop. Returns (credit notes) are taken off. Draft invoices are not sales. Quote the figures as given and say which period they cover.', input_schema: schema({ period: { type: 'string', enum: ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'last_30_days', 'last_90_days', 'custom'], description: 'Default this_month.' }, from: str('YYYY-MM-DD, only with period custom.'), to: str('YYYY-MM-DD, only with period custom.'), group_by: { type: 'string', enum: ['product', 'customer', 'category', 'brand', 'month'], description: 'How to rank the sales. Default product.' }, sort: { type: 'string', enum: ['sales', 'units', 'margin'], description: 'Rank by sales value (default), units or gross margin.' }, customer: str('Only sales to customers matching these words.'), product: str('Only product lines matching these words (name, SKU, brand or category).'), top: { type: 'integer', minimum: 1, maximum: 20, description: 'How many groups to return. Default 5.' } }) },
   { name: 'get_profit_and_loss', description: 'Exact profit and loss worked out from saved records, in the selling currency: sales before tax less returns (credit notes), cost of goods sold from the product cost saved on each invoice line, gross profit, other income, expenses by category (cost entries and supplier bills other than stock purchases, converted at the rate saved on each bill), net profit and margins, with the previous period of equal length and the change, and a month-by-month breakdown for longer periods. Use it for ANY question about profit, loss, margin after costs, expenses, overheads, where the money goes, or whether the business is making money. Never add up invoices or expenses yourself. Quote the figures as given, say which period they cover, and mention any warning it returns (for example units sold without a cost price, which makes profit look higher than it is).', input_schema: schema({ period: { type: 'string', enum: ['this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'last_30_days', 'last_90_days', 'custom'], description: 'Default this_month.' }, from: str('YYYY-MM-DD, only with period custom.'), to: str('YYYY-MM-DD, only with period custom.') }) },
   { name: 'search_business_memory', description: 'Find saved original owner notes and actual record-change receipts for this business. Omit query to retrieve the latest entries. Notes are owner-reported and do not change a structured record or confirm real-world facts. Capture time is not event time. Use current records to establish current stored status. Every result is bounded with pagination.', input_schema: schema({ query: str('Optional words to find in original owner updates and saved change receipts. Omit for the latest entries.'), ...pagination }) },
+  { name: 'get_module_records', description: 'Read records in the modules designed for this business (for example clients, contracts, subscriptions, KYC checks). Without source it lists the lists and their counts. With source "module.entity" it returns matching records with every field, linked names filled in, money totals, and an "open" link to the list. Use it for any question about these lists, such as which payments are overdue. If several records match a name, ask which one the owner means. A field that is empty is unknown, never zero.', input_schema: schema({ source: str('module_key.entity_key, or omit to list them'), query: str('words in any field, such as a client name'), overdue: { type: 'boolean', description: 'only records past their due date and not done' }, ...pagination }) },
+  { name: 'run_module_report', description: 'Compute an exact count or total over one list of the designed modules, optionally broken down by a field and limited to a period or filters. The figures are the same as the Reports page. Always say which period the answer covers.', input_schema: schema({ source: str('module_key.entity_key'), measure: { type: 'string', enum: MEASURES }, field: str('money or number field key for sum, avg, min, max; empty for count'), group_by: str('field key to break down by, or empty'), date_field: str('date field key the period applies to, or empty'), range: { type: 'string', enum: RANGES }, from: str('YYYY-MM-DD for custom'), to: str('YYYY-MM-DD for custom'), filters: { type: 'object', additionalProperties: { type: 'string' }, description: 'field key to value' }, overdue_only: { type: 'boolean' } }, ['source']) },
 ];
 
 export function createRodoTools({ pilot = {}, profile = {}, records: allRecords = [], framework = null, history: allHistory = [], memory: allMemory = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention: allAttention = [] } = {}) {
@@ -345,7 +348,37 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     if (!lastPnl || span(result) >= span(lastPnl)) lastPnl = result;
     return result;
   }
+  /* Modules designed for this business: their records are "made" records checked against the module's spec. */
+  const madeSpecs = allRecords.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE').map(r => r.spec);
+  const madeRows = records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting);
+  const madeEntity = source => { const [m, e] = String(source || '').split('.'); return { mod: madeSpecs.find(x => x.key === m), entity: madeSpecs.find(x => x.key === m)?.entities.find(x => x.key === e) }; };
+  const madeTitle = id => { const r = madeRows.find(x => x.id === id); const e = r && madeEntity(`${r.app}.${r.entity}`).entity; return e ? String(r.values?.[e.title] ?? '') : ''; };
+  const moduleRecords = value => {
+    const v = input(value, ['source', 'query', 'overdue', 'limit', 'offset']);
+    if (!v.source) return { lists: madeSpecs.flatMap(m => m.entities.map(e => ({ source: `${m.key}.${e.key}`, name: `${m.name}: ${e.plural}`, count: madeRows.filter(r => r.app === m.key && r.entity === e.key).length, fields: e.fields.map(f => `${f.key} (${f.label}, ${f.type})`) }))), asOf: localTime || today };
+    const { mod, entity } = madeEntity(v.source);
+    if (!entity) throw new RodoToolError('That list is not switched on. Call without source to see the lists.');
+    let rows = madeRows.filter(r => r.app === mod.key && r.entity === entity.key);
+    const show = r => Object.fromEntries(entity.fields.map(f => [f.label, f.type === 'ref' ? madeTitle(r.values?.[f.key]) || null : r.values?.[f.key] ?? null]));
+    if (v.query) { const words = norm(text(v.query, 'search')).split(/\s+/).filter(Boolean); rows = rows.filter(r => words.every(w => norm(JSON.stringify(show(r))).includes(w))); }
+    if (v.overdue === true) {
+      if (!entity.due) return { records: [], total: 0, message: `${entity.plural} have no due date rule, so nothing can be overdue.`, asOf: localTime || today };
+      rows = rows.filter(r => { const d = r.values?.[entity.due.field]; return d && d < today && !(entity.due.done && r.values?.[entity.due.done] === true); });
+    }
+    const { limit, offset } = page(v);
+    const money = entity.fields.filter(f => f.type === 'money').map(f => { const nums = rows.map(r => r.values?.[f.key]).filter(x => typeof x === 'number'); return { field: f.label, total: number(nums.reduce((a, b) => a + b, 0)), known: nums.length, unknown: rows.length - nums.length }; });
+    return { list: `${mod.name}: ${entity.plural}`, total: rows.length, offset, limit, records: rows.slice(offset, offset + limit).map(r => ({ id: r.id, ...show(r), open: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}` })), money, open: `#made?m=${mod.key}&e=${entity.key}`, asOf: localTime || today };
+  };
+  const moduleReport = value => {
+    const v = input(value, ['source', 'measure', 'field', 'group_by', 'date_field', 'range', 'from', 'to', 'filters', 'overdue_only']);
+    let spec;
+    try { spec = checkSpec({ name: 'Answer', about: '', source: v.source, measures: [{ kind: v.measure || 'count', field: v.field || '', label: v.measure === 'count' || !v.measure ? 'Count' : `${v.measure} ${v.field}` }], group_by: v.group_by || '', date_field: v.date_field || '', range: v.range || 'all', from: v.from || '', to: v.to || '', filters: Object.entries(plain(v.filters) ? v.filters : {}).map(([field, value]) => ({ field, value: String(value) })), overdue_only: v.overdue_only === true, chart: 'table' }, madeSpecs); }
+    catch (e) { throw new RodoToolError(e.message); }
+    return runReport(spec, records, madeSpecs, new Date(`${today}T12:00:00Z`));
+  };
   const execute = async (name, value = {}) => {
+    if (name === 'get_module_records') return moduleRecords(value);
+    if (name === 'run_module_report') return moduleReport(value);
     if (name === 'get_profit_and_loss') return profitAndLoss(value);
     if (name === 'get_sales_summary') { lastCard = 'sales'; return salesSummary(value); }
     if (name === 'get_workspace_summary') return summary(value);
