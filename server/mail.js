@@ -30,7 +30,7 @@ function wrap({ title, eyebrow, preheader, body, site = SITE() }) {
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#000000">${esc(preheader || '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#000000"><tr><td align="center" style="padding:36px 14px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td style="padding:0 6px 26px"><a href="${esc(site)}" style="text-decoration:none"><img src="${esc(site)}/assets/logo-white.png" width="120" height="30" alt="BaseLattice, strategy &amp; research" style="display:block;border:0;width:120px;height:auto"></a></td></tr>
+<tr><td style="padding:0 6px 26px"><a href="${esc(site)}" style="text-decoration:none"><img src="${esc(site)}/assets/bl-email-logo.png" width="72" height="40" alt="BaseLattice" style="display:block;border:0;width:72px;height:40px"></a></td></tr>
 <tr><td class="pad" style="background:#0a0a0a;border:1px solid #222222;padding:38px 34px">
 ${eyebrow ? `<p style="margin:0 0 14px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">${esc(eyebrow)}</p>` : ''}
 <h1 class="h1" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:#ffffff">${esc(title)}</h1>
