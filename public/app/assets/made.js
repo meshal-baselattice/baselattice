@@ -44,9 +44,11 @@
   const titleOf = (rec, entity) => { const v = rec?.values?.[entity?.title]; return v == null || v === '' ? '(no name)' : String(v); };
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
 
-  function show(f, v) {
+  /* A money field's currency: fixed by its label (currency_code), or the record's own currency choice (currency_field). */
+  const curOf = (f, rec) => f.currency_code || (f.currency_field && /^[A-Z]{3}$/.test(rec?.values?.[f.currency_field] || '') ? rec.values[f.currency_field] : undefined);
+  function show(f, v, rec) {
     if (v == null || v === '') return '';
-    if (f.type === 'money') return A.money(v);
+    if (f.type === 'money') return A.money(v, curOf(f, rec));
     if (f.type === 'number') return Number(v).toLocaleString('en-GB');
     if (f.type === 'date') return A.date(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
@@ -323,15 +325,19 @@
     if (!e.tiles?.length) return '';
     const all = records(m.key, e.key);
     return `<div class="ws-tiles">${e.tiles.map(t => {
-      const rows = t.where_field ? all.filter(r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : v === t.where_value; }) : all;
+      const hit = r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : v === t.where_value; };
+      const rows = t.where_field ? all.filter(r => (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
       const f = e.fields.find(x => x.key === t.field);
-      const value = t.kind === 'sum' ? show(f, rows.reduce((n, r) => n + (Number(r.values?.[t.field]) || 0), 0)) || '0' : rows.length.toLocaleString('en-GB');
+      // A sum never adds different currencies together: one total per currency.
+      const sums = new Map();
+      for (const r of rows) { const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + (Number(r.values?.[t.field]) || 0)); }
+      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || '0') : rows.length.toLocaleString('en-GB');
       return `<div class="ws-tile"><span>${esc(t.label)}</span><strong>${esc(value)}</strong></div>`; }).join('')}</div>`;
   }
   /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
   function csv(m, e) {
     const cell = v => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"` : t; };
-    const rows = [e.fields.map(f => cell(f.label)).join(','), ...records(m.key, e.key).map(r => e.fields.map(f => cell(f.type === 'date' ? r.values?.[f.key] || '' : show(f, r.values?.[f.key]))).join(','))];
+    const rows = [e.fields.map(f => cell(f.label)).join(','), ...records(m.key, e.key).map(r => e.fields.map(f => cell(f.type === 'date' ? r.values?.[f.key] || '' : show(f, r.values?.[f.key], r))).join(','))];
     const url = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `${e.plural.replace(/[^\w -]+/g, '').trim() || 'records'} ${today()}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -349,7 +355,7 @@
       ${editing ? form(m, e) : ''}
       ${tilesView(m, e)}
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
-        <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key]))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
+        <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key], r))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
         : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button></div></div>`}
       <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
   }
@@ -362,8 +368,8 @@
       if (path === 'today') return A.date(today(), true);
       const [a, b] = path.split('.'), f = e.fields.find(x => x.key === a);
       if (!f) return '';
-      if (b && f.type === 'ref') { const linked = byId(rec.values?.[a]), le = findEntity(f.ref), lf = le?.fields.find(x => x.key === b); return linked && lf ? show(lf, linked.values?.[b]) : ''; }
-      return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a]);
+      if (b && f.type === 'ref') { const linked = byId(rec.values?.[a]), le = findEntity(f.ref), lf = le?.fields.find(x => x.key === b); return linked && lf ? show(lf, linked.values?.[b], linked) : ''; }
+      return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a], rec);
     };
     const sub = line => esc(line).replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => esc(value(p)) || '<span class="mf-blank">________</span>');
     return template.split(/\n{2,}/).map(block => {
