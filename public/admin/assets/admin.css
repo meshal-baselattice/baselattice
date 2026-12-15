@@ -562,3 +562,5 @@ body.on-chat .admin-status .linkbtn{color:inherit}
 .ch-dl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .ch-dl select{width:auto;min-width:140px}
 .tag.ch-fake{border-style:dashed}
+.rp-links{border:0;padding:0;margin:0 0 12px;max-height:260px;overflow:auto}.rp-links legend{font-weight:600;margin-bottom:4px}
+.rp-links .adm-check{display:flex;align-items:flex-start;min-height:36px}.rp-links .adm-check input{flex:none;margin-top:2px}

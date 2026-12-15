@@ -160,7 +160,9 @@ export function installChallengeRoutes({ app, needAdmin }) {
   app.get('/api/admin/challenges/:id', needAdmin, wrap(async (req, res) => {
     const c = await getOne(id(req));
     if (!c) return res.status(404).json({ error: 'That challenge does not exist.' });
-    res.json({ challenge: c });
+    // CH-21: the research points linked to it (loaded here to keep the two modules free of a cycle).
+    const { pointsFor } = await import('./admin-research.js');
+    res.json({ challenge: c, research: await pointsFor(c.id) });
   }));
   // One challenge, or { challenges: [...] } to import several at once (from a QC run).
   app.post('/api/admin/challenges', needAdmin, wrap(async (req, res) => {

@@ -104,3 +104,40 @@ test('a client marked as a challenge business is flagged and left out of client 
   const { challengeTenants } = await import('../server/admin-challenges.js');
   assert.ok((await challengeTenants()).has(s.id));
 });
+
+test('research points: add, categorise, link to challenges, move through statuses; Done needs a passed retest or a reason', async () => {
+  const a = client(); await adminLogin(a);
+  const open = (await a('/api/admin/challenges', { ...supplier, request: 'Plan staff rotas from standups', suggestion_unknown: true })).body.challenge;
+  const closed = (await a('/api/admin/challenges', { ...supplier, request: 'Chase late invoices by email', suggestion: 'Email sending action', priority: 'medium' })).body.challenge;
+  await a(`/api/admin/challenges/${closed.id}/implemented`, { note: 'Added the email action.' });
+  await a(`/api/admin/challenges/${closed.id}/retest`, { result: 'pass', same_request: true });
+
+  assert.equal((await a('/api/admin/research', { why: 'x' })).status, 400, 'a title is required');
+  assert.equal((await a('/api/admin/research', { title: 'X', challenge_ids: ['CH-2026-999'] })).status, 400, 'links must be real challenges');
+  assert.equal((await a('/api/admin/research', { title: 'X', category: 'other' })).status, 400);
+  const p = (await a('/api/admin/research', { title: 'How to plan rotas from free text', why: 'Staffing is a top pain', category: 'technical', challenge_ids: [open.id] })).body.point;
+  assert.match(p.id, /^RP-\d{4}-001$/);
+  assert.equal(p.status, 'new');
+
+  // CH-21: the challenge shows its points.
+  assert.deepEqual((await a(`/api/admin/challenges/${open.id}`)).body.research.map(x => x.id), [p.id]);
+
+  let r = (await a(`/api/admin/research/${p.id}`, { status: 'researching', learned: 'Rotas need a calendar block.' })).body.point;
+  assert.equal(r.status, 'researching');
+  // CH-24: no passed retest and no reason: not Done.
+  assert.equal((await a(`/api/admin/research/${p.id}`, { status: 'done' })).status, 409);
+  r = (await a(`/api/admin/research/${p.id}`, { status: 'done', done_reason: 'Covered by another point.' })).body.point;
+  assert.deepEqual([r.status, r.done_by], ['done', 'manual']);
+
+  // Linked to a challenge that passed its retest: Done, retested.
+  const q = (await a('/api/admin/research', { title: 'Email deliverability', challenge_ids: [closed.id] })).body.point;
+  r = (await a(`/api/admin/research/${q.id}`, { status: 'done' })).body.point;
+  assert.deepEqual([r.status, r.done_by], ['done', 'retest']);
+
+  const list = (await a('/api/admin/research')).body;
+  assert.equal(list.counts.total, 2);
+  assert.equal(list.counts.done, 2);
+  const one = (await a(`/api/admin/research/${q.id}`)).body;
+  assert.deepEqual(one.challenges.map(x => [x.id, x.status]), [[closed.id, 'closed']]);
+  assert.equal((await a('/api/admin/research/RP-2026-999')).status, 404);
+});

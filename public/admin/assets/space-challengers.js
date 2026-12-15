@@ -133,7 +133,7 @@
   }
 
   /* ---------- one challenge (CH-12, CH-14 to CH-16) ---------- */
-  function detailHtml(c, x) {
+  function detailHtml(c, x, research = []) {
     const tenant = (S.clients || []).find(t => t.id === x.tenant_id);
     const block = (h, v, cls = '') => `<div class="ch-block ${cls}"><p class="pil-sh">${h}</p><p>${v ? c.esc(v).replace(/\n/g, '<br>') : '<span class="sub">—</span>'}</p></div>`;
     const done = ['closed', 'rejected'].includes(x.status);
@@ -164,6 +164,10 @@
         ${!done ? `<details class="adm-detail"><summary>Reject (outside BaseLattice’s direction)</summary><form id="ch-reject"><div class="field"><label for="ch-reject-why">Why</label><input id="ch-reject-why" maxlength="500" required></div><button class="btn sm ghost" type="submit">Reject</button></form></details>` : ''}
       </section>
 
+      <section class="cl-box"><h3>Research points · ${research.length}</h3>
+        ${research.length ? `<ul>${research.map(p => `<li><a href="#research?record=${encodeURIComponent(p.id)}" data-ch-rp="${c.esc(p.id)}">${c.esc(p.id)}</a> ${c.esc(p.title)} <span class="tag">${c.esc(p.status)}</span></li>`).join('')}</ul>` : '<p class="sub">None linked yet.</p>'}
+        <button class="btn sm ghost" type="button" id="ch-rp-new">New research point from this challenge</button></section>
+
       <section class="cl-box"><h3>Download this challenge</h3><p class="adm-actions"><button class="linkbtn" type="button" data-ch-one="md">Markdown</button><button class="linkbtn" type="button" data-ch-one="csv">CSV</button><button class="linkbtn" type="button" data-ch-one="pdf">PDF</button></p></section>
       ${x.exchange ? `<details class="adm-detail"><summary>Original exchange</summary><pre class="ch-pre">${c.esc(x.exchange)}</pre></details>` : ''}
       <details class="adm-detail"><summary>Edit the record</summary>${formHtml(c, x)}</details>
@@ -171,12 +175,14 @@
   }
   async function openChallenge(c, id, trigger) {
     await clientsFor(c);
-    const x = (await c.api(`/api/admin/challenges/${encodeURIComponent(id)}`)).challenge;
-    c.openDialog(detailHtml(c, x), trigger);
+    const r = await c.api(`/api/admin/challenges/${encodeURIComponent(id)}`), x = r.challenge;
+    c.openDialog(detailHtml(c, x, r.research || []), trigger);
     const url = `/api/admin/challenges/${encodeURIComponent(id)}`;
     const after = async () => { await load(c); c.closeDialog(); await openChallenge(c, id, trigger); };
     const on = (sel, ev, f) => document.getElementById(sel)?.addEventListener(ev, f);
     document.querySelectorAll('[data-ch-one]').forEach(b => b.addEventListener('click', () => download(c, [x], b.dataset.chOne, `${x.id} · ${x.business}`)));
+    on('ch-rp-new', 'click', e => c.action(`ch-rp-${id}`, e.target, () => window.ADMIN_RESEARCH_NEW(c, id, trigger), '', 'Opening…'));
+    document.querySelectorAll('[data-ch-rp]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); c.closeDialog(); location.hash = `#research?record=${encodeURIComponent(a.dataset.chRp)}`; }));
     on('ch-move', 'submit', e => {
       e.preventDefault();
       const status = document.getElementById('ch-status').value, priority = document.getElementById('ch-pri').value || null;
@@ -237,6 +243,8 @@
       const fmt = () => document.getElementById('ch-fmt').value;
       document.getElementById('ch-dl-shown')?.addEventListener('click', () => download(c, shown(), fmt(), 'Challenges (filtered)'));
       document.getElementById('ch-dl-all')?.addEventListener('click', () => download(c, S.data.challenges, fmt(), 'All challenges'));
+      const record = new URLSearchParams(location.hash.split('?')[1] || '').get('record');
+      if (record && S.data && document.getElementById('overlay').hidden) { history.replaceState(null, '', '#challengers'); c.action(`ch-open-${record}`, null, () => openChallenge(c, record), '', 'Opening…'); }
       document.querySelectorAll('[data-ch]').forEach(b => b.addEventListener('click', () => c.action(`ch-open-${b.dataset.ch}`, b, () => openChallenge(c, b.dataset.ch, b), '', 'Opening…')));
     },
   });

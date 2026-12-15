@@ -60,10 +60,11 @@ Spec: "Challenging Module — Documentation" v1.0, 15 Dec 2026 (rules CH-01 to C
 | Challenge businesses use no customer credits and stay out of billing (CH-07) | Pilot app | Not started: read `client_admin[id].challenge` |
 | Rodo checks its own capability and writes the suggestion (or "unknown") when it cannot build a module (CH-02, CH-09) | Pilot app | Not started: should save the challenge record itself |
 | Separate daily AI cost cap for QC runs | Pilot app + admin setting | Not started |
-| Research Needed tab: add, categorise, link to challenges, status flow, outcome (CH-19 to CH-25) | Website app | Not started |
+| Research tab: add, categorise, link to challenges (both ways), status flow, outcome, Done only after a passed retest or with a reason (CH-19 to CH-25). Moved from the website to admin on 15 Dec 2026 | Admin | Built |
+| Challengers in the main admin menu (Research is under More) | Admin | Built |
 
 Open questions from the spec (for Meshal): how often QC runs a new story; the QC daily cost cap;
-whether Research Needed is admin-only; who owns research by default.
+who owns research by default. (Research is admin-only for now.)
 
 ---
 
