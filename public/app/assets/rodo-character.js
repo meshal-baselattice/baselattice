@@ -22,8 +22,8 @@
     standard: {
       // The new Rodo (Dec 2026 HD bunny), 373×520; his eyes are printed tilted ovals.
       w: 373, h: 520, k: 1, feetX: .6, eyeY: .42, head: 1, look: 1,
-      src: { old: A('rodo.webp'), clean: A('rodo.webp') },
-      wave: { old: A('rodo-wave.webp'), clean: A('rodo-wave.webp') },
+      src: { old: A('rodo-bunny.webp'), clean: A('rodo-bunny.webp') },
+      wave: { old: A('rodo-bunny-wave.webp'), clean: A('rodo-bunny-wave.webp') },
       eyes: [
         { x: 179.3, y: 235.6, rx: 21, ry: 26.5, top: '#b59d85', bottom: '#e5d7c7' },
         { x: 289.2, y: 205.3, rx: 17, ry: 25, top: '#e9ddd2', bottom: '#f0e6dc' },
@@ -32,10 +32,10 @@
       xmas: { hat: { x: 200, y: 117, r: -6, s: .36 }, bell: { x: 213, y: 369, s: .42 }, nose: { x: 250, y: 239 } },
     },
     hd: {
-      // The new Rodo (Dec 2026 HD bunny, rodo-hd-medium.webp 960×1200) drawn in the 1122×1402 frame.
+      // The new Rodo (Dec 2026 HD bunny, rodo-bunny-live.webp 960×1200) drawn in the 1122×1402 frame.
       w: 1122, h: 1402, k: 2.45, feetX: .593, eyeY: .421, head: .5, look: .62, cut: [62, 66, 67, 71],
-      src: { old: A('rodo-hd-medium.webp'), clean: A('rodo-hd-medium.webp') },
-      detail: { none: A('rodo-hd-medium.webp'), light: A('rodo-hd-medium.webp'), medium: A('rodo-hd-medium.webp'), strong: A('rodo-hd-medium.webp') },
+      src: { old: A('rodo-bunny-live.webp'), clean: A('rodo-bunny-live.webp') },
+      detail: { none: A('rodo-bunny-live.webp'), light: A('rodo-bunny-live.webp'), medium: A('rodo-bunny-live.webp'), strong: A('rodo-bunny-live.webp') },
       wave: null,
       eyes: [
         { x: 541.8, y: 633.3, rx: 58, ry: 74, top: '#b59d85', bottom: '#e5d7c7' },

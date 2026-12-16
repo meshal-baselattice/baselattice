@@ -9,7 +9,7 @@
    Server side: GET /api/pilot/rodo-theme in server/onboarding.js. */
 (() => {
   const KEY = 'rodo-theme', AT = '/app/assets/';
-  const DEFAULT = { v: 0, character: 'classic', art: 'hd', color: null, live: AT + 'rodo-hd-medium.webp', portrait: AT + 'rodo.webp' };
+  const DEFAULT = { v: 0, character: 'classic', art: 'hd', color: null, live: AT + 'rodo-bunny-live.webp', portrait: AT + 'rodo-bunny.webp' };
   const valid = t => t && typeof t.live === 'string' && typeof t.portrait === 'string' && typeof t.art === 'string' && /^\/(app\/assets|api\/pilot\/rodo-pic)\//.test(t.live) && /^\/(app\/assets|api\/pilot\/rodo-pic)\//.test(t.portrait);
   let theme = DEFAULT;
   try { const t = JSON.parse(localStorage.getItem(KEY)); if (valid(t)) theme = t; } catch (err) { /* private mode: use the default */ }
