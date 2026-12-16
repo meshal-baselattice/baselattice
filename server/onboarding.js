@@ -218,7 +218,7 @@ const INVITE_PROBLEM = {
    writes the setting 'rodo_theme'; a recoloured picture is stored in chunks 'rodo_pic_<id>_<i>').
    public/app/assets/rodo-theme.js reads this on every page and remembers it, so Rodo shows with no delay. */
 const RODO_STILLS = {
-  classic: { art: 'hd', live: 'rodo-hd-medium.webp', portrait: 'rodo.webp' },
+  classic: { art: 'hd', live: 'rodo-bunny-live.webp', portrait: 'rodo-bunny.webp' },
   christmas: { art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp' },
   squishy: { art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp' },
   cupcake: { art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp' },
@@ -232,7 +232,8 @@ function installRodoThemeRoutes({ app }) {
     const own = pid ? (await store.wsProfile(pid).catch(() => null))?.rodoLook : null;
     if (own && RODO_STILLS[own.character]) { const c = RODO_STILLS[own.character]; return res.json({ v: `own-${own.character}-${own.color || ''}`, character: own.character, art: c.art, color: own.color || null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}` }); }
     const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
-    const coloured = !!(t?.color && t.live?.id && t.portrait?.id);
+    // The classic Rodo is now the new HD bunny: he has no recolour, and pictures stored for him earlier are of the old mint bear.
+    const coloured = character !== 'classic' && !!(t?.color && t.live?.id && t.portrait?.id);
     const pic = (meta, own) => coloured ? `/api/pilot/rodo-pic/${meta.id}` : `/app/assets/${own}`;
     res.json({ v: t?.v || 0, character, art: c.art, color: coloured ? t.color : null, live: pic(t?.live, c.live), portrait: pic(t?.portrait, c.portrait) });
   }));

@@ -21,7 +21,7 @@
   /* Rodo, the BaseLattice character (artwork supplied by BaseLattice), always shown whole.
      size is the height in pixels. The pose follows what Rodo is doing:
      standing (idle, listening, speaking), waving (wave), writing in a notebook (thinking). */
-  const POSE = { idle: ['rodo', 0.717], listening: ['rodo', 0.717], speaking: ['rodo', 0.717], wave: ['rodo-wave', 0.838], thinking: ['rodo-note', 0.712] };
+  const POSE = { idle: ['rodo-bunny', 0.717], listening: ['rodo-bunny', 0.717], speaking: ['rodo-bunny', 0.717], wave: ['rodo-bunny-wave', 0.838], thinking: ['rodo-bunny-note', 0.712] };
   // Large Rodos are drawn as a body and a head layer so the head alone can move, slowly, around the neck.
   function avatar(size = 32, state = 'idle', role = 'assistant', options = {}) {
     const meta = getRoleMeta(role);
@@ -44,7 +44,7 @@
   // 56px on phones and 64px on computers unless a size is given. Decorative (the name is text).
   function portrait(size, state = 'idle') {
     const p = Number.isFinite(size) && size > 0 ? `${size}px` : 'var(--rodo-portrait,56px)';
-    return `<span class="rodo-portrait" data-state="${state}" style="--p:${p}" aria-hidden="true"><img src="/app/assets/rodo.webp" alt="" width="373" height="520" decoding="async"></span>`;
+    return `<span class="rodo-portrait" data-state="${state}" style="--p:${p}" aria-hidden="true"><img src="/app/assets/rodo-bunny.webp" alt="" width="373" height="520" decoding="async"></span>`;
   }
   // Change pose and motion in place (the voice layer and the building screen).
   const setState = (el, state) => {

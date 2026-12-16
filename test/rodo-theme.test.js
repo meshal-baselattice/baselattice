@@ -18,7 +18,7 @@ const get = async path => { const r = await fetch(base + path); return { status:
 const json = async path => JSON.parse((await get(path)).bytes);
 
 test('rodo theme: plain Rodo until Admin chooses; own pictures or stored recoloured ones', async () => {
-  assert.deepEqual(await json('/api/pilot/rodo-theme'), { v: 0, character: 'classic', art: 'hd', color: null, live: '/app/assets/rodo-hd-medium.webp', portrait: '/app/assets/rodo.webp' });
+  assert.deepEqual(await json('/api/pilot/rodo-theme'), { v: 0, character: 'classic', art: 'hd', color: null, live: '/app/assets/rodo-bunny-live.webp', portrait: '/app/assets/rodo-bunny.webp' });
 
   await store.setSetting('rodo_theme', { character: 'cupcake', color: null, v: 1, live: null, portrait: null });
   let t = await json('/api/pilot/rodo-theme');
@@ -44,6 +44,10 @@ test('rodo theme: plain Rodo until Admin chooses; own pictures or stored recolou
   assert.equal(r.headers.get('content-type'), 'image/webp');
   assert.match(r.headers.get('cache-control'), /immutable/);
   assert.deepEqual(r.bytes, pic);
+  // The classic Rodo (the new bunny) has no recolour: pictures stored for him earlier are of the old mint bear.
+  await store.setSetting('rodo_theme', { character: 'classic', color: '#aabbcc', v: 3, live: { id: 'abcdefghij', parts: 2, type: 'image/webp' }, portrait: { id: 'portrait01', parts: 1, type: 'image/webp' } });
+  t = await json('/api/pilot/rodo-theme');
+  assert.deepEqual([t.color, t.live, t.portrait], [null, '/app/assets/rodo-bunny-live.webp', '/app/assets/rodo-bunny.webp']);
   // Only pictures named by the theme are served.
   await store.setSetting('rodo_pic_strangerid_0', b64);
   assert.equal((await get('/api/pilot/rodo-pic/strangerid')).status, 404);

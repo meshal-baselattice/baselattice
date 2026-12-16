@@ -274,7 +274,7 @@
 
   /* ---------- shell ---------- */
   function applyTheme(el, profile) {
-    el.dataset.theme = profile?.theme || 'dark';
+    el.dataset.theme = profile?.theme || 'light';
     el.dataset.accent = profile?.accent || 'mono';
   }
   function brandMark(p) {
@@ -1586,7 +1586,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
   /* ---------- first-time setup ---------- */
   function setup() {
     const o = S.options;
-    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || S.options?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'dark', accent: S.profile?.accent || 'mono', logo: S.profile?.logo || null, ...(S.setupDraft || {}) };
+    const p = { companyName: S.profile?.companyName || ctx.pilot.businessName || '', teamSize: S.profile?.teamSize || S.options?.teamSize || '2-5', currency: S.profile?.currency || 'AED', theme: S.profile?.theme || 'light', accent: S.profile?.accent || 'mono', logo: S.profile?.logo || null, ...(S.setupDraft || {}) };
     const pr = ctx.pilot.project || {};
     const needProject = ctx.pilot.status !== 'active';
     const steps = [
