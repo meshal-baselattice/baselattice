@@ -20,27 +20,28 @@
      hd:       the sharp Instagram picture (1122×1402, real fur detail; waving pose). */
   const SETS = {
     standard: {
-      w: 373, h: 520, k: 1, feetX: .48, eyeY: .33, head: 1, look: 1,
-      src: { old: A('rodo.webp'), clean: A('rodo-clean.png') },
-      wave: { old: A('rodo-wave.webp'), clean: A('rodo-wave-clean.png') },
+      // The new Rodo (Dec 2026 HD bunny), 373×520; his eyes are printed tilted ovals.
+      w: 373, h: 520, k: 1, feetX: .6, eyeY: .42, head: 1, look: 1,
+      src: { old: A('rodo-bunny.webp'), clean: A('rodo-bunny.webp') },
+      wave: { old: A('rodo-bunny-wave.webp'), clean: A('rodo-bunny-wave.webp') },
       eyes: [
-        { x: 113.6, y: 172.4, rx: 16.5, ry: 18.5, top: '#d6c4ab', bottom: '#e2d0bb' },
-        { x: 245.5, y: 172.4, rx: 16.5, ry: 18.5, top: '#b29f86', bottom: '#c3b39d' },
+        { x: 179.3, y: 235.6, rx: 21, ry: 26.5, top: '#b59d85', bottom: '#e5d7c7' },
+        { x: 289.2, y: 205.3, rx: 17, ry: 25, top: '#e9ddd2', bottom: '#f0e6dc' },
       ],
       // Christmas outfit: where the hat, the bell and the tip of his nose sit in this picture.
-      xmas: { hat: { x: 180, y: 106, r: -6, s: .36 }, bell: { x: 247, y: 360, s: .42 }, nose: { x: 180, y: 192 } },
+      xmas: { hat: { x: 200, y: 117, r: -6, s: .36 }, bell: { x: 213, y: 369, s: .42 }, nose: { x: 250, y: 239 } },
     },
     hd: {
-      w: 1122, h: 1402, k: 2.45, feetX: .479, eyeY: .32, head: .5, look: .62,
-      src: { old: A('rodo-hd.webp'), clean: A('rodo-hd.webp') },
-      // Same picture with the fabric brought out (tools/enhance_fur.js).
-      detail: { none: A('rodo-hd.webp'), light: A('rodo-hd-light.webp'), medium: A('rodo-hd-medium.webp'), strong: A('rodo-hd-strong.webp') },
+      // The new Rodo (Dec 2026 HD bunny, rodo-bunny-live.webp 960×1200) drawn in the 1122×1402 frame.
+      w: 1122, h: 1402, k: 2.45, feetX: .593, eyeY: .421, head: .5, look: .62, cut: [62, 66, 67, 71],
+      src: { old: A('rodo-bunny-live.webp'), clean: A('rodo-bunny-live.webp') },
+      detail: { none: A('rodo-bunny-live.webp'), light: A('rodo-bunny-live.webp'), medium: A('rodo-bunny-live.webp'), strong: A('rodo-bunny-live.webp') },
       wave: null,
       eyes: [
-        { x: 401.5, y: 457.5, rx: 39, ry: 40.5, top: '#e2ccb6', bottom: '#f5e5d6' },
-        { x: 726.5, y: 442.5, rx: 39, ry: 42, top: '#d6c1ab', bottom: '#e8d3c0' },
+        { x: 541.8, y: 633.3, rx: 58, ry: 74, top: '#b59d85', bottom: '#e5d7c7' },
+        { x: 847.4, y: 549.2, rx: 47, ry: 70, top: '#e9ddd2', bottom: '#f0e6dc' },
       ],
-      xmas: { hat: { x: 560, y: 300, r: -7, s: .96 }, bell: { x: 734, y: 884, s: 1.05 }, nose: { x: 565, y: 500 } },
+      xmas: { hat: { x: 599, y: 303, r: -7, s: .96 }, bell: { x: 636, y: 1004, s: 1.05 }, nose: { x: 740, y: 642 } },
     },
     /* Sitting (640×905, the client's picture): Classic Rodo sitting and waving, used on the
        admin's phone sign-in, where his lower legs are drawn as separate swinging pieces. */
