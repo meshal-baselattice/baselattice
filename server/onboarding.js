@@ -13,6 +13,7 @@ import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, 
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
+import { installAppleRoutes } from './apple.js';
 
 const GENERATION_TIMEOUT_MS = 6 * 60e3;
 const WAIT_READS_SYSTEM = `You are Rodo, a calm business assistant. The owner is waiting about a minute while their business plan is written.
@@ -362,6 +363,8 @@ export function installOnboardingRoutes({ app }) {
 
   // Face ID or Touch ID instead of a code (server/passkeys.js); the same answer as a code.
   installPasskeyRoutes({ app, wrap, baseUrl, limited, finishSignIn });
+  // Sign in with Apple, for a business that already exists (server/apple.js); the same answer as a code.
+  installAppleRoutes({ app, wrap, limited, finishSignIn });
 
   app.get('/resume/:token', wrap(async (req, res) => {
     const token = clean(req.params.token, 64);
