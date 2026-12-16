@@ -2,11 +2,12 @@
      npm run dev:website   → http://localhost:3101
      npm run dev:admin     → http://localhost:3102
      npm run dev:pilot     → http://localhost:3103
+     npm run dev:students  → http://localhost:3104   (open it on a computer: phones are refused)
    Data lives in memory (reset on every restart), AI answers are canned (no cost), no email is sent.
    The server restarts by itself when you save a file. Open the printed phone link on the same Wi‑Fi. */
 import os from 'node:os';
 
-const PORTS = { website: 3101, admin: 3102, pilot: 3103 };
+const PORTS = { website: 3101, admin: 3102, pilot: 3103, students: 3104 };
 const module = process.argv[2] in PORTS ? process.argv[2] : 'website';
 const port = Number(process.env.PORT) || PORTS[module];
 const lan = Object.values(os.networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal)?.address;
@@ -23,6 +24,13 @@ const store = await import('../server/store.js');
 const { startLocalRodoWatch } = await import('../server/rodo-agent.js');
 startLocalRodoWatch();
 const { SAMPLE_PLAN, SAMPLE_INTERVIEW } = await import('./dev-data.mjs');
+const students = await import('../server/students.js');
+
+/* The onboarding videos, from the points project next door if it is there (else the portal shows
+   their titles and the player says the video could not load). */
+const path = await import('node:path'), fs = await import('node:fs'), express = (await import('express')).default;
+const VIDEO_DIR = process.env.STUDENT_VIDEO_DIR || decodeURIComponent(new URL('../../points/doc/core-videos', import.meta.url).pathname);
+if (fs.existsSync(VIDEO_DIR)) app.use('/students-media/core-videos', express.static(VIDEO_DIR, { dotfiles: 'ignore' }));
 
 /* ---------- sample data ---------- */
 const days = n => new Date(Date.now() + n * 864e5).toISOString();
@@ -43,7 +51,16 @@ const doneSession = await store.createSession(doneToken, done.code, 'Sara Bakes'
 await store.addFramework(doneSession.id, 1, JSON.stringify(SAMPLE_PLAN));
 await store.updateSession(doneSession.id, { status: 'framework', business_name: 'Sara Bakes' });
 
+// A student who has set up (sign in with the email and password below) and one still invited.
+const fakeReq = { get: () => null };
+const STUDENT_PASSWORD = 'local-student-pass';
+const sam = await students.inviteStudent(fakeReq, { email: 'sam@example.com', name: 'Sam Student', track: 'qa' });
+const samToken = new URL(sam.link).searchParams.get('invite');
+const noor = await students.inviteStudent(fakeReq, { email: 'noor@example.com', name: 'Noor', track: 'content' });
+
 const server = app.listen(port, async () => {
+  const setup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: samToken, name: 'Sam Student', join_date: students.localDate(), end_date: new Date(Date.now() + 56 * 864e5).toISOString().slice(0, 10), start_time: '09:00', end_time: '17:30', password: STUDENT_PASSWORD }) });
+  if (!setup.ok) console.error('Sample student setup failed:', await setup.text());
   // The owner checks every assumption before confirming; the sample owner says each one is right.
   const checks = Object.fromEntries(SAMPLE_PLAN.assumptions.map((_, i) => [i, 'right']));
   await fetch(`http://localhost:${port}/api/session/review`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `bl_s=${doneToken}` }, body: JSON.stringify({ version: 1, checks }) });
@@ -56,6 +73,7 @@ const server = app.listen(port, async () => {
   const lines = {
     website: [`Home page          ${site}/`, `Request page       ${site}/start`, `Pilot request      ${site}/start?offer=pilot`],
     admin: [`Admin              ${site}/admin`, `Admin password     ${ADMIN_PASSWORD}   (local only)`],
+    students: [`Students portal    ${site}/students`, `  email / password  sam@example.com / ${STUDENT_PASSWORD}   (local only)`, `Invite (not set up) ${noor.link}`, `Admin → Students   ${site}/admin#students`, `Videos             ${fs.existsSync(VIDEO_DIR) ? VIDEO_DIR : 'not found (set STUDENT_VIDEO_DIR)'}`],
     pilot: [`New interview      ${site}/start?code=${fresh.code}`, `Mid interview      ${site}/resume/${midToken}`, `Pilot sign-in      ${login.login?.url || '(could not create)'}`, `  email / password  ${login.login?.email} / ${PILOT_PASSWORD}   (local only)`, `First-time link    admin → Pilots → Get a sign-in link`],
   };
   const order = [module, ...Object.keys(lines).filter(k => k !== module)];

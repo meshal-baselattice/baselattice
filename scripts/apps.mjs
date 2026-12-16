@@ -17,10 +17,18 @@ export const APPS = {
     pages: ['admin.html'], assets: 'admin/assets', home: '/admin', versionKey: 'deployed/admin.json',
     invalidate: ['/admin*', '/deployed/admin.json'],
   },
+  students: {
+    pages: ['students.html'], assets: 'students/assets', home: '/students', versionKey: 'deployed/students.json',
+    invalidate: ['/students.html', '/students', '/students/*', '/deployed/students.json'],
+  },
 };
+/* The onboarding videos for students (large files) are uploaded once with
+   scripts/upload-student-videos.mjs, not by a deploy, and no app's deploy ever removes them. */
+export const STUDENT_MEDIA_PREFIX = 'students-media/';
 
 const owner = key => {
-  for (const name of ['pilot', 'admin']) {
+  if (key.startsWith(STUDENT_MEDIA_PREFIX)) return null;
+  for (const name of ['pilot', 'admin', 'students']) {
     const a = APPS[name];
     if (a.pages.includes(key) || key.startsWith(a.assets + '/') || key === a.versionKey) return name;
   }

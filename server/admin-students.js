@@ -1,0 +1,122 @@
+/* ADMIN module: Students (the students programme). The admin enters an email, picks the area
+   (QA, Content or Tech) and presses Invite; the student gets an email with a single-use link to the
+   students portal (server/students.js). Here the admin sees every student: today's clock times,
+   standup and end-of-day note, the week's tasks (and can change them), the onboarding videos
+   watched, and the student's log (bugs, reels, notes) with a status for each entry. */
+import * as store from './store.js';
+import { wrap } from './http.js';
+import { TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA } from './students-plan.js';
+import { VIDEOS } from './students-videos.js';
+import {
+  fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay,
+  getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, mediaBase, dateOfDay,
+} from './students.js';
+
+const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
+/* One line per student for the list: where they are today. */
+async function summary(s) {
+  const date = localDate();
+  const [today, tasks, logs, videos] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
+  const pday = programmeDay(s.join_date, date);
+  const due = tasks.filter(t => t.day <= pday);
+  return {
+    ...publicStudent(s), track_label: TRACKS[s.track]?.label, programme_day: pday, week: pday ? Math.ceil(pday / 5) : 0,
+    today: { clock_in: today.clock_in || null, clock_out: today.clock_out || null, on_lunch: !!today.lunch_out && !today.lunch_in, ...dayHours(today),
+      standup: !!today.standup?.submitted_at, eod: !!today.eod?.submitted_at, eod_late: !!today.eod?.late, blockers: today.standup?.summary?.blockers || '' },
+    tasks_done: due.filter(t => t.done_at).length, tasks_due: due.length, tasks_total: tasks.length,
+    videos_done: Object.values(videos).filter(v => v.done_at).length, videos_total: VIDEOS.length,
+    logs_total: logs.length, logs_new: logs.filter(l => l.status === 'new').length,
+  };
+}
+
+export function installStudentAdminRoutes({ app, needAdmin }) {
+  const send = fn => wrap(async (req, res) => {
+    try { res.json(await fn(req, res)); }
+    catch (e) { if (e.ownerMessage) return res.status(e.status).json({ error: e.message }); throw e; }
+  });
+  const student = async req => { const s = await getStudent(req.params.id); if (!s) fail(404, 'Student not found.'); return s; };
+  const meta = () => ({
+    tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name, purpose: TRACKS[k].purpose, outcome: TRACKS[k].outcome, log: TRACKS[k].log }])),
+    rhythm: DAY, time_zone: TIME_ZONE, today: localDate(),
+  });
+
+  app.get('/api/admin/students', needAdmin, send(async () => {
+    const list = await listStudents();
+    return { ...meta(), students: await Promise.all(list.map(summary)), media: await mediaBase(), media_default: STUDENT_MEDIA };
+  }));
+
+  app.post('/api/admin/students/invite', needAdmin, send(async req => {
+    const b = req.body || {};
+    const { student, link, email, expires_at } = await inviteStudent(req, { email: b.email, name: b.name, track: b.track, join_date: b.join_date, end_date: b.end_date });
+    return { student: publicStudent(student), link, email, expires_at };
+  }));
+
+  app.get('/api/admin/students/:id', needAdmin, send(async req => {
+    const s = await student(req);
+    const [days, tasks, logs, videos] = await Promise.all([listDays(s.id, 60), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
+    return {
+      ...meta(), student: await summary(s),
+      days: days.map(d => ({ ...d, ...dayHours(d) })),
+      tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
+      videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null })),
+    };
+  }));
+
+  // Area, name, dates and hours, a private note, or end / restore access.
+  app.post('/api/admin/students/:id', needAdmin, send(async req => {
+    const s = await student(req), b = req.body || {};
+    const set = readProfile(b, { required: false, current: s });
+    if ('track' in b) { if (!TRACKS[b.track]) fail(400, 'Unknown area.'); set.track = b.track; }
+    if ('admin_note' in b) set.admin_note = text(b.admin_note, 3000);
+    if ('status' in b) {
+      if (b.status === 'ended') Object.assign(set, { status: 'ended', ended_at: new Date().toISOString(), epoch: store.randomToken(9) }); // signs the student out everywhere
+      else if (b.status === 'active') { if (!s.pass) fail(409, 'This student has not set up their account yet. Resend the invite instead.'); set.status = 'active'; }
+      else fail(400, 'Unknown status.');
+    }
+    return { student: publicStudent(await updateStudent(s.id, set)) };
+  }));
+
+  // A fresh single-use link (the old one stops working), emailed again and shown to copy.
+  app.post('/api/admin/students/:id/resend', needAdmin, send(async req => {
+    const s = await student(req);
+    if (s.status === 'active') fail(409, 'This student already set up their account. They sign in with their email and password.');
+    if (s.status === 'ended') await updateStudent(s.id, { status: 'invited' });
+    return newInviteLink(req, s);
+  }));
+
+  app.post('/api/admin/students/:id/tasks', needAdmin, send(async req => {
+    const s = await student(req), b = req.body || {};
+    return { task: await putTask(s.id, { title: b.title, detail: b.detail, day: b.day || Math.max(1, programmeDay(s.join_date)), source: 'admin' }) };
+  }));
+  app.post('/api/admin/students/:id/tasks/:tid', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!(await getTask(s.id, req.params.tid))) fail(404, 'Task not found.');
+    if (req.body?.remove) { await deleteTask(s.id, req.params.tid); return { removed: true }; }
+    return { task: await editTask(s.id, req.params.tid, req.body || {}) };
+  }));
+
+  app.post('/api/admin/students/:id/logs/:lid', needAdmin, send(async req => {
+    const s = await student(req), l = await getLog(s.id, req.params.lid);
+    if (!l) fail(404, 'Entry not found.');
+    const b = req.body || {}, set = {};
+    if ('status' in b) { if (!TRACKS[l.track].log.statuses[b.status]) fail(400, 'Unknown status.'); set.status = b.status; }
+    if ('admin_note' in b) set.admin_note = text(b.admin_note, 2000);
+    return { entry: await editLog(s.id, l.id, set) };
+  }));
+
+  app.get('/api/admin/students/:id/day/:date', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.date)) fail(400, 'Unknown date.');
+    const d = await getDay(s.id, req.params.date);
+    return { day: { ...d, ...dayHours(d) } };
+  }));
+
+  // Where the onboarding video files are served from (default: the students media folder).
+  app.post('/api/admin/students-media', needAdmin, send(async req => {
+    const base = text(req.body?.base, 300);
+    if (base && !/^(\/|https:\/\/)[^\s"'<>]*\/$/.test(base)) fail(400, 'Use a path or https address that ends with /.');
+    await store.setSetting('students_media', { base: base || null, at: new Date().toISOString() });
+    return { media: await mediaBase() };
+  }));
+}

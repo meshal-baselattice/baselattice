@@ -3,6 +3,7 @@
      website            → site.js (+ visitor tracking in analytics.js)
      pilot & interview  → onboarding.js, pilot.js, workspace.js, assistant.js, team.js
      admin              → admin.js (+ activity report in analytics.js)
+     students           → students.js (students.baselattice.com; the admin side is admin-students.js)
    Shared file: change it only for something every app needs. See CLAUDE.md. */
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -18,9 +19,10 @@ import { installTeamRoutes } from './team.js';
 import { installSiteRoutes, installStaticSite } from './site.js';
 import { installOnboardingRoutes, needSession } from './onboarding.js';
 import { installAdminRoutes } from './admin.js';
+import { installStudentRoutes } from './students.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 
-export const APP_NAMES = ['website', 'pilot', 'admin'];
+export const APP_NAMES = ['website', 'pilot', 'admin', 'students'];
 
 const INSTALL = {
   website: app => installSiteRoutes({ app }),
@@ -35,6 +37,7 @@ const INSTALL = {
     installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, baseUrl });
   },
   admin: app => installAdminRoutes({ app }),
+  students: app => installStudentRoutes({ app }),
 };
 
 /* names: which apps this server runs. pages: also serve the pages from public/ (local runs;

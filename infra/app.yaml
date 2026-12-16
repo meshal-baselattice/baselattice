@@ -1,14 +1,14 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  One BaseLattice app (website, pilot or admin) as its own stack: its API server on Lambda +
+  One BaseLattice app (website, pilot, admin or students) as its own stack: its API server on Lambda +
   HTTP API, and for the pilot app the background plan writer. The front door, database and
   pages bucket live in the core stack (template.yaml). Deploy with npm run deploy:<app>.
 
 Parameters:
   AppName:
     Type: String
-    AllowedValues: [website, pilot, admin]
+    AllowedValues: [website, pilot, admin, students]
   TableName:
     Type: String
     Description: The core stack's DynamoDB table (shared by all apps).
@@ -19,6 +19,10 @@ Parameters:
     Type: String
     Default: ''
     Description: https://baselattice.com, or empty to use the address the visitor came in on.
+  StudentsUrl:
+    Type: String
+    Default: ''
+    Description: https://students.baselattice.com (where student invite links point), or empty for <site>/students.
   AiMode:
     Type: String
     Default: live
@@ -69,6 +73,7 @@ Globals:
         TABLE_NAME: !Ref TableName
         SECRETS_PREFIX: !Ref SecretsPrefix
         PUBLIC_URL: !Ref PublicUrl
+        STUDENTS_URL: !Ref StudentsUrl
         AI_MODE: !Ref AiMode
         MAIL_FROM: !If [HasMailFrom, !Sub 'BaseLattice <${MailFrom}>', '']
         MAIL_REPLY_TO: !Ref MailReplyTo

@@ -324,3 +324,32 @@ export function notifyAdminOfIncident(r, base = SITE()) {
 <p style="margin:0"><a href="${esc(base)}/admin#incidents" style="color:#ffffff">Open the incident queue</a></p>` });
   return send({ to: m.adminTo, subject: `Import incident: ${r.business || 'a workspace'}`, text, html });
 }
+
+/* Students programme: the invitation to the students portal (students.baselattice.com). The link
+   is single-use and opens the portal on a computer, where the student fills in their dates and
+   hours and chooses a password. */
+export function renderStudentInvite({ name, link, expiresAt, track, site = SITE() }) {
+  const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
+  const until = expiryLabel(expiresAt);
+  const title = 'Welcome to the BaseLattice students programme';
+  const area = track ? ` You will start in ${track}.` : '';
+  const steps = ['Open the link on a laptop or desktop computer (the portal does not open on phones).', 'Fill in your joining date, end date and daily hours, and choose a password.', 'Watch the onboarding videos, then start your first standup with Rodo.'];
+  const text = `${hi}
+
+You are invited to the BaseLattice students programme.${area}
+
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Open the students portal: ${link}
+${until ? `The link works once, until ${until}.` : 'The link works once.'}
+
+BaseLattice${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Students programme', preheader: 'Set up your students portal account on a computer.', body: `
+<p style="${P}">${esc(hi)}</p>
+<p style="${P}">You are invited to the BaseLattice students programme.${esc(area)} Every day you will talk with ${rodo} at standup, work through your week’s tasks and send your end-of-day note by 4:30.</p>
+<ol style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:#b3b3b3">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">Open the students portal &rarr;</a></td></tr></table>
+<p style="${P};margin-bottom:0;font-size:12.5px;color:#8a8a8a">${esc(until ? `The link works once, until ${until}.` : 'The link works once.')} Keep it private.</p>` });
+  return { subject: 'Your BaseLattice students programme invitation', text, html };
+}
+export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStudentInvite(rest) });
