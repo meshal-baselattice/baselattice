@@ -13,6 +13,7 @@ import { LimitError } from './errors.js';
    PILOT_EMAIL / <email hash> latest pilot for a registered owner email (no bearer secret)
    S#<id> / P#LOGIN           pilot address slug, sign-in email and scrypt password hash
    PILOT_SLUG / <slug>        which pilot owns baselattice.com/pilot/<slug>
+   APPLE_ID / <Apple user id hash>  which business a linked Apple ID signs in to (server/apple.js)
    S#<id> / T#ACCESS#<member>, T#INVITE#<code>, T#NOTE#<seq>   teammates' app access, invitations and notes
    TEAM_INVITE / <code>       which workspace and team member a teammate invitation code belongs to
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
@@ -190,6 +191,7 @@ export async function deleteSession(id, { keepName = false } = {}) {
   const login = await getPilotLogin(id);
   if (login?.slug) await kv.del('PILOT_SLUG', login.slug, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   if (login?.email) await kv.del('PILOT_EMAIL', sha256(login.email.toLowerCase()), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  if (login?.apple_sub) await kv.del('APPLE_ID', sha256(login.apple_sub), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   for (const inv of await kv.query(`S#${id}`, { begins: 'T#INVITE#', consistent: true })) await kv.del('TEAM_INVITE', inv.code, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   await kv.del('RODO_WATCH', id);
   for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
@@ -295,6 +297,27 @@ export async function claimPilotSlug(slug, id) {
   } catch (err) { if (err instanceof ConditionFailed) return false; throw err; }
 }
 export const pilotIdForSlug = async slug => (await kv.get('PILOT_SLUG', slug, { consistent: true }))?.session_id || null;
+/* Sign in with Apple: one Apple ID signs in to one business. False when it already belongs to another. */
+export async function linkAppleId(id, sub, set) {
+  const key = sha256(sub);
+  const existing = await kv.get('APPLE_ID', key, { consistent: true });
+  if (existing && existing.session_id !== id && await getSession(existing.session_id)) return false;
+  try {
+    await tenantTransact(id, [
+      { pk: 'APPLE_ID', sk: key, set: { session_id: id, created_at: now() }, cond: [existing ? { attr: 'session_id', eq: existing.session_id } : { attr: 'session_id', missingOrLte: '' }] },
+      { pk: `S#${id}`, sk: 'P#LOGIN', set: { ...set, apple_sub: sub } },
+    ]);
+    return true;
+  } catch (err) { if (err instanceof ConditionFailed) return false; throw err; }
+}
+export async function unlinkAppleId(id, sub) {
+  await kv.del('APPLE_ID', sha256(sub), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  await updatePilotLogin(id, {}, ['apple_sub', 'apple_email', 'apple_linked_at']);
+}
+export async function sessionIdForAppleId(sub) {
+  const it = await kv.get('APPLE_ID', sha256(sub), { consistent: true });
+  return it?.session_id && await getSession(it.session_id) ? it.session_id : null;
+}
 export const updatePilotLogin = (id, set, remove = []) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'P#LOGIN', set, remove }]);
 
 /* Pilot assistant: message credits, the chat thread and workspace alerts. All under S#<id>, so
