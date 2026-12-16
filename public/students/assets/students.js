@@ -13,6 +13,7 @@
   const nl = s => esc(s).replace(/\n/g, '<br>');
   let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set();
 
+  if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   if (document.documentElement.dataset.device === 'mobile') { $('gate').hidden = false; return; }
 
   async function api(url, body) {
@@ -263,7 +264,9 @@
           <p class="note" style="margin:0 0 14px">Lunch: ${D.rhythm.lunchMinutes} minutes. End-of-day note due by ${esc(D.rhythm.eodDue)} (UAE time).</p>
           <button class="btn" type="submit">Save</button></form></section>
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
-          <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>`;
+          <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
+        ${(D.documents || []).length ? `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your documents</h2></div>
+          <p class="sub">Open, print or save as a PDF.</p><div class="doc-links">${D.documents.map(d => `<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('')}</div></section>` : ''}`;
     },
   };
 

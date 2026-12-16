@@ -11,6 +11,7 @@ import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay,
   getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, mediaBase, dateOfDay,
 } from './students.js';
+import { issueOffer, completeInternship, offerFor, moneyLabels, docLink } from './students-docs.js';
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
@@ -33,11 +34,11 @@ async function summary(s) {
 export function installStudentAdminRoutes({ app, needAdmin }) {
   const send = fn => wrap(async (req, res) => {
     try { res.json(await fn(req, res)); }
-    catch (e) { if (e.ownerMessage) return res.status(e.status).json({ error: e.message }); throw e; }
+    catch (e) { if (e.ownerMessage) return res.status(e.status).json({ error: e.message, ...(e.again && { again: true }) }); throw e; }
   });
   const student = async req => { const s = await getStudent(req.params.id); if (!s) fail(404, 'Student not found.'); return s; };
   const meta = () => ({
-    tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name, purpose: TRACKS[k].purpose, outcome: TRACKS[k].outcome, log: TRACKS[k].log }])),
+    tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name, purpose: TRACKS[k].purpose, outcome: TRACKS[k].outcome, log: TRACKS[k].log, role: TRACKS[k].role, day_rate_inr: TRACKS[k].day_rate_inr }])),
     rhythm: DAY, time_zone: TIME_ZONE, today: localDate(),
   });
 
@@ -57,6 +58,8 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     const [days, tasks, logs, videos] = await Promise.all([listDays(s.id, 60), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
     return {
       ...meta(), student: await summary(s),
+      pay: s.join_date && s.end_date ? (o => ({ ...o, money: moneyLabels(o) }))(s.offer || offerFor(s)) : null,
+      documents: { offer: docLink(req, s.id, 'offer'), ...(s.completion && { certificate: docLink(req, s.id, 'certificate'), report: docLink(req, s.id, 'report') }) },
       days: days.map(d => ({ ...d, ...dayHours(d) })),
       tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
       videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null })),
@@ -83,6 +86,22 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if (s.status === 'active') fail(409, 'This student already set up their account. They sign in with their email and password.');
     if (s.status === 'ended') await updateStudent(s.id, { status: 'invited' });
     return newInviteLink(req, s);
+  }));
+
+  // The offer, worked out again from the current dates and hours, and emailed again.
+  app.post('/api/admin/students/:id/offer', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!s.pass || !s.join_date || !s.end_date) fail(409, 'The student sets their dates and hours when they open the invite. Send the offer after that.');
+    const offer = await issueOffer(req, s, { updateStudent });
+    return { offer: { ...offer, money: moneyLabels(offer) }, link: docLink(req, s.id, 'offer'), student: publicStudent(await getStudent(s.id)) };
+  }));
+  // Complete the internship: Rodo writes the contribution report, the certificate is issued and a thank-you email goes out.
+  app.post('/api/admin/students/:id/complete', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!s.pass) fail(409, 'This student has not set up their account yet.');
+    if (s.completion && !req.body?.again) fail(409, 'The certificate was already issued. Send it again?', { again: true });
+    const completion = await completeInternship(req, s, { listDays, listTasks, listLogs, dayHours, updateStudent });
+    return { completion, certificate: docLink(req, s.id, 'certificate'), report: docLink(req, s.id, 'report'), student: publicStudent(await getStudent(s.id)) };
   }));
 
   app.post('/api/admin/students/:id/tasks', needAdmin, send(async req => {

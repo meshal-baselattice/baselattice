@@ -67,6 +67,7 @@
         <div class="field" style="flex:1"><label for="st-ta-detail">Detail</label><input id="st-ta-detail" maxlength="2000"></div><button class="btn sm" type="submit">Add task</button></form></details>
       <details class="adm-detail"><summary>${c.esc(L.label)} · ${r.logs.length}</summary>${logs}</details>
       <details class="adm-detail"><summary>Onboarding videos · ${s.videos_done}/${s.videos_total}</summary><ul>${vids}</ul></details>
+      ${payHtml(c, r)}
       <details class="adm-detail"><summary>Area, dates and hours</summary>
         <form id="st-edit"><div class="adm-grid">
           <div class="field"><label for="st-e-name">Name</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
@@ -82,6 +83,24 @@
         ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
         ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
         <p class="sub">Ending access signs the student out everywhere; their days, tasks and log are kept.</p><div id="st-link"></div></details>`;
+  }
+  /* Pay, the offer letter, and completing the internship (certificate, contribution report, thank-you email). */
+  function payHtml(c, r) {
+    const s = r.student, p = r.pay, done = s.completion;
+    const worked = r.days.reduce((n, d) => n + (d.clock_out ? d.worked_minutes || 0 : 0), 0);
+    const rows = p ? [['Rate', `${p.money.day_rate} for 8 hours · ${p.money.hourly_rate} an hour`], ['Daily hours', `${p.start_time}–${p.end_time}, less ${p.lunch_minutes} min lunch: ${p.daily_hours} h`],
+      ['Working days', `${p.working_days} (${dateOf(p.join_date)} to ${dateOf(p.end_date)})`], ['Daily pay', p.money.daily_pay], ['Estimated total', p.money.estimated_total],
+      ['Earned so far', `${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(p.hourly_rate * worked / 60)} for ${hm(worked)} clocked`]] : [];
+    const link = (href, l) => `<a class="btn sm ghost" href="${c.esc(href)}" target="_blank" rel="noopener">${c.esc(l)}</a>`;
+    return `<details class="adm-detail"><summary>Pay and documents${done ? ' · certificate issued' : s.offer ? ' · offer sent' : ''}</summary>
+      ${p ? `<table class="adm-table"><tbody>${rows.map(([k, v]) => `<tr><th style="text-align:left;font-weight:500">${c.esc(k)}</th><td>${c.esc(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">The pay is worked out once the student sets their dates and hours.</p>'}
+      <p class="sub">${s.offer ? `Offer letter sent ${c.esc(c.when(s.offer.issued_at))}${s.offer_delivery ? ` · email ${s.offer_delivery.sent ? 'sent' : `not sent (${c.esc(s.offer_delivery.reason || 'email off')})`}` : ''}.` : 'No offer letter yet. It is sent when the student finishes setting up.'}
+        ${done ? ` Certificate ${c.esc(done.certificate_no)} issued ${c.esc(c.when(done.issued_at))}${done.delivery ? ` · email ${done.delivery.sent ? 'sent' : 'not sent'}` : ''}.` : ''}</p>
+      <p class="adm-actions">${link(r.documents.offer, 'Offer letter')}${r.documents.certificate ? link(r.documents.certificate, 'Certificate') + link(r.documents.report, 'Contribution report') : ''}</p>
+      ${s.has_password ? `<p class="adm-actions"><button class="btn sm ghost" type="button" id="st-offer">Work out the pay again and resend the offer</button>
+        <button class="btn sm" type="button" id="st-complete">${done ? 'Write the report again and resend the certificate' : 'Complete the internship and send the certificate'}</button></p>
+        <p class="sub">Completing: Rodo writes a contribution report from the student's standups, notes, tasks and log, the experience certificate is issued as ${c.esc(r.tracks[s.track].role || '')}, and a thank-you email links to both. Their portal access stays until you end it.</p>` : ''}
+    </details>`;
   }
   const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
     <div class="formrow"><input readonly value="${c.esc(r.link)}" id="st-link-input" style="flex:1"><button class="btn sm" type="button" id="st-copy">Copy link</button></div>
@@ -121,6 +140,11 @@
     document.getElementById('st-resend')?.addEventListener('click', e => c.action(`st-resend-${id}`, e.target, async () => {
       const res = await c.api(`${url}/resend`, {}); document.getElementById('st-link').innerHTML = linkBox(c, res); wireCopy(); await load(c);
     }, '', 'Sending…'));
+    document.getElementById('st-offer')?.addEventListener('click', e => c.action(`st-offer-${id}`, e.target, async () => { await c.api(`${url}/offer`, {}); await again(); }, 'Offer letter sent again.'));
+    document.getElementById('st-complete')?.addEventListener('click', e => {
+      if (!confirm(`${r.student.completion ? 'Write the report again and resend' : 'Complete'} ${s(r)}’s internship? Rodo writes the contribution report and the certificate is emailed to ${r.student.email}.`)) return;
+      c.action(`st-complete-${id}`, e.target, async () => { await c.api(`${url}/complete`, { again: !!r.student.completion }); await again(); }, 'Certificate issued and emailed.', 'Rodo is writing the report…');
+    });
     document.getElementById('st-end')?.addEventListener('click', e => { if (!confirm(`End ${s(r)}’s access to the students portal?`)) return; c.action(`st-end-${id}`, e.target, async () => { await c.api(url, { status: 'ended' }); await again(); }, 'Access ended.'); });
     document.getElementById('st-restore')?.addEventListener('click', e => c.action(`st-restore-${id}`, e.target, async () => { await c.api(url, { status: 'active' }); await again(); }, 'Access restored.'));
   }

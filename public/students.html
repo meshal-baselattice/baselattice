@@ -20,10 +20,14 @@
       || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
       || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
     document.documentElement.dataset.device = mobile ? 'mobile' : 'desktop';
+    // A document link from an email (offer letter, certificate, report) opens on any device.
+    if (/[?&]doc=/.test(location.search)) document.documentElement.dataset.doc = '1';
   })();
 </script>
 </head>
 <body>
+<main id="doc" class="doc" hidden></main>
+
 <section id="gate" class="gate" hidden>
   <img src="/students/assets/bl-b-icon-180.png" width="72" height="72" alt="BaseLattice">
   <h1>Open this on a computer</h1>
@@ -51,6 +55,7 @@
 </div>
 
 <div id="overlay" class="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" id="dialog" tabindex="-1"></div></div>
+<script src="/students/assets/students-doc.js"></script>
 <script src="/students/assets/students.js"></script>
 </body>
 </html>

@@ -26,6 +26,7 @@ import { sendStudentInvite } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, TIME_ZONE, STUDENT_MEDIA } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
+import { issueOffer, sendDayThanks, readDocToken, documentFor, docLink } from './students-docs.js';
 
 const kv = store.studentsKV;
 export const STUDENT_COOKIE = 'bl_student';
@@ -342,7 +343,8 @@ export async function studentOverview(s) {
 
 /* ---------- routes: /api/student/* ---------- */
 export function installStudentRoutes({ app }) {
-  app.use('/api/student', desktopOnly);
+  // The documents (offer letter, certificate, contribution report) open on any device; the rest is desktop only.
+  app.use('/api/student', (req, res, next) => (req.path.startsWith('/doc/') ? next() : desktopOnly(req, res, next)));
   const needStudent = wrap(async (req, res, next) => {
     const s = await sessionStudent(req);
     if (!s) return res.status(401).json({ error: 'Sign in to the students portal.' });
@@ -374,6 +376,8 @@ export function installStudentRoutes({ app }) {
     const epoch = store.randomToken(9);
     const saved = await updateStudent(s.id, { ...p, pass: await hashPassword(password), epoch, status: 'active', setup_at: nowIso() }, ['link_hash', 'link_expires_at']);
     setSession(res, saved);
+    // Welcome on board: the offer letter with their pay, from their own dates and hours.
+    await issueOffer(req, saved, { updateStudent }).catch(e => console.error('student offer', e.message));
     return { ok: true };
   }));
   app.post('/api/student/login', send(async (req, res) => {
@@ -392,7 +396,7 @@ export function installStudentRoutes({ app }) {
     return { ok: true };
   }));
 
-  app.get('/api/student/me', needStudent, send(req => studentOverview(req.student)));
+  app.get('/api/student/me', needStudent, send(async req => ({ ...(await studentOverview(req.student)), documents: studentDocuments(req, req.student) })));
   app.post('/api/student/profile', needStudent, send(async req => {
     const b = req.body || {}, set = readProfile(b, { required: false, current: req.student });
     if ('week' in b) {
@@ -404,7 +408,12 @@ export function installStudentRoutes({ app }) {
   }));
   app.post('/api/student/clock', needStudent, send(async req => { const d = await clock(req.student.id, String(req.body?.action || '')); return { today: { ...d, ...dayHours(d) } }; }));
   app.post('/api/student/chat', needStudent, send(async req => ({ chat: await chatTurn(req.student, String(req.body?.mode || ''), req.body?.message) })));
-  app.post('/api/student/chat/submit', needStudent, send(async req => ({ chat: await submitChat(req.student, String(req.body?.mode || ''), req.body?.summary || {}) })));
+  app.post('/api/student/chat/submit', needStudent, send(async req => {
+    const mode = String(req.body?.mode || ''), chat = await submitChat(req.student, mode, req.body?.summary || {});
+    // End of day: a short thank-you email with the day's hours (never holds up the note).
+    if (mode === 'eod') { const day = await getDay(req.student.id, localDate()); await sendDayThanks(req, req.student, day, chat, dayHours(day).worked_minutes); }
+    return { chat };
+  }));
 
   app.post('/api/student/tasks', needStudent, send(async req => {
     const pday = Math.max(1, programmeDay(req.student.join_date));
@@ -427,6 +436,15 @@ export function installStudentRoutes({ app }) {
     return { entry: await editLog(req.student.id, l.id, { fields: { ...l.fields, ...readLogFields(l.track, req.body || {}, { partial: true }) } }) };
   }));
 
+  // A private document link from an email (offer letter, certificate, contribution report).
+  app.get('/api/student/doc/:token', send(async req => {
+    if (await limited(req, 'student-doc', 60, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
+    const t = readDocToken(req.params.token), s = t && await getStudent(t.id);
+    const doc = s && documentFor(s, t.kind);
+    if (!doc) fail(404, 'This document link is not valid. Ask the BaseLattice team for a new one.');
+    return { document: doc };
+  }));
+
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
     const v = VIDEOS.find(x => x.id === req.params.vid);
     if (!v) fail(404, 'Unknown video.');
@@ -438,6 +456,12 @@ export function installStudentRoutes({ app }) {
     return { progress: row };
   }));
 }
+
+/* The student's documents, as private links (shown in the portal's Profile page). */
+export const studentDocuments = (req, s) => [
+  { kind: 'offer', label: 'Offer letter', link: docLink(req, s.id, 'offer') },
+  ...(s.completion ? [{ kind: 'certificate', label: 'Experience certificate', link: docLink(req, s.id, 'certificate') }, { kind: 'report', label: 'Contribution report', link: docLink(req, s.id, 'report') }] : []),
+];
 
 /* Joining date, end date and daily hours, from the setup form, the portal or the admin. */
 export function readProfile(b, { required, current = {} }) {
