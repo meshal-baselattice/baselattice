@@ -197,6 +197,7 @@ export async function deleteSession(id, { keepName = false } = {}) {
   if (login?.apple_sub) await kv.del('APPLE_ID', sha256(login.apple_sub), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   for (const inv of await kv.query(`S#${id}`, { begins: 'T#INVITE#', consistent: true })) await kv.del('TEAM_INVITE', inv.code, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   await kv.del('RODO_WATCH', id);
+  await kv.del('MADE_RUNS', id);
   for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
 }
@@ -382,6 +383,9 @@ export const planningHistory = async id => (await kv.query(`S#${id}`, { begins: 
 /* Watch records and alert choices remain in the tenant partition, covered by deletion.
    The global registry contains only ids and is changed atomically with explicit opt-in. */
 export const rodoWatchIds = async () => (await kv.query('RODO_WATCH')).map(r => r.sk);
+/* Workspaces with a module's daily Rodo run switched on (SPEC 10a), for the hourly sweep. */
+export const madeRunIds = async () => (await kv.query('MADE_RUNS')).map(r => r.sk);
+export const setMadeRunIndex = (id, on) => on ? kv.put({ pk: 'MADE_RUNS', sk: id, session_id: id, at: now() }) : kv.del('MADE_RUNS', id);
 export async function rodoWatchState(id) { const row = await kv.get(`S#${id}`, 'A#WATCH', { consistent: true }); return row && strip(row); }
 export const saveRodoWatchState = (id, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#WATCH', set: data }]);
 export async function claimRodoWatch(id, field, before, at) {

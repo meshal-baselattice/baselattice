@@ -39,6 +39,8 @@ export const config = {
     assistant: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
     checkup: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
     design: str('AI_MODEL_DESIGN', 'claude-opus-5-5'),
+    // A module's daily Rodo run (SPEC 10a): the owner asked for the best drafts, so the top model.
+    made_run: str('AI_MODEL_MADE_RUN', 'claude-opus-5-5'),
   },
   effort: {
     interview: str('AI_EFFORT_INTERVIEW', 'low'),
@@ -46,6 +48,7 @@ export const config = {
     assistant: str('AI_EFFORT_ASSISTANT', 'low'),
     checkup: str('AI_EFFORT_ASSISTANT', 'low'),
     design: str('AI_EFFORT_DESIGN', 'low'),
+    made_run: str('AI_EFFORT_MADE_RUN', 'medium'),
   },
   maxTokens: {
     interview: num('AI_MAX_TOKENS_INTERVIEW', 4000),
@@ -54,6 +57,7 @@ export const config = {
     checkup: num('AI_MAX_TOKENS_ASSISTANT', 3000),
     // Rodo designs a whole set of modules (with document templates) in one answer; it runs on the worker.
     design: num('AI_MAX_TOKENS_DESIGN', 12000),
+    made_run: num('AI_MAX_TOKENS_MADE_RUN', 8000),
   },
   // Messages each pilot owner can send the workspace assistant before asking for more.
   assistantCredits: num('ASSISTANT_CREDITS', 100),

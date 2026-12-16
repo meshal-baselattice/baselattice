@@ -17,6 +17,7 @@ import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from '.
 import { decide } from './policy.js';
 import { notifyChangeRequest } from './journey.js';
 import { config } from './config.js';
+import { runView, installRunRoutes } from './made-runs.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -352,8 +353,8 @@ const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
 const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
 
-function summary(r, records = []) {
-  return { gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
+function summary(r, records = [], profile = null) {
+  return { run: runView(r, records, profile), gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
     spec: withCurrency(r.spec), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
 }
 async function view(pilotId) {
@@ -362,7 +363,7 @@ async function view(pilotId) {
     job: profile?.madeJob ? { id: profile.madeJob.id, status: running(profile.madeJob) ? 'running' : profile.madeJob.status === 'running' ? 'failed' : profile.madeJob.status, change: profile.madeJob.change || '', started_at: profile.madeJob.started_at, error: profile.madeJob.status === 'running' && !running(profile.madeJob) ? 'Rodo took too long. Please try again.' : profile.madeJob.error || '', placed: profile.madeJob.placed || [] } : null,
     asked: Object.fromEntries(records.filter(r => r.type === 'change_request' && /^fr-/.test(r.id) && r.module && !r.deleting).map(r => [r.module, { title: r.title, status: r.status || 'recorded' }])),
     steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
-    modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records)),
+    modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     records: records.filter(r => r.type === 'made' && !r.deleting),
     newsOff: !!profile?.newsOff,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
@@ -514,6 +515,8 @@ export async function runMadeDesign(pilotId, jobId) {
 
 export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES = {} }) {
   MODULE_TYPES_SEEN = MODULE_TYPES;
+  // The daily Rodo run (SPEC 10a); before /m/:key/:act so 'run' is not taken for an action.
+  installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, view });
   app.get('/api/ws/made', needPilot, wrap(async (req, res) => { ownerOnly(req); await migrate(req.pilot.id); await syncReviews(req.pilot.id); res.json(await view(req.pilot.id)); }));
 
   // Rodo designs (or redesigns) the modules; the policy engine decides what each one may do.

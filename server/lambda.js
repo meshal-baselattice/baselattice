@@ -56,9 +56,20 @@ export const worker = async (event, context) => {
     const { runRodoWatch } = await import('./rodo-agent.js');
     return runRodoWatch(String(event.sessionId || ''), { manual: event.manual === true });
   }
+  if (event.kind === 'made-run') {
+    const { runModule } = await import('./made-runs.js');
+    return runModule(String(event.sessionId || ''), String(event.key || ''), String(event.jobId || ''), { by: 'owner' });
+  }
+  if (event.kind === 'made-run-due') {
+    const { runDueModules } = await import('./made-runs.js');
+    return runDueModules(String(event.sessionId || ''));
+  }
   if (event.kind === 'rodo-watch-sweep') {
     const [{ runScheduledRodoWatch }, { LambdaClient, InvokeCommand }] = await Promise.all([import('./rodo-agent.js'), import('@aws-sdk/client-lambda')]);
     const client = new LambdaClient({});
+    const send = payload => client.send(new InvokeCommand({ FunctionName: context.functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify(payload)) }));
+    // The daily Rodo runs of made modules (SPEC 10a) share the hourly sweep.
+    await import('./made-runs.js').then(m => m.runScheduledMadeRuns({ invoke: id => send({ kind: 'made-run-due', sessionId: id }) })).catch(e => console.error('made runs sweep failed', e?.message));
     return runScheduledRodoWatch({ invoke: id => client.send(new InvokeCommand({ FunctionName: context.functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'rodo-watch', sessionId: id })) })) });
   }
   return (await boot()).runGeneration(String(event.sessionId || ''));
