@@ -50,7 +50,8 @@ export function aiErrorMetadata(err) {
 /* Every call: take the session lock, then reserve the worst case (all input uncached and every
    output token used) against the monthly, daily and per-onboarding limits. The reservation is
    atomic, so the limits hold even with many servers. After the call the real cost replaces it. */
-async function callClaude({ session, purpose, system, schema, messages, mock, tag = null, tools = [], toolChoice, rawResponse = false }) {
+export const WEB_SEARCH_USD = 0.01; // US$10 per 1,000 searches
+async function callClaude({ session, purpose, system, schema, messages, mock, tag = null, tools = [], toolChoice, rawResponse = false, serverTools = false, meter = null }) {
   const model = config.models[purpose] || config.models.interview;
   const maxTokens = config.maxTokens[purpose] || 4000;
   const L = await effectiveLimits();
@@ -60,7 +61,9 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   const invite = session?.invite_code ? await store.getInvite(session.invite_code) : null;
   // Tool definitions also consume input tokens. Reserve each provider round separately.
   const inputChars = system.length + JSON.stringify(messages).length + JSON.stringify(schema).length + JSON.stringify(tools).length + tools.length * 1500;
-  const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) : 0;
+  // Each web search is paid on top of tokens; reserve the most the tool may run.
+  const searchWorst = tools.reduce((n, t) => n + (String(t.type || '').startsWith('web_search') ? (t.max_uses || 5) : 0), 0) * WEB_SEARCH_USD;
+  const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) + searchWorst : 0;
   const sessionUsd = invite?.budget_usd ?? L.perOnboardingUsd;
   if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : 'daily', 'AI budget reached.');
 
@@ -68,6 +71,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   try {
     const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats } }) : null;
     const started = Date.now();
+    let searches = 0;
     const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, onboarding: session ? 1 : 0, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
     try {
       if (!live) {
@@ -95,10 +99,15 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
         cache_write_tokens: u.cache_creation_input_tokens || 0, cache_read_tokens: u.cache_read_input_tokens || 0,
         cost_usd: costOf(billModel, u), stop_reason: res.stop_reason,
       });
+      searches = u.server_tool_use?.web_search_requests || 0;
+      row.cost_usd += searches * WEB_SEARCH_USD;
       if (res.stop_reason === 'refusal') throw new Error('The AI declined this request.');
       if (res.stop_reason === 'max_tokens') throw new Error('The AI response was cut off. Please try again.');
+      if (res.stop_reason === 'pause_turn') throw new Error('The web search took too long. Please try again.');
       if (rawResponse) return res;
-      const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      // With server tools the answer is the last text block; earlier text sits between the searches.
+      const texts = res.content.filter(b => b.type === 'text').map(b => b.text);
+      const text = serverTools ? (texts.at(-1) || '') : texts.join('');
       try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
     } catch (err) {
       Object.assign(row, { ok: 0, ...aiErrorMetadata(err) });
@@ -109,6 +118,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
       throw err;
     } finally {
       row.ms = Date.now() - started;
+      if (meter) Object.assign(meter, { usd: row.cost_usd, searches, model: row.model });
       await store.logCall(row, reservation).catch(e => console.error('logCall failed', e));
     }
   } finally {
@@ -137,8 +147,11 @@ export function generateFramework(session, history, map, previous, feedback) {
 
 /* Pilot workspace assistant. Costs are logged against the pilot's onboarding (tag) for the admin view,
    but checked only against the monthly and daily limits: the owner's message credits cap each pilot. */
-export async function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock, tools = [], executeTool, maxToolRounds = 3 }) {
-  const args = { session: null, tag: pilotId, purpose, system, schema, messages, mock };
+/* serverTools: Anthropic-run tools (web search) in one call, no lookup loop. meter: an object that gets
+   the call's real cost in US dollars (web searches included) and the number of searches. */
+export async function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock, tools = [], executeTool, maxToolRounds = 3, serverTools = [], meter = null }) {
+  const args = { session: null, tag: pilotId, purpose, system, schema, messages, mock, meter };
+  if (serverTools.length) return callClaude({ ...args, tools: serverTools, serverTools: true });
   if (!tools.length) return callClaude(args);
   if (typeof executeTool !== 'function') throw new Error('Rodo lookups are not configured.');
   if (config.aiMode !== 'live') {
