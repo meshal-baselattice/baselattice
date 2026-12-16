@@ -73,7 +73,7 @@
       section{border-top:2px solid #111;padding-top:14px;margin-top:22px;break-inside:avoid-page}section+section{break-before:page}
       .bar{position:sticky;top:0;display:flex;justify-content:flex-end;padding:10px 0;background:#fff}.bar button{font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
       @media print{.bar{display:none}body{margin:0}}</style></head>
-      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-mark-black.png" alt="BaseLattice"><h1>${c.esc(title)}</h1><p class="meta">Challenging Module · ${list.length} challenge${list.length === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)}</p>${body}</body></html>`);
+      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-wordmark.webp" alt="BaseLattice"><h1>${c.esc(title)}</h1><p class="meta">Challenging Module · ${list.length} challenge${list.length === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)}</p>${body}</body></html>`);
     w.document.close();
   }
   function download(c, list, format, name) {

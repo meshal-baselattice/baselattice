@@ -56,7 +56,7 @@
       .logo{height:40px;margin-bottom:32px}h1{font-size:26px;margin:0 0 18px;color:${doc.color || '#000'}}h2{font-size:17px;margin:26px 0 8px;color:${doc.color || '#000'}}p{margin:0 0 12px}
       .bar{position:sticky;top:0;display:flex;gap:10px;justify-content:flex-end;padding:10px 0;background:#fff}.bar button{font:inherit;padding:8px 16px;border-radius:999px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
       @media print{.bar{display:none}body{margin:0}}</style></head>
-      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-mark-black.png" alt="BaseLattice">${body}</body></html>`);
+      <body><div class="bar"><button onclick="print()">Save as PDF</button></div><img class="logo" src="${location.origin}/admin/assets/bl-wordmark.webp" alt="BaseLattice">${body}</body></html>`);
     w.document.close();
   }
 

@@ -191,7 +191,7 @@ const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class=
    (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
 const RODO_AT = '/admin/assets/';
 const RODO_CHARS = [
-  { key: 'classic', label: 'Classic', note: 'The plush Rodo in mint fur.', art: 'hd', live: 'rodo-hd-medium.webp', portraitArt: 'standard', portrait: 'rodo.webp', own: '#8fc7bd' },
+  { key: 'classic', label: 'Classic', note: 'The new Rodo: the plush bunny. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
   { key: 'christmas', label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
   { key: 'squishy', label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
   { key: 'cupcake', label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
@@ -299,7 +299,7 @@ const PAGES = {
     return `<div class="hm">
       <p class="hm-date">${esc(date)}</p>
       <h1 class="hm-h1">${greetingNow()}, Meshal</h1>
-      <div class="hm-rodo"><img src="/admin/assets/rodo-bun.png" width="320" height="319" alt=""><p class="hm-say">${esc(say)}</p></div>
+      <div class="hm-rodo"><img src="/admin/assets/rodo-bunny-face.webp" width="320" height="320" alt=""><p class="hm-say">${esc(say)}</p></div>
       <section class="hm-hero">
         <h2>Onboard a new client</h2>
         <p>Make their invite link, then send it on WhatsApp, Messages or email. Rodo takes it from there.</p>
@@ -717,7 +717,7 @@ function openMore(trigger, badge = {}) {
   const mods = MODS;
   const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
-  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/bl-mark-white.png" width="893" height="499" alt=""><img class="logo-light" src="/admin/assets/bl-mark-black.png" width="893" height="499" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="menu-body"><div class="more-list">${[...RAIL, ...BUILT_SPACES.map(x => x.key).filter(k => !RAIL.includes(k) && k !== 'chat')].map(k => row(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads & requests' : TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
     <h3 class="more-h">Your modules</h3>
     <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
@@ -1082,7 +1082,8 @@ function castStart() {
   castStop();
   const box = document.querySelector('.adm-login-cast');
   if (!box || typeof window.Rodo !== 'function' || box.dataset.still !== undefined || !matchMedia('(max-width:640px)').matches) return;
-  CAST.push(rodoSeat(box, { follow: false, idle: false }));
+  box.innerHTML = '';
+  CAST.push(new window.Rodo(box, { art: 'hd', picture: RODO_AT + 'rodo-bunny-live.webp', width: box.clientWidth, floor: false, rim: false, snow: false, follow: false, idle: false }));
 }
 function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
 
