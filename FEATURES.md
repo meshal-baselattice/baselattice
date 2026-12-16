@@ -77,6 +77,13 @@ who owns research by default. (Research is admin-only for now.)
 | Homepage opening | Removed on 16 Dec 2026 at the owner's request (B typed into "Baselattice", Rodo popping up). The page opens straight on the hero. | Off |
 | Interview and pilot in the new look | /onboard and /pilot pages: white, charcoal text, burgundy main buttons, new logo; interview chat in ivory and soft burgundy. Extra stylesheets load last (pilot app: tools/make-light-css.mjs rebuilds them after colour changes). New workspaces open in the light look with a burgundy accent (owners can still pick dark). The classic Rodo in the app is now the new HD bunny with blinking, moving eyes. | Built (on test site, pilot app) |
 
+## Learning videos
+
+| Feature | What it does | Status |
+|---|---|---|
+| Onboarding videos with the new logo (17 Dec 2026) | The 10 core videos students watch show the script B icon in the corner and the "Baselattice" wordmark on the title card, the "Up next" card and the thumbnails. Each ends with the wordmark writing itself, then "AI research & strategy". Lesson 02 is the standalone "What is Rodo?" film, with the same changes. Source and build: `points/doc/core-videos` (lesson 02: `points/video-productions/what-is-rodo-v2-white`). Each file stays under 25 MB. Upload with `npm run upload:student-videos[:test]`. | Live (students portal, test and production; onboarding.baselattice.com) |
+| Intro videos with the new logo (17 Dec 2026) | The 4 older intro chapters (What is BaseLattice?, What is Rodo?, How Rodo helps, Set up your business) show the white "Baselattice" wordmark: in the corner of each scene, as the heading on the company card, and in the classroom header. Built in `points/doc/video-classroom-v2`. They are no longer in the syllabus but are still published. | Live (onboarding.baselattice.com) |
+
 ## Already live (keep these)
 
 - Admin Clients page is one searchable list (stage, open requests, cost this month); challenge businesses fold away. A client opens as a sheet with key facts and two buttons on top (Ask Rodo how it went, Open workspace), the AI comment, and the rest folded: workspace and credits, what they want, modules, chat and plan, Rodo behind the scenes, contract, challenge business. *(built 2026-12-16)*
