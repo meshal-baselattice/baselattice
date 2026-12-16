@@ -22,6 +22,8 @@ const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...ext
 export const TRACKS = {
   qa: {
     key: 'qa', label: 'QA', name: 'QA · test as a real customer',
+    role: 'AI Quality Assurance Intern', day_rate_inr: 1500,
+    skills: ['Testing an AI product end to end', 'Writing clear, repeatable bug reports', 'Judging AI answers for accuracy and clarity', 'Working in daily standups with an AI teammate'],
     purpose: 'Use BaseLattice the way a real business owner would. Follow real situations from start to finish, find what breaks or confuses, and report each bug clearly enough that someone else can repeat it.',
     outcome: 'By Friday: at least 10 clear bug reports, each with steps, what you expected and what happened.',
     log: {
@@ -40,6 +42,8 @@ export const TRACKS = {
   },
   content: {
     key: 'content', label: 'Content', name: 'Content research · Instagram',
+    role: 'AI Marketing Intern', day_rate_inr: 1200,
+    skills: ['Researching AI-made short videos and what makes them work', 'Spotting the AI tools behind content', 'Writing hooks and reel ideas', 'Working in daily standups with an AI teammate'],
     purpose: 'Use your BaseLattice access to understand what we sell, then study Instagram: find reels that work, work out which AI tool made them, what they show and what the hook is. Ask Muse and learn how to make better videos for us.',
     outcome: 'By Friday: 20 researched reels in your log, the 5 best hooks, and 3 reel ideas for BaseLattice.',
     log: {
@@ -59,6 +63,8 @@ export const TRACKS = {
   },
   tech: {
     key: 'tech', label: 'Tech', name: 'Tech',
+    role: 'AI Engineering Intern', day_rate_inr: 2000,
+    skills: ['How an AI assistant is built into a real product', 'Reading and changing a Node.js codebase', 'Testing and shipping a change safely', 'Working in daily standups with an AI teammate'],
     purpose: 'Learn how BaseLattice is built: the apps, the data, how Rodo uses AI, and how a change goes from a laptop to test to live. Take small, clear tasks and write down what you find.',
     outcome: 'By Friday: the app running on your computer, one small change made and explained, and your tech notes.',
     log: {
@@ -73,6 +79,12 @@ export const TRACKS = {
   },
 };
 export const TRACK_KEYS = Object.keys(TRACKS);
+
+/* Internship pay: each area has a rate for a full 8-hour day, in Indian rupees. The hourly rate is
+   that divided by 8. The offer letter estimates the total from the student's own dates and daily
+   hours (working days, Monday to Friday, less lunch); the final amount follows the hours clocked
+   in the portal. */
+export const PAY = { currency: 'INR', fullDayHours: 8 };
 
 /* Week one, day by day (1 = Monday). Every area starts with the onboarding videos. */
 const ONBOARDING = [

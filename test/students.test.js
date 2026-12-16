@@ -149,3 +149,79 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/me')).status, 401);
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 400);
 });
+
+test('students: offer letter on setup, end-of-day thanks, completion with certificate and contribution report', async () => {
+  const { offerFor, workingDays, readDocToken } = await import('../server/students-docs.js');
+  // Pay: the area's rate for an 8-hour day, divided by 8, times the student's own hours and working days.
+  assert.equal(workingDays('2027-01-04', '2027-01-15'), 10, 'two working weeks');
+  const o = offerFor({ track: 'tech', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 });
+  assert.equal(o.role, 'AI Engineering Intern');
+  assert.equal(o.hourly_rate, 250);
+  assert.equal(o.daily_hours, 7.5);
+  assert.equal(o.daily_pay, 1875);
+  assert.equal(o.estimated_total, 18750);
+  assert.equal(offerFor({ track: 'qa', join_date: '2027-01-04', end_date: '2027-01-04', start_time: '09:00', end_time: '17:00', lunch_minutes: 0 }).hourly_rate, 187.5);
+  assert.equal(offerFor({ track: 'content', join_date: '2027-01-04', end_date: '2027-01-04', start_time: '09:00', end_time: '17:00', lunch_minutes: 0 }).estimated_total, 1200, 'a full 8-hour day is the day rate');
+  assert.equal(readDocToken('offer.abcdefgh12.forged'), null);
+
+  const a = client(MAC, '198.51.100.40');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'lina@example.com', name: 'Lina Rao', track: 'content' })).body;
+  const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
+  assert.equal((await a(`/api/admin/students/${id}/offer`, {})).status, 409, 'no offer before setup');
+
+  const s = client(MAC, '198.51.100.41');
+  assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  const me = (await s('/api/student/me')).body;
+  assert.equal(me.student.offer.role, 'AI Marketing Intern');
+  assert.equal(me.student.offer.hourly_rate, 150);
+  assert.equal(me.student.offer_delivery.sent, false, 'email off in tests');
+  assert.deepEqual(me.documents.map(d => d.kind), ['offer']);
+
+  // The offer letter opens from its private link on any device, without signing in.
+  const phone = client(IPHONE, '198.51.100.42');
+  const offerToken = new URL(me.documents[0].link).searchParams.get('doc');
+  const doc = (await phone(`/api/student/doc/${encodeURIComponent(offerToken)}`)).body.document;
+  assert.equal(doc.kind, 'offer');
+  assert.equal(doc.name, 'Lina Rao');
+  assert.equal(doc.offer.money.hourly_rate, '₹150');
+  assert.equal(doc.email, undefined, 'never the email');
+  assert.equal((await phone(`/api/student/doc/${encodeURIComponent(offerToken.replace(/.$/, c => c === 'a' ? 'b' : 'a'))}`)).status, 404);
+  assert.equal((await phone(`/api/student/doc/${encodeURIComponent(offerToken.replace('offer.', 'certificate.'))}`)).status, 404, 'a link is for one document');
+
+  // End of day: the note is sent, and the thank-you email never holds it up.
+  await s('/api/student/clock', { action: 'in' });
+  const eod = await s('/api/student/chat/submit', { mode: 'eod', summary: { did: 'Logged 6 reels', learned: 'Hooks in the first second', blockers: '', tomorrow: 'More reels' } });
+  assert.equal(eod.status, 200);
+
+  // Completion: report, certificate, links.
+  const done = (await a(`/api/admin/students/${id}/complete`, {})).body;
+  assert.equal(done.completion.role, 'AI Marketing Intern');
+  assert.match(done.completion.certificate_no, /^BL-INT-\d{4}-[A-Z0-9]{6}$/);
+  assert.ok(done.completion.report.summary.length > 10);
+  assert.ok(done.completion.report.skills.length >= 1);
+  assert.equal(done.completion.stats.notes, 1);
+  assert.equal((await a(`/api/admin/students/${id}/complete`, {})).status, 409, 'asks before issuing again');
+  const cert = (await phone(`/api/student/doc/${encodeURIComponent(new URL(done.certificate).searchParams.get('doc'))}`)).body.document;
+  assert.equal(cert.completion.certificate_no, done.completion.certificate_no);
+  const rep = (await phone(`/api/student/doc/${encodeURIComponent(new URL(done.report).searchParams.get('doc'))}`)).body.document;
+  assert.equal(rep.kind, 'report');
+  assert.deepEqual((await s('/api/student/me')).body.documents.map(d => d.kind), ['offer', 'certificate', 'report']);
+  const detail = (await a(`/api/admin/students/${id}`)).body;
+  assert.equal(detail.pay.role, 'AI Marketing Intern');
+  assert.ok(detail.documents.certificate);
+});
+
+test('students: the new emails render in the white design', async () => {
+  const m = await import('../server/mail.js');
+  const offer = { role: 'AI Engineering Intern', track: 'Tech', join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, full_day_hours: 8, money: { day_rate: '₹2,000', hourly_rate: '₹250', daily_pay: '₹1,875', estimated_total: '₹18,750' } };
+  const w = m.renderStudentWelcome({ name: 'lina', offer, link: 'https://s/?doc=x', portal: 'https://s' });
+  assert.match(w.subject, /Welcome on board, Lina/);
+  assert.match(w.html, /₹18,750/);
+  assert.match(w.html, /bl-email-wordmark\.png/);
+  assert.match(w.html, /prefers-color-scheme:dark/);
+  assert.match(m.renderStudentDayThanks({ name: 'lina', date: '2027-01-08', did: 'x', learned: 'y', worked_minutes: 450 }).html, /See you on Monday/);
+  const c = m.renderStudentCompletion({ name: 'lina', role: 'AI Engineering Intern', from: '2027-01-04', to_date: '2027-01-15', stats: { days_present: 10, hours: 75, notes: 10, tasks_done: 8, log_entries: 5, log_label: 'Tech notes' }, report: { summary: 'S', highlights: ['Fixed a bug.'], skills: ['AI'], thanks: 'Thank you.' }, certificate: 'https://s/?doc=c', contribution: 'https://s/?doc=r' });
+  assert.match(c.subject, /certificate/);
+  assert.match(c.html, /View your certificate/);
+});

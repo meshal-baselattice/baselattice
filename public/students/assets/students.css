@@ -176,3 +176,64 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 
 @media (max-width:1100px){.cols{grid-template-columns:1fr}.weekdays{grid-template-columns:repeat(3,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:820px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.main{padding:22px}}
+
+/* ---------- documents: offer letter, certificate, contribution report (any device, prints to A4) ---------- */
+.doc-links{display:flex;flex-wrap:wrap;gap:10px}
+.doc{min-height:100vh;background:#f1eeea;padding:0 0 48px}
+.doc-wait{padding:80px 20px;text-align:center;color:var(--mute)}
+.doc-error{max-width:420px;margin:0 auto;padding:90px 24px;text-align:center}.doc-error img{margin:0 auto 14px}.doc-error h1{font-size:24px;margin-bottom:8px}.doc-error p{color:var(--mute)}
+.doc-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(16px,calc(50% - 397px));background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
+.doc-bar .btn{padding:9px 16px;font-size:14px}
+.sheet{width:min(794px,calc(100% - 24px));min-height:1123px;margin:24px auto 0;background:#fff;padding:64px 72px 48px;box-shadow:0 18px 50px -28px rgba(27,20,22,.35);border-radius:4px;display:flex;flex-direction:column;font-size:14.5px;line-height:1.65;color:#2b2427}
+.sheet p{margin:0 0 14px}.sheet h2{font-size:15px;margin:22px 0 8px;color:var(--ink)}.sheet ul{margin:0 0 14px;padding-left:20px}.sheet li{margin:0 0 5px}
+.doc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:22px;margin-bottom:34px;border-bottom:1px solid var(--line)}
+.doc-head img{height:34px;width:auto}
+.doc-meta{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font:500 11px/1.5 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.doc-meta span:first-child{color:var(--wine)}
+.doc-title{font-size:30px;margin:0 0 20px;color:var(--ink)}
+.doc-sub{margin:-12px 0 20px!important;color:var(--mute)}
+.doc-lead{font-size:16px;line-height:1.7;color:var(--ink)}
+.doc-terms{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:14px}
+.doc-terms th{width:34%;text-align:left;font-weight:500;color:var(--mute);padding:10px 14px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.doc-terms td{padding:10px 0;border-bottom:1px solid var(--line);color:var(--ink)}
+.doc-terms tr.total th,.doc-terms tr.total td{border-bottom:0;padding-top:14px;font-weight:600;color:var(--wine);font-size:15.5px}
+.doc-small{font-size:12.5px;color:var(--mute)}
+.doc-nums{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:8px 0 10px}
+.doc-nums div{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:14px 12px}
+.doc-nums b{display:block;font-size:22px;letter-spacing:-.02em;color:var(--ink)}.doc-nums span{font-size:12px;color:var(--mute)}
+.doc-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.doc-chips span{padding:6px 12px;border-radius:999px;background:var(--wine-soft);color:var(--wine);font-size:13px;font-weight:500}
+.doc-thanks{margin-top:22px!important;font-size:15.5px;color:var(--ink);font-weight:500}
+.doc-foot{margin-top:auto;padding-top:40px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.doc-sign,.doc-accept{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mute)}
+.doc-sign b,.doc-accept b{color:var(--ink);font-size:14px}
+.doc-sign-line{width:200px;border-top:1px solid var(--ink);margin-bottom:8px}
+.doc-accept{align-items:flex-end;text-align:right}
+.doc-site{margin:22px 0 0!important;font:500 11px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#a39a9d;text-align:center}
+/* the certificate: landscape A4 */
+.cert{width:min(1123px,calc(100% - 24px));aspect-ratio:1123/794;margin:24px auto 0;background:#fffdfa;padding:26px;box-shadow:0 18px 50px -28px rgba(27,20,22,.35);border-radius:4px}
+.cert-frame{height:100%;border:2px solid var(--wine);outline:1px solid var(--wine);outline-offset:-10px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:46px 70px 34px;background:radial-gradient(ellipse at top,rgba(128,0,32,.05),transparent 60%)}
+.cert-logo{height:40px;width:auto;margin-bottom:26px}
+.cert-kicker{font:500 13px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.32em;text-transform:uppercase;color:var(--wine);margin:0 0 22px}
+.cert-line{margin:0;color:#5c5357;font-size:15.5px}
+.cert-name{font-family:Parisienne,"Snell Roundhand",cursive;font-size:64px;line-height:1.15;color:var(--ink);margin:6px 0 4px;padding:0 30px 4px;border-bottom:1px solid #d9cfd2}
+.cert-role{font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--wine);margin:8px 0 10px}
+.cert-skills{margin:16px 0 0;font-size:12.5px;color:var(--mute)}.cert-skills i{font-style:normal;margin:0 10px;color:#c9b9be}
+.cert-foot{margin-top:auto;width:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:20px}
+.cert-meta{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;color:var(--mute);text-align:left}.cert-meta b{font-family:"Geist Mono",ui-monospace,monospace;color:var(--ink);font-size:13px}
+.cert-seal{width:74px;height:74px;border-radius:50%;border:1px solid #e3d6da;padding:8px;background:#fff}
+.cert-foot .doc-sign{align-items:flex-end;text-align:right}
+@media (max-width:820px){
+  .sheet{padding:36px 24px 32px;min-height:0}.doc-head img{height:26px}.doc-title{font-size:24px}.doc-nums{grid-template-columns:repeat(2,1fr)}
+  .doc-foot{flex-direction:column;align-items:flex-start}.doc-accept{align-items:flex-start;text-align:left}
+  .cert{aspect-ratio:auto;padding:12px}.cert-frame{padding:30px 18px 24px}.cert-name{font-size:42px;padding:0 6px 4px}.cert-role{font-size:19px}
+  .cert-foot{grid-template-columns:1fr;justify-items:center;gap:14px;margin-top:26px}.cert-meta,.cert-foot .doc-sign{align-items:center;text-align:center}
+}
+@media print{
+  html,body,.doc{background:#fff!important}
+  .doc{padding:0}.doc-bar{display:none}
+  .sheet,.cert{margin:0;box-shadow:none;border-radius:0;width:auto}
+  .sheet{width:210mm;min-height:297mm;padding:22mm 22mm 16mm}
+  .cert{width:297mm;height:210mm;aspect-ratio:auto;padding:9mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
