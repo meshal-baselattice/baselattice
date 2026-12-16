@@ -51,7 +51,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   // Desktop only: a phone is refused before anything else.
   const phone = client(IPHONE, '198.51.100.21');
   const refused = await phone(`/api/student/invite?token=${token2}`);
-  assert.equal(refused.status, 403);
+  assert.equal(refused.status, 400);
   assert.equal(refused.body.code, 'desktop_only');
 
   const s = client(MAC, '198.51.100.22');
@@ -102,7 +102,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   const renamed = (await s(`/api/student/tasks/${assigned.id}`, { title: 'renamed' })).body.task;
   assert.equal(renamed.title, assigned.title, 'assigned tasks keep their title');
   assert.ok(renamed.done_at, 'and stay ticked');
-  assert.equal((await s(`/api/student/tasks/${assigned.id}`, { remove: true })).status, 403);
+  assert.equal((await s(`/api/student/tasks/${assigned.id}`, { remove: true })).status, 400);
   const own = (await s('/api/student/tasks', { title: 'Try Safari' })).body.task;
   assert.equal(own.source, 'self');
   assert.equal((await s(`/api/student/tasks/${own.id}`, { remove: true })).body.removed, true);
@@ -147,5 +147,5 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/me')).status, 200);
   await a(`/api/admin/students/${id}`, { status: 'ended' });
   assert.equal((await s('/api/student/me')).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 403);
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 400);
 });

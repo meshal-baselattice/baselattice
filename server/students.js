@@ -91,7 +91,7 @@ async function sessionStudent(req) {
    site send a Mac user agent; the page itself catches those (touch screen with no mouse). */
 export const MOBILE_UA = /Mobi|Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i;
 const desktopOnly = (req, res, next) => (MOBILE_UA.test(req.get('user-agent') || '')
-  ? res.status(403).json({ error: 'The students portal opens on a laptop or desktop computer only.', code: 'desktop_only' })
+  ? res.status(400).json({ error: 'The students portal opens on a laptop or desktop computer only.', code: 'desktop_only' })
   : next());
 
 /* ---------- students ---------- */
@@ -381,7 +381,7 @@ export function installStudentRoutes({ app }) {
     const s = await getStudent(await studentForEmail(req.body?.email));
     const ok = await checkPassword(String(req.body?.password || ''), s?.pass);
     if (!s || !ok) fail(401, 'Wrong email or password.');
-    if (s.status !== 'active') fail(403, s.status === 'ended' ? 'Your access to the students portal has ended.' : 'Open the invite link in your email first.');
+    if (s.status !== 'active') fail(400, s.status === 'ended' ? 'Your access to the students portal has ended.' : 'Open the invite link in your email first.');
     setSession(res, s);
     return { ok: true };
   }));
@@ -415,7 +415,7 @@ export function installStudentRoutes({ app }) {
     if (!t) fail(404, 'Task not found.');
     // Students tick tasks; they edit or remove only the ones they added themselves.
     const b = req.body || {};
-    if (b.remove) { if (t.source !== 'self') fail(403, 'Only tasks you added can be removed.'); await deleteTask(req.student.id, t.id); return { removed: true }; }
+    if (b.remove) { if (t.source !== 'self') fail(400, 'Only tasks you added can be removed.'); await deleteTask(req.student.id, t.id); return { removed: true }; }
     const allowed = t.source === 'self' ? b : ('done' in b ? { done: b.done } : {});
     return { task: await editTask(req.student.id, t.id, allowed) };
   }));
