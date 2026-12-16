@@ -68,6 +68,15 @@ who owns research by default. (Research is admin-only for now.)
 
 ---
 
+## Website
+
+| Feature | What it does | Status |
+|---|---|---|
+| New BL theme, business look (16 Dec 2026) | White pages, charcoal text, ivory bands, burgundy buttons (brand kit Option 1); the Parisienne "Baselattice" logo and B icons; "Rodo" in plain text. Homepage rebuilt: hero, What Rodo helps with, How it works, Examples, Sample plans, Questions, closing band. Every website page has the look: About, Sample plans, Story, Start, Join, Privacy, Terms and 404 (Start, Privacy and Terms get it from a website-only light stylesheet over the shared dark styles, so the pilot and admin apps are unchanged). | Built (on test site) |
+| Live Rodo with expressions | Rodo rig rebuilt from the new high-resolution picture (rodo/incoming/rodo-hd-full.jpg): five moving parts at 2× sharpness, printed face replaced with fur so the live face draws on top. Hero: he keeps thinking, with a thought bubble that changes every few seconds, and smiles when a button is hovered. How it works: each step has its own expression and a short line. Still when reduce motion is on; pauses off screen. | Built (on test site) |
+| Homepage opening | Removed on 16 Dec 2026 at the owner's request (B typed into "Baselattice", Rodo popping up). The page opens straight on the hero. | Off |
+| Interview and pilot in the new look | /onboard and /pilot pages: white, charcoal text, burgundy main buttons, new logo; interview chat in ivory and soft burgundy. Extra stylesheets load last (pilot app: tools/make-light-css.mjs rebuilds them after colour changes). New workspaces open in the light look with a burgundy accent (owners can still pick dark). The classic Rodo in the app is now the new HD bunny with blinking, moving eyes. | Built (on test site, pilot app) |
+
 ## Already live (keep these)
 
 - Admin Clients page is one searchable list (stage, open requests, cost this month); challenge businesses fold away. A client opens as a sheet with key facts and two buttons on top (Ask Rodo how it went, Open workspace), the AI comment, and the rest folded: workspace and credits, what they want, modules, chat and plan, Rodo behind the scenes, contract, challenge business. *(built 2026-12-16)*

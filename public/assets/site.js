@@ -93,24 +93,26 @@ previewTabs.forEach((tab, index) => {
 // The extra-work calculator now lives on the sample page (calc.js).
 
 if ('IntersectionObserver' in window && $('mobile-start')) {
+  // Pages whose hero has its own button: the bar waits until that button scrolls away (phones too).
+  const heroActions = document.querySelector('.bz-actions') || document.querySelector('.hero2-actions');
+  const heroHasButton = !!document.querySelector('.bz-actions');
   let heroVisible = true;
   let footerVisible = false;
   const stickyStart = $('mobile-start');
   // Phones: the bar is the page's one call to action, shown from the first screen (the hero has no button).
   const phone = matchMedia('(max-width: 639px)');
-  const updateStickyStart = () => { stickyStart.hidden = (heroVisible && !phone.matches) || footerVisible || !mobileNav.hidden; };
+  const updateStickyStart = () => { stickyStart.hidden = (heroVisible && (heroHasButton || !phone.matches)) || footerVisible || !mobileNav.hidden; };
   phone.addEventListener('change', updateStickyStart);
   const heroObserver = new IntersectionObserver(entries => {
     heroVisible = entries[0].isIntersecting;
     updateStickyStart();
   }, { threshold: 0 });
-  const heroActions = document.querySelector('.hero2-actions');
   if (heroActions) heroObserver.observe(heroActions);
   const footerObserver = new IntersectionObserver(entries => {
     footerVisible = entries[0].isIntersecting;
     updateStickyStart();
   }, { threshold: 0 });
-  const closing = document.querySelector('.closing-section');
+  const closing = document.querySelector('.closing-section, .bz-closing');
   if (closing) footerObserver.observe(closing);
   updateStickyStart();
   new MutationObserver(updateStickyStart).observe(mobileNav, { attributes: true, attributeFilter: ['hidden'] });

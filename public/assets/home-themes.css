@@ -1,3 +1,2 @@
-/* Homepage character presentation in the selected dark palette. */
-body.marketing{--rodo-grid-ink:255 255 255;--lattice-ink:255 255 255;--rodo-name-color:#9cbdb7}
-.marketing .rodo-hero-name .rodo-word{color:var(--rodo-name-color);margin-inline-start:.14em}
+/* Homepage: no decorative grid; Rodo's name is plain text in the business look. */
+body.marketing{--rodo-grid-ink:61 61 61;--lattice-ink:61 61 61;--rodo-name-color:inherit}
