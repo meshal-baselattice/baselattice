@@ -11,7 +11,14 @@ import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
 const hex2 = n => n.toString(16).padStart(2, '0');
-const COLOR = { ff453a: 'c62828', ff3b30: 'c62828', '30d158': '1e8e3e', '34c759': '1e8e3e', '34d399': '059669', ffd60a: 'b26a00', ff9f0a: 'b26a00' };
+// Non-grey colours made for a dark page: mint accents become burgundy, dark green panels a soft
+// burgundy tint, bright warning colours their darker light-page versions.
+const COLOR = { ff453a: 'c62828', ff3b30: 'c62828', ff5a4e: 'c62828', ff8a80: 'c62828', ff9d8a: 'c62828', e5735f: 'c62828',
+  '30d158': '1e8e3e', '34c759': '1e8e3e', '34c779': '1e8e3e', '34d399': '059669', ffd60a: 'b26a00', ff9f0a: 'b26a00', e6b450: 'b26a00', eab27f: 'b26a00',
+  '9cbdb7': '800020', '9ed8cc': '800020', b3d0ca: '800020', '9fd3c9': '800020', '8fb8b0': '800020', '55c597': '800020', '3fb68b': '800020', '8fc7bd': '800020',
+  '0f1f19': 'f5e9ed', '0b1513': 'f5e9ed', '04140b': 'f5e9ed', '1f3d27': 'f5e9ed', '2d3638': 'f6f4f0',
+  '23463a': 'ecd6de', '3d6e5c': 'ecd6de', '2f5f3b': 'ecd6de', '5a2420': 'fdecea', '3a1d18': 'fdecea', '2a0705': 'fdecea' };
+const RGB = { '156,189,183': '128,0,32', '158,216,204': '128,0,32', '160,214,204': '128,0,32', '48,209,88': '30,142,62', '255,157,138': '198,40,40', '236,178,130': '178,106,0' };
 const isGrey = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b) <= 8;
 // Dark surfaces become white or a soft grey; light text becomes charcoal.
 const mapGrey = v => (v >= 0x60 ? Math.round(0x18 + (255 - v) * 0.9) : v <= 10 ? 255 : Math.round(255 - v * 0.75));
@@ -30,12 +37,15 @@ function mapValue(val) {
   });
   val = val.replace(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*([,/]\s*[\d.]+%?\s*)?\)/g, (m, r, g, b, a) => {
     r = +r; g = +g; b = +b;
+    const key = `${r},${g},${b}`;
+    if (RGB[key]) { n++; return `rgba(${RGB[key]},${a ? a.replace(/^[,/]\s*/, '').trim() : '1'})`; }
     if (!isGrey(r, g, b)) return m;
     if (r + g + b === 0 && a) return m;             // shadows stay
     const v = mapGrey(Math.round((r + g + b) / 3)); n++;
     const alpha = a ? a.replace(/^[,/]\s*/, '').trim() : '1';
     return `rgba(${v},${v},${v},${alpha})`;
   });
+  val = val.replace(/rgba\(0,\s*0,\s*0,\s*([\d.]+)\)/g, (m, a) => { if (+a <= .2) return m; n++; return `rgba(0,0,0,${(+a * .22).toFixed(3)})`; });
   val = val.replace(/(^|[\s,(])(white|black)(?=$|[\s,);!])/gi, (m, pre, w) => { n++; return pre + (w.toLowerCase() === 'white' ? '#181818' : '#ffffff'); });
   return n ? val : null;
 }

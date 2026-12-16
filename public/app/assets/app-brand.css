@@ -22,8 +22,34 @@ body:not(.ws-mode).interview-page .iv .say.me.tail::before{background:#f5e9ed}
 body:not(.ws-mode).interview-page .iv .say-chips .skip-q{background:#fff;border-color:#d8d4ce;color:#181818}
 body:not(.ws-mode).interview-page .iv .say-chips .skip-q:hover{background:#f6f4f0;border-color:#c9c4bc}
 body:not(.ws-mode).interview-page .iv .composer,body:not(.ws-mode) .chat-foot{background:#fff}
-body:not(.ws-mode).interview-page .iv .composer .rz{background:#fff;border:1px solid #d8d4ce}
-body:not(.ws-mode).interview-page .iv .composer .rz:focus-within{border-color:#800020}
-body:not(.ws-mode).interview-page .iv .composer .rz textarea{background:#fff;border-color:transparent}
+body:not(.ws-mode).interview-page .iv .composer .rz{background:transparent;border:0}
+body:not(.ws-mode).interview-page .iv .composer .rz textarea{background:#fff;border:1px solid #d8d4ce;color:#181818}
+body:not(.ws-mode).interview-page .iv .composer .rz textarea:focus{border-color:#800020}
 body:not(.ws-mode).onboarding-page .chat-foot .gen.gen-ai{background:#f6f4f0}
 body:not(.ws-mode).onboarding-page .msg,body:not(.ws-mode).onboarding-page .say.ai{background:#f6f4f0}
+
+/* Main buttons on the interview sheets and the pilot "ready" screen. */
+body:not(.ws-mode) .dk-go,body:not(.ws-mode) .sp-go,body:not(.ws-mode) .dk-sheet .dk-acts .dk-go,body:not(.ws-mode) .dk-sheet .dk-acts .dk-go.dk-yes,body:not(.ws-mode) .dk-ready .dk-acts .dk-go,body:not(.ws-mode) .dk-sheet .dk-acts .dk-go:not(.dk-magic):not(.dk-yes),body:not(.ws-mode).onboarding-page .consent-bar .btn,body:not(.ws-mode) .pilot-ready-actions .btn:not(.ghost),body:not(.ws-mode) .rz-go,body:not(.ws-mode).interview-page .iv .composer .rz .rz-go,body:not(.ws-mode) .dk-comp .rz-go{background:#800020!important;color:#fff!important;border-color:#800020}
+body:not(.ws-mode) .dk-go:hover:not(:disabled),body:not(.ws-mode) .sp-go:hover:not(:disabled),body:not(.ws-mode) .rz-go:hover:not(:disabled){background:#6e1530!important;box-shadow:0 0 0 4px rgba(128,0,32,.12)!important}
+body:not(.ws-mode) .rz-go:disabled,body:not(.ws-mode).interview-page .iv .composer .rz .rz-go:disabled{background:#e4e1dc!important;color:#8a8a8a!important}
+body:not(.ws-mode) .sp-agree input,body:not(.ws-mode) .dk-todo input{accent-color:#800020}
+body:not(.ws-mode) .iv-head-t b,body:not(.ws-mode) .iv-head-t b *{color:#181818!important}
+body:not(.ws-mode).onboarding-page{color-scheme:light}
+body:not(.ws-mode) .iv-create,body:not(.ws-mode).interview-page .iv .iv-create.iv-magic{background:#800020!important;color:#fff!important;border:0!important;box-shadow:0 6px 20px -10px rgba(128,0,32,.5)}
+body:not(.ws-mode) .iv-create:hover,body:not(.ws-mode).interview-page .iv .iv-create.iv-magic:hover{background:#6e1530!important}
+body:not(.ws-mode) .iv-create:focus-visible{outline:2px solid #800020}
+body:not(.ws-mode) .rz,body:not(.ws-mode) .rz:focus-within{box-shadow:none!important}
+body:not(.ws-mode).interview-page .iv .composer .rz textarea:focus{box-shadow:0 0 0 3px rgba(128,0,32,.10)}
+body:not(.ws-mode) .dk-attach.dk-look{background:transparent}
+body:not(.ws-mode) .dk-sheet .dk-acts .dk-go.dk-magic{background:#800020!important;color:#fff!important;border:0!important}
+body:not(.ws-mode) .dk-sheet .dk-acts .dk-go.dk-magic:hover{background:#6e1530!important}
+
+/* Workspace, light look with the default accent: burgundy instead of near-black. */
+.ws[data-theme="light"][data-accent="mono"]{--accent:#800020;--on-accent:#fff;--accent-soft:rgba(128,0,32,.09)}
+/* "Workspace is ready": soft burgundy rings instead of grey, burgundy tick. */
+body:not(.ws-mode) .pr-burst,body:not(.ws-mode) .pr-burst::before{background:radial-gradient(circle at 50% 50%,rgba(128,0,32,.06) 0 60px,transparent 61px),radial-gradient(circle at 50% 50%,rgba(128,0,32,.035) 0 94px,transparent 95px)!important}
+body:not(.ws-mode) .pr-check{background:#800020;color:#fff}
+body:not(.ws-mode) .pr-hero .pr-check{border-color:#fff}
+body:not(.ws-mode) .pilot-ready{border:1px solid #e4e1dc;background:#fff}
+.ws .rodo-word{font:inherit!important;letter-spacing:inherit!important}
+body:not(.ws-mode) .dk-ready .pilot-ready{border:0;background:transparent}
