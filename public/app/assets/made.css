@@ -33,6 +33,12 @@
 .mf-field { display: flex; flex-direction: column; gap: 5px; }
 .mf-field label { font-size: 13px; font-weight: 600; }
 .mf-field small, .mf-check small { color: var(--faint); font-size: 12px; }
+/* Module form fields look like the workspace's own forms (.ws-f). Without this the shared onboarding
+   rule (.onboarding-page input: #101010) reached them, so typed text was dark on dark in the light look. */
+.ws .mf-field input:not([type=checkbox]):not([type=radio]), .ws .mf-field select, .ws .mf-field textarea { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; padding: 10px 12px; box-shadow: none; }
+.ws .mf-field input:focus, .ws .mf-field select:focus, .ws .mf-field textarea:focus { border-color: var(--accent); outline: none; }
+.ws .mf-field input[type=date] { color-scheme: dark; }
+.ws[data-theme="light"] .mf-field input[type=date] { color-scheme: light; }
 .mf-field textarea { min-height: 96px; }
 .mf-check { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; padding-top: 22px; }
 .mf-check input { width: auto; }

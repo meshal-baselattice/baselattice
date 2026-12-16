@@ -6,9 +6,11 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const para = t => String(t || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
-  const KIND_ORDER = ['module', 'workflow', 'report', 'question', 'access', 'open_question', 'file'];
-  const KIND_LABEL = { module: 'Modules', workflow: 'Workflows', report: 'Reports', question: 'Questions for Rodo', access: 'Team and access', open_question: 'Still to clarify', file: 'Bulk import plan' };
-  const KIND_ONE = { module: 'Module', workflow: 'Workflow', report: 'Report', question: 'Question for Rodo', access: 'Team and access', open_question: 'Still to clarify', file: 'File to bring in' };
+  /* Every kind the interview notes (REQ_KINDS in server/requirements.js). A kind missing here was never
+     shown for checking, so its notes stayed unchecked (17 Dec 2026: rules, data sources, integrations). */
+  const KIND_ORDER = ['module', 'workflow', 'rule', 'document', 'report', 'question', 'access', 'data_source', 'integration', 'open_question', 'file'];
+  const KIND_LABEL = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules', document: 'Documents', report: 'Reports', question: 'Questions for Rodo', access: 'Team and access', data_source: 'Where your records come from', integration: 'Connections to other systems', open_question: 'Still to clarify', file: 'Bulk import plan' };
+  const KIND_ONE = { module: 'Module', workflow: 'Workflow', rule: 'Business rule', document: 'Document', report: 'Report', question: 'Question for Rodo', access: 'Team and access', data_source: 'Where records come from', integration: 'Connection', open_question: 'Still to clarify', file: 'File to bring in' };
   const SYSTEM_ORDER = ['erp', 'crm', 'projects', 'team', 'pa'];
   const touch = () => matchMedia('(hover: none)').matches;
 

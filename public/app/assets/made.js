@@ -107,7 +107,7 @@
   const face = size => (window.Voice?.avatar ? Voice.avatar(size, 'thinking') : A.avatar(size));
   function talk() {
     const items = V?.agreed || [];
-    const n = items.length;
+    const n = V?.agreedCount ?? items.length; // the server sends at most 30 titles, and the full count
     return [
       [0, designAsk ? `Got it: “${designAsk}”. Let me work out the best way to do that.` : `I’m reading the ${n || ''} thing${n === 1 ? '' : 's'} we agreed in the interview.`.replace('  ', ' '), true],
       [4, 'Now I’m working out which modules you need and what each one should keep.'],

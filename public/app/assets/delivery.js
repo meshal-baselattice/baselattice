@@ -67,7 +67,9 @@
   /* ---------- Data ---------- */
   function dataPage() {
     const d = D.data; if (!d) return '<p class="ws-lede">Loading…</p>';
-    const word = m => m.gate.length ? (m.data?.status === 'integration' ? badge('With the team', 'wait') : m.data?.status === 'importing' ? badge('Import pending', 'wait') : badge('Choose data setup', 'warn')) : badge('Live', 'ok');
+    // "Live" only when the module is on: data set up for a module still in preview or with the team is not live.
+    const state = m => m.status === 'ACTIVE' ? badge('Live', 'ok') : ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'].includes(m.status) ? badge('In preview', 'wait') : m.status === 'READY' ? badge('Ready', 'ok') : badge('With the team', 'wait');
+    const word = m => m.gate.length ? (m.data?.status === 'integration' ? badge('With the team', 'wait') : m.data?.status === 'importing' ? badge('Import pending', 'wait') : badge('Choose data setup', 'warn')) : state(m);
     const card = m => `<section class="dl-card"><div class="dl-row"><h3>${esc(m.name)}</h3>${word(m)}</div>
       ${m.gate.map(g => `<p class="dl-gate">${esc(g)}</p>`).join('')}
       ${m.data?.status === 'needed' ? `<p>How should your existing ${esc(m.name.toLowerCase())} come in?</p><div class="dl-chips" role="group" aria-label="Data setup for ${esc(m.name)}">
@@ -172,10 +174,10 @@
     const on = (sel, fn) => main.querySelectorAll(sel).forEach(el => el.addEventListener('click', e => { e.preventDefault(); fn(el, e); }));
     on('[data-dl=approve]', () => act('approve', async () => { D.scope = await A.call('/api/ws/scope/approve', {}); A.toast(`Approved as version ${D.scope.version}.`); }));
     on('[data-dl=news-off]', () => act('news', async () => { await A.call('/api/ws/notices/settings', { news: false }); D.news = { off: true, items: [] }; }));
-    on('[data-dl=setup]', el => act('setup', async () => { await A.call(`/api/ws/data/setup/${el.dataset.key}`, { mode: el.dataset.mode }); D.data = await A.call('/api/ws/data'); if (el.dataset.mode === 'import') imp = { key: el.dataset.key, entity: D.data.modules.find(m => m.key === el.dataset.key)?.entities[0]?.key }; }));
+    on('[data-dl=setup]', el => act('setup', async () => { await A.call(`/api/ws/data/setup/${el.dataset.key}`, { mode: el.dataset.mode }); window.BLMade?.reset(); D.data = await A.call('/api/ws/data'); if (el.dataset.mode === 'import') imp = { key: el.dataset.key, entity: D.data.modules.find(m => m.key === el.dataset.key)?.entities[0]?.key }; }));
     on('[data-dl=connect]', el => {
       const system = prompt('Which system do you use for this today? (for example QuickBooks, Zoho, Shopify)'); // a native prompt keeps this short; the team follows up
-      if (system) act('setup', async () => { await A.call(`/api/ws/data/setup/${el.dataset.key}`, { mode: 'integration', system }); D.data = await A.call('/api/ws/data'); A.toast('Sent to the team. We’ll tell you when the connection is ready.'); });
+      if (system) act('setup', async () => { await A.call(`/api/ws/data/setup/${el.dataset.key}`, { mode: 'integration', system }); window.BLMade?.reset(); D.data = await A.call('/api/ws/data'); A.toast('Sent to the team. We’ll tell you when the connection is ready.'); });
     });
     on('[data-dl=import]', el => { imp = { key: el.dataset.key, entity: D.data.modules.find(m => m.key === el.dataset.key)?.entities[0]?.key }; A.draw(); });
     on('[data-dl=close-import]', () => { imp = null; A.draw(); });
@@ -203,9 +205,9 @@
     on('[data-dl=accept]', el => act('accept', async () => {
       try { await A.call(`/api/ws/data/import/${el.dataset.id}/accept`, {}); }
       catch (x) { if (!/totals differ/i.test(x.message) || !confirm(`${x.message}\n\nAccept the difference?`)) throw x; await A.call(`/api/ws/data/import/${el.dataset.id}/accept`, { acceptDifferences: true }); }
-      D.data = await A.call('/api/ws/data'); A.toast('Import accepted.');
+      window.BLMade?.reset(); D.data = await A.call('/api/ws/data'); A.toast('Import accepted.');
     }));
-    on('[data-dl=undo]', el => { if (confirm('Undo this import? Records it added are removed and records it changed go back, unless you changed them since.')) act('undo', async () => { const r = await A.call(`/api/ws/data/import/${el.dataset.id}/undo`, {}); D.data = await A.call('/api/ws/data'); A.toast(`Undone: ${r.removed} removed, ${r.restored} restored${r.manual.length ? `, ${r.manual.length} need a manual check` : ''}.`); }); });
+    on('[data-dl=undo]', el => { if (confirm('Undo this import? Records it added are removed and records it changed go back, unless you changed them since.')) act('undo', async () => { const r = await A.call(`/api/ws/data/import/${el.dataset.id}/undo`, {}); window.BLMade?.reset(); D.data = await A.call('/api/ws/data'); A.toast(`Undone: ${r.removed} removed, ${r.restored} restored${r.manual.length ? `, ${r.manual.length} need a manual check` : ''}.`); }); });
     const ask = text => act('report', async () => {
       rep = rep && !rep.done ? rep : { conv: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), messages: [] };
       rep.messages.push({ role: 'me', text });

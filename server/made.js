@@ -365,7 +365,8 @@ async function view(pilotId) {
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records)),
     records: records.filter(r => r.type === 'made' && !r.deleting),
     newsOff: !!profile?.newsOff,
-    agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30), cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
+    agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
+    agreedCount: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).length, /* agreed is a preview of at most 30 titles */ cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
     registry: { version: REGISTRY_VERSION, capabilities: CAPABILITIES.map(({ id, name, availability, cost, description }) => ({ id, name, availability, cost, description })) },
   };
 }

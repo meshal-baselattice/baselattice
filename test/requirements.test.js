@@ -229,3 +229,19 @@ test('long replies are cut at a sentence or a word, never mid-word', async () =>
   const cut = clipWhole('(4) Recipe-based stock use when a hamper is built and more words', 30);
   assert.ok(cut.endsWith('…') && !/stock u…$/.test(cut), cut);
 });
+
+/* 17 Dec 2026: the check page listed 7 kinds while the interview notes 11, so rules, data sources and
+   integrations were never shown for checking and stayed unchecked. Every kind must be shown. */
+test('the check page shows every kind of requirement the interview notes', async () => {
+  const fs = await import('node:fs');
+  const server = fs.readFileSync(new URL('../server/requirements.js', import.meta.url), 'utf8');
+  const page = fs.readFileSync(new URL('../public/app/assets/requirements.js', import.meta.url), 'utf8');
+  const list = src => JSON.parse(src.replace(/'/g, '"'));
+  const kinds = list(server.match(/const REQ_KINDS = (\[[^\]]+\])/)[1]);
+  const order = list(page.match(/const KIND_ORDER = (\[[^\]]+\])/)[1]);
+  for (const k of kinds) {
+    assert.ok(order.includes(k), `${k} is not shown for checking`);
+    assert.match(page.match(/const KIND_LABEL = \{[^}]+\}/)[0], new RegExp(`\\b${k}:`), `${k} has no group name`);
+    assert.match(page.match(/const KIND_ONE = \{[^}]+\}/)[0], new RegExp(`\\b${k}:`), `${k} has no card name`);
+  }
+});

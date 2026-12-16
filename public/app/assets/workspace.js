@@ -112,7 +112,7 @@
   const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -1075,8 +1075,10 @@
   function journeyBanner() {
     const j = J();
     if (j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
-    const [title, text] = STAGE_TEXT[j.stage];
     const iv = S.journey?.interview?.status || 'new';
+    // Before sending, the words follow the interview: "Rodo interviews you" is wrong once it is done.
+    const [title, text] = j.stage === 'pilot' && iv === 'review' ? ['Pilot', 'You finished the interview with Rodo. Check what he noted, then send it to the team for anything Rodo cannot build himself.']
+      : j.stage === 'pilot' && iv === 'asking' ? ['Pilot', 'You started the interview with Rodo. Carry on when you have a few minutes; what you said so far is kept.'] : STAGE_TEXT[j.stage];
     const go = j.stage === 'pilot' ? `<a class="ws-btn primary" href="#interview">${iv === 'new' ? 'Start the interview' : iv === 'review' ? 'Check what we noted' : 'Carry on the interview'}</a>` : `<a class="ws-btn${j.stage === 'ready' ? ' primary' : ''}" href="#setup">${j.stage === 'ready' ? 'Start using them' : 'Track progress'}</a>`;
     return `<aside class="ws-journey-bar" data-stage="${esc(j.stage)}"><div><p class="ws-eyebrow">${esc(j.stage === 'pilot' ? 'Your system' : title)}${j.estimateReadyBy && j.stage !== 'ready' ? ` · estimated ready by ${esc(fmtDate(j.estimateReadyBy))}` : ''}</p><p>${esc(text)}</p></div>${go}</aside>`;
   }
