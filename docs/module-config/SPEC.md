@@ -221,6 +221,38 @@ id, label, endpoint, form fields and which record types it belongs to. The confi
 on or off and relabel them. It can never create one: a new action is a development task, recorded
 as a change request.
 
+### 10a. Scheduled Rodo runs (built 17 Dec 2026, made modules)
+
+A made module whose design lists the capability `ai_recurring` can have **one daily run**: Rodo adds
+up to `count` new records to one of the module's lists, once a day, from the owner's brief. Example:
+the Content module adds five Instagram and YouTube drafts every morning.
+
+- **Switched on by the team.** `ai_recurring` is paid AI work, so the policy holds it as a feature
+  waiting for review. It works only once the team marks the feature's request
+  (`change_request` `mr-<module>-ai_recurring`) *Accepted* or *Live* in admin. The owner then turns the
+  run on and off.
+- **Stored on the module record** (`made_module.run`): `on`, `entity` (the list it adds to), `count`
+  (1 to 10), `hour` (0 to 23, in the workspace's time zone), `brief` (the owner's words, at most 1,500
+  characters), `web` (look up what is current on the web first), `daily_usd` (0.10 to 5.00, the most
+  one day may cost), and the last 20 runs: when, by schedule or by the owner, how many records,
+  cost in US dollars, web searches, and a note.
+- **What Rodo writes.** Only text, long text, links, dates, yes/no and choices. Never numbers or money
+  (no invented figures), never links to other records, and any choice field named like *status*,
+  *state* or *stage* starts at its first option (for example Draft), so a person reviews every record.
+  Records are validated like any other (section 2, rule 3) and carry `made_by: "rodo"`.
+- **What Rodo reads.** The brief, the business name and the module's latest records of every list
+  (for example post results with views and likes), so it repeats what worked and avoids repeats.
+- **Cost.** One AI call per run (plus up to 3 web searches at US$0.01 each), reserved against the
+  platform's AI limits and skipped when the worst case would pass today's `daily_usd`. If the web
+  search fails, the run goes ahead once without it and says so.
+- **Nothing leaves the workspace.** A run never publishes, sends or posts. Publishing (for example
+  to Instagram or YouTube) is a separate capability (`social_publish`).
+- **Renderers.** The web shows a "Daily Rodo run" panel on the module page: switch, settings, *Run
+  now* and the recent runs. A renderer that does not know `run` shows nothing for it (the iPhone app
+  links to the web).
+- Routes: `POST /api/ws/made/m/<key>/run` (settings), `POST /api/ws/made/m/<key>/run/now`. The
+  hourly worker sweep runs what is due.
+
 ## 11. How a config is made
 
 1. **Requirements.** Rodo talks with the owner and reads their sample files, and proposes

@@ -256,12 +256,55 @@
       <p class="ws-small">${step.line}</p>${what}
       <div class="mf-acts">${step.acts.join('')}${n.status === 'AWAITING_INTERNAL_REVIEW' ? '' : btn('discard-update', 'Discard this change')}</div></section>`;
   }
+  /* ---------- the daily Rodo run of a module (SPEC 10a): the team switches it on, the owner sets it ---------- */
+  let runPoll = null;
+  const money = v => `US$${Number(v || 0).toFixed(2)}`;
+  const hourWord = h => `${String(h).padStart(2, '0')}:00`;
+  function watchRun() {
+    clearTimeout(runPoll); runPoll = null;
+    if (!V?.modules.some(m => m.run?.job)) return;
+    runPoll = setTimeout(async () => { try { V = await A.call('/api/ws/made'); } catch { /* the next draw shows the error */ } A.draw(); watchRun(); }, 5000);
+  }
+  function runPanel(m) {
+    const r = m.run;
+    if (!r) return '';
+    const live = m.status === 'ACTIVE' && !m.gate?.length;
+    const head = `<div class="mf-card-h"><h3>Daily Rodo run</h3><span class="mf-state ${r.granted && r.on ? 'ok' : 'muted'}">${r.granted ? (r.on ? 'On' : 'Off') : r.requested ? 'With the team' : 'Not on yet'}</span></div>`;
+    const about = `<p class="ws-small">${esc(r.what)}. Every day Rodo adds new records for you to check. Nothing is posted or sent: you decide what happens with them.</p>`;
+    if (!r.granted) {
+      const reply = r.request?.status === 'declined' ? `<p class="mf-small">The team could not switch it on yet${r.request.reply ? `: ${esc(r.request.reply)}` : '.'}</p>` : '';
+      return `<section class="mf-sec mf-run" aria-label="Daily Rodo run">${head}${about}
+        <p class="ws-small">Each run is a paid AI call, so the team switches it on for your workspace first. You set a daily limit, and Rodo never goes past it.</p>${reply}
+        ${r.requested ? '<p class="mf-small">The team has your request.</p>' : `<div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-feature="ai_recurring" ${busy ? 'disabled' : ''}>Ask the team</button></div>`}</section>`;
+    }
+    const lists = m.spec.entities.map(x => `<option value="${esc(x.key)}" ${x.key === r.entity ? 'selected' : ''}>${esc(x.plural)}</option>`).join('');
+    const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === r.hour ? 'selected' : ''}>${hourWord(h)}</option>`).join('');
+    const runs = (r.runs || []).map(x => `<li class="${x.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${x.ok ? '✓' : '◌'}</span><div><b>${esc(A.date(x.day))} · ${x.made ? `${x.made} added` : 'nothing added'}</b><small>${x.by === 'owner' ? 'Run by you' : 'Daily run'} · ${money(x.usd)}${x.searches ? ` · ${x.searches} web ${x.searches === 1 ? 'search' : 'searches'}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</small></div></li>`).join('');
+    const working = !!r.job;
+    return `<section class="mf-sec mf-run" aria-label="Daily Rodo run">${head}${about}
+      <form id="mf-run" class="mf-run-form" data-key="${esc(m.key)}">
+        <label class="mf-run-on"><input type="checkbox" name="on" ${r.on ? 'checked' : ''}> Run every day</label>
+        <label>What Rodo should make<textarea name="brief" rows="5" maxlength="1500" placeholder="For example: 5 short video ideas a day for Instagram Reels and YouTube Shorts about our product. Our audience is small business owners. Friendly, a little funny, no jargon.">${esc(r.brief)}</textarea></label>
+        <div class="mf-run-row">
+          <label>Add to<select name="entity">${lists}</select></label>
+          <label>How many a day<input type="number" name="count" min="1" max="10" step="1" value="${esc(r.count)}"></label>
+          <label>From<select name="hour">${hours}</select></label>
+          <label>Daily limit (US$)<input type="number" name="daily_usd" min="0.1" max="5" step="0.1" value="${esc(r.daily_usd)}"></label>
+        </div>
+        <label class="mf-run-on"><input type="checkbox" name="web" ${r.web ? 'checked' : ''}> Look at what is current on the web first (up to 3 searches, ${money(0.03)})</label>
+        <p class="mf-small">Times are in ${esc(r.tz)}. Spent today: ${money(r.spentToday)} of ${money(r.daily_usd)}. A run is skipped when it could go past the limit.</p>
+        <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === `run:${m.key}` ? 'One moment…' : 'Save'}</button>
+          <button type="button" class="ws-btn" data-mf-run-now ${busy || working || !live || !r.brief ? 'disabled' : ''}>${working ? 'Rodo is working on it…' : 'Run now'}</button></div>
+        ${live ? '' : '<p class="mf-small">Switch the module on and set up its data to run it.</p>'}
+      </form>
+      ${runs ? `<h4 class="mf-run-h">Recent runs</h4><ul class="mf-checks">${runs}</ul>` : ''}</section>`;
+  }
   function detail(m) {
     const s = state(m), d = m.decision || {}, live = m.status === 'ACTIVE';
     const checks = (d.checks || []).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(CHECK_WORD[c.id] || c.id)}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
     const essential = (m.spec.needs || []).filter(n => n.essential);
     const costOk = (d.checks || []).find(c => c.id === 'cost')?.ok;
-    const features = m.features.map(f => `<li class="${f.active ? 'ok' : 'wait'}"><span aria-hidden="true">${f.active ? '✓' : '◌'}</span><div><b>${esc(f.what || capName(f.capability))}</b><small>${f.active ? 'Works now.' : `${esc(f.why)}${f.requested ? ' The team has your request.' : ''}`}</small></div>
+    const features = m.features.filter(f => !(m.run && f.capability === 'ai_recurring')).map(f => `<li class="${f.active ? 'ok' : 'wait'}"><span aria-hidden="true">${f.active ? '✓' : '◌'}</span><div><b>${esc(f.what || capName(f.capability))}</b><small>${f.active ? 'Works now.' : `${esc(f.why)}${f.requested ? ' The team has your request.' : ''}`}</small></div>
       ${!f.active && !f.requested ? `<button type="button" class="ws-btn small" data-mf-feature="${esc(f.capability)}" ${busy ? 'disabled' : ''}>Ask the team</button>` : ''}</li>`).join('');
     const btn = (what, label, primary) => `<button type="button" class="ws-btn${primary ? ' primary' : ''}" data-mf-act="${what}" ${busy ? 'disabled' : ''}>${busy === `${what}:${m.key}` ? 'One moment…' : esc(label)}</button>`;
     const acts = {
@@ -287,6 +330,7 @@
         ${errorRow()}
         <div class="mf-acts">${acts.filter(Boolean).join('')}</div></div>
       ${features ? `<section class="mf-sec"><h3>Extra features</h3><p class="ws-small">These are separate. The module works without them.</p><ul class="mf-checks">${features}</ul></section>` : ''}
+      ${runPanel(m)}
       ${m.next ? nextView(m, btn) : ''}
       ${live && !m.next ? `<form class="mf-sec mf-change" id="mf-mod-change"><h3>Change or add something</h3><label for="mf-mod-text" class="ws-small">Tell Rodo what to change in ${esc(m.name)}: a new field, a new list, a document, a reminder. The current version keeps working while he prepares it.</label>
         <textarea id="mf-mod-text" rows="2" maxlength="500" placeholder="For example: add a field for the passport expiry date"></textarea>
@@ -357,6 +401,7 @@
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
         <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key], r))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
         : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button></div></div>`}
+      ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
       <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
   }
 
@@ -419,6 +464,15 @@
     const key = () => query().get('d');
     on('[data-mf-act]', e => { const what = e.currentTarget.dataset.mfAct; confirmRetire = ''; post(key(), what).then(() => { if (!err && what === 'retire') location.hash = '#made'; }); });
     on('[data-mf-feature]', e => post(key(), 'request', { capability: e.currentTarget.dataset.mfFeature }));
+    const runForm = main.querySelector('#mf-run');
+    runForm?.addEventListener('submit', ev => {
+      ev.preventDefault();
+      const f = runForm.elements;
+      let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* the server keeps its own */ }
+      post(runForm.dataset.key, 'run', { on: f.on.checked, brief: f.brief.value, entity: f.entity.value, count: Number(f.count.value), hour: Number(f.hour.value), daily_usd: Number(f.daily_usd.value), web: f.web.checked, ...(tz && { tz }) }).then(() => { if (!err) A.toast('Saved.'); });
+    });
+    on('[data-mf-run-now]', () => { const k = runForm?.dataset.key; if (k) post(k, 'run/now').then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } }); });
+    if (V?.modules.some(m => m.run?.job) && !runPoll) watchRun();
     on('[data-mf-retire]', e => { confirmRetire = e.currentTarget.dataset.mfRetire; A.draw(); });
     on('[data-mf=keep]', () => { confirmRetire = ''; A.draw(); });
     on('[data-mf=new]', () => { editing = 'new'; err = ''; A.draw(); main.querySelector('#mf-form input, #mf-form select, #mf-form textarea')?.focus(); });
@@ -467,5 +521,5 @@
   }
   const setChange = v => { change = v; };
 
-  window.BLMade = { page, after, launcher, title, asked, reset: () => { clearTimeout(poll); poll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, asked, reset: () => { clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();
