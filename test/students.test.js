@@ -118,6 +118,14 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.ok((await s('/api/student/videos/core-01-baselattice', { done: true })).body.progress.done_at);
   assert.equal((await s('/api/student/videos/nope', { seconds: 1 })).status, 404);
 
+  // Readings: the list comes with /me (no body); the body only for a signed-in student.
+  assert.ok(me.readings.length >= 1);
+  assert.equal(me.readings[0].html, undefined, 'the list carries no body');
+  const rd = (await s(`/api/student/readings/${me.readings[0].id}`)).body.reading;
+  assert.match(rd.html, /Tokens and cost/);
+  assert.equal((await s('/api/student/readings/nope')).status, 404);
+  assert.equal((await client(MAC, '198.51.100.99')(`/api/student/readings/${me.readings[0].id}`)).status, 401, 'signed-in students only');
+
   // Week intention.
   assert.equal((await s('/api/student/profile', { week: 1, intention: 'Find 10 real bugs' })).body.student.intentions[1], 'Find 10 real bugs');
   assert.equal((await s('/api/student/profile', { end_date: '2000-01-01' })).status, 400, 'checked against the stored joining date');

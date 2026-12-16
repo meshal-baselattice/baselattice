@@ -3,6 +3,7 @@
      today       clock in/out and lunch, the day's rhythm, standup and end-of-day note with Rodo, today's tasks
      week        the clear picture: the area's purpose and goal, this week's intention, tasks day by day
      onboarding  the onboarding videos, with progress
+     reading     reading documents from the team (list, then one open at a time)
      log         bugs (QA), reels (Content) or tech notes (Tech)
      history     attendance: clock times, hours, standups and notes
      profile     joining and end dates, daily hours, sign out
@@ -11,7 +12,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = s => esc(s).replace(/\n/g, '<br>');
-  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set();
+  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   if (document.documentElement.dataset.device === 'mobile') { $('gate').hidden = false; return; }
@@ -103,18 +104,18 @@
   /* ---------- shell ---------- */
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', reading: '<path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['log', D.track.log.label], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(v => v.progress?.done_at).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
-      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, log: `<span class="count">${D.logs.length}</span>`,
+      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
@@ -129,7 +130,7 @@
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
   async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); }
-  addEventListener('hashchange', () => { if (D) { render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and 4:30 countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -235,6 +236,17 @@
           return `<button class="vid" type="button" data-video="${esc(v.id)}"><span class="vid-thumb" style="background-image:url('${esc(D.media + v.id)}/thumbnail.jpg')"><span class="dur mono">${Math.floor(v.seconds / 60)}:${String(v.seconds % 60).padStart(2, '0')}</span><span class="bar"><i style="width:${pct}%"></i></span></span>
             <span class="vid-b"><span class="sub">${i + 1}. ${esc(v.short || '')}</span><b>${esc(v.title)}</b><span>${esc(v.summary)}</span>${v.progress?.done_at ? '<span class="chip ok" style="justify-self:start">Watched</span>' : ''}</span></button>`;
         }).join('')}</div>`;
+    },
+    reading() {
+      const list = D.readings || [];
+      if (readingOpen) {
+        const r = readingOpen;
+        return `<div class="head"><div><p class="eyebrow">Reading · ${esc(r.minutes)} min read · ${esc(fmtDate(r.published, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><h1>${esc(r.title)}</h1></div><button class="btn ghost sm" type="button" id="reading-back">← All readings</button></div>
+          <article class="article">${r.html}</article>
+          <p style="margin-top:28px"><button class="btn ghost sm" type="button" id="reading-back-2">← All readings</button></p>`;
+      }
+      return `${header('Reading', 'Documents from the BaseLattice team. Read them at your own pace.')}
+        ${list.length ? `<div class="readings">${list.map(r => `<button class="reading-card" type="button" data-reading="${esc(r.id)}"><span class="sub">${esc(r.short || 'Reading')} · ${esc(r.minutes)} min</span><b>${esc(r.title)}</b><span>${esc(r.summary)}</span></button>`).join('')}</div>` : '<p class="sub">No readings yet.</p>'}`;
     },
     log() {
       const L = D.track.log;
@@ -386,6 +398,12 @@
       });
     },
     onboarding() { document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => openVideo(b.dataset.video))); },
+    reading() {
+      document.querySelectorAll('[data-reading]').forEach(b => b.addEventListener('click', () => act(`reading-${b.dataset.reading}`, b, async () => {
+        const r = await api(`/api/student/readings/${encodeURIComponent(b.dataset.reading)}`); readingOpen = r.reading; render(); scrollTo(0, 0);
+      })));
+      ['reading-back', 'reading-back-2'].forEach(id => $(id)?.addEventListener('click', () => { readingOpen = null; render(); scrollTo(0, 0); }));
+    },
     log() {
       $('log-form').addEventListener('submit', e => {
         e.preventDefault();
