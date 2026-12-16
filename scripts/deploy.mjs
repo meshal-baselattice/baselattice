@@ -2,6 +2,7 @@
      npm run deploy:website   | deploy:website:test     the public site
      npm run deploy:pilot     | deploy:pilot:test       interview, plan, pilot workspace
      npm run deploy:admin     | deploy:admin:test       admin
+     npm run deploy:students  | deploy:students:test    students portal (students.baselattice.com)
      npm run deploy:core      | deploy:core:test        front door, database, domain (rarely)
    An app deploy updates only that app: its API stack, and its own pages and asset folder in the
    pages bucket. Production settings are in deploy/settings.env, test in deploy/settings.test.env.
@@ -19,7 +20,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 process.chdir(ROOT);
 
 const target = process.argv[2], TEST = process.argv[3] === 'test';
-if (target !== 'core' && !APPS[target]) { console.error('Usage: node scripts/deploy.mjs <website|pilot|admin|core> [test]'); process.exit(1); }
+if (target !== 'core' && !APPS[target]) { console.error('Usage: node scripts/deploy.mjs <website|pilot|admin|students|core> [test]'); process.exit(1); }
 const REGION = 'us-east-1';
 const CORE = TEST ? 'baselattice-test' : 'baselattice';
 const stackOf = app => `${CORE}-${app}`;
@@ -85,10 +86,10 @@ if (target === 'core') {
   const dropLegacy = all && process.argv.includes('--drop-legacy');
   for (const [app, api] of Object.entries(apis)) console.log(`  ${app.padEnd(8)} → ${api || 'original all-in-one API (no app stack yet)'}`);
   sam('template.yaml', CORE, [
-    ...params({ DomainName: settings.DOMAIN_NAME, HostedZoneId: settings.HOSTED_ZONE_ID, AdminDomainName: settings.ADMIN_DOMAIN_NAME, AiMode: settings.AI_MODE, MailFrom: settings.MAIL_FROM, MailReplyTo: settings.MAIL_REPLY_TO,
+    ...params({ DomainName: settings.DOMAIN_NAME, HostedZoneId: settings.HOSTED_ZONE_ID, AdminDomainName: settings.ADMIN_DOMAIN_NAME, StudentsDomainName: settings.STUDENTS_DOMAIN_NAME, AiMode: settings.AI_MODE, MailFrom: settings.MAIL_FROM, MailReplyTo: settings.MAIL_REPLY_TO,
       MailAdminTo: settings.MAIL_ADMIN_TO, GtmId: settings.GTM_ID, MetaPixelId: settings.META_PIXEL_ID, AlarmEmail: settings.ALARM_EMAIL, BudgetMonthlyUsd: settings.BUDGET_MONTHLY_USD,
       BudgetDailyUsd: settings.BUDGET_DAILY_USD, BudgetPerOnboardingUsd: settings.BUDGET_PER_ONBOARDING_USD, SecretsPrefix: SECRETS_PREFIX,
-      WebsiteApi: apis.website, PilotApi: apis.pilot, AdminApi: apis.admin }),
+      WebsiteApi: apis.website, PilotApi: apis.pilot, AdminApi: apis.admin, StudentsApi: apis.students }),
     `KeepLegacyApi=${dropLegacy ? 'no' : 'yes'}`,
   ]);
   const out = await outputs(CORE);
@@ -103,6 +104,7 @@ const core = await outputs(CORE);
 if (!core) { console.error(`\nThe ${where} core stack (${CORE}) does not exist yet. Deploy it first: npm run deploy:core${TEST ? ':test' : ''}`); process.exit(1); }
 sam('infra/app.yaml', stackOf(target), params({
   AppName: target, TableName: core.TableName, SecretsPrefix: SECRETS_PREFIX, PublicUrl: settings.DOMAIN_NAME ? `https://${settings.DOMAIN_NAME}` : '',
+  StudentsUrl: settings.STUDENTS_DOMAIN_NAME ? `https://${settings.STUDENTS_DOMAIN_NAME}` : '',
   AiMode: settings.AI_MODE, MailFrom: settings.MAIL_FROM, MailReplyTo: settings.MAIL_REPLY_TO, MailAdminTo: settings.MAIL_ADMIN_TO, GtmId: settings.GTM_ID, MetaPixelId: settings.META_PIXEL_ID,
   AlarmEmail: settings.ALARM_EMAIL, BudgetMonthlyUsd: settings.BUDGET_MONTHLY_USD, BudgetDailyUsd: settings.BUDGET_DAILY_USD, BudgetPerOnboardingUsd: settings.BUDGET_PER_ONBOARDING_USD,
 }));
@@ -143,7 +145,7 @@ await new CloudFrontClient({ region: REGION }).send(new CreateInvalidationComman
 
 await healthy(`https://${app.ApiDomain}/api/health`, `${where} ${target} API`);
 console.log(`${where} ${target} pages: ${core.SiteUrl}${APPS[target].home}   (version: ${core.SiteUrl}/${versionKey})`);
-const PARAM = { website: 'WebsiteApi', pilot: 'PilotApi', admin: 'AdminApi' }[target];
+const PARAM = { website: 'WebsiteApi', pilot: 'PilotApi', admin: 'AdminApi', students: 'StudentsApi' }[target];
 if (core.params[PARAM] !== app.ApiDomain) {
   console.log(`\nThe front door does not send ${target}'s addresses to this server yet (first deploy of its own stack).`);
   console.log(`Switch them over with: npm run deploy:core${TEST ? ':test' : ''}`);

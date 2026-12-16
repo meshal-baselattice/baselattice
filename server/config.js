@@ -26,6 +26,8 @@ export const config = {
   workerFunction: str('WORKER_FUNCTION', ''),
   // Marketing tags, loaded on the public pages only after the visitor accepts cookies.
   analytics: { gtmId: str('GTM_ID', ''), metaPixelId: str('META_PIXEL_ID', '') },
+  // The students portal's own address (https://students.baselattice.com). Empty = <site>/students.
+  studentsUrl: str('STUDENTS_URL', ''),
   adminPassword: str('ADMIN_PASSWORD', ''),
   sessionSecret: str('SESSION_SECRET', ''),
 

@@ -19,10 +19,13 @@ import { LimitError } from './errors.js';
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
    SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
    SETTING / <key>            admin settings
-   RL#<key> / <window>        rate-limit counters (expire through TTL) */
+   RL#<key> / <window>        rate-limit counters (expire through TTL)
+   STUDENT… / ST#<id>          the students programme (server/students.js) */
 
 const kv = config.tableName ? await dynamoKV(config.tableName) : memoryKV();
 export const storeKind = kv.kind;
+/* The students programme keeps its own rows (STUDENT…, ST#<id>/…) through this handle: see server/students.js. */
+export const studentsKV = kv;
 
 export const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 export const randomToken = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');

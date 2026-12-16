@@ -1,6 +1,6 @@
-# BaseLattice: three standalone apps
+# BaseLattice: four standalone apps
 
-BaseLattice is three apps that are developed, tested and released separately. They share one
+BaseLattice is four apps that are developed, tested and released separately. They share one
 database and one web address (baselattice.com); a front door sends each address to its app.
 
 | App | Addresses | Folder · branch | Develop (laptop) | Test | Production |
@@ -8,6 +8,7 @@ database and one web address (baselattice.com); a front door sends each address 
 | Website | `/`, `/start`, `/sample`, `/story`, `/privacy` | `BaseLattice-website` · `module/website` | `npm run dev:website` (port 3101) | `npm run deploy:website:test` | `npm run deploy:website` |
 | Pilot & interview | `/onboard`, `/pilot/<business>`, `/resume/…` | `BaseLattice-pilot` · `module/pilot` | `npm run dev:pilot` (port 3103) | `npm run deploy:pilot:test` | `npm run deploy:pilot` |
 | Admin | `/admin` | `BaseLattice-admin` · `module/admin` | `npm run dev:admin` (port 3102) | `npm run deploy:admin:test` | `npm run deploy:admin` |
+| Students portal | `students.baselattice.com`, `/students` | `students-program` · `module/students` | `npm run dev:students` (port 3104) | `npm run deploy:students:test` | `npm run deploy:students` |
 | Core (front door, database, domain) | — | `BaseLattice` · `plan-chat-pilot` | — | `npm run deploy:core:test` | `npm run deploy:core` |
 
 Each app in production and in test is its own AWS stack (its own API server), and it uploads only
@@ -27,6 +28,13 @@ the other app's folder.
 
 **Admin:** `public/admin.html`, `public/admin/assets/*`; `server/admin.js`; the activity report in
 `server/analytics.js` (`installActivityRoutes`).
+
+**Students portal:** `public/students.html`, `public/students/assets/*`; `server/students.js`,
+`students-plan.js` (areas, daily rhythm, week-one tasks), `students-videos.js`. Its admin page is
+`public/admin/assets/space-students.js` + `server/admin-students.js` (admin owns those). Desktop only:
+`/api/student/*` refuses phone and tablet browsers and the page shows "open this on a computer".
+The onboarding videos are uploaded once with `npm run upload:student-videos[:test]` into
+`students-media/` in the pages bucket; no app deploy uploads or removes them.
 
 **Shared (every app depends on them):** `public/shared/*` (base styles, background, logos, icons and the
 tracking script: copied into each app's asset folder when that app deploys, so a change reaches an
