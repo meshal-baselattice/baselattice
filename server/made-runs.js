@@ -13,7 +13,6 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, costOf, LimitError, WEB_SEARCH_USD } from './ai.js';
 import { config } from './config.js';
-import { recordValues, gateOf } from './made.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -33,7 +32,10 @@ const requestOf = (records, rec) => records.find(r => r.type === 'change_request
 export const runGranted = (records, rec) => ['accepted', 'live'].includes(requestOf(records, rec)?.status);
 
 const modulesOf = records => records.filter(r => r.type === 'made_module' && !r.deleting);
-const gated = (rec, records) => rec.status !== 'ACTIVE' || gateOf(rec, records).length > 0;
+// made.js imports this file and has a top-level await: a static import back would be a cycle that
+// deadlocks once bundled (esbuild), so made.js is loaded only when a run needs it.
+const made = () => import('./made.js');
+const gated = async (rec, records) => rec.status !== 'ACTIVE' || (await made()).gateOf(rec, records).length > 0;
 const validZone = tz => { try { new Intl.DateTimeFormat('en', { timeZone: tz }).format(); return true; } catch { return false; } };
 export function localNow(zone, at = new Date()) {
   const tz = zone && validZone(zone) ? zone : 'UTC';
@@ -166,7 +168,7 @@ async function finish(pilotId, key, jobId, entry) {
 export async function claimRun(pilotId, key, by) {
   const records = await store.wsList(pilotId);
   const rec = modulesOf(records).find(r => r.key === key);
-  if (!rec || gated(rec, records) || !runNeeded(rec.spec) || !runGranted(records, rec)) return null;
+  if (!rec || await gated(rec, records) || !runNeeded(rec.spec) || !runGranted(records, rec)) return null;
   if (runningJob(rec.run?.job)) return null;
   const job = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, status: 'running', by, started_at: new Date().toISOString() };
   try { await store.wsUpdate(pilotId, 'made_module', rec.id, { run: { ...(rec.run || {}), job } }, rec.revision); }
@@ -183,7 +185,7 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   const entry = { at: new Date().toISOString(), day: local.today, by, ok: false, made: 0, usd: 0, searches: 0, note: '' };
   const done = async () => { entry.usd = Math.round(entry.usd * 10000) / 10000; await finish(pilotId, key, jobId, entry); return entry; };
   if (!entity) { entry.note = 'The list it adds to is not in this module any more. Choose another in the settings.'; return done(); }
-  if (gated(rec, records) || !runGranted(records, rec)) { entry.note = 'The module or its daily run is not switched on.'; return done(); }
+  if (await gated(rec, records) || !runGranted(records, rec)) { entry.note = 'The module or its daily run is not switched on.'; return done(); }
   if (!s.brief) { entry.note = 'Tell Rodo what to make in the settings first.'; return done(); }
   const existing = records.filter(r => r.type === 'made' && r.app === key && r.entity === entity.key && !r.sandbox && !r.deleting).length;
   const room = Math.min(s.count, RECORD_LIMIT - existing);
@@ -220,7 +222,7 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   let dropped = 0;
   for (const raw of (Array.isArray(out?.records) ? out.records : []).slice(0, room)) {
     try {
-      const values = recordValues(entity, valuesFrom(entity, raw, local.today), { refs });
+      const values = (await made()).recordValues(entity, valuesFrom(entity, raw, local.today), { refs });
       await store.wsCreate(pilotId, { type: 'made', app: key, entity: entity.key, base: entity.base, role: entity.role, values, made_by: 'rodo' });
       entry.made += 1;
     } catch (err) { dropped += 1; console.error('made run record skipped', err?.message); }
@@ -282,7 +284,7 @@ export function installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, vie
     const rec = modulesOf(records).find(r => r.key === key);
     if (!rec || !runNeeded(rec.spec)) fail(404, 'This module has no daily run.');
     if (!runGranted(records, rec)) fail(409, 'The team switches this on first. Ask the team from this page.');
-    if (gated(rec, records)) fail(409, 'Switch the module on and set up its data first.');
+    if (await gated(rec, records)) fail(409, 'Switch the module on and set up its data first.');
     if (!settingsOf(rec).brief) fail(400, 'Tell Rodo what to make first.');
     const jobId = await claimRun(req.pilot.id, key, 'owner');
     if (!jobId) fail(409, 'Rodo is already working on this module. It takes a minute or two.');
