@@ -728,3 +728,8 @@ body.rodo-open{overflow:hidden}
 .cl-acts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
 .cl-acts .btn{flex:1;min-width:180px}
 @media (max-width:640px){.cl-facts{grid-template-columns:1fr 1fr}}
+
+/* Students (space-students.js) */
+.st-tasks{list-style:none;margin:0 0 8px;padding:0}
+.st-tasks li{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start;padding:7px 0;border-bottom:1px solid var(--line)}
+.st-tasks li:last-child{border-bottom:0}

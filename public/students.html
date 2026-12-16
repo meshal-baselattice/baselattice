@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Students | BaseLattice</title>
+<meta name="claude:search" content="BaseLattice students portal (students.baselattice.com), desktop only. Invited students set their joining date, end date and daily hours, then each day clock in, do a standup with Rodo, take a one-hour lunch, send an end-of-day note to Rodo by 4:30 and clock out. Shows the week's plan and tasks for their area (QA, Content research, Tech), the onboarding videos, their log of bugs, reels or tech notes, and attendance history.">
+<link rel="icon" href="/students/assets/bl-b-favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/students/assets/bl-b-favicon-48.png" sizes="48x48" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/students/assets/students.css">
+<script>
+  /* Desktop only: decide before anything else draws, so a phone never sees the portal. */
+  (function () {
+    var ua = navigator.userAgent || '';
+    var mobile = /Mobi|Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i.test(ua)
+      || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+      || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+    document.documentElement.dataset.device = mobile ? 'mobile' : 'desktop';
+  })();
+</script>
+</head>
+<body>
+<section id="gate" class="gate" hidden>
+  <img src="/students/assets/bl-b-icon-180.png" width="72" height="72" alt="BaseLattice">
+  <h1>Open this on a computer</h1>
+  <p>The BaseLattice students portal works on a laptop or desktop computer only. Open the same link in a browser on your computer.</p>
+</section>
+
+<section id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <img class="auth-logo" src="/students/assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice">
+    <p class="eyebrow">Students programme</p>
+    <div id="auth-body"></div>
+  </div>
+</section>
+
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <a class="side-brand" href="#today"><img src="/students/assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"><span>Students</span></a>
+    <nav id="nav" class="side-nav" aria-label="Students portal"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+  <main class="main">
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<div id="overlay" class="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" id="dialog" tabindex="-1"></div></div>
+<script src="/students/assets/students.js"></script>
+</body>
+</html>
