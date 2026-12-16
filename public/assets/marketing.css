@@ -1081,7 +1081,7 @@
 @media (max-width:639px) and (max-height:700px){.marketing .first-screen>.hero2{padding-top:5px}}
 
 /* Business look (Dec 2026, brand kit: Burgundy #800020, Oxblood #6E1530, Charcoal #181818): every marketing page. */
-.marketing{--accent:#800020}
+.marketing{--accent:#800020;--ink:#181818;--bg:#ffffff;--mute:#5f5f5f;--line:#e4e1dc;--soft:#f6f4f0;--card:#ffffff}
 .marketing .logo{height:30px;width:auto;filter:none;mix-blend-mode:normal}
 .marketing .rodo-word{font:inherit;color:inherit;letter-spacing:inherit}
 .marketing h1,.marketing h2,.marketing h3{color:#181818}
