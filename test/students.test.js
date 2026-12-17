@@ -19,8 +19,8 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 function client(ua = MAC, ip = '198.51.100.20') {
   const jar = {};
-  return async (path, body) => {
-    const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua, 'CloudFront-Viewer-Address': `${ip}:1`, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return async (path, body, method) => {
+    const r = await fetch(base + path, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'Content-Type': 'application/json', 'User-Agent': ua, 'CloudFront-Viewer-Address': `${ip}:1`, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') }, body: body === undefined ? undefined : JSON.stringify(body) });
     for (const c of r.headers.getSetCookie()) { const f = c.split(';')[0]; const i = f.indexOf('='); jar[f.slice(0, i)] = f.slice(i + 1); }
     return { status: r.status, body: await r.json().catch(() => null) };
   };
@@ -117,6 +117,24 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/videos/core-01-baselattice', { seconds: 30 })).body.progress.seconds, 30);
   assert.ok((await s('/api/student/videos/core-01-baselattice', { done: true })).body.progress.done_at);
   assert.equal((await s('/api/student/videos/nope', { seconds: 1 })).status, 404);
+  // The next video is locked until the student tells Rodo what they understood from this one.
+  const locked = await s('/api/student/videos/core-02-rodo', { seconds: 10 });
+  assert.equal(locked.status, 400);
+  assert.match(locked.body.error, /tell Rodo/);
+  assert.equal((await s('/api/student/videos/core-02-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
+  const thin = await s('/api/student/videos/core-01-baselattice/check', { message: 'nice video' });
+  assert.equal(thin.status, 200);
+  assert.ok(!thin.body.check.done_at, 'a thin answer gets asked again');
+  assert.equal(thin.body.check.messages.length, 3);
+  const good = await s('/api/student/videos/core-01-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
+  assert.ok(good.body.check.done_at);
+  assert.equal((await s('/api/student/videos/core-01-baselattice/check', { message: 'again' })).status, 409);
+  assert.equal((await s('/api/student/videos/core-02-rodo', { seconds: 10 })).status, 200, 'unlocked after the check-in');
+  const meV = (await s('/api/student/me')).body.videos;
+  assert.equal(meV[0].check.verdict, 'partly');
+  assert.equal(meV[1].locked, false);
+  assert.equal(meV[2].locked, true);
+  assert.ok(!('script' in meV[0]), 'the narration stays on the server');
 
   // Readings: the list comes with /me (no body); the body only for a signed-in student.
   assert.ok(me.readings.length >= 1);
@@ -232,4 +250,114 @@ test('students: the new emails render in the white design', async () => {
   const c = m.renderStudentCompletion({ name: 'lina', role: 'AI Engineering Intern', from: '2027-01-04', to_date: '2027-01-15', stats: { days_present: 10, hours: 75, notes: 10, tasks_done: 8, log_entries: 5, log_label: 'Tech notes' }, report: { summary: 'S', highlights: ['Fixed a bug.'], skills: ['AI'], thanks: 'Thank you.' }, certificate: 'https://s/?doc=c', contribution: 'https://s/?doc=r' });
   assert.match(c.subject, /certificate/);
   assert.match(c.html, /View your certificate/);
+});
+
+test('students: pay in the student\'s own country and currency, set by the admin', async () => {
+  const { offerFor, moneyLabels } = await import('../server/students-docs.js');
+  const hours = { join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 };
+  // No pay set: exactly the area's rupee rate, as before.
+  const old = offerFor({ track: 'tech', ...hours });
+  assert.deepEqual(old, { role: 'AI Engineering Intern', track: old.track, currency: 'INR', day_rate: 2000, full_day_hours: 8, hourly_rate: 250, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, total_hours: 75, daily_pay: 1875, estimated_total: 18750 });
+  assert.equal(moneyLabels(old).estimated_total, '₹18,750');
+  const { currency, ...olderOffer } = old;
+  assert.equal(moneyLabels(olderOffer).daily_pay, '₹1,875', 'offers saved before currency existed are rupees');
+  // Their own rate: AED 50 an hour.
+  const ae = offerFor({ track: 'tech', ...hours, pay: { country: 'AE', currency: 'AED', hourly_rate: 50 } });
+  assert.equal(ae.currency, 'AED');
+  assert.equal(ae.country, 'AE');
+  assert.equal(ae.hourly_rate, 50);
+  assert.equal(ae.day_rate, 400);
+  assert.equal(ae.daily_pay, 375);
+  assert.equal(ae.estimated_total, 3750);
+  assert.match(moneyLabels(ae).estimated_total, /^AED\s3,750$/);
+  assert.match(moneyLabels(ae).hourly_rate, /^AED\s50$/);
+
+  const a = client(MAC, '198.51.100.60');
+  await adminLogin(a);
+  const list = (await a('/api/admin/students')).body;
+  assert.deepEqual(list.countries.find(c => c.code === 'AE'), { code: 'AE', name: 'United Arab Emirates', currency: 'AED' });
+  assert.equal((await a('/api/admin/students/invite', { email: 'omar@example.com', track: 'qa', country: 'AE' })).status, 400, 'both or neither');
+  assert.equal((await a('/api/admin/students/invite', { email: 'omar@example.com', track: 'qa', hourly_rate: 50 })).status, 400, 'both or neither');
+  assert.equal((await a('/api/admin/students/invite', { email: 'omar@example.com', track: 'qa', country: 'XX', hourly_rate: 50 })).status, 400, 'unknown country');
+  assert.equal((await a('/api/admin/students/invite', { email: 'omar@example.com', track: 'qa', country: 'AE', hourly_rate: -5 })).status, 400, 'positive rate');
+  const inv = (await a('/api/admin/students/invite', { email: 'omar@example.com', name: 'Omar', track: 'qa', country: 'ae', hourly_rate: 50 })).body;
+  assert.equal(inv.student.pay.country, 'AE');
+  assert.equal(inv.student.pay.currency, 'AED');
+  assert.equal(inv.student.pay.hourly_rate, 50);
+  assert.ok(inv.student.pay.set_at);
+
+  const s = client(MAC, '198.51.100.61');
+  const token = new URL(inv.link).searchParams.get('invite');
+  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  const me = (await s('/api/student/me')).body;
+  const o = me.student.offer, lunch = o.lunch_minutes;
+  assert.equal(o.currency, 'AED');
+  assert.equal(o.hourly_rate, 50);
+  assert.equal(o.day_rate, 400);
+  assert.equal(o.estimated_total, Math.round(50 * ((510 - lunch) / 60) * 10));
+  const doc = (await s(`/api/student/doc/${encodeURIComponent(new URL(me.documents[0].link).searchParams.get('doc'))}`)).body.document;
+  assert.match(doc.offer.money.hourly_rate, /^AED\s50$/);
+  assert.match(doc.offer.money.day_rate, /^AED\s400$/);
+
+  const detail = (await a(`/api/admin/students/${inv.student.id}`)).body;
+  assert.equal(detail.student.pay.currency, 'AED');
+  assert.equal(detail.pay.currency, 'AED');
+  assert.match(detail.pay.money.earned_so_far, /^AED\s0$/);
+  assert.equal(detail.pay.worked_minutes, 0);
+
+  // A changed rate reaches the offer when it is worked out again.
+  assert.equal((await a(`/api/admin/students/${inv.student.id}`, { country: 'GB' })).status, 400, 'both or neither');
+  assert.equal((await a(`/api/admin/students/${inv.student.id}`, { country: 'GB', hourly_rate: '12.5' })).body.student.pay.currency, 'GBP');
+  const again = (await a(`/api/admin/students/${inv.student.id}/offer`, {})).body;
+  assert.equal(again.offer.currency, 'GBP');
+  assert.equal(again.offer.hourly_rate, 12.5);
+  assert.equal(again.offer.money.hourly_rate, '£12.50');
+  assert.equal(again.offer.money.day_rate, '£100');
+  // Both null: back to the area's rupee rate.
+  const back = (await a(`/api/admin/students/${inv.student.id}`, { country: null, hourly_rate: null })).body.student;
+  assert.equal(back.pay, undefined);
+  assert.equal((await a(`/api/admin/students/${inv.student.id}/offer`, {})).body.offer.currency, 'INR');
+});
+
+test('students: the admin deletes a student and everything stored for them', async () => {
+  const store = await import('../server/store.js');
+  const a = client(MAC, '198.51.100.70');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'Del@Example.com', name: 'Del', track: 'tech' })).body;
+  const id = inv.student.id;
+  const s = client(MAC, '198.51.100.71');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' });
+  await s('/api/student/clock', { action: 'in' });
+  assert.equal((await s('/api/student/logs', { title: 'A note', details: 'Something learned' })).status, 200);
+  assert.equal((await s('/api/student/me')).status, 200);
+  const kinds = new Set((await store.studentsKV.query(`ST#${id}`)).map(it => it.sk.split('#')[0]));
+  for (const k of ['DAY', 'TASK', 'LOG']) assert.ok(kinds.has(k), `has ${k} before the delete`);
+  const offerLink = (await s('/api/student/me')).body.documents[0].link;
+  assert.ok((await store.studentsKV.query(`ST#${id}`)).length > 0);
+
+  // A second student who has not opened their invite yet.
+  const inv2 = (await a('/api/admin/students/invite', { email: 'unused@example.com', track: 'qa' })).body;
+  const token2 = new URL(inv2.link).searchParams.get('invite');
+  assert.equal((await s(`/api/student/invite?token=${encodeURIComponent(token2)}`)).status, 200);
+
+  assert.equal((await a(`/api/admin/students/${id}`, { confirm: 'someone@example.com' }, 'DELETE')).status, 400, 'wrong email refused');
+  assert.equal((await a(`/api/admin/students/${id}`, {}, 'DELETE')).status, 400, 'no email refused');
+  assert.equal((await s('/api/student/me')).status, 200, 'nothing deleted yet');
+  assert.deepEqual((await a(`/api/admin/students/${id}`, { confirm: ' del@EXAMPLE.com ' }, 'DELETE')).body, { ok: true });
+
+  assert.equal((await s('/api/student/me')).status, 401, 'the open session stops working');
+  assert.equal((await s('/api/student/login', { email: 'del@example.com', password: 'a-long-password' })).status, 401);
+  assert.equal((await s(`/api/student/doc/${encodeURIComponent(new URL(offerLink).searchParams.get('doc'))}`)).status, 404, 'documents are gone');
+  assert.equal((await a(`/api/admin/students/${id}`)).status, 404);
+  assert.equal((await a(`/api/admin/students/${id}`, { confirm: 'del@example.com' }, 'DELETE')).status, 404, 'already deleted');
+  assert.deepEqual(await store.studentsKV.query(`ST#${id}`), [], 'days, tasks, logs and videos are gone');
+  assert.equal(await store.studentsKV.get('STUDENT', id), null);
+  assert.equal(await store.studentsKV.get('STUDENT_EMAIL', store.sha256('del@example.com')), null);
+  assert.ok(!(await a('/api/admin/students')).body.students.some(x => x.id === id));
+
+  // The email is free again; deleting an invited student makes their unused link stop opening.
+  assert.equal((await a('/api/admin/students/invite', { email: 'del@example.com', track: 'qa' })).status, 200);
+  assert.deepEqual((await a(`/api/admin/students/${inv2.student.id}`, { confirm: 'unused@example.com' }, 'DELETE')).body, { ok: true });
+  assert.equal((await s(`/api/student/invite?token=${encodeURIComponent(token2)}`)).status, 404, 'the invite link no longer opens');
+  assert.equal(await store.studentsKV.get('STUDENT_LINK', store.sha256(token2)), null);
 });

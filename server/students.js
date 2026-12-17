@@ -9,13 +9,15 @@
    page shows "open this on a computer" before it loads anything.
 
    Storage (one table, see store.js):
-     STUDENT / <id>                    profile, password hash, session epoch
+     STUDENT / <id>                    profile, password hash, session epoch, pay (country, currency, hourly rate)
      STUDENT_EMAIL / <sha256 email>    which student an email belongs to
      STUDENT_LINK / <sha256 token>     single-use invite link (expires through TTL)
      ST#<id> / DAY#<yyyy-mm-dd>        that day: clock times, standup chat and summary, end-of-day note
      ST#<id> / TASK#<task id>          a task on a programme day (1 = joining day, working days only)
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
-     ST#<id> / VIDEO#<video id>        onboarding video progress */
+     ST#<id> / VIDEO#<video id>        onboarding video progress
+     ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
+   Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
@@ -24,8 +26,9 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, TIME_ZONE, STUDENT_MEDIA } from './students-plan.js';
+import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
+import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
 import { issueOffer, sendDayThanks, readDocToken, documentFor, docLink } from './students-docs.js';
 
@@ -106,10 +109,11 @@ const studentsUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).re
 export const publicStudent = s => s && (({ pass, epoch, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
 
 /* Create (or re-invite) a student and make a fresh single-use link. Returns { student, link, email }. */
-export async function inviteStudent(req, { email, name, track, join_date, end_date }) {
+export async function inviteStudent(req, { email, name, track, join_date, end_date, pay }) {
   email = normEmail(email);
   if (!validEmail(email)) fail(400, 'Enter a valid email address.');
   if (!TRACKS[track]) fail(400, `Choose an area: ${TRACK_KEYS.join(', ')}.`);
+  pay = pay ? readPay(pay) : null;
   if (join_date && !validDate(join_date)) fail(400, 'The joining date is not a valid date.');
   if (end_date && !validDate(end_date)) fail(400, 'The end date is not a valid date.');
   let student = await getStudent(await studentForEmail(email));
@@ -119,7 +123,7 @@ export async function inviteStudent(req, { email, name, track, join_date, end_da
     student = {
       id: newId(), email, name: text(name, 80), track, status: 'invited', invited_at: at, updated_at: at,
       join_date: join_date || '', end_date: end_date || '', start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes,
-      intentions: {}, epoch: store.randomToken(9),
+      intentions: {}, epoch: store.randomToken(9), ...(pay && { pay }),
     };
     try { await kv.put({ pk: 'STUDENT_EMAIL', sk: store.sha256(email), id: student.id }, { ifNotExists: true }); }
     catch (e) { if (e instanceof ConditionFailed) fail(409, 'This email was just invited. Reload the list.'); throw e; }
@@ -127,7 +131,7 @@ export async function inviteStudent(req, { email, name, track, join_date, end_da
     // The first week's plan for their area, copied in so the admin can change it per student.
     for (const t of WEEK_ONE[track]) await putTask(student.id, { ...t, source: 'plan' });
   } else {
-    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(join_date && { join_date }), ...(end_date && { end_date }) });
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(join_date && { join_date }), ...(end_date && { end_date }), ...(pay && { pay }) });
   }
   return { student, ...(await newInviteLink(req, student)) };
 }
@@ -142,6 +146,17 @@ export async function newInviteLink(req, student) {
   await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } });
   return { link, email, expires_at: new Date(expires).toISOString() };
 }
+/* Delete a student and everything stored for them. First the row gets a new session epoch and
+   loses its invite link, so open portal sessions and unused invite links stop working at once even
+   if a later step fails (the delete can then be run again). AI cost records are kept. */
+export async function deleteStudent(s) {
+  await updateStudent(s.id, { epoch: store.randomToken(9) }, ['link_hash', 'link_expires_at']);
+  if (s.link_hash) await kv.del('STUDENT_LINK', s.link_hash);
+  for (const it of await kv.query(`ST#${s.id}`, { consistent: true })) await kv.del(it.pk, it.sk);
+  await kv.del('STUDENT_EMAIL', store.sha256(normEmail(s.email)), [{ attr: 'id', eq: s.id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  await kv.del('STUDENT', s.id);
+}
+
 async function inviteFor(token) {
   const hash = store.sha256(String(token || ''));
   const row = await kv.get('STUDENT_LINK', hash, { consistent: true });
@@ -227,6 +242,70 @@ export async function editLog(id, lid, set) { return strip(await kv.update(`ST#$
 /* ---------- onboarding videos ---------- */
 export const videoProgress = async id => Object.fromEntries((await kv.query(`ST#${id}`, { begins: 'VIDEO#', consistent: true })).map(strip).map(v => [v.video, v]));
 export const mediaBase = async () => (await store.getSetting('students_media', null))?.base || STUDENT_MEDIA;
+
+/* ---------- Rodo check-in after each video ----------
+   When a video is watched, Rodo asks what the student understood, says what they got right and
+   corrects or adds what they missed. The next video opens only when that check-in is done.
+   A thin answer ("ok", "nice video") gets one more ask; on the third answer Rodo always closes it
+   with the main points, and if the AI is down the check-in closes with the video's summary, so a
+   student is never stuck. Stored at ST#<id>/VCHECK#<video>. */
+const CHECK_TRIES = 3;
+export const videoChecks = async id => Object.fromEntries((await kv.query(`ST#${id}`, { begins: 'VCHECK#', consistent: true })).map(strip).map(c => [c.video, c]));
+export const videoLocked = (i, checks) => i > 0 && !checks[VIDEOS[i - 1].id]?.done_at;
+export const checkOpener = (s, v) => `Nice, you finished “${v.title}”. In your own words, what did you take from it? Two or three sentences is plenty.`;
+const checkSchema = {
+  type: 'object',
+  properties: { message: { type: 'string' }, done: { type: 'boolean' }, verdict: { type: 'string', enum: ['correct', 'partly', 'off', 'thin'] } },
+  required: ['message', 'done', 'verdict'],
+  additionalProperties: false,
+};
+function checkSystem(s, v, tries) {
+  return `You are Rodo, the AI teammate at BaseLattice. ${s.name || 'A student'} has just watched an onboarding video and is telling you what they understood from it. Check their understanding against what the video says.
+
+Video: ${v.title}
+In one line: ${v.summary}
+What the video says, by chapter:
+${VIDEO_SCRIPTS[v.id] || v.summary}
+
+How to answer (plain, warm, short: two to five sentences, no headings, no lists unless correcting several points):
+- If they got it right, say so clearly ("You're right…") and name the specific point they got right. verdict "correct", done true.
+- If part is right, say which part is right, then correct what is wrong or add the one or two main points they missed, in plain words from the video. verdict "partly", done true.
+- If it is mostly wrong, say so kindly, then give the main point of the video in two sentences. verdict "off", done true.
+- If the answer is too thin to judge (a few words, "good video", off topic), ask them for one thing they learned, with a small hint. verdict "thin", done false.${tries >= CHECK_TRIES ? '\n- This is their last try: whatever they wrote, set done true and give the main points of the video in two or three sentences.' : ''}
+When done is true, end with one short line that they can go on to the next video.
+Only judge against the video above. Never invent facts that are not in it.`;
+}
+function mockCheck(v, answer, tries) {
+  if (answer.split(/\s+/).filter(Boolean).length < 6 && tries < CHECK_TRIES) return { message: 'Tell me a bit more: what is one thing you learned from the video?', done: false, verdict: 'thin' };
+  return { message: `You're on the right track. The main point: ${v.summary} You can go on to the next video.`, done: true, verdict: 'partly' };
+}
+export async function checkTurn(s, vid, message) {
+  const i = VIDEOS.findIndex(x => x.id === vid), v = VIDEOS[i];
+  if (!v) fail(404, 'Unknown video.');
+  const watched = strip(await kv.get(`ST#${s.id}`, `VIDEO#${v.id}`, { consistent: true }));
+  if (!watched?.done_at) fail(400, 'Watch the video to the end first.');
+  const cur = strip(await kv.get(`ST#${s.id}`, `VCHECK#${v.id}`, { consistent: true })) || { video: v.id, messages: [{ role: 'assistant', content: checkOpener(s, v), at: nowIso() }], started_at: nowIso() };
+  if (cur.done_at) fail(409, 'You already talked this video through with Rodo.');
+  message = text(message, MSG_CHARS);
+  if (!message) fail(400, 'Write what you understood first.');
+  const messages = [...cur.messages, { role: 'user', content: message, at: nowIso() }];
+  const tries = messages.filter(x => x.role === 'user').length;
+  let out;
+  try {
+    if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) throw new LimitError('daily');
+    out = await assistantCall({
+      pilotId: `student:${s.id}`, purpose: 'assistant', system: checkSystem(s, v, tries), schema: checkSchema,
+      messages: messages.map(x => ({ role: x.role, content: x.content })), mock: async () => mockCheck(v, message, tries),
+    });
+  } catch (e) {
+    console.error('student video check', e.message);
+    out = { message: `Thanks. Rodo can't reply in detail right now, so here is the main point: ${v.summary} You can go on to the next video.`, done: true, verdict: null };
+  }
+  const done = !!out.done || tries >= CHECK_TRIES;
+  const row = { ...cur, messages: [...messages, { role: 'assistant', content: text(out.message, 1500) || 'Thanks.', at: nowIso() }], tries, ...(out.verdict && { verdict: out.verdict }), ...(done && { done_at: nowIso() }) };
+  await kv.put({ pk: `ST#${s.id}`, sk: `VCHECK#${v.id}`, ...row });
+  return row;
+}
 
 /* ---------- Rodo: standup and end-of-day note ---------- */
 const MODES = {
@@ -329,7 +408,7 @@ export async function submitChat(s, mode, summary = {}) {
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
   const date = localDate();
-  const [today, days, tasks, logs, progress, media] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase()]);
+  const [today, days, tasks, logs, progress, media, checks] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id)]);
   const pday = programmeDay(s.join_date, date);
   return {
     student: publicStudent(s), track: TRACKS[s.track], tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name }])),
@@ -338,7 +417,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, videos: VIDEOS.map(v => ({ ...v, progress: progress[v.id] || null })), readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, videos: VIDEOS.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks) })), readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -452,9 +531,12 @@ export function installStudentRoutes({ app }) {
     return { reading: r };
   }));
 
+  app.post('/api/student/videos/:vid/check', needStudent, send(async req => ({ check: await checkTurn(req.student, req.params.vid, req.body?.message) })));
+
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
-    const v = VIDEOS.find(x => x.id === req.params.vid);
+    const i = VIDEOS.findIndex(x => x.id === req.params.vid), v = VIDEOS[i];
     if (!v) fail(404, 'Unknown video.');
+    if (i > 0 && videoLocked(i, await videoChecks(req.student.id))) fail(400, `First tell Rodo what you understood from “${VIDEOS[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const seconds = Math.max(cur.seconds || 0, Math.min(v.seconds, Math.floor(Number(req.body?.seconds) || 0)));
     const done = req.body?.done === true || cur.done_at || seconds >= v.seconds - 5;
@@ -469,6 +551,19 @@ export const studentDocuments = (req, s) => [
   { kind: 'offer', label: 'Offer letter', link: docLink(req, s.id, 'offer') },
   ...(s.completion ? [{ kind: 'certificate', label: 'Experience certificate', link: docLink(req, s.id, 'certificate') }, { kind: 'report', label: 'Contribution report', link: docLink(req, s.id, 'report') }] : []),
 ];
+
+/* The student's own pay, set by the admin: { country, hourly_rate } (both or neither). Returns
+   the pay to store, or null when neither is given. */
+export function hasPay(b) { return b && ((b.country ?? '') !== '' || (b.hourly_rate ?? '') !== ''); }
+export function readPay(b) {
+  if (!hasPay(b)) return null;
+  const code = String(b.country ?? '').trim().toUpperCase(), rate = Number(b.hourly_rate);
+  if (!code || (b.hourly_rate ?? '') === '') fail(400, 'Give both the country and the hourly rate, or neither.');
+  const c = PAY_COUNTRIES[code];
+  if (!c) fail(400, `Unknown country. Choose one of: ${Object.keys(PAY_COUNTRIES).join(', ')}.`);
+  if (!(Number.isFinite(rate) && rate > 0 && rate <= 1e6)) fail(400, 'The hourly rate must be a number above 0.');
+  return { country: code, currency: c.currency, hourly_rate: Math.round(rate * 100) / 100, set_at: nowIso() };
+}
 
 /* Joining date, end date and daily hours, from the setup form, the portal or the admin. */
 export function readProfile(b, { required, current = {} }) {

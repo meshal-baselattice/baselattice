@@ -1,6 +1,7 @@
 /* STUDENTS module: the internship documents and the emails around them.
-   - Offer: when a student finishes setup, their pay is worked out from their area's day rate
-     (students-plan.js TRACKS[*].day_rate_inr for 8 hours) and their own dates and daily hours, kept
+   - Offer: when a student finishes setup, their pay is worked out from their own hourly rate and
+     currency if the admin set one (student.pay), otherwise from their area's day rate in rupees
+     (students-plan.js TRACKS[*].day_rate_inr for 8 hours), and their own dates and daily hours, kept
      on the student row (offer) and sent in a "Welcome on board" email with the offer letter.
    - End of day: when the end-of-day note is sent, a short thank-you email with the day's hours.
    - Completion: the admin completes the internship. Rodo writes a contribution report from the
@@ -14,7 +15,7 @@ import { config } from './config.js';
 import { assistantCall } from './ai.js';
 import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion } from './mail.js';
 import { baseUrl } from './http.js';
-import { TRACKS, PAY } from './students-plan.js';
+import { TRACKS, PAY, CURRENCY_LOCALE } from './students-plan.js';
 
 const DOC_KINDS = ['offer', 'certificate', 'report'];
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -23,7 +24,9 @@ const mins = t => { const [h, m] = String(t || '').split(':').map(Number); retur
 const isWorkday = date => ![0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const round2 = n => Math.round(n * 100) / 100;
-export const inr = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+/* An amount in a currency, written the local way (₹1,875 · AED 400 · £62.50). Whole amounts show no decimals. */
+export const money = (n, currency = PAY.currency) => new Intl.NumberFormat(CURRENCY_LOCALE[currency] || 'en-US', { style: 'currency', currency, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+export const inr = n => money(n, 'INR');
 const portalUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).replace(/\/$/, '');
 const siteUrl = req => config.publicUrl || baseUrl(req);
 
@@ -35,14 +38,16 @@ export function workingDays(join, end) {
   return n;
 }
 
-/* The offer, from the area's day rate and the student's own dates and hours. */
+/* The offer, from the student's own rate (or else the area's day rate) and their own dates and hours. */
 export function offerFor(s) {
   const t = TRACKS[s.track];
-  const dayRate = t.day_rate_inr, hourly = round2(dayRate / PAY.fullDayHours);
+  const own = s.pay?.hourly_rate > 0 && CURRENCY_LOCALE[s.pay.currency] ? s.pay : null;
+  const hourly = own ? round2(own.hourly_rate) : round2(t.day_rate_inr / PAY.fullDayHours);
+  const dayRate = own ? round2(hourly * PAY.fullDayHours) : t.day_rate_inr;
   const dailyMinutes = Math.max(0, mins(s.end_time) - mins(s.start_time) - (s.lunch_minutes || 0));
   const dailyHours = round2(dailyMinutes / 60), days = workingDays(s.join_date, s.end_date);
   return {
-    role: t.role, track: t.name, currency: PAY.currency, day_rate: dayRate, full_day_hours: PAY.fullDayHours, hourly_rate: hourly,
+    role: t.role, track: t.name, currency: own ? own.currency : PAY.currency, ...(own && { country: own.country }), day_rate: dayRate, full_day_hours: PAY.fullDayHours, hourly_rate: hourly,
     start_time: s.start_time, end_time: s.end_time, lunch_minutes: s.lunch_minutes || 0, daily_hours: dailyHours,
     join_date: s.join_date, end_date: s.end_date, working_days: days, total_hours: round2(dailyHours * days),
     daily_pay: round2(hourly * dailyHours), estimated_total: Math.round(hourly * dailyHours * days),
@@ -68,7 +73,11 @@ export async function issueOffer(req, s, { updateStudent }) {
   await updateStudent(s.id, { offer_delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } });
   return offer;
 }
-export const moneyLabels = o => ({ day_rate: inr(o.day_rate), hourly_rate: inr(o.hourly_rate), daily_pay: inr(o.daily_pay), estimated_total: inr(o.estimated_total) });
+/* The offer's amounts written out, in the offer's currency (older offers have none: rupees). */
+export const moneyLabels = o => {
+  const c = o.currency || PAY.currency;
+  return { day_rate: money(o.day_rate, c), hourly_rate: money(o.hourly_rate, c), daily_pay: money(o.daily_pay, c), estimated_total: money(o.estimated_total, c) };
+};
 
 export function sendDayThanks(req, s, day, eod, worked) {
   return sendStudentDayThanks({ to: s.email, name: s.name, date: day.date, did: eod.summary?.did, learned: eod.summary?.learned, worked_minutes: worked, late: !!eod.late, portal: portalUrl(req), site: siteUrl(req) })

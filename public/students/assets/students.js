@@ -112,7 +112,7 @@
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
-    const t = D.today, vids = D.videos.filter(v => v.progress?.done_at).length;
+    const t = D.today, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
       onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`,
@@ -130,7 +130,7 @@
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
   async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); }
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and 4:30 countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -159,7 +159,7 @@
   function chatCard(mode) {
     const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with Rodo' : 'End-of-day note to Rodo';
     const sentChip = c?.submitted_at ? `<span class="chip ok">Sent ${fmtTime(c.submitted_at)}${c.late ? ' · late' : ''}</span>` : '';
-    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-bunny-face.webp" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
+    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-bunny.png" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
     if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(l)}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
     const msgs = c?.messages || [{ role: 'assistant', content: D.openers[mode] }];
     const userTurns = msgs.filter(m => m.role === 'user').length;
@@ -168,7 +168,7 @@
     return `<section class="card ${isNow ? 'now' : ''}" data-chat="${mode}">${head}
       <div class="chat" id="chat-${mode}">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
       ${ready ? '' : `<form class="chat-form" data-chat-form="${mode}"><textarea name="m" rows="1" maxlength="1500" placeholder="Answer Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>
-      <p class="sub" style="margin:8px 0 0">${userTurns ? '' : 'Press Enter to send, Shift+Enter for a new line. '}<button class="linkbtn" type="button" data-manual="${mode}">Write the note myself</button></p>`}
+      <p class="sub" style="margin:8px 0 0"><button class="linkbtn" type="button" data-manual="${mode}">Write the note myself</button></p>`}
       ${ready ? summaryForm(mode, c?.summary || {}) : ''}</section>`;
   }
   function summaryForm(mode, sum) {
@@ -228,14 +228,48 @@
         }).join('')}</div>`;
     },
     onboarding() {
-      const done = D.videos.filter(v => v.progress?.done_at).length, total = D.videos.length;
-      return `${header('Onboarding', 'Watch every video before your first week ends. Your progress is saved as you watch.')}
-        <section class="card" style="margin-bottom:20px"><div class="card-h"><h2>${done} of ${total} watched</h2><span class="sub">${Math.round(D.videos.reduce((a, v) => a + v.seconds, 0) / 60)} minutes in all</span></div><div class="meter"><i style="width:${Math.round(done / total * 100)}%"></i></div></section>
-        <div class="videos">${D.videos.map((v, i) => {
-          const pct = v.progress?.done_at ? 100 : Math.round(((v.progress?.seconds || 0) / v.seconds) * 100);
-          return `<button class="vid" type="button" data-video="${esc(v.id)}"><span class="vid-thumb" style="background-image:url('${esc(D.media + v.id)}/thumbnail.jpg')"><span class="dur mono">${Math.floor(v.seconds / 60)}:${String(v.seconds % 60).padStart(2, '0')}</span><span class="bar"><i style="width:${pct}%"></i></span></span>
-            <span class="vid-b"><span class="sub">${i + 1}. ${esc(v.short || '')}</span><b>${esc(v.title)}</b><span>${esc(v.summary)}</span>${v.progress?.done_at ? '<span class="chip ok" style="justify-self:start">Watched</span>' : ''}</span></button>`;
-        }).join('')}</div>`;
+      // Netflix-style: the video to watch now as a banner, then every video in a row.
+      const isDone = v => v.progress?.done_at && v.check?.done_at;
+      const done = D.videos.filter(isDone).length, total = D.videos.length;
+      const cur = D.videos.find(v => !v.locked && !isDone(v));
+      const i = cur ? D.videos.indexOf(cur) : -1;
+      const pending = cur && cur.progress?.done_at && !cur.check?.done_at;
+      const started = cur && !pending && (cur.progress?.seconds || 0) > 5;
+      const left = cur ? Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60)) : 0;
+      const PLAY = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+      const CHAT = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
+      const mode = pending ? 'check' : 'play';
+      const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">
+          <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
+          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to Rodo' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
+          <span class="hero-cap">${pending ? 'Talk to Rodo' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
+          <div class="hero-in">
+            <p class="hero-k">${pending ? 'Before the next video' : started ? 'Continue watching' : i === 0 ? 'Start here' : 'Up next'} · Video ${i + 1} of ${total} · ${esc(cur.short || '')}</p>
+            <h2 class="hero-t">${esc(cur.title)}</h2>
+            <p class="hero-s">${esc(pending ? 'You watched it. Now tell Rodo what you understood, and the next video opens.' : cur.summary)}</p>
+            ${pending ? `<button class="linkbtn hero-again" type="button" data-open="${esc(cur.id)}" data-mode="play">Watch it again</button>` : ''}
+          </div>
+          ${started ? `<div class="hero-bar"><i style="width:${Math.round(cur.progress.seconds / cur.seconds * 100)}%"></i></div>` : ''}
+        </section>`
+        : `<section class="hero screen">
+          <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
+          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <div class="hero-in">
+            <p class="hero-k">Onboarding · ${total} of ${total}</p>
+            <h2 class="hero-t">You finished every video</h2>
+            <p class="hero-s">Well done. You can watch any of them again below.</p>
+          </div>
+        </section>`;
+      const status = v => v.locked ? '🔒 Locked' : isDone(v) ? '✓ Done' : v.progress?.done_at ? 'Rodo check-in' : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
+      return `${hero}
+        <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} done · watch each one, then tell Rodo what you understood</span></div>
+        <div class="rail-wrap">
+          <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v.locked ? ' locked' : ''}${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
+            ${thumb(v)}<span class="vt-t">${esc(v.title)}</span><span class="vt-s${isDone(v) ? ' ok' : v.progress?.done_at && !v.check?.done_at ? ' warn' : ''}">${status(v)}</span></button>`).join('')}</div>
+          <button class="rail-btn next" type="button" aria-label="More videos"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>`;
     },
     reading() {
       const list = D.readings || [];
@@ -303,35 +337,219 @@
       ${e.admin_note ? `<p class="note admin-note"><b>From the team:</b> ${nl(e.admin_note)}</p>` : ''}</article>`;
   }
 
-  /* ---------- videos ---------- */
-  function openVideo(id) {
-    const v = D.videos.find(x => x.id === id), src = D.media + v.id;
-    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">Onboarding · ${Math.ceil(v.seconds / 60)} min</p><h2 id="dialog-title">${esc(v.title)}</h2></div><button class="btn ghost sm" type="button" id="close">Close</button></div>
-      <div class="player"><video id="player" controls preload="metadata" poster="${esc(src)}/thumbnail.jpg"><source src="${esc(src)}/${esc(v.id)}.mp4" type="video/mp4"><track kind="captions" src="${esc(src)}/captions.vtt" srclang="en" label="English" default></video></div>
-      <p class="sub" style="margin-top:12px">${esc(v.summary)}</p>
-      ${v.chapters?.length ? `<ul class="chapters">${v.chapters.map(c => `<li><button type="button" data-at="${c.start}">${Math.floor(c.start / 60)}:${String(c.start % 60).padStart(2, '0')} ${esc(c.title)}</button></li>`).join('')}</ul>` : ''}
-      <p style="margin-top:16px;display:flex;gap:10px;align-items:center"><button class="btn wine sm" type="button" id="mark">${v.progress?.done_at ? 'Watched ✓' : 'Mark as watched'}</button><span class="sub" id="vid-msg"></span></p>`;
-    $('overlay').hidden = false; $('dialog').focus();
-    const el = $('player');
-    let lastSaved = v.progress?.seconds || 0;
-    el.addEventListener('loadedmetadata', () => { if (lastSaved > 5 && !v.progress?.done_at && lastSaved < v.seconds - 10) el.currentTime = lastSaved; }, { once: true });
-    el.addEventListener('error', () => { $('vid-msg').textContent = 'The video could not load. Tell the BaseLattice team.'; }, true);
-    const save = (done = false) => {
-      const s = Math.floor(el.currentTime || 0);
-      if (!done && s < lastSaved + 10) return;
-      lastSaved = Math.max(lastSaved, s);
-      quiet(api(`/api/student/videos/${encodeURIComponent(v.id)}`, { seconds: s, ...(done && { done: true }) }).then(r => { v.progress = r.progress; if (r.progress.done_at) $('mark') && ($('mark').textContent = 'Watched ✓'); }));
-    };
-    el.addEventListener('timeupdate', () => save());
-    el.addEventListener('pause', () => save());
-    el.addEventListener('ended', () => save(true));
-    document.querySelectorAll('[data-at]').forEach(b => b.addEventListener('click', () => { el.currentTime = Number(b.dataset.at); el.play(); }));
-    $('mark').addEventListener('click', e => act('mark', e.target, async () => { const r = await api(`/api/student/videos/${encodeURIComponent(v.id)}`, { seconds: Math.floor(el.currentTime || 0), done: true }); v.progress = r.progress; e.target.textContent = 'Watched ✓'; }, 'Marked as watched.'));
-    $('close').addEventListener('click', closeDialog);
+  // A video's card picture: the BaseLattice logo, its number and what it is about (no frame from the video).
+  function thumb(v, small, lock = v.locked) {
+    const i = D.videos.indexOf(v), pct = v.progress?.done_at ? 100 : Math.round(((v.progress?.seconds || 0) / v.seconds) * 100);
+    return `<span class="vth${small ? ' sm' : ''}"><img class="vth-logo" src="/students/assets/bl-wordmark.webp" alt="">
+      <span class="vth-n">${String(i + 1).padStart(2, '0')}</span><span class="vth-k">${esc(v.short || '')}</span>
+      ${small ? '' : `<span class="vth-d">${clock(v.seconds)}</span>`}${lock ? '<span class="vth-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>' : ''}
+      ${v.progress?.done_at && v.check?.done_at ? '<span class="vth-ok">✓</span>' : ''}${pct && !small ? `<span class="vth-bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
   }
-  function closeDialog() { const el = $('player'); if (el) { el.pause(); } $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); }
+
+  /* ---------- videos ----------
+     One player for the whole sitting: the next video loads into the same <video>, so full screen and
+     sound carry over. In the last UP_NEXT seconds (or at the end) an "Up next" card counts down and
+     plays the next video by itself, like a streaming service; Cancel keeps the student where they are.
+     Full screen is the player box, not the bare <video>, so the card shows in full screen too.
+     Check-in: when a video ends, Rodo asks what the student understood, says what is right and
+     corrects the rest. The next video opens only after that (the server enforces it too). */
+  const UP_NEXT = 10;
+  let stopVideo = null;
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  function openVideo(id, mode) {
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow" id="v-eyebrow"></p><h2 id="dialog-title"></h2></div><button class="x-btn" type="button" id="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="player" id="stage"><video id="player" controls controlslist="nofullscreen" disablepictureinpicture playsinline preload="metadata"></video>
+        <button class="pl-fs" type="button" id="fs" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <div class="upnext" id="upnext" hidden role="status" aria-live="polite"></div></div>
+      <section class="vcheck" id="vcheck" hidden aria-live="polite"></section>
+      <p class="sub v-sum" id="v-summary"></p><ul class="chapters" id="v-chapters"></ul>
+      <p class="v-acts"><span class="sub" id="vid-msg"></span><button class="btn ghost sm" type="button" id="next-btn"></button></p>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    const el = $('player'), stage = $('stage'), card = $('upnext');
+    let v = null, lastSaved = 0, cancelled = false, timer = null, left = 0, saving = Promise.resolve();
+    const nextOf = cur => D.videos[D.videos.indexOf(cur) + 1] || null;
+    const checked = x => !!x?.check?.done_at;
+
+    const save = (done = false) => {
+      if (!v) return Promise.resolve();
+      const s = Math.floor(el.currentTime || 0), cur = v;
+      if (!done && s < lastSaved + 10) return Promise.resolve();
+      lastSaved = Math.max(lastSaved, s);
+      return quiet(api(`/api/student/videos/${encodeURIComponent(cur.id)}`, { seconds: s, ...(done && { done: true }) }).then(r => { cur.progress = r.progress; }));
+    };
+    const hideCard = () => { clearInterval(timer); timer = null; card.hidden = true; card.innerHTML = ''; };
+    const go = (n, done) => { if (done) save(true); hideCard(); load(n, true); };
+    const showCard = () => {
+      if (!card.hidden) return;
+      const n = nextOf(v);
+      if (!checked(v)) {
+        card.innerHTML = `${n ? `<span class="un-thumb">${thumb(n, true, true)}</span>` : ''}
+          <div class="un-b"><span class="un-k">${n ? 'Before the next video' : 'One last step'}</span><b>Tell Rodo what you understood from this video</b>
+            <div class="un-acts"><button class="btn sm un-play" type="button" id="un-talk"><span>Talk to Rodo</span></button><button class="btn sm un-ghost" type="button" id="un-x">Not now</button></div></div>`;
+        card.hidden = false;
+        $('un-talk').addEventListener('click', () => openCheck());
+        $('un-x').addEventListener('click', () => { cancelled = true; hideCard(); });
+        return;
+      }
+      if (!n) {
+        card.innerHTML = `<div class="un-b"><span class="un-k">All done</span><b>That was the last onboarding video</b><span class="un-s">${D.videos.filter(x => x.progress?.done_at || x === v).length} of ${D.videos.length} watched</span>
+          <div class="un-acts"><button class="btn wine sm" type="button" id="un-back">Back to onboarding</button><button class="btn sm un-ghost" type="button" id="un-x">Stay here</button></div></div>`;
+        card.hidden = false;
+        $('un-back').addEventListener('click', () => { save(true); closeDialog(); });
+        $('un-x').addEventListener('click', () => { cancelled = true; hideCard(); });
+        return;
+      }
+      left = UP_NEXT;
+      card.innerHTML = `<span class="un-thumb">${thumb(n, true)}</span>
+        <div class="un-b"><span class="un-k">Up next · ${D.videos.indexOf(n) + 1} of ${D.videos.length}</span><b>${esc(n.title)}</b>
+          <div class="un-acts"><button class="btn sm un-play" type="button" id="un-play"><i id="un-fill"></i><span>▶ Play next in <b id="un-n">${left}</b></span></button><button class="btn sm un-ghost" type="button" id="un-x">Cancel</button></div></div>`;
+      card.hidden = false;
+      requestAnimationFrame(() => { const f = $('un-fill'); if (f) f.style.width = `${100 / UP_NEXT}%`; });
+      $('un-play').addEventListener('click', () => go(n, true));
+      $('un-x').addEventListener('click', () => { cancelled = true; hideCard(); });
+      timer = setInterval(() => {
+        if (el.paused && !el.ended) return;              // the countdown waits while the student pauses
+        left -= 1;
+        const f = $('un-fill'), c = $('un-n');
+        if (f) f.style.width = `${(UP_NEXT - left + 1) / UP_NEXT * 100}%`;
+        if (c) c.textContent = Math.max(left, 0);
+        if (left <= 0) go(n, true);
+      }, 1000);
+    };
+
+    function nextLabel() {
+      const n = nextOf(v);
+      $('next-btn').hidden = !n || !checked(v);
+      $('next-btn').textContent = 'Next video →';
+    }
+    // The check-in with Rodo, under the player.
+    function drawCheck(open) {
+      const box = $('vcheck'), c = v.check;
+      if (!open && !c && !v.progress?.done_at) { box.hidden = true; box.innerHTML = ''; return; }
+      const msgs = c?.messages || [{ role: 'assistant', content: v.check_opener }];
+      const n = nextOf(v), done = checked(v);
+      box.hidden = false;
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-bunny.png" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
+        <div class="chat" id="vcheck-chat">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
+        ${done ? `<div class="vcheck-next">${n ? `<button class="btn wine" type="button" id="vc-next">▶ Play next: ${esc(n.title)}</button>` : '<button class="btn wine" type="button" id="vc-back">All videos done · Back to onboarding</button>'}</div>`
+          : `<form class="chat-form" id="vcheck-form"><textarea name="m" rows="2" maxlength="1500" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>`}`;
+      const chat = $('vcheck-chat'); chat.scrollTop = chat.scrollHeight;
+      $('vc-next')?.addEventListener('click', () => go(n, false));
+      $('vc-back')?.addEventListener('click', closeDialog);
+      const form = $('vcheck-form');
+      if (!form) return;
+      const ta = form.elements.m;
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const message = ta.value.trim(), cur = v;
+        if (!message) return;
+        const btn = form.querySelector('button'); btn.disabled = true; ta.disabled = true;
+        chat.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); chat.scrollTop = chat.scrollHeight;
+        try {
+          await saving;
+          const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/check`, { message });
+          cur.check = r.check;
+          if (checked(cur) && nextOf(cur)) nextOf(cur).locked = false;
+        } catch (err) { if (cur === v) { btn.disabled = false; ta.disabled = false; chat.querySelector('.typing')?.remove(); chat.lastElementChild?.remove(); ta.value = message; } return; }
+        if (cur !== v) return;
+        drawCheck(true); nextLabel();
+        if (checked(v)) $('vcheck').querySelector('#vc-next, #vc-back')?.focus(); else $('vcheck-form')?.elements.m.focus();
+      });
+      if (open) ta.focus({ preventScroll: true });
+    }
+    // Opens on the spot: the "watched" save runs in the background and sending waits for it.
+    function openCheck() {
+      const nearEnd = el.ended || ((el.duration || v.seconds) - el.currentTime) <= UP_NEXT + 1;
+      if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = 'Watch this video to the end first, then tell Rodo what you understood.'; return; }
+      hideCard(); el.pause();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      stage.classList.remove('pl-max');
+      if (!v.progress?.done_at) { v.progress = { ...(v.progress || {}), done_at: new Date().toISOString() }; saving = save(true); }
+      drawCheck(true);
+      requestAnimationFrame(() => $('vcheck')?.scrollIntoView({ block: 'start' }));
+    }
+
+    function load(next, autoplay) {
+      v = next; cancelled = false; hideCard();
+      const src = D.media + v.id, i = D.videos.indexOf(v), n = nextOf(v);
+      lastSaved = v.progress?.seconds || 0;
+      $('v-eyebrow').textContent = `Onboarding · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
+      $('dialog-title').textContent = v.title;
+      $('v-summary').textContent = v.summary;
+      $('v-chapters').innerHTML = (v.chapters || []).map(c => `<li><button type="button" data-at="${c.start}">${clock(c.start)} ${esc(c.title)}</button></li>`).join('');
+      $('v-chapters').querySelectorAll('[data-at]').forEach(b => b.addEventListener('click', () => { el.currentTime = Number(b.dataset.at); el.play(); }));
+      nextLabel();
+      $('vid-msg').textContent = '';
+      drawCheck();
+      el.querySelectorAll('track').forEach(t => t.remove());
+      el.removeAttribute('poster');
+      el.src = `${src}/${v.id}.mp4`;
+      const tr = Object.assign(document.createElement('track'), { kind: 'captions', src: `${src}/captions.vtt`, srclang: 'en', label: 'English', default: true });
+      el.appendChild(tr);
+      el.addEventListener('loadedmetadata', () => {
+        if (lastSaved > 5 && !v.progress?.done_at && lastSaved < v.seconds - 10) el.currentTime = lastSaved;
+        if (el.textTracks[0]) el.textTracks[0].mode = 'showing';
+      }, { once: true });
+      el.load();
+      if (autoplay) el.play().catch(() => {});
+      if (!isBig()) $('dialog').scrollTop = 0;
+    }
+
+    el.addEventListener('error', () => { $('vid-msg').textContent = 'The video could not load. Tell the BaseLattice team.'; }, true);
+    el.addEventListener('timeupdate', () => {
+      save();
+      const rest = (el.duration || 0) - el.currentTime;
+      if (!cancelled && el.duration && rest <= UP_NEXT) showCard();   // shows when paused too; the countdown waits
+    });
+    el.addEventListener('seeked', () => { const rest = (el.duration || 0) - el.currentTime; if (!cancelled && el.duration && rest <= UP_NEXT) showCard(); });
+    el.addEventListener('seeked', () => { if (!card.hidden && (el.duration || 0) - el.currentTime > UP_NEXT + 1) hideCard(); if ((el.duration || 0) - el.currentTime > UP_NEXT + 1) cancelled = false; });
+    el.addEventListener('pause', () => save());
+    el.addEventListener('ended', () => {
+      if (!checked(v)) return openCheck();
+      save(true);
+      if (!cancelled) showCard();
+    });
+    el.addEventListener('dblclick', e => { e.preventDefault(); toggleFs(); });
+
+    // Real full screen when the browser allows it; otherwise the player fills the browser window.
+    const isBig = () => !!document.fullscreenElement || stage.classList.contains('pl-max');
+    const toggleFs = () => {
+      if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
+      if (stage.classList.contains('pl-max')) return stage.classList.remove('pl-max');
+      const max = () => stage.classList.add('pl-max');
+      stage.requestFullscreen ? stage.requestFullscreen().catch(max) : max();
+    };
+    $('fs').addEventListener('click', toggleFs);
+    const onKey = e => { if ((e.key === 'f' || e.key === 'F') && !/input|textarea|select/i.test(e.target.tagName)) { e.preventDefault(); toggleFs(); } };
+    addEventListener('keydown', onKey);
+    $('next-btn').addEventListener('click', () => {
+      const n = nextOf(v);
+      if (!n) return;
+      if (checked(v)) return go(n, false);
+      if (v.progress?.done_at) return openCheck();
+      $('vid-msg').textContent = 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
+    });
+    $('close').addEventListener('click', closeDialog);
+    stopVideo = () => { save(); hideCard(); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+
+    load(D.videos.find(x => x.id === id), mode === 'play');
+    if (mode === 'check') openCheck();
+  }
+  function closeDialog() { const el = $('player'); if (el) el.pause(); if (stopVideo) { stopVideo(); stopVideo = null; } $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); }
+  // The menu: opens from the top bar, closes on a choice, the scrim, ✕ or Esc.
+  const menu = open => { $('side').classList.toggle('open', open); $('scrim').hidden = !open; $('menu-btn').setAttribute('aria-expanded', String(open)); if (open) $('nav').querySelector('a.on, a')?.focus(); };
+  $('menu-btn').addEventListener('click', () => menu(!$('side').classList.contains('open')));
+  $('side-x').addEventListener('click', () => menu(false));
+  $('scrim').addEventListener('click', () => menu(false));
+  $('nav').addEventListener('click', e => { if (e.target.closest('a')) menu(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && $('side').classList.contains('open')) menu(false); });
   $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('overlay').hidden) closeDialog(); });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || $('overlay').hidden || document.fullscreenElement) return;
+    const st = $('stage');
+    if (st?.classList.contains('pl-max')) st.classList.remove('pl-max'); else closeDialog();
+  });
 
   /* ---------- wiring per page ---------- */
   function wireTasks() {
@@ -397,7 +615,23 @@
         act('intention', e.submitter, async () => { const r = await api('/api/student/profile', { week: w, intention: $('int-text').value }); D.student = r.student; }, 'Intention saved.');
       });
     },
-    onboarding() { document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => openVideo(b.dataset.video))); },
+    onboarding() {
+      document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => {
+        const i = Number(b.dataset.i), v = D.videos[i];
+        if (v.locked) return toast(`Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
+        openVideo(b.dataset.video, 'play');
+      }));
+      document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openVideo(b.dataset.open, b.dataset.mode); }));
+      // The row scrolls a page at a time with ‹ ›, like a streaming service.
+      const rail = $('vrail'), prev = document.querySelector('.rail-btn.prev'), next = document.querySelector('.rail-btn.next');
+      const sync = () => { prev.hidden = rail.scrollLeft < 8; next.hidden = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 8; };
+      prev.addEventListener('click', () => rail.scrollBy({ left: -rail.clientWidth, behavior: 'smooth' }));
+      next.addEventListener('click', () => rail.scrollBy({ left: rail.clientWidth, behavior: 'smooth' }));
+      rail.addEventListener('scroll', sync, { passive: true });
+      const now = rail.querySelector('.vt.now');
+      if (now && now.offsetLeft + now.offsetWidth > rail.clientWidth) rail.scrollLeft = now.offsetLeft - 8;
+      sync();
+    },
     reading() {
       document.querySelectorAll('[data-reading]').forEach(b => b.addEventListener('click', () => act(`reading-${b.dataset.reading}`, b, async () => {
         const r = await api(`/api/student/readings/${encodeURIComponent(b.dataset.reading)}`); readingOpen = r.reading; render(); scrollTo(0, 0);

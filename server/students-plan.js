@@ -86,9 +86,24 @@ export const TRACK_KEYS = Object.keys(TRACKS);
    in the portal. */
 export const PAY = { currency: 'INR', fullDayHours: 8 };
 
+/* A student's own pay, set by the admin: their country (ISO code) and an hourly rate in that
+   country's currency, kept on the student row as pay = { country, currency, hourly_rate, set_at }.
+   With no pay set, the area's INR rate above is used. locale = how amounts are written. */
+export const PAY_COUNTRIES = {
+  IN: { name: 'India', currency: 'INR', locale: 'en-IN' },
+  AE: { name: 'United Arab Emirates', currency: 'AED', locale: 'en-AE' },
+  GB: { name: 'United Kingdom', currency: 'GBP', locale: 'en-GB' },
+  US: { name: 'United States', currency: 'USD', locale: 'en-US' },
+  SA: { name: 'Saudi Arabia', currency: 'SAR', locale: 'en-SA' },
+  PK: { name: 'Pakistan', currency: 'PKR', locale: 'en-PK' },
+  PH: { name: 'Philippines', currency: 'PHP', locale: 'en-PH' },
+  EG: { name: 'Egypt', currency: 'EGP', locale: 'en-EG' },
+};
+export const CURRENCY_LOCALE = Object.fromEntries(Object.values(PAY_COUNTRIES).map(c => [c.currency, c.locale]));
+
 /* Week one, day by day (1 = Monday). Every area starts with the onboarding videos. */
 const ONBOARDING = [
-  { day: 1, title: 'Watch onboarding videos 1–4', detail: 'The company, Rodo, who we serve and how Rodo helps. Mark each one watched in Onboarding.' },
+  { day: 1, title: 'Watch onboarding videos 1–4', detail: 'The company, Rodo, who we serve and how Rodo helps. After each one, tell Rodo what you understood.' },
   { day: 2, title: 'Watch onboarding videos 5–7', detail: 'The Rodo journey: onboarding, expert Rodo, and living with Rodo.' },
   { day: 3, title: 'Watch onboarding videos 8–10', detail: 'Business basics: P&L, cash flow and growth numbers.' },
 ];
