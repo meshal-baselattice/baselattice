@@ -445,6 +445,15 @@
     btn.disabled = false;
   });
 
+  /* Owners who joined with an invitation code and never chose a password can only get back in from
+     this browser. Say so calmly on Now (no popup) until they save a password or add a passkey. */
+  function accessNotice() {
+    const L = S.login;
+    if (staff() || !L || L.hasPassword || L.hasPasskey) return '';
+    const why = L.emailLocked ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
+      : 'Right now only this browser can open your workspace. Save an email and password, or add a passkey, so you can sign in from any phone or computer.';
+    return `<aside class="ws-context-notice ws-access-notice"><strong>Keep your way back in</strong><p>${esc(why)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-act="password">Save a password</button><a class="ws-btn ghost" href="#settings">Add a passkey</a></div></aside>`;
+  }
   PAGES.now = () => {
     if (staff()) return PAGES.staffHome();
     const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
@@ -452,6 +461,7 @@
     const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
     return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)}</p><h2>${total ? 'Here is what needs you.' : 'What is new in your business?'}</h2><p class="ws-lede">${total ? 'Rodo looked through what you saved. You decide what to do.' : 'Tell Rodo what happened, or ask a question.'}</p></section>
       ${returnText ? `<aside class="ws-context-notice"><strong>Welcome back</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+      ${accessNotice()}
       <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share an update</button><a class="ws-btn ghost" href="#rodo">Ask Rodo</a></div>
       <p class="ws-coverage">${esc(coverageText())}</p>
       ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
@@ -1334,12 +1344,12 @@
   // Ask once for a password in a popup, not a card that fills the home page. "Remind me later" saves a reminder
   // for tomorrow morning and the popup stays away until then.
   const PW_LATER = () => `bl-pw-later-${S.login?.url || ''}`;
-  function offerPassword() {
+  function offerPassword(asked = false) {
     const L = S.login;
     if (!L || L.hasPassword || root.querySelector('.ws-pw')) return;
     const sheet = root.querySelector('#ws-sheet');
     if (!sheet || !sheet.hidden) return;
-    try { if (Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
+    try { if (!asked && Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
     const addr = esc(L.url.replace(/^https?:\/\//, ''));
     sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move ws-pw" role="dialog" aria-modal="true" aria-labelledby="ws-pw-h" novalidate>
       <div class="ws-sheet-body ws-move-body">
@@ -1810,6 +1820,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();
+        else if (t.dataset.act === 'password') { offerPassword(true); window.blLog?.('password_offer', { l: 'now-card' }); }
         else if (t.dataset.act === 'decision') decisionView(t.dataset.record);
         else if (t.dataset.act === 'memory-retry') { memoryState.items = null; memoryState.error = ''; loadMemory(); }
         else if (t.dataset.act === 'memory-more') loadMemory(true);

@@ -132,7 +132,8 @@ export async function ensurePilotLogin(pilot) {
   }
   fail(500, 'We could not prepare a sign-in address. Please try again.');
 }
-export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
+const hasPasskeys = login => { try { const list = JSON.parse(login.passkeys_json || '[]'); return Array.isArray(list) && list.length > 0; } catch { return false; } };
+export const loginView = (login, site) => ({ slug: login.slug, url: `${site}/pilot/${login.slug}`, email: login.email || null, hasPassword: !!login.hash, hasPasskey: hasPasskeys(login), passwordSetAt: login.passwordSetAt || null, lastSignInAt: login.lastSignInAt || null });
 
 const signature = value => crypto.createHmac('sha256', config.sessionSecret).update(`pilot:${value}`).digest('base64url');
 /* Signs the owner in to their workspace (the password sign-in and the emailed-code sign-in). */
