@@ -53,10 +53,10 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.set('trust proxy', true);
   // Workspace setup and profile carry a small logo image; every other request stays small.
   // The admin's page-text upload can be larger too.
-  // The pilot assistant, the requirements interview, and a teammate's note to Rodo, also take one attached file
+  // The pilot assistant, the requirements interview, a teammate's note to Rodo and the admin's Rodo chat also take one attached file
   // (a picture, a PDF or a spreadsheet as text).
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' ? jsonFile : jsonSmall)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
