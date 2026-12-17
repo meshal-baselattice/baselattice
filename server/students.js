@@ -2,8 +2,8 @@
    The admin invites a student by email (server/admin-students.js). The single-use link opens the
    portal on a computer, where the student fills in their joining and end dates and daily hours and
    chooses a password. Every day: clock in, standup with Rodo, lunch, end-of-day note by 4:30,
-   clock out. The portal also shows the week's plan and tasks, the onboarding videos and the
-   student's log (bugs for QA, reels for Content, notes for Tech).
+   clock out. The portal also shows the week's plan and tasks, the onboarding videos, the reading
+   documents (students-readings.js) and the student's log (bugs for QA, reels for Content, notes for Tech).
 
    Desktop only: every /api/student request from a phone or tablet is refused (desktopOnly), and the
    page shows "open this on a computer" before it loads anything.
@@ -26,6 +26,7 @@ import { sendStudentInvite } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, TIME_ZONE, STUDENT_MEDIA } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
+import { readingList, readingById } from './students-readings.js';
 import { issueOffer, sendDayThanks, readDocToken, documentFor, docLink } from './students-docs.js';
 
 const kv = store.studentsKV;
@@ -337,7 +338,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, videos: VIDEOS.map(v => ({ ...v, progress: progress[v.id] || null })), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, videos: VIDEOS.map(v => ({ ...v, progress: progress[v.id] || null })), readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -443,6 +444,12 @@ export function installStudentRoutes({ app }) {
     const doc = s && documentFor(s, t.kind);
     if (!doc) fail(404, 'This document link is not valid. Ask the BaseLattice team for a new one.');
     return { document: doc };
+  }));
+
+  app.get('/api/student/readings/:rid', needStudent, send(async req => {
+    const r = readingById(req.params.rid);
+    if (!r) fail(404, 'Unknown reading.');
+    return { reading: r };
   }));
 
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
