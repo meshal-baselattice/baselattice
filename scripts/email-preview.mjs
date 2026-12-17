@@ -40,6 +40,7 @@ const variants = [
   ['received', 'Request received', renderRequestReceived({ name: 'Aisha', business: 'Noor Interiors', site })],
   ['request', 'Approved request invite', renderInvite({ theme: 'request', name: 'Aisha', business: 'Noor Interiors', code: 'DEMO-ONLY', link, expiresAt, site })],
   ['friends', 'Friends and family invite', renderInvite({ theme: 'friends', name: 'Sam', business: 'Sam Trading', code: 'DEMO-ONLY', link, expiresAt, site })],
+  ['call', 'After a call invite', renderInvite({ theme: 'call', name: 'Sam', business: 'Sam Trading', code: 'DEMO-ONLY', link, expiresAt, site })],
   ['access', 'Workspace sign-in link', renderPilotAccess({ name: 'Aisha', business: 'Noor Interiors', link: `${site}/pilot?token=demo-preview-not-a-live-token`, expiresAt: new Date(Date.now() + 5 * 60e3).toISOString(), site })],
 ];
 const emails = variants.map(([id, label, email]) => ({
