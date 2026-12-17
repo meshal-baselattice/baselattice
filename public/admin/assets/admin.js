@@ -78,9 +78,18 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
    The space with the lowest order opens first after sign-in: the cost dashboard (ADM-2). */
 const BUILT_SPACES = (window.ADMIN_SPACES || []).slice();
 const LEGACY = [
-  ['overview', 'To do'], ['requests', 'Leads & requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI calls'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
+  ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
 ];
+/* The More menu in groups, by job, so a page is found by what you want to do. Pages not listed here
+   (a new space) land in "Other". */
+const MENU_GROUPS = [
+  ['New clients', ['requests', 'invites', 'live', 'onboardings', 'pilots']],
+  ['Money and numbers', ['cost', 'overview', 'activity']],
+  ['Improve the product', ['research', 'imports', 'incidents', 'qa']],
+  ['Settings', ['rodo', 'text']],
+];
+const MENU_ICON = { requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', rodo: 'people', text: 'doc' };
 let SPACES = [], TABS = [], MODS = [];
 /* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
    generic screen (space-modules.js) from their config: never a hand-built page. */
@@ -125,6 +134,7 @@ function queueTools(name, records, statuses = []) {
 }
 function queuePagination(name) {
   const count = queueCounts[name], state = queueState(name);
+  if (count.pages <= 1) return ''; // one page: no Previous and Next to look at
   return `<nav class="adm-pagination" aria-label="${name} pages"><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="-1" ${state.page === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.page} of ${count.pages}</span><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="1" ${state.page === count.pages ? 'disabled' : ''}>Next</button></nav>`;
 }
 function applyRecordLink() {
@@ -190,11 +200,13 @@ const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class=
    A new colour is baked here, in this browser, into the two finished pictures the app uses
    (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
 const RODO_AT = '/admin/assets/';
+// Christmas, Squishy and Cupcake are still the old bear: hidden from the picker until there are bunny versions
+// (still shown if one is live, so it can be switched back).
 const RODO_CHARS = [
   { key: 'classic', label: 'Classic', note: 'The new Rodo: the plush bunny. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
-  { key: 'christmas', label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
-  { key: 'squishy', label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
-  { key: 'cupcake', label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
+  { key: 'christmas', hidden: true, label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
+  { key: 'squishy', hidden: true, label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
+  { key: 'cupcake', hidden: true, label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
 ];
 const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
 let RT = null, RSEL = null, rodoPreview = null, rodoSeq = 0;
@@ -223,10 +235,10 @@ function paintRodo() {
       </section>
       <div>
         <section class="adm-sec"><h2>Character</h2>
-          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
+          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.filter(x => !x.hidden || x.key === RT.character || x.key === RSEL.character).map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
         </section>
         <section class="adm-sec"><h2>Colour</h2>
-          <p class="sub">His own colour, or any other. Only his fur, frosting or jelly changes; his face, eyes and cheeks stay.</p>
+          <p class="sub">His own colour, or any other. Only his fur changes; his face, eyes and cheeks stay.</p>
           <div class="rt-dots">${swatch(null, `${c.label} colour (as drawn)`, !RSEL.color)}${RODO_COLORS.map(([name, hex]) => swatch(hex, name, RSEL.color === hex)).join('')}
             <label class="rt-any" title="Any colour"><input type="color" id="rodo-any" value="${RSEL.color || c.own}"><span>Any colour</span></label></div>
         </section>
@@ -235,7 +247,7 @@ function paintRodo() {
             <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
             ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
           </div>
-          <p class="sub" style="margin-top:10px">${changed ? 'Shown in onboarding and the pilot workspace from the next page load.' : 'This is the Rodo clients see now. Pick another character or colour above, then this button turns on.'} The website keeps its own Rodo.</p>
+          <p class="sub" style="margin-top:10px">${changed ? 'Shown in onboarding and the pilot workspace from the next page load.' : 'This is the Rodo clients see now. Pick another colour above, then this button turns on.'} The website keeps its own Rodo.</p>
         </section>
       </div>
     </div>`;
@@ -299,7 +311,7 @@ const PAGES = {
     return `<div class="hm">
       <p class="hm-date">${esc(date)}</p>
       <h1 class="hm-h1">${greetingNow()}, Meshal</h1>
-      <div class="hm-rodo"><img src="/admin/assets/rodo-bunny-face.webp" width="320" height="320" alt=""><p class="hm-say">${esc(say)}</p></div>
+      <div class="hm-rodo"><img src="/admin/assets/rodo-bunny.webp" width="373" height="520" alt=""><p class="hm-say">${esc(say)}</p></div>
       <section class="hm-hero">
         <h2>Onboard a new client</h2>
         <p>Make their invite link, then send it on WhatsApp, Messages or email. Rodo takes it from there.</p>
@@ -715,15 +727,19 @@ const openMenu = trigger => openMore(trigger, lastBadge);
 $('menu-btn').addEventListener('click', e => openMenu(e.currentTarget));
 function openMore(trigger, badge = {}) {
   const mods = MODS;
-  const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
+  const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more${k === tab() ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
   openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="menu-body"><div class="more-list">${[...RAIL, ...BUILT_SPACES.map(x => x.key).filter(k => !RAIL.includes(k) && k !== 'chat')].map(k => row(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads & requests' : TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
+    <div class="menu-body"><div class="more-list more-main">${RAIL.map(k => row(k, TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
+    ${(() => {
+      const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
+      const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && !k.startsWith('m-'));
+      return [...MENU_GROUPS, ['Other', other]].filter(g => g[1].some(k => TABS.some(x => x[0] === k)))
+        .map(([h, keys]) => `<h3 class="more-h">${esc(h)}</h3><div class="more-list">${keys.filter(k => TABS.some(x => x[0] === k)).map(k => row(k, TABS.find(x => x[0] === k)[1], MENU_ICON[k] || k)).join('')}</div>`).join('');
+    })()}
     <h3 class="more-h">Your modules</h3>
     <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
       ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
-    <h3 class="more-h">Everything else</h3>
-    <div class="more-list">${LEGACY.filter(([k]) => k !== 'requests').map(([k, l]) => row(k, l, 'doc')).join('')}</div>
     </div>
     <div class="more-foot"><button class="more-i" type="button" id="more-out">${icon('signout')}<span>Sign out</span></button>${until && until !== 'Admin' ? `<p class="sub">${esc(until)}</p>` : ''}</div>`, trigger);
   $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
@@ -736,7 +752,8 @@ function openMore(trigger, badge = {}) {
 /* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
 function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
-addEventListener('hashchange', () => { if (D) { INC = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+// A new page closes any open sheet or the menu (Back and Forward too), so nothing is left over it.
+addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (['pilots', 'qa'].includes(tab())) render(); }
   catch (e) {
@@ -1157,7 +1174,7 @@ PAGES.incidents = () => {
 PAGES.qa = () => {
   const head = '<h1 class="adm-h1">QA review</h1><p class="sub">Check each approved requirement against the modules before you call the workspace delivered. A critical issue stops that module from being used until it is fixed. A missed need sends the owner one follow-up question through Rodo; a defect is fixed by the team without asking the owner.</p>';
   const id = qaPilot();
-  const pick = `<form class="adm-seg" data-qa-pick><label>Workspace <select name="p"><option value="">Choose…</option>${(P || []).map(x => `<option value="${esc(x.id)}" ${x.id === id ? 'selected' : ''}>${esc(x.businessName)}</option>`).join('')}</select></label></form>`;
+  const pick = `<form class="field qa-pick" data-qa-pick><label for="qa-p">Workspace to check</label><select id="qa-p" name="p"><option value="">Choose a workspace…</option>${(P || []).map(x => `<option value="${esc(x.id)}" ${x.id === id ? 'selected' : ''}>${esc(x.businessName)}</option>`).join('')}</select></form>`;
   if (!id) return head + pick;
   if (!QA || QA.id !== id) return head + pick + '<p class="sub">Loading…</p>';
   if (QA.error) return head + pick + `<p class="sub">${esc(QA.error)}</p>`;

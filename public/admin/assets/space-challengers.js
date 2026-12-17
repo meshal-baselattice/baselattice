@@ -207,38 +207,43 @@
     key: 'challengers', label: 'Challengers', order: 25,
     badge: () => S.data?.counts?.retest || 0,
     render(c) {
-      const head = `<h1 class="adm-h1">Challengers</h1><p class="sub">QC runs a made-up business and asks Rodo for modules it cannot build yet. Each failure is recorded here with Rodo’s suggested system change, and closes only when a retest of the same request passes.</p>`;
-      if (S.error) return `${head}<p class="msg err">Could not load challenges: ${c.esc(S.error)} <button class="linkbtn" type="button" data-ch-retry>Try again</button></p>`;
-      if (!S.data) return `${head}<p class="sub">Loading…</p>`;
+      const head = `<div class="cl-head"><h1 class="adm-h1">Challengers</h1><button class="btn" type="button" id="ch-add">New challenge</button></div>
+        <p class="sub ch-intro">Modules Rodo could not build for a made-up business. Each closes only when a retest of the same request passes.</p>`;
+      if (S.error) return `<div class="cl">${head}<p class="msg err">Could not load challenges: ${c.esc(S.error)} <button class="linkbtn" type="button" data-ch-retry>Try again</button></p></div>`;
+      if (!S.data) return `<div class="cl">${head}<p class="sub">Loading…</p></div>`;
       const n = S.data.counts, list = shown();
       const opt = (map, cur, extra) => extra + Object.entries(map).map(([k, v]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${c.esc(v)}</option>`).join('');
-      return `${head}
-        <div class="stats">${c.stat('Open', c.int(n.open), n.incomplete ? `${n.incomplete} without a suggestion` : 'all have a suggestion')}${c.stat('Awaiting research', c.int(n.research))}${c.stat('Awaiting retest', c.int(n.retest))}${c.stat('Closed by retest', c.int(n.closed))}</div>
-        <p class="adm-actions"><button class="btn sm" type="button" id="ch-add">New challenge</button></p>
-        <form class="adm-queue" id="ch-find">
-          <div class="field"><label for="ch-q">Search</label><input id="ch-q" type="search" value="${c.esc(S.q)}" placeholder="Business, request, suggestion or ID"></div>
-          <div class="field"><label for="ch-fs">Status</label><select id="ch-fs">${opt(S.data.statuses, S.status, `<option value="open"${S.status === 'open' ? ' selected' : ''}>All open</option><option value="all"${S.status === 'all' ? ' selected' : ''}>Everything</option>`)}</select></div>
+      const tabs = [['open', 'Open', n.open], ['implemented', 'Waiting for retest', n.retest], ['closed', 'Closed', n.closed], ['all', 'All', n.total]];
+      const isTab = tabs.some(t => t[0] === S.status);
+      return `<div class="cl">${head}
+        <div class="adm-seg cl-tabs" role="tablist">${tabs.map(([k, l, num]) => `<button type="button" role="tab" data-ch-tab="${k}" aria-selected="${S.status === k}" class="${S.status === k ? 'on' : ''}">${l}${num ? ` · ${c.int(num)}` : ''}</button>`).join('')}</div>
+        <form id="ch-find" role="search"><label class="sr" for="ch-q">Search challenges</label><input class="cl-search" id="ch-q" type="search" value="${c.esc(S.q)}" placeholder="Search business, request or ID"></form>
+        <p class="cl-count">${list.length} shown${S.category !== 'all' ? ` · ${c.esc(label(S.category, 'categories'))} only` : ''}${n.incomplete ? ` · <b class="cl-flag">${n.incomplete} without a suggestion</b>` : ''}</p>
+        ${list.length ? `<ul class="cs-list">${list.map(x => `<li><button type="button" data-ch="${c.esc(x.id)}">
+          <span><b>${c.esc(x.business)}</b><small>${c.esc(x.request.length > 110 ? `${x.request.slice(0, 110)}…` : x.request)}</small>
+            <small class="ch-meta">${c.esc(x.id)} · ${c.esc(label(x.status, 'statuses'))}${x.priority ? ` · ${PRI[x.priority]} priority` : ''}${!x.suggestion && !x.suggestion_unknown ? ' · <b class="cl-flag">No suggestion</b>' : ''}</small></span>
+          <span class="sub ch-date">${c.esc(x.date)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`).join('')}</ul>`
+          : `<p class="md-empty sub">${n.total ? 'No challenges match.' : 'No challenges yet. Record the first one from a QC run.'}</p>`}
+        <details class="cl-fold"><summary>Filter by category and download</summary><div class="cl-fold-body ch-tools">
           <div class="field"><label for="ch-fc">Category</label><select id="ch-fc">${opt(S.data.categories, S.category, `<option value="all"${S.category === 'all' ? ' selected' : ''}>All categories</option>`)}</select></div>
-          <button class="btn sm" type="submit">Search</button></form>
-        <p class="ch-dl"><span class="sub">${list.length} shown of ${n.total}.</span>
-          <label class="sr" for="ch-fmt">Format</label><select id="ch-fmt"><option value="md">Markdown</option><option value="csv">CSV</option><option value="pdf">PDF</option></select>
-          <button class="linkbtn" type="button" id="ch-dl-shown">Download shown</button><button class="linkbtn" type="button" id="ch-dl-all">Download all</button></p>
-        <div class="cl-list">${list.map(x => `<button type="button" class="cl-card" data-ch="${c.esc(x.id)}">
-          <span class="cl-card-top"><b>${c.esc(x.id)}</b><span class="sub">${c.esc(x.date)}</span></span>
-          <span>${c.esc(x.business)} <span class="tag ch-fake">Fake</span></span>
-          <span class="sub cl-head">${c.esc(x.request.length > 140 ? `${x.request.slice(0, 140)}…` : x.request)}</span>
-          <span class="cl-chips"><span class="tag">${c.esc(label(x.status, 'statuses'))}</span><span class="tag">${c.esc(label(x.category, 'categories'))}</span>${x.priority ? `<span class="tag">${PRI[x.priority]}</span>` : ''}${!x.suggestion && !x.suggestion_unknown ? '<span class="tag price">No suggestion</span>' : ''}</span></button>`).join('')
-          || `<p class="sub">${n.total ? 'No challenges match.' : 'No challenges yet. Record the first one from a QC run.'}</p>`}</div>`;
+          <div class="field"><label for="ch-fs">Exact status</label><select id="ch-fs">${opt(S.data.statuses, isTab ? '' : S.status, `<option value=""${isTab ? ' selected' : ''}>Use the tabs above</option>`)}</select></div>
+          <p class="ch-dl"><label class="sr" for="ch-fmt">Format</label><select id="ch-fmt"><option value="md">Markdown</option><option value="csv">CSV</option><option value="pdf">PDF</option></select>
+          <button class="btn sm ghost" type="button" id="ch-dl-shown">Download shown</button><button class="btn sm ghost" type="button" id="ch-dl-all">Download all</button></p>
+        </div></details></div>`;
     },
     mount(c) {
       if (!S.data && !S.loading && !S.error) load(c);
       document.querySelector('[data-ch-retry]')?.addEventListener('click', () => { S.error = null; c.render(); });
-      document.getElementById('ch-find')?.addEventListener('submit', e => {
-        e.preventDefault();
-        S.q = document.getElementById('ch-q').value.trim(); S.status = document.getElementById('ch-fs').value; S.category = document.getElementById('ch-fc').value;
-        c.render();
+      // Search filters as you type; the list is redrawn without re-rendering the box, so typing never loses focus.
+      document.getElementById('ch-find')?.addEventListener('submit', e => e.preventDefault());
+      document.getElementById('ch-q')?.addEventListener('input', e => {
+        S.q = e.target.value.trim();
+        const at = e.target.selectionStart; c.render();
+        const box = document.getElementById('ch-q'); box.focus(); box.setSelectionRange(at, at);
       });
-      ['ch-fs', 'ch-fc'].forEach(id => document.getElementById(id)?.addEventListener('change', () => document.getElementById('ch-find').requestSubmit()));
+      document.querySelectorAll('[data-ch-tab]').forEach(b => b.addEventListener('click', () => { S.status = b.dataset.chTab; c.render(); }));
+      document.getElementById('ch-fs')?.addEventListener('change', e => { S.status = e.target.value || 'open'; c.render(); });
+      document.getElementById('ch-fc')?.addEventListener('change', e => { S.category = e.target.value; c.render(); document.querySelector('.ch-tools')?.closest('details')?.setAttribute('open', ''); });
       document.getElementById('ch-add')?.addEventListener('click', e => c.action('ch-add', e.target, () => openNew(c, e.target), '', 'Opening…'));
       const fmt = () => document.getElementById('ch-fmt').value;
       document.getElementById('ch-dl-shown')?.addEventListener('click', () => download(c, shown(), fmt(), 'Challenges (filtered)'));

@@ -155,7 +155,7 @@
   }
   async function character(c) {
     S.rodo?.destroy(); S.rodo = null;
-    // The new Rodo (the dumpling, as in the iPhone app) is a still picture: no animated bear here.
+    // The new Rodo (the plush bunny, as in the iPhone app) is a still picture: no animated character here.
     return;
     try {
       const o = S.live || (S.live = await c.rodoLive());
@@ -233,13 +233,13 @@
     key: 'chat', label: 'Rodo', order: -10,
     leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
     render: c => `<div class="rc">
-      <div class="rc-top">${c.panel ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="/admin/assets/rodo-bun.png" alt="" width="320" height="319"></div>
+      <div class="rc-top">${c.panel ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="/admin/assets/rodo-bunny-face.webp" alt="" width="320" height="320"></div>
         <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
         <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
       <div class="rc-dock"><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
-        <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo, or tell him what to do">${c.esc(S.draft)}</textarea>
+        <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo anything">${c.esc(S.draft)}</textarea>
         ${`<button class="rc-mic" type="button" id="rc-mic" aria-label="Talk" aria-pressed="false" title="Talk: your browser turns what you say into text"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`}
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
