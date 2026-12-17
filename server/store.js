@@ -921,6 +921,11 @@ export async function endTeamAccess(id, memberId) {
   await dropUnusedInvites(id, memberId);
   await kv.del(`S#${id}`, `T#ACCESS#${memberId}`);
 }
+/* Staff role and sign-in on a teammate's access row (staff.js). Fails quietly if access was removed. */
+export async function setTeamAccessFields(id, memberId, set, remove = []) {
+  try { return strip(await kv.update(`S#${id}`, `T#ACCESS#${memberId}`, { set, ...(remove.length && { remove }) }, [{ exists: true }])); }
+  catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+}
 export const touchTeamAccess = (id, memberId) => kv.update(`S#${id}`, `T#ACCESS#${memberId}`, { set: { last_seen_at: now() } }, [{ exists: true }]).catch(() => {});
 
 export async function addTeamNote(id, note) {
