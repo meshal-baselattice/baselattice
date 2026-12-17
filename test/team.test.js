@@ -125,6 +125,36 @@ test('a teammate changes only the status of their own tasks', async () => {
   assert.equal((await mate(`/api/pilot/member/tasks/${w.mine.id}`, { status: 'doing', revision: 1 })).status, 409, 'stale revision');
 });
 
+test('the daily stand-up: one a day per person, the owner sees everyone’s, a teammate only their own', async () => {
+  const w = await workspace();
+  const { mate } = await joined(w);
+  const { mate: driver } = await joined(w, w.omar);
+  const today = new Date().toISOString().slice(0, 10);
+  const first = await mate('/api/pilot/member/standup', { date: today, done: 'Iced 40 cupcakes', today: 'Pipe the roses' });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.standup.name, 'Aisha Khan');
+  const again = await mate('/api/pilot/member/standup', { date: today, today: 'Pipe the roses', stuck: 'Out of piping bags' });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.standup.id, first.body.standup.id, 'the same day updates, not a second stand-up');
+  assert.equal(again.body.standup.stuck, 'Out of piping bags');
+  assert.equal(again.body.standup.done, '', 'a line left out is cleared');
+  assert.equal((await driver('/api/pilot/member/standup', { date: today, done: 'Delivered to the hotel' })).status, 200);
+
+  assert.equal((await mate('/api/pilot/member/standup', { date: today })).status, 400, 'needs at least one line');
+  assert.equal((await mate('/api/pilot/member/standup', { date: '2020-01-01', done: 'x' })).status, 400, 'only around today');
+  assert.equal((await mate('/api/pilot/member/standup', { date: today, done: 'x', memberId: w.omar.id })).status, 400, 'cannot write for someone else');
+
+  const home = (await mate('/api/pilot/member')).body;
+  assert.deepEqual(home.standups.map(s => s.name), ['Aisha Khan'], 'a teammate sees only their own');
+  assert.ok(!JSON.stringify(home).includes('Delivered to the hotel'));
+
+  const owners = await w.owner('/api/ws/r/standup', { date: today, done: 'Quoted the wedding', today: 'Call the hotel', name: 'Owner' });
+  assert.equal(owners.status, 200, JSON.stringify(owners.body));
+  const all = (await w.owner('/api/ws')).body.records.filter(r => r.type === 'standup');
+  assert.equal(all.length, 3);
+  assert.deepEqual(all.map(r => r.memberId || 'owner').sort(), [w.aisha.id, w.omar.id, 'owner'].sort());
+});
+
 test('a note reaches the owner’s Rodo, and the teammate sees only its status', async () => {
   const w = await workspace();
   const { mate } = await joined(w);

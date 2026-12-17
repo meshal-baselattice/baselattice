@@ -13,13 +13,14 @@
      teammate  GET  /api/pilot/member                      their home
                POST /api/pilot/member/tasks/:id            { status, revision? }
                POST /api/pilot/member/notes                { text, taskId?, now?, file? }
+               POST /api/pilot/member/standup              { date, done?, today?, stuck? } (one a day; again updates it)
                POST /api/pilot/member/logout
                POST /api/pilot/member/delete               leave the team and delete this sign-in */
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { fail } from './pilot.js';
-import { validate } from './workspace.js';
+import { validate, refsOf, MAX_PER_TYPE } from './workspace.js';
 import { readFile, teamNoteToRodo } from './assistant.js';
 import { hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
 import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie } from './staff.js';
@@ -28,7 +29,7 @@ const COOKIE = 'bl_m';
 const MEMBER_SESSION_MS = 30 * 864e5;
 const INVITE_MS = 7 * 864e5;
 const DAY = 864e5;
-const NOTES_PER_DAY = 20, PHOTOS_PER_DAY = 5;
+const NOTES_PER_DAY = 20, PHOTOS_PER_DAY = 5, STANDUPS_PER_DAY = 20;
 const clip = (value, max) => String(value ?? '').trim().slice(0, max);
 const firstName = name => clip(name, 60).split(/\s+/)[0] || '';
 const codeOf = value => clip(value, 20).toUpperCase();
@@ -57,6 +58,11 @@ async function lookUp(code) {
   return { state: inviteState(row), ownerId: pointer.session_id, pilot, member };
 }
 
+/* A stand-up as the apps read it. */
+const standupOut = r => ({ id: r.id, revision: r.revision, date: r.date, done: r.done || '', today: r.today || '', stuck: r.stuck || '', name: r.name || null, memberId: r.memberId || null, updatedAt: r.updated_at || r.created_at || null });
+/* The phone's own date (the business's day, not the server's): at most a day either side of now. */
+const nearToday = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Math.abs(Date.parse(`${date}T12:00:00Z`) - Date.now()) <= 1.6 * DAY;
+
 /* What a teammate sees. Tasks are copied field by field so nothing else of the owner's leaks. */
 async function memberHome(pilot, member) {
   const [records, notes, business] = await Promise.all([store.wsList(pilot.id), store.teamNotes(pilot.id, { memberId: member.id, limit: 30 }), businessName(pilot)]);
@@ -68,6 +74,8 @@ async function memberHome(pilot, member) {
     tasks, workflow: pilot.workflow ? { name: pilot.workflow.name, why: pilot.workflow.why } : null,
     roles: (pilot.roles || []).map(r => ({ role: r.role, responsibilities: r.responsibilities })),
     notes: notes.map(n => ({ id: n.id, text: n.text, taskId: n.task_id || null, status: n.status, createdAt: n.created_at, hasPhoto: !!n.has_photo })),
+    // Their own last week of stand-ups; the app shows today's (by the phone's date).
+    standups: records.filter(r => r.type === 'standup' && !r.deleting && r.memberId === member.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).map(standupOut),
   };
 }
 
@@ -231,6 +239,23 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     const note = await conflict(store.addTeamNote(pilot.id, { member_id: member.id, member_name: clip(member.name, 120), member_role: clip(member.role, 120) || null, text, task_id: task?.id || null, task_title: task ? clip(task.title, 300) : null, has_photo: !!file }));
     const status = await teamNoteToRodo(pilot, note, file, now);
     res.json({ note: { id: note.id, text: note.text, taskId: note.task_id, status, createdAt: note.created_at, hasPhoto: !!file } });
+  }));
+
+  // The daily stand-up: done, today, anything stuck. A second one the same day updates the first.
+  app.post('/api/pilot/member/standup', needMember, wrap(async (req, res) => {
+    const { pilot, member } = req.team;
+    const body = req.body || {};
+    if (Object.keys(body).some(k => !['date', 'done', 'today', 'stuck'].includes(k))) fail(400, 'Only the stand-up can be sent here.');
+    if (!nearToday(body.date)) fail(400, 'Check the date on your phone, then try again.');
+    const fields = { done: clip(body.done, 1000), today: clip(body.today, 1000), stuck: clip(body.stuck, 1000) };
+    if (!fields.done && !fields.today && !fields.stuck) fail(400, 'Write at least one line.');
+    if (!(await store.rateLimit(`team-standup:${pilot.id}:${member.id}`, STANDUPS_PER_DAY, DAY))) fail(429, 'That is a lot of changes today. Please try again tomorrow.');
+    const records = await store.wsList(pilot.id);
+    const mine = records.find(r => r.type === 'standup' && !r.deleting && r.memberId === member.id && r.date === body.date);
+    const data = validate('standup', { ...fields, date: body.date, name: clip(member.name, 120), memberId: member.id }, { refs: refsOf(records) });
+    if (!mine && records.filter(r => r.type === 'standup').length >= MAX_PER_TYPE) fail(409, 'The stand-up history is full. Ask your manager to contact BaseLattice.');
+    const rec = mine ? await conflict(store.wsUpdate(pilot.id, 'standup', mine.id, data, mine.revision)) : await conflict(store.wsCreate(pilot.id, { type: 'standup', ...data }));
+    res.json({ standup: standupOut(rec) });
   }));
 
   app.post('/api/pilot/member/logout', (req, res) => { res.clearCookie(COOKIE, cookieOpts); res.json({ ok: true }); });
