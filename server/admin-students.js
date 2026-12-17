@@ -2,16 +2,17 @@
    (QA, Content or Tech) and presses Invite; the student gets an email with a single-use link to the
    students portal (server/students.js). Here the admin sees every student: today's clock times,
    standup and end-of-day note, the week's tasks (and can change them), the onboarding videos
-   watched, and the student's log (bugs, reels, notes) with a status for each entry. */
+   watched, and the student's log (bugs, reels, notes) with a status for each entry. The admin also
+   sets each student's country and hourly rate (used for the offer letter) and can delete a student. */
 import * as store from './store.js';
 import { wrap } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA } from './students-plan.js';
+import { TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
 import {
-  fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay,
-  getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, mediaBase, dateOfDay,
+  fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
+  getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, videoChecks, mediaBase, dateOfDay,
 } from './students.js';
-import { issueOffer, completeInternship, offerFor, moneyLabels, docLink } from './students-docs.js';
+import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
@@ -39,6 +40,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   const student = async req => { const s = await getStudent(req.params.id); if (!s) fail(404, 'Student not found.'); return s; };
   const meta = () => ({
     tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name, purpose: TRACKS[k].purpose, outcome: TRACKS[k].outcome, log: TRACKS[k].log, role: TRACKS[k].role, day_rate_inr: TRACKS[k].day_rate_inr }])),
+    countries: Object.entries(PAY_COUNTRIES).map(([code, c]) => ({ code, name: c.name, currency: c.currency })),
     rhythm: DAY, time_zone: TIME_ZONE, today: localDate(),
   });
 
@@ -49,20 +51,24 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.post('/api/admin/students/invite', needAdmin, send(async req => {
     const b = req.body || {};
-    const { student, link, email, expires_at } = await inviteStudent(req, { email: b.email, name: b.name, track: b.track, join_date: b.join_date, end_date: b.end_date });
+    const { student, link, email, expires_at } = await inviteStudent(req, { email: b.email, name: b.name, track: b.track, join_date: b.join_date, end_date: b.end_date, pay: hasPay(b) ? b : null });
     return { student: publicStudent(student), link, email, expires_at };
   }));
 
   app.get('/api/admin/students/:id', needAdmin, send(async req => {
     const s = await student(req);
-    const [days, tasks, logs, videos] = await Promise.all([listDays(s.id, 60), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
+    const [allDays, tasks, logs, videos, checks] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id)]);
+    const days = allDays.slice(0, 60);
+    // The pay shown is the offer that was sent (or, before that, what it would be). Earned so far: every finished day clocked, at its hourly rate.
+    const worked = allDays.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
+    const payFor = o => ({ ...o, worked_minutes: worked, money: { ...moneyLabels(o), earned_so_far: money(Math.round(o.hourly_rate * worked / 60), o.currency || 'INR') } });
     return {
       ...meta(), student: await summary(s),
-      pay: s.join_date && s.end_date ? (o => ({ ...o, money: moneyLabels(o) }))(s.offer || offerFor(s)) : null,
+      pay: s.join_date && s.end_date ? payFor(s.offer || offerFor(s)) : null,
       documents: { offer: docLink(req, s.id, 'offer'), ...(s.completion && { certificate: docLink(req, s.id, 'certificate'), report: docLink(req, s.id, 'report') }) },
       days: days.map(d => ({ ...d, ...dayHours(d) })),
       tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
-      videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null })),
+      videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null, check: checks[v.id] || null })),
     };
   }));
 
@@ -72,12 +78,24 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     const set = readProfile(b, { required: false, current: s });
     if ('track' in b) { if (!TRACKS[b.track]) fail(400, 'Unknown area.'); set.track = b.track; }
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 3000);
+    // Country and hourly rate (both, or both null to go back to the area's rupee rate). The offer changes when it is sent again.
+    let unset = [];
+    if ('country' in b || 'hourly_rate' in b) { const pay = readPay(b); if (pay) set.pay = pay; else unset = ['pay']; }
     if ('status' in b) {
       if (b.status === 'ended') Object.assign(set, { status: 'ended', ended_at: new Date().toISOString(), epoch: store.randomToken(9) }); // signs the student out everywhere
       else if (b.status === 'active') { if (!s.pass) fail(409, 'This student has not set up their account yet. Resend the invite instead.'); set.status = 'active'; }
       else fail(400, 'Unknown status.');
     }
-    return { student: publicStudent(await updateStudent(s.id, set)) };
+    return { student: publicStudent(await updateStudent(s.id, set, unset)) };
+  }));
+
+  // Delete a student and everything stored for them. The admin types the student's email to confirm.
+  app.delete('/api/admin/students/:id', needAdmin, send(async req => {
+    const s = await getStudent(req.params.id);
+    if (!s) fail(404, 'That student was already deleted.');
+    if (normEmail(req.body?.confirm) !== normEmail(s.email)) fail(400, `Type ${s.email} to confirm.`);
+    await deleteStudent(s);
+    return { ok: true };
   }));
 
   // A fresh single-use link (the old one stops working), emailed again and shown to copy.
