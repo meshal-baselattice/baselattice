@@ -322,7 +322,7 @@ let savedAt = 0;
 let helpOpen = false;
 let entryMode = 'story';   // welcome: the business story first (the server's opening question)
 const ENTRY = {
-  story: { q: 'Tell me about your business.', sub: 'What do you sell, and who usually buys from you? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
+  story: { q: 'Tell me about your business.', sub: 'What do you do, and who is it for? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
   change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
 };
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';

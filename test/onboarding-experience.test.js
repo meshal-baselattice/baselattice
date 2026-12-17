@@ -34,7 +34,7 @@ async function owner(label) {
 test('opening is a friendly, easy question about the business, asked once', () => {
   const text = firstQuestion({ name: 'Maya Example', business: 'Synthetic Studio' });
   assert.match(text, /^Hi Maya, I'm Rodo\./);
-  assert.match(text, /Synthetic Studio: what do you sell, and who usually buys from you\?/);
+  assert.match(text, /Synthetic Studio: what do you do, and who is it for\?/);
   assert.match(text, /A sentence or two is plenty\./);
   assert.equal((text.match(/\?/g) || []).length, 1);
   assert.ok(text.split(/\s+/).length <= 30, 'short enough to read at a glance');
