@@ -895,3 +895,9 @@ button.hm-more{border:0;background:none;cursor:pointer;font:inherit;font-size:14
 .fd-title a:hover{color:var(--wine);text-decoration:underline}
 .fd-kind{margin-bottom:2px}
 .cms-item textarea{min-height:0;height:auto;field-sizing:content;max-height:14em}
+/* Students: New student button top right, pay fields in the sheet */
+.st-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.st-head .adm-h1{margin-bottom:0}
+.nc .ns-pay{display:flex;gap:10px;margin:0 0 14px;align-items:flex-end}
+.nc .ns-pay .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.nc .ns-pay label{font-weight:600;font-size:14px}

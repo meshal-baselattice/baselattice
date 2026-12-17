@@ -84,17 +84,68 @@
         ${s.status !== 'active' ? '<button class="btn sm" type="button" id="st-resend">Send a new invite link</button>' : ''}
         ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
         ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
-        <p class="sub">Ending access signs the student out everywhere; their days, tasks and log are kept.</p><div id="st-link"></div></details>`;
+        <p class="sub">Ending access signs the student out everywhere; their days, tasks and log are kept.</p><div id="st-link"></div>
+        <p class="adm-actions" style="margin-top:14px"><button class="btn sm adm-del" type="button" id="st-delete">Delete student</button></p>
+        <p class="sub">Deleting removes the student and everything stored for them: days, tasks, log and videos. It cannot be undone. You type their email to confirm.</p></details>`;
+  }
+  /* Country and hourly rate. Empty country = the area's rupee rate. */
+  function payFields(c, countries = [], pay = null, id = 'p') {
+    const cur = code => (countries.find(x => x.code === code) || {}).currency || '';
+    return `<div class="field" style="flex:1.4"><label for="${id}-country">Country</label><select id="${id}-country" data-pay-country>
+        <option value="">Area's rupee rate</option>${countries.map(x => `<option value="${c.esc(x.code)}"${pay?.country === x.code ? ' selected' : ''}>${c.esc(x.name)} (${c.esc(x.currency)})</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label for="${id}-rate">Hourly rate${pay?.country ? ` (${c.esc(cur(pay.country))})` : ''}</label><input id="${id}-rate" type="number" min="0.01" step="0.01" inputmode="decimal" value="${pay?.hourly_rate ?? ''}" placeholder="For example 25"${pay?.country ? '' : ' disabled'}></div>`;
+  }
+  // Keep the rate box in step with the country: no country, no rate; the label shows the currency.
+  function wirePay(c, countries, id) {
+    const sel = document.getElementById(`${id}-country`), rate = document.getElementById(`${id}-rate`);
+    if (!sel) return () => ({});
+    const sync = () => { const x = countries.find(k => k.code === sel.value); rate.disabled = !x; rate.required = !!x; if (!x) rate.value = ''; rate.labels[0].textContent = `Hourly rate${x ? ` (${x.currency})` : ''}`; };
+    sel.addEventListener('change', sync); sync();
+    return () => sel.value ? { country: sel.value, hourly_rate: Number(rate.value) } : { country: null, hourly_rate: null };
+  }
+  /* New student: one sheet with email, name, area, country and hourly rate. */
+  function newStudentSheet(c, trigger) {
+    const d = S.data;
+    c.openDialog(`<form class="nc" id="ns-form">
+      <div class="inv-head"><h2 id="dialog-title">New student</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+      <p class="nc-sub">They get an email with a link to set up their dates and hours. The offer letter goes out when they finish.</p>
+      <label class="nc-f"><span>Email</span><input id="ns-email" type="email" required maxlength="254" placeholder="student@example.com" autocomplete="off"></label>
+      <label class="nc-f"><span>Name</span><input id="ns-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="nc-f"><span>Area</span><select id="ns-track">${trackOpts(c, 'qa')}</select></label>
+      <p class="sub" id="ns-purpose" style="margin:-4px 0 12px">${c.esc(d.tracks.qa.purpose)}</p>
+      <div class="formrow ns-pay">${payFields(c, d.countries, null, 'ns')}</div>
+      <button class="hm-btn nc-go" type="submit">Invite student</button>
+    </form>`, trigger);
+    document.getElementById('ns-email').focus();
+    const track = document.getElementById('ns-track');
+    track.addEventListener('change', () => { document.getElementById('ns-purpose').textContent = d.tracks[track.value].purpose; });
+    const pay = wirePay(c, d.countries || [], 'ns');
+    document.getElementById('ns-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const p = pay(), body = { email: document.getElementById('ns-email').value.trim(), name: document.getElementById('ns-name').value.trim(), track: track.value, ...(p.country && p) };
+      c.action('st-invite', e.target, async () => {
+        const r = await c.api('/api/admin/students/invite', body);
+        S.last = r;
+        document.getElementById('dialog').innerHTML = `<div class="inv-head"><h2 id="dialog-title">Invite ready</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>${linkBox(c, r)}`;
+        document.getElementById('close').addEventListener('click', () => c.closeDialog());
+        wireCopy(); load(c);
+      }, () => S.last?.email?.sent ? `Invite sent to ${body.email}.` : 'Invite made. Copy the link.', 'Inviting…');
+    });
   }
   /* Pay, the offer letter, and completing the internship (certificate, contribution report, thank-you email). */
   function payHtml(c, r) {
     const s = r.student, p = r.pay, done = s.completion;
-    const worked = r.days.reduce((n, d) => n + (d.clock_out ? d.worked_minutes || 0 : 0), 0);
+    const worked = p?.worked_minutes ?? r.days.reduce((n, d) => n + (d.clock_out ? d.worked_minutes || 0 : 0), 0);
+    const country = s.pay ? (r.countries || []).find(x => x.code === s.pay.country) : null;
     const rows = p ? [['Rate', `${p.money.day_rate} for 8 hours · ${p.money.hourly_rate} an hour`], ['Daily hours', `${p.start_time}–${p.end_time}, less ${p.lunch_minutes} min lunch: ${p.daily_hours} h`],
       ['Working days', `${p.working_days} (${dateOf(p.join_date)} to ${dateOf(p.end_date)})`], ['Daily pay', p.money.daily_pay], ['Estimated total', p.money.estimated_total],
-      ['Earned so far', `${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(p.hourly_rate * worked / 60)} for ${hm(worked)} clocked`]] : [];
+      ['Earned so far', `${p.money.earned_so_far || '—'} for ${hm(worked)} clocked`]] : [];
     const link = (href, l) => `<a class="btn sm ghost" href="${c.esc(href)}" target="_blank" rel="noopener">${c.esc(l)}</a>`;
     return `<details class="adm-detail"><summary>Pay and documents${done ? ' · certificate issued' : s.offer ? ' · offer sent' : ''}</summary>
+      <form class="formrow" id="st-pay">
+        ${payFields(c, r.countries, s.pay, 'st-p')}
+        <button class="btn sm" type="submit">Save pay</button></form>
+      <p class="sub">${country ? `Paid in ${c.esc(country.name)} (${c.esc(country.currency)}).` : `No country set: the ${c.esc(r.tracks[s.track].name)} rupee rate is used.`}${s.offer ? ' After a change, resend the offer below so the student gets the new letter.' : ' The offer letter uses this when the student finishes setting up.'}</p>
       ${p ? `<table class="adm-table"><tbody>${rows.map(([k, v]) => `<tr><th style="text-align:left;font-weight:500">${c.esc(k)}</th><td>${c.esc(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">The pay is worked out once the student sets their dates and hours.</p>'}
       <p class="sub">${s.offer ? `Offer letter sent ${c.esc(c.when(s.offer.issued_at))}${s.offer_delivery ? ` · email ${s.offer_delivery.sent ? 'sent' : `not sent (${c.esc(s.offer_delivery.reason || 'email off')})`}` : ''}.` : 'No offer letter yet. It is sent when the student finishes setting up.'}
         ${done ? ` Certificate ${c.esc(done.certificate_no)} issued ${c.esc(c.when(done.issued_at))}${done.delivery ? ` · email ${done.delivery.sent ? 'sent' : 'not sent'}` : ''}.` : ''}</p>
@@ -142,6 +193,17 @@
     document.getElementById('st-resend')?.addEventListener('click', e => c.action(`st-resend-${id}`, e.target, async () => {
       const res = await c.api(`${url}/resend`, {}); document.getElementById('st-link').innerHTML = linkBox(c, res); wireCopy(); await load(c);
     }, '', 'Sending…'));
+    const payNow = wirePay(c, r.countries || [], 'st-p');
+    document.getElementById('st-pay')?.addEventListener('submit', e => {
+      e.preventDefault();
+      c.action(`st-pay-${id}`, e.target, async () => { await c.api(url, payNow()); await again(); }, r.student.offer ? 'Pay saved. Resend the offer to send the new letter.' : 'Pay saved.');
+    });
+    document.getElementById('st-delete')?.addEventListener('click', e => {
+      const typed = prompt(`Permanently delete ${s(r)} and everything stored for them (days, tasks, log, videos). This cannot be undone.\n\nType their email (${r.student.email}) to delete:`);
+      if (typed === null) return;
+      if (typed.trim().toLowerCase() !== String(r.student.email).toLowerCase()) { alert('The email did not match. Nothing was deleted.'); return; }
+      c.action(`st-del-${id}`, e.target, async () => { await c.api(url, { confirm: typed.trim() }, 'DELETE'); c.closeDialog(); await load(c); }, `${s(r)} deleted.`, 'Deleting…');
+    });
     document.getElementById('st-offer')?.addEventListener('click', e => c.action(`st-offer-${id}`, e.target, async () => { await c.api(`${url}/offer`, {}); await again(); }, 'Offer letter sent again.'));
     document.getElementById('st-complete')?.addEventListener('click', e => {
       if (!confirm(`${r.student.completion ? 'Write the report again and resend' : 'Complete'} ${s(r)}’s internship? Rodo writes the contribution report and the certificate is emailed to ${r.student.email}.`)) return;
@@ -156,20 +218,13 @@
     key: 'students', label: 'Students', order: 24,
     badge() { return (S.data?.students || []).filter(x => x.status === 'active' && x.logs_new).length || 0; },
     render(c) {
-      const head = `<h1 class="adm-h1">Students</h1><p class="sub">The students programme at students.baselattice.com (opens on computers only). Invite by email; each student picks their dates and hours, clocks in, does standup with Rodo, takes a 1-hour lunch and sends an end-of-day note by 4:30.</p>`;
+      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="btn" type="button" id="st-new">New student</button>' : ''}</div><p class="sub">The students programme at students.baselattice.com (opens on computers only). Invite by email; each student picks their dates and hours, clocks in, does standup with Rodo, takes a 1-hour lunch and sends an end-of-day note by 4:30.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load students: ${c.esc(S.error)} <button class="linkbtn" type="button" data-st-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const all = S.data.students, active = all.filter(x => x.status === 'active'), list = shown();
       return `${head}
         <div class="stats">${c.stat('Active', c.int(active.length), `${all.filter(x => x.status === 'invited').length} invited`)}${c.stat('Clocked in today', c.int(active.filter(x => x.today.clock_in).length))}${c.stat('Standups today', `${active.filter(x => x.today.standup).length}/${active.length}`)}${c.stat('Notes today', `${active.filter(x => x.today.eod).length}/${active.length}`, `due ${c.esc(S.data.rhythm.eodDue)} UAE`)}</div>
-        <section class="cl-box"><h3>Invite a student</h3>
-          <form class="formrow" id="st-invite">
-            <div class="field" style="flex:2"><label for="st-i-email">Email</label><input id="st-i-email" type="email" required maxlength="254" placeholder="student@example.com"></div>
-            <div class="field" style="flex:1.4"><label for="st-i-name">Name</label><input id="st-i-name" maxlength="80" placeholder="Optional"></div>
-            <div class="field" style="flex:1.6"><label for="st-i-track">Area</label><select id="st-i-track">${trackOpts(c, 'qa')}</select></div>
-            <button class="btn" type="submit">Invite</button></form>
-          <p class="sub" id="st-track-purpose">${c.esc(S.data.tracks.qa.purpose)}</p>
-          <div id="st-invited">${S.last ? linkBox(c, S.last) : ''}</div></section>
+
         <form class="adm-queue" id="st-find"><div class="field"><label for="st-q">Search</label><input id="st-q" type="search" value="${c.esc(S.q)}" placeholder="Name, email or area"></div>
           <div class="field"><label for="st-show">Show</label><select id="st-show">${[['current', 'Active and invited'], ['active', 'Active'], ['invited', 'Invited'], ['ended', 'Ended'], ['all', 'Everyone']].map(([k, l]) => `<option value="${k}"${S.show === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
           <button class="btn sm" type="submit">Search</button></form>
@@ -186,14 +241,7 @@
     mount(c) {
       if (!S.data && !S.loading && !S.error) load(c);
       document.querySelector('[data-st-retry]')?.addEventListener('click', () => { S.error = null; c.render(); });
-      const track = document.getElementById('st-i-track');
-      track?.addEventListener('change', () => { document.getElementById('st-track-purpose').textContent = S.data.tracks[track.value].purpose; });
-      document.getElementById('st-invite')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const body = { email: document.getElementById('st-i-email').value, name: document.getElementById('st-i-name').value, track: track.value };
-        c.action('st-invite', e.target, async () => { S.last = await c.api('/api/admin/students/invite', body); await load(c); wireCopy(); }, r => S.last?.email?.sent ? `Invite sent to ${body.email}.` : 'Invite made. Copy the link below.', 'Inviting…');
-      });
-      wireCopy();
+      document.getElementById('st-new')?.addEventListener('click', e => newStudentSheet(c, e.currentTarget));
       document.getElementById('st-find')?.addEventListener('submit', e => { e.preventDefault(); S.q = document.getElementById('st-q').value.trim(); S.show = document.getElementById('st-show').value; c.render(); });
       document.getElementById('st-show')?.addEventListener('change', () => document.getElementById('st-find').requestSubmit());
       document.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => c.action(`st-open-${b.dataset.st}`, b, () => openStudent(c, b.dataset.st, b), '', 'Opening…')));
