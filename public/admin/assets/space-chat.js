@@ -5,7 +5,7 @@
    button would. He can also set up a new module of the admin's own (space-modules.js draws it).
    Server: server/admin-rodo.js. */
 (() => {
-  const S = { brief: null, messages: null, error: null, sending: false, draft: '' };
+  const S = { brief: null, messages: null, error: null, sending: false, draft: '', pic: null, seen: {} };
   const money = n => `$${Number(n || 0).toFixed(2)}`;
   const KIND = { text: 'Text', longtext: 'Long text', number: 'Number', money: 'Money', date: 'Date', email: 'Email', phone: 'Phone', url: 'Link', select: 'Choice', yesno: 'Yes / no' };
   const SUGGEST = ['What did we spend this month?', 'Who is onboarding now?', 'Any leads waiting?', 'How are my clients doing?', 'Add a module for suppliers'];
@@ -69,8 +69,10 @@
   // ChatGPT-style replies (full width, no picture); WhatsApp-style bubbles for Meshal, with the time.
   const time = iso => iso ? `<time class="rc-time">${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>` : '';
   const rodoSays = (c, body, at) => `<div class="rc-msg rodo"><div class="rc-body">${body}${time(at)}</div></div>`;
+  // A picture Meshal sent: shown while this page is open; after that only its name (the server keeps no copy).
+  const picture = (c, m) => !m.picture ? '' : S.seen[m.id] ? `<img class="rc-shot" src="${S.seen[m.id]}" alt="${c.esc(m.picture.name)}">` : `<div class="rc-shot-name">Picture: ${c.esc(m.picture.name)}</div>`;
   const message = (c, m) => m.role === 'me'
-    ? `<div class="rc-msg me"><div class="rc-bubble">${text(c, m.text)}${time(m.at)}</div></div>`
+    ? `<div class="rc-msg me"><div class="rc-bubble">${picture(c, m)}${text(c, m.text)}${time(m.at)}</div></div>`
     : rodoSays(c, `${text(c, m.text)}${m.cards?.length ? `<div class="rc-cards">${m.cards.map(x => card(c, x)).join('')}</div>` : ''}${(m.actions || []).map(a => actionCard(c, a)).join('')}`, m.at);
 
   function threadHtml(c) {
@@ -103,19 +105,23 @@
     paint(c);
   }
   async function send(c, raw) {
-    const t = String(raw || '').trim();
-    if (!t || S.sending) return;
+    const t = String(raw || '').trim(), pic = S.pic;
+    if ((!t && !pic) || S.sending) return;
     S.sending = true; S.error = null;
     (async () => { while (S.sending && S.rodo?.think) await S.rodo.think(1500); })();   // thinks until the answer comes
-    S.messages.push({ id: 'tmp', role: 'me', text: t });
+    if (pic) S.seen.tmp = pic.url;
+    S.messages.push({ id: 'tmp', role: 'me', text: t, ...(pic ? { picture: { name: pic.name } } : {}) });
     S.draft = ''; const box = c.$('rc-input'); if (box) { box.value = ''; grow(box); }
+    setPic(c, null);
     paint(c);
     try {
-      const r = await c.api('/api/admin/rodo/chat', { text: t });
+      const r = await c.api('/api/admin/rodo/chat', { text: t, ...(pic ? { picture: { name: pic.name, mediaType: pic.mediaType, data: pic.data } } : {}) });
+      if (pic && r.messages[0]) S.seen[r.messages[0].id] = pic.url;
       S.messages = S.messages.filter(m => m.id !== 'tmp').concat(r.messages);
       setTimeout(() => S.rodo?.nod?.(), 900);
     } catch (e) {
       S.messages = S.messages.filter(m => m.id !== 'tmp');
+      if (pic) setPic(c, pic);
       S.draft = t; if (c.$('rc-input')) c.$('rc-input').value = t;
       S.error = e.status === 401 ? 'Your session ended. Refresh the page to sign in again.' : e.message;
     }
@@ -197,6 +203,32 @@
   /* Talk instead of typing: the browser's own speech-to-text (Safari and Chrome) fills the message box
      as you speak; nothing is sent until you tap send. No AI cost. Where the browser can't do it (or the
      page is not https), the mic says why instead. */
+  /* ---------- pictures: paste (Ctrl/Cmd+V), drop, or the picture button ----------
+     The browser shrinks the picture to at most 1600 px on its long side as a JPEG, so a screenshot
+     stays well under the server's limit and costs fewer AI tokens. One picture per message. */
+  const PIC_SIDE = 1600, PIC_MAX = 1400000;
+  async function shrink(file) {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, PIC_SIDE / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); img.close?.();
+    for (const q of [.88, .75, .6]) { const url = cv.toDataURL('image/jpeg', q); const data = url.slice(url.indexOf(',') + 1); if (data.length <= PIC_MAX) return { url, data, mediaType: 'image/jpeg' }; }
+    throw new Error('That picture is too large. Try a smaller screenshot.');
+  }
+  async function takePic(c, file) {
+    if (!file || !/^image\//.test(file.type)) { c.notice('Rodo can read pictures only: paste a screenshot or a photo.', 'error'); return; }
+    try { const p = await shrink(file); setPic(c, { ...p, name: file.name && file.name !== 'image.png' ? file.name : `screenshot-${new Date().toTimeString().slice(0, 5).replace(':', '')}.jpg` }); }
+    catch (e) { c.notice(e.message || 'That picture could not be read.', 'error'); }
+  }
+  function setPic(c, pic) {
+    S.pic = pic;
+    const box = c.$('rc-pic'); if (!box) return;
+    box.hidden = !pic;
+    box.innerHTML = pic ? `<img src="${pic.url}" alt=""><span>${c.esc(pic.name)}</span><button type="button" id="rc-pic-x" aria-label="Remove the picture" title="Remove">×</button>` : '';
+    c.$('rc-pic-x')?.addEventListener('click', () => { setPic(c, null); c.$('rc-input')?.focus(); });
+  }
+  const firstPic = list => [...(list || [])].map(i => i.getAsFile ? (i.kind === 'file' ? i.getAsFile() : null) : i).find(f => f && /^image\//.test(f.type));
+
   const SR = window.isSecureContext !== false && (window.SpeechRecognition || window.webkitSpeechRecognition) || null;
   let rec = null;
   // Stopping drops any words still on their way, so a sent message never comes back into the box.
@@ -238,8 +270,9 @@
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
         <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
-      <div class="rc-dock"><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
+      <div class="rc-dock"><div class="rc-pic" id="rc-pic" hidden></div><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
         <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo anything">${c.esc(S.draft)}</textarea>
+        <button class="rc-mic rc-attach" type="button" id="rc-attach" aria-label="Add a picture" title="Add a picture (or paste one with Ctrl+V)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><input type="file" id="rc-file" accept="image/*" hidden>
         ${`<button class="rc-mic" type="button" id="rc-mic" aria-label="Talk" aria-pressed="false" title="Talk: your browser turns what you say into text"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`}
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
@@ -257,6 +290,15 @@
       c.$('rc-clear').addEventListener('click', () => c.action('rodo-clear', c.$('rc-clear'), async () => { stopTalk(); S.messages = (await c.api('/api/admin/rodo/clear', {})).messages; paint(c); c.$('rc-clear').hidden = true; }, 'New chat started. The last one is in past chats.'));
       c.$('rc-past').addEventListener('click', e => pastChats(c, e.currentTarget));
       c.$('rc-mic')?.addEventListener('click', () => talk(c));
+      // Pictures: paste anywhere in the chat, drop one on it, or pick one with the picture button.
+      const root = box.closest('.rc');
+      root.addEventListener('paste', e => { const f = firstPic(e.clipboardData?.items) || firstPic(e.clipboardData?.files); if (f) { e.preventDefault(); takePic(c, f); } });
+      root.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('rc-drop'); } });
+      root.addEventListener('dragleave', e => { if (!root.contains(e.relatedTarget)) root.classList.remove('rc-drop'); });
+      root.addEventListener('drop', e => { root.classList.remove('rc-drop'); const f = firstPic(e.dataTransfer?.files); if (f) { e.preventDefault(); takePic(c, f); } });
+      c.$('rc-attach').addEventListener('click', () => c.$('rc-file').click());
+      c.$('rc-file').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) takePic(c, f); });
+      if (S.pic) setPic(c, S.pic);
       c.$('rc-form').addEventListener('submit', stopTalk, true);
       bindThread(c);
       // His character in the header: the live Rodo clients see now (Rodo's look). He blinks, follows

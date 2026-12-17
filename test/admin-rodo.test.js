@@ -239,3 +239,29 @@ test('the button actions Rodo can suggest become the same requests the buttons s
   assert.deepEqual((await p('move_research', 'RP-2026-001/done', 0, 'Not needed now')).request.body, { status: 'done', done_reason: 'Not needed now' });
   assert.equal(await p('set_theme', 'dark'), null, 'the admin look is fixed now');
 });
+
+test('A pasted picture is read with its message; only its name is kept in the chat', async () => {
+  const { readPicture, withPicture } = await import('../server/admin-rodo.js');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4d60000000049454e44ae426082', 'hex').toString('base64');
+  assert.equal(readPicture(undefined), null);
+  assert.throws(() => readPicture({ mediaType: 'application/pdf', data: png }), /PNG, JPG/);
+  assert.throws(() => readPicture({ mediaType: 'image/png', data: 'not base64!' }), /PNG, JPG/);
+  assert.throws(() => readPicture({ mediaType: 'image/png', data: 'A'.repeat(1500001) }), e => e.status === 413);
+  const pic = readPicture({ name: 'sheet.png', mediaType: 'image/png', data: png });
+  const sent = withPicture([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'what is this?' }], pic);
+  assert.equal(sent[2].content[0].type, 'image', 'the picture goes first in the newest turn');
+  assert.equal(sent[2].content[0].source.data, png);
+  assert.equal(sent[2].content[1].text, 'what is this?');
+  assert.equal(sent[0].content, 'hi', 'earlier turns stay text');
+
+  const a = client();
+  await adminLogin(a);
+  const r = await a('/api/admin/rodo/chat', { text: '', picture: { name: 'sheet.png', mediaType: 'image/png', data: png } });
+  assert.equal(r.status, 200, 'a picture alone is enough to send');
+  assert.deepEqual(r.body.messages[0].picture, { name: 'sheet.png' });
+  assert.match(r.body.messages[1].text, /picture/);
+  const saved = (await a('/api/admin/rodo/chat')).body.messages.find(m => m.id === r.body.messages[0].id);
+  assert.deepEqual(saved.picture, { name: 'sheet.png' }, 'the chat keeps the name, never the picture');
+  assert.equal(JSON.stringify(saved).includes(png), false);
+  assert.equal((await a('/api/admin/rodo/chat', { text: 'x', picture: { mediaType: 'text/html', data: png } })).status, 400);
+});

@@ -452,6 +452,7 @@ const SYSTEM = `You are Rodo, the assistant inside the BaseLattice admin. You he
 
 How to answer:
 - Look things up with the tools before you answer. Never guess a number. The summary tool shows the current state (including admin_look); trust it over your memory of the chat.
+- Meshal can paste a picture (a screenshot, a bill, a spreadsheet, a message). Read it carefully and answer from what it shows; say plainly if part of it is unreadable. Later in the chat you only see "[Meshal attached a picture: …]", not the picture: rely on what you said about it then.
 - Lines in square brackets after your earlier messages record what happened to your suggestions. "he allowed it and it ran" means the change is made: never say it was not.
 - Only say there is a card below if you put an action in actions or a page in open.
 - Write short, plain, calm sentences. Use dollars with two decimals. No markdown tables or headings.
@@ -525,18 +526,36 @@ async function mockAnswer(text, ctx) {
   return { ...out, message: '(Test mode) Here is what needs you today.', show: ['attention'] };
 }
 
+/* A pasted or dropped picture (a screenshot, a photo of a bill): read once with the message it came
+   with. Only its name is saved in the chat, so later turns say a picture was there but do not resend it. */
+const PIC_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], PIC_MAX_CHARS = 1500000;
+export function readPicture(p) {
+  if (p === undefined || p === null) return null;
+  const bad = (status, error) => { const e = new Error(error); e.status = status; throw e; };
+  if (typeof p !== 'object' || Array.isArray(p) || !PIC_TYPES.includes(p.mediaType) || typeof p.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(p.data)) bad(400, 'Paste a PNG, JPG, WebP or GIF picture.');
+  if (p.data.length > PIC_MAX_CHARS) bad(413, 'That picture is too large. Try a smaller screenshot.');
+  return { name: clip(String(p.name || ''), 80) || 'picture', mediaType: p.mediaType, data: p.data };
+}
+
 /* The thread as the model reads it: text only, alternating, starting with Meshal. */
 function historyFor(messages) {
   const out = [];
   for (const m of messages.slice(-HISTORY)) {
     const role = m.role === 'me' ? 'user' : 'assistant';
     let content = m.text || '';
+    if (m.picture) content = `[Meshal attached a picture: ${m.picture.name}]${content ? `\n${content}` : ''}`;
     if (role === 'assistant' && m.actions?.length) content += `\n[Your suggestions and Meshal's answers: ${m.actions.map(a => `${a.title}: ${{ pending: 'waiting for his answer', done: 'he allowed it and it ran', denied: 'he denied it', skipped: 'he picked another option', failed: `he allowed it but it failed${a.error ? ` (${a.error})` : ''}` }[a.status] || a.status}`).join('; ')}]`;
     if (!content) continue;
     if (out.at(-1)?.role === role) out.at(-1).content += `\n\n${content}`; else out.push({ role, content });
   }
   while (out[0]?.role === 'assistant') out.shift();
   return out;
+}
+// The picture goes in front of the newest turn's text, as Claude reads images.
+export function withPicture(history, pic) {
+  const last = history.at(-1);
+  if (!pic || last?.role !== 'user') return history;
+  return [...history.slice(0, -1), { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: pic.mediaType, data: pic.data } }, { type: 'text', text: last.content }] }];
 }
 
 export function installAdminRodoRoutes({ app, needAdmin, anthropicCost }) {
@@ -566,17 +585,19 @@ export function installAdminRodoRoutes({ app, needAdmin, anthropicCost }) {
   }));
 
   app.post('/api/admin/rodo/chat', needAdmin, wrap(async (req, res) => {
-    const text = String(req.body?.text ?? '').replace(/\r/g, '').trim().slice(0, 2000);
+    let pic;
+    try { pic = readPicture(req.body?.picture); } catch (e) { return res.status(e.status).json({ error: e.message }); }
+    const text = String(req.body?.text ?? '').replace(/\r/g, '').trim().slice(0, 2000) || (pic ? 'What do you see in this picture?' : '');
     if (!text) return res.status(400).json({ error: 'Type a message first.' });
     if (!(await store.rateLimit('admin-rodo', 30, 60e3))) return res.status(429).json({ error: 'That is a lot of messages. Wait a minute.' });
     const messages = await chatOf();
-    const mine = { id: newId(), role: 'me', text, at: new Date().toISOString() };
+    const mine = { id: newId(), role: 'me', text, at: new Date().toISOString(), ...(pic ? { picture: { name: pic.name } } : {}) };
     const reader = makeReader({ req, anthropicCost });
     let out;
     try {
       out = await assistantCall({ pilotId: 'admin', purpose: 'checkup', system: SYSTEM, schema: SCHEMA, tools: toolDefs, executeTool: reader.executeTool,
-        messages: historyFor([...messages, mine]),
-        mock: async () => mockAnswer(text, { summary: await reader.summary(), clients: await reader.clients(), asks: reader.asks, read: reader.executeTool }) });
+        messages: withPicture(historyFor([...messages, mine]), pic),
+        mock: async () => pic ? { message: `(Test mode) I got your picture "${pic.name}". With the real AI I would read it and answer.` } : mockAnswer(text, { summary: await reader.summary(), clients: await reader.clients(), asks: reader.asks, read: reader.executeTool }) });
     } catch (e) {
       return res.status(e.status || 502).json({ error: e.message || 'Rodo could not answer. Try again.' });
     }
