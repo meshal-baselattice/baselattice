@@ -2,6 +2,7 @@
    Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 /* With TEST_DYNAMODB_ENDPOINT (e.g. DynamoDB Local) the same tests run against a real DynamoDB table. */
 let TABLE = '';
@@ -54,7 +55,7 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
   assert.equal((await admin('/api/admin/overview')).status, 401);
   assert.equal((await admin('/api/admin/login', { password: 'wrong' })).status, 401);
-  assert.equal((await admin('/api/admin/login', { password: 'test-admin-password' })).status, 200);
+  assert.equal((await adminLogin(admin)).status, 200);
   let ov = (await admin('/api/admin/overview')).body;
   assert.equal(ov.requests.length, 1);
   const inv = (await admin('/api/admin/invites', { label: 'Biz', request_id: ov.requests[0].id })).body;
@@ -147,7 +148,7 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
 
 test('admin pause stops AI calls and settings apply', async () => {
   const admin = client(), owner = client();
-  await admin('/api/admin/login', { password: 'test-admin-password' });
+  await adminLogin(admin);
   const { code } = (await admin('/api/admin/invites', { label: 'Pause test' })).body;
   await owner('/api/invite/redeem', { code });
   await owner('/api/session/consent', { agree: true });
@@ -163,7 +164,7 @@ test('admin pause stops AI calls and settings apply', async () => {
 
 test('admin can invite by email with a chosen message', async () => {
   const admin = client();
-  await admin('/api/admin/login', { password: 'test-admin-password' });
+  await adminLogin(admin);
   assert.equal((await admin('/api/admin/invites', { label: 'Friend', email: 'not-an-email' })).status, 400);
   const r = (await admin('/api/admin/invites', { label: 'Friend Co', name: 'Sam', email: 'sam@example.com', theme: 'friends' })).body;
   assert.equal(r.email.to, 'sam@example.com');
@@ -179,6 +180,39 @@ test('rate limit on admin login', async () => {
   let last;
   for (let i = 0; i < 9; i++) last = await c('/api/admin/login', { password: 'nope' });
   assert.equal(last.status, 429);
+});
+
+test('admin shows each customer: onboarding and Rodo cost, never lowered by Rodo calls', async () => {
+  const store = await import('../server/store.js');
+  const s = await store.createSession('customer-cost-token', 'CUST1');
+  const limits = { monthlyUsd: 1000, dailyUsd: 1000, sessionUsd: 5 };
+  const call = (cost, extra) => ({ session_id: s.id, purpose: 'interview', model: 'm', input_tokens: 1, output_tokens: 1, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: cost, ok: 1, mock: 0, ...extra });
+  // Onboarding call: reserved against the session, carries the invite code.
+  await store.logCall(call(0.2, { invite_code: 'CUST1' }), await store.reserveSpend({ worst: 1, sessionId: s.id, limits }));
+  // Rodo calls: name the session but reserve only against the day and month (as assistantCall does).
+  for (let i = 0; i < 3; i++) await store.logCall(call(0.05, { purpose: 'assistant', invite_code: null }), await store.reserveSpend({ worst: 1, sessionId: null, limits }));
+  const saved = await store.getSession(s.id);
+  assert.ok(Math.abs(saved.spent_usd - 0.2) < 1e-9, 'Rodo calls leave the onboarding budget alone');
+  assert.ok(Math.abs(saved.rodo_usd - 0.15) < 1e-9, 'Rodo cost is kept on the session');
+
+  // Signed like a real admin login (the login itself is rate limited and other tests use it up).
+  const { ADMIN_COOKIE } = await import('../server/http.js');
+  const crypto = await import('node:crypto');
+  // Cookie: <expires>.<epoch>.<signature> (server/admin-auth.js); signing out changes the stored epoch.
+  let ep = (await store.getSetting('admin_epoch', null))?.id;
+  if (!ep) { ep = 'test-epoch'; await store.setSetting('admin_epoch', { id: ep }); }
+  const exp = String(Date.now() + 60e3), cookie = `${ADMIN_COOKIE}=${exp}.${ep}.${crypto.createHmac('sha256', process.env.SESSION_SECRET).update(`${exp}.${ep}`).digest('base64url')}`;
+  const admin = async path => (await fetch(base + path, { headers: { Cookie: cookie } })).json();
+  const ov = await admin('/api/admin/overview');
+  const c = ov.customers.find(x => x.id === s.id);
+  assert.ok(Math.abs(c.onboarding_usd - 0.2) < 1e-9);
+  assert.ok(Math.abs(c.rodo_usd - 0.15) < 1e-9);
+  assert.ok(Math.abs(c.rodo_month_usd - 0.15) < 1e-9);
+  assert.ok(Math.abs(c.total_usd - 0.35) < 1e-9);
+  assert.equal(c.calls, 4);
+  assert.ok(Math.abs(ov.sessions.find(x => x.id === s.id).usd - 0.35) < 1e-9, 'Onboardings tab shows the full cost');
+  assert.ok(ov.rodoPerCustomerMonthUsd > 0);
+  assert.deepEqual(await admin('/api/admin/anthropic-bill'), { configured: false }, 'no admin key: says so instead of failing');
 });
 
 test('spend reservation never goes over a limit, and settles to the real cost', async () => {
@@ -209,7 +243,7 @@ test('opening question uses the request; skipped questions are not counted as an
   await owner('/api/invite/redeem', { code: inv.code });
   let s = (await owner('/api/session/consent', { agree: true })).body;
   assert.match(s.messages[0].content, /Layla/);
-  assert.match(s.messages[0].content, /about Cedar Fitouts: what do you sell, and who usually buys from you\?/);
+  assert.match(s.messages[0].content, /about Cedar Fitouts: what do you do, and who is it for\?/);
   assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;
@@ -259,7 +293,7 @@ test('"Something has changed": the first answer can start from what changed inst
   await other('/api/session/consent', { agree: true });
   s = (await other('/api/session/answer', { text: 'Speed.' })).body;
   assert.equal(s.entry, 'story');
-  assert.match(s.messages[0].content, /what do you sell, and who usually buys from you\?/);
+  assert.match(s.messages[0].content, /what do you do, and who is it for\?/);
   // Estimates and unknowns are kept apart from facts.
   s = (await other('/api/session/answer', { text: 'About 20 a week.' })).body;
   assert.deepEqual(['estimate', 'unknown'].map(k => s.notes.some(n => n.kind === k)), [true, true]);

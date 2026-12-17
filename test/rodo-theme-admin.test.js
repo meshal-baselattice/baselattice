@@ -3,6 +3,7 @@
    Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', GTM_ID: '', META_PIXEL_ID: '',
@@ -35,7 +36,7 @@ test('rodo theme: admin only, validates, stores pictures in chunks, keeps one ea
   const visitor = client(), admin = client();
   assert.equal((await visitor('/api/admin/rodo')).status, 401);
   assert.equal((await visitor.raw('/api/admin/rodo/picture', webp(100), 'image/webp')).status, 401);
-  await admin('/api/admin/login', { password: 'rodo-theme-admin-password' });
+  await adminLogin(admin);
 
   let t = (await admin('/api/admin/rodo')).body;
   assert.deepEqual([t.character, t.color, t.v], ['classic', null, 0]);

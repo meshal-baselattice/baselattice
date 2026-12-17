@@ -100,7 +100,7 @@
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
-    ['Your setup', [['setup', 'Setup & requests', '']]],
+    ['Your setup', [['setup', 'Setup & requests', ''], ['delivery', 'Delivery & data', '']]],
     ['Product management', [['products', 'Products', 'product'], ['categories', 'Categories', 'category'], ['wholesale', 'Wholesale', '']]],
     ['Consignment', [['consignment', 'Stock at shops', 'consignment']]],
     ['Sales', [['customers', 'Customers', 'customer'], ['sales-orders', 'Sales orders', 'sales_order'], ['money-in', 'Customer invoices', 'invoice'], ['receipts', 'Payments received', 'receipt']]],
@@ -121,7 +121,7 @@
   const staff = () => S?.staff || null;
   const staffMay = page => !staff() || ['now', 'modules', 'account', 'search'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
@@ -322,7 +322,7 @@
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', account: 'My account', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -991,7 +991,7 @@
       <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button>${window.BLPasskeys ? '<div class="ws-passkeys-panel" id="ws-passkeys"></div>' : ''}</section>` : '';
     // Choose your Rodo: this workspace's own character, or null to follow BaseLattice's choice (rodo-theme.js shows him).
     const RODOS = [[null, 'BaseLattice’s Rodo', 'The one BaseLattice picks for the season', 'rodo-bunny.webp'], ['classic', 'Classic', 'The original Rodo', 'rodo-bunny.webp'], ['christmas', 'Christmas', 'Santa suit and snow', 'rodo-xmas-373.webp'], ['squishy', 'Squishy', 'Red jelly; press and pull him', 'rodo-squishy-373.webp'], ['cupcake', 'Cupcake', 'A sweet treat', 'rodo-cupcake-373.webp']];
-    const mine = p.rodoCharacter || null;
+    const mine = p.rodoLook?.character || p.rodoCharacter || null;
     const rodo = `<section class="ws-card" id="choose-rodo"><h3>Choose your Rodo</h3><p class="ws-muted" id="rodo-pick-help">Pick how Rodo looks for everyone in this workspace, your team included.</p>
       <form id="ws-rodo-pick" class="ws-form"><fieldset class="ws-rodo-pick" aria-describedby="rodo-pick-help"><legend class="sr-only">Rodo</legend>${RODOS.map(([id, name, note, pic]) => `<label class="ws-rodo-opt"><input type="radio" name="rodo" value="${id || ''}" ${mine === id ? 'checked' : ''}>${id ? `<img src="/app/assets/${pic}" data-rodo-fixed alt="" width="373" height="520" loading="lazy" decoding="async">` : '<span class="ws-rodo-auto" aria-hidden="true">✦</span>'}<b>${name}</b><small>${note}</small></label>`).join('')}</fieldset>
       <div class="ws-row"><button class="ws-btn primary" type="submit">Save Rodo</button></div><p class="ws-small" role="status" id="rodo-pick-status"></p></form></section>`;
@@ -1037,7 +1037,11 @@
       const button = e.target.querySelector('[type=submit]'), status = main.querySelector('#rodo-pick-status'); button.disabled = true; status.textContent = 'Saving…';
       const picked = e.target.querySelector('input[name=rodo]:checked')?.value || null;
       try {
-        S.profile = (await call('/api/ws/profile', { rodoCharacter: picked })).profile;
+        // One stored choice for both pickers (here and Delivery & data → Rodo); a kept character keeps its colour.
+        const keep = picked && S.profile.rodoLook?.character === picked ? S.profile.rodoLook.color : null;
+        const out = await call('/api/ws/rodo-look', { character: picked, color: keep });
+        if (S.profile.rodoCharacter) await call('/api/ws/profile', { rodoCharacter: null });   // the earlier field, so it can't come back
+        S.profile = { ...S.profile, rodoLook: out.rodoLook, rodoCharacter: null };
         await window.RodoTheme?.refresh();
         status.textContent = picked ? 'Saved. Rodo has changed for your whole workspace.' : 'Saved. Rodo now follows BaseLattice’s choice.';
       } catch (error) { if (!error.quiet) status.textContent = error.message; }
@@ -1160,8 +1164,10 @@
   function journeyBanner() {
     const j = J();
     if (j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
-    const [title, text] = STAGE_TEXT[j.stage];
     const iv = S.journey?.interview?.status || 'new';
+    // Before sending, the words follow the interview: "Rodo interviews you" is wrong once it is done.
+    const [title, text] = j.stage === 'pilot' && iv === 'review' ? ['Pilot', 'You finished the interview with Rodo. Check what he noted, then send it to the team for anything Rodo cannot build himself.']
+      : j.stage === 'pilot' && iv === 'asking' ? ['Pilot', 'You started the interview with Rodo. Carry on when you have a few minutes; what you said so far is kept.'] : STAGE_TEXT[j.stage];
     const go = j.stage === 'pilot' ? `<a class="ws-btn primary" href="#interview">${iv === 'new' ? 'Start the interview' : iv === 'review' ? 'Check what we noted' : 'Carry on the interview'}</a>` : `<a class="ws-btn${j.stage === 'ready' ? ' primary' : ''}" href="#setup">${j.stage === 'ready' ? 'Start using them' : 'Track progress'}</a>`;
     return `<aside class="ws-journey-bar" data-stage="${esc(j.stage)}"><div><p class="ws-eyebrow">${esc(j.stage === 'pilot' ? 'Your system' : title)}${j.estimateReadyBy && j.stage !== 'ready' ? ` · estimated ready by ${esc(fmtDate(j.estimateReadyBy))}` : ''}</p><p>${esc(text)}</p></div>${go}</aside>`;
   }
@@ -1256,6 +1262,9 @@
   const madeApi = () => ({ call, draw, upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
   PAGES.made = () => { const html = window.BLMade ? BLMade.page(madeApi()) : lede('This page could not load. Reload the page.'); const t = root.querySelector('#ws-title'); if (t && window.BLMade) t.textContent = BLMade.title(); return html; };
   after.made = main => window.BLMade?.after(main, madeApi());
+  const deliveryApi = () => ({ call, draw, avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), profile: () => S.profile, toast: m => ctx.toast(m), money: v => money(v), readFile: f => window.BLAssistant.readAttachment(f, { pdf: false }) });
+  PAGES.delivery = () => window.BLDelivery ? BLDelivery.page(deliveryApi()) : lede('This page could not load. Reload the page.');
+  after.delivery = main => window.BLDelivery?.after(main, deliveryApi());
   PAGES.interview = () => window.BLInterview ? BLInterview.page(interviewApi()) : lede('The interview could not load. Reload the page.');
   after.interview = main => window.BLInterview?.after(main, interviewApi());
 
@@ -1761,7 +1770,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
-    window.BLMade?.reset();
+    window.BLMade?.reset(); window.BLDelivery?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {

@@ -14,37 +14,60 @@ const SITE = () => config.publicUrl || 'https://baselattice.com';
    invitation email and the admin's invite message say "Prefer your iPhone? Get the app". */
 export const IOS_APP_URL = '';
 
-/* Brand: black, white type, Geist, one green "ready" signal, a white button. Built with tables
-   and inline styles so it looks the same in Gmail, Outlook and Apple Mail. */
+/* Brand: plain white, charcoal type, one burgundy accent and the Baselattice wordmark. In a mail
+   app set to dark mode (Apple Mail, iOS Mail, Outlook) it turns near-black with an ivory logo;
+   Gmail applies its own dark colours. Built with tables and inline styles, so the light look holds
+   in every client; the dark one is a stylesheet on top (classes below). */
 const FONT = "Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const MONO = "'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-const P = 'margin:0 0 16px;font-size:15px;line-height:1.7;color:#b3b3b3';
+const INK = '#181818', TEXT = '#3d3d3d', MUTE = '#6b6b6b', LINE = '#e7e3dd', SOFT = '#f7f5f1', ACCENT = '#800020';
+const P = `margin:0 0 16px;font-size:15px;line-height:1.7;color:${TEXT}`;
+// Dark mode: the same rules for clients that honour prefers-color-scheme and for Outlook.com ([data-ogsc]/[data-ogsb]).
+const DARK = {
+  '.bg': 'background:#111111!important', '.tx': 'color:#cfcfcf!important', '.ink': 'color:#f4f1ec!important',
+  '.mu': 'color:#9a9a9a!important', '.box': 'background:#1b1b1b!important;border-color:#2c2c2c!important',
+  '.hr': 'border-color:#2c2c2c!important', '.rd,.lnk,a': 'color:#e8a2b4!important', '.btn': 'background:#9b1b3c!important',
+  '.btn a': 'color:#ffffff!important', '.mu a,.mu .lnk': 'color:#9a9a9a!important', '.lg-l': 'display:none!important', '.lg-d': 'display:block!important;max-height:none!important;overflow:visible!important',
+};
+const darkCss = Object.entries(DARK).map(([k, v]) => `${k}{${v}}`).join('');
+const ogCss = Object.entries(DARK).map(([k, v]) => k.split(',').map(x => `[data-ogsc] ${x}`).join(',') + `{${v}}`).join('').replace(/\[data-ogsc\] (\.bg|\.box|\.btn)\{/g, '[data-ogsb] $1{');
 
 function wrap({ title, eyebrow, preheader, body, site = SITE() }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${esc(title)}</title>
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(title)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>:root{color-scheme:dark}body{margin:0!important;padding:0!important;background:#000000}a{color:#ffffff}
-@media (max-width:600px){.pad{padding:28px 22px!important}.h1{font-size:24px!important}.code{font-size:24px!important}}</style></head>
-<body style="margin:0;padding:0;background:#000000;font-family:${FONT}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#000000">${esc(preheader || '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#000000"><tr><td align="center" style="padding:36px 14px 40px">
+<style>:root{color-scheme:light dark;supported-color-schemes:light dark}body{margin:0!important;padding:0!important;background:#ffffff}a{color:${ACCENT}}
+@media (max-width:600px){.pad{padding:28px 22px 8px!important}.h1{font-size:25px!important}.code{font-size:26px!important}}
+@media (prefers-color-scheme:dark){${darkCss}}${ogCss}</style></head>
+<body class="bg" style="margin:0;padding:0;background:#ffffff;font-family:${FONT}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#ffffff">${esc(preheader || '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table class="bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:32px 14px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td style="padding:0 6px 26px"><a href="${esc(site)}" style="text-decoration:none"><img src="${esc(site)}/assets/logo-white.png" width="120" height="30" alt="BaseLattice, strategy &amp; research" style="display:block;border:0;width:120px;height:auto"></a></td></tr>
-<tr><td class="pad" style="background:#0a0a0a;border:1px solid #222222;padding:38px 34px">
-${eyebrow ? `<p style="margin:0 0 14px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">${esc(eyebrow)}</p>` : ''}
-<h1 class="h1" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:#ffffff">${esc(title)}</h1>
+<tr><td class="hr" style="padding:0 34px 24px;border-bottom:1px solid ${LINE}"><a href="${esc(site)}" style="text-decoration:none">
+<img class="lg-l" src="${esc(site)}/assets/bl-email-wordmark.png" width="150" height="29" alt="Baselattice" style="display:block;border:0;width:150px;height:29px">
+<!--[if !mso]><!--><div class="lg-d" style="display:none;max-height:0;overflow:hidden;mso-hide:all"><img src="${esc(site)}/assets/bl-email-wordmark-dark.png" width="150" height="29" alt="Baselattice" style="display:block;border:0;width:150px;height:29px"></div><!--<![endif]-->
+</a></td></tr>
+<tr><td class="pad" style="padding:34px 34px 8px">
+${eyebrow ? `<p class="rd" style="margin:0 0 12px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${ACCENT}">${esc(eyebrow)}</p>` : ''}
+<h1 class="h1 ink" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:${INK}">${esc(title)}</h1>
 ${body}
 </td></tr>
-<tr><td style="padding:26px 6px 0;font-size:12px;line-height:1.7;color:#6b6b6b">
-<p style="margin:0 0 6px">Help: <a href="mailto:hello@baselattice.com" style="color:#aaaaaa">hello@baselattice.com</a> · <a href="${esc(site)}/privacy" style="color:#aaaaaa">Privacy notice</a> · <a href="${esc(site)}/terms" style="color:#aaaaaa">Early-access terms</a></p>
-<p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">RODO BY BASELATTICE · <a href="${esc(site)}" style="color:#8a8a8a;text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
-</td></tr></table></td></tr></table></body></html>`;
+<tr><td class="pad" style="padding:28px 34px 0">
+<table class="hr" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINE}"><tr><td class="mu" style="padding-top:20px;font-size:12px;line-height:1.7;color:${MUTE}">
+<p style="margin:0 0 6px">Help: <a href="mailto:hello@baselattice.com" class="lnk" style="color:${MUTE}">hello@baselattice.com</a> · <a href="${esc(site)}/privacy" class="lnk" style="color:${MUTE}">Privacy notice</a> · <a href="${esc(site)}/terms" class="lnk" style="color:${MUTE}">Early-access terms</a></p>
+<p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">RODO BY BASELATTICE · <a href="${esc(site)}" class="lnk" style="color:${MUTE};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
+</td></tr></table></td></tr></table></td></tr></table></body></html>`;
 }
 
-const RODO = '#9cbdb7'; // Rodo's name colour on the website
-const rodo = `<b style="color:${RODO};font-weight:600">Rodo</b>`;
-// "meshal" -> "Meshal" for the greeting; the stored name is left as typed.
+const rodo = `<b class="rd" style="color:${ACCENT};font-weight:600">Rodo</b>`;
+const strong = t => `<b class="ink" style="color:${INK};font-weight:600">${esc(t)}</b>`;
+const signoff = `<p class="mu" style="margin:0;font-size:15px;line-height:1.6;color:${MUTE}">The BaseLattice team</p>`;
+const box = (inner, margin = '8px 0 24px') => `<table class="box" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:${margin};background:${SOFT};border:1px solid ${LINE};border-radius:12px"><tr><td style="padding:20px 22px">${inner}</td></tr></table>`;
+const label = t => `<p class="mu" style="margin:0 0 10px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${MUTE}">${esc(t)}</p>`;
+const small = (t, margin = '16px 0 0') => `<p class="mu" style="margin:${margin};font-size:12.5px;line-height:1.6;color:${MUTE}">${t}</p>`;
+// A burgundy button; the table cell carries the colour so Outlook draws it too.
+const btn = (link, text, margin = '8px 0 24px') => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${margin}"><tr><td class="btn" style="background:${ACCENT};border-radius:10px"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">${esc(text)} &rarr;</a></td></tr></table>`;
+const adminLink = (href, t) => `<a href="${esc(href)}" class="lnk" style="color:${ACCENT};font-weight:600">${esc(t)}</a>`;
 const firstName = name => { const f = String(name || '').trim().split(/\s+/)[0] || ''; return f ? f.charAt(0).toUpperCase() + f.slice(1) : ''; };
 const textFooter = site => `\n\nHelp: hello@baselattice.com\nPrivacy notice: ${site}/privacy\nEarly-access terms: ${site}/terms`;
 function expiryLabel(value) {
@@ -55,18 +78,14 @@ function expiryLabel(value) {
 }
 
 function codeBlock(code, link, expiry, button = 'Start with Rodo') {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626">
-<tr><td style="padding:20px 22px">
-<p style="margin:0 0 10px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">Your invite code</p>
-<p class="code" style="margin:0 0 18px;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.12em;font-weight:500;color:#ffffff">${esc(code)}</p>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#ffffff">
-<a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">${esc(button)} &rarr;</a></td></tr></table>
-<p style="margin:16px 0 0;font-size:12.5px;line-height:1.6;color:#8a8a8a">Your code is filled in. Confirm on the next page to begin.<br>${esc(expiry)} Keep your code private.</p>
-</td></tr></table>`;
+  return box(`${label('Your invite code')}
+<p class="code ink" style="margin:0 0 18px;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.12em;font-weight:500;color:${INK}">${esc(code)}</p>
+${btn(link, button, '0')}
+${small(`Your code is filled in. Confirm on the next page to begin.<br>${esc(expiry)} Keep your code private.`)}`);
 }
 
 const appText = () => IOS_APP_URL ? `\nPrefer your iPhone? Get the BaseLattice app and enter the same code: ${IOS_APP_URL}\n` : '';
-const appHtml = () => IOS_APP_URL ? `<p style="${P}">Prefer your iPhone? <a href="${esc(IOS_APP_URL)}" style="color:#ffffff;font-weight:600">Get the BaseLattice app</a> and enter the same code.</p>` : '';
+const appHtml = () => IOS_APP_URL ? `<p class="tx" style="${P}">Prefer your iPhone? <a href="${esc(IOS_APP_URL)}" class="lnk" style="color:${ACCENT};font-weight:600">Get the BaseLattice app</a> and enter the same code.</p>` : '';
 
 async function send({ to, subject, text, html, replyTo }) {
   if (!mailEnabled) return { sent: false, reason: 'Email is not set up.' };
@@ -122,14 +141,14 @@ After you’ve tried it, email hello@baselattice.com with what felt useful or co
 
 The BaseLattice team${textFooter(site)}`;
     const html = wrap({ site, title, preheader, body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Thanks for helping us try ${rodo} early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.</p>
-<p style="${P};margin-bottom:8px">${esc(tryIt)}</p>
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Thanks for helping us try ${rodo} early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.</p>
+<p class="tx" style="${P};margin-bottom:8px">${esc(tryIt)}</p>
 ${codeBlock(code, link, expiry, 'Try Rodo')}
-${appHtml()}<p style="${P}">${esc(access)}</p>
-<p style="${P}">${esc(saved)}</p>
-<p style="${P}">After you’ve tried it, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> with what felt useful or confusing. Your feedback will help us improve ${rodo}.</p>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
+${appHtml()}<p class="tx" style="${P}">${esc(access)}</p>
+<p class="tx" style="${P}">${esc(saved)}</p>
+<p class="tx" style="${P}">After you’ve tried it, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> with what felt useful or confusing. Your feedback will help us improve ${rodo}.</p>
+${signoff}` });
     return { subject: 'An early invite to try Rodo', preheader, text, html };
   }
 
@@ -154,14 +173,14 @@ For help getting started, email hello@baselattice.com.
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title, preheader, body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Your early-access request for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b> is approved. Meet ${rodo}, your AI business companion from BaseLattice.</p>
-<p style="${P};margin-bottom:8px">${esc(how)}</p>
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Your early-access request for ${strong(biz)} is approved. Meet ${rodo}, your AI business companion from BaseLattice.</p>
+<p class="tx" style="${P};margin-bottom:8px">${esc(how)}</p>
 ${codeBlock(code, link, expiry)}
-${appHtml()}<p style="${P}">${esc(access)}</p>
-<p style="${P}">${esc(saved)}</p>
-<p style="${P}">For help getting started, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
+${appHtml()}<p class="tx" style="${P}">${esc(access)}</p>
+<p class="tx" style="${P}">${esc(saved)}</p>
+<p class="tx" style="${P}">For help getting started, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
+${signoff}` });
   return { subject: 'Your Rodo invite is ready', preheader, text, html };
 }
 export const sendInvite = ({ to, ...rest }) => send({ to, ...renderInvite(rest) });
@@ -181,11 +200,11 @@ Rodo is your AI business companion. When you get started, Rodo will ask how your
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title: 'Your request is in.', preheader, body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Thanks for requesting early access to ${rodo} for <b style="color:#ffffff;font-weight:600">${esc(biz)}</b>.</p>
-<p style="${P}">We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.</p>
-<p style="${P}">${rodo} is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.</p>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Thanks for requesting early access to ${rodo} for ${strong(biz)}.</p>
+<p class="tx" style="${P}">We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.</p>
+<p class="tx" style="${P}">${rodo} is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.</p>
+${signoff}` });
   return { subject: 'We’ve received your Rodo access request', preheader, text, html };
 }
 export const sendRequestReceived = ({ to, ...rest }) => send({ to, ...renderRequestReceived(rest) });
@@ -215,17 +234,15 @@ If you didn’t request this link, you can ignore this email.
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title, eyebrow: 'Workspace sign-in', preheader, body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Here’s your sign-in link for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b>. Open your saved workspace to review your priorities and continue with ${rodo}.</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626"><tr><td style="padding:22px">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">Open my workspace &rarr;</a></td></tr></table>
-<p style="margin:16px 0 0;font-size:12.5px;line-height:1.6;color:#a3a3a3">The next page asks you to confirm before signing in.</p>
-<p style="margin:12px 0 0;font-size:12.5px;line-height:1.6;color:#a3a3a3">${esc(expiry)} Keep it private: it gives access to your workspace.</p>
-</td></tr></table>
-<p style="${P}">If the link has expired or been used, request a new one on the <a href="${esc(site)}/pilot">sign-in page</a>. Your saved work stays in place.</p>
-<p style="${P}">For future visits, you can set a password in Settings.</p>
-<p style="${P}">If you didn’t request this link, you can ignore this email.</p>
-<p style="margin:0;font-size:15px;line-height:1.6;color:#8a8a8a">The BaseLattice team</p>` });
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Here’s your sign-in link for ${strong(business || 'your business')}. Open your saved workspace to review your priorities and continue with ${rodo}.</p>
+${box(`${btn(link, 'Open my workspace', '0')}
+${small('The next page asks you to confirm before signing in.')}
+${small(`${esc(expiry)} Keep it private: it gives access to your workspace.`, '12px 0 0')}`)}
+<p class="tx" style="${P}">If the link has expired or been used, request a new one on the <a href="${esc(site)}/pilot">sign-in page</a>. Your saved work stays in place.</p>
+<p class="tx" style="${P}">For future visits, you can set a password in Settings.</p>
+<p class="tx" style="${P}">If you didn’t request this link, you can ignore this email.</p>
+${signoff}` });
   return { subject: 'Your Rodo workspace sign-in link', preheader, text, html };
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
@@ -244,10 +261,10 @@ Sign in with the email and password you chose while the plan was being written.
 
 BaseLattice`;
   const html = wrap({ site, title, eyebrow: 'Your plan', preheader: 'Rodo has written your plan. Sign in to review it.', body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Rodo has written the plan for <b style="color:#ffffff;font-weight:600">${esc(business || 'your business')}</b>. Have a look, check what he understood, and confirm it to open your workspace.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr><td style="background:#ffffff"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#000000;text-decoration:none">Review my plan &rarr;</a></td></tr></table>
-<p style="${P};margin-bottom:0">Sign in with the email and password you chose while the plan was being written.</p>` });
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Rodo has written the plan for ${strong(business || 'your business')}. Have a look, check what he understood, and confirm it to open your workspace.</p>
+${btn(link, 'Review my plan', '8px 0 24px')}
+<p class="tx" style="${P};margin-bottom:0">Sign in with the email and password you chose while the plan was being written.</p>` });
   return { subject: 'Your BaseLattice plan is ready', text, html };
 }
 export const sendPlanReady = ({ to, ...rest }) => send({ to, ...renderPlanReady(rest) });
@@ -264,13 +281,11 @@ It works for ${minutes} minutes. If you didn’t ask for it, you can ignore this
 
 BaseLattice${textFooter(site)}`;
   const html = wrap({ site, title, eyebrow: 'Sign in', preheader: `Your code is ${code}`, body: `
-<p style="${P}">${esc(hi)}</p>
-<p style="${P}">Enter this code in BaseLattice to carry on with ${rodo}.</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#050505;border:1px solid #262626"><tr><td style="padding:20px 22px">
-<p style="margin:0 0 10px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a">Your code</p>
-<p class="code" style="margin:0;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.2em;font-weight:500;color:#ffffff">${esc(code)}</p>
-</td></tr></table>
-<p style="${P};margin-bottom:0">It works for ${minutes} minutes. If you didn’t ask for it, you can ignore this email.</p>` });
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Enter this code in BaseLattice to carry on with ${rodo}.</p>
+${box(`${label('Your code')}
+<p class="code ink" style="margin:0;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.2em;font-weight:500;color:${INK}">${esc(code)}</p>`)}
+<p class="tx" style="${P};margin-bottom:0">It works for ${minutes} minutes. If you didn’t ask for it, you can ignore this email.</p>` });
   return { subject: `${code} is your BaseLattice code`, text, html };
 }
 export const sendSignInCode = ({ to, ...rest }) => send({ to, ...renderSignInCode(rest) });
@@ -280,8 +295,8 @@ export function notifyAdminOfImport(r, base = SITE()) {
   const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Data is in: ${r.systems || '-'}`, `What to move: ${r.what || '-'}`, `Size: ${r.size || '-'}`, `Details: ${r.details || '-'}`];
   const text = `New data import request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
   const html = wrap({ site: base, title: `Import request: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: r.systems || 'Data import', body: `
-<p style="${P}">${lines.map(esc).join('<br>')}</p>
-<p style="margin:0"><a href="${esc(base)}/admin" style="color:#ffffff">Open the admin page</a></p>` });
+<p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0">${adminLink(`${base}/admin`, 'Open the admin page')}</p>` });
   return send({ to: m.adminTo, subject: `Import request: ${r.business || 'a workspace'}`, text, html, ...(r.email ? { replyTo: r.email } : {}) });
 }
 export function notifyAdminOfRequest(r, base = SITE()) {
@@ -289,8 +304,8 @@ export function notifyAdminOfRequest(r, base = SITE()) {
   const lines = [`Name: ${r.name}`, `Email: ${r.email}`, ...(r.phone ? [`Phone: ${r.phone}`] : []), ...(r.source === 'start-full' ? ['From: Start, when the day’s conversations were full'] : []), `Business: ${r.business}`, `Type: ${r.sector || '-'}`, `Requesting: ${r.offer === 'pilot' ? 'free plan and interest in guided support' : 'free plan and workspace'}`, `Note: ${r.note || '-'}`];
   const text = `New access request.\n\n${lines.join('\n')}\n\nReview it: ${base}/admin`;
   const html = wrap({ site: base, title: `New request: ${r.business}`, eyebrow: 'Admin', preheader: `${r.name} · ${r.sector || ''}`, body: `
-<p style="${P}">${lines.map(esc).join('<br>')}</p>
-<p style="margin:0"><a href="${esc(base)}/admin" style="color:#ffffff">Open the admin page</a> <span style="color:#8a8a8a">to send a code or decline.</span></p>` });
+<p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0">${adminLink(`${base}/admin`, 'Open the admin page')} <span class="mu" style="color:${MUTE}">to send a code or decline.</span></p>` });
   return send({ to: m.adminTo, subject: `New request: ${r.business}`, text, html, replyTo: r.email });
 }
 
@@ -299,7 +314,187 @@ export function notifyAdminOfCredits(r, base = SITE()) {
   const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Assistant messages used: ${r.used ?? '-'}`];
   const text = `A workspace owner requested more AI credits.\n\n${lines.join('\n')}\n\nAdd credits: ${base}/admin#pilots`;
   const html = wrap({ site: base, title: `AI credit request: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: 'Credit request', body: `
-<p style="${P}">${lines.map(esc).join('<br>')}</p>
-<p style="margin:0"><a href="${esc(base)}/admin#pilots" style="color:#ffffff">Open workspaces in admin</a></p>` });
+<p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0">${adminLink(`${base}/admin#pilots`, 'Open workspaces in admin')}</p>` });
   return send({ to: m.adminTo, subject: `AI credit request: ${r.business || 'a workspace'}`, text, html });
 }
+
+/* A short update for the workspace owner (module ready to test, import needs attention, a request is live…). */
+export function renderOwnerNotice({ name, title, text, link, button = 'Open my workspace', site = SITE() }) {
+  const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
+  const plain = `${hi}\n\n${text}\n\n${button}: ${link}${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Your workspace', preheader: text.slice(0, 120), body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(text)}</p>
+${btn(link, button, '8px 0 8px')}` });
+  return { subject: title, text: plain, html };
+}
+export const sendOwnerNotice = ({ to, ...rest }) => send({ to, ...renderOwnerNotice(rest) });
+export function notifyAdminOfIncident(r, base = SITE()) {
+  if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
+  const lines = [`Business: ${r.business || '-'}`, `File: ${r.file || '-'}`, `Rows affected: ${r.rows ?? '-'}`, `Error: ${r.error || '-'}`];
+  const text = `An import needs review.\n\n${lines.join('\n')}\n\nOpen the incident queue: ${base}/admin#incidents`;
+  const html = wrap({ site: base, title: `Import incident: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: r.error || 'Import incident', body: `
+<p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0">${adminLink(`${base}/admin#incidents`, 'Open the incident queue')}</p>` });
+  return send({ to: m.adminTo, subject: `Import incident: ${r.business || 'a workspace'}`, text, html });
+}
+
+/* Students programme: the invitation to the students portal (students.baselattice.com). The link
+   is single-use and opens the portal on a computer, where the student fills in their dates and
+   hours and chooses a password. */
+export function renderStudentInvite({ name, link, expiresAt, track, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const until = expiryLabel(expiresAt);
+  const title = first ? `Congratulations, ${first}!` : 'Congratulations!';
+  const welcome = 'We’re excited to welcome you to the BaseLattice student internship programme.';
+  const area = track ? ` You’ll start in ${track}.` : '';
+  const day = 'Each day you’ll do a short standup with Rodo, our AI teammate, work through your week’s tasks and send a short end-of-day note by 4:30.';
+  const steps = ['Open the link on a laptop or desktop computer (the portal does not open on phones).', 'Fill in your joining date, end date and daily hours, and choose a password.', 'Watch the onboarding videos, then start your first standup with Rodo.'];
+  const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
+  const text = `${hi}
+
+Congratulations! ${welcome}${area}
+
+${day}
+
+To get started:
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Open the students portal: ${link}
+${linkNote} Keep it private.
+
+We’re glad to have you with us.
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: 'Welcome to the BaseLattice student internship programme. Here’s how to get started.', body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(welcome)}${esc(area)}</p>
+<p class="tx" style="${P}">${esc(day).replace('Rodo', rodo)}</p>
+<p class="tx" style="${P};margin-bottom:8px">${strong('To get started:')}</p>
+<ol class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+${btn(link, 'Open the students portal', '8px 0 18px')}
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(linkNote)} Keep it private.</p>
+<p class="tx" style="${P}">We’re glad to have you with us.</p>
+${signoff}` });
+  return { subject: first ? `Congratulations, ${first}: welcome to the BaseLattice internship programme` : 'Congratulations: welcome to the BaseLattice internship programme', text, html };
+}
+export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStudentInvite(rest) });
+
+/* ---------- students programme: welcome on board, end-of-day thanks, completion ---------- */
+const fmtDay = (d, opts = { day: 'numeric', month: 'long', year: 'numeric' }) => d ? new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
+const hoursLabel = h => `${Number.isInteger(h) ? h : h.toFixed(h * 10 % 1 ? 2 : 1)} ${h === 1 ? 'hour' : 'hours'}`;
+const hmLabel = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+// Label and value rows inside a box (the offer, the day, the totals).
+const rows = list => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list.map(([k, v, strongRow], i) => `<tr>
+<td class="mu" style="padding:${i ? '10px' : '0'} 12px 0 0;font-size:13px;line-height:1.5;color:${MUTE};vertical-align:top;white-space:nowrap">${esc(k)}</td>
+<td class="${strongRow ? 'ink' : 'tx'}" align="right" style="padding:${i ? '10px' : '0'} 0 0;font-size:${strongRow ? '16px' : '14px'};line-height:1.5;color:${strongRow ? INK : TEXT};font-weight:${strongRow ? 600 : 400};text-align:right">${esc(v)}</td></tr>`).join('')}</table>`;
+
+export function renderStudentWelcome({ name, offer: o, link, portal, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const title = first ? `Welcome on board, ${first}!` : 'Welcome on board!';
+  const intro = `Your account is set up, and we’re happy to confirm your place in the BaseLattice student internship programme as an ${o.role}.`;
+  const lunch = o.lunch_minutes ? `, less ${o.lunch_minutes} min lunch` : '';
+  const list = [
+    ['Role', o.role], ['Area', o.track],
+    ['Dates', `${fmtDay(o.join_date)} to ${fmtDay(o.end_date)}`], ['Working days', `${o.working_days} (Monday to Friday)`],
+    ['Daily hours', `${o.start_time} to ${o.end_time}${lunch}: ${hoursLabel(o.daily_hours)}`],
+    ['Rate', `${o.money.day_rate} for an ${o.full_day_hours}-hour day (${o.money.hourly_rate} an hour)`],
+    ['Your daily pay', o.money.daily_pay], ['Estimated total', o.money.estimated_total, true],
+  ];
+  const note = 'Your stipend follows the hours you clock in the portal. The estimate assumes every working day at your set hours.';
+  const text = `${hi}
+
+${intro}
+
+Your offer
+${list.map(([k, v]) => `${k}: ${v}`).join('\n')}
+
+${note}
+
+Your offer letter: ${link}
+The students portal: ${portal}
+
+Each day: clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 and clock out.
+
+We’re glad to have you with us.
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Your offer', preheader: `You’re in: ${o.role}, ${o.working_days} working days, ${o.money.estimated_total} estimated.`, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+${box(`${label('Your offer')}${rows(list)}`)}
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(note)}</p>
+${btn(link, 'View your offer letter', '4px 0 14px')}
+<p class="tx" style="${P}">You can open your offer letter, print it or save it as a PDF at any time. Your daily work happens in the <a href="${esc(portal)}" class="lnk" style="color:${ACCENT}">students portal</a>: clock in, a short standup with ${rodo}, lunch, your end-of-day note by 4:30, then clock out.</p>
+<p class="tx" style="${P}">We’re glad to have you with us.</p>
+${signoff}` });
+  return { subject: first ? `Welcome on board, ${first}: your BaseLattice offer` : 'Welcome on board: your BaseLattice offer', text, html };
+}
+export const sendStudentWelcome = ({ to, ...rest }) => send({ to, ...renderStudentWelcome(rest) });
+
+export function renderStudentDayThanks({ name, date, did, learned, worked_minutes = 0, late = false, portal, site = SITE() }) {
+  const first = firstName(name);
+  const friday = date && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
+  const title = first ? `Thanks for today, ${first}.` : 'Thanks for today.';
+  const bye = friday ? 'Have a restful weekend. See you on Monday.' : 'Rest well. See you tomorrow.';
+  const lateNote = late ? 'A gentle reminder: end-of-day notes are due by 4:30.' : '';
+  const worked = worked_minutes ? `You’ve worked ${hmLabel(worked_minutes)} so far today. Remember to clock out when you finish.` : '';
+  const text = `${first ? `Hi ${first},` : 'Hi there,'}
+
+Your end-of-day note for ${fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' })} is in. Thank you for your work today.
+${worked ? `\n${worked}\n` : ''}
+What you did: ${did || '—'}
+What you learned: ${learned || '—'}
+${lateNote ? `\n${lateNote}\n` : ''}
+${bye}
+
+Rodo and the BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) || 'End of day', preheader: 'Your end-of-day note is in. Thank you for today.', body: `
+<p class="tx" style="${P}">Your end-of-day note is in. Thank you for your work today.${worked ? ` ${esc(worked)}` : ''}</p>
+${box(`${label('What you did')}<p class="tx" style="margin:0 0 16px;font-size:14px;line-height:1.65;color:${TEXT}">${esc(did || '—')}</p>${label('What you learned')}<p class="tx" style="margin:0;font-size:14px;line-height:1.65;color:${TEXT}">${esc(learned || '—')}</p>`)}
+${lateNote ? `<p class="mu" style="${P};font-size:13px;color:${MUTE}">${esc(lateNote)}</p>` : ''}
+<p class="tx" style="${P}">${esc(bye)}</p>
+<p class="mu" style="margin:0;font-size:15px;line-height:1.6;color:${MUTE}">${rodo} and the BaseLattice team</p>` });
+  return { subject: `Thanks for today${first ? `, ${first}` : ''}: your note is in`, text, html };
+}
+export const sendStudentDayThanks = ({ to, ...rest }) => send({ to, ...renderStudentDayThanks(rest) });
+
+export function renderStudentCompletion({ name, role, from, to_date, stats, report, certificate, contribution, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const title = first ? `Thank you, ${first}. Congratulations!` : 'Thank you. Congratulations!';
+  const intro = `You’ve completed the BaseLattice student internship programme as an ${role}${from ? `, from ${fmtDay(from)} to ${fmtDay(to_date)}` : ''}.`;
+  const list = [['Days present', String(stats.days_present)], ['Hours worked', hoursLabel(stats.hours)], ['End-of-day notes', String(stats.notes)], ['Tasks finished', String(stats.tasks_done)], [stats.log_label, String(stats.log_entries)]];
+  const text = `${hi}
+
+${intro}
+
+${report.summary}
+
+Your contributions:
+${report.highlights.map(h => `- ${h}`).join('\n')}
+
+Your experience certificate: ${certificate}
+Your contribution report: ${contribution}
+
+${report.thanks}
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Internship complete', preheader: `Your ${role} certificate and contribution report are ready.`, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+<p class="tx" style="${P}">${esc(report.summary)}</p>
+${box(`${label('Your internship in numbers')}${rows(list)}`)}
+${report.highlights.length ? `<p class="tx" style="${P};margin-bottom:8px">${strong('What you contributed')}</p>
+<ul class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${report.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+${btn(certificate, 'View your certificate', '8px 0 12px')}
+<p class="tx" style="${P}"><a href="${esc(contribution)}" class="lnk" style="color:${ACCENT};font-weight:600">Read your contribution report &rarr;</a></p>
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">Both open on any device. Print them or save them as a PDF for your records.</p>
+<p class="tx" style="${P}">${esc(report.thanks)}</p>
+${signoff}` });
+  return { subject: `Congratulations${first ? `, ${first}` : ''}: your BaseLattice internship certificate`, text, html };
+}
+export const sendStudentCompletion = ({ to, ...rest }) => send({ to, ...renderStudentCompletion(rest) });

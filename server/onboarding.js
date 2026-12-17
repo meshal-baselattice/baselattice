@@ -189,7 +189,9 @@ export async function sessionState(s) {
     login: await loginState(s),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
     framework: fw ? { version: fw.version, data: JSON.parse(fw.json), confirmed: !!fw.confirmed_at } : null,
-    review: fw ? { version: fw.version, checks: fw.review_checks || {} } : null,
+    review: fw ? { version: fw.version, checks: fw.review_checks || carriedChecks(fw, frameworks.at(-2)) } : null,
+    // What changed since the previous draft (ROD-010): the parts that differ, and the guesses that are new.
+    changes: fw && frameworks.length > 1 ? planChanges(JSON.parse(frameworks.at(-2).json), JSON.parse(fw.json), frameworks.at(-2).version) : null,
     generationError: s.gen_error || null,
     // Only expose actual persisted lifecycle state. No inferred research/verification phases.
     generation: {
@@ -228,11 +230,14 @@ function installRodoThemeRoutes({ app }) {
   app.get('/api/pilot/rodo-theme', wrap(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const t = await store.getSetting('rodo_theme', null);
+    // This workspace's own Rodo wins inside it (owner or staff); everyone else sees the team's choice.
+    // rodoLook (character and colour, ROD-017) first; rodoCharacter is the earlier Settings pick, still read.
     const wsId = await signedInPilotId(req).catch(() => null);
-    const own = wsId && (await store.wsProfile(wsId).catch(() => null))?.rodoCharacter;
-    if (RODO_STILLS[own]) {
-      const c = RODO_STILLS[own];
-      return res.json({ v: t?.v || 0, character: own, art: c.art, color: null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}`, mine: true });
+    const prof = wsId ? await store.wsProfile(wsId).catch(() => null) : null;
+    const own = prof?.rodoLook || (prof?.rodoCharacter ? { character: prof.rodoCharacter, color: null } : null);
+    if (own && RODO_STILLS[own.character]) {
+      const c = RODO_STILLS[own.character];
+      return res.json({ v: `own-${own.character}-${own.color || ''}`, character: own.character, art: c.art, color: own.color || null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}`, mine: true });
     }
     const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
     // The classic Rodo is now the new HD bunny: he has no recolour, and pictures stored for him earlier are of the old mint bear.
@@ -256,6 +261,20 @@ function installRodoThemeRoutes({ app }) {
     res.set({ 'Content-Type': meta.type === 'image/png' ? 'image/png' : 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
     res.send(Buffer.from(parts.join(''), 'base64'));
   }));
+}
+
+/* A guess the owner already marked right keeps that mark in the next draft when its words are unchanged. */
+function carriedChecks(fw, prev) {
+  if (!prev?.review_checks) return {};
+  const before = JSON.parse(prev.json).assumptions || [], now = JSON.parse(fw.json).assumptions || [], out = {};
+  now.forEach((a, i) => { const j = before.indexOf(a); if (j >= 0 && prev.review_checks[j] === 'right') out[i] = 'right'; });
+  return out;
+}
+const PLAN_PARTS = [['one_line', 'Your business in one line'], ['how_it_makes_money', 'How you make money'], ['strategy', 'Why customers pick you'], ['priorities', 'Your priorities'], ['stages', 'How a job runs'], ['signals', 'Warning signs'], ['measures', 'Your numbers'], ['first_workflow', 'Where to start']];
+function planChanges(a, b, fromVersion) {
+  const same = k => JSON.stringify(a?.[k] ?? null) === JSON.stringify(b?.[k] ?? null);
+  const before = new Set(a?.assumptions || []);
+  return { from: fromVersion, parts: PLAN_PARTS.filter(([k]) => !same(k)).map(([, label]) => label), newGuesses: (b?.assumptions || []).filter(x => !before.has(x)), dropped: (a?.assumptions || []).filter(x => !(b?.assumptions || []).includes(x)).length };
 }
 
 export function installOnboardingRoutes({ app }) {
@@ -353,7 +372,10 @@ export function installOnboardingRoutes({ app }) {
     const id = await store.sessionIdForEmail(email).catch(() => null);
     const s = id ? await store.getSession(id) : null;
     const login = s ? await store.getPilotLogin(id).catch(() => null) : null;
-    if (!s || login?.email !== email) return res.json({ sent: true });
+    // The sign-in email, or the owner email the invitation registered (a workspace opened from its
+    // invitation link has no sign-in email saved yet, and its owner could not get a code).
+    const pilot = s && !login?.email ? await store.getPilot(id).catch(() => null) : null;
+    if (!s || (login?.email !== email && pilot?.ownerEmail?.toLowerCase() !== email)) return res.json({ sent: true });
     const out = await sendCode(req, { s, purpose: 'signin', email, name: s.owner_name });
     res.status(out.status || 200).json(out.body);
   }));
@@ -366,7 +388,8 @@ export function installOnboardingRoutes({ app }) {
     const result = s ? await checkCode(s, 'signin', email, req.body?.code) : 'expired';
     if (result !== 'ok') return res.status(400).json({ error: CODE_PROBLEM[result], problem: result });
     const login = (await store.getPilotLogin(id).catch(() => null)) || {};
-    if (!login.emailVerifiedAt) await store.updatePilotLogin(id, { emailVerifiedAt: new Date().toISOString() });
+    // The code proved the email: keep it as the sign-in email when none was saved (invitation owners).
+    if (!login.emailVerifiedAt || !login.email) await store.updatePilotLogin(id, { ...(!login.email && { email }), ...(!login.emailVerifiedAt && { emailVerifiedAt: new Date().toISOString() }) });
     return finishSignIn(req, res, id);
   }));
 

@@ -136,3 +136,42 @@ test('when the admin chooses it, the daily onboarding limit also stops chats alr
   const r = await store.reserveSpend({ worst: 0.25, onboarding: true, limits: { ...limits, onboardingCapStopsChats: true } });
   assert.match(r.onboardingDay, /^OD#\d{4}-\d{2}-\d{2}$/);
 });
+
+/* Live bug (2026-12-14): a plan begun from Start has no invitation code, and approving it looked the
+   invitation up with an empty key, which DynamoDB refuses: "Approve my plan" and "Open my workspace" failed. */
+test('a plan begun from Start can be approved and opens the workspace', async () => {
+  const owner = client();
+  await owner('/api/session/start', {});
+  await owner('/api/session/consent', { agree: true });
+  for (let i = 0; i < 5; i++) await owner('/api/session/answer', { text: `We run a bakery that supplies cafes, answer ${i + 1}.` });
+  const { devCode } = (await owner('/api/session/details', { name: 'Huda Saleh', email: 'huda.start@example.com' })).body;
+  await owner('/api/session/details/verify', { email: 'huda.start@example.com', code: devCode });
+  await owner('/api/session/generate', {});
+  let s;
+  for (let i = 0; i < 60; i++) { s = (await owner('/api/session')).body; if (s.status !== 'generating') break; await new Promise(r => setTimeout(r, 50)); }
+  assert.equal(s.status, 'framework');
+  await owner('/api/session/review', { version: s.framework.version, checks: Object.fromEntries(s.framework.data.assumptions.map((_, i) => [i, 'right'])) });
+  const done = await owner('/api/session/confirm', {});
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.status, 'confirmed');
+  assert.ok(done.body.access?.url, 'a one-use link to open the workspace');
+  assert.equal(done.body.access.email.to, 'huda.start@example.com', 'the link also goes to the confirmed email');
+  const link = await owner('/api/session/pilot-link', {});
+  assert.equal(link.status, 200, 'Open my workspace asks for a fresh link');
+  assert.equal(link.body.pilot.ownerEmail, 'huda.start@example.com');
+});
+
+test('an owner whose workspace came from an invitation, with no sign-in email saved, still gets a code', async () => {
+  const { id } = await store.createSession(store.randomToken(), 'TEST-CODE', 'Invited Toys');
+  await store.createPilot(id, { id, businessName: 'Invited Toys', ownerEmail: 'Omar@Example.com', actions: [], roles: [], signals: [], measures: [], revision: 1, taskModelVersion: 1 });
+  await store.indexPilotEmail(await store.getPilot(id));
+  assert.equal(await store.getPilotLogin(id), null);
+  const other = client();
+  const sent = (await other('/api/session/signin/code', { email: 'omar@example.com' })).body;
+  assert.ok(sent.devCode, 'a code is made for the invitation email');
+  const signed = (await other('/api/session/signin/verify', { email: 'omar@example.com', code: sent.devCode })).body;
+  assert.equal(signed.workspace, true);
+  assert.equal((await store.getPilotLogin(id)).email, 'omar@example.com');
+  // Any other address still gets the same quiet answer and no code.
+  assert.equal((await other('/api/session/signin/code', { email: 'someone-else@example.com' })).body.devCode, undefined);
+});

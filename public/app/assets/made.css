@@ -33,6 +33,12 @@
 .mf-field { display: flex; flex-direction: column; gap: 5px; }
 .mf-field label { font-size: 13px; font-weight: 600; }
 .mf-field small, .mf-check small { color: var(--faint); font-size: 12px; }
+/* Module form fields look like the workspace's own forms (.ws-f). Without this the shared onboarding
+   rule (.onboarding-page input: #101010) reached them, so typed text was dark on dark in the light look. */
+.ws .mf-field input:not([type=checkbox]):not([type=radio]), .ws .mf-field select, .ws .mf-field textarea, .ws .mf-run-form input[type=number], .ws .mf-run-form select, .ws .mf-run-form textarea { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; padding: 10px 12px; box-shadow: none; }
+.ws .mf-field input:focus, .ws .mf-field select:focus, .ws .mf-field textarea:focus, .ws .mf-run-form input:focus, .ws .mf-run-form select:focus, .ws .mf-run-form textarea:focus { border-color: var(--accent); outline: none; }
+.ws .mf-field input[type=date] { color-scheme: dark; }
+.ws[data-theme="light"] .mf-field input[type=date] { color-scheme: light; }
 .mf-field textarea { min-height: 96px; }
 .mf-check { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; padding-top: 22px; }
 .mf-check input { width: auto; }
@@ -48,6 +54,8 @@
 .mf-state.ok { color: var(--accent); }
 .mf-state.test { color: #6aa8ff; }
 .mf-state.warn { color: #e0a33a; }
+.mf-state.testing { color: #3fb36b; }
+.mf-gate { border-color: #e0a33a; }
 .mf-wide { width: 100%; justify-content: center; text-align: center; }
 .mf-small { margin: 0; font-size: 12px; color: var(--faint); }
 .mf-detail { max-width: 760px; }
@@ -142,3 +150,11 @@
   .mf-doc { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none; border-radius: 0; padding: 0; }
   @page { margin: 20mm; }
 }
+
+/* The daily Rodo run panel (SPEC 10a). */
+.mf-run-form { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.mf-run-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.mf-run-form label.mf-run-on { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.ws .mf-run-form label.mf-run-on input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); }
+.mf-run-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.mf-run-h { margin: 14px 0 6px; font-size: 14px; }

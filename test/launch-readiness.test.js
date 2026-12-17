@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-readiness-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
@@ -35,7 +36,8 @@ test('assumption review is saved, version-specific and required before confirmat
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'anything' } })).status, 400);
   await store.addFramework(session.id, 2, JSON.stringify(plan));
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'right', 1: 'right' } })).status, 409);
-  assert.deepEqual((await owner('/api/session')).body.review, { version: 2, checks: {} });
+  assert.deepEqual((await owner('/api/session')).body.review, { version: 2, checks: { 0: 'right' } }, 'an unchanged guess already marked right stays confirmed; the one to change is asked again (ROD-010)');
+  assert.ok((await owner('/api/session')).body.changes, 'the page can show what changed since draft 1');
   await owner('/api/session/review', { version: 2, checks: { 0: 'right', 1: 'right' } });
   assert.equal((await owner('/api/session/confirm', {})).status, 200);
   assert.equal((await owner('/api/session/review', { version: 2, checks: {} })).status, 409, 'confirmed review is not silently changed');
@@ -62,7 +64,7 @@ test('admin retained-record counts and queues include records older than the 200
     const session = await store.createSession(store.randomToken(), inv.code);
     if (n === 0) { oldestRequest = id; oldestInvite = inv.code; oldestSession = session.id; }
   }
-  const admin = client(); await admin('/api/admin/login', { password: 'readiness-test-password' });
+  const admin = client(); await adminLogin(admin);
   const result = await admin('/api/admin/overview');
   assert.equal(result.status, 200);
   assert.ok(result.body.requests.some(r => r.id === oldestRequest));
@@ -75,7 +77,7 @@ test('admin retained-record counts and queues include records older than the 200
 
 test('invitation resend reuses the code and recipient, records the outcome and guards repeated sends', async () => {
   const requestId = await store.createRequest({ business: 'QA Resend', name: 'QA Owner', email: 'qa-resend@example.com' });
-  const admin = client(); await admin('/api/admin/login', { password: 'readiness-test-password' });
+  const admin = client(); await adminLogin(admin);
   const created = await admin('/api/admin/invites', { label: 'QA Resend', request_id: requestId });
   const code = created.body.code;
   const initial = await store.getInvite(code);

@@ -17,7 +17,8 @@ function notice(message, kind = 'success', retry = null) {
     if (!box) {
       box = document.createElement('div'); box.id = 'dialog-status'; box.className = 'msg';
       box.innerHTML = '<span></span><button class="linkbtn" type="button" hidden>Try again</button>';
-      $('dialog').querySelector('.adm-dialog-head, .inv-head').after(box);
+      const head = $('dialog').querySelector('.adm-dialog-head, .inv-head, .menu-head');
+      if (head) head.after(box); else $('dialog').prepend(box);
     }
     box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     box.classList.toggle('err', kind === 'error');
@@ -31,9 +32,20 @@ function notice(message, kind = 'success', retry = null) {
   box.classList.toggle('err', kind === 'error');
   box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   $('admin-status-text').textContent = message;
+  // On the chat page notices float just above the message box and fade, so they never push the chat around.
+  clearTimeout(notice.t);
+  box.classList.toggle('busy', /…$/.test(message));
+  const dock = document.querySelector('.rc-dock');
+  if (dock) { const r = dock.getBoundingClientRect(); box.style.setProperty('--toast-bottom', `${Math.max(16, innerHeight - r.top + 12)}px`); box.style.setProperty('--toast-x', `${r.left + r.width / 2}px`); }
+  // Signed in, every notice is a toast (bottom right on computers, bottom on phones): it fades after a few
+  // seconds; a problem stays until tapped or the next notice.
+  const toast = document.body.classList.contains('has-rail');
+  box.classList.toggle('toast', toast);
+  if (toast) { box.classList.remove('toast-in'); void box.offsetWidth; box.classList.add('toast-in'); box.onclick = e => { if (!e.target.closest('button')) box.hidden = true; }; }
+  if (kind !== 'error' && !/…$/.test(message) && (toast || document.body.classList.contains('on-chat'))) notice.t = setTimeout(() => { box.hidden = true; }, 3200);
   retryAction = retry;
   $('admin-retry').hidden = !retry;
-  if (kind === 'error') box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (kind === 'error' && !toast) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 $('admin-retry').addEventListener('click', () => retryAction?.());
 
@@ -55,10 +67,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
     } else if (err.status === 401) {
       savedDraft = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
       closeDialog();
-      D = null; A = null; P = null;
-      $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true;
-      notice('Your admin session expired. Log in again to continue.', 'error');
-      $('pw').focus();
+      showLogin('Your admin session ended (sessions last 5 hours). Sign in again.');
     } else notice(err.message || 'Could not save. Please try again.', 'error', () => action(key, control, task, success, working));
   } finally {
     pending.delete(key);
@@ -66,12 +75,55 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
   }
 }
 
-/* One page per job, so nothing is crammed onto one screen. */
-const TABS = [
+/* One page per job, so nothing is crammed onto one screen.
+   Spaces: a new admin page is its own file (public/admin/assets/space-<name>.js), loaded before this
+   one in admin.html, that adds itself to window.ADMIN_SPACES:
+     { key, label, order, render(ctx) → html, mount(ctx), leave(), badge(ctx) }
+   ctx (below) gives it the shared helpers. Nothing here changes when a space is added (ADM-6.1).
+   The space with the lowest order opens first after sign-in: the cost dashboard (ADM-2). */
+const BUILT_SPACES = (window.ADMIN_SPACES || []).slice();
+const LEGACY = [
   ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Website text (CMS)'],
 ];
-const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : 'overview'; };
+/* The More menu in groups, by job, so a page is found by what you want to do. Pages not listed here
+   (a new space) land in "Other". */
+const MENU_GROUPS = [
+  ['New clients', ['requests', 'invites', 'live', 'onboardings', 'pilots']],
+  ['Money and numbers', ['cost', 'overview', 'activity']],
+  ['Improve the product', ['research', 'imports', 'incidents', 'qa']],
+  ['Website', ['text']],
+];
+const MENU_ICON = { requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', text: 'doc' };
+let SPACES = [], TABS = [], MODS = [];
+/* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
+   generic screen (space-modules.js) from their config: never a hand-built page. */
+function setSpaces(mods = MODS) {
+  MODS = mods;
+  const made = mods.filter(m => !m.hidden && window.ADMIN_MODULE_SPACE).map(m => window.ADMIN_MODULE_SPACE(m));
+  SPACES = [...BUILT_SPACES, ...made].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+  TABS = [['home', 'Home'], ...SPACES.map(x => [x.key, x.label]), ...LEGACY];
+}
+setSpaces([]);
+// Home opens first: onboarding a new client is one button there.
+const HOME = 'home';
+/* The rail (left on desktop, bottom on phones): Rodo first, then the everyday spaces, the admin's
+   own modules, and More for everything else. Phones show the first four and More. */
+// Rodo is not in the menu: he waits in the bottom-right corner of every page (openRodo).
+const RAIL = ['home', 'clients', 'costs', 'challengers', 'students'];
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-6h4v6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', costs: '<path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 2.6 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
+  live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', challengers: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8-4.3-4.1 5.9-.9z"/>', signout: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11"/>', requests: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', note: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>', shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
+  students: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.box}</svg>`;
+const tab = () => { const h = location.hash.slice(1).split('?')[0]; return TABS.some(t => t[0] === h) ? h : HOME; };
+const spaceOf = key => SPACES.find(x => x.key === key) || null;
+let leaving = null;
 const queues = {}, queueCounts = {}, PAGE_SIZE = 20;
 const queueState = name => queues[name] ||= { q: '', status: ['requests', 'imports'].includes(name) ? 'new' : 'all', page: 1, record: '' };
 const inviteState = i => i.revoked ? 'revoked' : Date.parse(i.expires_at) <= Date.now() ? 'expired' : i.used_sessions >= i.max_sessions ? 'used' : 'ready';
@@ -88,6 +140,7 @@ function queueTools(name, records, statuses = []) {
 }
 function queuePagination(name) {
   const count = queueCounts[name], state = queueState(name);
+  if (count.pages <= 1) return ''; // one page: no Previous and Next to look at
   return `<nav class="adm-pagination" aria-label="${name} pages"><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="-1" ${state.page === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.page} of ${count.pages}</span><button class="btn sm ghost" type="button" data-queue-page="${name}" data-offset="1" ${state.page === count.pages ? 'disabled' : ''}>Next</button></nav>`;
 }
 function applyRecordLink() {
@@ -106,15 +159,43 @@ async function api(url, body, method) {
 
 async function load({ throwOnFailure = false } = {}) {
   try {
-    D = await api('/api/admin/overview'); $('login').hidden = true; $('logout').hidden = false; render();
+    const [d, mods, look] = await Promise.all([api('/api/admin/overview'), api('/api/admin/modules').catch(() => ({ modules: MODS })), api('/api/admin/theme').catch(() => ({ theme: 'dark' }))]);
+    D = d; setSpaces(mods.modules); setTheme(look.theme); $('login').hidden = true; document.body.classList.remove('signing-in'); castStop(); document.body.classList.add('has-rail'); if ($('rodo-panel').hidden) $('rodo-fab').hidden = false; render();
+    sessionClock();
     if (savedDraft) { Object.entries(savedDraft).forEach(([id, value]) => { if ($(id)) $(id).value = value; }); savedDraft = null; }
   }
   catch (e) {
-    if (e.status === 401) { D = null; A = null; P = null; $('login').hidden = false; $('dash').hidden = true; $('logout').hidden = true; }
+    if (e.status === 401) showLogin();
     if (throwOnFailure) { e.refreshOnly = () => load({ throwOnFailure: true }); throw e; }
     if (e.status !== 401) notice(`Could not refresh the dashboard: ${e.message}`, 'error', load);
   }
 }
+
+/* The real Anthropic bill: loaded on its own when the AI cost tab opens, so a slow or missing
+   admin key never holds up the dashboard. */
+let BILL = null, billLoading = false;
+async function loadBill(fresh = false) {
+  if (billLoading) return; billLoading = true;
+  try { BILL = await api(`/api/admin/anthropic-bill${fresh ? '?fresh=1' : ''}`); }
+  catch (e) { BILL = { configured: true, error: e.message }; }
+  finally { billLoading = false; }
+  if ($('bill')) { $('bill').innerHTML = billHtml(); bindBill(); }
+}
+function billHtml() {
+  const head = '<h2>Real Anthropic bill this month</h2>';
+  if (!BILL) return `${head}<p class="sub">Loading…</p>`;
+  if (!BILL.configured) return `${head}<p class="sub">Not connected yet. Create an Admin API key (starts with sk-ant-admin) in the Anthropic Console under Settings → Admin keys, then run <span class="mono">npm run setup:admin-key</span> in your own Terminal and redeploy the admin app. Until then the numbers on this page are this app’s own count.</p>`;
+  if (BILL.error) return `${head}<p class="sub">${esc(BILL.error)} <button class="linkbtn" id="bill-refresh" type="button">Try again</button></p>`;
+  const ours = D?.spend?.month?.usd || 0, other = BILL.total_usd - ours;
+  return `${head}<p class="sub">From Anthropic’s own records, ${esc(BILL.from.slice(0, 10))} to ${esc((BILL.refreshed_at || 'now').replace('T', ' ').slice(0, 16))} UTC (Anthropic’s data lags by a few hours, up to a day). Before discounts and credits; the invoice is final. <button class="linkbtn" id="bill-refresh" type="button">Refresh</button></p>
+    <div class="stats">
+      ${stat('Anthropic says', price(BILL.total_usd), 'this month, every key')}
+      ${stat('This app logged', price(ours), 'this month, live site')}
+      ${stat('Used outside this app', price(Math.max(0, other)), other > 0.01 ? 'other keys, testing, Console' : 'none: the two match')}
+    </div>
+    ${table('<th>API key</th><th class="n">Requests</th><th>Models</th><th class="n">Cost</th>', BILL.keys.map(k => `<tr><td>${esc(k.name || 'Unnamed key')}<br><span class="sub mono">${esc(k.api_key_id || '')}</span></td><td class="n">${int(k.requests)}</td><td class="mono">${Object.entries(k.models).sort((a, b) => b[1] - a[1]).map(([m, v]) => `${esc(m)} ${usd(v)}`).join('<br>')}</td><td class="n"><b>${price(k.usd)}</b></td></tr>`).join(''), 'No usage recorded by Anthropic yet this month.', 4)}`;
+}
+function bindBill() { $('bill-refresh')?.addEventListener('click', () => { BILL = null; $('bill').innerHTML = billHtml(); loadBill(true); }); }
 
 const meter = (used, cap) => `<div class="bar cost"><i style="width:${cap ? Math.min(100, (used / cap) * 100) : 0}%"></i></div>`;
 const stat = (label, value, sub = '', extra = '') => `<div class="stat"><span>${label}</span><b class="mono">${value}</b>${sub ? `<span>${sub}</span>` : ''}${extra}</div>`;
@@ -125,14 +206,16 @@ const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class=
    A new colour is baked here, in this browser, into the two finished pictures the app uses
    (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
 const RODO_AT = '/admin/assets/';
+// Christmas, Squishy and Cupcake are still the old bear: hidden from the picker until there are bunny versions
+// (still shown if one is live, so it can be switched back).
 const RODO_CHARS = [
-  { key: 'classic', label: 'Classic', note: 'The plush Rodo in mint fur.', art: 'hd', live: 'rodo-hd-medium.webp', portraitArt: 'standard', portrait: 'rodo.webp', own: '#8fc7bd' },
-  { key: 'christmas', label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
-  { key: 'squishy', label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
-  { key: 'cupcake', label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
+  { key: 'classic', label: 'Classic', note: 'The new Rodo: the plush bunny. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
+  { key: 'christmas', hidden: true, label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
+  { key: 'squishy', hidden: true, label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
+  { key: 'cupcake', hidden: true, label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
 ];
 const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
-let RT = null, RSEL = null, rodoPreview = null, rodoSeq = 0;
+let RT = null; // the live Rodo choice (read by the chat header); the look page was removed 2026-12-17
 const rodoChar = key => RODO_CHARS.find(c => c.key === key) || RODO_CHARS[0];
 // The finished pictures for a choice: the character's own files, or recoloured copies (blob URLs, cached by rodo-character.js).
 async function rodoPictures(sel) {
@@ -141,90 +224,139 @@ async function rodoPictures(sel) {
   const [l, p] = await Promise.all([window.Rodo.tintURL(live, sel.color, window.Rodo.tintSpec(c.art)), window.Rodo.tintURL(portrait, sel.color, window.Rodo.tintSpec(c.portraitArt || c.art))]);
   return { live: l, portrait: p };
 }
-async function rodoTab() {
-  try { RT = await api('/api/admin/rodo'); RSEL = { character: RT.character, color: RT.color }; paintRodo(); }
-  catch (e) { const n = $('rodo-app'); if (n) n.innerHTML = `<p class="msg err">Could not load Rodo's settings: ${esc(e.message)}</p>`; }
+/* ---------- Home feed (server/admin-feed.js): what happened across the platform, as cards ----------
+   Close a card with ×; closed cards wait behind the "Closed" button at the top right and can come back. */
+let FEED = null, feedLoading = false;
+// How many client and student cards Home shows; Load more adds five.
+let FEED_ALL = false; // What's new shows the newest 4 until Show all
+const FEED_KIND = {
+  request: ['Website request', '#2f6f4f'], client: ['New client', '#1f5a8a'], plan: ['Plan confirmed', '#1f5a8a'], cannot: ['Can’t build yet', '#a3122f'],
+  change: ['Client asked', '#8a5a00'], import: ['Data import', '#5b4a8a'], credits: ['AI credits', '#8a5a00'], incident: ['Problem', '#a3122f'],
+  challenge: ['Challenge', '#5b4a8a'], student: ['Students', '#2f6f4f'],
+};
+async function loadFeed() {
+  if (feedLoading) return; feedLoading = true;
+  try { FEED = await api('/api/admin/feed'); } catch (e) { FEED = { error: e.message, cards: [] }; }
+  feedLoading = false;
+  if (tab() === 'home') render();
 }
-function paintRodo() {
-  const n = $('rodo-app'); if (!n || !RT || !RSEL) return;
-  if (typeof window.Rodo !== 'function') { n.innerHTML = '<p class="msg err">The Rodo character did not load. Refresh the page.</p>'; return; }
-  const c = rodoChar(RSEL.character), changed = RSEL.character !== RT.character || (RSEL.color || null) !== (RT.color || null);
-  const swatch = (hex, label, on) => `<button type="button" class="rt-dot${on ? ' on' : ''}" data-rodo-color="${hex || ''}" style="--c:${hex || c.own}" aria-pressed="${on}" title="${esc(label)}"><span class="sr">${esc(label)}</span></button>`;
-  n.innerHTML = `
-    <div class="rt-grid">
-      <section class="adm-sec rt-stagebox">
-        <div class="rt-stage" id="rodo-stage"></div>
-        <div class="rt-under"><img id="rodo-portrait" class="rt-portrait" alt="" width="373" height="520"><p class="sub" id="rodo-msg" role="status" aria-live="polite">${changed ? 'Preview. Not saved yet.' : `Live in the Pilot app${RT.at ? ` since ${esc(when(RT.at))}` : ''}.`}</p></div>
-      </section>
-      <div>
-        <section class="adm-sec"><h2>Character</h2>
-          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
-        </section>
-        <section class="adm-sec"><h2>Colour</h2>
-          <p class="sub">His own colour, or any other. Only his fur, frosting or jelly changes; his face, eyes and cheeks stay.</p>
-          <div class="rt-dots">${swatch(null, `${c.label} colour (as drawn)`, !RSEL.color)}${RODO_COLORS.map(([name, hex]) => swatch(hex, name, RSEL.color === hex)).join('')}
-            <label class="rt-any" title="Any colour"><input type="color" id="rodo-any" value="${RSEL.color || c.own}"><span>Any colour</span></label></div>
-        </section>
-        <section class="adm-sec">
-          <div class="row" style="display:flex;flex-wrap:wrap;gap:10px">
-            <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
-            ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
-          </div>
-          <p class="sub" style="margin-top:10px">Shown in onboarding and the pilot workspace from the next page load. The website keeps its own Rodo.</p>
-        </section>
-      </div>
-    </div>`;
-  n.querySelectorAll('[data-rodo-char]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, character: b.dataset.rodoChar }; paintRodo(); }));
-  n.querySelectorAll('[data-rodo-color]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, color: b.dataset.rodoColor || null }; paintRodo(); }));
-  $('rodo-any').addEventListener('change', e => { RSEL = { ...RSEL, color: e.target.value.toLowerCase() }; paintRodo(); });
-  $('rodo-undo')?.addEventListener('click', () => { RSEL = { character: RT.character, color: RT.color }; paintRodo(); });
-  $('rodo-save').addEventListener('click', () => action('rodo-save', () => $('rodo-save'), saveRodo, 'Saved. The Pilot app shows this Rodo from the next page load.', RSEL.color ? 'Colouring and saving…' : 'Saving…'));
-  showRodoPreview();
+const dayKey = iso => new Date(iso).toLocaleDateString('en-CA');
+function dayLabel(iso) {
+  const k = dayKey(iso), today = dayKey(new Date().toISOString()), y = dayKey(new Date(Date.now() - 864e5).toISOString());
+  return k === today ? 'Today' : k === y ? 'Yesterday' : new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
-async function showRodoPreview() {
-  const seq = ++rodoSeq, sel = { ...RSEL }, c = rodoChar(sel.character), stage = $('rodo-stage'), msg = $('rodo-msg');
-  if (!stage) return;
-  const keep = msg?.textContent;
-  if (sel.color && msg) msg.textContent = 'Colouring…';
-  let pics;
-  try { pics = await rodoPictures(sel); }
-  catch (e) { if (seq === rodoSeq && msg) msg.textContent = 'Could not colour him in this browser. Try Chrome or Edge.'; return; }
-  if (seq !== rodoSeq || !$('rodo-stage')) return;
-  if (msg) msg.textContent = keep;
-  const still = new Image(); still.src = pics.live; await still.decode().catch(() => {});
-  if (seq !== rodoSeq || !$('rodo-stage')) return;
-  rodoPreview?.destroy();
-  rodoPreview = new window.Rodo($('rodo-stage'), { art: c.art, picture: pics.live, color: sel.color, width: 230 });
-  rodoPreview.popIn?.();
-  $('rodo-portrait').src = pics.portrait;
+const timeOfDay = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function feedCard(c, closed = false) {
+  const [label, color] = FEED_KIND[c.kind] || ['Update', '#555'];
+  return `<li class="fd-card" style="--k:${color}" data-card="${esc(c.id)}">
+    <div class="fd-body"><p class="fd-kind"><i></i>${esc(label)} · ${esc(closed ? `${dayLabel(c.at)}, ${timeOfDay(c.at)}` : timeOfDay(c.at))}</p>
+      <p class="fd-title">${c.href ? `<a href="${esc(c.href)}"${closed ? ' data-more' : ''}>${esc(c.title)}</a>` : esc(c.title)}</p>${c.text ? `<p class="fd-text">${esc(c.text)}</p>` : ''}</div>
+    ${closed ? `<button class="hm-link" type="button" data-feed-back="${esc(c.id)}">Bring back</button>` : `<button class="fd-x" type="button" data-feed-close="${esc(c.id)}" aria-label="Close this card" title="Close">×</button>`}
+  </li>`;
 }
-async function saveRodo() {
-  const sel = { ...RSEL }, body = { character: sel.character, color: sel.color || null };
-  if (sel.color) {
-    const pics = await rodoPictures(sel);
-    const send = async url => {
-      const blob = await (await fetch(url)).blob();
-      const r = await fetch('/api/admin/rodo/picture', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { const e = new Error(j.error || 'Could not upload the picture.'); e.status = r.status; throw e; }
-      return j;
-    };
-    body.live = await send(pics.live); body.portrait = await send(pics.portrait);
-  }
-  RT = await api('/api/admin/rodo', body);
-  RSEL = { character: RT.character, color: RT.color };
-  paintRodo();
+function feedHtml() {
+  if (!FEED) return '<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Reading what happened…</p></section>';
+  if (FEED.error) return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Could not load: ${esc(FEED.error)}</p></section>`;
+  const open = FEED.cards.filter(c => !c.closed_at);
+  const shown = FEED_ALL ? open : open.slice(0, 4);
+  const groups = [];
+  for (const c of shown) { const l = dayLabel(c.at); (groups.at(-1)?.[0] === l ? groups.at(-1)[1] : (groups.push([l, []]), groups.at(-1)[1])).push(c); }
+  return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new${open.length ? ` <i class="hm-n">${open.length}</i>` : ''}</h2>${open.length > 1 ? '<button class="hm-more" type="button" id="fd-all">Close all</button>' : ''}</div>
+    ${groups.length ? groups.map(([l, list]) => `<h3 class="fd-day">${esc(l)}</h3><ul class="fd-list">${list.map(c => feedCard(c)).join('')}</ul>`).join('') : `<p class="hm-empty">You’re up to date. New requests, clients and anything Rodo can’t build show up here.</p>`}
+    ${open.length > shown.length ? `<button class="btn ghost ec-load" type="button" id="fd-more">Show all ${open.length}</button>` : ''}
+  </section>`;
+}
+function feedClosedButton() {
+  const n = (FEED?.cards || []).filter(c => c.closed_at).length;
+  return `<button class="fd-closedbtn" type="button" id="fd-closed"${n ? '' : ' disabled'} title="Cards you closed">${icon('note')}<span>Closed${n ? ` · ${n}` : ''}</span></button>`;
+}
+function feedClosedSheet(trigger) {
+  const list = (FEED?.cards || []).filter(c => c.closed_at).sort((a, b) => b.at.localeCompare(a.at));
+  openDialog(`<div class="inv-head"><h2 id="dialog-title">Closed cards</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+    <p class="sub">The last ${FEED?.days || 7} days. Bring one back to see it on Home again.</p>
+    ${list.length ? `<ul class="fd-list">${list.map(c => feedCard(c, true)).join('')}</ul>` : '<p class="hm-empty">Nothing closed.</p>'}`, trigger);
+  $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  $('dialog').querySelectorAll('[data-feed-back]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedBack], true, b)));
+}
+async function feedSet(ids, open, control) {
+  const before = new Map(FEED.cards.map(c => [c.id, c.closed_at]));
+  const at = new Date().toISOString();
+  for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = open ? null : at;
+  if (open && control) control.closest('li')?.remove();
+  render(); refreshFeedSheet();
+  try { await api('/api/admin/feed/close', { ids, open }); }
+  catch (e) { for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = before.get(c.id); render(); notice(`Could not save that: ${e.message}`, 'error'); }
 }
 
+/* ---------- Cards for clients and students (Home, Clients, Students) ----------
+   One look for both: logo (or initials), name, one line, the cost in burgundy, and a menu with Open and Delete.
+   The space that owns the card answers its actions: space.cardAction(ctx, act, id, button). */
+const initialsOf = t => String(t || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+function entityCard({ kind, id, title, text = '', logo = '', cost = '', note = '', actions = [['open', 'Open and edit'], ['delete', 'Delete']] }) {
+  return `<article class="ec" data-ec-kind="${esc(kind)}" data-ec-id="${esc(id)}">
+    <button class="ec-main" type="button" data-ec-act="open" aria-label="Open ${esc(title)}">
+      <span class="ec-logo" data-initials="${esc(initialsOf(title))}">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy">` : esc(initialsOf(title))}</span>
+      <span class="ec-name">${esc(title)}</span>
+      ${text ? `<span class="ec-desc">${esc(text)}</span>` : ''}
+      <span class="ec-cost">${esc(cost)}${note ? ` <small>${esc(note)}</small>` : ''}</span>
+    </button>
+    <button class="ec-more" type="button" data-ec-menu aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(title)}">&#8943;</button>
+    <div class="ec-menu" role="menu" hidden>${actions.map(([act, label]) => `<button type="button" role="menuitem" data-ec-act="${esc(act)}"${act === 'delete' ? ' class="danger"' : ''}>${esc(label)}</button>`).join('')}</div>
+  </article>`;
+}
+// A logo that fails to load falls back to the initials.
+document.addEventListener('error', e => { const img = e.target; if (img.tagName === 'IMG' && img.parentElement?.classList.contains('ec-logo')) img.parentElement.textContent = img.parentElement.dataset.initials; }, true);
+const closeCardMenus = except => document.querySelectorAll('.ec-menu:not([hidden])').forEach(m => { if (m !== except) { m.hidden = true; m.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('click', e => {
+  const more = e.target.closest('[data-ec-menu]');
+  if (more) { const m = more.nextElementSibling; closeCardMenus(m); m.hidden = !m.hidden; more.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button')?.focus(); return; }
+  const act = e.target.closest('[data-ec-act]');
+  if (!act) { if (!e.target.closest('.ec-menu')) closeCardMenus(); return; }
+  const card = act.closest('.ec'); closeCardMenus();
+  const space = spaceOf(card.dataset.ecKind === 'student' ? 'students' : 'clients');
+  space?.cardAction?.(ctx, act.dataset.ecAct, card.dataset.ecId, card.querySelector('.ec-main'));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCardMenus(); });
+
+/* What's new on Home: one stacked card (the newest), like a notification. Tap it for all of them. */
+function newsStack() {
+  if (!FEED || FEED.error) return '';
+  const open = FEED.cards.filter(c => !c.closed_at);
+  if (!open.length) return '';
+  const top = open[0], color = (FEED_KIND[top.kind] || [])[1] || '#555';
+  return `<button class="hm-news${open.length > 1 ? ' stacked' : ''}" type="button" data-news-open style="--k:${color}">
+    <span class="hm-news-ic">${icon('note')}</span>
+    <span class="hm-news-txt"><b>${esc(top.title)}</b><small>What’s new${open.length > 1 ? ` · ${open.length} cards` : ''} · ${esc(timeOfDay(top.at))}</small></span></button>`;
+}
+function feedSheet(trigger) {
+  const draw = () => `<div class="inv-head fd-sheet"><h2 id="dialog-title">What’s new</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+    <div class="fd-sheet-bar">${feedClosedButton()}</div>${feedHtml()}`;
+  const bindSheet = () => {
+    const d = $('dialog');
+    $('close')?.addEventListener('click', closeDialog);
+    d.querySelectorAll('[data-feed-close]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedClose], false)));
+    $('fd-all')?.addEventListener('click', () => feedSet(FEED.cards.filter(c => !c.closed_at).map(c => c.id), false));
+    $('fd-closed')?.addEventListener('click', e => feedClosedSheet(e.currentTarget));
+    d.querySelectorAll('.fd-title a').forEach(a => a.addEventListener('click', () => closeDialog()));
+  };
+  FEED_ALL = true;
+  openDialog(draw(), trigger); bindSheet();
+  refreshFeedSheet = () => { if ($('dialog').querySelector('.fd-sheet')) { $('dialog').innerHTML = draw(); bindSheet(); } };
+}
+let refreshFeedSheet = () => {};
+document.addEventListener('click', e => { const b = e.target.closest('[data-news-open]'); if (b) feedSheet(b); });
+const homeCtx = () => ({ ...ctx, home: true, homeExtra: newsStack });
+let homeOn = false; // Home's chat is on screen (render keeps it instead of redrawing it)
+
+
+const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
+const greetingNow = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const PAGES = {
-  rodo() {
-    return `<h1 class="adm-h1">Rodo</h1>
-      <p class="sub">Choose which Rodo the Pilot app shows, and his colour. Everyone in the app sees the same Rodo.</p>
-      <div id="rodo-app"><p class="sub">Loading…</p></div>`;
-  },
+  // Home is Rodo's chat, like ChatGPT: everything is asked through him. Pages are in the menu (☰).
+  home() { return `<div class="hm-chat">${chatSpace().render(homeCtx())}</div>`; },
   text() {
-    return `<h1 class="adm-h1">Page text</h1>
-      <p class="sub">Every piece of text on the website, the invite page and onboarding. Download it, change the <b>new_text</b> column in Excel or Google Sheets, upload it, check the preview, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
+    return `<h1 class="adm-h1">Website text</h1>
+      <p class="sub">The words on baselattice.com, the invite page and onboarding. Pick a page, change any text, save, check the preview on the real page, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
       <div id="text-app"><p class="sub">Reading the pages…</p></div>`;
   },
   overview() {
@@ -250,26 +382,16 @@ const PAGES = {
   },
 
   requests() {
-    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. Delivery status and a link to send yourself appear below.</p>
-      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', queueRows('requests', D.requests).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span></td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
+    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. “Create an invite” makes one for someone who did not ask on the website.</p>
+      ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', queueRows('requests', D.requests).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span>${r.phone ? `<br><span class="sub">${esc(r.phone)}</span>` : ''}</td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}${r.source === 'start-full' ? '<br><span class="tag">Start was full that day</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
         <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No matching requests.', 7)}
-      <section class="adm-sec"><h2>Create an invite yourself</h2>
-        <form id="invite" class="formrow">
-          <div class="field"><label for="i-theme">Email message</label><select id="i-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></div>
-          <div class="field"><label for="i-name">Their name (optional)</label><input id="i-name" placeholder="First name" autocomplete="off"></div>
-          <div class="field"><label for="i-email">Email to send it to (optional)</label><input id="i-email" type="email" placeholder="name@company.com" autocomplete="off"></div>
-          <div class="field"><label for="i-label">Business or label</label><input id="i-label" placeholder="Business or person" required></div>
-          <div class="field"><label for="i-budget">AI budget (US$, blank = default)</label><input id="i-budget" type="number" min="0" step="0.5"></div>
-          <div class="field"><label for="i-days">Valid for (days)</label><input id="i-days" type="number" min="1" value="30"></div>
-          <button class="btn" type="submit">Create invite</button>
-          <p class="sub" style="flex-basis:100%;margin:4px 0 0">With an email address, the code is emailed using the message you chose. Without one, copy the link below and send it yourself.</p>
-        </form>
-        <div id="invite-out" class="msg" hidden style="margin-top:12px"></div></section>`;
+      <div class="adm-sec"><button class="btn" type="button" id="req-new">Create an invite</button></div>
+        <div id="invite-out" class="msg" hidden style="margin-top:12px"></div>`;
   },
 
   onboardings() {
-    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. “View” shows the conversation and plan. AI cost is in red.</p>
-      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><div class="adm-actions"><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button><button class="linkbtn danger" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></div></td></tr>`).join(''), 'No matching onboardings.', 8)}
+    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. Click a row to see the conversation and plan. AI cost is in red.</p>
+      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr class="adm-row-open" data-open="${esc(s.id)}"><td class="mono">${when(s.updated_at)}</td><td><button class="adm-rowname" type="button" data-view="${esc(s.id)}">${esc(s.business_name || '(not given yet)')}</button><br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="btn sm adm-del" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></td></tr>`).join(''), 'No matching onboardings.', 8)}
       <p class="sub">Delete removes a test onboarding and its workspace. You type its code to confirm. Its AI cost is kept and listed under AI cost → Deleted onboardings.</p>`;
   },
 
@@ -298,7 +420,12 @@ const PAGES = {
         ${stat('Spent this month', price(sp.month.usd), `of ${usd(L.monthlyUsd)} monthly cap`, meter(sp.month.usd, L.monthlyUsd))}
         ${stat('Average per onboarding', price(D.avgPerOnboardingUsd), 'onboardings that reached a plan')}
         ${stat('Onboardings left this month', D.onboardingsLeftThisMonth ?? '–', 'at the current average')}
+        ${stat('Rodo per customer this month', price(D.rodoPerCustomerMonthUsd), `average of ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} using Rodo`)}
       </div>
+      <section class="adm-sec" id="bill">${billHtml()}</section>
+      <section class="adm-sec"><h2>Each customer</h2>
+        <p class="sub">Added up from every AI call. Onboarding is the interview and plan (paid once). Rodo is the workspace assistant, the checkups and module design: the running cost each month.</p>
+        ${table('<th>Business</th><th class="n">This month</th><th class="n">Rodo this month</th><th class="n">Onboarding</th><th class="n">Rodo all time</th><th class="n">Total</th><th class="n">AI calls</th><th>Last AI use</th>', (D.customers || []).map(c => `<tr><td>${esc(c.business_name || '(not given yet)')}${c.deleted ? ' <span class="tag">deleted</span>' : ''}<br><span class="sub mono">${esc(c.invite_code || '')}</span></td><td class="n">${price(c.month_usd)}</td><td class="n">${price(c.rodo_month_usd)}</td><td class="n">${price(c.onboarding_usd)}</td><td class="n">${price(c.rodo_usd)}</td><td class="n"><b>${price(c.total_usd)}</b></td><td class="n">${int(c.calls)}</td><td class="mono">${when(c.last_at)}</td></tr>`).join('') + (D.unlinkedCost ? `<tr><td class="sub">Not linked to a customer (tests, smoke checks)</td><td class="n">${price(D.unlinkedCost.month_usd)}</td><td></td><td></td><td></td><td class="n">${price(D.unlinkedCost.total_usd)}</td><td class="n">${int(D.unlinkedCost.calls)}</td><td></td></tr>` : ''), 'No customers yet.', 8)}</section>
       <section class="card strong">
         <div class="toggle"><b>AI is ${D.aiEnabled ? 'ON' : 'PAUSED'}</b>
           <button class="btn sm ${D.aiEnabled ? 'ghost' : ''}" id="toggle-ai" type="button">${D.aiEnabled ? 'Pause all AI now' : 'Turn AI back on'}</button>
@@ -331,7 +458,8 @@ const PAGES = {
         <div class="pil-top"><div><h2>${esc(x.businessName)}</h2><p class="sub">${esc(x.ownerEmail || 'No email on file')}${x.project ? ` · ${esc(x.project)}` : ''}</p></div><span class="tag">${!x.project ? 'Workspace ready' : x.startDate > new Date().toISOString().slice(0, 10) ? 'Scheduled' : x.endDate && x.endDate < new Date().toISOString().slice(0, 10) ? 'Review due' : 'Project active'}</span></div>
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
-        <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}<button class="btn sm adm-del" type="button" data-sdel="${esc(x.id)}" data-code="${esc(x.inviteCode || '')}" data-name="${esc(x.businessName)}">Delete workspace</button></div>
+        <p class="pil-act"><a class="linkbtn" href="#qa?p=${encodeURIComponent(x.id)}">QA review</a> · <a class="linkbtn" href="/api/admin/pilots/${encodeURIComponent(x.id)}/scope/print#print" target="_blank" rel="noopener">Approved scope (PDF)</a></p>
         ${setupBlock(x)}
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
       <p class="sub">“Get a sign-in link” makes a one-use link that lasts five minutes and tries to email it to the owner. Delivery status appears on the card. Send it yourself if email is unavailable. A new link replaces the previous one. Use it the first time, or when an owner forgets their password.</p>`;
@@ -381,6 +509,9 @@ const TEXT_SOURCES = [
 ];
 const TEXT_PREVIEW = [['/', 'Home'], ['/start?invite=1', 'Invite page'], ['/start', 'Request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy'], ['/onboard', 'Onboarding']];
 let TXT = null, INV = null, UPLOAD = null;
+// The editor (CMS): which page, a search, and the edits typed but not saved yet ({ original: new }).
+let TXT_MODE = 'edit', TXT_PAGE = 'Home', TXT_Q = '', EDITS = {};
+const TEXT_PAGE_URL = { Home: '/', 'Invite and request page': '/start', 'Sample plan': '/sample', Story: '/story', 'Privacy notice': '/privacy', 'Early-access terms': '/terms', 'Onboarding and interview': '/onboard' };
 const tnorm = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const SKIP_EL = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'svg', 'SVG']);
 const TEXT_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
@@ -475,12 +606,60 @@ async function textTab() {
     paintText();
   } catch (e) { const n = $('text-app'); if (n) n.innerHTML = `<p class="msg err">Could not load the page text: ${esc(e.message)}</p>`; }
 }
+/* The editor: one page at a time (or a search across all), each text in its own box. */
+function cmsHtml(pages, base, live, draft) {
+  const q = TXT_Q.toLowerCase();
+  const list = INV.filter(x => q ? (x.text.toLowerCase().includes(q) || String(base[x.text] || '').toLowerCase().includes(q)) : x.where.split(' | ').includes(TXT_PAGE));
+  const shown = list.slice(0, 250);
+  const pending = Object.keys(EDITS).length;
+  const url = TEXT_PAGE_URL[TXT_PAGE];
+  return `<section class="adm-sec cms">
+    <div class="cms-pages" role="tablist" aria-label="Pages">${pages.map(p => `<button type="button" role="tab" data-txt-page="${esc(p)}" aria-selected="${!q && p === TXT_PAGE}" class="${!q && p === TXT_PAGE ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>
+    <div class="cms-tools"><input type="search" id="cms-q" placeholder="Search every page" value="${esc(TXT_Q)}" aria-label="Search the text">
+      ${!q && url ? `<a class="btn sm ghost" href="${url}${draft ? `?text-preview=${encodeURIComponent(draft.token)}` : ''}" target="_blank" rel="noopener">${draft ? 'Preview this page' : 'Open this page'}</a>` : ''}</div>
+    <p class="sub">${q ? `${int(list.length)} ${list.length === 1 ? 'text matches' : 'texts match'} “${esc(TXT_Q)}”` : `${int(list.length)} texts on ${esc(TXT_PAGE)}`}${list.length > shown.length ? `, showing the first ${shown.length}. Search to narrow it down.` : '.'} Changed ones are marked.</p>
+    <ol class="cms-list">${shown.map(x => {
+      const now = EDITS[x.text] ?? base[x.text] ?? x.text, changed = (base[x.text] && base[x.text] !== x.text) || (x.text in EDITS);
+      const rows = Math.min(8, Math.max(1, Math.ceil(now.length / 70)));
+      return `<li class="cms-item${changed ? ' changed' : ''}"><textarea rows="${rows}" data-cms="${esc(x.text)}" aria-label="Text: ${esc(x.text.slice(0, 60))}">${esc(now)}</textarea>
+        <p class="cms-meta">${changed ? `<span class="tag">changed</span> Original: ${esc(x.text.length > 140 ? `${x.text.slice(0, 139)}…` : x.text)}` : ''}${q ? ` <span class="sub">· ${esc(x.where)}</span>` : ''}${changed && base[x.text] ? ` <button class="linkbtn" type="button" data-cms-reset="${esc(x.text)}">Back to original</button>` : ''}</p></li>`;
+    }).join('') || '<li class="sub">No text found.</li>'}</ol>
+    <div class="cms-bar" id="cms-bar"${pending ? '' : ' hidden'}><span id="cms-count">${pending} unsaved ${pending === 1 ? 'change' : 'changes'}</span><button class="btn ghost sm" type="button" id="cms-undo">Undo</button><button class="btn sm" type="button" id="cms-save">Save for preview</button></div>
+  </section>`;
+}
+function bindCms(base, draft) {
+  const bar = () => { const k = Object.keys(EDITS).length; $('cms-bar').hidden = !k; $('cms-count').textContent = `${k} unsaved ${k === 1 ? 'change' : 'changes'}`; };
+  document.querySelectorAll('[data-txt-page]').forEach(b => b.addEventListener('click', () => { TXT_PAGE = b.dataset.txtPage; TXT_Q = ''; paintText(); scrollTo(0, 0); }));
+  let timer;
+  $('cms-q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => { TXT_Q = e.target.value.trim(); paintText(); const q = $('cms-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
+  document.querySelectorAll('[data-cms]').forEach(box => box.addEventListener('input', () => {
+    const k = box.dataset.cms, v = tnorm(box.value), was = base[k] || k;
+    if (v && v !== was) EDITS[k] = v; else delete EDITS[k];
+    box.closest('li').classList.toggle('changed', !!EDITS[k] || (base[k] && base[k] !== k));
+    bar();
+  }));
+  document.querySelectorAll('[data-cms-reset]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.cmsReset; EDITS[k] = k; const box = [...document.querySelectorAll('[data-cms]')].find(x => x.dataset.cms === k); if (box) box.value = k; bar();
+  }));
+  $('cms-undo').addEventListener('click', () => { EDITS = {}; paintText(); });
+  $('cms-save').addEventListener('click', () => action('cms-save', () => $('cms-save'), async () => {
+    const map = { ...base };
+    for (const [k, v] of Object.entries(EDITS)) { if (v === k) delete map[k]; else map[k] = v; }
+    TXT = await api('/api/admin/text/draft', { map, note: `Edited in admin: ${Object.keys(EDITS).length} ${Object.keys(EDITS).length === 1 ? 'text' : 'texts'}` });
+    EDITS = {}; paintText();
+    document.querySelector('.cms-draft')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, 'Saved for preview. Check the page, then publish.', 'Saving…'));
+}
 function paintText() {
   const n = $('text-app'); if (!n || !TXT) return;
   const live = TXT.live.map || {}, draft = TXT.draft;
   const diff = draft ? [...new Set([...Object.keys(live), ...Object.keys(draft.map)])].filter(k => live[k] !== draft.map[k]).map(k => ({ k, now: live[k] || k, next: draft.map[k] || k, back: !draft.map[k] })) : [];
   const versions = [TXT.live, ...TXT.history].filter(v => v.v > 0);
-  n.innerHTML = `
+  const pages = [...new Set(TEXT_SOURCES.map(x => x[1]))];
+  if (!pages.includes(TXT_PAGE)) TXT_PAGE = pages[0];
+  const base = draft ? draft.map : live;
+  const mode = `<div class="adm-seg cms-mode" role="group" aria-label="How to edit"><button type="button" data-txt-mode="edit" class="${TXT_MODE === 'edit' ? 'on' : ''}" aria-pressed="${TXT_MODE === 'edit'}">Edit pages</button><button type="button" data-txt-mode="csv" class="${TXT_MODE === 'csv' ? 'on' : ''}" aria-pressed="${TXT_MODE === 'csv'}">Spreadsheet (CSV)</button></div>`;
+  n.innerHTML = mode + (TXT_MODE === 'edit' ? cmsHtml(pages, base, live, draft) : `
     <section class="adm-sec"><h2>Live wording</h2>
       <p class="sub">${TXT.live.v ? `Version ${TXT.live.v}, published ${esc(when(TXT.live.at))} · ${int(changesCount(live))} texts changed from the original` : 'The original wording of the pages. Nothing changed yet.'} · ${int(INV.length)} texts found on the pages.</p>
       <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
@@ -490,14 +669,14 @@ function paintText() {
       </div>
       <p class="sub" style="margin-top:10px">Change only the <b>new_text</b> column. Leave it empty to keep the original. Don't change the <b>original</b> column: it is how each text is found on the page.</p>
       <div id="text-msg" class="msg" role="status" hidden></div>
-    </section>
-    ${draft ? `<section class="adm-sec card strong"><h2>Uploaded, not published yet</h2>
-      <p class="sub">Uploaded ${esc(when(draft.at))} · ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'} from the live wording. Open the pages to check them; a mint label shows you are in preview.</p>
+    </section>`) + `
+    ${draft ? `<section class="adm-sec card strong cms-draft"><h2>Saved, not published yet</h2>
+      <p class="sub">Saved ${esc(when(draft.at))} · ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'} from the live wording. Open the pages to check them; a label on the page shows you are in preview.</p>
       <p style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0">${TEXT_PREVIEW.map(([u, l]) => `<a href="${u}${u.includes('?') ? '&' : '?'}text-preview=${encodeURIComponent(draft.token)}" target="_blank" rel="noopener">${l}</a>`).join('')}</p>
       ${UPLOAD?.unknown?.length ? `<p class="msg err">${int(UPLOAD.unknown.length)} ${UPLOAD.unknown.length === 1 ? 'row was' : 'rows were'} left out because the original text was not found on the pages: ${UPLOAD.unknown.slice(0, 5).map(x => `“${esc(x.slice(0, 60))}”`).join(', ')}${UPLOAD.unknown.length > 5 ? '…' : ''}</p>` : ''}
       <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">
         <button class="btn sm" id="text-publish" type="button">Publish ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'}</button>
-        <button class="btn sm ghost" id="text-discard" type="button">Discard upload</button>
+        <button class="btn sm ghost" id="text-discard" type="button">Discard these changes</button>
       </div>
       ${table('<th>Now</th><th>New</th>', diff.slice(0, 300).map(x => `<tr><td class="sub">${esc(x.now)}</td><td>${x.back ? `<i class="sub">back to original:</i> ${esc(x.next)}` : esc(x.next)}</td></tr>`).join(''), 'No changes.', 2)}
       ${diff.length > 300 ? `<p class="sub">Showing the first 300 of ${int(diff.length)}.</p>` : ''}
@@ -509,8 +688,10 @@ function paintText() {
       ].join(''), '', 5)}
     </section>`;
   const say = (text, err) => { const m = $('text-msg'); m.textContent = text; m.className = `msg${err ? ' err' : ''}`; m.hidden = false; };
-  $('text-down').addEventListener('click', () => download(`baselattice-page-text-v${TXT.live.v}-${new Date().toISOString().slice(0, 10)}.csv`, textCsv(live)));
-  $('text-file').addEventListener('change', async e => {
+  n.querySelectorAll('[data-txt-mode]').forEach(b => b.addEventListener('click', () => { TXT_MODE = b.dataset.txtMode; paintText(); }));
+  if (TXT_MODE === 'edit') bindCms(base, draft);
+  $('text-down')?.addEventListener('click', () => download(`baselattice-page-text-v${TXT.live.v}-${new Date().toISOString().slice(0, 10)}.csv`, textCsv(live)));
+  $('text-file')?.addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     try {
@@ -532,7 +713,7 @@ function paintText() {
     } catch (err) { say(err.message || 'Could not read this file.', true); }
   });
   $('text-publish')?.addEventListener('click', () => action('text-publish', () => $('text-publish'), async () => { TXT = await api('/api/admin/text/publish', {}); UPLOAD = null; paintText(); }, 'Published. Visitors see the new wording on their next page load.', 'Publishing…'));
-  $('text-discard')?.addEventListener('click', () => action('text-discard', () => $('text-discard'), async () => { TXT = await api('/api/admin/text/discard', {}); UPLOAD = null; paintText(); }, 'Upload discarded.', 'Discarding…'));
+  $('text-discard')?.addEventListener('click', () => action('text-discard', () => $('text-discard'), async () => { TXT = await api('/api/admin/text/discard', {}); UPLOAD = null; paintText(); }, 'Changes discarded.', 'Discarding…'));
   n.querySelectorAll('[data-text-get]').forEach(b => b.addEventListener('click', () => {
     const v = Number(b.dataset.textGet), ver = v === 0 ? { map: {} } : [TXT.live, ...TXT.history].find(x => x.v === v);
     download(`baselattice-page-text-${v ? `v${v}` : 'original'}.csv`, textCsv(ver?.map || {}));
@@ -544,8 +725,24 @@ function paintText() {
   }));
 }
 function render() {
+  // Old links to the Rodo page open him over Home instead.
+  if (tab() === 'chat') history.replaceState(null, '', `#${HOME}`);
   const t = tab();
-  const drafts = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
+  // Home is Rodo's chat, always underneath. It is drawn once; later only the badges and What's new change.
+  if (!homeOn) {
+    $('home-layer').innerHTML = chatSpace().render(homeCtx());
+    $('home-layer').hidden = false; chatSpace().mount(homeCtx()); homeOn = true;
+  }
+  else chatSpace()?.repaintHome?.(homeCtx());
+  if (!FEED) loadFeed();
+  document.body.classList.toggle('on-home', t === 'home');
+  if (t === 'home') {
+    paintRail(t, badgesNow());
+    if (leaving) { leaving.leave?.(ctx); leaving = null; }
+    $('win').hidden = true; $('dash').innerHTML = '';
+    return;
+  }
+  const drafts = Object.fromEntries([...document.querySelectorAll('#limits input')].map(n => [n.id, n.value]));
   const lists = {
     requests: [D.requests, [['new', 'Waiting for review'], ['invited', 'Invited'], ['declined', 'Declined']]],
     onboardings: [D.sessions, [['consent', 'Privacy pending'], ['interview', 'Conversation'], ['generating', 'Creating plan'], ['framework', 'Plan ready'], ['confirmed', 'Confirmed']]],
@@ -554,12 +751,20 @@ function render() {
     pilots: [P || [], []],
   };
   const tools = lists[t] ? queueTools(t, ...lists[t]) : '';
-  const content = PAGES[t]();
+  const space = spaceOf(t);
+  if (leaving && leaving !== space) { leaving.leave?.(ctx); }
+  leaving = space;
+  const content = space ? space.render(ctx) : PAGES[t]();
   const pageContent = tools ? content.replace('</p>', `</p>${tools}`) : content;
   $('dash').hidden = false;
-  const badge = { requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
-  $('dash').innerHTML = `<nav class="adm-tabs" aria-label="Admin sections">${TABS.map(([k, l]) => `<a href="#${k}" class="${k === t ? 'on' : ''}"${k === t ? ' aria-current="page"' : ''}>${l}${badge[k] ? ` <span class="badge">${badge[k]}</span>` : ''}</a>`).join('')}</nav>
-    <div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
+  paintRail(t, badgesNow());
+  document.body.classList.toggle('on-chat', t === 'chat');
+  document.body.classList.toggle('on-home', t === 'home');
+  const opening = $('win').hidden;
+  $('win').hidden = false; $('win-title').textContent = labelOf(t);
+  if (opening) { $('win').classList.remove('win-in'); void $('win').offsetWidth; $('win').classList.add('win-in'); }
+  $('dash').innerHTML = `<div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
+  shortLede();
   Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   $('dash').querySelectorAll('table').forEach(table => {
     const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim() || 'Actions');
@@ -571,17 +776,72 @@ function render() {
       cell.append(content);
     }));
   });
-  const nav = $('dash').querySelector('.adm-tabs'), current = nav.querySelector('[aria-current]');
-  if (current) nav.scrollLeft = Math.max(0, current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2);
   bind();
+  space?.mount?.(ctx);
   if (t === 'activity' && (!A || A.days !== activityDays)) loadActivity();
   if (t === 'pilots' && !P) loadPilots();
+  if (t === 'incidents' && !INC) loadIncidents();
+  if (t === 'qa') { if (!P) loadPilots(); const pid = qaPilot(); if (pid && (!QA || QA.id !== pid)) loadQa(pid); }
   if (t === 'text') textTab();
-  if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
 }
-addEventListener('hashchange', () => { if (D) { applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+function badgesNow() {
+  const badge = { incidents: (INC || []).filter(i => i.status === 'open').length, requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
+  for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
+  return badge;
+}
+function paintRail(t, badge) {
+  const label = k => TABS.find(x => x[0] === k)?.[1] || k;
+  const item = (k, l, ic, cls = '') => `<a href="#${k}" class="rail-i${k === t ? ' on' : ''}${cls}"${k === t ? ' aria-current="page"' : ''} title="${esc(l)}">${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
+  const mods = SPACES.filter(x => x.module);
+  const phoneMore = !RAIL.slice(0, 4).includes(t), more = !RAIL.includes(t) && !mods.some(m => m.key === t);
+  $('rail-links').innerHTML = RAIL.map((k, i) => item(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads' : label(k), k, i >= 4 ? ' rail-x' : '')).join('')
+    + mods.map(m => item(m.key, m.label, m.icon, ' rail-x')).join('')
+    + `<button type="button" class="rail-i${more ? ' on' : ''}${phoneMore ? ' on-sm' : ''}" id="rail-more" title="More">${icon('more')}<span>More</span></button>`;
+  $('rail-more').onclick = e => openMore(e.currentTarget, badge);
+  // Phones: a slim top bar with the menu (☰) and the page name; the chat page shows ☰ in Rodo's own header.
+  lastBadge = badge;
+  paintDock(t);
+  $('page-title').textContent = t === 'chat' ? 'Rodo' : label(t);
+  $('menu-dot').hidden = !Object.values(badge).some(Boolean);
+}
+/* More: every page, the admin's own modules (hidden ones can come back), and signing out. */
+let lastBadge = {};
+const openMenu = trigger => openMore(trigger, lastBadge);
+$('menu-btn').addEventListener('click', e => openMenu(e.currentTarget));
+// Each tile in the menu has its own icon colour, in turn, so neighbours never match.
+const TILE_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626', '#4f46e5', '#0d9488', '#ea580c', '#9333ea', '#65a30d'];
+function openMore(trigger, badge = {}) {
+  const mods = MODS;
+  const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more${k === tab() ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
+  const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
+  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="menu-t">Modules</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="menu-body menu-tiles"><div class="more-list more-main">${RAIL.filter(k => k !== 'home').map(k => row(k, TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
+    ${(() => {
+      const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
+      const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && !k.startsWith('m-'));
+      return [...MENU_GROUPS, ['Other', other]].filter(g => g[1].some(k => TABS.some(x => x[0] === k)))
+        .map(([h, keys]) => `<h3 class="more-h">${esc(h)}</h3><div class="more-list">${keys.filter(k => TABS.some(x => x[0] === k)).map(k => row(k, TABS.find(x => x[0] === k)[1], MENU_ICON[k] || k)).join('')}</div>`).join('');
+    })()}
+    <h3 class="more-h">Your modules</h3>
+    <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
+      ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
+    </div>
+    <div class="more-foot"><button class="more-i" type="button" id="more-out">${icon('signout')}<span>Sign out</span></button>${until && until !== 'Admin' ? `<p class="sub">${esc(until)}</p>` : ''}</div>`, trigger);
+  $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  $('dialog').querySelectorAll('.menu-tiles .more-i').forEach((a, i) => { a.style.setProperty('--tc', tileColor(a.getAttribute('href').slice(1))); a.style.setProperty('--i', Math.min(i, 14)); });
+  $('dialog').querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
+    await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
+    await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
+  }, 'The module is back in your menu.')));
+  $('more-out').onclick = () => { closeDialog(); $('logout').click(); };
+}
+/* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
+function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
+async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
+// A new page closes any open sheet or the menu (Back and Forward too), so nothing is left over it.
+addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; if (tab() === 'home') FEED = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); $('dash').scrollTop = 0; load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
-  try { P = (await api('/api/admin/pilots')).pilots; if (tab() === 'pilots') render(); }
+  try { P = (await api('/api/admin/pilots')).pilots; if (['pilots', 'qa'].includes(tab())) render(); }
   catch (e) {
     if (throwOnFailure) { e.refreshOnly = () => loadPilots({ throwOnFailure: true }); throw e; }
     const n = $('pil-loading'); if (n) n.textContent = `Could not load pilots: ${e.message}`;
@@ -590,6 +850,13 @@ async function loadPilots({ throwOnFailure = false } = {}) {
 
 let dashBound = false;
 function bind() {
+  $('hm-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
+  $('fd-closed')?.addEventListener('click', e => feedClosedSheet(e.currentTarget));
+  $('fd-more')?.addEventListener('click', () => { FEED_ALL = true; render(); });
+  $('dash').querySelectorAll('[data-home-new]').forEach(b => b.addEventListener('click', e => (b.dataset.homeNew === 'student' ? spaceOf('students')?.newStudent?.(ctx, e.currentTarget) : newClientSheet(e.currentTarget))));
+  $('fd-all')?.addEventListener('click', () => feedSet(FEED.cards.filter(c => !c.closed_at).map(c => c.id), false));
+  $('dash').querySelectorAll('[data-feed-close]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedClose], false)));
+  if ($('bill')) { bindBill(); if (!BILL) loadBill(); }
   $('dash').querySelectorAll('[data-queue]').forEach(form => {
     form.addEventListener('submit', event => {
       event.preventDefault(); const state = queueState(form.dataset.queue), values = new FormData(form);
@@ -607,11 +874,7 @@ function bind() {
     const limits = { monthlyUsd: $('l-m').value, dailyUsd: $('l-d').value, perOnboardingUsd: $('l-o').value, maxInterviewTurns: $('l-t').value, maxFrameworkVersions: $('l-v').value };
     action('limits', () => $('limits'), async () => { await api('/api/admin/settings', { limits }); await load({ throwOnFailure: true }); }, 'Spending limits saved.');
   });
-  $('invite')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const body = { label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value };
-    action('invite-manual', () => $('invite'), () => createInvite(body), inviteResult, 'Creating invite…');
-  });
+  $('req-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
   // #dash stays in the page between renders, so its listeners are attached once only.
   if (dashBound) return;
   dashBound = true;
@@ -632,12 +895,15 @@ function bind() {
   });
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
+    // A whole onboarding row opens it, not only its name.
+    const row = !t && !e.target.closest('a, input, select, textarea, summary') && e.target.closest('tr[data-open]');
+    if (row && !getSelection().toString()) { action(`view-${row.dataset.open}`, row, () => viewSession(row.dataset.open, row.querySelector('[data-view]')), '', 'Loading business details…'); return; }
     if (!t) return;
     if (t.dataset.queuePage) { queueState(t.dataset.queuePage).page += Number(t.dataset.offset); render(); $('dash').querySelector('.adm-queue input')?.focus(); return; }
     if (t.dataset.queueClear) { const state = queueState(t.dataset.queueClear); Object.assign(state, { q: '', status: 'all', page: 1, record: '' }); history.replaceState(null, '', `#${tab()}`); render(); return; }
     if (t.dataset.days) { activityDays = Number(t.dataset.days); render(); return; }
-    if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
-    if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
+    if (t.dataset.approve) action(`invite-${t.dataset.approve}`, t.closest('tr, li'), () => createInvite({ label: t.dataset.label, request_id: t.dataset.approve, expires_days: 30 }), inviteResult, 'Creating invite…');
+    if (t.dataset.decline) action(`invite-${t.dataset.decline}`, t.closest('tr, li'), async () => { await api(`/api/admin/requests/${t.dataset.decline}/decline`, {}); await load({ throwOnFailure: true }); }, 'Request declined.');
     if (t.dataset.revoke && confirm('Revoke this invite? Unused codes stop working.')) action(`revoke-${t.dataset.revoke}`, t, async () => { await api(`/api/admin/invites/${encodeURIComponent(t.dataset.revoke)}/revoke`, {}); await load({ throwOnFailure: true }); }, 'Invite revoked.');
     if (t.dataset.resend && confirm('Resend this existing invitation to its registered recipient? The code and expiry stay the same.')) action(`resend-${t.dataset.resend}`, t.closest('tr'), async () => {
       const result = await api(`/api/admin/invites/${encodeURIComponent(t.dataset.resend)}/resend`, {});
@@ -694,6 +960,8 @@ function setupBlock(x) {
 const inviteResult = result => result?.existing ? 'Existing invite recovered. No additional email was sent. Copy the link below.' : 'Invite created. Check delivery status and copy the link below.';
 async function createInvite(body) {
   const r = await api('/api/admin/invites', body);
+  // Show the code straight away; the dashboard refresh behind it can take several seconds on live data.
+  inviteSheet(r, body.label, body.name);
   let refreshError = null;
   try { await load({ throwOnFailure: true }); } catch (err) { refreshError = err; }
   const out = $('invite-out');
@@ -701,10 +969,35 @@ async function createInvite(body) {
   out.hidden = false;
   const mailNote = r.existing ? '<br>This request already has an invite. No additional email was sent. You can copy the existing link.' : r.email?.sent ? `<br><b>Emailed to ${esc(r.email.to)}.</b>` : r.email?.to ? `<br>Email was not sent (${esc(r.email.reason)}). Send the link yourself.` : '';
   out.innerHTML = `${r.existing ? 'Existing invite' : 'Invite created'}: <b class="mono">${esc(r.code)}</b><br>Link to send: <span class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(r.link)}</span>${mailNote}<br><button class="linkbtn" type="button" data-copy="${esc(r.link)}">Copy invite link</button>`;
-  out.scrollIntoView({ block: 'center' });
-  inviteSheet(r, body.label, body.name);
+  if ($('overlay').hidden) out.scrollIntoView({ block: 'center' });
   if (refreshError) throw refreshError;
   return r;
+}
+
+/* New client: three plain fields in a sheet. Creating it swaps the sheet for "Invite ready" with ways to send the link. */
+function newClientSheet(trigger) {
+  openDialog(`<form class="nc" id="nc-form">
+      <div class="inv-head"><h2 id="dialog-title">New client</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+      <p class="nc-sub">Rodo will interview them and write their plan.</p>
+      <label class="nc-f"><span>Business name</span><input id="nc-label" required maxlength="120" placeholder="For example, Sara Bakes" autocomplete="off"></label>
+      <label class="nc-f"><span>Their first name</span><input id="nc-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="nc-f"><span>Their email</span><input id="nc-email" type="email" maxlength="200" placeholder="Optional: we email the link for you" autocomplete="off"></label>
+      <details class="nc-more"><summary>More options</summary>
+        <label class="nc-f"><span>Email message</span><select id="nc-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></label>
+        <label class="nc-f"><span>AI budget (US$)</span><input id="nc-budget" type="number" min="0" step="0.5" placeholder="Default"></label>
+        <label class="nc-f"><span>Link works for (days)</span><input id="nc-days" type="number" min="1" value="30"></label>
+      </details>
+      <button class="hm-btn nc-go" type="submit">Create invite link</button>
+    </form>`, trigger);
+  $('nc-label').focus();
+  $('nc-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const body = { label: $('nc-label').value.trim(), name: $('nc-name').value.trim(), email: $('nc-email').value.trim(), theme: $('nc-theme').value, budget_usd: $('nc-budget').value, expires_days: $('nc-days').value };
+    const go = e.currentTarget.querySelector('.nc-go');
+    go.textContent = 'Creating…';
+    action('new-client', () => $('nc-form'), () => createInvite(body), inviteResult, 'Creating invite…')
+      .finally(() => { if (go.isConnected) go.textContent = 'Create invite link'; });
+  });
 }
 
 /* After an invite is made: one sheet with the code, a copy button and ways to send the link. */
@@ -799,7 +1092,7 @@ function deleteOnboarding(id, code, name, button, fromDialog = false) {
   const typed = prompt(`Permanently delete “${name}” (${code}) and its whole workspace: answers, plan, pilot, business records and sign-in. Its AI cost is kept. This cannot be undone.\n\nType the code ${code} to delete:`);
   if (typed === null) return;
   if (typed.trim().toUpperCase() !== String(code).toUpperCase()) { alert('The code did not match. Nothing was deleted.'); return; }
-  action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
+  return action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); P = null; await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
 }
 $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
 document.addEventListener('keydown', e => {
@@ -813,16 +1106,315 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* What every space gets (see SPACES at the top). */
+function openDialog(html, trigger) {
+  $('dialog').innerHTML = html;
+  dialogTrigger = trigger || document.activeElement;
+  $('admin-status').hidden = true;
+  $('overlay').hidden = false;
+  document.querySelector('main').inert = true;
+  document.querySelector('header').inert = true;
+  document.body.style.overflow = 'hidden';
+  $('dialog').scrollTop = 0;
+  $('close')?.addEventListener('click', closeDialog);
+  $('close')?.focus();
+  return $('dialog');
+}
+const ctx = {
+  $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
+  render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, openMenu, menuDot: () => Object.values(lastBadge).some(Boolean), home: () => HOME,
+  // The live Rodo (the one clients see now): character art, coloured picture and colour, for the chat header.
+  rodoSeat, inviteSheet, reload: () => load(), newClient: t => newClientSheet(t), entityCard, deleteOnboarding,
+  // Open Rodo's panel and ask him something (e.g. from a client's sheet).
+  askRodo: text => { closeDialog(); if (tab() !== 'home') minimise(); setTimeout(() => { const box = $('rc-input'); if (box) { box.value = text; $('rc-form').requestSubmit(); } }); },
+  rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
+  rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type }));
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+};
+
+/* The 5-hour session: show when it ends, and go back to sign-in when it does. */
+let clockTimer = null;
+async function sessionClock() {
+  try {
+    const me = await api('/api/admin/me');
+    const end = new Date(me.expiresAt);
+    $('admin-who').textContent = `Admin · signed in until ${end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    clearTimeout(clockTimer);
+    clockTimer = setTimeout(() => { closeDialog(); showLogin('Your 5-hour session ended. Sign in again.'); }, Math.max(0, end - Date.now()) + 1000);
+  } catch { /* the next request shows sign-in if the session is gone */ }
+}
+
+/* Rodo (Classic) sitting on a line, used on the phone sign-in and in the chat header (rodo-character.js,
+   picture 640×905). His seat line is 83% down the picture, where his right paw rests and his legs part.
+   The body is cut there (CSS .rodo-seat), and his lower legs hang below it as their own pieces, each
+   swinging a little on its own slow timing. The legs sit inside his moving layer, so they follow when
+   he waves, nods or thinks. Leg areas are fractions of the picture, split where his legs part (x .528);
+   each piece starts a little above the cut and fades in there, so no seam shows. With a colour, the
+   legs use the recoloured picture once it is drawn. Returns the Rodo. */
+const SEAT = .83;
+function rodoSeat(box, { color = null, ...o } = {}) {
+  const pic = RODO_AT + 'rodo-sit.webp';
+  box.innerHTML = ''; box.classList.add('rodo-seat');
+  const W = box.clientWidth, H = W * 905 / 640, TOP = .81;
+  const rodo = new window.Rodo(box, { art: 'sit', ...(color ? { color } : { picture: pic }), width: W, floor: false, rim: false, snow: false, ...o });
+  const art = box.querySelector('.rodo-art'), body = box.querySelector('.rodo-body');
+  const legs = src => {
+    if (!src || !art) return;
+    art.querySelectorAll('.adm-leg').forEach(n => n.remove());
+    for (const [side, x, w] of [['l', .24, .288], ['r', .528, .292]]) {
+      const leg = document.createElement('i');
+      leg.className = `adm-leg ${side}`;
+      Object.assign(leg.style, { left: `${x * W}px`, top: `${TOP * H}px`, width: `${w * W}px`, height: `${(1 - TOP) * H}px`,
+        backgroundImage: `url("${src}")`, backgroundSize: `${W}px ${H}px`, backgroundPosition: `${-x * W}px ${-TOP * H}px` });
+      art.append(leg);
+    }
+  };
+  if (color && body) { body.addEventListener('load', () => legs(body.currentSrc || body.src)); if (body.complete && body.src) legs(body.src); }
+  else legs(pic);
+  return rodo;
+}
+
+/* Phone sign-in: he sits on the top edge of the sheet, kept calm: he only breathes and blinks now
+   and then, and his legs swing a little. Stopped once signed in. */
+let CAST = [];
+function castStart() {
+  castStop();
+  const box = document.querySelector('.adm-login-cast');
+  if (!box || typeof window.Rodo !== 'function' || box.dataset.still !== undefined || !matchMedia('(max-width:640px)').matches) return;
+  box.innerHTML = '';
+  CAST.push(new window.Rodo(box, { art: 'hd', picture: RODO_AT + 'rodo-bunny-live.webp', width: box.clientWidth, floor: false, rim: false, snow: false, follow: false, idle: false }));
+}
+function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
+
+/* Rodo in the corner: a round button on every page. It opens his chat in a panel (full screen on
+   phones); the chat itself is the 'chat' space, drawn into the panel instead of the page. */
+const chatSpace = () => BUILT_SPACES.find(x => x.key === 'chat');
+function openRodo(ask = '') {
+  const sp = chatSpace();
+  if (!sp || !D || !$('rodo-panel').hidden) return;
+  const pc = { ...ctx, panel: true, closePanel: closeRodo, ask: typeof ask === 'string' ? ask : '' };
+  $('rodo-panel').innerHTML = sp.render(pc);
+  $('rodo-panel').hidden = false; $('rodo-scrim').hidden = false; $('rodo-fab').hidden = true; document.body.classList.add('rodo-open');
+  document.querySelector('main').inert = true; document.querySelector('header').inert = true;
+  sp.mount(pc);
+  $('rc-input')?.focus();
+}
+function closeRodo() {
+  if ($('rodo-panel').hidden) return;
+  chatSpace()?.leave?.(ctx);
+  $('rodo-panel').hidden = true; $('rodo-panel').innerHTML = ''; $('rodo-scrim').hidden = true; document.body.classList.remove('rodo-open');
+  document.querySelector('main').inert = false; document.querySelector('header').inert = false;
+  if (D) { $('rodo-fab').hidden = false; $('rodo-fab').focus(); }
+}
+$('rodo-fab').addEventListener('click', openRodo);
+$('rodo-scrim').addEventListener('click', closeRodo);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rodo-panel').hidden && $('overlay').hidden) closeRodo(); });
+
+/* Sign-in with the admin password; the session lasts 5 hours. */
+function showLogin(message) {
+  D = null; A = null; P = null;
+  $('login').hidden = false; $('dash').hidden = true; $('admin-who').textContent = 'Admin';
+  document.body.classList.remove('has-rail', 'on-chat'); document.documentElement.dataset.theme = 'light'; $('rail-links').innerHTML = '';
+  document.body.classList.add('signing-in');
+  closeRodo(); $('rodo-fab').hidden = true;
+  castStart();
+  if (message) { $('login-err').textContent = message; $('login-err').hidden = false; }
+  $('pw').focus();
+}
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (pending.has('login')) return;
   pending.add('login');
-  const button = $('login-form').querySelector('button');
-  button.disabled = true; button.textContent = 'Logging in…'; $('login-err').hidden = true;
-  try { await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true; await load(); }
-  catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
-  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Log in'; }
+  const button = $('login-btn');
+  button.disabled = true; button.textContent = 'Signing in…'; $('login-err').hidden = true;
+  try {
+    await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true;
+    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on Rodo, whose first card is cost (ADM-2)
+    await load();
+  } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
+  finally { pending.delete('login'); button.disabled = false; button.textContent = 'Sign in'; }
 });
-$('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.reload(); }, '', 'Logging out…'));
+/* Pages open in a window over Rodo's chat. Minimise (–) puts it in the dock at the bottom, like a Mac;
+   tap its tile to bring it back. Close (×) or Esc goes back to the chat. */
+const labelOf = k => TABS.find(x => x[0] === k)?.[1] || k;
+const iconOf = k => MENU_ICON[k] || k;
+const MENU_ORDER = () => [...RAIL.filter(k => k !== 'home'), ...MENU_GROUPS.flatMap(g => g[1]), ...TABS.map(x => x[0])];
+const tileColor = k => { const i = [...new Set(MENU_ORDER())].indexOf(k); return TILE_COLORS[(i < 0 ? [...k].reduce((a, ch) => a + ch.charCodeAt(0), 0) : i) % TILE_COLORS.length]; };
+let DOCK = (() => { try { return JSON.parse(localStorage.getItem('adm-dock') || '[]'); } catch { return []; } })();
+const saveDock = () => { try { localStorage.setItem('adm-dock', JSON.stringify(DOCK)); } catch { /* private mode */ } };
+/* The dock (bottom, like a Mac): every page as an icon, in the menu's groups with a line between them.
+   A dot under an icon: that page is open or minimised. A number: things waiting there. */
+function dockGroups() {
+  const has = k => TABS.some(x => x[0] === k);
+  const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
+  const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && !k.startsWith('m-'));
+  return [RAIL.filter(k => k !== 'home' && has(k)), ...MENU_GROUPS.map(g => g[1].filter(has)), other,
+    (MODS || []).filter(m => !m.hidden).map(m => `m-${m.key}`).filter(has)].filter(g => g.length);
+}
+/* Tab bar (bottom, glass, like iOS 26): Rodo (the chat), the four everyday pages and More.
+   More opens a glass sheet with every other module as an icon, in groups. Badges: things waiting;
+   a dot: that page is open or minimised. */
+const PINNED = ['home', 'clients', 'students', 'requests', 'costs'];
+function paintDock(t) {
+  paintSide(t);
+  DOCK = DOCK.filter(k => k !== t && TABS.some(x => x[0] === k));
+  saveDock();
+  const pins = PINNED.filter(k => k === 'home' || TABS.some(x => x[0] === k));
+  const rest = dockGroups().flat().filter(k => !pins.includes(k));
+  const moreN = rest.reduce((a, k) => a + (Number(lastBadge[k]) || 0), 0);
+  const tabItem = k => { const on = k === t, n = lastBadge[k];
+    return `<a class="tb-i${on ? ' on' : ''}" href="#${esc(k)}" title="${esc(k === 'home' ? 'Rodo' : labelOf(k))}"${on ? ' aria-current="page"' : ''}><span class="tb-ic">${icon(k === 'home' ? 'chat' : iconOf(k))}${n ? `<i class="tb-b">${n}</i>` : ''}</span><span class="tb-l">${esc(k === 'home' ? 'Rodo' : labelOf(k))}</span>${k !== 'home' && DOCK.includes(k) ? '<i class="tb-dot"></i>' : ''}</a>`; };
+  const moreOn = !pins.includes(t);
+  $('dock').hidden = false;
+  $('dock').classList.add('tabbar');
+  $('dock').innerHTML = pins.map(tabItem).join('')
+    + `<button class="tb-i tb-more${moreOn ? ' on' : ''}" type="button" id="tb-more" aria-haspopup="dialog" title="All modules"><span class="tb-ic">${icon('more')}${moreN ? `<i class="tb-b">${moreN}</i>` : ''}</span><span class="tb-l">${moreOn && t !== 'home' ? esc(labelOf(t)) : 'More'}</span>${rest.some(k => DOCK.includes(k)) ? '<i class="tb-dot"></i>' : ''}</button>`;
+  $('tb-more').onclick = e => openModules(e.currentTarget);
+}
+/* A page's intro shows two lines; "More" opens the rest (most pages explain themselves in a paragraph). */
+function shortLede() {
+  const page = $('dash').querySelector('.adm-page');
+  const p = page && [...page.children].slice(0, 4).find(n => n.matches('p.sub') && n.textContent.length > 90);
+  if (!p) return;
+  p.classList.add('lede');
+  requestAnimationFrame(() => {
+    if (p.scrollHeight <= p.clientHeight + 2) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lede-more'; b.textContent = 'More';
+    b.onclick = () => { const open = p.classList.toggle('open'); b.textContent = open ? 'Less' : 'More'; };
+    p.after(b);
+  });
+}
+/* Computers: a normal admin sidebar on the left, every page listed in its group. */
+function paintSide(t) {
+  const has = k => k === 'home' || TABS.some(x => x[0] === k);
+  const item = k => { const n = lastBadge[k], mod = (MODS || []).find(m => `m-${m.key}` === k);
+    return `<a class="sd-i${k === t ? ' on' : ''}" href="#${esc(k)}"${k === t ? ' aria-current="page"' : ''}>${icon(k === 'home' ? 'chat' : mod ? mod.icon : iconOf(k))}<span>${esc(k === 'home' ? 'Ask Rodo' : labelOf(k))}</span>${n ? `<i class="sd-b">${n}</i>` : ''}</a>`; };
+  const listed = new Set([...PINNED, ...MENU_GROUPS.flatMap(g => g[1])]);
+  const main = [...PINNED, ...RAIL.filter(k => !PINNED.includes(k) && k !== 'home')].filter(has);
+  main.forEach(k => listed.add(k));
+  const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && k !== 'chat' && !k.startsWith('m-'));
+  const mods = (MODS || []).filter(m => !m.hidden).map(m => `m-${m.key}`).filter(has);
+  const groups = [['', main], ...MENU_GROUPS.map(([n, ks]) => [n, ks.filter(k => has(k) && !main.includes(k))]), ['Other', other], ['Your modules', mods]].filter(g => g[1].length);
+  $('side').hidden = false;
+  $('side-nav').innerHTML = groups.map(([n, ks]) => `${n ? `<p class="sd-k">${esc(n)}</p>` : ''}${ks.map(item).join('')}`).join('');
+}
+/* More: every other page as a simple tile (its name, a small coloured icon), like the ChatGPT app,
+   with a search box. The everyday pages are in the bar. */
+function openModules(trigger) {
+  const t = tab();
+  const keys = [...new Set(dockGroups().flat().filter(k => !PINNED.includes(k)))];
+  const tile = k => { const mod = (MODS || []).find(m => `m-${m.key}` === k), n = lastBadge[k];
+    return `<a class="mt${k === t ? ' on' : ''}" href="#${esc(k)}" data-more data-name="${esc(labelOf(k).toLowerCase())}" style="--tc:${tileColor(k)}"><b>${esc(labelOf(k))}</b><span class="mt-ic">${icon(mod ? mod.icon : iconOf(k))}</span>${n ? `<i class="mt-b">${n}</i>` : ''}${DOCK.includes(k) ? '<i class="mt-dot" title="Minimised"></i>' : ''}</a>`; };
+  const hidden = (MODS || []).filter(m => m.hidden);
+  openDialog(`<div class="ms"><h2 id="dialog-title" class="sr">All pages</h2><button class="sr" id="close" type="button">Close</button>
+    <div class="mt-grid" id="mt-grid">${keys.map(tile).join('')}</div>
+    <p class="mt-none" id="mt-none" hidden>Nothing with that name.</p>
+    ${hidden.length ? `<p class="ms-hidden">Hidden: ${hidden.map(m => `<button class="linkbtn" type="button" data-unhide="${esc(m.key)}">${esc(m.name)}</button>`).join(' · ')}</p>` : ''}
+    <p class="mt-hint">Rodo, Clients, Students, Requests and Cost are in the bar.</p>
+    <label class="mt-search"><span class="sr">Search pages</span>${icon('research')}<input id="mt-q" type="search" placeholder="Search" autocomplete="off"></label></div>`, trigger);
+  const d = $('dialog');
+  d.querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  d.querySelectorAll('.mt').forEach((a, i) => a.style.setProperty('--i', Math.min(i, 16)));
+  $('mt-q').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase(); let shown = 0;
+    d.querySelectorAll('.mt').forEach(a => { const ok = !q || a.dataset.name.includes(q); a.hidden = !ok; shown += ok; });
+    $('mt-none').hidden = shown > 0;
+  });
+  $('mt-q').addEventListener('keydown', e => { if (e.key === 'Enter') { const a = d.querySelector('.mt:not([hidden])'); if (a) { e.preventDefault(); a.click(); location.hash = a.getAttribute('href'); } } });
+  d.querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
+    await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
+    await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
+  }, 'The module is back.')));
+}
+// Mac-style magnify: icons near the pointer grow, the nearest most. Mouse only (not touch).
+$('dock').addEventListener('mousemove', e => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 759px)').matches) return;
+  for (const ic of $('dock').querySelectorAll('.dock-ic')) {
+    const r = ic.getBoundingClientRect(), d = Math.abs(e.clientX - (r.left + r.width / 2));
+    ic.style.setProperty('--s', (1 + 0.45 * Math.max(0, 1 - d / 130)).toFixed(3));
+  }
+});
+$('dock').addEventListener('mouseleave', () => $('dock').querySelectorAll('.dock-ic').forEach(ic => ic.style.removeProperty('--s')));
+function minimise() {
+  const t = tab(); if (t === 'home') return;
+  DOCK = [...DOCK.filter(k => k !== t), t]; saveDock();
+  $('win').classList.add('win-out');
+  setTimeout(() => { $('win').classList.remove('win-out'); location.hash = '#home'; }, 180);
+}
+$('win-min').addEventListener('click', minimise);
+$('win-close').addEventListener('click', () => { location.hash = '#home'; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('win').hidden && $('overlay').hidden && !document.querySelector('.ec-menu:not([hidden])')) location.hash = '#home'; });
+
+/* Profile (top right): who is signed in, until when, and Sign out. */
+{
+  const btn = $('prof-btn'), menu = $('prof-menu');
+  const show = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    $('prof-until').textContent = $('admin-who').textContent.replace(/^Admin · s/, 'Admin · S');
+    show(menu.hidden); if (!menu.hidden) $('prof-out').focus();
+  });
+  document.addEventListener('click', e => { if (!menu.hidden && !$('prof').contains(e.target)) show(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); btn.focus(); } });
+  $('prof-out').addEventListener('click', () => { show(false); $('logout').click(); });
+}
+$('side-me').addEventListener('click', () => { if (confirm('Sign out of the admin?')) $('logout').click(); });
+$('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
+/* ---------- Incidents (review queue) and QA review (delivery checks per workspace) ---------- */
+let INC = null, QA = null;
+const INC_STATES = [['open', 'Open'], ['reviewing', 'Reviewing'], ['waiting_customer', 'Waiting for the owner'], ['resolved', 'Resolved']];
+const qaPilot = () => new URLSearchParams(location.hash.split('?')[1] || '').get('p') || '';
+async function loadIncidents() { try { INC = (await api('/api/admin/incidents')).incidents; } catch (e) { INC = []; notice(`Could not load incidents: ${e.message}`, 'error'); } if (tab() === 'incidents') render(); }
+async function loadQa(id) { try { QA = { id, ...(await api(`/api/admin/pilots/${encodeURIComponent(id)}/qa`)) }; } catch (e) { QA = { id, error: e.message }; } if (tab() === 'qa') render(); }
+PAGES.incidents = () => {
+  const head = '<h1 class="adm-h1">Incidents</h1><p class="sub">Files and rows Rodo could not import. The owner was told nothing was imported from them. Set a status: “Waiting for the owner” and “Resolved” email the owner with your note.</p>';
+  if (!INC) return head + '<p class="sub">Loading…</p>';
+  return head + `<div class="pil-list">${INC.map(i => `<article class="pil" data-inc-card="${esc(i.sk || `${i.created_at}#${i.id}`)}">
+    <div class="pil-top"><div><h2>${esc(i.business || 'Workspace')} · ${esc(i.file?.name || 'Unnamed file')}${i.file?.version ? ` v${esc(i.file.version)}` : ''}</h2><p class="sub">${esc(when(i.created_at))} · ${esc(i.entity || '')} · ${esc(i.error)}</p></div><span class="tag">${esc((INC_STATES.find(s => s[0] === i.status) || [, i.status])[1])}</span></div>
+    ${i.rejected?.length ? `<details><summary>${i.rejected.length} row${i.rejected.length === 1 ? '' : 's'}</summary><ul>${i.rejected.map(r => `<li>Row ${esc(r.row)}: ${esc(r.why)}</li>`).join('')}</ul></details>` : ''}
+    ${i.file?.id ? `<p><a class="linkbtn" href="/api/admin/incidents/${encodeURIComponent(i.sk || `${i.created_at}#${i.id}`)}/file">Download the file</a></p>` : ''}
+    <form class="pil-act" data-inc-form><label>Status <select name="status">${INC_STATES.map(([k, l]) => `<option value="${k}" ${k === i.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Reviewer <input name="reviewer" maxlength="80" value="${esc(i.reviewer || '')}"></label>
+      <label>Note to the owner <input name="resolution" maxlength="600" size="40" value="${esc(i.resolution || '')}"></label>
+      <button class="btn sm" type="submit">Save</button></form></article>`).join('') || '<p class="sub">No incidents. Every file so far was read.</p>'}</div>`;
+};
+PAGES.qa = () => {
+  const head = '<h1 class="adm-h1">QA review</h1><p class="sub">Check each approved requirement against the modules before you call the workspace delivered. A critical issue stops that module from being used until it is fixed. A missed need sends the owner one follow-up question through Rodo; a defect is fixed by the team without asking the owner.</p>';
+  const id = qaPilot();
+  const pick = `<form class="field qa-pick" data-qa-pick><label for="qa-p">Workspace to check</label><select id="qa-p" name="p"><option value="">Choose a workspace…</option>${(P || []).map(x => `<option value="${esc(x.id)}" ${x.id === id ? 'selected' : ''}>${esc(x.businessName)}</option>`).join('')}</select></form>`;
+  if (!id) return head + pick;
+  if (!QA || QA.id !== id) return head + pick + '<p class="sub">Loading…</p>';
+  if (QA.error) return head + pick + `<p class="sub">${esc(QA.error)}</p>`;
+  const mods = QA.modules.map(m => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).join('');
+  const done = QA.requirements.filter(r => r.qa?.state === 'delivered' || r.qa?.state === 'deferred').length;
+  return head + pick + `<p class="sub">${QA.approved ? `Scope approved (version ${QA.scope.at(-1)?.version}).` : 'The current scope is not approved yet.'} ${done} of ${QA.requirements.length} checked. <a class="linkbtn" href="/api/admin/pilots/${encodeURIComponent(id)}/scope/print#print" target="_blank" rel="noopener">Scope PDF</a></p>
+    <p class="sub">${QA.modules.map(m => `${esc(m.name)}: ${esc(m.status)}${m.gate.length ? ` (blocked: ${esc(m.gate.join(' '))})` : ''}`).join(' · ')}</p>
+    <div class="pil-list">${QA.requirements.map(r => `<article class="pil"><div class="pil-top"><div><h2>${esc(r.title)}</h2><p class="sub">${esc(r.kind)}${r.status === 'deferred' ? ' · agreed for later' : ''} · ${esc(r.details)}</p></div><span class="tag">${r.qa ? esc(r.qa.state === 'issue' ? `Issue${r.qa.critical ? ' (critical)' : ''}` : r.qa.state) : 'Not checked'}</span></div>
+      <form class="pil-act" data-qa-form="${esc(r.id)}"><label>Result <select name="state"><option value="">Not checked</option><option value="delivered" ${r.qa?.state === 'delivered' ? 'selected' : ''}>Delivered</option><option value="issue" ${r.qa?.state === 'issue' ? 'selected' : ''}>Issue found</option><option value="deferred" ${r.qa?.state === 'deferred' ? 'selected' : ''}>Deferred (owner agreed)</option></select></label>
+        <label>Module <select name="module"><option value="">—</option>${mods.replace(`value="${esc(r.qa?.module || '')}"`, `value="${esc(r.qa?.module || '')}" selected`)}</select></label>
+        <label>Cause <select name="cause"><option value="">—</option><option value="missed_need" ${r.qa?.cause === 'missed_need' ? 'selected' : ''}>Discovery missed a need</option><option value="defect" ${r.qa?.cause === 'defect' ? 'selected' : ''}>Module differs from approved</option></select></label>
+        <label><input type="checkbox" name="critical" ${r.qa?.critical ? 'checked' : ''}> Critical</label>
+        <label><input type="checkbox" name="customerAccepted" ${r.status === 'deferred' ? 'checked disabled' : ''}> Owner agreed to defer</label>
+        <label>Note <input name="note" maxlength="400" size="34" value="${esc(r.qa?.note || '')}"></label>
+        <button class="btn sm" type="submit">Save</button></form></article>`).join('') || '<p class="sub">No agreed requirements yet.</p>'}</div>`;
+};
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (f.matches('[data-inc-form]')) {
+    e.preventDefault();
+    const key = f.closest('[data-inc-card]').dataset.incCard, v = new FormData(f);
+    action(`inc-${key}`, f, async () => { await api(`/api/admin/incidents/${encodeURIComponent(key)}`, { status: v.get('status'), reviewer: v.get('reviewer'), resolution: v.get('resolution') }); INC = null; await loadIncidents(); }, 'Incident updated.');
+  }
+  if (f.matches('[data-qa-form]')) {
+    e.preventDefault();
+    const v = new FormData(f), id = qaPilot();
+    action(`qa-${f.dataset.qaForm}`, f, async () => { await api(`/api/admin/pilots/${encodeURIComponent(id)}/qa/${encodeURIComponent(f.dataset.qaForm)}`, { state: v.get('state'), module: v.get('module'), cause: v.get('cause'), critical: v.get('critical') === 'on', customerAccepted: v.get('customerAccepted') === 'on', note: v.get('note') }); await loadQa(id); }, 'QA result saved.');
+  }
+});
+document.addEventListener('change', e => { const f = e.target.closest?.('[data-qa-pick]'); if (f) { QA = null; location.hash = `qa?p=${encodeURIComponent(e.target.value)}`; } });
 load();
 }

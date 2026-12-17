@@ -45,7 +45,7 @@ export async function attentionFor(pilot, { at = new Date(), context, offset = 0
     const choice = states.find(state => state.alert_id === alert.id && state.fingerprint === alert.fingerprint);
     const state = choice?.state === 'dismissed' ? 'dismissed' : choice?.state === 'snoozed' && Date.parse(choice.until) > at.getTime() ? 'snoozed' : 'open';
     const { proposal, evidence, ...view } = alert;
-    return { ...view, state, ...(state === 'snoozed' && { until: choice.until }), proposalAvailable: Boolean(proposal) };
+    return { ...view, state, ...(state === 'snoozed' && { until: choice.until }), ...(choice?.assignee && { assignee: choice.assignee, assignee_id: choice.assignee_id }), proposalAvailable: Boolean(proposal) };
   });
   const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
   const size = Number.isInteger(limit) ? Math.max(1, Math.min(200, limit)) : 100;
@@ -86,6 +86,18 @@ export async function runRodoWatch(id, { at = new Date(), manual = false } = {})
   const data = await loadRodoContext(pilot, at);
   const rules = buildAttention({ ...data, now: data.localTime, limit: 100 });
   await store.saveRodoWatchState(id, { completed_at: stamp, rule_count: rules.counts.total, rule_alerts: rules.alerts.slice(0, 20) });
+  // Sidekick by email (ROD-060), only when the owner turned it on: each new urgent alert once.
+  if (profile.alertEmail === true) {
+    try {
+      const before = (await store.rodoWatchState(id))?.emailed || [];
+      const fresh = rules.alerts.filter(a => a.level === 'bad' && !before.includes(a.fingerprint)).slice(0, 5);
+      if (fresh.length && pilot.ownerEmail) {
+        const { sendOwnerNotice } = await import('./mail.js');
+        await sendOwnerNotice({ to: pilot.ownerEmail, name: pilot.ownerName || '', title: fresh.length === 1 ? `Needs attention: ${fresh[0].title}` : `${fresh.length} things need attention`, text: fresh.map(a => `${a.title}. ${a.next_step || ''}`.trim()).join(' '), link: `${process.env.PUBLIC_URL || 'https://baselattice.com'}/pilot` });
+        await store.saveRodoWatchState(id, { emailed: [...before, ...fresh.map(a => a.fingerprint)].slice(-200) });
+      }
+    } catch (e) { console.error('alert email failed', e?.message); }
+  }
   let aiRan = false;
   if (await aiEnabled() && await store.claimRodoWatch(id, 'last_ai_attempt_at', new Date(at.getTime() - (profile.watchCadence === 'weekly' ? 7 : 1) * DAY).toISOString(), stamp)) {
     // Consent is checked again immediately before the provider call. Opting out

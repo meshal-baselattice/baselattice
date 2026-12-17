@@ -132,6 +132,10 @@ test('Rodo designs the modules; the policy switches on the simple ones and holds
   assert.deepEqual(by('contracts').features.map(f => [f.capability, f.active]), [['esign', false]], 'e-signing is held back on its own');
   assert.ok(v.cannot.length);
   assert.deepEqual(ok(await p('/api/ws')).profile.modules, [], 'built-in modules without records are switched off');
+  // New modules ask how their existing data comes in before live use (ROD-038).
+  assert.deepEqual(by('clients').gate, ['Choose how your existing data comes in.']);
+  assert.equal((await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Early' } })).status, 404, 'not live before the data setup');
+  for (const k of ['clients', 'subscriptions', 'contracts', 'notes']) ok(await p(`/api/ws/data/setup/${k}`, { mode: 'fresh' }));
 
   const acme = ok(await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Acme', email: 'ops@acme.test', kyc_done: true } })).record;
   assert.equal(acme.type, 'made');
@@ -153,7 +157,8 @@ test('Rodo designs the modules; the policy switches on the simple ones and holds
   assert.equal((await p('/api/ws/made/m/clients/approve', {})).status, 409, 'only a preview is approved');
   v = ok(await p('/api/ws/made/m/subscriptions/approve', {}));
   assert.equal(by('subscriptions').status, 'ACTIVE');
-  assert.equal((await store.wsList(id)).filter(r => r.type === 'made' && r.sandbox).length, 0, 'sample records are removed on activation');
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'made' && r.sandbox && !r.locked).length, 0, 'sample records are locked on activation');
+  assert.ok((await store.wsList(id)).filter(r => r.type === 'made' && r.locked).length >= 3, 'and kept read-only (ROD-049)');
 
   const bad = await p('/api/ws/made/r', { app: 'subscriptions', entity: 'subscription', values: { client: 'nope', plan: 'Starter', starts: '2027-01-01', ends: '2027-04-01' } });
   assert.equal(bad.status, 400, 'a link must point at a real client');
@@ -174,7 +179,7 @@ test('Rodo designs the modules; the policy switches on the simple ones and holds
   assert.equal((await p('/api/ws/made/m/subscriptions/sample', {})).status, 409, 'no sample data in a live module');
   ok(await p(`/api/ws/made/r/${sub.id}/delete`, { revision: moved.revision }));
   ok(await p(`/api/ws/made/r/${acme.id}/delete`, { revision: acme.revision }));
-  assert.ok(!(ok(await p('/api/ws'))).records.some(r => r.type === 'made'));
+  assert.ok(!(ok(await p('/api/ws'))).records.some(r => r.type === 'made' && !r.locked), 'only read-only trial records remain');
 });
 
 test('a redesign of a live module becomes a new version, and the owner can go back', async () => {

@@ -19,10 +19,13 @@ import { LimitError } from './errors.js';
    CALLS#<yyyy-mm> / <time>   all AI calls in a month (kept after a session is deleted)
    SPEND / D#<day> M#<month> ALL   running spend counters in US dollars
    SETTING / <key>            admin settings
-   RL#<key> / <window>        rate-limit counters (expire through TTL) */
+   RL#<key> / <window>        rate-limit counters (expire through TTL)
+   STUDENT… / ST#<id>          the students programme (server/students.js) */
 
 const kv = config.tableName ? await dynamoKV(config.tableName) : memoryKV();
 export const storeKind = kv.kind;
+/* The students programme keeps its own rows (STUDENT…, ST#<id>/…) through this handle: see server/students.js. */
+export const studentsKV = kv;
 
 export const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 export const randomToken = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');
@@ -194,6 +197,7 @@ export async function deleteSession(id, { keepName = false } = {}) {
   if (login?.apple_sub) await kv.del('APPLE_ID', sha256(login.apple_sub), [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   for (const inv of await kv.query(`S#${id}`, { begins: 'T#INVITE#', consistent: true })) await kv.del('TEAM_INVITE', inv.code, [{ attr: 'session_id', eq: id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   await kv.del('RODO_WATCH', id);
+  await kv.del('MADE_RUNS', id);
   for (const it of await kv.query(`S#${id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('SESSION', id);
 }
@@ -379,6 +383,9 @@ export const planningHistory = async id => (await kv.query(`S#${id}`, { begins: 
 /* Watch records and alert choices remain in the tenant partition, covered by deletion.
    The global registry contains only ids and is changed atomically with explicit opt-in. */
 export const rodoWatchIds = async () => (await kv.query('RODO_WATCH')).map(r => r.sk);
+/* Workspaces with a module's daily Rodo run switched on (SPEC 10a), for the hourly sweep. */
+export const madeRunIds = async () => (await kv.query('MADE_RUNS')).map(r => r.sk);
+export const setMadeRunIndex = (id, on) => on ? kv.put({ pk: 'MADE_RUNS', sk: id, session_id: id, at: now() }) : kv.del('MADE_RUNS', id);
 export async function rodoWatchState(id) { const row = await kv.get(`S#${id}`, 'A#WATCH', { consistent: true }); return row && strip(row); }
 export const saveRodoWatchState = (id, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#WATCH', set: data }]);
 export async function claimRodoWatch(id, field, before, at) {
@@ -552,6 +559,10 @@ export async function logCall(row, reservation) {
   await kv.put({ pk: `CALLS#${t.slice(0, 7)}`, sk, ...item });
   const fix = row.cost_usd - (reservation?.worst || 0);
   const counts = { calls: 1, ...(row.mock && { mock_calls: 1 }) };
+  // Only an onboarding call reserved against the session; Rodo and workspace calls name the
+  // session but reserved nothing there, so they add their real cost to rodo_usd instead.
+  const reservedHere = !!reservation?.sessionId && reservation.sessionId === row.session_id;
+  const sessionCost = reservedHere ? { spent_usd: fix } : { rodo_usd: row.cost_usd };
   const dayKey = reservation?.day || `D#${day()}`, monthKey = reservation?.month || `M#${month()}`;
   await Promise.all([
     kv.update('SPEND', dayKey, { add: { usd: fix, ...counts } }),
@@ -561,7 +572,7 @@ export async function logCall(row, reservation) {
     row.onboarding && kv.update('SPEND', reservation?.onboardingDay || `OD#${dayKey.slice(2)}`, { add: { usd: reservation?.onboardingDay ? fix : row.cost_usd, ...counts } }),
     row.session_id && kv.transact([
       { pk: `S#${row.session_id}`, sk: `C#${sk}`, set: item },
-      { pk: 'SESSION', sk: row.session_id, add: { spent_usd: fix, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
+      { pk: 'SESSION', sk: row.session_id, add: { ...sessionCost, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
     ]).catch(() => {}),
   ]);
 }
@@ -573,6 +584,9 @@ export async function spend() {
   return { today, month: m, all };
 }
 export const callsThisMonth = (limit) => kv.query(`CALLS#${month()}`, { desc: true, limit }).then(x => x.map(strip));
+export const callsInMonth = m => kv.query(`CALLS#${m}`).then(x => x.map(strip));
+/* Months (YYYY-MM) that have any AI spend recorded. */
+export const spendMonths = () => kv.query('SPEND', { begins: 'M#' }).then(x => x.map(i => i.sk.slice(2)));
 
 /* ---------- workspace: the owner's own records (tasks, projects, team, money, risks) ----------
    Kept under S#<id> so the onboarding export and delete cover them. W#PROFILE holds company
@@ -939,3 +953,21 @@ export async function teamNotes(id, { memberId, limit = 50 } = {}) {
 }
 export async function teamNote(id, noteId) { const it = await kv.get(`S#${id}`, `T#NOTE#${noteId}`, { consistent: true }); return it && strip(it); }
 export const updateTeamNote = (id, noteId, set) => kv.update(`S#${id}`, `T#NOTE#${noteId}`, { set }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+
+/* ---------- delivery (13 Dec 2026): original files, the incident queue, owner notices ----------
+   Files sit outside the workspace records (W#FILE#) so the workspace list stays small; deleting the
+   business deletes them with everything else under S#<id>. Incidents are also indexed under INCIDENT
+   so the admin can see every open one without reading each workspace. */
+export async function wsFilePut(id, file) {
+  const row = { pk: `S#${id}`, sk: `W#FILE#${file.id}`, ...file, created_at: file.created_at || now() };
+  await kv.put(row); return strip(row);
+}
+export const wsFileGet = async (id, fid) => { const it = await kv.get(`S#${id}`, `W#FILE#${fid}`, { consistent: true }); return it && strip(it); };
+export const wsFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
+export async function putIncident(id, inc) {
+  await kv.put({ pk: 'INCIDENT', sk: `${inc.created_at}#${inc.id}`, session_id: id, ...inc });
+  return inc;
+}
+export const listIncidents = async (limit = 200) => (await kv.query('INCIDENT', { desc: true, limit })).map(strip);
+export async function updateIncident(key, set) { await kv.update('INCIDENT', key, { set: { ...set, updated_at: now() } }, [{ exists: true }]); return strip(await kv.get('INCIDENT', key, { consistent: true })); }
+export const getIncident = async key => { const it = await kv.get('INCIDENT', key, { consistent: true }); return it && strip(it); };

@@ -1,0 +1,39 @@
+/* One conversation window for every Rodo chat in the workspace, taken from the onboarding interview (chat.css):
+   the same message bubbles (Rodo on the left with his avatar, you on the right, 16px text, corners 20/20/20/6 and
+   20/20/6/20, no tails), the same quick replies (suggestion chips), the same typing indicator and the same rounded
+   48px message box. Used by the Ask Rodo panel (assistant.js .ws-ai-*), the requirements interview
+   (requirements.js .sy-*) and the report request (delivery.js, which reuses the .sy-* markup).
+   Colours come from the workspace theme so light and dark both work. Loaded after the page styles so it wins. */
+.ws { --rc-ai: var(--panel2, #1a1a1a); --rc-me: var(--ink, #f2f2f2); --rc-me-ink: var(--bg, #0a0a0a); --rc-line: var(--line2, #262626); --rc-field: var(--panel, #1b1b1b); }
+
+/* Rodo's message bubble */
+.ws .sy-b, .ws .ws-ai-say.ai > .rd-b, .ws .rodo-dock .rc-msg > .rd-b { display: block; width: fit-content; max-width: min(560px, 86%); margin: 0; padding: 10px 14px; border: 0; border-radius: 20px 20px 20px 6px; background: var(--rc-ai); color: var(--ink); font-size: 16px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
+.ws .ws-ai-say.ai > .rd-b::before, .ws .rodo-dock .rc-msg > .rd-b::before { content: none; }
+.ws .sy-b p { margin: 0; }
+.ws .sy-b p + p { margin-top: 8px; }
+
+/* Your message bubble */
+.ws .sy-me, .ws .ws-ai-say.me, .ws .rodo-dock .ws-ai-say.me { align-self: flex-end; width: fit-content; max-width: min(520px, 80%); margin-right: 0; padding: 10px 14px; border: 0; border-radius: 20px 20px 6px 20px; background: var(--rc-me); color: var(--rc-me-ink); font-size: 16px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
+.ws .ws-ai-say.me::before, .ws .ws-ai-say.me::after { content: none; }
+.ws .sy-me p { margin: 0; }
+
+/* Rows: Rodo left with a 30px avatar on his first message, you right; small gap inside a run, larger between speakers. */
+.ws .sy-log { display: flex; flex-direction: column; gap: 6px; }
+.ws .sy-turn { display: flex; gap: 8px; align-items: flex-end; width: 100%; }
+.ws .sy-turn.rodo { justify-content: flex-start; }
+.ws .sy-turn.me { justify-content: flex-end; }
+.ws .sy-av { flex: 0 0 30px; width: 30px; }
+.ws .sy-turn.rodo + .sy-turn.me, .ws .sy-turn.me + .sy-turn.rodo { margin-top: 10px; }
+
+/* Typing indicator */
+.ws .sy-think { align-self: flex-start; }
+
+/* Quick replies (suggestion chips) */
+.ws .sy-opt, .ws .dl-chip, .ws .ws-ai-choice { min-height: 40px; padding: 8px 16px; border: 1px solid var(--rc-line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; filter: none; }
+.ws .sy-opt:hover, .ws .dl-chip:hover, .ws .ws-ai-choice:hover { border-color: var(--faint, #555); }
+
+/* Message box: a 48px rounded field. */
+.ws #sy-text, .ws .dl-composer input { min-height: 48px; padding: 13px 18px; border: 1px solid var(--rc-line); border-radius: 24px; background: var(--rc-field); color: var(--ink); font-size: 16px; line-height: 22px; box-sizing: border-box; }
+.ws #sy-text:focus, .ws .dl-composer input:focus { border-color: var(--faint, #4a4a4a); outline: 0; }
+.ws .sy-row, .ws .dl-composer { align-items: flex-end; gap: 8px; }
+.ws .sy-row button[type=submit], .ws .dl-composer button { flex: 0 0 auto; min-height: 48px; min-width: 48px; border-radius: 24px; }

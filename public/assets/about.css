@@ -1,13 +1,13 @@
 /* Company story: keep the mission at the centre of the Rodo-led website. */
 .about-page {
-  --about-accent: #9cbdb7;
-  --about-copy: #b5b5b5;
-  --about-rule: #292929;
+  --about-accent: #7a0f2e;
+  --about-copy: #575757;
+  --about-rule: #dedede;
 }
 
 .about-page .logo {
-  filter: invert(1);
-  mix-blend-mode: screen;
+  filter: none;
+  mix-blend-mode: normal;
 }
 
 .about-page .about-kicker {

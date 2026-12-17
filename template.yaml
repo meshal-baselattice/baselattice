@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
   BaseLattice core: the front door (CloudFront at the domain), the pages bucket, the shared
-  database and email identity. Each app (website, pilot, admin) runs its own API in its own
+  database and email identity. Each app (website, pilot, admin, students) runs its own API in its own
   stack (infra/app.yaml); the front door sends each app's addresses to it. Until an app has
   its own stack, its addresses go to the original all-in-one API kept here (KeepLegacyApi).
   Deploy in us-east-1 (CloudFront certificates must live there).
@@ -16,6 +16,14 @@ Parameters:
     Type: String
     Default: ''
     Description: Route 53 hosted zone of DomainName. When set, the certificate, site records and email DKIM records are created for you.
+  AdminDomainName:
+    Type: String
+    Default: ''
+    Description: Own address for the admin page, e.g. admin.baselattice.com (test - admin-test.baselattice.com). Needs HostedZoneId (the baselattice.com zone). Empty = admin only at /admin.
+  StudentsDomainName:
+    Type: String
+    Default: ''
+    Description: Own address for the students portal, e.g. students.baselattice.com (test - students-test.baselattice.com). Needs HostedZoneId. Empty = the portal only at /students.
   CertificateArn:
     Type: String
     Default: ''
@@ -72,6 +80,10 @@ Parameters:
     Type: String
     Default: ''
     Description: The admin app stack's ApiDomain. Empty = the original API answers its addresses.
+  StudentsApi:
+    Type: String
+    Default: ''
+    Description: The students app stack's ApiDomain. Empty = the original API answers its addresses.
   KeepLegacyApi:
     Type: String
     Default: 'yes'
@@ -83,14 +95,24 @@ Conditions:
   HasZone: !And [!Condition HasDomain, !Not [!Equals [!Ref HostedZoneId, '']]]
   HasCertParam: !Not [!Equals [!Ref CertificateArn, '']]
   CreateCert: !And [!Condition HasZone, !Not [!Condition HasCertParam]]
-  UseCustomCert: !And [!Condition HasDomain, !Or [!Condition HasCertParam, !Condition CreateCert]]
+  HasAdminDomain: !And [!Not [!Equals [!Ref AdminDomainName, '']], !Not [!Equals [!Ref HostedZoneId, '']]]
+  HasStudentsDomain: !And [!Not [!Equals [!Ref StudentsDomainName, '']], !Not [!Equals [!Ref HostedZoneId, '']]]
+  HasAdminAndStudents: !And [!Condition HasAdminDomain, !Condition HasStudentsDomain]
+  # Test site (no domain of its own): the admin and students addresses share their own certificate.
+  AdminOnlyCert: !And [!Or [!Condition HasAdminDomain, !Condition HasStudentsDomain], !Not [!Condition HasDomain]]
+  # Live site: the admin and students addresses are added to the site's certificate.
+  AdminWithSite: !And [!Condition HasAdminDomain, !Condition CreateCert]
+  StudentsWithSite: !And [!Condition HasStudentsDomain, !Condition CreateCert]
+  UseCustomCert: !Or [!And [!Condition HasDomain, !Or [!Condition HasCertParam, !Condition CreateCert]], !Condition AdminOnlyCert]
   HasMailFrom: !Not [!Equals [!Ref MailFrom, '']]
   HasMailDomain: !And [!Condition HasDomain, !Condition HasMailFrom]
   HasMailDkimRecords: !And [!Condition HasMailDomain, !Condition HasZone]
   HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
+  HasMailAlert: !And [!Condition HasMailDomain, !Condition HasAlarm]
   HasWebsiteApi: !Not [!Equals [!Ref WebsiteApi, '']]
   HasPilotApi: !Not [!Equals [!Ref PilotApi, '']]
   HasAdminApi: !Not [!Equals [!Ref AdminApi, '']]
+  HasStudentsApi: !Not [!Equals [!Ref StudentsApi, '']]
   Legacy: !Equals [!Ref KeepLegacyApi, 'yes']
   LegacyAlarm: !And [!Condition Legacy, !Condition HasAlarm]
 
@@ -278,6 +300,18 @@ Resources:
             return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: 'https://' + host.slice(4) + r.uri + (q ? '?' + q : '') } } };
           }
           var u = r.uri;
+          // The admin address (admin.… or admin-test.…): opening it shows the admin page. Everything else
+          // works as on the main address, so the admin page can still read the site's pages for Page text.
+          if (/^admin[.-]/.test(host)) {
+            if (u === '/robots.txt') return { statusCode: 200, statusDescription: 'OK', headers: { 'content-type': { value: 'text/plain' } }, body: { encoding: 'text', data: 'User-agent: *\nDisallow: /\n' } };
+            var mode = r.headers['sec-fetch-mode'] ? r.headers['sec-fetch-mode'].value : 'navigate';
+            if (u === '/' && mode === 'navigate' && !r.querystring['text-preview']) { r.uri = '/admin.html'; return r; }
+          }
+          // The students address (students.… or students-test.…): opening it shows the students portal.
+          if (/^students[.-]/.test(host)) {
+            if (u === '/robots.txt') return { statusCode: 200, statusDescription: 'OK', headers: { 'content-type': { value: 'text/plain' } }, body: { encoding: 'text', data: 'User-agent: *\nDisallow: /\n' } };
+            if (u === '/') { r.uri = '/students.html'; return r; }
+          }
           if (u === '/.well-known/apple-app-site-association') return r; // the iPhone app's Universal Links file, as it is
           if (u.indexOf('/api/') === 0 || u.indexOf('/resume/') === 0) {
             r.headers['x-public-host'] = { value: host };
@@ -340,10 +374,13 @@ Resources:
         # "page not found" page with a real 404. None of the APIs answer with 403.
         CustomErrorResponses:
           - { ErrorCode: 403, ResponseCode: 404, ResponsePagePath: /404.html, ErrorCachingMinTTL: 60 }
-        Aliases: !If [HasDomain, [!Ref DomainName, !Sub 'www.${DomainName}'], !Ref AWS::NoValue]
+        Aliases: !If
+          - HasDomain
+          - [!Ref DomainName, !Sub 'www.${DomainName}', !If [HasAdminDomain, !Ref AdminDomainName, !Ref AWS::NoValue], !If [HasStudentsDomain, !Ref StudentsDomainName, !Ref AWS::NoValue]]
+          - !If [AdminOnlyCert, [!If [HasAdminDomain, !Ref AdminDomainName, !Ref AWS::NoValue], !If [HasStudentsDomain, !Ref StudentsDomainName, !Ref AWS::NoValue]], !Ref AWS::NoValue]
         ViewerCertificate: !If
           - UseCustomCert
-          - AcmCertificateArn: !If [HasCertParam, !Ref CertificateArn, !Ref Certificate]
+          - AcmCertificateArn: !If [HasCertParam, !Ref CertificateArn, !If [HasDomain, !Ref Certificate, !Ref AdminCertificate]]
             SslSupportMethod: sni-only
             MinimumProtocolVersion: TLSv1.2_2021
           - CloudFrontDefaultCertificate: true
@@ -374,6 +411,12 @@ Resources:
             - HasAdminApi
             - Id: admin-api
               DomainName: !Ref AdminApi
+              CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
+            - !Ref AWS::NoValue
+          - !If
+            - HasStudentsApi
+            - Id: students-api
+              DomainName: !Ref StudentsApi
               CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30 }
             - !Ref AWS::NoValue
         DefaultCacheBehavior:
@@ -449,6 +492,15 @@ Resources:
             ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
             FunctionAssociations:
               - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
+          - PathPattern: /api/student/*
+            TargetOriginId: !If [HasStudentsApi, students-api, api]
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiOriginRequestPolicy
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            FunctionAssociations:
+              - { EventType: viewer-request, FunctionARN: !GetAtt EdgeFunction.FunctionMetadata.FunctionARN }
           - PathPattern: /api/*
             TargetOriginId: !If [HasWebsiteApi, website-api, api]
             ViewerProtocolPolicy: redirect-to-https
@@ -465,11 +517,45 @@ Resources:
     Condition: CreateCert
     Properties:
       DomainName: !Ref DomainName
-      SubjectAlternativeNames: [!Sub 'www.${DomainName}']
+      SubjectAlternativeNames: [!Sub 'www.${DomainName}', !If [AdminWithSite, !Ref AdminDomainName, !Ref AWS::NoValue], !If [StudentsWithSite, !Ref StudentsDomainName, !Ref AWS::NoValue]]
       ValidationMethod: DNS
       DomainValidationOptions:
         - { DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId }
         - { DomainName: !Sub 'www.${DomainName}', HostedZoneId: !Ref HostedZoneId }
+        - !If [AdminWithSite, { DomainName: !Ref AdminDomainName, HostedZoneId: !Ref HostedZoneId }, !Ref AWS::NoValue]
+        - !If [StudentsWithSite, { DomainName: !Ref StudentsDomainName, HostedZoneId: !Ref HostedZoneId }, !Ref AWS::NoValue]
+
+  # ---------- admin address (admin.baselattice.com; on test admin-test.baselattice.com) ----------
+  # Test site: one certificate for the admin address (and the students address, when set).
+  AdminCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: AdminOnlyCert
+    Properties:
+      DomainName: !If [HasAdminDomain, !Ref AdminDomainName, !Ref StudentsDomainName]
+      SubjectAlternativeNames: !If [HasAdminAndStudents, [!Ref StudentsDomainName], !Ref AWS::NoValue]
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - { DomainName: !If [HasAdminDomain, !Ref AdminDomainName, !Ref StudentsDomainName], HostedZoneId: !Ref HostedZoneId }
+        - !If [HasAdminAndStudents, { DomainName: !Ref StudentsDomainName, HostedZoneId: !Ref HostedZoneId }, !Ref AWS::NoValue]
+
+  AdminRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: HasAdminDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - { Name: !Ref AdminDomainName, Type: A, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Ref AdminDomainName, Type: AAAA, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+
+  # ---------- students address (students.baselattice.com; on test students-test.baselattice.com) ----------
+  StudentsRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: HasStudentsDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - { Name: !Ref StudentsDomainName, Type: A, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Ref StudentsDomainName, Type: AAAA, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
 
   SiteRecords:
     Type: AWS::Route53::RecordSetGroup
@@ -488,6 +574,88 @@ Resources:
     Condition: HasMailDomain
     Properties:
       EmailIdentity: !Ref DomainName
+      # Every email from the domain goes through this set, so bounces and complaints are
+      # reported without the apps having to name it.
+      ConfigurationSetAttributes: { ConfigurationSetName: !Ref MailConfigSet }
+
+  MailConfigSet:
+    Type: AWS::SES::ConfigurationSet
+    Condition: HasMailDomain
+    Properties:
+      ReputationOptions: { ReputationMetricsEnabled: true }
+      SendingOptions: { SendingEnabled: true }
+
+  # One email to AlarmEmail for each bounce or spam complaint. Its own topic and subscription,
+  # so the confirmation email is sent fresh when this is first deployed.
+  MailAlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasMailAlert
+    Properties:
+      DisplayName: BaseLattice email
+
+  MailAlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasMailAlert
+    Properties:
+      TopicArn: !Ref MailAlertTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  MailAlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Condition: HasMailAlert
+    Properties:
+      Topics: [!Ref MailAlertTopic]
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref MailAlertTopic
+            Condition: { StringEquals: { 'AWS:SourceAccount': !Ref AWS::AccountId } }
+
+  MailBounceComplaintEvents:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Condition: HasMailAlert
+    DependsOn: MailAlertTopicPolicy
+    Properties:
+      ConfigurationSetName: !Ref MailConfigSet
+      EventDestination:
+        Name: bounces-and-complaints
+        Enabled: true
+        MatchingEventTypes: [bounce, complaint]
+        SnsDestination: { TopicARN: !Ref MailAlertTopic }
+
+  # Early warning, well below the rates at which AWS reviews (5% / 0.1%) or pauses sending.
+  MailBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasMailAlert
+    Properties:
+      AlarmDescription: Over 3% of BaseLattice emails are bouncing. AWS reviews the account at 5%.
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.03
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MailAlertTopic]
+
+  MailComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasMailAlert
+    Properties:
+      AlarmDescription: Over 0.05% of BaseLattice emails were marked as spam. AWS reviews the account at 0.1%.
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.0005
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MailAlertTopic]
 
   MailDkimRecords:
     Type: AWS::Route53::RecordSetGroup

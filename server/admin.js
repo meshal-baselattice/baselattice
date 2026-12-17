@@ -1,30 +1,95 @@
 /* ADMIN module: login, requests and invites, AI cost and limits, onboardings, pilots.
    See docs/MODULES.md for which files each module owns. */
-import crypto from 'node:crypto';
 import express from 'express';
+import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { mailEnabled, INVITE_THEMES, sendInvite, IOS_APP_URL } from './mail.js';
 import * as store from './store.js';
-import { sha256 } from './store.js';
 import { aiEnabled, effectiveLimits, PRICES, costOf } from './ai.js';
 import { clean } from './generate.js';
 import { ensurePilotLogin, issuePilotAccess, pilotView, loginView, fail } from './pilot.js';
 import { installActivityRoutes } from './analytics.js';
 import { sessionState } from './onboarding.js';
-import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS } from './journey.js';
+import { journeyOf, requirementSummary, changeRequests, setJourneyStage, STAGE_LABELS, crRef } from './journey.js';
 import { validate } from './workspace.js';
-import { wrap, baseUrl, limited, cookieOpts, ADMIN_COOKIE } from './http.js';
+import { installDeliveryAdminRoutes, notifyOwner } from './delivery.js';
+import { wrap, baseUrl } from './http.js';
 
-const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
-function isAdmin(req) {
-  const c = req.cookies[ADMIN_COOKIE];
-  if (!c) return false;
-  const [exp, mac] = c.split('.');
-  if (!exp || !mac || Number(exp) < Date.now()) return false;
-  const good = sign(exp);
-  return mac.length === good.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good));
+import { needAdmin, installAdminAuthRoutes } from './admin-auth.js';
+import { installCostRoutes } from './admin-costs.js';
+import { installClientRoutes, forgetClient } from './admin-clients.js';
+import { installAdminRodoRoutes } from './admin-rodo.js';
+import { installChallengeRoutes } from './admin-challenges.js';
+import { installResearchRoutes } from './admin-research.js';
+import { installStudentAdminRoutes } from './admin-students.js';
+import { installFeedRoutes } from './admin-feed.js';
+export { needAdmin };
+
+/* ---------- AI cost per customer ----------
+   Added up from the call log, where every AI call is kept with the customer it was for. (The
+   running total on each onboarding undercounted Rodo's calls before the store fix, so it is not
+   used here.) Onboarding calls carry the invite code; Rodo and workspace calls do not. */
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+async function customerCosts(currentMonthCalls) {
+  const now = thisMonth();
+  const months = [...new Set(await store.spendMonths())].filter(m => m !== now).sort();
+  const lists = [...await Promise.all(months.map(m => store.callsInMonth(m))), currentMonthCalls];
+  const per = {};
+  for (const c of lists.flat()) {
+    if (c.mock || !c.cost_usd) continue;
+    const id = c.session_id || '';
+    const p = per[id] ||= { id, onboarding_usd: 0, rodo_usd: 0, month_usd: 0, rodo_month_usd: 0, calls: 0, month_calls: 0, last_at: '' };
+    const rodo = !c.invite_code, cur = String(c.created_at).startsWith(now);
+    p[rodo ? 'rodo_usd' : 'onboarding_usd'] += c.cost_usd;
+    p.calls++;
+    if (cur) { p.month_usd += c.cost_usd; p.month_calls++; if (rodo) p.rodo_month_usd += c.cost_usd; }
+    if (c.created_at > p.last_at) p.last_at = c.created_at;
+  }
+  return per;
 }
-export const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Admin login required.' }));
+
+/* ---------- The real Anthropic bill ----------
+   Read from Anthropic's Usage and Cost Analytics API with an Admin API key (sk-ant-admin…), kept in
+   Parameter Store as anthropic_admin_key. It covers every use of the organization, not only this
+   app, and lags by up to a day. Cached for ten minutes. */
+const billCache = new Map();
+const anthropicBill = fresh => anthropicCost(`${thisMonth()}-01T00:00:00Z`, null, fresh);
+/* Any period (the cost dashboard asks for its own dates): start inclusive, end exclusive (null = now). */
+async function anthropicCost(start, end, fresh) {
+  const key = process.env.ANTHROPIC_ADMIN_KEY;
+  if (!key) return { configured: false };
+  const cacheKey = `${start}|${end || ''}`, hit = billCache.get(cacheKey);
+  if (!fresh && hit && Date.now() - hit.at < 10 * 60e3) return hit.body;
+  const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 20e3 });
+  let body;
+  try {
+    const rows = [];
+    let page = await client.beta.organization.analytics.cost.list({ starting_at: start, ...(end && { ending_at: end }), group_by: ['api_key_id', 'model'], limit: 1000 });
+    const refreshed = page.data_refreshed_at;
+    for (;;) { rows.push(...page.data); if (!page.hasNextPage()) break; page = await page.getNextPage(); }
+    const names = {};
+    try { for await (const k of client.beta.organization.apiKeys.list({ limit: 100 })) names[k.id] = k.name; } catch { /* names are optional */ }
+    const keys = {};
+    for (const r of rows) {
+      const id = r.group.api_key_id || '';
+      const usd = Number(r.cost.amount) / 100;
+      const k = keys[id] ||= { api_key_id: id || null, name: id ? (names[id] || null) : 'Not from an API key (Console, Workbench)', usd: 0, requests: 0, models: {} };
+      k.usd += usd; k.requests += r.cost.requests || 0;
+      if (r.group.model) k.models[r.group.model] = (k.models[r.group.model] || 0) + usd;
+    }
+    const list = Object.values(keys).sort((a, b) => b.usd - a.usd);
+    body = { configured: true, from: start, refreshed_at: refreshed, total_usd: list.reduce((a, k) => a + k.usd, 0), keys: list };
+  } catch (e) {
+    const error = e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError
+      ? 'Anthropic did not accept the admin key. Store a valid sk-ant-admin key with npm run setup:admin-key.'
+      : 'Could not read the bill from Anthropic just now. Try again in a minute.';
+    console.error('anthropic bill', e?.status, e?.message);
+    return { configured: true, error };
+  }
+  if (billCache.size > 50) billCache.clear();
+  billCache.set(cacheKey, { at: Date.now(), body });
+  return body;
+}
 
 /* ---------- Page text: the wording on the website and onboarding pages ----------
    The admin page lists every piece of text, the admin edits a CSV and uploads it as a draft, previews
@@ -135,21 +200,18 @@ function installRodoRoutes({ app }) {
 }
 
 export function installAdminRoutes({ app }) {
+  installAdminAuthRoutes({ app });
+  installCostRoutes({ app, needAdmin, anthropicCost });
+  installClientRoutes({ app, needAdmin });
+  installChallengeRoutes({ app, needAdmin });
+  installResearchRoutes({ app, needAdmin });
+  installStudentAdminRoutes({ app, needAdmin });
+  installFeedRoutes({ app, needAdmin });
+  installAdminRodoRoutes({ app, needAdmin, anthropicCost });
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
   installRodoRoutes({ app });
   installPilotAdminRoutes({ app });
-
-  app.post('/api/admin/login', wrap(async (req, res) => {
-    if (await limited(req, 'admin', 8, 900e3)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
-    const pw = String(req.body?.password || '');
-    const a = Buffer.from(sha256(pw)), b = Buffer.from(sha256(config.adminPassword));
-    if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Wrong password.' });
-    const exp = String(Date.now() + 12 * 3600e3);
-    res.cookie(ADMIN_COOKIE, `${exp}.${sign(exp)}`, { ...cookieOpts, maxAge: 12 * 3600e3 });
-    res.json({ ok: true });
-  }));
-  app.post('/api/admin/logout', (req, res) => { res.clearCookie(ADMIN_COOKIE, cookieOpts); res.json({ ok: true }); });
 
   app.get('/api/admin/overview', needAdmin, wrap(async (req, res) => {
     const [L, sp, sessions, invites, requests, calls, enabled, imports] = await Promise.all([
@@ -166,9 +228,24 @@ export function installAdminRoutes({ app }) {
       p.calls++; p.usd += c.cost_usd; p.tin += c.input_tokens; p.tcache += c.cache_read_tokens; p.twrite += c.cache_write_tokens; p.tout += c.output_tokens; p.failed += c.ok ? 0 : 1;
       return acc;
     }, {})).map(p => ({ ...p, avg_usd: p.usd / p.calls }));
-    const rows = sessions.map(s => ({ ...s, usd: Math.max(0, s.spent_usd || 0) }));
-    const done = rows.filter(x => x.versions > 0);
-    const avgPerOnboarding = done.length ? done.reduce((a, x) => a + x.usd, 0) / done.length : null;
+    const cost = await customerCosts(calls);
+    const none = { onboarding_usd: 0, rodo_usd: 0, month_usd: 0, rodo_month_usd: 0, calls: 0, month_calls: 0, last_at: '' };
+    const costOfId = id => cost[id] || none;
+    const rows = sessions.map(s => ({ ...s, usd: costOfId(s.id).onboarding_usd + costOfId(s.id).rodo_usd }));
+    for (const d of deleted) d.spent_usd = costOfId(d.id).onboarding_usd + costOfId(d.id).rodo_usd;
+    const done = sessions.filter(x => x.versions > 0);
+    const avgPerOnboarding = done.length ? done.reduce((a, x) => a + costOfId(x.id).onboarding_usd, 0) / done.length : null;
+    const known = new Set([...sessions.map(s => s.id), ...deleted.map(d => d.id)]);
+    const customers = [
+      ...sessions.map(s => ({ id: s.id, business_name: s.business_name || '', invite_code: s.invite_code, status: s.status, deleted: false })),
+      ...deleted.map(d => ({ id: d.id, business_name: d.business_name || '', invite_code: d.invite_code || '', status: d.status || '', deleted: true })),
+    ].map(c => { const k = costOfId(c.id); return { ...c, ...k, total_usd: k.onboarding_usd + k.rodo_usd }; })
+      .filter(c => c.calls || !c.deleted)
+      .sort((a, b) => b.month_usd - a.month_usd || b.total_usd - a.total_usd);
+    const loose = Object.values(cost).filter(c => !known.has(c.id));
+    const unlinked = loose.length ? loose.reduce((a, c) => ({ total_usd: a.total_usd + c.onboarding_usd + c.rodo_usd, month_usd: a.month_usd + c.month_usd, calls: a.calls + c.calls }), { total_usd: 0, month_usd: 0, calls: 0 }) : null;
+    const rodoActive = customers.filter(c => c.rodo_month_usd > 0);
+    const rodoPerCustomerMonth = rodoActive.length ? rodoActive.reduce((a, c) => a + c.rodo_month_usd, 0) / rodoActive.length : null;
     const remaining = Math.max(0, L.monthlyUsd - sp.month.usd);
     res.json({
       aiMode: config.aiMode, aiEnabled: enabled, models: config.models, effort: config.effort, prices: PRICES, limits: L,
@@ -185,6 +262,7 @@ export function installAdminRoutes({ app }) {
         confirmed: sessions.filter(s => s.status === 'confirmed').length,
       },
       byPurpose, sessions: rows, deletedSessions: deleted,
+      customers, unlinkedCost: unlinked, rodoPerCustomerMonthUsd: rodoPerCustomerMonth, rodoCustomersThisMonth: rodoActive.length,
       mockCalls: sp.all.mock,
       recordScope: 'All retained records. Counts show current stages, not a single conversion cohort; deleted onboardings are excluded.',
       invites, requests, imports, creditRequests,
@@ -193,6 +271,8 @@ export function installAdminRoutes({ app }) {
       recentCalls: calls.slice(0, 50).map(c => ({ ...c, business_name: names[c.session_id] || '' })),
     });
   }));
+
+  app.get('/api/admin/anthropic-bill', needAdmin, wrap(async (req, res) => res.json(await anthropicBill(req.query.fresh === '1'))));
 
   app.post('/api/admin/imports/:id', needAdmin, wrap(async (req, res) => {
     const status = clean(req.body?.status, 20);
@@ -259,10 +339,12 @@ export function installAdminRoutes({ app }) {
     if (typeof b.ai_enabled === 'boolean') await store.setSetting('ai_enabled', b.ai_enabled);
     if (b.limits && typeof b.limits === 'object') {
       const cur = await store.getSetting('limits', {});
-      for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions']) {
+      for (const k of ['monthlyUsd', 'dailyUsd', 'perOnboardingUsd', 'maxInterviewTurns', 'maxFrameworkVersions', 'onboardingDailyUsd']) {
         const v = Number(b.limits[k]);
         if (b.limits[k] !== undefined && b.limits[k] !== '' && Number.isFinite(v) && v >= 0) cur[k] = v;
       }
+      // When the daily onboarding cap is reached: 1 = chats already going stop too, 0 = they can finish.
+      if (typeof b.limits.onboardingCapStopsChats === 'boolean') cur.onboardingCapStopsChats = b.limits.onboardingCapStopsChats ? 1 : 0;
       await store.setSetting('limits', cur);
     }
     res.json({ ok: true, aiEnabled: await aiEnabled(), limits: await effectiveLimits() });
@@ -280,6 +362,7 @@ export function installAdminRoutes({ app }) {
     if (!s) return res.status(404).json({ error: 'That onboarding was already deleted.' });
     if (String(req.body?.confirm || '').trim().toUpperCase() !== String(s.invite_code || '').toUpperCase()) return res.status(400).json({ error: `Type the code ${s.invite_code} to confirm.` });
     await store.deleteSession(s.id, { keepName: true });
+    await forgetClient(s.id);
     res.json({ ok: true });
   }));
 }
@@ -300,7 +383,7 @@ function installPilotAdminRoutes({ app }) {
       if (!pilot) continue;
       const login = await ensurePilotLogin(pilot);
       rows.push({
-        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status,
+        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status, inviteCode: s.invite_code || '',
         project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
         createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
         credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
@@ -365,9 +448,12 @@ function installPilotAdminRoutes({ app }) {
       const extra = [rec.estimate && `Estimate: ${rec.estimate}.`, rec.credit_impact && `Effect on your credits: ${rec.credit_impact}.`].filter(Boolean).join(' ');
       const msg = { reviewing: `We’re reviewing your request “${rec.title}”.`, accepted: `We can do “${rec.title}”. ${extra} Reply here if you want to go ahead.`, declined: `We won’t add “${rec.title}” for now. Ask me if you’d like to talk through another way to do it.`, live: `“${rec.title}” is now live in your workspace.` }[data.status];
       if (msg) await tellOwner(pilot.id, msg.trim());
+      // The owner also gets it in their notification inbox and by email, with the request's reference.
+      if (['accepted', 'live', 'declined'].includes(data.status)) await notifyOwner(pilot.id, { title: data.status === 'live' ? `Ready: ${rec.title}` : `Update on ${crRef(rec.id)}`, text: (msg || `Your request “${rec.title}” is now ${data.status}.`).trim(), link: '#setup', chat: false });
     }
     res.json(await setupOf(pilot.id));
   }));
+  installDeliveryAdminRoutes({ app, wrap, pilotFor, needAdmin });
   app.post('/api/admin/pilots/:id/reset-password', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);
     await store.updatePilotLogin(pilot.id, {}, ['hash', 'passwordSetAt']);

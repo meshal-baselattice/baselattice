@@ -322,7 +322,7 @@ let savedAt = 0;
 let helpOpen = false;
 let entryMode = 'story';   // welcome: the business story first (the server's opening question)
 const ENTRY = {
-  story: { q: 'Tell me about your business.', sub: 'What do you sell, and who usually buys from you? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
+  story: { q: 'Tell me about your business.', sub: 'What do you do, and who is it for? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
   change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
 };
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
@@ -1377,6 +1377,10 @@ function renderFramework() {
   const cards = [
     { kind: 'look', ico: 'look', label: 'Your business', say: 'First, your business in one line.', title: f.business_name || S.businessName || 'Your business',
       body: `<p class="dk-lead">${esc(f.one_line)}</p>${list([item('How you make money', f.how_it_makes_money)])}` },
+    ...(S.changes && !confirmed ? [{ kind: 'look', ico: 'check', label: `What changed since draft ${S.changes.from}`, say: 'Here is what I changed after your corrections.', title: S.changes.parts.length ? `${S.changes.parts.length} part${S.changes.parts.length === 1 ? '' : 's'} changed` : 'Only my guesses changed',
+      body: list([...S.changes.parts.map(p => item(p, 'Updated from your corrections')), ...S.changes.newGuesses.map(g => item('New guess to check', g)), ...(S.changes.dropped ? [item(`${S.changes.dropped} earlier guess${S.changes.dropped === 1 ? '' : 'es'} removed`, '')] : [])]) + '<p class="dk-meta">Guesses you already confirmed, and that did not change, stay confirmed.</p>' }] : []),
+    ...(f.priorities && (f.priorities.now.length || f.priorities.outcomes.length || f.priorities.long_term.length) ? [{ kind: 'look', ico: 'start', label: 'Your priorities', say: 'This is what you told me matters most, now and later.', title: 'What matters most',
+      body: list([...f.priorities.now.map(x => item('Fix first', x)), ...f.priorities.outcomes.map(x => item('Success looks like', x)), ...f.priorities.long_term.map(x => item('Longer term', x))]) }] : []),
     { kind: 'look', ico: 'win', label: 'Why customers pick you', say: 'This is why I think customers pick you.', title: f.strategy.name,
       body: `<p class="dk-lead">${esc(f.strategy.what_you_offer)}</p>${more('Why it works, and where it can cost you', list([item('Why it works', f.strategy.why_it_wins), item('Where it can cost you', f.strategy.where_it_can_cost)]))}` },
     { kind: 'look', ico: 'flow', label: 'How a job runs', say: 'This is how a job runs, from start to finish.', title: `${f.stages.length} steps, start to finish`,

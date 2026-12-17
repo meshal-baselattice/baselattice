@@ -3,6 +3,7 @@
      website            → site.js (+ visitor tracking in analytics.js)
      pilot & interview  → onboarding.js, pilot.js, workspace.js, assistant.js, team.js
      admin              → admin.js (+ activity report in analytics.js)
+     students           → students.js (students.baselattice.com; the admin side is admin-students.js)
    Shared file: change it only for something every app needs. See CLAUDE.md. */
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -12,13 +13,16 @@ import { installPilotRoutes } from './pilot.js';
 import { installWorkspaceRoutes } from './workspace.js';
 import { installAssistantRoutes } from './assistant.js';
 import { installRequirementRoutes } from './requirements.js';
+import { installDeliveryRoutes } from './delivery.js';
+import { installReportRoutes } from './reports.js';
 import { installTeamRoutes } from './team.js';
 import { installSiteRoutes, installStaticSite } from './site.js';
 import { installOnboardingRoutes, needSession } from './onboarding.js';
 import { installAdminRoutes } from './admin.js';
+import { installStudentRoutes } from './students.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 
-export const APP_NAMES = ['website', 'pilot', 'admin'];
+export const APP_NAMES = ['website', 'pilot', 'admin', 'students'];
 
 const INSTALL = {
   website: app => installSiteRoutes({ app }),
@@ -28,9 +32,12 @@ const INSTALL = {
     installWorkspaceRoutes({ app, wrap, needPilot, limited });
     installAssistantRoutes({ app, wrap, needPilot, limited });
     installRequirementRoutes({ app, wrap, needPilot, limited });
+    installDeliveryRoutes({ app, wrap, needPilot, limited });
+    installReportRoutes({ app, wrap, needPilot, limited });
     installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, baseUrl });
   },
   admin: app => installAdminRoutes({ app }),
+  students: app => installStudentRoutes({ app }),
 };
 
 /* names: which apps this server runs. pages: also serve the pages from public/ (local runs;
@@ -46,10 +53,10 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.set('trust proxy', true);
   // Workspace setup and profile carry a small logo image; every other request stays small.
   // The admin's page-text upload can be larger too.
-  // The pilot assistant, the requirements interview, and a teammate's note to Rodo, also take one attached file
+  // The pilot assistant, the requirements interview, a teammate's note to Rodo and the admin's Rodo chat also take one attached file
   // (a picture, a PDF or a spreadsheet as text).
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' ? jsonFile : jsonSmall)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });

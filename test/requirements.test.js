@@ -73,7 +73,7 @@ test('day one opens with no modules assumed; Rodo reads the business, the owner 
 
   v = ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
   assert.equal(v.status, 'asking');
-  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Sample files and data to bring in']);
+  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Where your records live today', 'When something goes wrong', 'What you will ask Rodo', 'Sample files and data to bring in'], 'every business also gets data, risks and everyday questions (ROD-022/027/028)');
   assert.equal(v.topics[0].current, true);
   assert.equal(v.turns.at(-2).role, 'owner');
   assert.equal(v.turns.at(-1).role, 'rodo');
@@ -228,4 +228,20 @@ test('long replies are cut at a sentence or a word, never mid-word', async () =>
   assert.equal(clipWhole('One sentence here. Two sentence here that runs on and on.', 30), 'One sentence here.');
   const cut = clipWhole('(4) Recipe-based stock use when a hamper is built and more words', 30);
   assert.ok(cut.endsWith('…') && !/stock u…$/.test(cut), cut);
+});
+
+/* 17 Dec 2026: the check page listed 7 kinds while the interview notes 11, so rules, data sources and
+   integrations were never shown for checking and stayed unchecked. Every kind must be shown. */
+test('the check page shows every kind of requirement the interview notes', async () => {
+  const fs = await import('node:fs');
+  const server = fs.readFileSync(new URL('../server/requirements.js', import.meta.url), 'utf8');
+  const page = fs.readFileSync(new URL('../public/app/assets/requirements.js', import.meta.url), 'utf8');
+  const list = src => JSON.parse(src.replace(/'/g, '"'));
+  const kinds = list(server.match(/const REQ_KINDS = (\[[^\]]+\])/)[1]);
+  const order = list(page.match(/const KIND_ORDER = (\[[^\]]+\])/)[1]);
+  for (const k of kinds) {
+    assert.ok(order.includes(k), `${k} is not shown for checking`);
+    assert.match(page.match(/const KIND_LABEL = \{[^}]+\}/)[0], new RegExp(`\\b${k}:`), `${k} has no group name`);
+    assert.match(page.match(/const KIND_ONE = \{[^}]+\}/)[0], new RegExp(`\\b${k}:`), `${k} has no card name`);
+  }
 });

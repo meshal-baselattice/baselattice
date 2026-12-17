@@ -1,6 +1,7 @@
 /* Workspace checks: setup, records, isolation, import requests, export and delete. In-memory, no AI. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-ws-test',
@@ -154,7 +155,7 @@ test('import requests reach the admin, and export and delete cover the workspace
   const sent = await f.pilot('/api/ws/import-request', { systems: 'Excel and Zoho Books', what: 'Invoices, customers', size: 'About 300 rows', details: 'Last 12 months' });
   assert.equal(sent.status, 200);
   const admin = client();
-  assert.equal((await admin('/api/admin/login', { password: 'ws-test-admin-password' })).status, 200);
+  assert.equal((await adminLogin(admin)).status, 200);
   const ov = await admin('/api/admin/overview');
   const req = ov.body.imports.find(x => x.id === sent.body.id);
   assert.ok(req, 'admin sees the import request');
@@ -221,7 +222,7 @@ test('plan tasks and pilot results share status, owner, date and notes in both d
   assert.equal(pilot.actions[0].dueDate, '2027-01-12');
   assert.equal(pilot.actions[0].notes, 'Change agreed before work.');
   assert.deepEqual((await f.owner('/api/session/export')).body.pilot, pilot);
-  const admin = client(); await admin('/api/admin/login', { password: 'ws-test-admin-password' });
+  const admin = client(); await adminLogin(admin);
   assert.equal((await admin('/api/admin/pilots')).body.pilots.find(r => r.id === f.sessionId).progress.completed, 1);
   const edited = await f.pilot(`/api/pilot/actions/${pilot.actions[0].id}`, { revision: pilot.revision, status: 'in_progress', ownerRole: 'Project manager', dueDate: '2027-01-15', notes: 'Waiting for the updated quote.' });
   assert.equal(edited.status, 200);

@@ -11,9 +11,11 @@ const SECRETS = { anthropic_api_key: 'ANTHROPIC_API_KEY', admin_password: 'ADMIN
 async function loadSecrets() {
   if (process.env.SKIP_SSM === '1') return; // local tests of the bundle pass secrets as variables
   const prefix = process.env.SECRETS_PREFIX || '/baselattice';
-  const names = Object.keys(SECRETS).map(k => `${prefix}/${k}`);
+  // The Anthropic Admin API key reads the organization's bill: only the admin app gets it.
+  const wanted = { ...SECRETS, ...(['admin', undefined, ''].includes(process.env.APP_NAME) && { anthropic_admin_key: 'ANTHROPIC_ADMIN_KEY' }) };
+  const names = Object.keys(wanted).map(k => `${prefix}/${k}`);
   const r = await new SSMClient({}).send(new GetParametersCommand({ Names: names, WithDecryption: true }));
-  for (const p of r.Parameters || []) process.env[SECRETS[p.Name.slice(prefix.length + 1)]] = p.Value;
+  for (const p of r.Parameters || []) process.env[wanted[p.Name.slice(prefix.length + 1)]] = p.Value;
   if (r.InvalidParameters?.length) console.warn('Missing SSM parameters:', r.InvalidParameters.join(', '));
 }
 
@@ -54,9 +56,20 @@ export const worker = async (event, context) => {
     const { runRodoWatch } = await import('./rodo-agent.js');
     return runRodoWatch(String(event.sessionId || ''), { manual: event.manual === true });
   }
+  if (event.kind === 'made-run') {
+    const { runModule } = await import('./made-runs.js');
+    return runModule(String(event.sessionId || ''), String(event.key || ''), String(event.jobId || ''), { by: 'owner' });
+  }
+  if (event.kind === 'made-run-due') {
+    const { runDueModules } = await import('./made-runs.js');
+    return runDueModules(String(event.sessionId || ''));
+  }
   if (event.kind === 'rodo-watch-sweep') {
     const [{ runScheduledRodoWatch }, { LambdaClient, InvokeCommand }] = await Promise.all([import('./rodo-agent.js'), import('@aws-sdk/client-lambda')]);
     const client = new LambdaClient({});
+    const send = payload => client.send(new InvokeCommand({ FunctionName: context.functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify(payload)) }));
+    // The daily Rodo runs of made modules (SPEC 10a) share the hourly sweep.
+    await import('./made-runs.js').then(m => m.runScheduledMadeRuns({ invoke: id => send({ kind: 'made-run-due', sessionId: id }) })).catch(e => console.error('made runs sweep failed', e?.message));
     return runScheduledRodoWatch({ invoke: id => client.send(new InvokeCommand({ FunctionName: context.functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'rodo-watch', sessionId: id })) })) });
   }
   return (await boot()).runGeneration(String(event.sessionId || ''));

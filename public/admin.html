@@ -1,12 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin | BaseLattice</title>
-<meta name="claude:search" content="BaseLattice admin dashboard. Shows AI spend today and this month against budget caps, average cost per onboarding, an AI on/off switch, editable limits, access requests, invite codes, onboarding sessions with tokens and cost, and a log of recent AI calls.">
-<link rel="icon" href="/admin/assets/favicon-32.png" sizes="32x32" type="image/png">
+<meta name="claude:search" content="BaseLattice admin. Opens on Home: a New client button that makes an invite link, people waiting for an invite, onboardings in progress and recent invites. Rodo is a chat that starts with running cost and what needs attention; Rodo answers with cards and asks before changing anything. A left menu holds cost (AI and total, by source and period), then clients, live onboarding, AI spend today and this month against budget caps, average cost per onboarding, an AI on/off switch, editable limits, access requests, invite codes, onboarding sessions with tokens and cost, and a log of recent AI calls.">
+<link rel="icon" href="/admin/assets/bl-b-favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/admin/assets/bl-b-favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/admin/assets/bl-b-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Erica+One&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
@@ -14,28 +16,61 @@
 <link rel="stylesheet" href="/admin/assets/app.css">
 <link rel="stylesheet" href="/admin/assets/admin.css">
 <link rel="stylesheet" href="/admin/assets/rodo-character.css">
-<script src="/admin/assets/rodo-brand.js" defer></script>
 </head>
 <body>
 <header class="nav">
-  <a class="brand" href="/"><img class="logo" src="/admin/assets/logo-lockup.png" width="960" height="239" alt="BaseLattice"></a>
-  <span class="sub" style="margin-left:auto">Admin</span>
+  <a class="brand" href="#home" title="Home"><img class="logo" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"><img class="rail-mark" src="/admin/assets/bl-b-icon-180.png" width="180" height="180" alt=""></a>
+  <button class="menu-btn" id="menu-btn" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="menu-dot" id="menu-dot" hidden></i></button>
+  <b class="page-title" id="page-title"></b>
+  <nav class="rail" id="rail-links" aria-label="Admin sections"></nav>
+  <div class="prof" id="prof"><button class="prof-btn" id="prof-btn" type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="false">M</button>
+    <div class="prof-menu" id="prof-menu" role="menu" hidden><div class="prof-who"><span class="prof-av">M</span><span><b>Meshal</b><small id="prof-until">Admin</small></span></div><button type="button" role="menuitem" id="prof-out"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>Sign out</button></div></div>
+  <span class="sub" id="admin-who" hidden>Admin</span>
   <button class="btn sm ghost" id="logout" type="button" hidden>Sign out</button>
 </header>
+<aside class="side" id="side" hidden>
+  <a class="sd-brand" href="#home"><img src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"><small>Admin</small></a>
+  <nav class="sd-nav" id="side-nav" aria-label="Admin pages"></nav>
+  <button class="sd-me" id="side-me" type="button"><span class="prof-av">M</span><span><b>Meshal</b><small>Sign out</small></span></button>
+</aside>
 <main class="app-main">
   <div id="admin-status" class="msg admin-status" role="status" aria-live="polite" hidden><span id="admin-status-text"></span><button class="linkbtn" id="admin-retry" type="button" hidden>Try again</button></div>
-  <section id="login" class="narrow card strong" hidden>
-    <h2>Admin sign-in</h2>
+  <section id="login" class="adm-login" hidden>
+    <div class="adm-login-sheet">
+    <img class="adm-login-mark" src="/admin/assets/bl-b-icon-180.png" width="180" height="180" alt="BaseLattice">
+    <h1>Welcome back</h1>
+    <p class="adm-login-sub">Sign in to BaseLattice admin.</p>
     <form id="login-form">
-      <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>
-      <div id="login-err" class="msg err" role="alert" hidden></div>
-      <button class="btn block" type="submit">Sign in</button>
+      <label class="sr" for="pw">Admin password</label>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+      <div id="login-err" class="adm-login-err" role="alert" hidden></div>
+      <button class="adm-login-btn" type="submit" id="login-btn">Sign in</button>
     </form>
+    </div>
   </section>
-  <div id="dash" hidden></div>
+  <div id="home-layer" class="hm-chat" hidden></div>
+  <section class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
+    <div class="win-head"><b id="win-title"></b>
+      <button class="win-btn" id="win-min" type="button" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button class="win-btn" id="win-close" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="dash" class="win-body" hidden></div>
+  </section>
+  <nav class="dock" id="dock" aria-label="Minimised windows" hidden></nav>
 </main>
+<button class="rodo-fab" id="rodo-fab" type="button" aria-label="Ask Rodo" title="Ask Rodo" hidden><img src="/admin/assets/rodo-bunny-fab.png" width="192" height="192" alt=""></button>
+<div class="rodo-scrim" id="rodo-scrim" hidden></div>
+<aside class="rodo-panel" id="rodo-panel" aria-label="Rodo" role="dialog" aria-modal="true" hidden></aside>
 <div class="overlay" id="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1" id="dialog" style="max-width:760px;max-height:90vh;overflow:auto"></div></div>
 <script src="/admin/assets/rodo-character.js" data-assets="/admin/assets/"></script>
+<!-- Admin spaces: each file adds one page to the menu (see the top of admin.js). -->
+<script src="/admin/assets/space-chat.js"></script>
+<script src="/admin/assets/space-costs.js"></script>
+<script src="/admin/assets/space-clients.js"></script>
+<script src="/admin/assets/space-live.js"></script>
+<script src="/admin/assets/space-challengers.js"></script>
+<script src="/admin/assets/space-research.js"></script>
+<script src="/admin/assets/space-students.js"></script>
+<script src="/admin/assets/space-modules.js"></script>
 <script src="/admin/assets/admin.js"></script>
 </body>
 </html>

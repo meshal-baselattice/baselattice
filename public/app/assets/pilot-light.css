@@ -232,10 +232,6 @@ body:not(.ws-mode) .gate-brand img,body:not(.ws-mode) .gate-brand .gate-initials
 body:not(.ws-mode) .gate-brand .gate-initials{background:var(--line2, #e6e6e6)}
 body:not(.ws-mode) .pilot-brand img,body:not(.ws-mode) .pilot-brand .gate-initials{background:#181818}
 body:not(.ws-mode) .pilot-brand .gate-initials{background:var(--line2, #e6e6e6)}
-body:not(.ws-mode) .join-hint{color:#818181}
-body:not(.ws-mode) .join-agree{color:#535353}
-body:not(.ws-mode) .join-agree input{accent-color:#1e8e3e}
-body:not(.ws-mode) .join-agree a{color:#1e8e3e}
 /* workspace.css */
 body:not(.ws-mode) .sw-dark{background:#ffffff}
 body:not(.ws-mode) .sw-light{background:#212121}

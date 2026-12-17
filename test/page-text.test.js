@@ -3,6 +3,7 @@
    Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { adminLogin } from './admin-login.js';
 
 Object.assign(process.env, {
   AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '', GTM_ID: '', META_PIXEL_ID: '',
@@ -27,7 +28,7 @@ test('page text: draft, publish, keep four earlier versions, restore', async () 
   const visitor = client(), admin = client();
   assert.equal((await visitor('/api/admin/text')).status, 401, 'admin only');
   assert.equal((await visitor('/api/admin/text/draft', { map: { a: 'b' } })).status, 401);
-  await admin('/api/admin/login', { password: 'page-text-admin-password' });
+  await adminLogin(admin);
 
   let t = (await admin('/api/admin/text')).body;
   assert.deepEqual(t.live, { v: 0, at: null, map: {} });

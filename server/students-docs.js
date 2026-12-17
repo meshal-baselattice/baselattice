@@ -1,0 +1,178 @@
+/* STUDENTS module: the internship documents and the emails around them.
+   - Offer: when a student finishes setup, their pay is worked out from their own hourly rate and
+     currency if the admin set one (student.pay), otherwise from their area's day rate in rupees
+     (students-plan.js TRACKS[*].day_rate_inr for 8 hours), and their own dates and daily hours, kept
+     on the student row (offer) and sent in a "Welcome on board" email with the offer letter.
+   - End of day: when the end-of-day note is sent, a short thank-you email with the day's hours.
+   - Completion: the admin completes the internship. Rodo writes a contribution report from the
+     student's standups, notes, tasks and log (one AI call), the experience certificate is issued
+     (completion on the student row) and a thank-you email links to both.
+   Each document opens from a private link, /?doc=<token> on the students portal, on any device
+   (phones too): the token is signed with the session secret, so it needs no sign-in and cannot be
+   guessed. GET /api/student/doc/:token returns what the page draws. */
+import crypto from 'node:crypto';
+import { config } from './config.js';
+import { assistantCall } from './ai.js';
+import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion } from './mail.js';
+import { baseUrl } from './http.js';
+import { TRACKS, PAY, CURRENCY_LOCALE } from './students-plan.js';
+
+const DOC_KINDS = ['offer', 'certificate', 'report'];
+const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const nowIso = () => new Date().toISOString();
+const mins = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + m; };
+const isWorkday = date => ![0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
+const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const round2 = n => Math.round(n * 100) / 100;
+/* An amount in a currency, written the local way (₹1,875 · AED 400 · £62.50). Whole amounts show no decimals. */
+export const money = (n, currency = PAY.currency) => new Intl.NumberFormat(CURRENCY_LOCALE[currency] || 'en-US', { style: 'currency', currency, maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+export const inr = n => money(n, 'INR');
+const portalUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).replace(/\/$/, '');
+const siteUrl = req => config.publicUrl || baseUrl(req);
+
+/* Working days (Monday to Friday) from the joining date to the end date, both included. */
+export function workingDays(join, end) {
+  if (!join || !end || end < join) return 0;
+  let n = 0;
+  for (let d = join, guard = 0; d <= end && guard < 800; d = addDays(d, 1), guard++) if (isWorkday(d)) n++;
+  return n;
+}
+
+/* The offer, from the student's own rate (or else the area's day rate) and their own dates and hours. */
+export function offerFor(s) {
+  const t = TRACKS[s.track];
+  const own = s.pay?.hourly_rate > 0 && CURRENCY_LOCALE[s.pay.currency] ? s.pay : null;
+  const hourly = own ? round2(own.hourly_rate) : round2(t.day_rate_inr / PAY.fullDayHours);
+  const dayRate = own ? round2(hourly * PAY.fullDayHours) : t.day_rate_inr;
+  const dailyMinutes = Math.max(0, mins(s.end_time) - mins(s.start_time) - (s.lunch_minutes || 0));
+  const dailyHours = round2(dailyMinutes / 60), days = workingDays(s.join_date, s.end_date);
+  return {
+    role: t.role, track: t.name, currency: own ? own.currency : PAY.currency, ...(own && { country: own.country }), day_rate: dayRate, full_day_hours: PAY.fullDayHours, hourly_rate: hourly,
+    start_time: s.start_time, end_time: s.end_time, lunch_minutes: s.lunch_minutes || 0, daily_hours: dailyHours,
+    join_date: s.join_date, end_date: s.end_date, working_days: days, total_hours: round2(dailyHours * days),
+    daily_pay: round2(hourly * dailyHours), estimated_total: Math.round(hourly * dailyHours * days),
+  };
+}
+
+/* ---------- private document links ---------- */
+const sig = (id, kind) => crypto.createHmac('sha256', config.sessionSecret).update(`student-doc:${id}:${kind}`).digest('base64url').slice(0, 32);
+export const docToken = (id, kind) => `${kind}.${id}.${sig(id, kind)}`;
+export function readDocToken(token) {
+  const [kind, id, mac] = String(token || '').split('.');
+  if (!DOC_KINDS.includes(kind) || !/^[a-z0-9]{8,40}$/.test(id || '') || typeof mac !== 'string') return null;
+  const want = sig(id, kind);
+  return mac.length === want.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want)) ? { kind, id } : null;
+}
+export const docLink = (req, id, kind) => `${portalUrl(req)}?doc=${encodeURIComponent(docToken(id, kind))}`;
+
+/* ---------- emails ---------- */
+export async function issueOffer(req, s, { updateStudent }) {
+  const offer = { ...offerFor(s), ref: `BL-OFFER-${s.id.slice(-6).toUpperCase()}`, issued_at: nowIso() };
+  await updateStudent(s.id, { offer });
+  const r = await sendStudentWelcome({ to: s.email, name: s.name, offer: { ...offer, money: moneyLabels(offer) }, link: docLink(req, s.id, 'offer'), portal: portalUrl(req), site: siteUrl(req) });
+  await updateStudent(s.id, { offer_delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } });
+  return offer;
+}
+/* The offer's amounts written out, in the offer's currency (older offers have none: rupees). */
+export const moneyLabels = o => {
+  const c = o.currency || PAY.currency;
+  return { day_rate: money(o.day_rate, c), hourly_rate: money(o.hourly_rate, c), daily_pay: money(o.daily_pay, c), estimated_total: money(o.estimated_total, c) };
+};
+
+export function sendDayThanks(req, s, day, eod, worked) {
+  return sendStudentDayThanks({ to: s.email, name: s.name, date: day.date, did: eod.summary?.did, learned: eod.summary?.learned, worked_minutes: worked, late: !!eod.late, portal: portalUrl(req), site: siteUrl(req) })
+    .catch(e => ({ sent: false, reason: e.message }));
+}
+
+/* ---------- completion: the contribution report and the certificate ---------- */
+const REPORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    highlights: { type: 'array', items: { type: 'string' } },
+    skills: { type: 'array', items: { type: 'string' } },
+    thanks: { type: 'string' },
+  },
+  required: ['summary', 'highlights', 'skills', 'thanks'],
+  additionalProperties: false,
+};
+function reportSystem(s, t) {
+  return `You are Rodo, the AI teammate at BaseLattice, an AI business assistant for small businesses. ${s.name || 'A student'} has finished an internship as ${t.role} (${t.name}).
+Write their contribution report from the record below: their daily standups and end-of-day notes, the tasks they finished and their work log.
+- summary: 2 or 3 sentences in the third person, by first name, on what they worked on and what it added to BaseLattice.
+- highlights: 3 to 6 specific contributions, each one short sentence starting with a verb, taken only from the record (name real things: bugs found, reels researched, code they changed).
+- skills: 4 to 6 short skills they built, framed around working with AI (for example "Testing AI answers for accuracy").
+- thanks: one warm sentence of thanks from the BaseLattice team.
+Plain, calm and specific. Never invent work that is not in the record. If the record is thin, keep it short and honest.`;
+}
+function recordFor(s, { days, tasks, logs }) {
+  const t = TRACKS[s.track], lines = [];
+  for (const d of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
+    const st = d.standup?.summary, eod = d.eod?.summary;
+    if (!st && !eod) continue;
+    lines.push(`${d.date}: ${eod ? `did: ${eod.did}; learned: ${eod.learned}` : `planned: ${st.today}`}`);
+  }
+  const done = tasks.filter(x => x.done_at).map(x => `- ${x.title}`);
+  const log = logs.map(l => `- ${l.fields?.title || l.fields?.what || l.fields?.link || t.log.one} (${t.log.statuses[l.status] || l.status})`);
+  return `Daily notes:\n${lines.join('\n') || '(none)'}\n\nTasks finished:\n${done.join('\n') || '(none)'}\n\n${t.log.label} logged:\n${log.join('\n') || '(none)'}`.slice(0, 14000);
+}
+function mockReport(s, t, { tasks, logs }) {
+  const first = (s.name || 'The intern').split(' ')[0];
+  return {
+    summary: `${first} worked as ${t.role} at BaseLattice, finishing ${tasks.filter(x => x.done_at).length} planned tasks and logging ${logs.length} ${t.log.label.toLowerCase()}.`,
+    highlights: tasks.filter(x => x.done_at).slice(0, 4).map(x => `Completed: ${x.title}.`),
+    skills: t.skills,
+    thanks: `Thank you, ${first}, for your time and care with BaseLattice.`,
+  };
+}
+
+export async function completeInternship(req, s, { listDays, listTasks, listLogs, dayHours, updateStudent }) {
+  const t = TRACKS[s.track];
+  const [days, tasks, logs] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id)]);
+  const present = days.filter(d => d.clock_in);
+  const minutes = present.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
+  const stats = {
+    days_present: present.length, hours: round2(minutes / 60), notes: days.filter(d => d.eod?.submitted_at).length,
+    standups: days.filter(d => d.standup?.submitted_at).length, tasks_done: tasks.filter(x => x.done_at).length, log_entries: logs.length, log_label: t.log.label,
+  };
+  let out;
+  try {
+    out = await assistantCall({
+      pilotId: `student:${s.id}`, purpose: 'assistant', system: reportSystem(s, t), schema: REPORT_SCHEMA,
+      messages: [{ role: 'user', content: recordFor(s, { days, tasks, logs }) }], mock: async () => mockReport(s, t, { tasks, logs }),
+    });
+  } catch (e) {
+    console.error('student report', e.message);
+    out = mockReport(s, t, { tasks, logs }); // the certificate never waits on the AI
+  }
+  const report = {
+    summary: text(out.summary, 900), highlights: (out.highlights || []).map(h => text(h, 240)).filter(Boolean).slice(0, 6),
+    skills: (out.skills || []).map(h => text(h, 120)).filter(Boolean).slice(0, 6), thanks: text(out.thanks, 300),
+  };
+  if (!report.skills.length) report.skills = t.skills;
+  const at = nowIso(), year = at.slice(0, 4);
+  const completion = {
+    role: t.role, track: t.name, from: s.join_date || '', to: s.end_date || at.slice(0, 10), issued_at: at,
+    certificate_no: s.completion?.certificate_no || `BL-INT-${year}-${s.id.slice(-6).toUpperCase()}`, stats, report,
+    ...(s.offer && { pay: { hourly_rate: s.offer.hourly_rate, currency: s.offer.currency, earned: Math.round(s.offer.hourly_rate * stats.hours) } }),
+  };
+  await updateStudent(s.id, { completion });
+  const r = await sendStudentCompletion({
+    to: s.email, name: s.name, role: t.role, from: completion.from, to_date: completion.to, stats, report,
+    certificate: docLink(req, s.id, 'certificate'), contribution: docLink(req, s.id, 'report'), site: siteUrl(req),
+  });
+  const saved = await updateStudent(s.id, { completion: { ...completion, delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } } });
+  return saved.completion;
+}
+
+/* What a document page draws. Only the student's name, role and dates, never the email. */
+export function documentFor(s, kind) {
+  const base = { kind, name: s.name || 'Student', company: 'BaseLattice', site: 'baselattice.com', signer: { name: 'BaseLattice', title: 'Authorised signatory' } };
+  if (kind === 'offer') {
+    const offer = s.offer || { ...offerFor(s), ref: `BL-OFFER-${s.id.slice(-6).toUpperCase()}`, issued_at: s.setup_at || nowIso() };
+    return { ...base, offer: { ...offer, money: moneyLabels(offer) }, skills: TRACKS[s.track]?.skills || [] };
+  }
+  if (!s.completion) return null;
+  const c = s.completion;
+  return { ...base, completion: { role: c.role, track: c.track, from: c.from, to: c.to, issued_at: c.issued_at, certificate_no: c.certificate_no, stats: c.stats, report: c.report } };
+}
