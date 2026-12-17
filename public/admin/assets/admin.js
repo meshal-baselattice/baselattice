@@ -79,7 +79,7 @@ async function action(key, control, task, success = 'Saved.', working = 'Saving�
 const BUILT_SPACES = (window.ADMIN_SPACES || []).slice();
 const LEGACY = [
   ['overview', 'Overview'], ['requests', 'Requests'], ['onboardings', 'Onboardings'], ['pilots', 'Workspaces'], ['activity', 'Activity'],
-  ['cost', 'AI cost'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Page text'], ['rodo', 'Rodo’s look'],
+  ['cost', 'AI cost'], ['imports', 'Data imports'], ['incidents', 'Incidents'], ['qa', 'QA review'], ['invites', 'Invites'], ['text', 'Website text (CMS)'],
 ];
 /* The More menu in groups, by job, so a page is found by what you want to do. Pages not listed here
    (a new space) land in "Other". */
@@ -87,9 +87,9 @@ const MENU_GROUPS = [
   ['New clients', ['requests', 'invites', 'live', 'onboardings', 'pilots']],
   ['Money and numbers', ['cost', 'overview', 'activity']],
   ['Improve the product', ['research', 'imports', 'incidents', 'qa']],
-  ['Settings', ['rodo', 'text']],
+  ['Website', ['text']],
 ];
-const MENU_ICON = { requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', rodo: 'people', text: 'doc' };
+const MENU_ICON = { requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', text: 'doc' };
 let SPACES = [], TABS = [], MODS = [];
 /* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
    generic screen (space-modules.js) from their config: never a hand-built page. */
@@ -210,7 +210,7 @@ const RODO_CHARS = [
   { key: 'cupcake', hidden: true, label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
 ];
 const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
-let RT = null, RSEL = null, rodoPreview = null, rodoSeq = 0;
+let RT = null; // the live Rodo choice (read by the chat header); the look page was removed 2026-12-17
 const rodoChar = key => RODO_CHARS.find(c => c.key === key) || RODO_CHARS[0];
 // The finished pictures for a choice: the character's own files, or recoloured copies (blob URLs, cached by rodo-character.js).
 async function rodoPictures(sel) {
@@ -219,79 +219,64 @@ async function rodoPictures(sel) {
   const [l, p] = await Promise.all([window.Rodo.tintURL(live, sel.color, window.Rodo.tintSpec(c.art)), window.Rodo.tintURL(portrait, sel.color, window.Rodo.tintSpec(c.portraitArt || c.art))]);
   return { live: l, portrait: p };
 }
-async function rodoTab() {
-  try { RT = await api('/api/admin/rodo'); RSEL = { character: RT.character, color: RT.color }; paintRodo(); }
-  catch (e) { const n = $('rodo-app'); if (n) n.innerHTML = `<p class="msg err">Could not load Rodo's settings: ${esc(e.message)}</p>`; }
+/* ---------- Home feed (server/admin-feed.js): what happened across the platform, as cards ----------
+   Close a card with ×; closed cards wait behind the "Closed" button at the top right and can come back. */
+let FEED = null, feedLoading = false;
+const FEED_KIND = {
+  request: ['Website request', '#2f6f4f'], client: ['New client', '#1f5a8a'], plan: ['Plan confirmed', '#1f5a8a'], cannot: ['Can’t build yet', '#a3122f'],
+  change: ['Client asked', '#8a5a00'], import: ['Data import', '#5b4a8a'], credits: ['AI credits', '#8a5a00'], incident: ['Problem', '#a3122f'],
+  challenge: ['Challenge', '#5b4a8a'], student: ['Students', '#2f6f4f'],
+};
+async function loadFeed() {
+  if (feedLoading) return; feedLoading = true;
+  try { FEED = await api('/api/admin/feed'); } catch (e) { FEED = { error: e.message, cards: [] }; }
+  feedLoading = false;
+  if (tab() === 'home') render();
 }
-function paintRodo() {
-  const n = $('rodo-app'); if (!n || !RT || !RSEL) return;
-  if (typeof window.Rodo !== 'function') { n.innerHTML = '<p class="msg err">The Rodo character did not load. Refresh the page.</p>'; return; }
-  const c = rodoChar(RSEL.character), changed = RSEL.character !== RT.character || (RSEL.color || null) !== (RT.color || null);
-  const swatch = (hex, label, on) => `<button type="button" class="rt-dot${on ? ' on' : ''}" data-rodo-color="${hex || ''}" style="--c:${hex || c.own}" aria-pressed="${on}" title="${esc(label)}"><span class="sr">${esc(label)}</span></button>`;
-  n.innerHTML = `
-    <div class="rt-grid">
-      <section class="adm-sec rt-stagebox">
-        <div class="rt-stage" id="rodo-stage"></div>
-        <div class="rt-under"><img id="rodo-portrait" class="rt-portrait" alt="" width="373" height="520"><p class="sub" id="rodo-msg" role="status" aria-live="polite">${changed ? 'Preview. Not saved yet.' : `Live in the Pilot app${RT.at ? ` since ${esc(when(RT.at))}` : ''}.`}</p></div>
-      </section>
-      <div>
-        <section class="adm-sec"><h2>Character</h2>
-          <div class="rt-chars" role="radiogroup" aria-label="Character">${RODO_CHARS.filter(x => !x.hidden || x.key === RT.character || x.key === RSEL.character).map(x => `<button type="button" role="radio" class="rt-char${x.key === c.key ? ' on' : ''}" aria-checked="${x.key === c.key}" data-rodo-char="${x.key}"><img src="${RODO_AT + x.portrait}" alt="" width="373" height="520" loading="lazy"><b>${esc(x.label)}</b><span class="sub">${esc(x.note)}</span>${x.key === RT.character ? '<span class="tag">Live</span>' : ''}</button>`).join('')}</div>
-        </section>
-        <section class="adm-sec"><h2>Colour</h2>
-          <p class="sub">His own colour, or any other. Only his fur changes; his face, eyes and cheeks stay.</p>
-          <div class="rt-dots">${swatch(null, `${c.label} colour (as drawn)`, !RSEL.color)}${RODO_COLORS.map(([name, hex]) => swatch(hex, name, RSEL.color === hex)).join('')}
-            <label class="rt-any" title="Any colour"><input type="color" id="rodo-any" value="${RSEL.color || c.own}"><span>Any colour</span></label></div>
-        </section>
-        <section class="adm-sec">
-          <div class="row" style="display:flex;flex-wrap:wrap;gap:10px">
-            <button class="btn" id="rodo-save" type="button"${changed ? '' : ' disabled'}>Use in the Pilot app</button>
-            ${changed ? '<button class="btn ghost" id="rodo-undo" type="button">Back to the live choice</button>' : ''}
-          </div>
-          <p class="sub" style="margin-top:10px">${changed ? 'Shown in onboarding and the pilot workspace from the next page load.' : 'This is the Rodo clients see now. Pick another colour above, then this button turns on.'} The website keeps its own Rodo.</p>
-        </section>
-      </div>
-    </div>`;
-  n.querySelectorAll('[data-rodo-char]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, character: b.dataset.rodoChar }; paintRodo(); }));
-  n.querySelectorAll('[data-rodo-color]').forEach(b => b.addEventListener('click', () => { RSEL = { ...RSEL, color: b.dataset.rodoColor || null }; paintRodo(); }));
-  $('rodo-any').addEventListener('change', e => { RSEL = { ...RSEL, color: e.target.value.toLowerCase() }; paintRodo(); });
-  $('rodo-undo')?.addEventListener('click', () => { RSEL = { character: RT.character, color: RT.color }; paintRodo(); });
-  $('rodo-save').addEventListener('click', () => action('rodo-save', () => $('rodo-save'), saveRodo, 'Saved. The Pilot app shows this Rodo from the next page load.', RSEL.color ? 'Colouring and saving…' : 'Saving…'));
-  showRodoPreview();
+const dayKey = iso => new Date(iso).toLocaleDateString('en-CA');
+function dayLabel(iso) {
+  const k = dayKey(iso), today = dayKey(new Date().toISOString()), y = dayKey(new Date(Date.now() - 864e5).toISOString());
+  return k === today ? 'Today' : k === y ? 'Yesterday' : new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
-async function showRodoPreview() {
-  const seq = ++rodoSeq, sel = { ...RSEL }, c = rodoChar(sel.character), stage = $('rodo-stage'), msg = $('rodo-msg');
-  if (!stage) return;
-  const keep = msg?.textContent;
-  if (sel.color && msg) msg.textContent = 'Colouring…';
-  let pics;
-  try { pics = await rodoPictures(sel); }
-  catch (e) { if (seq === rodoSeq && msg) msg.textContent = 'Could not colour him in this browser. Try Chrome or Edge.'; return; }
-  if (seq !== rodoSeq || !$('rodo-stage')) return;
-  if (msg) msg.textContent = keep;
-  const still = new Image(); still.src = pics.live; await still.decode().catch(() => {});
-  if (seq !== rodoSeq || !$('rodo-stage')) return;
-  rodoPreview?.destroy();
-  rodoPreview = new window.Rodo($('rodo-stage'), { art: c.art, picture: pics.live, color: sel.color, width: 230 });
-  rodoPreview.popIn?.();
-  $('rodo-portrait').src = pics.portrait;
+const timeOfDay = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function feedCard(c, closed = false) {
+  const [label, color] = FEED_KIND[c.kind] || ['Update', '#555'];
+  return `<li class="fd-card" style="--k:${color}" data-card="${esc(c.id)}">
+    <div class="fd-body"><p class="fd-kind"><i></i>${esc(label)} · ${esc(closed ? `${dayLabel(c.at)}, ${timeOfDay(c.at)}` : timeOfDay(c.at))}</p>
+      <p class="fd-title">${c.href ? `<a href="${esc(c.href)}"${closed ? ' data-more' : ''}>${esc(c.title)}</a>` : esc(c.title)}</p>${c.text ? `<p class="fd-text">${esc(c.text)}</p>` : ''}</div>
+    ${closed ? `<button class="hm-link" type="button" data-feed-back="${esc(c.id)}">Bring back</button>` : `<button class="fd-x" type="button" data-feed-close="${esc(c.id)}" aria-label="Close this card" title="Close">×</button>`}
+  </li>`;
 }
-async function saveRodo() {
-  const sel = { ...RSEL }, body = { character: sel.character, color: sel.color || null };
-  if (sel.color) {
-    const pics = await rodoPictures(sel);
-    const send = async url => {
-      const blob = await (await fetch(url)).blob();
-      const r = await fetch('/api/admin/rodo/picture', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { const e = new Error(j.error || 'Could not upload the picture.'); e.status = r.status; throw e; }
-      return j;
-    };
-    body.live = await send(pics.live); body.portrait = await send(pics.portrait);
-  }
-  RT = await api('/api/admin/rodo', body);
-  RSEL = { character: RT.character, color: RT.color };
-  paintRodo();
+function feedHtml() {
+  if (!FEED) return '<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Reading what happened…</p></section>';
+  if (FEED.error) return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Could not load: ${esc(FEED.error)}</p></section>`;
+  const open = FEED.cards.filter(c => !c.closed_at);
+  const groups = [];
+  for (const c of open) { const l = dayLabel(c.at); (groups.at(-1)?.[0] === l ? groups.at(-1)[1] : (groups.push([l, []]), groups.at(-1)[1])).push(c); }
+  return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new${open.length ? ` <i class="hm-n">${open.length}</i>` : ''}</h2>${open.length > 1 ? '<button class="hm-more" type="button" id="fd-all">Close all</button>' : ''}</div>
+    ${groups.length ? groups.map(([l, list]) => `<h3 class="fd-day">${esc(l)}</h3><ul class="fd-list">${list.map(c => feedCard(c)).join('')}</ul>`).join('') : `<p class="hm-empty">You’re up to date. New requests, clients and anything Rodo can’t build show up here.</p>`}
+  </section>`;
+}
+function feedClosedButton() {
+  const n = (FEED?.cards || []).filter(c => c.closed_at).length;
+  return `<button class="fd-closedbtn" type="button" id="fd-closed"${n ? '' : ' disabled'} title="Cards you closed">${icon('note')}<span>Closed${n ? ` · ${n}` : ''}</span></button>`;
+}
+function feedClosedSheet(trigger) {
+  const list = (FEED?.cards || []).filter(c => c.closed_at).sort((a, b) => b.at.localeCompare(a.at));
+  openDialog(`<div class="inv-head"><h2 id="dialog-title">Closed cards</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+    <p class="sub">The last ${FEED?.days || 7} days. Bring one back to see it on Home again.</p>
+    ${list.length ? `<ul class="fd-list">${list.map(c => feedCard(c, true)).join('')}</ul>` : '<p class="hm-empty">Nothing closed.</p>'}`, trigger);
+  $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  $('dialog').querySelectorAll('[data-feed-back]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedBack], true, b)));
+}
+async function feedSet(ids, open, control) {
+  const before = new Map(FEED.cards.map(c => [c.id, c.closed_at]));
+  const at = new Date().toISOString();
+  for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = open ? null : at;
+  if (open && control) control.closest('li')?.remove();
+  render();
+  try { await api('/api/admin/feed/close', { ids, open }); }
+  catch (e) { for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = before.get(c.id); render(); notice(`Could not save that: ${e.message}`, 'error'); }
 }
 
 const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
@@ -310,9 +295,10 @@ const PAGES = {
     const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     const more = (href, text) => `<a class="hm-more" href="${href}">${text}</a>`;
     return `<div class="hm">
-      <p class="hm-date">${esc(date)}</p>
+      <div class="hm-top"><p class="hm-date">${esc(date)}</p>${feedClosedButton()}</div>
       <h1 class="hm-h1">${greetingNow()}, Meshal</h1>
       <div class="hm-rodo"><img src="/admin/assets/rodo-bunny.webp" width="373" height="520" alt=""><p class="hm-say">${esc(say)}</p></div>
+      ${feedHtml()}
       <section class="hm-hero">
         <h2>Onboard a new client</h2>
         <p>Make their invite link, then send it on WhatsApp, Messages or email. Rodo takes it from there.</p>
@@ -332,14 +318,9 @@ const PAGES = {
       </section>
     </div>`;
   },
-  rodo() {
-    return `<h1 class="adm-h1">Rodo</h1>
-      <p class="sub">Choose which Rodo the Pilot app shows, and his colour. Everyone in the app sees the same Rodo.</p>
-      <div id="rodo-app"><p class="sub">Loading…</p></div>`;
-  },
   text() {
-    return `<h1 class="adm-h1">Page text</h1>
-      <p class="sub">Every piece of text on the website, the invite page and onboarding. Download it, change the <b>new_text</b> column in Excel or Google Sheets, upload it, check the preview, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
+    return `<h1 class="adm-h1">Website text</h1>
+      <p class="sub">The words on baselattice.com, the invite page and onboarding. Pick a page, change any text, save, check the preview on the real page, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
       <div id="text-app"><p class="sub">Reading the pages…</p></div>`;
   },
   overview() {
@@ -365,26 +346,16 @@ const PAGES = {
   },
 
   requests() {
-    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. Delivery status and a link to send yourself appear below.</p>
+    return `<h1 class="adm-h1">Requests</h1><p class="sub">People asking for a free onboarding code. “Invite” creates a code and tries to email it. “Create an invite” makes one for someone who did not ask on the website.</p>
       ${table('<th>Received</th><th>Name</th><th>Business</th><th>Type</th><th>Note</th><th>Status</th><th></th>', queueRows('requests', D.requests).map(r => `<tr><td class="mono">${when(r.created_at)}</td><td>${esc(r.name)}<br><span class="sub">${esc(r.email)}</span>${r.phone ? `<br><span class="sub">${esc(r.phone)}</span>` : ''}</td><td>${esc(r.business)}</td><td>${esc(r.sector)}${r.offer === 'pilot' ? '<br><span class="tag">Wants the pilot</span>' : ''}${r.source === 'start-full' ? '<br><span class="tag">Start was full that day</span>' : ''}</td><td style="min-width:200px">${esc(r.note)}</td><td><span class="tag">${esc(r.status)}</span>${r.invite_code ? `<br><span class="mono">${esc(r.invite_code)}</span>` : ''}</td>
         <td>${r.status === 'new' ? `<button class="btn sm" data-approve="${r.id}" data-label="${esc(r.business)}" type="button">Invite</button> <button class="linkbtn" data-decline="${r.id}" type="button">Decline</button>` : ''}</td></tr>`).join(''), 'No matching requests.', 7)}
-      <section class="adm-sec"><h2>Create an invite yourself</h2>
-        <form id="invite" class="formrow">
-          <div class="field"><label for="i-theme">Email message</label><select id="i-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></div>
-          <div class="field"><label for="i-name">Their name (optional)</label><input id="i-name" placeholder="First name" autocomplete="off"></div>
-          <div class="field"><label for="i-email">Email to send it to (optional)</label><input id="i-email" type="email" placeholder="name@company.com" autocomplete="off"></div>
-          <div class="field"><label for="i-label">Business or label</label><input id="i-label" placeholder="Business or person" required></div>
-          <div class="field"><label for="i-budget">AI budget (US$, blank = default)</label><input id="i-budget" type="number" min="0" step="0.5"></div>
-          <div class="field"><label for="i-days">Valid for (days)</label><input id="i-days" type="number" min="1" value="30"></div>
-          <button class="btn" type="submit">Create invite</button>
-          <p class="sub" style="flex-basis:100%;margin:4px 0 0">With an email address, the code is emailed using the message you chose. Without one, copy the link below and send it yourself.</p>
-        </form>
-        <div id="invite-out" class="msg" hidden style="margin-top:12px"></div></section>`;
+      <div class="adm-sec"><button class="btn" type="button" id="req-new">Create an invite</button></div>
+        <div id="invite-out" class="msg" hidden style="margin-top:12px"></div>`;
   },
 
   onboardings() {
-    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. “View” shows the conversation and plan. AI cost is in red.</p>
-      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr><td class="mono">${when(s.updated_at)}</td><td>${esc(s.business_name || '(not given yet)')}<br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><div class="adm-actions"><button class="linkbtn" data-view="${esc(s.id)}" type="button">View</button><button class="linkbtn danger" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></div></td></tr>`).join(''), 'No matching onboardings.', 8)}
+    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. Click a row to see the conversation and plan. AI cost is in red.</p>
+      ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr class="adm-row-open" data-open="${esc(s.id)}"><td class="mono">${when(s.updated_at)}</td><td><button class="adm-rowname" type="button" data-view="${esc(s.id)}">${esc(s.business_name || '(not given yet)')}</button><br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="btn sm adm-del" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></td></tr>`).join(''), 'No matching onboardings.', 8)}
       <p class="sub">Delete removes a test onboarding and its workspace. You type its code to confirm. Its AI cost is kept and listed under AI cost → Deleted onboardings.</p>`;
   },
 
@@ -451,7 +422,7 @@ const PAGES = {
         <div class="pil-top"><div><h2>${esc(x.businessName)}</h2><p class="sub">${esc(x.ownerEmail || 'No email on file')}${x.project ? ` · ${esc(x.project)}` : ''}</p></div><span class="tag">${!x.project ? 'Workspace ready' : x.startDate > new Date().toISOString().slice(0, 10) ? 'Scheduled' : x.endDate && x.endDate < new Date().toISOString().slice(0, 10) ? 'Review due' : 'Project active'}</span></div>
         <div class="pil-url"><a class="mono" href="${esc(x.login.url)}" target="_blank" rel="noopener">${esc(x.login.url.replace(/^https?:\/\//, ''))}</a><button class="linkbtn" type="button" data-copy="${esc(x.login.url)}">Copy address</button></div>
         <dl class="pil-facts"><div><dt>Progress</dt><dd>${x.progress.completed} of ${x.progress.total} actions</dd></div><div><dt>Password</dt><dd>${x.login.hasPassword ? `Set ${when(x.login.passwordSetAt).slice(0, 10)}` : '<span class="price">Not set yet</span>'}</dd></div><div><dt>Last password sign-in</dt><dd>${x.login.lastSignInAt ? when(x.login.lastSignInAt) : 'Never'}</dd></div><div><dt>Workspace created</dt><dd>${when(x.createdAt).slice(0, 10)}</dd></div><div><dt>Project start date</dt><dd>${x.startDate || "Not set"}</dd></div><div><dt>Assistant messages</dt><dd>${x.credits ? `${int(x.credits.left)} left of ${int(x.credits.granted)}${x.credits.requestedAt ? ' · <span class="price">asked for more</span>' : ''}` : 'Not used yet'}</dd></div></dl>
-        <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}</div>
+        <div class="pil-act"><button class="btn sm" type="button" data-plink="${esc(x.id)}">Get a sign-in link</button><button class="linkbtn" type="button" data-credits="${esc(x.id)}" data-label="${esc(x.businessName)}">Add 100 assistant messages</button>${x.login.hasPassword ? `<button class="linkbtn" type="button" data-preset="${esc(x.id)}" data-label="${esc(x.businessName)}">Reset password</button>` : ''}<button class="btn sm adm-del" type="button" data-sdel="${esc(x.id)}" data-code="${esc(x.inviteCode || '')}" data-name="${esc(x.businessName)}">Delete workspace</button></div>
         <p class="pil-act"><a class="linkbtn" href="#qa?p=${encodeURIComponent(x.id)}">QA review</a> · <a class="linkbtn" href="/api/admin/pilots/${encodeURIComponent(x.id)}/scope/print#print" target="_blank" rel="noopener">Approved scope (PDF)</a></p>
         ${setupBlock(x)}
         <div class="pil-out" id="pl-${esc(x.id)}" hidden></div></article>`).join('') : '<p class="sub">No confirmed plans yet. An owner workspace appears here once a plan is confirmed. Advisor support is agreed separately.</p>'}</div>
@@ -502,6 +473,9 @@ const TEXT_SOURCES = [
 ];
 const TEXT_PREVIEW = [['/', 'Home'], ['/start?invite=1', 'Invite page'], ['/start', 'Request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy'], ['/onboard', 'Onboarding']];
 let TXT = null, INV = null, UPLOAD = null;
+// The editor (CMS): which page, a search, and the edits typed but not saved yet ({ original: new }).
+let TXT_MODE = 'edit', TXT_PAGE = 'Home', TXT_Q = '', EDITS = {};
+const TEXT_PAGE_URL = { Home: '/', 'Invite and request page': '/start', 'Sample plan': '/sample', Story: '/story', 'Privacy notice': '/privacy', 'Early-access terms': '/terms', 'Onboarding and interview': '/onboard' };
 const tnorm = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const SKIP_EL = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'svg', 'SVG']);
 const TEXT_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
@@ -596,12 +570,60 @@ async function textTab() {
     paintText();
   } catch (e) { const n = $('text-app'); if (n) n.innerHTML = `<p class="msg err">Could not load the page text: ${esc(e.message)}</p>`; }
 }
+/* The editor: one page at a time (or a search across all), each text in its own box. */
+function cmsHtml(pages, base, live, draft) {
+  const q = TXT_Q.toLowerCase();
+  const list = INV.filter(x => q ? (x.text.toLowerCase().includes(q) || String(base[x.text] || '').toLowerCase().includes(q)) : x.where.split(' | ').includes(TXT_PAGE));
+  const shown = list.slice(0, 250);
+  const pending = Object.keys(EDITS).length;
+  const url = TEXT_PAGE_URL[TXT_PAGE];
+  return `<section class="adm-sec cms">
+    <div class="cms-pages" role="tablist" aria-label="Pages">${pages.map(p => `<button type="button" role="tab" data-txt-page="${esc(p)}" aria-selected="${!q && p === TXT_PAGE}" class="${!q && p === TXT_PAGE ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>
+    <div class="cms-tools"><input type="search" id="cms-q" placeholder="Search every page" value="${esc(TXT_Q)}" aria-label="Search the text">
+      ${!q && url ? `<a class="btn sm ghost" href="${url}${draft ? `?text-preview=${encodeURIComponent(draft.token)}` : ''}" target="_blank" rel="noopener">${draft ? 'Preview this page' : 'Open this page'}</a>` : ''}</div>
+    <p class="sub">${q ? `${int(list.length)} ${list.length === 1 ? 'text matches' : 'texts match'} “${esc(TXT_Q)}”` : `${int(list.length)} texts on ${esc(TXT_PAGE)}`}${list.length > shown.length ? `, showing the first ${shown.length}. Search to narrow it down.` : '.'} Changed ones are marked.</p>
+    <ol class="cms-list">${shown.map(x => {
+      const now = EDITS[x.text] ?? base[x.text] ?? x.text, changed = (base[x.text] && base[x.text] !== x.text) || (x.text in EDITS);
+      const rows = Math.min(8, Math.max(1, Math.ceil(now.length / 70)));
+      return `<li class="cms-item${changed ? ' changed' : ''}"><textarea rows="${rows}" data-cms="${esc(x.text)}" aria-label="Text: ${esc(x.text.slice(0, 60))}">${esc(now)}</textarea>
+        <p class="cms-meta">${changed ? `<span class="tag">changed</span> Original: ${esc(x.text.length > 140 ? `${x.text.slice(0, 139)}…` : x.text)}` : ''}${q ? ` <span class="sub">· ${esc(x.where)}</span>` : ''}${changed && base[x.text] ? ` <button class="linkbtn" type="button" data-cms-reset="${esc(x.text)}">Back to original</button>` : ''}</p></li>`;
+    }).join('') || '<li class="sub">No text found.</li>'}</ol>
+    <div class="cms-bar" id="cms-bar"${pending ? '' : ' hidden'}><span id="cms-count">${pending} unsaved ${pending === 1 ? 'change' : 'changes'}</span><button class="btn ghost sm" type="button" id="cms-undo">Undo</button><button class="btn sm" type="button" id="cms-save">Save for preview</button></div>
+  </section>`;
+}
+function bindCms(base, draft) {
+  const bar = () => { const k = Object.keys(EDITS).length; $('cms-bar').hidden = !k; $('cms-count').textContent = `${k} unsaved ${k === 1 ? 'change' : 'changes'}`; };
+  document.querySelectorAll('[data-txt-page]').forEach(b => b.addEventListener('click', () => { TXT_PAGE = b.dataset.txtPage; TXT_Q = ''; paintText(); scrollTo(0, 0); }));
+  let timer;
+  $('cms-q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => { TXT_Q = e.target.value.trim(); paintText(); const q = $('cms-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
+  document.querySelectorAll('[data-cms]').forEach(box => box.addEventListener('input', () => {
+    const k = box.dataset.cms, v = tnorm(box.value), was = base[k] || k;
+    if (v && v !== was) EDITS[k] = v; else delete EDITS[k];
+    box.closest('li').classList.toggle('changed', !!EDITS[k] || (base[k] && base[k] !== k));
+    bar();
+  }));
+  document.querySelectorAll('[data-cms-reset]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.cmsReset; EDITS[k] = k; const box = [...document.querySelectorAll('[data-cms]')].find(x => x.dataset.cms === k); if (box) box.value = k; bar();
+  }));
+  $('cms-undo').addEventListener('click', () => { EDITS = {}; paintText(); });
+  $('cms-save').addEventListener('click', () => action('cms-save', () => $('cms-save'), async () => {
+    const map = { ...base };
+    for (const [k, v] of Object.entries(EDITS)) { if (v === k) delete map[k]; else map[k] = v; }
+    TXT = await api('/api/admin/text/draft', { map, note: `Edited in admin: ${Object.keys(EDITS).length} ${Object.keys(EDITS).length === 1 ? 'text' : 'texts'}` });
+    EDITS = {}; paintText();
+    document.querySelector('.cms-draft')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, 'Saved for preview. Check the page, then publish.', 'Saving…'));
+}
 function paintText() {
   const n = $('text-app'); if (!n || !TXT) return;
   const live = TXT.live.map || {}, draft = TXT.draft;
   const diff = draft ? [...new Set([...Object.keys(live), ...Object.keys(draft.map)])].filter(k => live[k] !== draft.map[k]).map(k => ({ k, now: live[k] || k, next: draft.map[k] || k, back: !draft.map[k] })) : [];
   const versions = [TXT.live, ...TXT.history].filter(v => v.v > 0);
-  n.innerHTML = `
+  const pages = [...new Set(TEXT_SOURCES.map(x => x[1]))];
+  if (!pages.includes(TXT_PAGE)) TXT_PAGE = pages[0];
+  const base = draft ? draft.map : live;
+  const mode = `<div class="adm-seg cms-mode" role="group" aria-label="How to edit"><button type="button" data-txt-mode="edit" class="${TXT_MODE === 'edit' ? 'on' : ''}" aria-pressed="${TXT_MODE === 'edit'}">Edit pages</button><button type="button" data-txt-mode="csv" class="${TXT_MODE === 'csv' ? 'on' : ''}" aria-pressed="${TXT_MODE === 'csv'}">Spreadsheet (CSV)</button></div>`;
+  n.innerHTML = mode + (TXT_MODE === 'edit' ? cmsHtml(pages, base, live, draft) : `
     <section class="adm-sec"><h2>Live wording</h2>
       <p class="sub">${TXT.live.v ? `Version ${TXT.live.v}, published ${esc(when(TXT.live.at))} · ${int(changesCount(live))} texts changed from the original` : 'The original wording of the pages. Nothing changed yet.'} · ${int(INV.length)} texts found on the pages.</p>
       <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
@@ -611,14 +633,14 @@ function paintText() {
       </div>
       <p class="sub" style="margin-top:10px">Change only the <b>new_text</b> column. Leave it empty to keep the original. Don't change the <b>original</b> column: it is how each text is found on the page.</p>
       <div id="text-msg" class="msg" role="status" hidden></div>
-    </section>
-    ${draft ? `<section class="adm-sec card strong"><h2>Uploaded, not published yet</h2>
-      <p class="sub">Uploaded ${esc(when(draft.at))} · ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'} from the live wording. Open the pages to check them; a mint label shows you are in preview.</p>
+    </section>`) + `
+    ${draft ? `<section class="adm-sec card strong cms-draft"><h2>Saved, not published yet</h2>
+      <p class="sub">Saved ${esc(when(draft.at))} · ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'} from the live wording. Open the pages to check them; a label on the page shows you are in preview.</p>
       <p style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0">${TEXT_PREVIEW.map(([u, l]) => `<a href="${u}${u.includes('?') ? '&' : '?'}text-preview=${encodeURIComponent(draft.token)}" target="_blank" rel="noopener">${l}</a>`).join('')}</p>
       ${UPLOAD?.unknown?.length ? `<p class="msg err">${int(UPLOAD.unknown.length)} ${UPLOAD.unknown.length === 1 ? 'row was' : 'rows were'} left out because the original text was not found on the pages: ${UPLOAD.unknown.slice(0, 5).map(x => `“${esc(x.slice(0, 60))}”`).join(', ')}${UPLOAD.unknown.length > 5 ? '…' : ''}</p>` : ''}
       <div class="row" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">
         <button class="btn sm" id="text-publish" type="button">Publish ${int(diff.length)} ${diff.length === 1 ? 'change' : 'changes'}</button>
-        <button class="btn sm ghost" id="text-discard" type="button">Discard upload</button>
+        <button class="btn sm ghost" id="text-discard" type="button">Discard these changes</button>
       </div>
       ${table('<th>Now</th><th>New</th>', diff.slice(0, 300).map(x => `<tr><td class="sub">${esc(x.now)}</td><td>${x.back ? `<i class="sub">back to original:</i> ${esc(x.next)}` : esc(x.next)}</td></tr>`).join(''), 'No changes.', 2)}
       ${diff.length > 300 ? `<p class="sub">Showing the first 300 of ${int(diff.length)}.</p>` : ''}
@@ -630,8 +652,10 @@ function paintText() {
       ].join(''), '', 5)}
     </section>`;
   const say = (text, err) => { const m = $('text-msg'); m.textContent = text; m.className = `msg${err ? ' err' : ''}`; m.hidden = false; };
-  $('text-down').addEventListener('click', () => download(`baselattice-page-text-v${TXT.live.v}-${new Date().toISOString().slice(0, 10)}.csv`, textCsv(live)));
-  $('text-file').addEventListener('change', async e => {
+  n.querySelectorAll('[data-txt-mode]').forEach(b => b.addEventListener('click', () => { TXT_MODE = b.dataset.txtMode; paintText(); }));
+  if (TXT_MODE === 'edit') bindCms(base, draft);
+  $('text-down')?.addEventListener('click', () => download(`baselattice-page-text-v${TXT.live.v}-${new Date().toISOString().slice(0, 10)}.csv`, textCsv(live)));
+  $('text-file')?.addEventListener('change', async e => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     try {
@@ -653,7 +677,7 @@ function paintText() {
     } catch (err) { say(err.message || 'Could not read this file.', true); }
   });
   $('text-publish')?.addEventListener('click', () => action('text-publish', () => $('text-publish'), async () => { TXT = await api('/api/admin/text/publish', {}); UPLOAD = null; paintText(); }, 'Published. Visitors see the new wording on their next page load.', 'Publishing…'));
-  $('text-discard')?.addEventListener('click', () => action('text-discard', () => $('text-discard'), async () => { TXT = await api('/api/admin/text/discard', {}); UPLOAD = null; paintText(); }, 'Upload discarded.', 'Discarding…'));
+  $('text-discard')?.addEventListener('click', () => action('text-discard', () => $('text-discard'), async () => { TXT = await api('/api/admin/text/discard', {}); UPLOAD = null; paintText(); }, 'Changes discarded.', 'Discarding…'));
   n.querySelectorAll('[data-text-get]').forEach(b => b.addEventListener('click', () => {
     const v = Number(b.dataset.textGet), ver = v === 0 ? { map: {} } : [TXT.live, ...TXT.history].find(x => x.v === v);
     download(`baselattice-page-text-${v ? `v${v}` : 'original'}.csv`, textCsv(ver?.map || {}));
@@ -668,7 +692,7 @@ function render() {
   // Old links to the Rodo page open him over Home instead.
   if (tab() === 'chat') { history.replaceState(null, '', `#${HOME}`); setTimeout(openRodo); }
   const t = tab();
-  const drafts = Object.fromEntries([...document.querySelectorAll('#invite input, #invite select, #limits input')].map(n => [n.id, n.value]));
+  const drafts = Object.fromEntries([...document.querySelectorAll('#limits input')].map(n => [n.id, n.value]));
   const lists = {
     requests: [D.requests, [['new', 'Waiting for review'], ['invited', 'Invited'], ['declined', 'Declined']]],
     onboardings: [D.sessions, [['consent', 'Privacy pending'], ['interview', 'Conversation'], ['generating', 'Creating plan'], ['framework', 'Plan ready'], ['confirmed', 'Confirmed']]],
@@ -706,7 +730,7 @@ function render() {
   if (t === 'incidents' && !INC) loadIncidents();
   if (t === 'qa') { if (!P) loadPilots(); const pid = qaPilot(); if (pid && (!QA || QA.id !== pid)) loadQa(pid); }
   if (t === 'text') textTab();
-  if (t === 'rodo') { rodoPreview?.destroy(); rodoPreview = null; rodoTab(); } else if (rodoPreview) { rodoPreview.destroy(); rodoPreview = null; }
+  if (t === 'home' && !FEED) loadFeed();
 }
 function paintRail(t, badge) {
   const label = k => TABS.find(x => x[0] === k)?.[1] || k;
@@ -754,7 +778,7 @@ function openMore(trigger, badge = {}) {
 function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
 // A new page closes any open sheet or the menu (Back and Forward too), so nothing is left over it.
-addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; if (tab() === 'home') FEED = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (['pilots', 'qa'].includes(tab())) render(); }
   catch (e) {
@@ -766,6 +790,9 @@ async function loadPilots({ throwOnFailure = false } = {}) {
 let dashBound = false;
 function bind() {
   $('hm-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
+  $('fd-closed')?.addEventListener('click', e => feedClosedSheet(e.currentTarget));
+  $('fd-all')?.addEventListener('click', () => feedSet(FEED.cards.filter(c => !c.closed_at).map(c => c.id), false));
+  $('dash').querySelectorAll('[data-feed-close]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedClose], false)));
   if ($('bill')) { bindBill(); if (!BILL) loadBill(); }
   $('dash').querySelectorAll('[data-queue]').forEach(form => {
     form.addEventListener('submit', event => {
@@ -784,15 +811,7 @@ function bind() {
     const limits = { monthlyUsd: $('l-m').value, dailyUsd: $('l-d').value, perOnboardingUsd: $('l-o').value, maxInterviewTurns: $('l-t').value, maxFrameworkVersions: $('l-v').value };
     action('limits', () => $('limits'), async () => { await api('/api/admin/settings', { limits }); await load({ throwOnFailure: true }); }, 'Spending limits saved.');
   });
-  $('invite')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const body = { label: $('i-label').value, name: $('i-name').value, email: $('i-email').value, theme: $('i-theme').value, budget_usd: $('i-budget').value, expires_days: $('i-days').value };
-    // Say so on the button itself: the status line is at the top of the page, out of view from this form.
-    const button = e.target.querySelector('button[type="submit"]');
-    if (button) button.textContent = 'Creating invite…';
-    action('invite-manual', () => $('invite'), () => createInvite(body), inviteResult, 'Creating invite…')
-      .finally(() => { const b = $('invite')?.querySelector('button[type="submit"]'); if (b) b.textContent = 'Create invite'; });
-  });
+  $('req-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
   // #dash stays in the page between renders, so its listeners are attached once only.
   if (dashBound) return;
   dashBound = true;
@@ -813,6 +832,9 @@ function bind() {
   });
   $('dash').addEventListener('click', async e => {
     const t = e.target.closest('button');
+    // A whole onboarding row opens it, not only its name.
+    const row = !t && !e.target.closest('a, input, select, textarea, summary') && e.target.closest('tr[data-open]');
+    if (row && !getSelection().toString()) { action(`view-${row.dataset.open}`, row, () => viewSession(row.dataset.open, row.querySelector('[data-view]')), '', 'Loading business details…'); return; }
     if (!t) return;
     if (t.dataset.queuePage) { queueState(t.dataset.queuePage).page += Number(t.dataset.offset); render(); $('dash').querySelector('.adm-queue input')?.focus(); return; }
     if (t.dataset.queueClear) { const state = queueState(t.dataset.queueClear); Object.assign(state, { q: '', status: 'all', page: 1, record: '' }); history.replaceState(null, '', `#${tab()}`); render(); return; }
@@ -1007,7 +1029,7 @@ function deleteOnboarding(id, code, name, button, fromDialog = false) {
   const typed = prompt(`Permanently delete “${name}” (${code}) and its whole workspace: answers, plan, pilot, business records and sign-in. Its AI cost is kept. This cannot be undone.\n\nType the code ${code} to delete:`);
   if (typed === null) return;
   if (typed.trim().toUpperCase() !== String(code).toUpperCase()) { alert('The code did not match. Nothing was deleted.'); return; }
-  action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
+  action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); P = null; await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
 }
 $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
 document.addEventListener('keydown', e => {

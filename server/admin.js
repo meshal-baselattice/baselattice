@@ -22,6 +22,7 @@ import { installAdminRodoRoutes } from './admin-rodo.js';
 import { installChallengeRoutes } from './admin-challenges.js';
 import { installResearchRoutes } from './admin-research.js';
 import { installStudentAdminRoutes } from './admin-students.js';
+import { installFeedRoutes } from './admin-feed.js';
 export { needAdmin };
 
 /* ---------- AI cost per customer ----------
@@ -205,6 +206,7 @@ export function installAdminRoutes({ app }) {
   installChallengeRoutes({ app, needAdmin });
   installResearchRoutes({ app, needAdmin });
   installStudentAdminRoutes({ app, needAdmin });
+  installFeedRoutes({ app, needAdmin });
   installAdminRodoRoutes({ app, needAdmin, anthropicCost });
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
@@ -381,7 +383,7 @@ function installPilotAdminRoutes({ app }) {
       if (!pilot) continue;
       const login = await ensurePilotLogin(pilot);
       rows.push({
-        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status,
+        id: pilot.id, businessName: pilot.businessName, ownerEmail: pilot.ownerEmail, status: pilot.status, inviteCode: s.invite_code || '',
         project: pilot.project?.name || '', startDate: pilot.project?.startDate || null, endDate: pilot.project?.endDate || null,
         createdAt: pilot.createdAt, updatedAt: pilot.updatedAt, progress: pilotView(pilot).progress, login: loginView(login, baseUrl(req)),
         credits: await store.assistantCredits(pilot.id).then(c => c && { left: Math.max(0, c.left), granted: c.granted, used: c.used, requestedAt: c.requested_at || null }),
