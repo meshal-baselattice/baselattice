@@ -54,6 +54,9 @@ export const TYPES = {
   price_list: { name: T(80, true), discount: N(), notes: T(500) },
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
   reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
+  // The daily stand-up: one per person per day (the owner's has no memberId). Teammates write theirs
+  // through /api/pilot/member/standup (team.js); the owner through the record routes.
+  standup: { date: D(true), done: T(1000), today: T(1000), stuck: T(1000), name: T(120), memberId: REF('member') },
   // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
   requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question', 'rule', 'document', 'data_source', 'integration'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed', 'deferred'], 'agreed'), source: T(20), aside: T(300), why: T(300) },
   change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
