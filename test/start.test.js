@@ -160,3 +160,18 @@ test('a plan begun from Start can be approved and opens the workspace', async ()
   assert.equal(link.status, 200, 'Open my workspace asks for a fresh link');
   assert.equal(link.body.pilot.ownerEmail, 'huda.start@example.com');
 });
+
+test('an owner whose workspace came from an invitation, with no sign-in email saved, still gets a code', async () => {
+  const { id } = await store.createSession(store.randomToken(), 'TEST-CODE', 'Invited Toys');
+  await store.createPilot(id, { id, businessName: 'Invited Toys', ownerEmail: 'Omar@Example.com', actions: [], roles: [], signals: [], measures: [], revision: 1, taskModelVersion: 1 });
+  await store.indexPilotEmail(await store.getPilot(id));
+  assert.equal(await store.getPilotLogin(id), null);
+  const other = client();
+  const sent = (await other('/api/session/signin/code', { email: 'omar@example.com' })).body;
+  assert.ok(sent.devCode, 'a code is made for the invitation email');
+  const signed = (await other('/api/session/signin/verify', { email: 'omar@example.com', code: sent.devCode })).body;
+  assert.equal(signed.workspace, true);
+  assert.equal((await store.getPilotLogin(id)).email, 'omar@example.com');
+  // Any other address still gets the same quiet answer and no code.
+  assert.equal((await other('/api/session/signin/code', { email: 'someone-else@example.com' })).body.devCode, undefined);
+});
