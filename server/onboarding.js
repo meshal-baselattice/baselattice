@@ -365,7 +365,10 @@ export function installOnboardingRoutes({ app }) {
     const id = await store.sessionIdForEmail(email).catch(() => null);
     const s = id ? await store.getSession(id) : null;
     const login = s ? await store.getPilotLogin(id).catch(() => null) : null;
-    if (!s || login?.email !== email) return res.json({ sent: true });
+    // The sign-in email, or the owner email the invitation registered (a workspace opened from its
+    // invitation link has no sign-in email saved yet, and its owner could not get a code).
+    const pilot = s && !login?.email ? await store.getPilot(id).catch(() => null) : null;
+    if (!s || (login?.email !== email && pilot?.ownerEmail?.toLowerCase() !== email)) return res.json({ sent: true });
     const out = await sendCode(req, { s, purpose: 'signin', email, name: s.owner_name });
     res.status(out.status || 200).json(out.body);
   }));
@@ -378,7 +381,8 @@ export function installOnboardingRoutes({ app }) {
     const result = s ? await checkCode(s, 'signin', email, req.body?.code) : 'expired';
     if (result !== 'ok') return res.status(400).json({ error: CODE_PROBLEM[result], problem: result });
     const login = (await store.getPilotLogin(id).catch(() => null)) || {};
-    if (!login.emailVerifiedAt) await store.updatePilotLogin(id, { emailVerifiedAt: new Date().toISOString() });
+    // The code proved the email: keep it as the sign-in email when none was saved (invitation owners).
+    if (!login.emailVerifiedAt || !login.email) await store.updatePilotLogin(id, { ...(!login.email && { email }), ...(!login.emailVerifiedAt && { emailVerifiedAt: new Date().toISOString() }) });
     return finishSignIn(req, res, id);
   }));
 
