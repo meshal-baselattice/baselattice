@@ -983,7 +983,7 @@ function newClientSheet(trigger) {
       <label class="nc-f"><span>Their first name</span><input id="nc-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
       <label class="nc-f"><span>Their email</span><input id="nc-email" type="email" maxlength="200" placeholder="Optional: we email the link for you" autocomplete="off"></label>
       <details class="nc-more"><summary>More options</summary>
-        <label class="nc-f"><span>Email message</span><select id="nc-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option></select></label>
+        <label class="nc-f"><span>Email message</span><select id="nc-theme"><option value="request">Approved request</option><option value="friends">Friends and family</option><option value="call">After a call</option></select></label>
         <label class="nc-f"><span>AI budget (US$)</span><input id="nc-budget" type="number" min="0" step="0.5" placeholder="Default"></label>
         <label class="nc-f"><span>Link works for (days)</span><input id="nc-days" type="number" min="1" value="30"></label>
       </details>

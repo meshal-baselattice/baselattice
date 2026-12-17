@@ -104,8 +104,9 @@ async function send({ to, subject, text, html, replyTo }) {
 }
 
 /* Invite emails. theme "request": someone asked for a code and we approved it.
-   theme "friends": a personal invite to friends and family supporting us as a startup. */
-export const INVITE_THEMES = ['request', 'friends'];
+   theme "friends": a personal invite to friends and family supporting us as a startup.
+   theme "call": business owners Meshal spoke to after they watched the video (Mira's dress). */
+export const INVITE_THEMES = ['request', 'friends', 'call'];
 
 export function renderInvite({ name, business, code, link, expiresAt, theme = 'request', site }) {
   const until = expiryLabel(expiresAt);
@@ -117,6 +118,67 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
   const how = 'Start by telling Rodo about your business: what you sell, who buys from you and how a normal order runs. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
   const saved = 'The answers you send are saved. Keep the private planning link shown in your conversation so you can return later.';
   const access = 'Your plan and workspace are free during early access. No payment details needed.';
+
+  if (theme === 'call') {
+    const title = 'Welcome to Rodo.';
+    const preheader = 'Your personal invitation link, and how to get started in about 10 minutes.';
+    const does = [
+      ['Talk it through in your own words.', 'No forms or templates. Just explain what’s happening in your business.'],
+      ['Get a draft plan.', 'Rodo turns the conversation into priorities, risks, next actions and who does what.'],
+      ['Work through hard decisions.', 'Rodo lays out the options and you make the call.'],
+      ['Stay in control.', 'Nothing in your plan is final until you approve it.'],
+      ['Keep track as things change.', 'Everything stays in one place, so you and your team always know what’s next.'],
+    ];
+    const steps = [
+      'Open your invitation link and confirm your code to begin.',
+      'Start a conversation with Rodo about the one thing on your mind right now, whether that’s a launch, a busy season, hiring, or a problem you keep putting off.',
+      'Review the draft plan Rodo prepares. Change anything you like, then approve it.',
+    ];
+    const head = t => `<p class="ink" style="margin:26px 0 10px;font-size:16px;font-weight:600;color:${INK}">${esc(t)}</p>`;
+    const text = `${hi}
+
+Thank you for the call, and for choosing to onboard to Rodo. It means a lot that the story of Mira’s dress made you think of your own business.
+
+Here’s your personal invitation:
+Your code: ${code}
+Open your invitation: ${link}
+${expiry} Keep your code private.${appText()}
+
+WHAT RODO WILL DO FOR YOU
+Rodo is your business assistant for planning, deciding and staying organised. Like Mira in the video, you can:
+${does.map(([b, t]) => `- ${b} ${t}`).join('\n')}
+
+GETTING STARTED (ABOUT 10 MINUTES)
+${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}
+
+FREE DURING EARLY ACCESS
+Rodo is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.
+
+A small note: Rodo uses AI and can make mistakes, so you always have the final say on every decision.
+
+We’re excited to work alongside you. Let’s build your business’s success together, one clear plan at a time.
+
+Warm regards,
+Meshal
+Founder, Baselattice
+baselattice.com${textFooter(site)}`;
+    const html = wrap({ site, title, preheader, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">Thank you for the call, and for choosing to onboard to ${rodo}. It means a lot that the story of Mira’s dress made you think of your own business.</p>
+<p class="tx" style="${P};margin-bottom:8px">Here’s your personal invitation:</p>
+${codeBlock(code, link, expiry, 'Open your invitation')}
+${appHtml()}${head('What Rodo will do for you')}
+<p class="tx" style="${P}">${rodo} is your business assistant for planning, deciding and staying organised. Like Mira in the video, you can:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${does.map(([b, t]) => `<tr><td valign="top" class="rd" style="width:18px;padding:0 0 10px;font-size:15px;line-height:1.7;color:${ACCENT}">&bull;</td><td class="tx" style="padding:0 0 10px;font-size:15px;line-height:1.7;color:${TEXT}">${strong(b)} ${esc(t)}</td></tr>`).join('')}</table>
+${head('Getting started (about 10 minutes)')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${steps.map((t, i) => `<tr><td valign="top" class="rd" style="width:24px;padding:0 0 10px;font-size:15px;line-height:1.7;font-weight:600;color:${ACCENT}">${i + 1}.</td><td class="tx" style="padding:0 0 10px;font-size:15px;line-height:1.7;color:${TEXT}">${esc(t)}</td></tr>`).join('')}</table>
+${head('Free during early access')}
+<p class="tx" style="${P}">${rodo} is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.</p>
+<p class="mu" style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:${MUTE}">A small note: Rodo uses AI and can make mistakes, so you always have the final say on every decision.</p>
+<p class="tx" style="${P}">We’re excited to work alongside you. Let’s build your business’s success together, one clear plan at a time.</p>
+<p class="tx" style="margin:0;font-size:15px;line-height:1.7;color:${TEXT}">Warm regards,<br>${strong('Meshal')}<br><span class="mu" style="color:${MUTE}">Founder, Baselattice</span><br><a href="${esc(site)}" class="lnk" style="color:${ACCENT};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>` });
+    return { subject: 'Welcome to Rodo, your invitation is inside', preheader, text, html };
+  }
 
   if (theme === 'friends') {
     const title = 'Help us shape Rodo.';
