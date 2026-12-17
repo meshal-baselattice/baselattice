@@ -181,15 +181,18 @@
     const pday = D.programme.day, over = !t.done_at && t.day < pday;
     return `<li class="task ${t.done_at ? 'done' : ''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done_at ? 'checked' : ''} aria-label="Done: ${esc(t.title)}">
       <div><div class="t-title">${esc(t.title)}</div>${t.detail ? `<div class="t-detail">${nl(t.detail)}</div>` : ''}
-      ${!compact && (over || t.source === 'self') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}</div>` : ''}</div>
+      ${!compact && (over || t.source === 'self' || t.source === 'rodo') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}${t.source === 'rodo' ? '<span class="chip">From Rodo</span>' : ''}</div>` : ''}</div>
       ${!compact && t.source === 'self' ? `<button class="linkbtn" type="button" data-task-rm="${esc(t.id)}" aria-label="Remove">Remove</button>` : '<span></span>'}</li>`;
   }
   function todayTasks() {
     const pday = D.programme.day;
     const list = D.tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at));
     const done = list.filter(t => t.done_at).length;
+    // Every task up to today ticked: Rodo hands out the next one from the area's list.
+    const allDone = pday > 0 && done === list.length && D.next_tasks_left > 0;
     return `<section class="card"><div class="card-h"><h2>Today’s tasks</h2><span class="sub">${done}/${list.length} done</span></div>
-      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Add what you are working on.' : 'Your programme has not started yet.'}</p>`}
+      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Ask Rodo for a task, or add what you are working on.' : 'Your programme has not started yet.'}</p>`}
+      ${allDone ? `<div class="add-row" style="align-items:center;justify-content:space-between"><span class="sub">${list.length ? 'All done. ' : ''}Rodo has your next task ready.</span><button class="btn wine sm" type="button" id="next-task">Next task from Rodo</button></div>` : ''}
       <form class="add-row" id="add-task"><input type="text" name="title" maxlength="200" placeholder="Add a task for today" required><button class="btn ghost sm" type="submit">Add</button></form></section>`;
   }
   function notStarted() {
@@ -474,7 +477,7 @@
       v = next; cancelled = false; hideCard();
       const src = D.media + v.id, i = D.videos.indexOf(v), n = nextOf(v);
       lastSaved = v.progress?.seconds || 0;
-      $('v-eyebrow').textContent = `Onboarding · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
+      $('v-eyebrow').textContent = `${v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
       $('dialog-title').textContent = v.title;
       $('v-summary').textContent = v.summary;
       $('v-chapters').innerHTML = (v.chapters || []).map(c => `<li><button type="button" data-at="${c.start}">${clock(c.start)} ${esc(c.title)}</button></li>`).join('');
@@ -600,6 +603,9 @@
         const r = await api('/api/student/clock', { action: b.dataset.clock }); D.today = { ...D.today, ...r.today }; render();
       }, { in: 'Clocked in. Now your standup with Rodo.', lunch_out: 'Enjoy your lunch. Back in an hour.', lunch_in: 'Welcome back.', out: 'Clocked out. See you tomorrow!' }[b.dataset.clock])));
       wireChat('standup'); wireChat('eod'); wireTasks();
+      $('next-task')?.addEventListener('click', e => act('next-task', e.currentTarget, async () => {
+        const r = await api('/api/student/tasks/next', {}); D.tasks.push(r.task); D.next_tasks_left = Math.max(0, (D.next_tasks_left || 1) - 1); render();
+      }, 'Rodo added your next task.'));
       $('add-task')?.addEventListener('submit', e => {
         e.preventDefault();
         const title = e.target.title.value;

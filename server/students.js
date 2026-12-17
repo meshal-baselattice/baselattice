@@ -13,7 +13,8 @@
      STUDENT_EMAIL / <sha256 email>    which student an email belongs to
      STUDENT_LINK / <sha256 token>     single-use invite link (expires through TTL)
      ST#<id> / DAY#<yyyy-mm-dd>        that day: clock times, standup chat and summary, end-of-day note
-     ST#<id> / TASK#<task id>          a task on a programme day (1 = joining day, working days only)
+     ST#<id> / TASK#<task id>          a task on a programme day (1 = joining day, working days only);
+                                       plan_key when Rodo gave it from NEXT_TASKS
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
@@ -26,8 +27,8 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
-import { VIDEOS } from './students-videos.js';
+import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
 import { issueOffer, sendDayThanks, readDocToken, documentFor, docLink } from './students-docs.js';
@@ -198,7 +199,7 @@ export async function clock(id, action) {
 /* ---------- tasks ---------- */
 const TASK_FIELDS = { title: 200, detail: 2000 };
 export async function putTask(id, t) {
-  const task = { id: t.id || newId(), day: Math.max(1, Math.min(400, Math.floor(Number(t.day) || 1))), title: text(t.title, 200), detail: text(t.detail, 2000), source: t.source || 'admin', created_at: t.created_at || nowIso(), ...(t.done_at && { done_at: t.done_at }) };
+  const task = { id: t.id || newId(), day: Math.max(1, Math.min(400, Math.floor(Number(t.day) || 1))), title: text(t.title, 200), detail: text(t.detail, 2000), source: t.source || 'admin', created_at: t.created_at || nowIso(), ...(t.done_at && { done_at: t.done_at }), ...(t.plan_key && { plan_key: text(t.plan_key, 60) }) };
   if (!task.title) fail(400, 'Give the task a title.');
   await kv.put({ pk: `ST#${id}`, sk: `TASK#${task.id}`, ...task });
   return task;
@@ -216,6 +217,17 @@ export async function editTask(id, tid, b) {
   return strip(await kv.update(`ST#${id}`, `TASK#${tid}`, { set, remove: 'done' in b && !b.done ? ['done_at'] : [] }, [{ exists: true }]));
 }
 export const deleteTask = (id, tid) => kv.del(`ST#${id}`, `TASK#${tid}`);
+/* Rodo gives the next task: once every task planned up to today is ticked, the first task from the
+   area's NEXT_TASKS list the student has not had yet goes on today. No AI call, so no AI cost. */
+export async function nextTask(s) {
+  const pday = Math.max(1, programmeDay(s.join_date)), tasks = await listTasks(s.id);
+  const open = tasks.filter(t => t.day <= pday && !t.done_at);
+  if (open.length) fail(409, `Finish today’s tasks first. Still open: ${open.map(t => `“${t.title}”`).slice(0, 3).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}.`);
+  const had = new Set(tasks.map(t => t.plan_key).filter(Boolean));
+  const next = (NEXT_TASKS[s.track] || []).find(t => !had.has(t.key));
+  if (!next) fail(404, 'Rodo has no more tasks in the list. Say what you would like to work on in your end-of-day note, and the team will add more.');
+  return putTask(s.id, { title: next.title, detail: next.detail, day: pday, source: 'rodo', plan_key: next.key });
+}
 
 /* ---------- log: bugs, reels, tech notes ---------- */
 export function readLogFields(track, b, { partial = false } = {}) {
@@ -251,7 +263,9 @@ export const mediaBase = async () => (await store.getSetting('students_media', n
    student is never stuck. Stored at ST#<id>/VCHECK#<video>. */
 const CHECK_TRIES = 3;
 export const videoChecks = async id => Object.fromEntries((await kv.query(`ST#${id}`, { begins: 'VCHECK#', consistent: true })).map(strip).map(c => [c.video, c]));
-export const videoLocked = (i, checks) => i > 0 && !checks[VIDEOS[i - 1].id]?.done_at;
+/* A video opens when Rodo's check-in on the one before it is done. One already talked through stays
+   open even if a video is put in before it later (a new area video), so nobody is locked out of their past. */
+export const videoLocked = (i, checks, list) => i > 0 && !checks[list[i - 1].id]?.done_at && !checks[list[i].id]?.done_at;
 export const checkOpener = (s, v) => `Nice, you finished “${v.title}”. In your own words, what did you take from it? Two or three sentences is plenty.`;
 const checkSchema = {
   type: 'object',
@@ -280,7 +294,7 @@ function mockCheck(v, answer, tries) {
   return { message: `You're on the right track. The main point: ${v.summary} You can go on to the next video.`, done: true, verdict: 'partly' };
 }
 export async function checkTurn(s, vid, message) {
-  const i = VIDEOS.findIndex(x => x.id === vid), v = VIDEOS[i];
+  const v = videosFor(s.track).find(x => x.id === vid);
   if (!v) fail(404, 'Unknown video.');
   const watched = strip(await kv.get(`ST#${s.id}`, `VIDEO#${v.id}`, { consistent: true }));
   if (!watched?.done_at) fail(400, 'Watch the video to the end first.');
@@ -335,7 +349,7 @@ function chatSystem(mode, s, ctx) {
 Their area: ${t.name}. What the area is for: ${t.purpose}
 This week's goal: ${t.outcome}
 
-How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
+${mode === 'standup' ? 'In the standup, help them pick today’s most important task first and say what “done” looks like for it. If they say they will finish early, tell them to press “Next task from Rodo” on the Today page when every task is ticked.\n' : ''}How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
 Cover these, in order: ${Object.values(m.fields).join('; ')}.
 When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words (an empty blocker becomes "None"). Until then done is false and every summary field is an empty string.
 ${mode === 'eod' ? 'The end-of-day note is due by 4:30 pm. Encourage them to name what they learned, not only what they did.' : ''}
@@ -417,7 +431,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, videos: VIDEOS.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks) })), readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -499,6 +513,7 @@ export function installStudentRoutes({ app }) {
     const pday = Math.max(1, programmeDay(req.student.join_date));
     return { task: await putTask(req.student.id, { title: req.body?.title, detail: req.body?.detail, day: req.body?.day || pday, source: 'self' }) };
   }));
+  app.post('/api/student/tasks/next', needStudent, send(async req => ({ task: await nextTask(req.student) })));
   app.post('/api/student/tasks/:tid', needStudent, send(async req => {
     const t = await getTask(req.student.id, req.params.tid);
     if (!t) fail(404, 'Task not found.');
@@ -534,9 +549,9 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/videos/:vid/check', needStudent, send(async req => ({ check: await checkTurn(req.student, req.params.vid, req.body?.message) })));
 
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
-    const i = VIDEOS.findIndex(x => x.id === req.params.vid), v = VIDEOS[i];
+    const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];
     if (!v) fail(404, 'Unknown video.');
-    if (i > 0 && videoLocked(i, await videoChecks(req.student.id))) fail(400, `First tell Rodo what you understood from “${VIDEOS[i - 1].title}”.`);
+    if (videoLocked(i, await videoChecks(req.student.id), list)) fail(400, `First tell Rodo what you understood from “${list[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const seconds = Math.max(cur.seconds || 0, Math.min(v.seconds, Math.floor(Number(req.body?.seconds) || 0)));
     const done = req.body?.done === true || cur.done_at || seconds >= v.seconds - 5;
