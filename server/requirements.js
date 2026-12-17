@@ -64,7 +64,7 @@ export const SYSTEMS = {
     ['team', 'Team and access', 'who owns which customers, what managers see, approvals on discounts'],
     ['files', 'Sample files and data to bring in', 'a lead or contact sheet, a quote PDF, a customer list export'],
   ] },
-  projects: { label: 'Projects and tasks', note: 'Projects, milestones, site work and billing', topics: [
+  projects: { label: 'Projects and tasks', note: 'Projects, milestones, deliverables and billing', topics: [
     ['projects', 'How a project runs', 'one project from enquiry to handover, how many run at once, who leads each'],
     ['milestones', 'Milestones and billing', 'stages, who approves a stage, milestone payments, variations and extras'],
     ['site', 'Tasks and site work', 'who gives out tasks, site photos and daily reports, materials and subcontractors'],
@@ -232,6 +232,7 @@ How each turn works:
 - If the owner asks a side question, answer it in a sentence and return to the open point. If they change priority, acknowledge it; the pending point stays in the list as an open_question.
 - Stop asking once the current point is clear; do not ask for detail only to keep the interview going.
 - Every business is different. Never assume they hold stock, buy from suppliers, sell to other businesses (B2B) or need an ERP unless they said so. If the current topic does not fit this business, or the owner says it does not apply, do not ask about it: set topic_done true, say in a few words that it does not apply to them, and ask the first question of the next topic. Build every question on what they said, not on a standard checklist.
+- When the owner asks a research question (which AI or other tools to use, what they cost, whether BaseLattice or Rodo could do something new, how other companies do it), never say you are not sure "Rodo" can do it and never speak of yourself in the third person. Say it is a good question for the BaseLattice AI team, that you have noted it for them, and that they will look into it and come back to them once they are set up (no date). Add it as an open_question requirement titled "Question for the BaseLattice team: …", then carry on with the current topic.
 - A file's name may not describe what is inside. Describe what you actually see in it and never ask them to send it again because the name and the contents differ. If the owner says they have no other files, accept it and close the topic.
 - What BaseLattice can build today, so you never promise more: ${registryForPrompt()}. Modules are records with these field kinds only: ${FIELD_TYPES.join(', ')}; lists can show counts and sums of a money or number field. There are no photo or file fields, no line-item tables inside a record, no calculated fields or formulas, no approval steps, no messages sent by themselves and no timed jobs or phone pushes. Only say something "can be set up today" when it fits these. Anything else, say plainly that the BaseLattice team must build it and confirm it before the build; never say it is standard or ready. Note it as a requirement whose details start with "Needs the team:".
 - When the owner asks about AI images or video, or posting to social networks, do not stop at "not available". Help them choose and prepare, from these notes:
