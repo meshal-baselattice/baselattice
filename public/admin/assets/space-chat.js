@@ -100,6 +100,8 @@
     if (!scroll) n.scrollTop = keep;   // a decision repaints in place, it does not jump to the top
     bindThread(c);
     paintBelow(c);
+    if (c.$('rc-title')) c.$('rc-title').textContent = title();
+    c.onPaint?.();
     // Only the messages scroll; the header and the message box stay put.
     if (scroll) requestAnimationFrame(() => n.scrollTo({ top: n.scrollHeight, behavior: 'smooth' }));
   }
@@ -114,6 +116,11 @@
     b.querySelectorAll('[data-say]').forEach(x => x.addEventListener('click', () => send(c, x.dataset.say)));
   }
   // Home repaints only the start screen's What's new card (the chat itself is left alone).
+  // The chat's name: its first message, like ChatGPT. Rodo's state for his card: Thinking, Listening, Ready.
+  const title = () => { const t = (S.messages || []).find(m => m.role === 'me' && m.text)?.text || ''; return t ? (t.length > 48 ? `${t.slice(0, 46).trim()}…` : t) : 'New conversation'; };
+  const status = () => S.sending ? 'Thinking' : rec ? 'Listening' : 'Ready';
+  async function openChat(c, id) { stopTalk(); S.messages = (await c.api(`/api/admin/rodo/chats/${encodeURIComponent(id)}/open`, {})).messages; S.error = null; paint(c); }
+  async function newChat(c) { stopTalk(); S.messages = (await c.api('/api/admin/rodo/clear', {})).messages; S.error = null; paint(c); }
   const repaintHome = c => { if (c.home && S.messages && !S.messages.length && !S.sending) paint(c, { scroll: false }); };
 
   async function load(c) {
@@ -264,7 +271,7 @@
     r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
     const before = box.value.trim() ? `${box.value.trim()} ` : '';
     const hint = box.placeholder;
-    const on = yes => { mic.classList.toggle('on', yes); mic.setAttribute('aria-pressed', String(yes)); mic.setAttribute('aria-label', yes ? 'Stop talking' : 'Talk'); box.placeholder = yes ? 'Listening… tap the mic to stop' : hint; };
+    const on = yes => { setTimeout(() => c.onPaint?.()); mic.classList.toggle('on', yes); mic.setAttribute('aria-pressed', String(yes)); mic.setAttribute('aria-label', yes ? 'Stop talking' : 'Talk'); box.placeholder = yes ? 'Listening… tap the mic to stop' : hint; };
     r.off = () => on(false);
     r.onresult = e => {
       if (rec !== r) return;
@@ -281,13 +288,14 @@
   }
 
   (window.ADMIN_SPACES ||= []).push({
-    key: 'chat', label: 'Rodo', order: -10, repaintHome,
+    key: 'chat', label: 'Rodo', order: -10, repaintHome, title, status, openChat, newChat, suggestions: SUGGEST, say: (c, t) => send(c, t),
     leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
     render: c => `<div class="rc${c.home ? ' rc-home' : ''}">
       <div class="rc-top">${c.panel || c.home ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true">${c.home ? '<img class="rc-body-pic" src="/admin/assets/rodo-bunny.webp" alt="Rodo" width="373" height="520">' : '<img class="rc-av" src="/admin/assets/rodo-bunny-fab.png" alt="" width="192" height="192">'}</div>
         <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
         <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
+      ${c.home ? `<div class="rc-head"><h1 id="rc-title">${c.esc(title())}</h1><p>Talking with Rodo · he asks before changing anything</p></div>` : ''}
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
       <div class="rc-dock"><div class="rc-pic" id="rc-pic" hidden></div><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
         <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo anything">${c.esc(S.draft)}</textarea>

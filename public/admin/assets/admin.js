@@ -348,6 +348,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-news
 const homeCtx = () => ({ ...ctx, home: true, homeExtra: newsStack });
 let homeOn = false; // Home's chat is on screen (render keeps it instead of redrawing it)
 
+
 const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
 const greetingNow = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const PAGES = {
@@ -728,7 +729,10 @@ function render() {
   if (tab() === 'chat') history.replaceState(null, '', `#${HOME}`);
   const t = tab();
   // Home is Rodo's chat, always underneath. It is drawn once; later only the badges and What's new change.
-  if (!homeOn) { $('home-layer').innerHTML = chatSpace().render(homeCtx()); $('home-layer').hidden = false; chatSpace().mount(homeCtx()); homeOn = true; }
+  if (!homeOn) {
+    $('home-layer').innerHTML = chatSpace().render(homeCtx());
+    $('home-layer').hidden = false; chatSpace().mount(homeCtx()); homeOn = true;
+  }
   else chatSpace()?.repaintHome?.(homeCtx());
   if (!FEED) loadFeed();
   document.body.classList.toggle('on-home', t === 'home');
@@ -760,6 +764,7 @@ function render() {
   $('win').hidden = false; $('win-title').textContent = labelOf(t);
   if (opening) { $('win').classList.remove('win-in'); void $('win').offsetWidth; $('win').classList.add('win-in'); }
   $('dash').innerHTML = `<div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
+  shortLede();
   Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   $('dash').querySelectorAll('table').forEach(table => {
     const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim() || 'Actions');
@@ -1250,13 +1255,80 @@ function dockGroups() {
   return [RAIL.filter(k => k !== 'home' && has(k)), ...MENU_GROUPS.map(g => g[1].filter(has)), other,
     (MODS || []).filter(m => !m.hidden).map(m => `m-${m.key}`).filter(has)].filter(g => g.length);
 }
+/* Tab bar (bottom, glass, like iOS 26): Rodo (the chat), the four everyday pages and More.
+   More opens a glass sheet with every other module as an icon, in groups. Badges: things waiting;
+   a dot: that page is open or minimised. */
+const PINNED = ['home', 'clients', 'students', 'requests', 'costs'];
 function paintDock(t) {
+  paintSide(t);
   DOCK = DOCK.filter(k => k !== t && TABS.some(x => x[0] === k));
   saveDock();
-  const item = k => { const mod = (MODS || []).find(m => `m-${m.key}` === k), n = lastBadge[k];
-    return `<a class="dock-i${k === t ? ' on' : ''}" href="#${esc(k)}" title="${esc(labelOf(k))}" style="--tc:${tileColor(k)}"${k === t ? ' aria-current="page"' : ''}><span class="dock-ic">${icon(mod ? mod.icon : iconOf(k))}${n ? `<i class="dock-b">${n}</i>` : ''}</span><span class="dock-l">${esc(labelOf(k))}</span>${k === t || DOCK.includes(k) ? '<i class="dock-dot"></i>' : ''}</a>`; };
+  const pins = PINNED.filter(k => k === 'home' || TABS.some(x => x[0] === k));
+  const rest = dockGroups().flat().filter(k => !pins.includes(k));
+  const moreN = rest.reduce((a, k) => a + (Number(lastBadge[k]) || 0), 0);
+  const tabItem = k => { const on = k === t, n = lastBadge[k];
+    return `<a class="tb-i${on ? ' on' : ''}" href="#${esc(k)}" title="${esc(k === 'home' ? 'Rodo' : labelOf(k))}"${on ? ' aria-current="page"' : ''}><span class="tb-ic">${icon(k === 'home' ? 'chat' : iconOf(k))}${n ? `<i class="tb-b">${n}</i>` : ''}</span><span class="tb-l">${esc(k === 'home' ? 'Rodo' : labelOf(k))}</span>${k !== 'home' && DOCK.includes(k) ? '<i class="tb-dot"></i>' : ''}</a>`; };
+  const moreOn = !pins.includes(t);
   $('dock').hidden = false;
-  $('dock').innerHTML = dockGroups().map(g => g.map(item).join('')).join('<span class="dock-sep" aria-hidden="true"></span>');
+  $('dock').classList.add('tabbar');
+  $('dock').innerHTML = pins.map(tabItem).join('')
+    + `<button class="tb-i tb-more${moreOn ? ' on' : ''}" type="button" id="tb-more" aria-haspopup="dialog" title="All modules"><span class="tb-ic">${icon('more')}${moreN ? `<i class="tb-b">${moreN}</i>` : ''}</span><span class="tb-l">${moreOn && t !== 'home' ? esc(labelOf(t)) : 'More'}</span>${rest.some(k => DOCK.includes(k)) ? '<i class="tb-dot"></i>' : ''}</button>`;
+  $('tb-more').onclick = e => openModules(e.currentTarget);
+}
+/* A page's intro shows two lines; "More" opens the rest (most pages explain themselves in a paragraph). */
+function shortLede() {
+  const page = $('dash').querySelector('.adm-page');
+  const p = page && [...page.children].slice(0, 4).find(n => n.matches('p.sub') && n.textContent.length > 90);
+  if (!p) return;
+  p.classList.add('lede');
+  requestAnimationFrame(() => {
+    if (p.scrollHeight <= p.clientHeight + 2) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lede-more'; b.textContent = 'More';
+    b.onclick = () => { const open = p.classList.toggle('open'); b.textContent = open ? 'Less' : 'More'; };
+    p.after(b);
+  });
+}
+/* Computers: a normal admin sidebar on the left, every page listed in its group. */
+function paintSide(t) {
+  const has = k => k === 'home' || TABS.some(x => x[0] === k);
+  const item = k => { const n = lastBadge[k], mod = (MODS || []).find(m => `m-${m.key}` === k);
+    return `<a class="sd-i${k === t ? ' on' : ''}" href="#${esc(k)}"${k === t ? ' aria-current="page"' : ''}>${icon(k === 'home' ? 'chat' : mod ? mod.icon : iconOf(k))}<span>${esc(k === 'home' ? 'Ask Rodo' : labelOf(k))}</span>${n ? `<i class="sd-b">${n}</i>` : ''}</a>`; };
+  const listed = new Set([...PINNED, ...MENU_GROUPS.flatMap(g => g[1])]);
+  const main = [...PINNED, ...RAIL.filter(k => !PINNED.includes(k) && k !== 'home')].filter(has);
+  main.forEach(k => listed.add(k));
+  const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && k !== 'chat' && !k.startsWith('m-'));
+  const mods = (MODS || []).filter(m => !m.hidden).map(m => `m-${m.key}`).filter(has);
+  const groups = [['', main], ...MENU_GROUPS.map(([n, ks]) => [n, ks.filter(k => has(k) && !main.includes(k))]), ['Other', other], ['Your modules', mods]].filter(g => g[1].length);
+  $('side').hidden = false;
+  $('side-nav').innerHTML = groups.map(([n, ks]) => `${n ? `<p class="sd-k">${esc(n)}</p>` : ''}${ks.map(item).join('')}`).join('');
+}
+/* More: every other page as a simple tile (its name, a small coloured icon), like the ChatGPT app,
+   with a search box. The everyday pages are in the bar. */
+function openModules(trigger) {
+  const t = tab();
+  const keys = [...new Set(dockGroups().flat().filter(k => !PINNED.includes(k)))];
+  const tile = k => { const mod = (MODS || []).find(m => `m-${m.key}` === k), n = lastBadge[k];
+    return `<a class="mt${k === t ? ' on' : ''}" href="#${esc(k)}" data-more data-name="${esc(labelOf(k).toLowerCase())}" style="--tc:${tileColor(k)}"><b>${esc(labelOf(k))}</b><span class="mt-ic">${icon(mod ? mod.icon : iconOf(k))}</span>${n ? `<i class="mt-b">${n}</i>` : ''}${DOCK.includes(k) ? '<i class="mt-dot" title="Minimised"></i>' : ''}</a>`; };
+  const hidden = (MODS || []).filter(m => m.hidden);
+  openDialog(`<div class="ms"><h2 id="dialog-title" class="sr">All pages</h2><button class="sr" id="close" type="button">Close</button>
+    <div class="mt-grid" id="mt-grid">${keys.map(tile).join('')}</div>
+    <p class="mt-none" id="mt-none" hidden>Nothing with that name.</p>
+    ${hidden.length ? `<p class="ms-hidden">Hidden: ${hidden.map(m => `<button class="linkbtn" type="button" data-unhide="${esc(m.key)}">${esc(m.name)}</button>`).join(' · ')}</p>` : ''}
+    <p class="mt-hint">Rodo, Clients, Students, Requests and Cost are in the bar.</p>
+    <label class="mt-search"><span class="sr">Search pages</span>${icon('research')}<input id="mt-q" type="search" placeholder="Search" autocomplete="off"></label></div>`, trigger);
+  const d = $('dialog');
+  d.querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  d.querySelectorAll('.mt').forEach((a, i) => a.style.setProperty('--i', Math.min(i, 16)));
+  $('mt-q').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase(); let shown = 0;
+    d.querySelectorAll('.mt').forEach(a => { const ok = !q || a.dataset.name.includes(q); a.hidden = !ok; shown += ok; });
+    $('mt-none').hidden = shown > 0;
+  });
+  $('mt-q').addEventListener('keydown', e => { if (e.key === 'Enter') { const a = d.querySelector('.mt:not([hidden])'); if (a) { e.preventDefault(); a.click(); location.hash = a.getAttribute('href'); } } });
+  d.querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
+    await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
+    await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
+  }, 'The module is back.')));
 }
 // Mac-style magnify: icons near the pointer grow, the nearest most. Mouse only (not touch).
 $('dock').addEventListener('mousemove', e => {
@@ -1290,6 +1362,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('win').
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); btn.focus(); } });
   $('prof-out').addEventListener('click', () => { show(false); $('logout').click(); });
 }
+$('side-me').addEventListener('click', () => { if (confirm('Sign out of the admin?')) $('logout').click(); });
 $('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
 /* ---------- Incidents (review queue) and QA review (delivery checks per workspace) ---------- */
 let INC = null, QA = null;
