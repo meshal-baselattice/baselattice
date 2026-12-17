@@ -16,7 +16,7 @@
     S.loading = true;
     try { S.data = await c.api('/api/admin/students'); S.error = null; }
     catch (e) { S.error = e.message; }
-    S.loading = false; c.render();
+    S.loading = false; if (['students', 'home'].includes(c.tab())) c.render();
   }
   const shown = () => {
     const q = S.q.toLowerCase();
@@ -24,16 +24,6 @@
       && (!q || [s.name, s.email, s.track_label].join(' ').toLowerCase().includes(q)));
   };
   const trackOpts = (c, cur) => Object.values(S.data.tracks).map(t => `<option value="${t.key}"${cur === t.key ? ' selected' : ''}>${c.esc(t.name)}</option>`).join('');
-
-  function todayCell(c, s) {
-    if (s.status !== 'active') return '<span class="sub">—</span>';
-    const t = s.today, tz = S.data.time_zone, bits = [];
-    bits.push(t.clock_in ? `In ${timeOf(t.clock_in, tz)}${t.clock_out ? ` · out ${timeOf(t.clock_out, tz)}` : ''}` : '<span class="sub">Not clocked in</span>');
-    if (t.on_lunch) bits.push('<span class="tag">On lunch</span>');
-    bits.push(`<span class="tag">${t.standup ? '✓' : '·'} Standup</span>`, `<span class="tag">${t.eod ? (t.eod_late ? '✓ Note (late)' : '✓ Note') : '· Note'}</span>`);
-    if (t.blockers && !/^none\.?$/i.test(t.blockers.trim())) bits.push(`<span class="tag" title="${c.esc(t.blockers)}">Blocker</span>`);
-    return bits.join(' ');
-  }
 
   /* ---------- one student ---------- */
   function detailHtml(c, r) {
@@ -198,12 +188,7 @@
       e.preventDefault();
       c.action(`st-pay-${id}`, e.target, async () => { await c.api(url, payNow()); await again(); }, r.student.offer ? 'Pay saved. Resend the offer to send the new letter.' : 'Pay saved.');
     });
-    document.getElementById('st-delete')?.addEventListener('click', e => {
-      const typed = prompt(`Permanently delete ${s(r)} and everything stored for them (days, tasks, log, videos). This cannot be undone.\n\nType their email (${r.student.email}) to delete:`);
-      if (typed === null) return;
-      if (typed.trim().toLowerCase() !== String(r.student.email).toLowerCase()) { alert('The email did not match. Nothing was deleted.'); return; }
-      c.action(`st-del-${id}`, e.target, async () => { await c.api(url, { confirm: typed.trim() }, 'DELETE'); c.closeDialog(); await load(c); }, `${s(r)} deleted.`, 'Deleting…');
-    });
+    document.getElementById('st-delete')?.addEventListener('click', e => deleteStudentFlow(c, id, s(r), r.student.email, e.target, () => c.closeDialog()));
     document.getElementById('st-offer')?.addEventListener('click', e => c.action(`st-offer-${id}`, e.target, async () => { await c.api(`${url}/offer`, {}); await again(); }, 'Offer letter sent again.'));
     document.getElementById('st-complete')?.addEventListener('click', e => {
       if (!confirm(`${r.student.completion ? 'Write the report again and resend' : 'Complete'} ${s(r)}’s internship? Rodo writes the contribution report and the certificate is emailed to ${r.student.email}.`)) return;
@@ -213,12 +198,44 @@
     document.getElementById('st-restore')?.addEventListener('click', e => c.action(`st-restore-${id}`, e.target, async () => { await c.api(url, { status: 'active' }); await again(); }, 'Access restored.'));
   }
   const s = r => r.student.name || r.student.email;
+  function deleteStudentFlow(c, id, name, email, trigger, after) {
+    const typed = prompt(`Permanently delete ${name} and everything stored for them (days, tasks, log, videos). This cannot be undone.\n\nType their email (${email}) to delete:`);
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== String(email).toLowerCase()) { alert('The email did not match. Nothing was deleted.'); return; }
+    return c.action(`st-del-${id}`, trigger, async () => { await c.api(`/api/admin/students/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); after?.(); await load(c); }, `${name} deleted.`, 'Deleting…');
+  }
+  /* Cards: initials, name, area and where they are, the offer in burgundy (in the student's currency). */
+  const fmt = (n, cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur || 'INR', maximumFractionDigits: 0 }).format(n); } catch { return `${cur || ''} ${n}`; } };
+  const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
+  const card = (c, x) => c.entityCard({
+    kind: 'student', id: x.id, title: x.name || x.email,
+    text: [x.track_label, STATUS[x.status] || x.status, x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : ''].filter(Boolean).join(' · '),
+    cost: x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
+    note: x.offer ? 'offer' : '',
+  });
+  const grid = (c, list) => `<div class="ec-grid">${list.map(x => card(c, x)).join('')}</div>`;
 
   (window.ADMIN_SPACES ||= []).push({
+    ensure(c) { if (!S.data && !S.loading && !S.error) load(c); },
+    newStudent(c, trigger) { if (S.data) newStudentSheet(c, trigger); },
+    homeHtml(c, n) {
+      const head = `<div class="ec-head"><h2>Students</h2>${S.data ? '<button class="btn sm" type="button" data-home-new="student">New student</button>' : ''}</div>`;
+      if (S.error) return `<section class="ec-sec">${head}<p class="sub">Could not load students: ${c.esc(S.error)}</p></section>`;
+      if (!S.data) return `<section class="ec-sec">${head}<p class="sub">Loading…</p></section>`;
+      const list = order(S.data.students.filter(x => x.status !== 'ended'));
+      return `<section class="ec-sec">${head}
+        ${list.length ? grid(c, list.slice(0, n)) : '<p class="sub">No students yet.</p>'}
+        ${list.length > n ? `<button class="btn ghost ec-load" type="button" data-home-more="students">Load more (${list.length - n} more)</button>` : ''}</section>`;
+    },
+    cardAction(c, act, id, trigger) {
+      const x = (S.data?.students || []).find(k => k.id === id);
+      if (act === 'open') return c.action(`st-open-${id}`, trigger, () => openStudent(c, id, trigger), '', 'Opening…');
+      if (act === 'delete' && x) return deleteStudentFlow(c, id, x.name || x.email, x.email, trigger);
+    },
     key: 'students', label: 'Students', order: 24,
     badge() { return (S.data?.students || []).filter(x => x.status === 'active' && x.logs_new).length || 0; },
     render(c) {
-      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="btn" type="button" id="st-new">New student</button>' : ''}</div><p class="sub">The students programme at students.baselattice.com (opens on computers only). Invite by email; each student picks their dates and hours, clocks in, does standup with Rodo, takes a 1-hour lunch and sends an end-of-day note by 4:30.</p>`;
+      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at students.baselattice.com (opens on computers only). Invite by email; each student picks their dates and hours, clocks in, does standup with Rodo, takes a 1-hour lunch and sends an end-of-day note by 4:30.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load students: ${c.esc(S.error)} <button class="linkbtn" type="button" data-st-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const all = S.data.students, active = all.filter(x => x.status === 'active'), list = shown();
@@ -228,13 +245,7 @@
         <form class="adm-queue" id="st-find"><div class="field"><label for="st-q">Search</label><input id="st-q" type="search" value="${c.esc(S.q)}" placeholder="Name, email or area"></div>
           <div class="field"><label for="st-show">Show</label><select id="st-show">${[['current', 'Active and invited'], ['active', 'Active'], ['invited', 'Invited'], ['ended', 'Ended'], ['all', 'Everyone']].map(([k, l]) => `<option value="${k}"${S.show === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
           <button class="btn sm" type="submit">Search</button></form>
-        ${c.table('<th>Student</th><th>Area</th><th>Status</th><th>Today</th><th>Tasks</th><th>Videos</th><th>Log</th>', list.map(x => `<tr>
-            <td><button class="linkbtn" type="button" data-st="${c.esc(x.id)}">${c.esc(x.name || x.email)}</button><br><span class="sub">${c.esc(x.email)}</span></td>
-            <td>${c.esc(x.track_label)}</td>
-            <td><span class="tag">${c.esc(STATUS[x.status] || x.status)}</span>${x.programme_day ? `<br><span class="sub">Day ${x.programme_day} · wk ${x.week}</span>` : x.status === 'invited' ? `<br><span class="sub">${x.delivery?.sent ? 'email sent' : 'link not emailed'}</span>` : ''}</td>
-            <td>${todayCell(c, x)}</td>
-            <td class="mono">${x.tasks_done}/${x.tasks_due}</td><td class="mono">${x.videos_done}/${x.videos_total}</td>
-            <td>${x.logs_total}${x.logs_new ? ` <span class="tag">${x.logs_new} new</span>` : ''}</td></tr>`).join(''), all.length ? 'No students match.' : 'No students yet. Invite the first one above.', 7)}
+        ${list.length ? grid(c, order(list)) : `<p class="sub">${all.length ? 'No students match.' : 'No students yet. Use + to invite the first one.'}</p>`}
         <details class="adm-detail"><summary>Onboarding video files</summary><p class="sub">Where the portal plays the onboarding videos from. Upload them once with <code>npm run upload:student-videos</code>.</p>
           <form class="formrow" id="st-media"><div class="field" style="flex:1"><label for="st-media-base">Address</label><input id="st-media-base" value="${c.esc(S.data.media)}" placeholder="${c.esc(S.data.media_default)}"></div><button class="btn sm" type="submit">Save</button></form></details>`;
     },
@@ -244,7 +255,6 @@
       document.getElementById('st-new')?.addEventListener('click', e => newStudentSheet(c, e.currentTarget));
       document.getElementById('st-find')?.addEventListener('submit', e => { e.preventDefault(); S.q = document.getElementById('st-q').value.trim(); S.show = document.getElementById('st-show').value; c.render(); });
       document.getElementById('st-show')?.addEventListener('change', () => document.getElementById('st-find').requestSubmit());
-      document.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => c.action(`st-open-${b.dataset.st}`, b, () => openStudent(c, b.dataset.st, b), '', 'Opening…')));
       document.getElementById('st-media')?.addEventListener('submit', e => { e.preventDefault(); c.action('st-media', e.target, async () => { await c.api('/api/admin/students-media', { base: document.getElementById('st-media-base').value }); await load(c); }, 'Saved.'); });
     },
     leave() { S.last = null; },

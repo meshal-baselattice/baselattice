@@ -14,7 +14,7 @@
     try { S.list = (await c.api('/api/admin/clients')).clients; }
     catch (e) { S.error = e.status === 401 ? 'Your session ended. Refresh the page to sign in again.' : e.message; }
     finally { S.loading = false; }
-    if (c.tab() === 'clients') c.render();
+    if (['clients', 'home'].includes(c.tab())) c.render();
   }
   const steps = (c, list) => `<ol class="cl-steps">${list.map(s => `<li class="${s.done ? 'done' : ''}"><i></i><span>${c.esc(s.label)}</span></li>`).join('')}</ol>`;
 
@@ -171,25 +171,48 @@
     });
   }
 
+  /* Cards: logo, name, one line, total AI cost in burgundy; the biggest spenders first. */
+  const money = n => `$${Number(n || 0).toFixed(2)}`;
+  const bySpend = list => [...list].sort((a, b) => (b.total_usd || 0) - (a.total_usd || 0) || String(b.updated_at).localeCompare(String(a.updated_at)));
+  const card = (c, x) => c.entityCard({
+    kind: 'client', id: x.id, title: x.business || '(no name yet)',
+    text: x.description || [x.stage, x.modules ? `${x.modules} module${x.modules === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+    logo: x.has_logo ? `/api/admin/clients/${encodeURIComponent(x.id)}/logo` : '',
+    cost: money(x.total_usd), note: `${money(x.month_usd)} this month`,
+  });
+  const grid = (c, list) => `<div class="ec-grid">${list.map(x => card(c, x)).join('')}</div>`;
+
   (window.ADMIN_SPACES ||= []).push({
+    ensure(c) { if (!S.list && !S.loading && !S.error) loadList(c); },
+    homeHtml(c, n) {
+      const head = `<div class="ec-head"><h2>Clients</h2><button class="btn sm" type="button" data-home-new="client">New client</button></div>`;
+      if (S.error) return `<section class="ec-sec">${head}<p class="sub">Could not load clients: ${c.esc(S.error)}</p></section>`;
+      if (!S.list) return `<section class="ec-sec">${head}<p class="sub">Loading…</p></section>`;
+      const real = bySpend(S.list.filter(x => !x.challenge));
+      return `<section class="ec-sec">${head}
+        ${real.length ? grid(c, real.slice(0, n)) : '<p class="sub">No clients yet.</p>'}
+        ${real.length > n ? `<button class="btn ghost ec-load" type="button" data-home-more="clients">Load more (${real.length - n} more)</button>` : ''}</section>`;
+    },
+    cardAction(c, act, id, trigger) {
+      const x = (S.list || []).find(k => k.id === id);
+      if (act === 'open') return c.action(`client-${id}`, trigger, () => openClient(c, id, trigger), '', 'Opening…');
+      if (act === 'delete' && x) return Promise.resolve(c.deleteOnboarding(id, x.code, x.business || '(no name yet)', trigger)).then(() => { S.list = null; c.render(); });
+    },
     key: 'clients', label: 'Clients', order: 10,
     badge: () => (S.list || []).filter(x => x.comment?.verdict === 'act').length,
     render(c) {
       // Simple on purpose (Dec 2026): a search box and one list; everything else is in the client's sheet.
-      const head = `<div class="cl"><div class="cl-head"><h1 class="adm-h1">Clients</h1><button class="btn" type="button" id="cl-new">New client</button></div>`;
+      const head = `<div class="cl"><div class="cl-head"><h1 class="adm-h1">Clients</h1><button class="pg-add" type="button" id="cl-new" aria-label="New client" title="New client"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>`;
       if (S.error) return `${head}<p class="msg err">Could not load clients: ${c.esc(S.error)} <button class="linkbtn" type="button" data-cl-retry>Try again</button></p></div>`;
       if (!S.list) return `${head}<p class="sub">Loading…</p></div>`;
       const q = S.q.trim().toLowerCase(), match = x => !q || `${x.business} ${x.email || ''} ${x.code}`.toLowerCase().includes(q);
-      const real = S.list.filter(x => !x.challenge && match(x)), fake = S.list.filter(x => x.challenge && match(x));
+      const real = bySpend(S.list.filter(x => !x.challenge && match(x))), fake = bySpend(S.list.filter(x => x.challenge && match(x)));
       const needs = x => x.comment?.verdict === 'act' || x.wanted > 0;
-      const row = x => { const v = x.comment && VERDICT[x.comment.verdict]; return `<li><button type="button" data-client="${c.esc(x.id)}">
-          <span><b>${c.esc(x.business || '(no name yet)')}</b><small>${c.esc(x.stage)}${x.modules ? ` · ${x.modules} module${x.modules === 1 ? '' : 's'}` : ''}${needs(x) ? ` · <em class="cl-flag">${x.wanted ? `${x.wanted} open request${x.wanted === 1 ? '' : 's'}` : 'Needs you'}</em>` : v && x.comment.verdict === 'watch' ? ' · keep an eye on it' : ''}</small></span>
-          <span class="mono">$${Number(x.month_usd || 0).toFixed(2)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`; };
       return `${head}
         <input class="cl-search" id="cl-q" type="search" value="${c.esc(S.q)}" placeholder="Search business, email or code" aria-label="Search clients">
-        <p class="cl-count">${real.length} client${real.length === 1 ? '' : 's'}${real.filter(needs).length ? ` · ${real.filter(needs).length} need you` : ''} · cost this month</p>
-        ${real.length ? `<ul class="cs-list">${real.map(row).join('')}</ul>` : `<p class="sub">${q ? 'No clients match.' : 'No clients yet. Use New client to invite one.'}</p>`}
-        ${fake.length ? `<details class="cl-fold cl-fakes"><summary>Challenge businesses · ${fake.length}</summary><ul class="cs-list">${fake.map(row).join('')}</ul></details>` : ''}</div>`;
+        <p class="cl-count">${real.length} client${real.length === 1 ? '' : 's'}${real.filter(needs).length ? ` · ${real.filter(needs).length} need you` : ''} · biggest AI cost first</p>
+        ${real.length ? grid(c, real) : `<p class="sub">${q ? 'No clients match.' : 'No clients yet. Use + to invite one.'}</p>`}
+        ${fake.length ? `<details class="cl-fold cl-fakes"><summary>Challenge businesses · ${fake.length}</summary>${grid(c, fake)}</details>` : ''}</div>`;
     },
     mount(c) {
       if (!S.list && !S.loading && !S.error) loadList(c);

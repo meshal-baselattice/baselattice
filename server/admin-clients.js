@@ -71,7 +71,11 @@ async function monthCostBySession() {
 }
 
 async function clientRow(s, req, cost, notes) {
-  const [pilot, login, records, credits] = await Promise.all([store.getPilot(s.id), store.getPilotLogin(s.id).catch(() => null), store.wsList(s.id).catch(() => []), store.assistantCredits(s.id)]);
+  const [pilot, login, records, credits, profile, data] = await Promise.all([store.getPilot(s.id), store.getPilotLogin(s.id).catch(() => null), store.wsList(s.id).catch(() => []), store.assistantCredits(s.id),
+    store.wsProfile(s.id).catch(() => null), store.sessionData(s.id).catch(() => ({ frameworks: [] }))]);
+  // The card on Home and Clients: the owner's logo, one line about the business (from the latest plan) and what they cost us.
+  let line = '';
+  try { const f = data.frameworks.at(-1); line = f ? String(JSON.parse(f.json).one_line || '') : ''; } catch { /* no plan text */ }
   const url = pilot ? loginView(await ensurePilotLogin(pilot), baseUrl(req)).url : null;
   const modules = records.filter(r => r.type === 'made_module' && !r.deleting);
   const c = cost[s.id] || { usd: 0 };
@@ -81,7 +85,9 @@ async function clientRow(s, req, cost, notes) {
     email: pilot?.ownerEmail || login?.email || null, workspace_url: url, has_pilot: !!pilot,
     modules: modules.length, live_modules: modules.filter(m => m.status === 'ACTIVE').length,
     wanted: changeRequests(records).filter(r => !['live', 'declined'].includes(r.status)).length,
-    month_usd: c.usd, credits: credits ? { left: Math.max(0, credits.left), granted: credits.granted, used: credits.used } : null,
+    month_usd: c.usd, total_usd: Math.max(0, s.spent_usd || 0) + Math.max(0, s.rodo_usd || 0),
+    has_logo: typeof profile?.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(profile.logo), description: line.slice(0, 200),
+    credits: credits ? { left: Math.max(0, credits.left), granted: credits.granted, used: credits.used } : null,
     background: backgroundOf(notes[s.id]?.background),
     challenge: notes[s.id]?.challenge === true,
     comment: note ? { verdict: note.verdict, headline: note.headline, at: note.at } : null,
@@ -223,6 +229,15 @@ export async function writeComment(id, req) {
 
 export function installClientRoutes({ app, needAdmin }) {
   app.get('/api/admin/clients', needAdmin, wrap(async (req, res) => res.json({ clients: await listClients(req), month: month() })));
+
+  // The owner's logo as an image, for the client cards (stored as a data URL in the workspace profile).
+  app.get('/api/admin/clients/:id/logo', needAdmin, wrap(async (req, res) => {
+    const id = String(req.params.id).slice(0, 40);
+    const logo = /^[a-f0-9]{32}$/.test(id) ? (await store.wsProfile(id).catch(() => null))?.logo : null;
+    const m = typeof logo === 'string' && logo.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(404).json({ error: 'No logo.' });
+    res.set({ 'Content-Type': m[1], 'Cache-Control': 'private, max-age=300' }).send(Buffer.from(m[2], 'base64'));
+  }));
 
   app.get('/api/admin/clients/:id', needAdmin, wrap(async (req, res) => {
     const d = await clientDetail(String(req.params.id).slice(0, 40), req);

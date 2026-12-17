@@ -37,10 +37,15 @@ function notice(message, kind = 'success', retry = null) {
   box.classList.toggle('busy', /…$/.test(message));
   const dock = document.querySelector('.rc-dock');
   if (dock) { const r = dock.getBoundingClientRect(); box.style.setProperty('--toast-bottom', `${Math.max(16, innerHeight - r.top + 12)}px`); box.style.setProperty('--toast-x', `${r.left + r.width / 2}px`); }
-  if (kind !== 'error' && document.body.classList.contains('on-chat')) notice.t = setTimeout(() => { box.hidden = true; }, 2500);
+  // Signed in, every notice is a toast (bottom right on computers, bottom on phones): it fades after a few
+  // seconds; a problem stays until tapped or the next notice.
+  const toast = document.body.classList.contains('has-rail');
+  box.classList.toggle('toast', toast);
+  if (toast) { box.classList.remove('toast-in'); void box.offsetWidth; box.classList.add('toast-in'); box.onclick = e => { if (!e.target.closest('button')) box.hidden = true; }; }
+  if (kind !== 'error' && !/…$/.test(message) && (toast || document.body.classList.contains('on-chat'))) notice.t = setTimeout(() => { box.hidden = true; }, 3200);
   retryAction = retry;
   $('admin-retry').hidden = !retry;
-  if (kind === 'error') box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (kind === 'error' && !toast) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 $('admin-retry').addEventListener('click', () => retryAction?.());
 
@@ -222,6 +227,8 @@ async function rodoPictures(sel) {
 /* ---------- Home feed (server/admin-feed.js): what happened across the platform, as cards ----------
    Close a card with ×; closed cards wait behind the "Closed" button at the top right and can come back. */
 let FEED = null, feedLoading = false;
+// How many client and student cards Home shows; Load more adds five.
+let FEED_ALL = false; // What's new shows the newest 4 until Show all
 const FEED_KIND = {
   request: ['Website request', '#2f6f4f'], client: ['New client', '#1f5a8a'], plan: ['Plan confirmed', '#1f5a8a'], cannot: ['Can’t build yet', '#a3122f'],
   change: ['Client asked', '#8a5a00'], import: ['Data import', '#5b4a8a'], credits: ['AI credits', '#8a5a00'], incident: ['Problem', '#a3122f'],
@@ -251,10 +258,12 @@ function feedHtml() {
   if (!FEED) return '<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Reading what happened…</p></section>';
   if (FEED.error) return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new</h2></div><p class="hm-empty">Could not load: ${esc(FEED.error)}</p></section>`;
   const open = FEED.cards.filter(c => !c.closed_at);
+  const shown = FEED_ALL ? open : open.slice(0, 4);
   const groups = [];
-  for (const c of open) { const l = dayLabel(c.at); (groups.at(-1)?.[0] === l ? groups.at(-1)[1] : (groups.push([l, []]), groups.at(-1)[1])).push(c); }
+  for (const c of shown) { const l = dayLabel(c.at); (groups.at(-1)?.[0] === l ? groups.at(-1)[1] : (groups.push([l, []]), groups.at(-1)[1])).push(c); }
   return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new${open.length ? ` <i class="hm-n">${open.length}</i>` : ''}</h2>${open.length > 1 ? '<button class="hm-more" type="button" id="fd-all">Close all</button>' : ''}</div>
     ${groups.length ? groups.map(([l, list]) => `<h3 class="fd-day">${esc(l)}</h3><ul class="fd-list">${list.map(c => feedCard(c)).join('')}</ul>`).join('') : `<p class="hm-empty">You’re up to date. New requests, clients and anything Rodo can’t build show up here.</p>`}
+    ${open.length > shown.length ? `<button class="btn ghost ec-load" type="button" id="fd-more">Show all ${open.length}</button>` : ''}
   </section>`;
 }
 function feedClosedButton() {
@@ -274,50 +283,76 @@ async function feedSet(ids, open, control) {
   const at = new Date().toISOString();
   for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = open ? null : at;
   if (open && control) control.closest('li')?.remove();
-  render();
+  render(); refreshFeedSheet();
   try { await api('/api/admin/feed/close', { ids, open }); }
   catch (e) { for (const c of FEED.cards) if (ids.includes(c.id)) c.closed_at = before.get(c.id); render(); notice(`Could not save that: ${e.message}`, 'error'); }
 }
 
+/* ---------- Cards for clients and students (Home, Clients, Students) ----------
+   One look for both: logo (or initials), name, one line, the cost in burgundy, and a menu with Open and Delete.
+   The space that owns the card answers its actions: space.cardAction(ctx, act, id, button). */
+const initialsOf = t => String(t || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+function entityCard({ kind, id, title, text = '', logo = '', cost = '', note = '', actions = [['open', 'Open and edit'], ['delete', 'Delete']] }) {
+  return `<article class="ec" data-ec-kind="${esc(kind)}" data-ec-id="${esc(id)}">
+    <button class="ec-main" type="button" data-ec-act="open" aria-label="Open ${esc(title)}">
+      <span class="ec-logo" data-initials="${esc(initialsOf(title))}">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy">` : esc(initialsOf(title))}</span>
+      <span class="ec-name">${esc(title)}</span>
+      ${text ? `<span class="ec-desc">${esc(text)}</span>` : ''}
+      <span class="ec-cost">${esc(cost)}${note ? ` <small>${esc(note)}</small>` : ''}</span>
+    </button>
+    <button class="ec-more" type="button" data-ec-menu aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(title)}">&#8943;</button>
+    <div class="ec-menu" role="menu" hidden>${actions.map(([act, label]) => `<button type="button" role="menuitem" data-ec-act="${esc(act)}"${act === 'delete' ? ' class="danger"' : ''}>${esc(label)}</button>`).join('')}</div>
+  </article>`;
+}
+// A logo that fails to load falls back to the initials.
+document.addEventListener('error', e => { const img = e.target; if (img.tagName === 'IMG' && img.parentElement?.classList.contains('ec-logo')) img.parentElement.textContent = img.parentElement.dataset.initials; }, true);
+const closeCardMenus = except => document.querySelectorAll('.ec-menu:not([hidden])').forEach(m => { if (m !== except) { m.hidden = true; m.previousElementSibling?.setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('click', e => {
+  const more = e.target.closest('[data-ec-menu]');
+  if (more) { const m = more.nextElementSibling; closeCardMenus(m); m.hidden = !m.hidden; more.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button')?.focus(); return; }
+  const act = e.target.closest('[data-ec-act]');
+  if (!act) { if (!e.target.closest('.ec-menu')) closeCardMenus(); return; }
+  const card = act.closest('.ec'); closeCardMenus();
+  const space = spaceOf(card.dataset.ecKind === 'student' ? 'students' : 'clients');
+  space?.cardAction?.(ctx, act.dataset.ecAct, card.dataset.ecId, card.querySelector('.ec-main'));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCardMenus(); });
+
+/* What's new on Home: one stacked card (the newest), like a notification. Tap it for all of them. */
+function newsStack() {
+  if (!FEED || FEED.error) return '';
+  const open = FEED.cards.filter(c => !c.closed_at);
+  if (!open.length) return '';
+  const top = open[0], color = (FEED_KIND[top.kind] || [])[1] || '#555';
+  return `<button class="hm-news${open.length > 1 ? ' stacked' : ''}" type="button" data-news-open style="--k:${color}">
+    <span class="hm-news-ic">${icon('note')}</span>
+    <span class="hm-news-txt"><b>${esc(top.title)}</b><small>What’s new${open.length > 1 ? ` · ${open.length} cards` : ''} · ${esc(timeOfDay(top.at))}</small></span></button>`;
+}
+function feedSheet(trigger) {
+  const draw = () => `<div class="inv-head fd-sheet"><h2 id="dialog-title">What’s new</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
+    <div class="fd-sheet-bar">${feedClosedButton()}</div>${feedHtml()}`;
+  const bindSheet = () => {
+    const d = $('dialog');
+    $('close')?.addEventListener('click', closeDialog);
+    d.querySelectorAll('[data-feed-close]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedClose], false)));
+    $('fd-all')?.addEventListener('click', () => feedSet(FEED.cards.filter(c => !c.closed_at).map(c => c.id), false));
+    $('fd-closed')?.addEventListener('click', e => feedClosedSheet(e.currentTarget));
+    d.querySelectorAll('.fd-title a').forEach(a => a.addEventListener('click', () => closeDialog()));
+  };
+  FEED_ALL = true;
+  openDialog(draw(), trigger); bindSheet();
+  refreshFeedSheet = () => { if ($('dialog').querySelector('.fd-sheet')) { $('dialog').innerHTML = draw(); bindSheet(); } };
+}
+let refreshFeedSheet = () => {};
+document.addEventListener('click', e => { const b = e.target.closest('[data-news-open]'); if (b) feedSheet(b); });
+const homeCtx = () => ({ ...ctx, home: true, homeExtra: newsStack });
+let homeOn = false; // Home's chat is on screen (render keeps it instead of redrawing it)
+
 const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
 const greetingNow = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const PAGES = {
-  home() {
-    const waiting = D.requests.filter(r => r.status === 'new');
-    const now = D.sessions.filter(s => s.status !== 'confirmed').sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-    const invites = [...D.invites].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 4);
-    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const say = [
-      waiting.length ? `${plural(waiting.length, 'person is', 'people are')} waiting for an invite.` : 'Nobody is waiting for an invite.',
-      now.length ? `${plural(now.length, 'business is', 'businesses are')} onboarding now.` : '',
-      `AI this month: $${Number(D.spend.month.usd || 0).toFixed(2)} of $${Number(D.limits.monthlyUsd || 0).toFixed(0)}.`,
-    ].filter(Boolean).join(' ');
-    const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    const more = (href, text) => `<a class="hm-more" href="${href}">${text}</a>`;
-    return `<div class="hm">
-      <div class="hm-top"><p class="hm-date">${esc(date)}</p>${feedClosedButton()}</div>
-      <h1 class="hm-h1">${greetingNow()}, Meshal</h1>
-      <div class="hm-rodo"><img src="/admin/assets/rodo-bunny.webp" width="373" height="520" alt=""><p class="hm-say">${esc(say)}</p></div>
-      ${feedHtml()}
-      <section class="hm-hero">
-        <h2>Onboard a new client</h2>
-        <p>Make their invite link, then send it on WhatsApp, Messages or email. Rodo takes it from there.</p>
-        <button class="hm-btn" type="button" id="hm-new"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New client</button>
-      </section>
-      <section class="hm-card"><div class="hm-head"><h2>Waiting for an invite${waiting.length ? ` <i class="hm-n">${waiting.length}</i>` : ''}</h2>${more('#requests', 'All requests')}</div>
-        ${waiting.length ? `<ul class="hm-list">${waiting.slice(0, 5).map(r => `<li><div class="hm-who"><b>${esc(r.business || r.name)}</b><span>${esc([r.name, r.sector].filter(Boolean).join(' · '))}</span>${r.note ? `<span class="hm-note">${esc(r.note)}</span>` : ''}</div>
-          <div class="hm-acts"><button class="hm-small" type="button" data-approve="${esc(r.id)}" data-label="${esc(r.business)}">Invite</button><button class="hm-link" type="button" data-decline="${esc(r.id)}">Decline</button></div></li>`).join('')}</ul>` : '<p class="hm-empty">Nobody is waiting. People who ask on the website appear here.</p>'}
-      </section>
-      <section class="hm-card"><div class="hm-head"><h2>Onboarding now</h2>${more('#onboardings', 'All onboardings')}</div>
-        ${now.length ? `<ul class="hm-list">${now.slice(0, 5).map(x => `<li><div class="hm-who"><b>${esc(x.business_name || 'Name not given yet')}</b><span>${esc(SESSION_STAGE[x.status] || x.status)} · ${esc(when(x.updated_at))}</span></div>
-          <div class="hm-acts"><button class="hm-link" type="button" data-view="${esc(x.id)}">View</button></div></li>`).join('')}</ul>` : '<p class="hm-empty">No one is onboarding right now.</p>'}
-      </section>
-      <section class="hm-card"><div class="hm-head"><h2>Recent invites</h2>${more('#invites', 'All invites')}</div>
-        ${invites.length ? `<ul class="hm-list">${invites.map(i => { const st = inviteState(i); return `<li><div class="hm-who"><b>${esc(i.label || i.code)}</b><span><span class="mono">${esc(i.code)}</span> · ${{ ready: 'Not used yet', used: 'Used', expired: 'Expired', revoked: 'Revoked' }[st]}</span></div>
-          <div class="hm-acts">${st === 'ready' ? `<button class="hm-link" type="button" data-copy="${esc(`${location.origin}/start?code=${encodeURIComponent(i.code)}`)}">Copy link</button>` : ''}</div></li>`; }).join('')}</ul>` : '<p class="hm-empty">No invites yet.</p>'}
-      </section>
-    </div>`;
-  },
+  // Home is Rodo's chat, like ChatGPT: everything is asked through him. Pages are in the menu (☰).
+  home() { return `<div class="hm-chat">${chatSpace().render(homeCtx())}</div>`; },
   text() {
     return `<h1 class="adm-h1">Website text</h1>
       <p class="sub">The words on baselattice.com, the invite page and onboarding. Pick a page, change any text, save, check the preview on the real page, then publish. Only wording changes; layout and links stay the same. The live wording and the ${TEXT_KEEP} versions before it are kept, so you can always go back.</p>
@@ -690,8 +725,19 @@ function paintText() {
 }
 function render() {
   // Old links to the Rodo page open him over Home instead.
-  if (tab() === 'chat') { history.replaceState(null, '', `#${HOME}`); setTimeout(openRodo); }
+  if (tab() === 'chat') history.replaceState(null, '', `#${HOME}`);
   const t = tab();
+  // Home is Rodo's chat, always underneath. It is drawn once; later only the badges and What's new change.
+  if (!homeOn) { $('home-layer').innerHTML = chatSpace().render(homeCtx()); $('home-layer').hidden = false; chatSpace().mount(homeCtx()); homeOn = true; }
+  else chatSpace()?.repaintHome?.(homeCtx());
+  if (!FEED) loadFeed();
+  document.body.classList.toggle('on-home', t === 'home');
+  if (t === 'home') {
+    paintRail(t, badgesNow());
+    if (leaving) { leaving.leave?.(ctx); leaving = null; }
+    $('win').hidden = true; $('dash').innerHTML = '';
+    return;
+  }
   const drafts = Object.fromEntries([...document.querySelectorAll('#limits input')].map(n => [n.id, n.value]));
   const lists = {
     requests: [D.requests, [['new', 'Waiting for review'], ['invited', 'Invited'], ['declined', 'Declined']]],
@@ -707,10 +753,12 @@ function render() {
   const content = space ? space.render(ctx) : PAGES[t]();
   const pageContent = tools ? content.replace('</p>', `</p>${tools}`) : content;
   $('dash').hidden = false;
-  const badge = { incidents: (INC || []).filter(i => i.status === 'open').length, requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
-  for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
-  paintRail(t, badge);
+  paintRail(t, badgesNow());
   document.body.classList.toggle('on-chat', t === 'chat');
+  document.body.classList.toggle('on-home', t === 'home');
+  const opening = $('win').hidden;
+  $('win').hidden = false; $('win-title').textContent = labelOf(t);
+  if (opening) { $('win').classList.remove('win-in'); void $('win').offsetWidth; $('win').classList.add('win-in'); }
   $('dash').innerHTML = `<div class="adm-page">${pageContent}${lists[t] ? queuePagination(t) : ''}</div>`;
   Object.entries(drafts).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   $('dash').querySelectorAll('table').forEach(table => {
@@ -730,7 +778,11 @@ function render() {
   if (t === 'incidents' && !INC) loadIncidents();
   if (t === 'qa') { if (!P) loadPilots(); const pid = qaPilot(); if (pid && (!QA || QA.id !== pid)) loadQa(pid); }
   if (t === 'text') textTab();
-  if (t === 'home' && !FEED) loadFeed();
+}
+function badgesNow() {
+  const badge = { incidents: (INC || []).filter(i => i.status === 'open').length, requests: D.requests.filter(r => r.status === 'new').length, imports: (D.imports || []).filter(r => r.status === 'new').length, pilots: (D.creditRequests || []).length };
+  for (const x of SPACES) { const n = x.badge?.(ctx); if (n) badge[x.key] = n; }
+  return badge;
 }
 function paintRail(t, badge) {
   const label = k => TABS.find(x => x[0] === k)?.[1] || k;
@@ -743,6 +795,7 @@ function paintRail(t, badge) {
   $('rail-more').onclick = e => openMore(e.currentTarget, badge);
   // Phones: a slim top bar with the menu (☰) and the page name; the chat page shows ☰ in Rodo's own header.
   lastBadge = badge;
+  paintDock(t);
   $('page-title').textContent = t === 'chat' ? 'Rodo' : label(t);
   $('menu-dot').hidden = !Object.values(badge).some(Boolean);
 }
@@ -750,12 +803,14 @@ function paintRail(t, badge) {
 let lastBadge = {};
 const openMenu = trigger => openMore(trigger, lastBadge);
 $('menu-btn').addEventListener('click', e => openMenu(e.currentTarget));
+// Each tile in the menu has its own icon colour, in turn, so neighbours never match.
+const TILE_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626', '#4f46e5', '#0d9488', '#ea580c', '#9333ea', '#65a30d'];
 function openMore(trigger, badge = {}) {
   const mods = MODS;
   const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more${k === tab() ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
-  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="sr">BaseLattice admin</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="menu-body"><div class="more-list more-main">${RAIL.map(k => row(k, TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
+  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="menu-t">Modules</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="menu-body menu-tiles"><div class="more-list more-main">${RAIL.filter(k => k !== 'home').map(k => row(k, TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
     ${(() => {
       const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
       const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && !k.startsWith('m-'));
@@ -768,6 +823,7 @@ function openMore(trigger, badge = {}) {
     </div>
     <div class="more-foot"><button class="more-i" type="button" id="more-out">${icon('signout')}<span>Sign out</span></button>${until && until !== 'Admin' ? `<p class="sub">${esc(until)}</p>` : ''}</div>`, trigger);
   $('dialog').querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
+  $('dialog').querySelectorAll('.menu-tiles .more-i').forEach((a, i) => { a.style.setProperty('--tc', tileColor(a.getAttribute('href').slice(1))); a.style.setProperty('--i', Math.min(i, 14)); });
   $('dialog').querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => action(`unhide-${b.dataset.unhide}`, b, async () => {
     await api(`/api/admin/modules/${encodeURIComponent(b.dataset.unhide)}/hide`, { hidden: false });
     await refreshModules(); closeDialog(); location.hash = `#m-${b.dataset.unhide}`;
@@ -778,7 +834,7 @@ function openMore(trigger, badge = {}) {
 function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
 // A new page closes any open sheet or the menu (Back and Forward too), so nothing is left over it.
-addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; if (tab() === 'home') FEED = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); scrollTo(0, 0); load(); } });
+addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; if (tab() === 'home') FEED = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); $('dash').scrollTop = 0; load(); } });
 async function loadPilots({ throwOnFailure = false } = {}) {
   try { P = (await api('/api/admin/pilots')).pilots; if (['pilots', 'qa'].includes(tab())) render(); }
   catch (e) {
@@ -791,6 +847,8 @@ let dashBound = false;
 function bind() {
   $('hm-new')?.addEventListener('click', e => newClientSheet(e.currentTarget));
   $('fd-closed')?.addEventListener('click', e => feedClosedSheet(e.currentTarget));
+  $('fd-more')?.addEventListener('click', () => { FEED_ALL = true; render(); });
+  $('dash').querySelectorAll('[data-home-new]').forEach(b => b.addEventListener('click', e => (b.dataset.homeNew === 'student' ? spaceOf('students')?.newStudent?.(ctx, e.currentTarget) : newClientSheet(e.currentTarget))));
   $('fd-all')?.addEventListener('click', () => feedSet(FEED.cards.filter(c => !c.closed_at).map(c => c.id), false));
   $('dash').querySelectorAll('[data-feed-close]').forEach(b => b.addEventListener('click', () => feedSet([b.dataset.feedClose], false)));
   if ($('bill')) { bindBill(); if (!BILL) loadBill(); }
@@ -1029,7 +1087,7 @@ function deleteOnboarding(id, code, name, button, fromDialog = false) {
   const typed = prompt(`Permanently delete “${name}” (${code}) and its whole workspace: answers, plan, pilot, business records and sign-in. Its AI cost is kept. This cannot be undone.\n\nType the code ${code} to delete:`);
   if (typed === null) return;
   if (typed.trim().toUpperCase() !== String(code).toUpperCase()) { alert('The code did not match. Nothing was deleted.'); return; }
-  action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); P = null; await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
+  return action(`delete-${id}`, button, async () => { await api(`/api/admin/sessions/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); if (fromDialog) closeDialog(); P = null; await load({ throwOnFailure: true }); }, `${name} deleted. Its AI cost is kept.`);
 }
 $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
 document.addEventListener('keydown', e => {
@@ -1061,9 +1119,9 @@ const ctx = {
   $, esc, usd, price, int, when, api, action, notice, stat, table, hbar, meter, planSummary, openDialog, closeDialog,
   render: () => { if (D) render(); }, tab, overview: () => D, icon, refreshModules, setTheme, openMenu, menuDot: () => Object.values(lastBadge).some(Boolean), home: () => HOME,
   // The live Rodo (the one clients see now): character art, coloured picture and colour, for the chat header.
-  rodoSeat, inviteSheet, reload: () => load(), newClient: t => newClientSheet(t),
+  rodoSeat, inviteSheet, reload: () => load(), newClient: t => newClientSheet(t), entityCard, deleteOnboarding,
   // Open Rodo's panel and ask him something (e.g. from a client's sheet).
-  askRodo: text => { closeDialog(); if ($('rodo-panel').hidden) openRodo(text); else { const box = $('rc-input'); box.value = text; $('rc-form').requestSubmit(); } },
+  askRodo: text => { closeDialog(); if (tab() !== 'home') minimise(); setTimeout(() => { const box = $('rc-input'); if (box) { box.value = text; $('rc-form').requestSubmit(); } }); },
   rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
   rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
@@ -1175,6 +1233,63 @@ $('login-form').addEventListener('submit', async e => {
   } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
   finally { pending.delete('login'); button.disabled = false; button.textContent = 'Sign in'; }
 });
+/* Pages open in a window over Rodo's chat. Minimise (–) puts it in the dock at the bottom, like a Mac;
+   tap its tile to bring it back. Close (×) or Esc goes back to the chat. */
+const labelOf = k => TABS.find(x => x[0] === k)?.[1] || k;
+const iconOf = k => MENU_ICON[k] || k;
+const MENU_ORDER = () => [...RAIL.filter(k => k !== 'home'), ...MENU_GROUPS.flatMap(g => g[1]), ...TABS.map(x => x[0])];
+const tileColor = k => { const i = [...new Set(MENU_ORDER())].indexOf(k); return TILE_COLORS[(i < 0 ? [...k].reduce((a, ch) => a + ch.charCodeAt(0), 0) : i) % TILE_COLORS.length]; };
+let DOCK = (() => { try { return JSON.parse(localStorage.getItem('adm-dock') || '[]'); } catch { return []; } })();
+const saveDock = () => { try { localStorage.setItem('adm-dock', JSON.stringify(DOCK)); } catch { /* private mode */ } };
+/* The dock (bottom, like a Mac): every page as an icon, in the menu's groups with a line between them.
+   A dot under an icon: that page is open or minimised. A number: things waiting there. */
+function dockGroups() {
+  const has = k => TABS.some(x => x[0] === k);
+  const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
+  const other = TABS.map(x => x[0]).filter(k => !listed.has(k) && !k.startsWith('m-'));
+  return [RAIL.filter(k => k !== 'home' && has(k)), ...MENU_GROUPS.map(g => g[1].filter(has)), other,
+    (MODS || []).filter(m => !m.hidden).map(m => `m-${m.key}`).filter(has)].filter(g => g.length);
+}
+function paintDock(t) {
+  DOCK = DOCK.filter(k => k !== t && TABS.some(x => x[0] === k));
+  saveDock();
+  const item = k => { const mod = (MODS || []).find(m => `m-${m.key}` === k), n = lastBadge[k];
+    return `<a class="dock-i${k === t ? ' on' : ''}" href="#${esc(k)}" title="${esc(labelOf(k))}" style="--tc:${tileColor(k)}"${k === t ? ' aria-current="page"' : ''}><span class="dock-ic">${icon(mod ? mod.icon : iconOf(k))}${n ? `<i class="dock-b">${n}</i>` : ''}</span><span class="dock-l">${esc(labelOf(k))}</span>${k === t || DOCK.includes(k) ? '<i class="dock-dot"></i>' : ''}</a>`; };
+  $('dock').hidden = false;
+  $('dock').innerHTML = dockGroups().map(g => g.map(item).join('')).join('<span class="dock-sep" aria-hidden="true"></span>');
+}
+// Mac-style magnify: icons near the pointer grow, the nearest most. Mouse only (not touch).
+$('dock').addEventListener('mousemove', e => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 759px)').matches) return;
+  for (const ic of $('dock').querySelectorAll('.dock-ic')) {
+    const r = ic.getBoundingClientRect(), d = Math.abs(e.clientX - (r.left + r.width / 2));
+    ic.style.setProperty('--s', (1 + 0.45 * Math.max(0, 1 - d / 130)).toFixed(3));
+  }
+});
+$('dock').addEventListener('mouseleave', () => $('dock').querySelectorAll('.dock-ic').forEach(ic => ic.style.removeProperty('--s')));
+function minimise() {
+  const t = tab(); if (t === 'home') return;
+  DOCK = [...DOCK.filter(k => k !== t), t]; saveDock();
+  $('win').classList.add('win-out');
+  setTimeout(() => { $('win').classList.remove('win-out'); location.hash = '#home'; }, 180);
+}
+$('win-min').addEventListener('click', minimise);
+$('win-close').addEventListener('click', () => { location.hash = '#home'; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('win').hidden && $('overlay').hidden && !document.querySelector('.ec-menu:not([hidden])')) location.hash = '#home'; });
+
+/* Profile (top right): who is signed in, until when, and Sign out. */
+{
+  const btn = $('prof-btn'), menu = $('prof-menu');
+  const show = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    $('prof-until').textContent = $('admin-who').textContent.replace(/^Admin · s/, 'Admin · S');
+    show(menu.hidden); if (!menu.hidden) $('prof-out').focus();
+  });
+  document.addEventListener('click', e => { if (!menu.hidden && !$('prof').contains(e.target)) show(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); btn.focus(); } });
+  $('prof-out').addEventListener('click', () => { show(false); $('logout').click(); });
+}
 $('logout').addEventListener('click', () => action('logout', $('logout'), async () => { await api('/api/admin/logout', {}); location.hash = ''; location.reload(); }, '', 'Signing out…'));
 /* ---------- Incidents (review queue) and QA review (delivery checks per workspace) ---------- */
 let INC = null, QA = null;

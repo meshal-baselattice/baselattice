@@ -23,6 +23,8 @@
   <button class="menu-btn" id="menu-btn" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="menu-dot" id="menu-dot" hidden></i></button>
   <b class="page-title" id="page-title"></b>
   <nav class="rail" id="rail-links" aria-label="Admin sections"></nav>
+  <div class="prof" id="prof"><button class="prof-btn" id="prof-btn" type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="false">M</button>
+    <div class="prof-menu" id="prof-menu" role="menu" hidden><div class="prof-who"><span class="prof-av">M</span><span><b>Meshal</b><small id="prof-until">Admin</small></span></div><button type="button" role="menuitem" id="prof-out"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>Sign out</button></div></div>
   <span class="sub" id="admin-who" hidden>Admin</span>
   <button class="btn sm ghost" id="logout" type="button" hidden>Sign out</button>
 </header>
@@ -41,7 +43,14 @@
     </form>
     </div>
   </section>
-  <div id="dash" hidden></div>
+  <div id="home-layer" class="hm-chat" hidden></div>
+  <section class="win" id="win" role="dialog" aria-labelledby="win-title" hidden>
+    <div class="win-head"><b id="win-title"></b>
+      <button class="win-btn" id="win-min" type="button" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+      <button class="win-btn" id="win-close" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="dash" class="win-body" hidden></div>
+  </section>
+  <nav class="dock" id="dock" aria-label="Minimised windows" hidden></nav>
 </main>
 <button class="rodo-fab" id="rodo-fab" type="button" aria-label="Ask Rodo" title="Ask Rodo" hidden><img src="/admin/assets/rodo-bunny-fab.png" width="192" height="192" alt=""></button>
 <div class="rodo-scrim" id="rodo-scrim" hidden></div>

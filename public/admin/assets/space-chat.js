@@ -76,8 +76,14 @@
     : rodoSays(c, `${text(c, m.text)}${m.cards?.length ? `<div class="rc-cards">${m.cards.map(x => card(c, x)).join('')}</div>` : ''}${(m.actions || []).map(a => actionCard(c, a)).join('')}`, m.at);
 
   function threadHtml(c) {
+    // Home: a clean start like ChatGPT. A greeting, "What can I help with?", the What's new card, ideas.
+    if (c.home && S.messages && !S.messages.length && !S.sending) {
+      const err = S.error ? `<p class="msg err">${c.esc(S.error)}</p>` : '';
+      return `<div class="rc-hello"><h1>${greeting()}, Meshal</h1><p>What can I help with?</p></div>${err}`;
+    }
+    if (c.home && !S.messages) return '<p class="sub rc-wait">Loading…</p>';
     const brief = S.brief ? `<div class="rc-cards">${S.brief.cards.map(x => card(c, x)).join('')}</div>` : '<p class="sub">Loading…</p>';
-    const intro = rodoSays(c, `<p>${greeting()}, Meshal. Here is where things stand.</p>${brief}`);
+    const intro = c.home ? '' : rodoSays(c, `<p>${greeting()}, Meshal. Here is where things stand.</p>${brief}`);
     const list = (S.messages || []).map(m => message(c, m)).join('');
     const thinking = S.sending ? rodoSays(c, '<p class="rc-dots" aria-label="Rodo is thinking"><i></i><i></i><i></i></p>') : '';
     const err = S.error ? `<p class="msg err">${c.esc(S.error)}</p>` : '';
@@ -93,9 +99,22 @@
     n.innerHTML = threadHtml(c);
     if (!scroll) n.scrollTop = keep;   // a decision repaints in place, it does not jump to the top
     bindThread(c);
+    paintBelow(c);
     // Only the messages scroll; the header and the message box stay put.
     if (scroll) requestAnimationFrame(() => n.scrollTo({ top: n.scrollHeight, behavior: 'smooth' }));
   }
+  // Home, first screen: the box sits in the middle, with ideas (each with its own icon) and What's new under it.
+  const IDEAS = [['costs', '#16a34a'], ['people', '#2563eb'], ['requests', '#0891b2'], ['clients', '#7c3aed'], ['box', '#d97706']];
+  const homeEmpty = c => c.home && S.messages && !S.messages.length && !S.sending;
+  const belowHtml = c => !homeEmpty(c) ? '' : `<ul class="rc-ideas">${SUGGEST.map((t, i) => `<li><button type="button" data-say="${c.esc(t)}" style="--ic:${IDEAS[i % IDEAS.length][1]}">${c.icon(IDEAS[i % IDEAS.length][0])}<span>${c.esc(t)}</span></button></li>`).join('')}</ul>${c.homeExtra?.() || ''}`;
+  function paintBelow(c) {
+    const b = c.$('rc-below'); if (!b) return;
+    b.innerHTML = belowHtml(c);
+    b.closest('.rc').classList.toggle('rc-empty', homeEmpty(c));
+    b.querySelectorAll('[data-say]').forEach(x => x.addEventListener('click', () => send(c, x.dataset.say)));
+  }
+  // Home repaints only the start screen's What's new card (the chat itself is left alone).
+  const repaintHome = c => { if (c.home && S.messages && !S.messages.length && !S.sending) paint(c, { scroll: false }); };
 
   async function load(c) {
     try {
@@ -262,10 +281,10 @@
   }
 
   (window.ADMIN_SPACES ||= []).push({
-    key: 'chat', label: 'Rodo', order: -10,
+    key: 'chat', label: 'Rodo', order: -10, repaintHome,
     leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
-    render: c => `<div class="rc">
-      <div class="rc-top">${c.panel ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true"><img class="rc-av" src="/admin/assets/rodo-bunny-fab.png" alt="" width="192" height="192"></div>
+    render: c => `<div class="rc${c.home ? ' rc-home' : ''}">
+      <div class="rc-top">${c.panel || c.home ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true">${c.home ? '<img class="rc-body-pic" src="/admin/assets/rodo-bunny.webp" alt="Rodo" width="373" height="520">' : '<img class="rc-av" src="/admin/assets/rodo-bunny-fab.png" alt="" width="192" height="192">'}</div>
         <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
         <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
@@ -276,11 +295,11 @@
         ${`<button class="rc-mic" type="button" id="rc-mic" aria-label="Talk" aria-pressed="false" title="Talk: your browser turns what you say into text"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`}
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
-      <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div></div>`,
+      <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div>${c.home ? '<div class="rc-below" id="rc-below"></div>' : ''}</div>`,
     mount: c => {
       const box = c.$('rc-input');
       if (c.panel) c.$('rc-close').addEventListener('click', () => c.closePanel());
-      else {
+      else if (!c.home) {
         c.$('rc-menu').addEventListener('click', e => c.openMenu(e.currentTarget));
         if (c.menuDot() && !c.$('rc-menu').querySelector('.menu-dot')) c.$('rc-menu').insertAdjacentHTML('beforeend', '<i class="menu-dot"></i>');
       }
@@ -301,6 +320,7 @@
       if (S.pic) setPic(c, S.pic);
       c.$('rc-form').addEventListener('submit', stopTalk, true);
       bindThread(c);
+      paintBelow(c);
       // His character in the header: the live Rodo clients see now (Rodo's look). He blinks, follows
       // the pointer, waves hello, thinks while answering and nods when he replies.
       character(c);

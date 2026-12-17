@@ -901,3 +901,300 @@ button.hm-more{border:0;background:none;cursor:pointer;font:inherit;font-size:14
 .nc .ns-pay{display:flex;gap:10px;margin:0 0 14px;align-items:flex-end}
 .nc .ns-pay .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .nc .ns-pay label{font-weight:600;font-size:14px}
+
+/* ---------- Minimal look (2026-12-17): no side menu. One top bar: the menu (☰) on the left, the
+   logo in the middle; every page is in the menu. Clients and students are cards. ---------- */
+body.has-rail .nav{position:fixed;top:0;left:0;right:0;bottom:auto;width:auto;height:60px;padding:0 14px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0;border:0;border-bottom:1px solid var(--line);background:#fff}
+body.has-rail .rail,body.has-rail .rail-mark,body.has-rail .page-title{display:none!important}
+body.has-rail .nav .brand{display:flex!important;align-items:center;justify-content:center}
+body.has-rail .nav .logo{display:block!important;height:26px;width:auto}
+body.has-rail .menu-btn{display:grid!important;position:absolute;left:12px;top:9px;margin:0;color:#800020}
+body.has-rail .menu-dot{background:#800020}
+body.has-rail .app-main{margin-left:0;padding-top:84px;max-width:none}
+body.has-rail .adm-page{max-width:1040px;margin-inline:auto;padding-bottom:120px}
+body.has-rail.on-chat .nav{display:flex}
+.more-main{display:grid}
+.rodo-fab{bottom:24px}
+@media (max-width:759px){
+  body.has-rail .app-main{padding-top:76px}
+  body.has-rail .adm-page{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+  .rodo-fab{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+}
+
+/* Cards */
+.ec-sec{margin:22px 0 8px}
+.ec-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px}
+.ec-head h2{font-size:20px;margin:0}
+.ec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.ec{position:relative;border:1px solid var(--line);border-radius:22px;background:#fff;transition:box-shadow .15s,border-color .15s}
+.ec:hover{border-color:#d9d2c8;box-shadow:0 6px 22px rgba(0,0,0,.06)}
+.ec-main{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:100%;min-height:190px;padding:18px 18px 16px;cursor:pointer;border-radius:22px}
+.ec-main:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+.ec-logo{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#f4efe9;color:var(--wine);font:600 16px/1 Geist,system-ui,sans-serif;overflow:hidden;margin-bottom:6px;flex:none}
+.ec-logo img{width:100%;height:100%;object-fit:contain;background:#fff}
+.ec-name{font-weight:600;font-size:17px;line-height:1.25;padding-right:30px;overflow-wrap:anywhere}
+.ec-desc{color:var(--mute);font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ec-cost{margin-top:auto;padding-top:8px;color:var(--wine);font:600 18px/1.2 Geist,system-ui,sans-serif}
+.ec-cost small{display:block;margin-top:2px;color:var(--mute);font-size:12px;font-weight:500}
+.ec-more{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:none;color:var(--mute);font-size:20px;line-height:1;cursor:pointer}
+.ec-more:hover,.ec-more[aria-expanded=true]{background:#f4efe9;color:var(--ink)}
+.ec-menu{position:absolute;top:48px;right:10px;z-index:6;min-width:170px;padding:6px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.14);display:grid}
+.ec-menu[hidden]{display:none}
+.ec-menu button{all:unset;cursor:pointer;padding:10px 12px;border-radius:10px;font-size:15px}
+.ec-menu button:hover,.ec-menu button:focus-visible{background:var(--soft)}
+.ec-menu button.danger{color:#a3122f}
+.ec-load{display:block;margin:14px auto 0}
+@media (max-width:520px){.ec-grid{grid-template-columns:1fr 1fr;gap:10px}.ec-main{min-height:170px;padding:14px}.ec-name{font-size:15px}.ec-cost{font-size:16px}}
+
+/* Burgundy for the cost and the initials (the theme's --wine is near-black now). */
+.ec-cost{color:#800020}
+.ec-logo{color:#800020;background:#f7eef0}
+
+/* Menu: the burger slides a panel in from the left: tiles with the name on top and a coloured icon
+   below (each tile its own colour). No logo and no Home tile: closing the menu is Home. */
+.overlay:has(.menu-tiles){padding:0 0 92px 24px!important;align-items:flex-end!important;justify-content:flex-start!important;background:rgba(27,20,22,.18)!important}
+.dialog:has(.menu-tiles){width:min(440px,calc(100vw - 32px))!important;max-width:none!important;height:auto!important;max-height:calc(100dvh - 140px)!important;border-radius:24px!important;box-shadow:0 18px 60px rgba(0,0,0,.18)!important;background:#fff;transform-origin:0 100%;animation:mods-in .22s cubic-bezier(.2,.9,.25,1)!important}
+@keyframes mods-in{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+.menu-tiles .more-i{animation:tile-up .32s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--i,0) * 22ms)}
+@keyframes tile-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dialog:has(.menu-tiles),.menu-tiles .more-i{animation:none!important}}
+.dialog:has(.menu-tiles) .menu-head{padding:14px 14px 4px 18px}
+.dialog:has(.menu-tiles) .menu-logo img{display:none!important}
+.menu-t{font-size:17px;font-weight:600}
+.dialog:has(.menu-tiles) .menu-x{color:var(--ink);background:#f4f2f2}
+.menu-tiles{padding:0 14px 20px!important}
+.menu-tiles .more-list{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.menu-tiles .more-h{margin:20px 4px 10px}
+.menu-tiles .more-main+.more-h{margin-top:20px}
+.menu-tiles .more-i{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:0;min-height:108px;padding:16px;border-radius:20px;background:#f6f5f5;border:1px solid transparent;font-size:16px;font-weight:500}
+.menu-tiles a.more-i:hover{background:#efeded}
+.menu-tiles .more-i[aria-current]{background:#fff;border-color:var(--tc,#800020);font-weight:600}
+.menu-tiles .more-i span{flex:none;order:-1}
+.menu-tiles .more-i>svg{width:24px;height:24px;padding:8px;box-sizing:content-box;border-radius:12px;color:var(--tc,#800020);background:color-mix(in srgb,var(--tc,#800020) 13%,#fff);margin-top:16px}
+.menu-tiles .more-i .rail-b{position:absolute;top:12px;right:12px;background:#800020}
+.menu-tiles .more-i.off{min-height:0}
+.menu-tiles .more-list>.sub{grid-column:1/-1}
+
+/* Home is Rodo's chat (like ChatGPT): the top bar stays, the chat fills the rest, the box sits at the bottom. */
+body.on-home{overflow:hidden}
+body.has-rail.on-home .app-main{height:100vh;height:100dvh;padding:60px 0 0!important;display:flex;flex-direction:column;max-width:none}
+body.on-home #dash,body.on-home .adm-page,.hm-chat{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:none!important;padding:0!important;margin:0}
+body.on-home .rodo-fab{display:none!important}
+.rc-home{background:#fff}
+.rc-home .rc-top{border:0;padding:8px var(--gut) 0;min-height:0}
+.rc-home .rc-who{display:none}
+.rc-home .rc-top{padding-top:14px;padding-bottom:4px}
+.rc-home .rc-char{display:block;width:auto;height:auto;margin:0;flex:none}
+.rc-home .rc-body-pic{display:block;height:84px;width:auto}
+@media (max-width:759px){.rc-home .rc-body-pic{height:64px}}
+.rc-home .rc-acts{margin-left:auto}
+.rc-home .rc-thread{background:#fff}
+.rc-home .rc-dock{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+.rc-hello{margin-top:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.rc-hello h1{margin:0;font-size:28px;font-weight:500;letter-spacing:-.01em}
+.rc-hello>p{margin:0 0 18px;font-size:22px;color:var(--mute)}
+.rc-home .rc-hello+.rc-chips,.rc-home .msg+.rc-chips{margin-bottom:auto;justify-content:center}
+.rc-wait{margin:auto;text-align:center}
+.hm-news{display:flex;align-items:center;gap:14px;width:100%;max-width:560px;margin:4px auto 14px;padding:14px 18px;border:1px solid var(--line);border-radius:22px;background:#f8f6f6;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.hm-news.stacked{box-shadow:0 7px 0 -3px #f1eeee,0 7px 0 -2px var(--line)}
+.hm-news:hover{background:#f3f0f0}
+.hm-news-ic{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;color:var(--k);background:color-mix(in srgb,var(--k) 13%,#fff)}
+.hm-news-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.hm-news-txt b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-news-txt small{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-sheet-bar{display:flex;justify-content:flex-end;margin:-4px 0 8px}
+.dialog .fd{border:0;padding:0;margin:0;box-shadow:none}
+.dialog .fd .hm-head h2{display:none}
+@media (max-width:759px){
+  body.has-rail.on-home .app-main{padding-top:60px!important}
+  .rc-hello h1{font-size:24px}
+  .rc-hello>p{font-size:19px}
+}
+
+/* Profile, top right: a burgundy initial; its menu has who is signed in and Sign out. */
+.prof{display:none}
+body.has-rail .prof{display:block;position:absolute;right:16px;top:10px;z-index:5}
+.prof-btn{width:40px;height:40px;border-radius:50%;border:1px solid #e8d3d8;background:#f7eef0;color:#800020;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;display:grid;place-items:center}
+.prof-btn:hover,.prof-btn[aria-expanded=true]{background:#800020;color:#fff;border-color:#800020}
+.prof-menu{position:absolute;right:0;top:48px;min-width:270px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.12);padding:6px}
+.prof-who{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.prof-who b{display:block;font-weight:600}
+.prof-who small{display:block;color:var(--mute);font-size:13px}
+.prof-av{flex:none;width:36px;height:36px;border-radius:50%;background:#800020;color:#fff;display:grid;place-items:center;font-weight:600}
+#prof-out{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:10px;background:none;color:#800020;font:inherit;text-align:left;cursor:pointer}
+#prof-out:hover{background:#f7eef0}
+.dialog:has(.menu-tiles) .more-foot{display:none} /* Sign out is in the profile menu */
+
+/* Home, first chat (like ChatGPT): the greeting and the box in the middle, ideas listed under it.
+   Once the chat starts, the box goes back to the bottom. */
+.rc-home.rc-empty{justify-content:center}
+.rc-home{position:relative}
+.rc-home.rc-empty .rc-top{position:absolute;left:0;right:0;top:0}
+.rc-home.rc-empty .rc-thread{flex:none;overflow:visible;padding-top:0;padding-bottom:6px}
+.rc-home.rc-empty .rc-hello{margin-top:0}
+.rc-home.rc-empty .rc-dock{padding-bottom:0}
+.rc-home.rc-empty .rc-fine{display:none}
+.rc-below{flex:none;padding:6px var(--gut) 24px}
+.rc-below:empty{display:none}
+.rc-ideas{list-style:none;margin:6px 0 14px;padding:0 6px;display:grid;gap:2px}
+.rc-ideas button{display:flex;align-items:center;gap:14px;width:100%;padding:11px 10px;border:0;border-radius:12px;background:none;font:inherit;font-size:16px;color:var(--ink);text-align:left;cursor:pointer}
+.rc-ideas button:hover{background:#f6f4f4}
+.rc-ideas svg{flex:none;width:22px;height:22px;color:var(--ic)}
+.rc-below .hm-news{margin:0 auto}
+@media (max-width:759px){
+
+  .rc-ideas button{font-size:15px;padding:10px 8px}
+}
+
+/* Every page but Home: a back arrow to Home above the title. Add is a round "+" (New client, New student). */
+.pg-back{display:inline-grid;place-items:center;width:40px;height:40px;margin:-6px 0 6px -10px;border-radius:50%;color:var(--ink);text-decoration:none}
+.pg-back:hover{background:#f4f2f2}
+.pg-add{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:0;background:#800020;color:#fff;cursor:pointer}
+.pg-add:hover{background:#6a001a}
+
+/* Top bar: ☰ and the burgundy B on the left, the profile on the right. ☰ floats the pages down as tiles. */
+body.has-rail .nav{justify-content:flex-start;gap:6px;padding-left:12px}
+body.has-rail .menu-btn{position:relative!important;left:auto!important;top:auto!important;order:0}
+body.has-rail .nav .brand{order:1}
+body.has-rail .nav .logo{display:none!important}
+body.has-rail .nav .rail-mark{display:block!important;width:34px;height:34px;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}
+.overlay:has(.menu-tiles){padding:68px 0 0 12px!important;align-items:flex-start!important}
+.dialog:has(.menu-tiles){transform-origin:0 0;max-height:calc(100dvh - 88px)!important}
+@keyframes mods-in{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:none}}
+
+/* Pages are windows over Rodo's chat (title bar with minimise and close); minimised ones sit in the dock. */
+body.has-rail{overflow:hidden}
+body.has-rail .app-main{height:100vh;height:100dvh;padding:60px 0 0!important;display:flex;flex-direction:column;max-width:none;margin:0}
+#home-layer{flex:1;min-height:0;display:flex;flex-direction:column}
+#home-layer[hidden]{display:none}
+.rodo-fab{display:none!important}
+.pg-back{display:none}
+.win{position:fixed;z-index:25;top:76px;left:50%;transform:translateX(-50%);width:min(1120px,calc(100vw - 48px));bottom:24px;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.18);overflow:hidden}
+.win[hidden]{display:none}
+body:has(.dock:not([hidden])) .win{bottom:112px}
+.win-in{animation:win-in .24s cubic-bezier(.2,.9,.25,1)}
+.win-out{animation:win-out .18s ease-in forwards}
+@keyframes win-in{from{opacity:0;transform:translateX(-50%) translateY(18px) scale(.97)}to{opacity:1;transform:translateX(-50%)}}
+@keyframes win-out{to{opacity:0;transform:translateX(-50%) translateY(40%) scale(.4)}}
+@media (prefers-reduced-motion:reduce){.win-in,.win-out{animation:none}}
+.win-head{flex:none;display:flex;align-items:center;gap:6px;height:48px;padding:0 10px 0 20px;border-bottom:1px solid var(--line);background:#faf9f9}
+.win-head b{flex:1;font-size:15px;font-weight:600}
+.win-btn{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.win-btn:hover{background:#efeded}
+.win-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.win-body[hidden]{display:none}
+body.has-rail .win-body .adm-page{max-width:1040px;margin-inline:auto;padding:22px 28px 40px}
+.dock{position:fixed;z-index:28;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;border:1px solid rgba(0,0,0,.08);border-radius:22px;background:rgba(255,255,255,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.12);max-width:calc(100vw - 24px);overflow-x:auto}
+.dock[hidden]{display:none}
+.dock-i{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;padding:4px 2px 2px;border-radius:14px;text-decoration:none;color:var(--ink);transition:transform .15s}
+.dock-i:hover{transform:translateY(-4px)}
+.dock-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,#fff);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 18%,transparent)}
+.dock-l{font-size:11px;max-width:62px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+/* With windows in the dock, Home's message box sits above it. */
+body.has-rail:has(.dock:not([hidden])) .rc-home:not(.rc-empty) .rc-dock{padding-bottom:104px}
+body.has-rail:has(.dock:not([hidden])) .rc-home .rc-fine{display:none}
+@media (max-width:759px){
+  .win{top:60px;left:0;right:0;bottom:0;width:auto;transform:none;border-radius:0;border:0;box-shadow:none}
+  @keyframes win-in{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+  @keyframes win-out{to{opacity:0;transform:translateY(50%) scale(.5)}}
+  body.has-rail .win-body .adm-page{padding:16px 16px calc(40px + env(safe-area-inset-bottom,0px))}
+  body.has-rail:has(.win:not([hidden])) .dock{display:none}
+  .rc-home:not(.rc-empty) .rc-dock{padding-left:var(--gut)}
+}
+@media (max-width:759px){body:has(.dock:not([hidden])) .win{bottom:0}}
+
+/* No burger: every page is in the dock at the bottom. */
+body.has-rail .menu-btn{display:none!important}
+body.has-rail .nav{padding-left:20px}
+.dock{gap:4px;padding:8px 10px 6px;align-items:flex-end;scrollbar-width:none}
+.dock::-webkit-scrollbar{display:none}
+.dock-i{position:relative;flex:none;width:60px;padding:2px 0 8px}
+.dock-i:hover{transform:translateY(-6px) scale(1.08)}
+.dock-ic{position:relative;width:44px;height:44px}
+.dock-ic svg{width:22px;height:22px}
+.dock-l{font-size:10.5px;max-width:58px}
+.dock-i.on .dock-l{color:var(--ink);font-weight:600}
+.dock-b{position:absolute;top:-5px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#800020;color:#fff;font-size:11px;font-style:normal;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.dock-dot{position:absolute;bottom:1px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink)}
+.dock-sep{flex:none;align-self:stretch;width:1px;margin:6px 4px 14px;background:rgba(0,0,0,.12)}
+body.has-rail .rc-home.rc-empty .rc-below{padding-bottom:120px}
+body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:104px}
+@media (max-width:759px){
+  .dock{left:8px;right:8px;transform:none;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:6px 6px 4px}
+  .dock-i{width:52px}
+  .dock-ic{width:40px;height:40px}
+  .dock-l{font-size:10px;max-width:50px}
+  .dock-i:hover{transform:none}
+  body.has-rail:has(.win:not([hidden])) .dock{display:flex}
+  body:has(.dock:not([hidden])) .win{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+}
+/* First chat screen: Rodo's row at the top, the greeting and box centred in what is left; scrolls on short screens. */
+.rc-home.rc-empty{justify-content:flex-start;overflow-y:auto}
+.rc-home.rc-empty .rc-top{position:static}
+.rc-home.rc-empty .rc-thread{margin-top:auto}
+.rc-home.rc-empty .rc-below{margin-bottom:auto}
+
+/* Glass dock (iPhone-style tiles, Mac-style magnify). The chat runs the full height and scrolls under it. */
+.dock{gap:6px;padding:10px 12px 6px;border:1px solid rgba(255,255,255,.7);border-radius:28px;background:rgba(255,255,255,.42);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(0,0,0,.04),0 12px 40px rgba(0,0,0,.14);overflow:visible}
+.dock-i,.dock-i:hover{transform:none}
+.dock-ic{width:48px;height:48px;border-radius:14px;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 62%,#fff) 0%,var(--tc) 55%,color-mix(in srgb,var(--tc) 80%,#000) 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 4px 10px color-mix(in srgb,var(--tc) 30%,transparent);overflow:visible;transform-origin:50% 100%;transform:translateY(calc((var(--s,1) - 1) * -14px)) scale(var(--s,1));transition:transform .12s ease-out}
+.dock-ic::after{content:"";position:absolute;inset:1px 1px 50% 1px;border-radius:13px 13px 40% 40%/13px 13px 12px 12px;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.05));pointer-events:none}
+.dock-ic svg{position:relative;z-index:1;width:24px;height:24px;stroke-width:1.9;filter:drop-shadow(0 1px 1px rgba(0,0,0,.15))}
+.dock-l{margin-top:3px;color:#3a3536}
+.dock-b{z-index:2}
+.dock:not(:hover) .dock-ic{transition:transform .25s ease-out}
+.dock-sep{background:rgba(0,0,0,.14)}
+@media (prefers-reduced-motion:reduce){.dock-ic{transform:none!important;transition:none}}
+/* Chat: full height under the dock (the dock floats over it); only the box keeps clear of the dock. */
+body.has-rail .rc-home .rc-thread{padding-bottom:16px}
+body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:110px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 28%)}
+@media (max-width:759px){
+  .dock{border-radius:24px;padding:8px 8px 4px;overflow-x:auto}
+  .dock-ic{width:42px;height:42px;border-radius:12px}
+  .dock-ic svg{width:21px;height:21px}
+}
+body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:124px}
+body.has-rail .rc-home.rc-empty .rc-below{padding-bottom:130px}
+body:has(.dock:not([hidden])) .win{bottom:122px}
+@media (max-width:759px){body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:calc(98px + env(safe-area-inset-bottom,0px))}body:has(.dock:not([hidden])) .win{bottom:calc(92px + env(safe-area-inset-bottom,0px))}}
+/* The dock has no frame: the icons float on their own (a gap, not a line, between groups). */
+.dock{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:6px 4px 4px}
+.dock-sep{width:14px;margin:0;background:none!important}
+.dock-ic{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 6px 16px color-mix(in srgb,var(--tc) 35%,transparent),0 2px 4px rgba(0,0,0,.08)}
+.dock-l{text-shadow:0 0 6px #fff,0 0 2px #fff}
+.dock-dot{box-shadow:0 0 0 2px #fff}
+/* Phones: no dock. The burger (top left) opens every page as a full screen of tiles, like the iPhone app;
+   Home stays the chat with the box at the bottom. */
+@media (max-width:759px){
+  .dock,body.has-rail:has(.win:not([hidden])) .dock{display:none!important}
+  body.has-rail .menu-btn{display:grid!important}
+  body.has-rail .nav{padding-left:8px}
+  body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  body.has-rail .rc-home.rc-empty .rc-below{padding-bottom:24px}
+  body:has(.dock) .win{bottom:0!important}
+  .overlay:has(.menu-tiles){padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:#fff!important}
+  .dialog:has(.menu-tiles){width:100vw!important;height:100dvh!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;animation:tiles-up .24s cubic-bezier(.2,.9,.25,1)!important}
+  @keyframes tiles-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .dialog:has(.menu-tiles) .menu-head{padding:calc(12px + env(safe-area-inset-top,0px)) 14px 6px 18px}
+  .menu-tiles{padding:0 14px calc(24px + env(safe-area-inset-bottom,0px))!important}
+  .menu-tiles .more-i{min-height:120px;border-radius:24px;font-size:18px}
+}
+@media (max-width:759px){body.has-rail .rc-home:not(.rc-empty) .rc-dock{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important}body.has-rail .rc-home .rc-fine{display:block!important}}
+/* Toasts: what just happened ("Request declined.") floats bottom right on computers, at the bottom on phones. */
+body.has-rail .admin-status.toast{position:fixed!important;left:auto!important;right:24px;top:auto!important;bottom:132px!important;z-index:60;transform:none!important;width:auto;max-width:min(380px,calc(100vw - 32px));margin:0;
+  display:flex;align-items:center;gap:10px;padding:12px 16px;border:0;border-radius:16px;background:#1d1a1b;color:#fff;font-size:14px;font-weight:500;line-height:1.35;box-shadow:0 14px 40px rgba(0,0,0,.28);cursor:pointer}
+body.has-rail .admin-status.toast:not(.err):not(.busy)::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;background:#16a34a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4L18 8'/%3E%3C/svg%3E") center/12px no-repeat;-webkit-mask:none;mask:none;margin:0}
+body.has-rail .admin-status.toast.err{background:#fff;color:#1d1a1b;border:1px solid #e8c4cc;border-left:4px solid #800020}
+body.has-rail .admin-status.toast .linkbtn{color:inherit;font-weight:600}
+.toast-in{animation:toast-in .26s cubic-bezier(.2,.9,.25,1)}
+@keyframes toast-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.toast-in{animation:none}}
+@media (max-width:759px){
+  body.has-rail .admin-status.toast{left:12px!important;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px))!important;max-width:none;justify-content:flex-start}
+}
+/* QC fixes: nothing of the chat peeks out under an open window; What's new sheet has Closed and Close all on one row. */
+body:has(.win:not([hidden])) #home-layer .rc-dock,body:has(.win:not([hidden])) #home-layer .rc-below{visibility:hidden}
+.fd-sheet-bar{display:flex;justify-content:flex-end;margin:0 0 -38px;position:relative;z-index:1;pointer-events:none}
+.fd-sheet-bar>*{pointer-events:auto}
+.dialog .fd .hm-head{min-height:38px;align-items:center}
