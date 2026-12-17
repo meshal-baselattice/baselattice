@@ -4,6 +4,7 @@ import { config } from './config.js';
 import * as store from './store.js';
 import { sendPilotAccess } from './mail.js';
 import { SESSION_COOKIE, cookieOpts as httpCookieOpts } from './http.js';
+import { STAFF_COOKIE, STAFF_SESSION_MS, staffFromCookie, staffRouteCheck, staffRecordCheck, staffReply, staffCookie } from './staff.js';
 
 export const PILOT_LINK_MS = 5 * 60e3;
 export const PILOT_SESSION_MS = 12 * 3600e3;
@@ -133,6 +134,7 @@ const signature = value => crypto.createHmac('sha256', config.sessionSecret).upd
 export async function signInToPilot(req, res, id) {
   await store.updatePilotLogin(id, { lastSignInAt: new Date(Date.now()).toISOString() });
   const ms = sessionLength(req), expiresAt = Date.now() + ms;
+  res.clearCookie(STAFF_COOKIE, httpCookieOpts);
   res.cookie(COOKIE, signedCookie(id, expiresAt), { ...httpCookieOpts, maxAge: ms });
   return new Date(expiresAt).toISOString();
 }
@@ -145,6 +147,16 @@ function readCookie(value) {
   const expected = signature(`${id}.${expiry}`);
   if (Number(expiry) <= Date.now() || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
   return { id, expiresAt: Number(expiry) };
+}
+
+// Which workspace this browser is signed in to (owner or staff cookie), or null. For reads that work
+// signed out too, such as which Rodo to show (GET /api/pilot/rodo-theme in onboarding.js).
+export async function signedInPilotId(req) {
+  const auth = readCookie(req.cookies?.[COOKIE]);
+  if (auth) return auth.id;
+  if (!req.cookies?.[STAFF_COOKIE]) return null;
+  const staff = await staffFromCookie(req.cookies[STAFF_COOKIE]).catch(() => null);
+  return staff?.ownerId || null;
 }
 
 function object(body, allowed) {
@@ -182,6 +194,22 @@ function numeric(value) {
 
 export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts }) {
   const needPilot = wrap(async (req, res, next) => {
+    // Staff (staff.js): no owner cookie, a valid staff cookie, and a route their role allows.
+    if (!readCookie(req.cookies[COOKIE]) && req.cookies[STAFF_COOKIE]) {
+      const staff = await staffFromCookie(req.cookies[STAFF_COOKIE]);
+      const pilot = staff && await store.getPilot(staff.ownerId).catch(() => null);
+      const owner = pilot && await store.getSession(staff.ownerId);
+      if (!staff || !pilot || !owner || owner.deleting) { res.clearCookie(STAFF_COOKIE, cookieOpts); return res.status(401).json({ error: 'Your sign-in has ended. Sign in again, or ask the owner for a new invitation.' }); }
+      const displayed = req.get('x-pilot-id');
+      if (displayed !== undefined && displayed !== pilot.id) fail(409, 'Your signed-in business changed. Reload before saving.');
+      const denied = staffRouteCheck(staff.role, req.method, req.path) || await staffRecordCheck(staff, pilot.id, req.method, req.path, req.body);
+      if (denied) return res.status(403).json({ error: denied });
+      if (!staff.lastSeenAt || Date.now() - Date.parse(staff.lastSeenAt) > 3600e3) store.touchTeamAccess(pilot.id, staff.memberId);
+      req.pilot = pilot; req.pilotOwner = owner; req.pilotExpiry = staff.expiresAt; req.staff = staff;
+      const json = res.json.bind(res);
+      res.json = body => json(staffReply(staff, body));
+      return next();
+    }
     const auth = readCookie(req.cookies[COOKIE]);
     const displayedPilot = req.get('x-pilot-id');
     if (auth && displayedPilot !== undefined && displayedPilot !== auth.id) fail(409, 'Your signed-in business changed. Reload your pilot before saving.');
@@ -253,6 +281,17 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     const id = slug ? await store.pilotIdForSlug(slug) : (await store.pilotForEmail(email))?.id;
     const login = id ? await store.getPilotLogin(id) : null;
     const ok = await checkPassword(password, login?.hash);
+    if ((!ok || login.email !== email) && slug && id) {
+      // Staff sign in at the business address with the email and password they chose when joining.
+      const access = (await store.teamAccessList(id)).find(a => a.status === 'joined' && a.staff_role && a.email === email);
+      if (access && await checkPassword(password, access.hash) && await store.getSession(id) && await store.getPilot(id)) {
+        await store.setTeamAccessFields(id, access.member_id, { last_signed_in_at: new Date(Date.now()).toISOString() });
+        const expiresAt = Date.now() + STAFF_SESSION_MS;
+        res.clearCookie(COOKIE, cookieOpts);
+        res.cookie(STAFF_COOKIE, staffCookie(id, access.member_id, access.gen, expiresAt), { ...cookieOpts, maxAge: STAFF_SESSION_MS });
+        return res.json({ ok: true, staff: true, sessionExpiresAt: new Date(expiresAt).toISOString() });
+      }
+    }
     if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
     res.json({ ok: true, sessionExpiresAt: await signInToPilot(req, res, id) });
   }));
@@ -274,7 +313,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     if (!req.pilot.ownerEmail) await store.indexPilotLoginEmail(req.pilot, email, login.email);
     res.json({ login: detailsFor(req, { ...login, ...set }) });
   }));
-  app.post('/api/pilot/logout', (req, res) => { res.clearCookie(COOKIE, cookieOpts); res.json({ ok: true }); });
+  app.post('/api/pilot/logout', (req, res) => { res.clearCookie(COOKIE, cookieOpts); res.clearCookie(STAFF_COOKIE, cookieOpts); res.json({ ok: true }); });
   /* Delete the whole business while signed in to the workspace (for example on a phone signed in with a
      password, which has no planning cookie). The same deletion as /api/session/delete; teammates lose access. */
   app.post('/api/pilot/delete', needPilot, wrap(async (req, res) => {

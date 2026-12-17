@@ -1,4 +1,5 @@
-/* Which Rodo the app shows: the character and colour chosen on the admin's "Rodo" tab.
+/* Which Rodo the app shows: the character and colour chosen on the admin's "Rodo" tab, or the
+   character the workspace picked in Settings → Choose your Rodo (the server decides which).
    Loaded first in <head>, before any Rodo picture, so he never appears in the wrong look:
      1. uses the theme remembered from the last visit (localStorage) straight away;
      2. swaps every Rodo picture as it is added to the page (the HD picture → the theme's live
@@ -19,6 +20,7 @@
     : el.getAttribute('src') === DEFAULT.portrait ? 'portrait' : null);
   function fix(el) {
     if (el.closest('.rodo-char')) return;     // inside a live Rodo: rodo-live.js gives him his picture
+    if (el.hasAttribute('data-rodo-fixed')) return;   // a picture of one particular Rodo (Settings → Choose your Rodo)
     const kind = kindOf(el); if (!kind) return;
     el.dataset.rodoPic = kind;
     const want = theme[kind], attr = el.tagName === 'LINK' ? 'href' : 'src';
@@ -44,9 +46,8 @@
     dispatchEvent(new CustomEvent('rodo-theme', { detail: theme }));
   }
 
-  window.RodoTheme = { get: () => theme };
-
-  fetch('/api/pilot/rodo-theme', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(async t => {
+  // refresh(): ask again, e.g. after the owner picks a Rodo in Settings. Resolves once he has changed.
+  const load = () => fetch('/api/pilot/rodo-theme', { credentials: 'same-origin', cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(async t => {
     if (!valid(t)) return;
     const next = { v: t.v, character: t.character, art: t.art, color: t.color || null, live: t.live, portrait: t.portrait };
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (err) {}
@@ -56,4 +57,6 @@
     try { await im.decode(); } catch (err) { return; }
     use(next);
   }).catch(() => { /* offline: keep the remembered theme */ });
+  window.RodoTheme = { get: () => theme, refresh: load };
+  load();
 })();

@@ -111,12 +111,21 @@
   const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', 'money-in': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', 'money-out': 'purchasing', contracts: 'contracts' };
   const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
+  /* Staff (staff.js on the server decides; this only trims what they would be refused anyway). */
+  const STAFF_PAGES = {
+    sales: ['customers', 'sales-orders', 'money-in', 'receipts', 'products', 'categories', 'wholesale', 'consignment', 'tasks', 'reminders'],
+    store: ['products', 'categories', 'wholesale', 'suppliers', 'purchase-orders', 'tasks', 'reminders'],
+    accounts: ['customers', 'suppliers', 'money-in', 'money-out', 'receipts', 'sales-orders', 'purchase-orders', 'products', 'categories', 'wholesale', 'consignment', 'dashboard', 'reports', 'expenses', 'pnl', 'contracts', 'tasks', 'reminders'],
+  };
+  const STAFF_LABEL = { sales: 'Sales', store: 'Store', accounts: 'Accounts' };
+  const staff = () => S?.staff || null;
+  const staffMay = page => !staff() || ['now', 'modules', 'account', 'search'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
-  const iconOf = key => key === 'setup' ? 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11' : key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
+  const iconOf = key => key === 'account' ? 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0' : key === 'setup' ? 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11' : key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
   let ctx, root, S, route = 'now', busy = false, searchQ = '';
   const memoryState = { items: null, total: 0, nextCursor: null, query: '', loading: false, error: '', epoch: 0 };
@@ -177,8 +186,8 @@
 
   /* Placeholders come from the owner's own approved plan, never a made-up company. */
   const wfName = () => String(ctx?.pilot?.workflow?.name || '').trim();
-  const projectExample = () => wfName() ? `A live job for: ${wfName()}` : 'Name of one live project or order';
-  const projectHint = () => wfName() ? `Pick one real project or order that goes through your first workflow, “${wfName()}”.` : 'Pick one real project or order you are working on now.';
+  const projectExample = () => 'e.g. Order for Bloom Cafe';
+  const projectHint = () => wfName() ? `One real job or order you are working on now, for example one that goes through “${wfName()}”.` : 'One real job or order you are working on now.';
 
   /* ---------- data ---------- */
   async function call(path, body) {
@@ -285,41 +294,41 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${SIDE.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span><a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a></nav>
-        <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}Owner workspace</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'now' || k === 'modules' || (k === 'dashboard' && staffMay('dashboard'))).map(x => x[0] === 'now' ? ['now', 'Home', x[2]] : x) : SIDE).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span>${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav>
+        <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
       </aside>
       <div class="ws-body">
         <header class="ws-top">
           <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
           <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
-          <button type="button" class="ws-btn ws-update" data-act="capture" aria-label="Share a business update">${icon('M12 5v14M5 12h14', 18)}<span>Update</span></button>
+          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : `<button type="button" class="ws-btn ws-update" data-act="capture" aria-label="Share a business update">${icon('M12 5v14M5 12h14', 18)}<span>Update</span></button>
           <a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
-          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>
+          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>`}
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${TABS.map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['now', 'Home'], ['modules', 'Modules'], ['account', 'Account']] : TABS).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
     applyTheme(root, p);
     root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
-    window.BLAssistant?.attach({
+    if (!staff()) window.BLAssistant?.attach({
       app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
       profile: () => S.profile, records: () => S.records,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', account: 'My account', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
     if (!main) return;
     const r = searchQ.length >= 2 ? 'search' : route;
-    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : TITLES[route] || 'Now';
+    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : staff() && route === 'now' ? 'Home' : TITLES[route] || 'Now';
     const g = groupOf(route);
     root.querySelector('.ws-app').dataset.route = route;
     root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -337,11 +346,12 @@
     if (h === 'strategy') h = 'decisions';
     if (h === 'consignment') { window.BLWholesale?.setTab?.('consign'); h = 'wholesale'; }
     route = TITLES[h] ? h : 'now';
+    if (!staffMay(route)) route = 'now';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
     draw();
     // Setup changes from Rodo's Add cards and from the team, so pages that show it fetch the latest.
-    if (['now', 'modules', 'setup'].includes(route)) { const at = route; call('/api/ws/journey').then(j => { S.journey = j; if (route === at) draw(); }).catch(() => {}); }
+    if (!staff() && ['now', 'modules', 'setup'].includes(route)) { const at = route; call('/api/ws/journey').then(j => { S.journey = j; if (route === at) draw(); }).catch(() => {}); }
     root.querySelector('#ws-main')?.scrollTo?.(0, 0);
     window.scrollTo(0, 0);
     if (query.has('record')) {
@@ -388,7 +398,7 @@
       const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
         const refs = alert.sources || [];
         const record = refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
-        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo review of saved records' : 'Saved-record check', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
       });
       items.total = shared.counts?.open ?? items.length;
       items.shared = true;
@@ -396,37 +406,61 @@
     }
     const out = [];
     const add = (record, label, detail, priority) => out.push({ record, label, detail, priority });
-    for (const r of all('risk').filter(r => r.status === 'triggered')) add(r, 'Risk reported as happening', r.next_step || 'Review the agreed next step and what is still unknown.', 0);
-    for (const r of all('task').filter(r => r.status !== 'done' && (r.status === 'stuck' || isOverdueTask(r)))) add(r, r.status === 'stuck' ? 'Work is blocked' : 'Task date has passed', `${r.assignee || 'Owner not assigned'}${r.due ? ` · recorded date ${fmtDate(r.due)}` : ' · no due date recorded'}`, 1);
-    for (const r of all('invoice').filter(invLate)) add(r, 'Recorded payment date has passed', `${money(bal(r), r.currency)} still recorded as owed · expected ${fmtDate(r.due)}. Actual payment needs checking.`, 2);
-    for (const r of all('bill').filter(billLate)) add(r, 'Recorded bill date has passed', `${money(bal(r), r.currency)} still recorded as owed · due ${fmtDate(r.due)}. Check its current status.`, 2);
+    for (const r of all('risk').filter(r => r.status === 'triggered')) add(r, 'A risk is happening', r.next_step || 'Check the next step you agreed.', 0);
+    for (const r of all('task').filter(r => r.status !== 'done' && (r.status === 'stuck' || isOverdueTask(r)))) add(r, r.status === 'stuck' ? 'Work is stuck' : 'Task is late', `${r.assignee || 'No one assigned'}${r.due ? ` · due ${fmtDate(r.due)}` : ' · no due date'}`, 1);
+    for (const r of all('invoice').filter(invLate)) add(r, 'Payment is late', `${money(bal(r), r.currency)} still owed · was due ${fmtDate(r.due)}. Check if it has been paid.`, 2);
+    for (const r of all('bill').filter(billLate)) add(r, 'Bill is late', `${money(bal(r), r.currency)} still to pay · was due ${fmtDate(r.due)}. Check if it has been paid.`, 2);
     for (const r of all('reminder').filter(r => r.status !== 'done' && r.at && r.at <= nowLocal())) add(r, 'Reminder is due', fmtWhen(r.at), 3);
-    for (const r of all('project').filter(r => r.status === 'active' && r.end && r.end < today())) add(r, 'Project end date has passed', `Recorded end ${fmtDate(r.end)}. Check whether the work or date has changed.`, 4);
-    for (const r of all('invoice').filter(r => invOpen(r) && !r.due)) add(r, 'Payment date is missing', `${money(bal(r), r.currency)} recorded as unpaid; this cannot be classified as late without a due date.`, 5);
-    for (const r of all('bill').filter(r => billOpen(r) && !r.due)) add(r, 'Bill date is missing', `${money(bal(r), r.currency)} recorded as unpaid; agree the date before relying on it.`, 5);
+    for (const r of all('project').filter(r => r.status === 'active' && r.end && r.end < today())) add(r, 'Project end date has passed', `Was due to end ${fmtDate(r.end)}. Check if the work or the date has changed.`, 4);
+    for (const r of all('invoice').filter(r => invOpen(r) && !r.due)) add(r, 'No payment date', `${money(bal(r), r.currency)} unpaid. Add a due date so you know when it is late.`, 5);
+    for (const r of all('bill').filter(r => billOpen(r) && !r.due)) add(r, 'No bill date', `${money(bal(r), r.currency)} unpaid. Add a due date so it is not missed.`, 5);
     return out.sort((a, b) => a.priority - b.priority || String(a.record.due || a.record.at || '').localeCompare(String(b.record.due || b.record.at || '')));
   }
   const recordTitle = r => r.title || r.name || r.text || r.customer || r.supplier || r.party || r.category || 'Saved record';
   const recordHref = r => r.type === 'fact' ? `#facts?fact=${encodeURIComponent(r.id)}` : r.type === 'decision' ? `#decisions?id=${encodeURIComponent(r.id)}` : `#${Object.entries(RECORD_ROUTE_TYPES).find(([, type]) => type === r.type)?.[0] || 'workspace'}?record=${encodeURIComponent(r.id)}`;
   function coverageText() {
     const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
-    return `${S.records.length} saved record${S.records.length === 1 ? '' : 's'}${dates.length ? ` · latest record edit ${fmtStamp(dates.at(-1))}` : ''}. Record dates are not independent confirmation. No bank, inbox or live business feed is connected.`;
+    return `${S.records.length} saved record${S.records.length === 1 ? '' : 's'}${dates.length ? ` · last change ${fmtStamp(dates.at(-1))}` : ''}. Rodo only sees what you add here. No bank or email is connected.`;
   }
+  PAGES.staffHome = () => {
+    const me = staff(), mine = all('task').filter(t => t.status !== 'done');
+    const pages = STAFF_PAGES[me.role] || [];
+    const tiles = MODULE_GROUPS.flatMap(([, items]) => items).filter(([k]) => pages.includes(k));
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · ${esc(STAFF_LABEL[me.role])}</p><h2>Hi ${esc(String(me.name || '').split(/\s+/)[0])}.</h2><p class="ws-lede">${esc(S.me?.roleSummary || '')}</p></section>
+      <section class="ws-card"><div class="ws-card-head"><h3>Your tasks</h3>${chip(String(mine.length))}</div>${mine.length ? `<ul class="ws-req-list">${mine.map(t => `<li><div><strong>${esc(t.title)}</strong>${t.due ? `<small>${esc(dueText(t.due))}</small>` : ''}</div><a class="ws-btn small" href="#tasks">Open</a></li>`).join('')}</ul>` : '<p class="ws-muted">No open tasks for you.</p>'}</section>
+      <section class="ws-mod-group"><p class="ws-mod-h">Your work</p><div class="ws-mod-grid">${tiles.map(([k, l]) => `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Open</small></span></a>`).join('')}</div></section>`;
+  };
+  PAGES.account = () => {
+    if (!staff()) return lede('Your account settings are in Settings.') + '<a class="ws-btn" href="#settings">Open Settings</a>';
+    const me = S.me || {};
+    return `<section class="ws-card"><p class="ws-eyebrow">Signed in as</p><h3>${esc(staff().name)}</h3><p>${esc(me.email || '')}</p><p class="ws-small">Role: <b>${esc(STAFF_LABEL[staff().role])}</b>. ${esc(me.roleSummary || '')} The owner can change your role or remove your access.</p><div class="ws-row"><button type="button" class="ws-btn" data-act="signout">Sign out</button></div></section>
+      <section class="ws-card"><h3>Change your password</h3><form class="ws-form" id="staff-pw"><div class="ws-f"><label for="pw-cur">Current password</label><input id="pw-cur" type="password" autocomplete="current-password" required></div><div class="ws-f"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" minlength="10" required><small>At least 10 characters.</small></div><div class="ws-row"><button class="ws-btn" type="submit">Change password</button></div><p class="ws-small" role="status" id="pw-status"></p></form></section>`;
+  };
+  after.account = main => main.querySelector('#staff-pw')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const out = main.querySelector('#pw-status'), btn = e.target.querySelector('button');
+    btn.disabled = true; out.textContent = 'Saving…';
+    try { await call('/api/pilot/staff/password', { current: main.querySelector('#pw-cur').value, password: main.querySelector('#pw-new').value }); e.target.reset(); out.textContent = 'Password changed.'; }
+    catch (x) { if (!x.quiet) out.textContent = x.message; }
+    btn.disabled = false;
+  });
+
   PAGES.now = () => {
+    if (staff()) return PAGES.staffHome();
     const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
     const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
-    const returnText = returnVisitDays >= 30 ? 'It has been at least a month since this workspace was opened on this device. Check whether your plan and commitments still apply.' : returnVisitDays >= 7 ? 'It has been over a week since this workspace was opened on this device. Recheck important dates before relying on old information.' : returnVisitDays >= 1 ? 'Review what changed since your last visit. Events that were not shared here remain unknown.' : '';
-    return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · owner workspace</p><h2>${total ? 'A clearer next step starts here.' : 'What changed in your business?'}</h2><p class="ws-lede">${total ? 'A short brief from your saved records. You decide what needs action.' : 'Share an update, ask Rodo a question, or return to a previous decision.'}</p></section>
-      ${returnText ? `<aside class="ws-context-notice"><strong>Check the latest context</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
-      <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share a business update</button><a class="ws-btn ghost" href="#rodo">Think it through with Rodo</a></div>
+    const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
+    return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)}</p><h2>${total ? 'Here is what needs you.' : 'What is new in your business?'}</h2><p class="ws-lede">${total ? 'Rodo looked through what you saved. You decide what to do.' : 'Tell Rodo what happened, or ask a question.'}</p></section>
+      ${returnText ? `<aside class="ws-context-notice"><strong>Welcome back</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+      <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share an update</button><a class="ws-btn ghost" href="#rodo">Ask Rodo</a></div>
       <p class="ws-coverage">${esc(coverageText())}</p>
       ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
-      <div class="ws-now-layout"><div class="ws-now-primary"><section class="ws-card ws-brief"><div class="ws-card-head"><h3>${ui.fullQueue ? 'Saved-record review queue' : 'Worth a closer look'}</h3>${chip(`${shown.length} of ${total}`)}</div>
-      <p class="ws-small">${items.shared ? 'Uses the same review queue as the bell, with urgent recorded conditions first.' : 'Based on records loaded in this workspace. Open Rodo’s reviews to check the full review queue.'} These are recorded signals, not a complete business health assessment.</p>
-      ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Check source</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">Inspect review</button>'}</div><p class="ws-small">${a.ai ? 'AI-generated suggestion · based on saved records' + (a.reviewedAt ? ' · AI review ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Plan intention · not evidence of completed work' : 'Based on owner-reported records'}${a.record ? ` · record edited ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'More reviews are available in the full queue below.' : 'No open signals in these saved-record checks. Changes outside this workspace are unknown.'}</p>`}
-      <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">View ${total <= items.length ? 'all ' + total : 'more'} checks</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Return to short brief</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `Open full queue · ${total} checks` : 'Open Rodo’s reviews'}</button></div></section></div>
-      <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Your approval is needed</p><h3>${pending} recent suggestion${pending === 1 ? '' : 's'} awaiting review</h3><p class="ws-muted">These proposals have not changed your business records. Review the details before saving a change.</p><a class="ws-btn" href="#rodo">Review recent suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Keep the original context</p><h3>Your business memory</h3><p class="ws-muted">Save a short note without organising it into a form. Notes remain owner-reported; changing a task or payment still needs a separate reviewed action.</p><a class="ws-btn" href="#memory">Find notes and changes</a></section>
-      <section class="ws-card"><p class="ws-eyebrow">When you need the detail</p><div class="ws-context-links"><a href="#workspace">Browse all records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your agreed plan <span aria-hidden="true">→</span></a><a href="#pnl">Recorded revenue and costs <span aria-hidden="true">→</span></a><a href="#settings">Account, review preferences and data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
+      <div class="ws-now-layout"><div class="ws-now-primary"><section class="ws-card ws-brief"><div class="ws-card-head"><h3>${ui.fullQueue ? 'Everything to check' : 'Worth a look'}</h3>${chip(`${shown.length} of ${total}`)}</div>
+      <p class="ws-small">Most urgent first. Based only on what you saved here.</p>
+      ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Open</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">See details</button>'}</div><p class="ws-small">${[a.ai ? 'Suggested by Rodo (AI)' + (a.reviewedAt ? ' · checked ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Planned, not done yet' : '', a.record ? `Updated ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''].filter(Boolean).join(' · ')}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'See the full list below.' : 'Nothing needs you right now.'}</p>`}
+      <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">See ${total <= items.length ? 'all ' + total : 'more'}</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Show fewer</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `See all ${total}` : 'Open Rodo’s checks'}</button></div></section></div>
+      <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Needs your OK</p><h3>${pending} suggestion${pending === 1 ? '' : 's'} from Rodo</h3><p class="ws-muted">Nothing has changed yet. Look them over before anything is saved.</p><a class="ws-btn" href="#rodo">Review suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Notes</p><h3>Your business memory</h3><p class="ws-muted">Jot things down in your own words. A note never changes a task or payment on its own.</p><a class="ws-btn" href="#memory">Find notes</a></section>
+      <section class="ws-card"><p class="ws-eyebrow">More</p><div class="ws-context-links"><a href="#workspace">All records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your plan <span aria-hidden="true">→</span></a><a href="#pnl">Money in and out <span aria-hidden="true">→</span></a><a href="#settings">Settings and your data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
   };
   after.now = () => {};
 
@@ -779,13 +813,47 @@
   PAGES.team = () => {
     const q = ui.listQ.member || '';
     const list = all('member').filter(m => matchQ(m, q));
-    if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Only the business owner can sign in; adding a person does not create an account.') + empty('No one added yet.', 'member');
-    return lede('Your plan’s roles are ready. Add names and assign responsibilities. Only the business owner can sign in; adding a person does not create an account.') + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
+    if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Adding a person does not give them a sign-in; you can invite them once they are added.') + empty('No one added yet.', 'member');
+    return lede('Your plan’s roles are ready. Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.') + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
         return `<tr data-edit="${m.id}" tabindex="0"><td>${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span>${esc(m.name)}`}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
-      }).join('')}</tbody></table></div>`;
+      }).join('')}</tbody></table></div>` + staffAccessCard();
   };
+  /* Owner: give a person a sign-in with a role. Loaded on demand from /api/pilot/team. */
+  let teamAccess = null;
+  function staffAccessCard() {
+    if (staff()) return '';
+    if (!teamAccess) { call('/api/pilot/team').then(t => { teamAccess = t; if (route === 'team') draw(); }).catch(() => {}); return '<section class="ws-card"><h3>Staff sign-in</h3><p class="ws-muted">Loading…</p></section>'; }
+    const roles = teamAccess.roles || {}, byId = new Map(teamAccess.members.map(m => [m.id, m]));
+    const people = all('member').filter(m => !roleOnly(m));
+    const guess = m => { const r = String(m.role || '').toLowerCase(); return /store|stock|warehouse|ware|driver|deliver/.test(r) ? 'store' : /account|financ|book|cash/.test(r) ? 'accounts' : 'sales'; };
+    const opts = sel => Object.entries(roles).map(([k, r]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+    return `<section class="ws-card" id="staff-access"><div class="ws-card-head"><h3>Staff sign-in</h3>${chip(`${teamAccess.members.filter(m => m.staffRole && m.access === 'joined').length} signed up`)}</div>
+      <p class="ws-small">Give someone their own sign-in to this workspace. They see only what their role needs. ${Object.values(roles).map(r => `<b>${esc(r.label)}</b>: ${esc(r.summary)}`).join(' ')}</p>
+      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label)} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label)} · waiting for them to join` : 'No sign-in'}</small><div class="ws-staff-link" hidden></div></div>
+        <div class="ws-row"><select aria-label="Role for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess(m))}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-muted">Add a person with their name first.</p>'}</section>`;
+  }
+  after.team = main => main.querySelectorAll('[data-staff-act]').forEach(b => b.addEventListener('click', async () => {
+    const li = b.closest('[data-staff]'), id = li.dataset.staff, role = li.querySelector('[data-staff-role]').value, name = li.querySelector('strong').textContent;
+    const act = b.dataset.staffAct;
+    if (act === 'remove' && !confirm(`Remove ${name}’s access? They are signed out straight away. Their records and notes stay.`)) return;
+    if (act === 'invite' && 'joined' in li.dataset && !confirm(`Make a new sign-in link for ${name}? Their current sign-in ends, and they choose a new password with the link.`)) return;
+    b.disabled = true;
+    try {
+      if (act === 'role') { await call(`/api/pilot/team/members/${encodeURIComponent(id)}/role`, { role }); ctx.toast('Role saved. It applies from their next click.'); }
+      else if (act === 'remove') { await call(`/api/pilot/team/members/${encodeURIComponent(id)}/revoke`, {}); ctx.toast('Access removed.'); }
+      else {
+        const inv = await call('/api/pilot/team/invites', { memberId: id, role });
+        teamAccess = await call('/api/pilot/team'); draw();
+        const box = root.querySelector(`[data-staff="${CSS.escape(id)}"] .ws-staff-link`);
+        if (box) { box.hidden = false; box.innerHTML = `<p class="ws-small">Send this link to ${esc(name)}. It works once, until ${esc(fmtStamp(inv.expiresAt))}.</p><div class="ws-row"><input class="ws-mono" readonly value="${esc(inv.url)}" aria-label="Invitation link"><button type="button" class="ws-btn small" data-copy-link>Copy</button><a class="ws-btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`You're invited to ${S.profile.companyName} on BaseLattice. Open this link to set your password: ${inv.url}`)}">WhatsApp</a></div>`;
+          box.querySelector('[data-copy-link]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(inv.url); ctx.toast('Link copied.'); } catch { box.querySelector('input').select(); } }); }
+        return;
+      }
+      teamAccess = await call('/api/pilot/team'); draw();
+    } catch (x) { if (!x.quiet) ctx.toast(x.message); b.disabled = false; }
+  }));
 
   function aging(list) {
     const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0], ['Unknown due date', 0]];
@@ -921,6 +989,12 @@
       <form id="ws-password" class="ws-form"><div class="ws-f"><label for="pw-email">Email</label><input id="pw-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
       <div class="ws-f"><label for="pw-new">${L.hasPassword ? 'New password' : 'Password'}</label><input id="pw-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pw-hint"><small class="ws-small" id="pw-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
       <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button>${window.BLPasskeys ? '<div class="ws-passkeys-panel" id="ws-passkeys"></div>' : ''}</section>` : '';
+    // Choose your Rodo: this workspace's own character, or null to follow BaseLattice's choice (rodo-theme.js shows him).
+    const RODOS = [[null, 'BaseLattice’s Rodo', 'The one BaseLattice picks for the season', 'rodo-bunny.webp'], ['classic', 'Classic', 'The original Rodo', 'rodo-bunny.webp'], ['christmas', 'Christmas', 'Santa suit and snow', 'rodo-xmas-373.webp'], ['squishy', 'Squishy', 'Red jelly; press and pull him', 'rodo-squishy-373.webp'], ['cupcake', 'Cupcake', 'A sweet treat', 'rodo-cupcake-373.webp']];
+    const mine = p.rodoCharacter || null;
+    const rodo = `<section class="ws-card" id="choose-rodo"><h3>Choose your Rodo</h3><p class="ws-muted" id="rodo-pick-help">Pick how Rodo looks for everyone in this workspace, your team included.</p>
+      <form id="ws-rodo-pick" class="ws-form"><fieldset class="ws-rodo-pick" aria-describedby="rodo-pick-help"><legend class="sr-only">Rodo</legend>${RODOS.map(([id, name, note, pic]) => `<label class="ws-rodo-opt"><input type="radio" name="rodo" value="${id || ''}" ${mine === id ? 'checked' : ''}>${id ? `<img src="/app/assets/${pic}" data-rodo-fixed alt="" width="373" height="520" loading="lazy" decoding="async">` : '<span class="ws-rodo-auto" aria-hidden="true">✦</span>'}<b>${name}</b><small>${note}</small></label>`).join('')}</fieldset>
+      <div class="ws-row"><button class="ws-btn primary" type="submit">Save Rodo</button></div><p class="ws-small" role="status" id="rodo-pick-status"></p></form></section>`;
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     const ai = `<section class="ws-card"><h3>Optional AI review</h3><p class="ws-muted" id="ai-checkup-help">Enable an AI review of your plan and workspace records, at most once a week when you open the app. Your messages to Rodo also use these records. Checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the optional AI review</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
     const watchZone = p.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -934,7 +1008,7 @@
     const privacy = `<section class="ws-card" id="ai-private"><h3>Private from AI</h3><p class="ws-muted">Items you mark private stay in your workspace but are not sent to our AI provider: Rodo’s answers, the weekly review, the daily review and decision suggestions leave them out. So do facts about them, tasks in a private project, and alerts or earlier messages that name them. Rodo’s advice may be less complete. Checks for overdue work and payments still include them, because they do not use AI.</p>
       ${privateRows.length ? `<ul class="ws-priv-list">${privateRows.map(r => `<li><span><b>${esc(privLabel(r))}</b><small>${esc(r.type === 'fact' ? 'fact' : r.type === 'decision' ? 'decision' : NAMES[r.type] || r.type)}</small></span><button class="ws-btn small ghost" type="button" data-ai-allow="${esc(r.type)}" data-id="${esc(r.id)}">Allow AI</button></li>`).join('')}</ul>` : '<p class="ws-small">Nothing is private from AI yet. Open any record, fact or decision and choose “Keep private from Rodo”.</p>'}
       <p class="ws-small">Messages you type to Rodo are sent as written, so leave out anything you want to keep private.</p></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + privacy + `
+    return (L && !L.hasPassword ? signin + business : business + signin) + rodo + modules + watch + ai + privacy + `
       <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
@@ -957,6 +1031,17 @@
     main.querySelector('[data-copy-address]')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(S.login.url); ctx.toast('Workspace address copied.'); }
       catch { prompt('Copy your workspace address', S.login.url); }
+    });
+    main.querySelector('#ws-rodo-pick')?.addEventListener('submit', async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const button = e.target.querySelector('[type=submit]'), status = main.querySelector('#rodo-pick-status'); button.disabled = true; status.textContent = 'Saving…';
+      const picked = e.target.querySelector('input[name=rodo]:checked')?.value || null;
+      try {
+        S.profile = (await call('/api/ws/profile', { rodoCharacter: picked })).profile;
+        await window.RodoTheme?.refresh();
+        status.textContent = picked ? 'Saved. Rodo has changed for your whole workspace.' : 'Saved. Rodo now follows BaseLattice’s choice.';
+      } catch (error) { if (!error.quiet) status.textContent = error.message; }
+      finally { busy = false; button.disabled = false; }
     });
     main.querySelector('#ws-ai-preference').addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return; busy = true;
@@ -1028,7 +1113,7 @@
     const q = ui.listQ[type] || '';
     const list = rows.filter(r => matchQ(r, q));
     if (!all(type).length) return lede(intro) + tiles + empty(emptyText, type, '<button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo to add them</button>');
-    return lede(intro) + tiles + `<div class="ws-tools">${listSearch(type, `Search ${NAMES[type]}s`)}${tools}<button type="button" class="ws-btn primary" data-new="${type}">${add}</button></div>
+    return lede(intro) + tiles + `<div class="ws-tools">${listSearch(type, `Search ${NAMES[type]}s`)}${tools}${staff() && !(staff().edit || []).includes(type) ? '' : `<button type="button" class="ws-btn primary" data-new="${type}">${add}</button>`}</div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${cols.map(([l, , c]) => `<th class="${c || ''}">${l}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-edit="${r.id}" tabindex="0">${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="ws-muted">Nothing matches your search.</td></tr>`}</tbody></table></div>`;
   }
   const byDate = k => (a, b) => String(b[k] || b.created_at || '').localeCompare(String(a[k] || a.created_at || ''));
@@ -1061,13 +1146,13 @@
     const low = all('product').filter(p => p.status !== 'paused' && p.stock != null && p.reorder_at != null && Number(p.stock) <= Number(p.reorder_at));
     const value = all('product').reduce((a, p) => a + (Number(p.stock) || 0) * (Number(p.cost) || 0), 0);
     return listPage({ type: 'product', intro: 'Keep product prices and recorded stock together. Quantities are manual snapshots; orders do not update them.', emptyText: 'Add a product, or ask Rodo to review a price list.', add: 'Add product', rows: all('product').sort((a, b) => a.name.localeCompare(b.name)),
-      tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${tile('Recorded stock value', money(value))}</div>` : '',
+      tiles: all('product').length ? `<div class="ws-tiles">${tile('Products', String(all('product').length))}${tile('Low on stock', String(low.length), low.slice(0, 2).map(p => esc(p.name)).join(', '), low.length ? 'warn' : '')}${staff() ? '' : tile('Recorded stock value', money(value))}</div>` : '',
       cols: [['Product', r => `${esc(r.name)}${r.sku ? `<br><span class="ws-small">${esc(r.sku)}</span>` : ''}`], ['Price', r => (r.price != null ? money(r.price) : '–')], ['Margin', r => (r.price != null && r.cost != null && Number(r.price) ? `${Math.round((r.price - r.cost) / r.price * 100)}%` : '–'), 'hide-s'], ['In stock', r => (r.stock != null ? `${Number(r.stock).toLocaleString('en-GB')} ${esc(r.unit || '')}${low.includes(r) ? ' ' + chip('Reorder', 'warn') : ''}` : '–')]] });
   };
   /* ---------- the module journey: Pilot → requirements → preparing → ready → live ---------- */
   const J = () => S.journey?.journey || { stage: 'live', legacy: true };
   const STAGE_TEXT = {
-    pilot: ['Pilot', 'Your workspace is open with Rodo. Next, Rodo interviews you, like an expert would, to work out the system that fits your business. Nothing else is set up until you check it and send it.', ''],
+    pilot: ['Pilot', 'Next, Rodo asks you about how your business runs and suggests a setup that fits. Nothing is set up until you check it and send it.', ''],
     submitted: ['Requirements sent', 'Thank you for the details. We’ll review your setup and send you an estimated timeline. Keep talking with Rodo about your day-to-day work in the meantime.', 'Keep talking with Rodo'],
     preparing: ['Preparing your modules', 'We’re preparing your modules. Keep using Rodo for your day-to-day work, ideas and plans.', 'Keep talking with Rodo'],
     ready: ['Your modules are ready', 'Your agreed modules are ready. Start using them to bring in your full business files and check the numbers with us.', ''],
@@ -1179,9 +1264,9 @@
     const count = t => t ? all(t).length : null;
     // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
     // The owner sees every built-in screen: the ones not set up are greyed out, and Rodo asks about them (made.js).
-    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => (builtInOn(k) || window.BLMade) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && (builtInOn(k) || (!staff() && window.BLMade)) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
     const offTile = ([k, l]) => { const asked = BLMade.asked(madeApi(), k); return `<a class="ws-mod-tile mf-off" href="#made?ask=${encodeURIComponent(k)}&l=${encodeURIComponent(l)}" aria-label="${esc(l)}: not set up. ${asked ? 'Requested' : 'Ask for it'}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Not set up</small><span class="mf-off-tag">${asked ? 'Requested ✓' : 'Request'}</span></span></a>`; };
-    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
+    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (!staff() && window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { if (!builtInOn(k)) return offTile([k, l]); const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
@@ -1587,17 +1672,17 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     const pr = ctx.pilot.project || {};
     const needProject = ctx.pilot.status !== 'active';
     const steps = [
-      ['Your business', 'Confirm your business details, then add a project. You can update your logo and appearance later.', ['name', 'size', 'cur']],
-      ...(needProject ? [['Your first project', 'Choose a current project, order or contract to put your plan into practice.', ['project']]] : []),
+      ['Your business', 'Check these details. You can add your logo later.', ['name', 'size', 'cur']],
+      ...(needProject ? [['Your first project', 'Pick one job or order you are working on now. We will start with it.', ['project']]] : []),
     ];
     let i = Math.min(steps.length - 1, Math.max(0, Number(S.setupDraft?.step) || 0)), draftTimer, draftQueue = Promise.resolve();
     const persistDraft = () => {
       clearTimeout(draftTimer);
       const snapshot = { companyName: p.companyName, teamSize: p.teamSize, currency: p.currency, projectName: p.projectName || '', startDate: p.startDate || '', step: i };
       const save = draftQueue.catch(() => {}).then(async () => {
-        const status = root.querySelector('#setup-save'); if (status) status.textContent = 'Saving setup…';
+        const status = root.querySelector('#setup-save'); if (status) status.textContent = 'Saving…';
         const response = await call('/api/ws/setup-draft', snapshot); S.setupDraft = response.setupDraft;
-        const current = root.querySelector('#setup-save'); if (current) current.textContent = 'Setup saved. You can return on this device or use your sign-in link.';
+        const current = root.querySelector('#setup-save'); if (current) current.textContent = 'Saved. You can come back to this any time.';
       });
       draftQueue = save;
       return save;
@@ -1609,17 +1694,17 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
         <div class="ws-steps" aria-hidden="true">${steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
         <p class="ws-kicker">Step ${i + 1} of ${steps.length}</p><h1>${title}</h1><p class="ws-muted">${sub}</p>
         <div class="ws-form">${part[0] === 'project' ? `<div class="ws-f"><label for="pj-name">Project name</label><input id="pj-name" name="projectName" maxlength="160" autocomplete="off" enterkeyhint="done" value="${esc(p.projectName || pr.name || '')}" placeholder="${esc(projectExample())}" required aria-describedby="pj-hint"><small id="pj-hint">${esc(projectHint())}</small></div><div class="ws-f"><label for="pj-start">Start date</label><input id="pj-start" name="startDate" type="date" value="${esc(p.startDate || pr.startDate || today())}" required><small>We set a review date three months later.</small></div>` : profileFields(p, o, part)}</div>
-        <p class="ws-small" id="setup-save" role="status">${S.setupDraft ? 'Your saved setup is ready to continue.' : 'Your setup is saved as you go.'}</p><p class="ws-err" role="alert" hidden></p>
-        <div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span>${part[0] === 'project' ? '<button type="button" class="ws-btn ghost" data-skip-project>Skip for now</button>' : ''}<button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button></div>
-        <p class="ws-small ws-center">Private owner workspace. <a href="/privacy">How your information is used</a>.</p>
+        <p class="ws-small" id="setup-save" role="status">Your answers are saved as you go.</p><p class="ws-err" role="alert" hidden></p>
+        <div class="ws-setup-actions"><button type="submit" class="ws-btn primary">${i === steps.length - 1 ? 'Open my workspace' : 'Continue'}</button>${i || part[0] === 'project' ? `<div class="ws-row">${i ? '<button type="button" class="ws-btn ghost" data-back>Back</button>' : ''}<span class="sp"></span>${part[0] === 'project' ? '<button type="button" class="ws-btn ghost" data-skip-project>Skip for now</button>' : ''}</div>` : ''}</div>
+        <p class="ws-small ws-setup-foot">Your workspace is private. <a href="/privacy">How your information is used</a></p>
       </form></div>`;
       const form = root.querySelector('form'), err = form.querySelector('.ws-err');
       wireProfileFields(form, root);
       const collect = () => Object.assign(p, readProfileLoose(form));
       form.addEventListener('input', () => {
-        collect(); clearTimeout(draftTimer);
-        const status = root.querySelector('#setup-save'); status.textContent = 'Unsaved changes…';
-        draftTimer = setTimeout(() => persistDraft().catch(error => { if (!error.quiet && root.querySelector('#setup-save')) root.querySelector('#setup-save').textContent = 'Setup could not be saved. Keep this page open and try Continue again.'; }), 500);
+        collect(); clearTimeout(draftTimer); err.hidden = true;
+        const status = root.querySelector('#setup-save'); status.textContent = 'Saving…';
+        draftTimer = setTimeout(() => persistDraft().catch(error => { if (!error.quiet && root.querySelector('#setup-save')) root.querySelector('#setup-save').textContent = 'Could not save. Keep this page open and press Continue again.'; }), 500);
       });
       form.querySelector('[data-back]')?.addEventListener('click', async () => {
         if (busy) return; busy = true; collect(); i--;
@@ -1635,7 +1720,8 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
         e.preventDefault(); if (busy) return;
         Object.assign(p, readProfileLoose(form));
         if (part.includes('name') && !p.companyName.trim()) { err.textContent = 'Add your company name.'; err.hidden = false; form.querySelector('#pf-name').focus(); return; }
-        if (part[0] === 'project' && (!String(p.projectName || '').trim() || !p.startDate)) { err.textContent = 'Add a project name and start date.'; err.hidden = false; return; }
+        if (part[0] === 'project' && !String(p.projectName || '').trim()) { err.textContent = 'Add a project name, or press Skip for now.'; err.hidden = false; form.querySelector('#pj-name').focus(); return; }
+        if (part[0] === 'project' && !p.startDate) { err.textContent = 'Add a start date.'; err.hidden = false; form.querySelector('#pj-start').focus(); return; }
         busy = true; const b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Setting up…';
         let veil = null;
         if (i === steps.length - 1) { document.activeElement?.blur(); root.insertAdjacentHTML('beforeend', loaderHtml('Getting your workspace ready…', 'fill')); veil = root.lastElementChild; }
@@ -1686,7 +1772,11 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     } catch { returnVisitDays = 0; }
     // Rodo is already there when the page or the setup screen put him up; keep him, no restart.
     if (!root.querySelector('.rodo-loader')) root.innerHTML = loaderHtml('Opening your workspace…');
-    try { const [ws, li, jr] = await Promise.all([call('/api/ws'), call('/api/pilot/login-details').catch(() => ({})), call('/api/ws/journey').catch(() => null)]); S = ws; S.login = li.login || null; S.journey = jr; }
+    try {
+      S = await call('/api/ws');
+      if (S.staff) { S.login = null; S.journey = null; S.me = (await call('/api/pilot/staff/me').catch(() => ({}))).staff || null; }
+      else { const [li, jr] = await Promise.all([call('/api/pilot/login-details').catch(() => ({})), call('/api/ws/journey').catch(() => null)]); S.login = li.login || null; S.journey = jr; }
+    }
     catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
     // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
     if (S?.login?.slug) {

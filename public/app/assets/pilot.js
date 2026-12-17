@@ -5,6 +5,8 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const params = new URLSearchParams(location.search);
   let accessToken = params.get('token') || '';
+  // Staff invitation: /pilot/<business>?join=CODE. Used once to choose an email and password.
+  let joinCode = /^[A-Z0-9-]{4,20}$/i.test(params.get('join') || '') ? params.get('join').toUpperCase() : '';
   // Keep bearer links out of page history/referrers after opening. Only an explicit button redeems them.
   if (location.search) history.replaceState(null, '', location.pathname);
   const slug = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1] || '';
@@ -373,6 +375,46 @@
     if(!drafts.project&&!Object.keys(drafts.actions).length&&!Object.keys(drafts.measures).length)return;
     event.preventDefault();event.returnValue='';
   });
-  if(accessToken)showGate();else loadPilot();
+  /* Staff join: check the code, then choose email and password. Afterwards they sign in like the owner. */
+  async function showJoin() {
+    leaveWorkspace();
+    view.setAttribute('aria-busy','false');
+    let info = { state: 'invalid' };
+    try { info = await api(`/api/pilot/staff/join/check?code=${encodeURIComponent(joinCode)}`); } catch {}
+    const bad = { invalid: 'We couldn’t find this invitation. Check the link with the owner.', used: 'This invitation has already been used. Sign in below, or ask the owner for a new link.', expired: 'This invitation has expired. Ask the owner for a new link.' };
+    if (info.state !== 'ok') { joinCode=''; showGate({ error: bad[info.state] || bad.invalid }); return; }
+    view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
+      <div class="gate-brand" hidden></div>
+      ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
+      <h1 id="gate-title">Join ${esc(info.business)}</h1>
+      <p>Hi ${esc(info.name)}, you’re invited as <b>${esc(info.roleLabel)}</b>. ${esc(info.roleSummary)}</p>
+      <form id="staff-join" novalidate>
+        <div class="field"><label for="join-email">Your email</label><input id="join-email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@example.com" required></div>
+        <div class="field"><label for="join-password">Choose a password</label><input id="join-password" type="password" maxlength="200" autocomplete="new-password" required><small class="join-hint">At least 10 characters. You’ll sign in with these at this address.</small></div>
+        <label class="join-agree"><input type="checkbox" id="join-agree"> <span>The owner can see the records I add or change, and when I last used the workspace. <a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></span></label>
+        <div class="inline-error" id="join-error" role="alert" hidden></div>
+        <button class="btn block" type="submit">Join and open the workspace</button>
+      </form>
+      <p class="gate-powered" hidden>Powered by <b>BaseLattice</b> · with Rodo, your business companion</p>
+    </section>`;
+    applyBrand();
+    $('staff-join').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (saving) return;
+      const err=$('join-error'), button=e.target.querySelector('button');
+      const email=$('join-email').value.trim(), password=$('join-password').value;
+      const say = m => { err.textContent=m; err.hidden=false; };
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('Enter your email.');
+      if (password.length < 10) return say('Use a password of at least 10 characters.');
+      if (!$('join-agree').checked) return say('Please tick the box to agree.');
+      err.hidden=true; saving=true; button.disabled=true; button.textContent='Joining…';
+      try {
+        await api('/api/pilot/staff/join', { code: joinCode, email, password, agree: true });
+        joinCode=''; saving=false; window.blLog?.('staff_join', {}); showLoader(); await loadPilot();
+      } catch (x) { saving=false; button.disabled=false; button.textContent='Join and open the workspace'; say(x.message); }
+    });
+    $('join-email').focus();
+  }
+  if(joinCode)showJoin();else if(accessToken)showGate();else loadPilot();
 })();
 window.addEventListener('beforeprint', () => document.querySelectorAll('details').forEach(d => { d.open = true; }));

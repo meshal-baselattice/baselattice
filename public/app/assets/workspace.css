@@ -328,7 +328,9 @@ i.cost, path.cost { background: var(--cost); fill: var(--cost); }
 .ws-steps { display: flex; gap: 6px; }
 .ws-steps i { flex: 1; height: 4px; border-radius: 4px; background: var(--panel2); }
 .ws-steps i.on { background: var(--accent); }
-.ws-setup .ws-row .ws-btn.primary { min-width: 150px; min-height: 46px; }
+.ws-setup-actions { display: flex; flex-direction: column; gap: 10px; }
+.ws-setup-actions > .ws-btn.primary { width: 100%; min-height: 48px; justify-content: center; }
+.ws-setup-foot { text-align: center; }
 .ws-tip { display: none; }
 
 @media print { .ws-side, .ws-tabs, .ws-top, .ws-tools, .ws-btn { display: none !important; } .ws { background: #fff; color: #000; } }
@@ -973,7 +975,7 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-rodoside-body .rd-home .rd-mhead { display: none; }
 @media (max-width: 600px) {
   .ws-rodo-fab { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); padding: 3px; }
-  .ws-rodo-fab span { display: none; }
+  .ws-rodo-fab > span:not(.rodo) { display: none; }
   .ws-rodoside { inset: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
 }
 .rd-wa { margin-top: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); display: grid; gap: 10px; }
@@ -1007,6 +1009,12 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-journey-ready { border-color: var(--accent); }
 @media (max-width: 520px) { .ws-journey-bar { flex-direction: column; align-items: flex-start; } }
 
+/* Staff sign-in (People & roles) */
+#staff-access .ws-req-list li { flex-wrap: wrap; }
+#staff-access select { min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font: inherit; }
+.ws-staff-link { margin-top: 8px; }
+.ws-staff-link input { flex: 1; min-width: 220px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font-size: 13px; }
+
 /* One-by-one setup check (Rodo chat and Setup page): one card, progress, a short line of thanks. */
 .rq-deck { display: grid; gap: 10px; margin-top: 10px; }
 .rq-prog { height: 4px; border-radius: 4px; background: var(--line2); overflow: hidden; }
@@ -1035,3 +1043,12 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-passkeys-panel > .ws-small { margin: 10px 0; }
 .ws-passkeys { list-style: none; margin: 10px 0; padding: 0; }
 .ws-passkeys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
+/* Settings → Choose your Rodo */
+.ws-rodo-pick { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.ws-rodo-opt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 14px; cursor: pointer; text-align: center; }
+.ws-rodo-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ws-rodo-opt img { width: 64px; height: 89px; object-fit: contain; }
+.ws-rodo-auto { display: grid; place-items: center; width: 64px; height: 89px; font-size: 28px; color: var(--accent); }
+.ws-rodo-opt small { font-size: 12px; opacity: .7; }
+.ws-rodo-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ws-rodo-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

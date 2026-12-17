@@ -21,6 +21,8 @@ import * as store from './store.js';
 import { fail } from './pilot.js';
 import { validate } from './workspace.js';
 import { readFile, teamNoteToRodo } from './assistant.js';
+import { hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
+import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie } from './staff.js';
 
 const COOKIE = 'bl_m';
 const MEMBER_SESSION_MS = 30 * 864e5;
@@ -88,9 +90,10 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     const open = new Map(invites.filter(i => inviteState(i) === 'ok').map(i => [i.code, i]));
     const members = records.filter(r => r.type === 'member' && !r.deleting).map(m => {
       const a = byMember.get(m.id), code = a?.invite_code && open.has(a.invite_code) ? a.invite_code : null;
-      return { id: m.id, access: a?.status === 'joined' ? 'joined' : code ? 'invited' : 'none', inviteCode: code, joinedAt: a?.joined_at || null, lastSeenAt: a?.last_seen_at || null };
+      return { id: m.id, access: a?.status === 'joined' ? 'joined' : code ? 'invited' : 'none', inviteCode: code, joinedAt: a?.joined_at || null, lastSeenAt: a?.last_seen_at || null,
+        staffRole: STAFF_ROLES[a?.staff_role] ? a.staff_role : null, staffEmail: a?.staff_role && a?.hash ? a.email || null : null, inviteExpiresAt: code ? open.get(code).expires_at : null };
     });
-    res.json({ members, notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
+    res.json({ members, roles: STAFF_ROLES, notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
   }));
 
   app.post('/api/pilot/team/invites', needPilot, wrap(async (req, res) => {
@@ -98,8 +101,25 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     const memberId = clip(req.body?.memberId, 40);
     const member = memberId && await store.wsGet(req.pilot.id, 'member', memberId);
     if (!member || member.deleting) fail(404, 'That person is not in your team list. Reload and try again.');
+    const role = req.body?.role;
+    if (role !== undefined && !STAFF_ROLES[role]) fail(400, 'Choose Sales, Store or Accounts.');
     const { code, expiresAt } = await conflict(store.createTeamInvite(req.pilot.id, member.id, INVITE_MS));
+    // A staff invitation opens the business's own sign-in address; a plain one is for the iPhone app.
+    if (role) {
+      await store.setTeamAccessFields(req.pilot.id, member.id, { staff_role: role });
+      const { slug } = await ensurePilotLogin(req.pilot);
+      return res.json({ code, url: `${baseUrl(req)}/pilot/${slug}?join=${code}`, expiresAt, memberId: member.id, role });
+    }
     res.json({ code, url: `${baseUrl(req)}/join?code=${code}`, expiresAt, memberId: member.id });
+  }));
+
+  // Change a staff member's role. Takes effect on their next request.
+  app.post('/api/pilot/team/members/:memberId/role', needPilot, wrap(async (req, res) => {
+    const role = req.body?.role;
+    if (!STAFF_ROLES[role]) fail(400, 'Choose Sales, Store or Accounts.');
+    const saved = await store.setTeamAccessFields(req.pilot.id, clip(req.params.memberId, 40), { staff_role: role });
+    if (!saved) fail(404, 'This person has no access yet. Invite them first.');
+    res.json({ ok: true, role });
   }));
 
   app.post('/api/pilot/team/members/:memberId/revoke', needPilot, wrap(async (req, res) => {
@@ -127,6 +147,56 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     const expiresAt = Date.now() + MEMBER_SESSION_MS;
     res.cookie(COOKIE, signedCookie(found.ownerId, found.member.id, gen, expiresAt), { ...cookieOpts, maxAge: MEMBER_SESSION_MS });
     res.json(await memberHome(found.pilot, found.member));
+  }));
+
+  /* ---------- staff: join with the code once, choose email and password ---------- */
+  const staffLookUp = async code => {
+    const found = await lookUp(code);
+    if (found.state !== 'ok') return found;
+    const access = await store.teamAccess(found.ownerId, found.member.id);
+    return STAFF_ROLES[access?.staff_role] ? { ...found, role: access.staff_role } : { state: 'invalid' };
+  };
+  app.get('/api/pilot/staff/join/check', wrap(async (req, res) => {
+    if (await limited(req, 'team-code-check', 20, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
+    const found = await staffLookUp(codeOf(req.query?.code));
+    if (found.state !== 'ok') return res.json({ state: found.state });
+    res.json({ state: 'ok', business: await businessName(found.pilot), name: firstName(found.member.name), role: found.role, roleLabel: STAFF_ROLES[found.role].label, roleSummary: STAFF_ROLES[found.role].summary });
+  }));
+  app.post('/api/pilot/staff/join', wrap(async (req, res) => {
+    if (await limited(req, 'team-code', 10, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
+    if (req.body?.agree !== true) fail(400, 'Please agree to the privacy notice to join.');
+    const email = clip(req.body?.email, 200).toLowerCase(), password = req.body?.password;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'Enter the email you will sign in with.');
+    if (typeof password !== 'string' || password.length < 10 || password.length > 200) fail(400, 'Use a password of at least 10 characters.');
+    if (/^(.)\1+$/.test(password) || /^(?:0123456789|1234567890|password\d*|qwertyuiop)$/i.test(password)) fail(400, 'That password is too easy to guess. Try a short phrase you will remember.');
+    const code = codeOf(req.body?.code), found = await staffLookUp(code);
+    const problem = { invalid: 'We could not find that invitation. Check it with the owner.', used: 'This invitation has already been used. Ask the owner for a new one.', expired: 'This invitation has expired. Ask the owner for a new one.' };
+    if (found.state !== 'ok') fail(400, problem[found.state]);
+    const [ownerLogin, everyone] = await Promise.all([store.getPilotLogin(found.ownerId), store.teamAccessList(found.ownerId)]);
+    if (ownerLogin?.email === email || found.pilot.ownerEmail === email || everyone.some(a => a.member_id !== found.member.id && a.email === email && a.staff_role)) fail(409, 'Someone in this business already signs in with that email. Use your own email.');
+    const hash = await hashPassword(password);
+    const gen = await conflict(store.joinTeam(found.ownerId, found.member.id, code));
+    if (!gen) fail(400, problem.used);
+    await store.setTeamAccessFields(found.ownerId, found.member.id, { email, hash, password_set_at: new Date().toISOString(), last_signed_in_at: new Date().toISOString() });
+    const expiresAt = Date.now() + STAFF_SESSION_MS;
+    res.clearCookie('bl_p', cookieOpts);
+    res.cookie(STAFF_COOKIE, staffCookie(found.ownerId, found.member.id, gen, expiresAt), { ...cookieOpts, maxAge: STAFF_SESSION_MS });
+    res.json({ ok: true, role: found.role });
+  }));
+  // Signed-in staff: who they are, and changing their own password.
+  app.get('/api/pilot/staff/me', needPilot, wrap(async (req, res) => {
+    if (!req.staff) return res.json({ staff: null });
+    res.json({ staff: { name: req.staff.name, role: req.staff.role, roleLabel: STAFF_ROLES[req.staff.role].label, roleSummary: STAFF_ROLES[req.staff.role].summary, email: req.staff.email } });
+  }));
+  app.post('/api/pilot/staff/password', needPilot, wrap(async (req, res) => {
+    if (!req.staff) fail(400, 'Owners change their password in Settings.');
+    if (await limited(req, `staff-password:${req.staff.memberId}`, 10, 3600e3)) fail(429, 'Too many changes. Please try again later.');
+    const access = await store.teamAccess(req.pilot.id, req.staff.memberId);
+    if (!(await checkPassword(String(req.body?.current || '').slice(0, 200), access?.hash))) fail(400, 'Your current password is not right.');
+    const password = req.body?.password;
+    if (typeof password !== 'string' || password.length < 10 || password.length > 200) fail(400, 'Use a password of at least 10 characters.');
+    await store.setTeamAccessFields(req.pilot.id, req.staff.memberId, { hash: await hashPassword(password), password_set_at: new Date().toISOString() });
+    res.json({ ok: true });
   }));
 
   /* ---------- teammate ---------- */

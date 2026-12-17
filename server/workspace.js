@@ -17,6 +17,8 @@ import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
 import { installJourneyRoutes, journeyOf, newJourney, notifyChangeRequest } from './journey.js';
 import { installMadeRoutes } from './made.js';
+import { staffEditable } from './staff.js';
+const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
 
 const fail = (status, message) => { throw new PilotError(status, message); };
 
@@ -134,7 +136,7 @@ export function validate(type, body, { partial = false, refs = {} } = {}) {
   return out;
 }
 
-function validProfile(body, partial) {
+export function validProfile(body, partial) {
   const out = {};
   const has = k => k in body;
   if (!partial || has('companyName')) {
@@ -169,7 +171,9 @@ function validProfile(body, partial) {
     try { new Intl.DateTimeFormat('en', { timeZone: body.watchTimeZone }).format(); } catch { fail(400, 'Choose a valid time zone.'); }
     out.watchTimeZone = body.watchTimeZone;
   }
-  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'purchaseCurrency', 'fxRate', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered', 'invoiceSettings'].includes(k));
+  // Which Rodo this workspace shows (Settings → Choose your Rodo); null follows the BaseLattice choice.
+  if (has('rodoCharacter')) { if (body.rodoCharacter !== null && !RODO_CHARACTERS.includes(body.rodoCharacter)) fail(400, 'Choose one of the Rodos.'); out.rodoCharacter = body.rodoCharacter; }
+  const extra = Object.keys(body).filter(k => !['companyName', 'logo', 'teamSize', 'currency', 'purchaseCurrency', 'fxRate', 'theme', 'accent', 'aiCheckupEnabled', 'rodoWatchEnabled', 'watchCadence', 'watchTimeZone', 'modules', 'moveOffered', 'invoiceSettings', 'rodoCharacter'].includes(k));
   if (extra.length) fail(400, `Unknown field: ${extra[0]}.`);
   return out;
 }
@@ -297,9 +301,9 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
       try { if (await syncInterviewFacts(req.pilot.id)) records = await store.wsList(req.pilot.id); profile = await store.wsProfile(req.pilot.id); }
       catch (err) { console.error('interview facts sync failed', err?.message); }
     }
-    try { profile = await noteVisit(req.pilot.id, profile); } catch (err) { console.error('visit note failed', err?.message); }
+    if (!req.staff) try { profile = await noteVisit(req.pilot.id, profile); } catch (err) { console.error('visit note failed', err?.message); }
     const imports = requests.filter(r => r.session_id === req.pilot.id).map(({ id, systems, what, status, created_at, updated_at }) => ({ id, systems, what, status, created_at, updated_at }));
-    res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, teamSize: suggestedTeamSize(req.pilot), accents: ACCENTS, modules: MODULES } });
+    res.json({ profile: profile || null, setupDraft: draft || { step: 0 }, records, imports, plan: planSummary(req.pilot), options: { currencies: CURRENCIES, teamSizes: TEAM_SIZES, teamSize: suggestedTeamSize(req.pilot), accents: ACCENTS, modules: MODULES }, ...(req.staff && { staff: { name: req.staff.name, role: req.staff.role, edit: staffEditable(req.staff.role) } }) });
   }));
 
   app.post('/api/ws/setup-draft', needPilot, wrap(async (req, res) => {

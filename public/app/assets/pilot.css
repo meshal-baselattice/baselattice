@@ -384,3 +384,9 @@ body.iv-compact.interview-page .iv .chat-foot{padding-bottom:max(6px,env(safe-ar
 .pilot-brand img, .pilot-brand .gate-initials { width: 36px; height: 36px; border-radius: 9px; object-fit: contain; background: #fff; padding: 4px; box-sizing: border-box; }
 .pilot-brand .gate-initials { display: grid; place-items: center; background: var(--line2, #222); font-weight: 700; font-size: 14px; }
 .pilot-brand b { font-size: 17px; font-weight: 700; }
+
+/* Staff join */
+.join-hint{display:block;margin-top:6px;color:#8a8a8a;font-size:13px}
+.join-agree{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:14px;color:#bdbdbd;margin:4px 0 14px;cursor:pointer}
+.join-agree input{width:20px;height:20px;flex:0 0 20px;margin-top:2px;accent-color:#30D158}
+.join-agree a{color:#30D158}

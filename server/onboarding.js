@@ -9,7 +9,7 @@ import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.j
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
-import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin, signInToPilot } from './pilot.js';
+import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
@@ -215,8 +215,10 @@ const INVITE_PROBLEM = {
 
 /* Which Rodo the app shows: the character and colour chosen on the admin's "Rodo" tab (server/admin.js
    writes the setting 'rodo_theme'; a recoloured picture is stored in chunks 'rodo_pic_<id>_<i>').
-   public/app/assets/rodo-theme.js reads this on every page and remembers it, so Rodo shows with no delay. */
-const RODO_STILLS = {
+   public/app/assets/rodo-theme.js reads this on every page and remembers it, so Rodo shows with no delay.
+   A signed-in workspace may pick its own character in Settings (profile.rodoCharacter); that wins over
+   the admin's choice, and shows him in his own colours. No choice there: the admin's Rodo. */
+export const RODO_STILLS = {
   classic: { art: 'hd', live: 'rodo-bunny-live.webp', portrait: 'rodo-bunny.webp' },
   christmas: { art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp' },
   squishy: { art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp' },
@@ -224,7 +226,14 @@ const RODO_STILLS = {
 };
 function installRodoThemeRoutes({ app }) {
   app.get('/api/pilot/rodo-theme', wrap(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     const t = await store.getSetting('rodo_theme', null);
+    const wsId = await signedInPilotId(req).catch(() => null);
+    const own = wsId && (await store.wsProfile(wsId).catch(() => null))?.rodoCharacter;
+    if (RODO_STILLS[own]) {
+      const c = RODO_STILLS[own];
+      return res.json({ v: t?.v || 0, character: own, art: c.art, color: null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}`, mine: true });
+    }
     const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
     // The classic Rodo is now the new HD bunny: he has no recolour, and pictures stored for him earlier are of the old mint bear.
     const coloured = character !== 'classic' && !!(t?.color && t.live?.id && t.portrait?.id);
