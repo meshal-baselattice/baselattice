@@ -53,3 +53,20 @@ body:not(.ws-mode) .pr-hero .pr-check{border-color:#fff}
 body:not(.ws-mode) .pilot-ready{border:1px solid #e4e1dc;background:#fff}
 .ws .rodo-word{font:inherit!important;letter-spacing:inherit!important}
 body:not(.ws-mode) .dk-ready .pilot-ready{border:0;background:transparent}
+
+/* Interview chat, light brand: plain white behind the chat and the message bar (no dotted grid, no grey
+   band around a white box), one bubble layer (no grey layer showing at the corners), no tail triangles. */
+body:not(.ws-mode).onboarding-page .chat-pane .thread{background:#fff}
+body:not(.ws-mode).interview-page .iv .chat-foot{background:#fff}
+body:not(.ws-mode).onboarding-page .chat-pane .say.ai{background:transparent}
+body:not(.ws-mode).interview-page .iv .say.ai.tail>p::before,body:not(.ws-mode).interview-page .iv .say.me.tail::before,body:not(.ws-mode).interview-page .iv .typing-say.tail::before{display:none}
+/* Plan check (deck): the same single cream bubble as the chat; the card in the sheet has no inset frame
+   (it touched the text); the "type what to change" box matches the chat's white message bar. */
+body:not(.ws-mode).interview-page .iv .say.ai:has(>p){background:transparent}
+body:not(.ws-mode) .dk-sheet .dk-attach{background:none;box-shadow:none}
+body:not(.ws-mode) .dk-comp textarea{background:#fff;border:1px solid #d8d4ce;color:#181818}
+body:not(.ws-mode) .dk-comp textarea:focus{border-color:#800020;box-shadow:0 0 0 3px rgba(128,0,32,.10)}
+body:not(.ws-mode) .dk-comp.is-asking textarea{border-color:#800020!important;box-shadow:0 0 0 3px rgba(128,0,32,.10)}
+body:not(.ws-mode).interview-page .iv .say.ai:has(>.dk-b){background:transparent}
+body:not(.ws-mode) .dk-b{background:#f6f4f0;border:1px solid #ece8e2;color:#181818}
+body:not(.ws-mode) .dk-b::before{display:none}

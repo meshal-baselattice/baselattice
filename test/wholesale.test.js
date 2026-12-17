@@ -242,6 +242,25 @@ test('buying in AED and selling in QAR: bills stay in AED, product cost is conve
   assert.equal(ok(await f.pilot('/api/ws/r/bill', { supplier: 'Doha Print', amount: 50 })).record.currency, 'QAR');
 });
 
+test('freight and customs are spread over the lines by value and added to each unit cost (landed cost)', async () => {
+  const f = await workspace();
+  ok(await f.pilot('/api/ws/profile', { purchaseCurrency: 'AED', fxRate: 1 }));
+  const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'RC', name: 'Ride-on car', price: 400, stock: 0 }, { sku: 'DL', name: 'Doll', price: 60, stock: 0 }] })).records;
+  const car = recs.find(r => r.sku === 'RC'), doll = recs.find(r => r.sku === 'DL');
+  // Goods: 10 cars × 300 and 100 dolls × 30, 3000 each. Freight 400 + customs 300 = 700, split 350 / 350 by value.
+  const out = ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Dubai Toys LLC', number: 'DX-1', date: '2026-12-01', freight: '400', customs: '300', lines: [{ product_id: car.id, qty: 10, cost: 300 }, { product_id: doll.id, qty: 100, cost: 30 }] }));
+  assert.equal(out.records.find(r => r.id === car.id).cost, 335, '300 + 350 ÷ 10 cars');
+  assert.equal(out.records.find(r => r.id === doll.id).cost, 33.5, '30 + 350 ÷ 100 dolls');
+  assert.equal(out.bill.amount, 6000, 'the supplier bill stays what the supplier billed');
+  assert.equal(out.bill.freight, 400); assert.equal(out.bill.customs, 300); assert.equal(out.bill.landed_currency, 'QAR');
+  assert.equal(out.bill.lines[0].landed_unit, 35);
+  assert.match(out.records.find(r => r.id === car.id).moves[0].note, /\+ QAR 35\.00 freight and customs/);
+  // Without them nothing changes, and a bad number is refused.
+  const plain = ok(await f.pilot('/api/ws/wholesale/receive', { supplier: 'Dubai Toys LLC', number: 'DX-2', lines: [{ product_id: doll.id, qty: 100, cost: 35 }] }));
+  assert.equal(plain.records.find(r => r.id === doll.id).cost, 34.25, 'average of 33.50 and 35'); assert.equal(plain.bill.freight, undefined);
+  assert.equal((await f.pilot('/api/ws/wholesale/receive', { supplier: 'Dubai Toys LLC', freight: '-5', lines: [{ product_id: doll.id, qty: 1, cost: 1 }] })).status, 400);
+});
+
 test('stock adjustments and stock-count upload keep a movement history and never go below zero', async () => {
   const f = await workspace();
   const recs = ok(await f.pilot('/api/ws/wholesale/import', { kind: 'product', rows: [{ sku: 'D4', name: 'Ball', stock: 8 }] })).records;

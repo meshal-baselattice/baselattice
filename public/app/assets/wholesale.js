@@ -504,18 +504,21 @@
     const lastCost = p => { for (const b of recs('bill').filter(x => (x.currency || sell) === buy && Array.isArray(x.lines)).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')))) { const l = b.lines.find(z => z.product_id === p.id); if (l) return l.cost; } return p.cost == null || p.cost === '' ? '' : two && A.cur.rate() ? r2(n0(p.cost) / A.cur.rate()) : p.cost; };
     const body = `<div class="wh-grid">${field('wh-s', 'Supplier', `<input id="wh-s" list="wh-sups" autocomplete="off" value="${esc(sups[0]?.name || '')}" maxlength="160"><datalist id="wh-sups">${sups.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`, 'A new name adds the supplier.')}${field('wh-bn', "Supplier's bill number", '<input id="wh-bn" maxlength="60">')}${field('wh-bd', 'Bill date', `<input id="wh-bd" type="date" value="${today()}">`)}</div>
       <div class="wh-lines" id="wh-rlines"></div><button type="button" class="ws-btn small" id="wh-radd">+ Add product</button>
-      <div class="wh-grid wh-bottom">${field('wh-ba', two ? `Bill total (${esc(buy)})` : 'Bill total', '<input id="wh-ba" inputmode="decimal">', 'Including any tax or shipping. Leave as is to use the line total.')}${two ? field('wh-fx', `Exchange rate: ${esc(buy)} 1 = ${esc(sell)}`, `<input id="wh-fx" inputmode="decimal" value="${esc(String(A.cur.rate() ?? ''))}">`, 'From your bank, or the fixed peg. Saved on this bill.') : ''}<p class="ws-small" id="wh-rsum"></p></div>`;
+      <div class="wh-grid wh-bottom">${field('wh-ba', two ? `Bill total (${esc(buy)})` : 'Bill total', '<input id="wh-ba" inputmode="decimal">', 'What the supplier billed. Leave as is to use the line total.')}${two ? field('wh-fx', `Exchange rate: ${esc(buy)} 1 = ${esc(sell)}`, `<input id="wh-fx" inputmode="decimal" value="${esc(String(A.cur.rate() ?? ''))}">`, 'From your bank, or the fixed peg. Saved on this bill.') : ''}${field('wh-fr', `Freight and clearing (${esc(sell)})`, '<input id="wh-fr" inputmode="decimal" placeholder="0">', 'What you paid to bring it in. Optional.')}${field('wh-cu', `Customs duty (${esc(sell)})`, '<input id="wh-cu" inputmode="decimal" placeholder="0">', 'Optional. Both are added to each unit’s cost, so your margins are real.')}<p class="ws-small" id="wh-rsum"></p></div>`;
     const s = openSheet({ title: 'Receive stock', body, foot: '<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">Receive and add bill</button>' });
     const $ = id => s.form.querySelector(`#${id}`);
     const editor = lineEditor($('wh-rlines'), { price: lastCost, showStock: false, priceLabel: two ? `Unit cost (${buy})` : 'Unit cost', currency: buy });
     let touched = false;
     $('wh-ba').addEventListener('input', () => { touched = true; });
     const rate = () => n0(String($('wh-fx')?.value || '').replace(/,/g, ''));
+    const landed = () => r2(n0(String($('wh-fr').value || '').replace(/,/g, '')) + n0(String($('wh-cu').value || '').replace(/,/g, '')));
     const sum = () => { const lines = editor.lines(), t = r2(lines.reduce((a, l) => a + l.qty * l.price, 0)), units = lines.reduce((a, l) => a + l.qty, 0);
-      $('wh-rsum').textContent = two ? `${units} units · lines total ${mBuy(t)}${rate() > 0 ? ` ≈ ${A.money(r2(t * rate()), sell)}` : ''}. Product costs are kept in ${sell} as a running average.` : `${units} units · lines total ${A.money(t)}. Unit costs become a running average.`;
+      const extra = landed() > 0 ? ` Plus ${A.money(landed(), sell)} freight and customs${units ? `, about ${A.money(r2(landed() / units), sell)} a unit` : ''}.` : '';
+      $('wh-rsum').textContent = (two ? `${units} units · lines total ${mBuy(t)}${rate() > 0 ? ` ≈ ${A.money(r2(t * rate()), sell)}` : ''}. Product costs are kept in ${sell} as a running average.` : `${units} units · lines total ${A.money(t)}. Unit costs become a running average.`) + extra;
       if (!touched) $('wh-ba').value = t || ''; };
     editor.onChange(sum);
     $('wh-fx')?.addEventListener('input', sum);
+    $('wh-fr').addEventListener('input', sum); $('wh-cu').addEventListener('input', sum);
     $('wh-radd').addEventListener('click', () => editor.add());
     editor.add();
     s.form.addEventListener('submit', async e => {
@@ -525,7 +528,7 @@
       if (!lines.length || lines.some(l => l.qty < 1)) { s.showError('Each line needs a quantity of 1 or more.'); return; }
       if (two && !(rate() > 0)) { s.showError(`Enter the exchange rate: what ${buy} 1 is worth in ${sell}.`); return; }
       s.pending(true, 'Saving…');
-      try { const out = await A.call('/api/ws/wholesale/receive', { supplier: $('wh-s').value.trim(), number: $('wh-bn').value.trim(), date: $('wh-bd').value, amount: $('wh-ba').value, ...(two && { fx_rate: rate() }), lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, cost: l.price })) }); s.close(); A.draw(); A.toast(`Stock received. Bill ${out.bill.number || ''} added to payables.`); }
+      try { const out = await A.call('/api/ws/wholesale/receive', { supplier: $('wh-s').value.trim(), number: $('wh-bn').value.trim(), date: $('wh-bd').value, amount: $('wh-ba').value, ...(two && { fx_rate: rate() }), freight: $('wh-fr').value.replace(/,/g, ''), customs: $('wh-cu').value.replace(/,/g, ''), lines: lines.map(l => ({ product_id: l.p.id, qty: l.qty, cost: l.price })) }); s.close(); A.draw(); A.toast(`Stock received. Bill ${out.bill.number || ''} added to payables.`); }
       catch (err) { if (!err.quiet) s.showError(err.message); s.pending(false, 'Receive and add bill'); }
     });
   }

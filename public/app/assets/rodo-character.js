@@ -24,10 +24,9 @@
       w: 373, h: 520, k: 1, feetX: .6, eyeY: .42, head: 1, look: 1,
       src: { old: A('rodo-bunny.webp'), clean: A('rodo-bunny.webp') },
       wave: { old: A('rodo-bunny-wave.webp'), clean: A('rodo-bunny-wave.webp') },
-      eyes: [
-        { x: 179.3, y: 235.6, rx: 21, ry: 26.5, top: '#b59d85', bottom: '#e5d7c7' },
-        { x: 289.2, y: 205.3, rx: 17, ry: 25, top: '#e9ddd2', bottom: '#f0e6dc' },
-      ],
+      // The bunny's eyes are printed in the picture. Nothing is drawn on top: drawn eyes placed by hand
+      // missed his right eye and slid over his cheek and nose when he looked around.
+      eyes: [],
       // Christmas outfit: where the hat, the bell and the tip of his nose sit in this picture.
       xmas: { hat: { x: 200, y: 117, r: -6, s: .36 }, bell: { x: 213, y: 369, s: .42 }, nose: { x: 250, y: 239 } },
     },
@@ -37,10 +36,9 @@
       src: { old: A('rodo-bunny-live.webp'), clean: A('rodo-bunny-live.webp') },
       detail: { none: A('rodo-bunny-live.webp'), light: A('rodo-bunny-live.webp'), medium: A('rodo-bunny-live.webp'), strong: A('rodo-bunny-live.webp') },
       wave: null,
-      eyes: [
-        { x: 541.8, y: 633.3, rx: 58, ry: 74, top: '#b59d85', bottom: '#e5d7c7' },
-        { x: 847.4, y: 549.2, rx: 47, ry: 70, top: '#e9ddd2', bottom: '#f0e6dc' },
-      ],
+      // The bunny's eyes are printed in the picture. Nothing is drawn on top: drawn eyes placed by hand
+      // missed his right eye and slid over his cheek and nose when he looked around.
+      eyes: [],
       xmas: { hat: { x: 599, y: 303, r: -7, s: .96 }, bell: { x: 636, y: 1004, s: 1.05 }, nose: { x: 740, y: 642 } },
     },
     /* Christmas edition (1818×2272, the client's picture): Santa hat and suit are part of the

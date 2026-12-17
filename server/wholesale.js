@@ -405,6 +405,10 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
       rate = Math.round(rate * 1e6) / 1e6;
     }
     const toSell = v => cents(v * rate);
+    /* Landed cost: freight and customs, paid to others in the selling currency, are spread over the lines by
+       value and added to each unit's cost, so margins show what the stock really cost to bring in. */
+    const extra = k => { if (b[k] === undefined || b[k] === null || b[k] === '') return 0; const v = num(b[k]); if (!Number.isFinite(v) || v < 0 || v > 1e9) fail(400, `Enter the ${k === 'freight' ? 'freight' : 'customs'} as a number.`); return cents(v); };
+    const freight = extra('freight'), customs = extra('customs'), landed = cents(freight + customs);
     const supplierName = clip(b.supplier, 160);
     if (!supplierName) fail(400, 'Choose or type the supplier.');
     const lines = readLines(b.lines, records, { priceKey: 'cost', label: 'stock' });
@@ -415,6 +419,8 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
     const due = b.due || addDays(date, terms);
     if (!validDay(due) || due < date) fail(400, 'The pay-by date must be on or after the bill date.');
     const linesTotal = cents(lines.reduce((a, l) => a + l.qty * l.price, 0));
+    const valueSell = lines.reduce((a, l) => a + l.qty * l.price * rate, 0), unitsAll = lines.reduce((a, l) => a + l.qty, 0);
+    const landedPerUnit = l => !landed ? 0 : (valueSell > 0 ? landed * (l.qty * l.price * rate) / valueSell : landed * l.qty / unitsAll) / l.qty;
     const amount = b.amount === undefined || b.amount === '' || b.amount === null ? linesTotal : num(b.amount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1e12) fail(400, 'Enter the bill total as a number.');
     const number = clip(b.number, 60) || null;
@@ -428,10 +434,11 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
       for (const l of lines) {
         const p = await store.wsGet(req.pilot.id, 'product', l.product.id);
         if (!p || p.deleting) throw new store.WorkspaceConflict('A product on this list was deleted. Reload and try again.');
-        const onHand = Math.max(0, Number(p.stock) || 0), oldCost = Number(p.cost), unit = toSell(l.price);
+        const onHand = Math.max(0, Number(p.stock) || 0), oldCost = Number(p.cost), unit = cents(l.price * rate + landedPerUnit(l));
         const cost = Number.isFinite(oldCost) && p.cost !== null && onHand > 0 ? cents((onHand * oldCost + l.qty * unit) / (onHand + l.qty)) : unit;
         const after = qtyOf((Number(p.stock) || 0) + l.qty);
-        const note = foreign ? `${supplierName} · ${buy} ${l.price.toFixed(2)} at ${rate} = ${sell} ${unit.toFixed(2)}` : supplierName;
+        const add = landed ? ` + ${sell} ${cents(landedPerUnit(l)).toFixed(2)} freight and customs` : '';
+        const note = foreign ? `${supplierName} · ${buy} ${l.price.toFixed(2)} at ${rate} = ${sell} ${toSell(l.price).toFixed(2)}${add}` : `${supplierName}${add}`;
         await store.wsUpdate(req.pilot.id, 'product', p.id, { stock: after, cost, moves: withMove(p, { kind: 'purchase', qty: l.qty, balance: after, ref, note, date }) }, p.revision);
         done.push(l);
       }
@@ -439,10 +446,10 @@ export function installWholesaleRoutes({ app, wrap, needPilot, limited, validate
       for (const l of done.reverse()) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the save did not finish', date }).catch(e => console.error('stock undo failed', e?.message));
       conflict(err);
     }
-    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, cost: l.price, ...(foreign && { cost_local: toSell(l.price) }) }));
+    const snap = lines.map(l => ({ product_id: l.product.id, sku: l.product.sku || null, name: l.product.name, qty: l.qty, cost: l.price, ...(foreign && { cost_local: toSell(l.price) }), ...(landed && { landed_unit: cents(landedPerUnit(l)) }) }));
     let bill;
     try {
-      bill = await store.wsCreate(req.pilot.id, { type: 'bill', supplier: supplier.name, number, project: null, category: 'Stock', amount: cents(amount), date, due, status: 'unpaid', paid_on: null, notes: clip(b.notes, 1000) || null, lines: snap, source: 'wholesale', currency: buy, ...(foreign && { fx_rate: rate, fx_to: sell, amount_local: toSell(amount) }) });
+      bill = await store.wsCreate(req.pilot.id, { type: 'bill', supplier: supplier.name, number, project: null, category: 'Stock', amount: cents(amount), date, due, status: 'unpaid', paid_on: null, notes: clip(b.notes, 1000) || null, lines: snap, source: 'wholesale', currency: buy, ...(foreign && { fx_rate: rate, fx_to: sell, amount_local: toSell(amount) }), ...(landed && { freight, customs, landed_currency: sell }) });
     } catch (err) {
       for (const l of lines) await changeStock(req.pilot.id, l.product.id, -l.qty, { kind: 'cancel', ref, note: 'Undone: the bill was not saved', date }).catch(e => console.error('stock undo failed', e?.message));
       conflict(err);
