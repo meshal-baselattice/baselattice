@@ -187,7 +187,7 @@
   }
   async function character(c) {
     S.rodo?.destroy(); S.rodo = null;
-    // The new Rodo (the plush bunny, as in the iPhone app) is a still picture: no animated character here.
+    // Rodo is a still picture here: no animated character here.
     return;
     try {
       const o = S.live || (S.live = await c.rodoLive());

@@ -10,19 +10,12 @@
    Timing: the head begins 100ms after the event, turns 2-3deg over 180ms, then holds. */
 .rodo-split{display:inline-grid}
 .rodo-split img{grid-area:1/1;height:var(--s);width:auto}
-.rodo-split .rd-body{clip-path:inset(51% 0 0 0)}
-.rodo-split .rd-head{clip-path:inset(0 0 46% 0);transform-origin:50% 52%}
-.rodo-split[data-state=listening] .rd-head{animation:rd-attend-listen 180ms cubic-bezier(.2,0,0,1) 100ms both}
-.rodo-split[data-state=thinking] .rd-head{animation:rd-attend-think 180ms cubic-bezier(.2,0,0,1) 100ms both}
-@keyframes rd-attend-listen{from{transform:none}to{transform:rotate(2.5deg)}}
-@keyframes rd-attend-think{from{transform:none}to{transform:rotate(-2deg)}}
+.rodo-split .rd-body{clip-path:inset(59% 0 0 0)}
+.rodo-split .rd-head{clip-path:inset(0 0 40% 0);transform-origin:50% 59%}
 
 /* The companion sprites stay as reference art: a still frame per state, no loops. */
 .rodo-role{width:calc(var(--s) * var(--role-ratio,1));overflow:visible;isolation:isolate}
 .rodo-role .rd-role-frame{display:block;position:relative;z-index:1;width:100%;height:100%;background-image:var(--rodo-sheet);background-repeat:no-repeat;background-size:300% 200%;background-position:0 0;transform-origin:50% 100%}
-.rodo-role[data-state=blink] .rd-role-frame{background-position:50% 0}
-.rodo-role[data-state=wave] .rd-role-frame{background-position:100% 0}
-.rodo-role[data-state=thinking] .rd-role-frame{background-position:50% 100%}
 .rodo.rodo-gentle.rodo-role{--rd-neck:54%;display:inline-grid}
 .rodo.rodo-gentle[data-role=analyst]{--rd-neck:60%}
 .rodo-gentle.rodo-role>.rd-role-body{position:absolute;inset:0;clip-path:inset(calc(var(--rd-neck) - 2%) 0 0 0)}
@@ -33,8 +26,6 @@
    glasses rims, headset boom and chin are never cut. Decorative; the name and status are text. */
 .rodo-portrait{position:relative;display:inline-block;flex:0 0 auto;width:var(--p,56px);height:var(--p,56px);border-radius:calc(var(--p,56px) * .26);overflow:hidden;background:rgba(158,216,204,.12);vertical-align:middle}
 .rodo-portrait img{position:absolute;left:calc(var(--p,56px) * .07);top:calc(var(--p,56px) * .12);width:calc(var(--p,56px) * .86);height:auto;max-width:none;transform-origin:50% 30%}
-.rodo-portrait[data-state=listening] img{animation:rd-attend-listen 180ms cubic-bezier(.2,0,0,1) 100ms both}
-.rodo-portrait[data-state=thinking] img{animation:rd-attend-think 180ms cubic-bezier(.2,0,0,1) 100ms both}
 
 @media (prefers-reduced-motion:reduce){.rodo,.rodo::after,.rodo .rd-head,.rodo-role .rd-role-frame,.rodo-portrait img{animation:none!important;transition:none!important}}
 
