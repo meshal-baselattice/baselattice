@@ -209,7 +209,7 @@ const RODO_AT = '/admin/assets/';
 // Christmas, Squishy and Cupcake are still the old bear: hidden from the picker until there are bunny versions
 // (still shown if one is live, so it can be switched back).
 const RODO_CHARS = [
-  { key: 'classic', label: 'Classic', note: 'The new Rodo: the plush bunny. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
+  { key: 'classic', label: 'Classic', note: 'The new Rodo: a fluffy pink heart. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
   { key: 'christmas', hidden: true, label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
   { key: 'squishy', hidden: true, label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
   { key: 'cupcake', hidden: true, label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
@@ -1148,38 +1148,14 @@ async function sessionClock() {
   } catch { /* the next request shows sign-in if the session is gone */ }
 }
 
-/* Rodo (Classic) sitting on a line, used on the phone sign-in and in the chat header (rodo-character.js,
-   picture 640×905). His seat line is 83% down the picture, where his right paw rests and his legs part.
-   The body is cut there (CSS .rodo-seat), and his lower legs hang below it as their own pieces, each
-   swinging a little on its own slow timing. The legs sit inside his moving layer, so they follow when
-   he waves, nods or thinks. Leg areas are fractions of the picture, split where his legs part (x .528);
-   each piece starts a little above the cut and fades in there, so no seam shows. With a colour, the
-   legs use the recoloured picture once it is drawn. Returns the Rodo. */
-const SEAT = .83;
+/* Rodo in the chat header and on the phone sign-in: the standing Rodo (rodo-character.js), still
+   except for his blink. Returns the Rodo. */
 function rodoSeat(box, { color = null, ...o } = {}) {
-  const pic = RODO_AT + 'rodo-sit.webp';
-  box.innerHTML = ''; box.classList.add('rodo-seat');
-  const W = box.clientWidth, H = W * 905 / 640, TOP = .81;
-  const rodo = new window.Rodo(box, { art: 'sit', ...(color ? { color } : { picture: pic }), width: W, floor: false, rim: false, snow: false, ...o });
-  const art = box.querySelector('.rodo-art'), body = box.querySelector('.rodo-body');
-  const legs = src => {
-    if (!src || !art) return;
-    art.querySelectorAll('.adm-leg').forEach(n => n.remove());
-    for (const [side, x, w] of [['l', .24, .288], ['r', .528, .292]]) {
-      const leg = document.createElement('i');
-      leg.className = `adm-leg ${side}`;
-      Object.assign(leg.style, { left: `${x * W}px`, top: `${TOP * H}px`, width: `${w * W}px`, height: `${(1 - TOP) * H}px`,
-        backgroundImage: `url("${src}")`, backgroundSize: `${W}px ${H}px`, backgroundPosition: `${-x * W}px ${-TOP * H}px` });
-      art.append(leg);
-    }
-  };
-  if (color && body) { body.addEventListener('load', () => legs(body.currentSrc || body.src)); if (body.complete && body.src) legs(body.src); }
-  else legs(pic);
-  return rodo;
+  box.innerHTML = ''; box.classList.remove('rodo-seat');
+  return new window.Rodo(box, { art: 'hd', ...(color ? { color } : { picture: RODO_AT + 'rodo-bunny-live.webp' }), width: box.clientWidth, floor: false, ...o });
 }
 
-/* Phone sign-in: he sits on the top edge of the sheet, kept calm: he only breathes and blinks now
-   and then, and his legs swing a little. Stopped once signed in. */
+/* Phone sign-in: Rodo on the top edge of the sheet; he only blinks. Stopped once signed in. */
 let CAST = [];
 function castStart() {
   castStop();
