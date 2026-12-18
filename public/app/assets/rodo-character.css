@@ -48,10 +48,18 @@
 .rodo-head img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rodo-face { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .rodo-wave { left: calc(-34 / 373 * 100%); width: calc(436 / 373 * 100%); opacity: 0; }
-.rodo-body, .rodo-head { transition: opacity .16s ease; }
+/* No see-through moment: a pose fades in on top, and only then is he hidden underneath;
+   going back he is there at once while the pose fades away. */
 .rodo-wave { transition: opacity .16s ease; }
-.rodo-char[data-pose="wave"] .rodo-body, .rodo-char[data-pose="wave"] .rodo-head { opacity: 0; }
+.rodo-char[data-pose="wave"] .rodo-body, .rodo-char[data-pose="wave"] .rodo-head { opacity: 0; transition: opacity 0s linear .22s; }
 .rodo-char[data-pose="wave"] .rodo-wave { opacity: 1; }
+/* Whole pictures for a moment (wave, sleep, think): set by the character only when the picture is there. */
+.rodo-wave[hidden], .rodo-pose[hidden] { display: none; }
+.rodo-pose { position: absolute; top: 0; height: 100%; left: var(--rodo-pose-l, 0%); width: var(--rodo-pose-w, 100%); opacity: 0; transition: opacity .22s ease; }
+.rodo-char[data-pose="sleep"] .rodo-body, .rodo-char[data-pose="sleep"] .rodo-head,
+.rodo-char[data-pose="think"] .rodo-body, .rodo-char[data-pose="think"] .rodo-head { opacity: 0; transition: opacity 0s linear .22s; }
+.rodo-char[data-pose="wave"] [data-pose-img="wave"], .rodo-char[data-pose="sleep"] [data-pose-img="sleep"],
+.rodo-char[data-pose="think"] [data-pose-img="think"] { opacity: 1; }
 
 /* ---------- Breathing (Step 2) ---------- */
 @keyframes rodo-breathe { 0%,100% { transform: scale(1,1); } 45% { transform: scale(.996,1.012); } }

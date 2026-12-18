@@ -221,7 +221,7 @@ const INVITE_PROBLEM = {
    A signed-in workspace may pick its own character in Settings (profile.rodoCharacter); that wins over
    the admin's choice, and shows him in his own colours. No choice there: the admin's Rodo. */
 export const RODO_STILLS = {
-  classic: { art: 'hd', live: 'rodo-bunny-live.webp', portrait: 'rodo-bunny.webp' },
+  classic: { art: 'hd', live: 'rodo-satchel-live.webp', portrait: 'rodo-satchel.webp' },
   christmas: { art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp' },
   squishy: { art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp' },
   cupcake: { art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp' },
@@ -240,7 +240,7 @@ function installRodoThemeRoutes({ app }) {
       return res.json({ v: `own-${own.character}-${own.color || ''}`, character: own.character, art: c.art, color: own.color || null, live: `/app/assets/${c.live}`, portrait: `/app/assets/${c.portrait}`, mine: true });
     }
     const character = RODO_STILLS[t?.character] ? t.character : 'classic', c = RODO_STILLS[character];
-    // The classic Rodo is now the new HD bunny: he has no recolour, and pictures stored for him earlier are of the old mint bear.
+    // The classic Rodo is now Rodo with his satchel (Dec 2026): he has no recolour, and pictures stored for him earlier show older looks.
     const coloured = character !== 'classic' && !!(t?.color && t.live?.id && t.portrait?.id);
     const pic = (meta, own) => coloured ? `/api/pilot/rodo-pic/${meta.id}` : `/app/assets/${own}`;
     res.json({ v: t?.v || 0, character, art: c.art, color: coloured ? t.color : null, live: pic(t?.live, c.live), portrait: pic(t?.portrait, c.portrait) });
