@@ -61,7 +61,7 @@ test('a new workspace opens in Pilot and only agreed requirements can be sent', 
   let j = (await p('/api/ws/journey')).body;
   assert.equal(j.journey.stage, 'pilot');
   assert.equal(j.requirements.total, 0);
-  assert.match((await p('/api/assistant')).body.messages[0].content, /work out the tools and reports that fit your business/);
+  assert.match((await p('/api/assistant')).body.messages[0].content, /Tell me the first thing you’d like to keep track of/);
   assert.equal((await p('/api/ws/journey/submit', {})).status, 400, 'nothing agreed yet');
   assert.equal((await p('/api/ws/r/change_request', { title: 'Barcode scan' })).status, 409, 'in Pilot, extras join the setup instead');
   assert.equal((await p('/api/ws/r/requirement', { kind: 'module', title: 'Inventory with low-stock alerts' })).status, 200);

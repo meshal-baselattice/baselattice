@@ -59,7 +59,7 @@ test('day one opens with no modules assumed; Rodo reads the business, the owner 
   const { p, id } = await pilotClient();
   const s = ok(await setup(p));
   assert.deepEqual(s.profile.modules, [], 'no business modules are assumed; Rodo works them out');
-  assert.match((await p('/api/assistant')).body.messages[0].content, /Your system/);
+  assert.match((await p('/api/assistant')).body.messages[0].content, /One at a time/);
 
   let v = ok(await p('/api/ws/interview'));
   assert.equal(v.status, 'new');

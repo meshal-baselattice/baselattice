@@ -238,12 +238,22 @@ test('a module that needs review creates a request for the team, and nothing swi
   assert.equal((await other.p('/api/ws/made/r', { app: 'content_planner', entity: 'post', values: { title: 'x', channel: 'Instagram', publish_on: '2027-01-01' } })).status, 404);
 });
 
-test('Made for you is step 3: no design before the interview is agreed, even with a request', async () => {
-  const { p } = await pilotClient();
+test('one module at a time: the owner’s request alone is enough to design, and Rodo fills a form without saving it', async () => {
+  const { p, id } = await pilotClient();
   ok(await setup(p));
   const v = ok(await p('/api/ws/made'));
   assert.equal(v.steps.agreed, false);
-  assert.equal((await p('/api/ws/made/design', { change: 'schedule my posts' })).status, 409);
+  assert.equal((await p('/api/ws/made/design', {})).status, 409, 'nothing asked, nothing to design');
+  const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
+  assert.ok(d.modules.length, 'designed from the request, with no interview first');
+  for (const m of d.modules) ok(await p(`/api/ws/data/setup/${m.key}`, { mode: 'fresh' }));
+  const before = (await store.wsList(id)).filter(r => r.type === 'made').length;
+  const f = ok(await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'Acme Trading' }));
+  assert.equal(f.values.name, 'Acme Trading');
+  assert.ok(f.say);
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'made').length, before, 'filling never saves a record');
+  assert.equal((await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: '' })).status, 400);
+  assert.equal((await p('/api/ws/made/fill', { app: 'nope', entity: 'x', text: 'hi' })).status, 404);
 });
 
 test('a review request is recorded once, however many times it is sent', async () => {
