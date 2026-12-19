@@ -256,6 +256,52 @@ test('one module at a time: the owner’s request alone is enough to design, and
   assert.equal((await p('/api/ws/made/fill', { app: 'nope', entity: 'x', text: 'hi' })).status, 404);
 });
 
+/* A tiny .xlsx (a zip of XML parts) built here, so the Excel reader is tested without a sample file. */
+async function xlsx(rows) {
+  const zlib = await import('node:zlib');
+  const strings = [...new Set(rows.flat())];
+  const parts = {
+    'xl/sharedStrings.xml': `<?xml version="1.0"?><sst>${strings.map(v => `<si><t>${v.replace(/&/g, '&amp;')}</t></si>`).join('')}</sst>`,
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" t="s"><v>${strings.indexOf(v)}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`,
+  };
+  const locals = [], centrals = [];
+  let off = 0;
+  for (const [name, xml] of Object.entries(parts)) {
+    const n = Buffer.from(name), data = zlib.deflateRawSync(Buffer.from(xml));
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(data.length, 18); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(data.length, 20); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, n, data); centrals.push(ch, n); off += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(parts).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]).toString('base64');
+}
+
+test('any file goes into a list: Excel without AI, a photo read by Rodo, and Rodo answers a list with Import', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
+  for (const m of d.modules) ok(await p(`/api/ws/data/setup/${m.key}`, { mode: 'fresh' }));
+  // Excel, as it is: becomes a table file, then the usual preview and import.
+  const x = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'Clients.xlsx', data: await xlsx([['Name', 'City'], ['Al Noor Cafe', 'Dubai'], ['Sara & Co', 'Doha']]) }));
+  assert.equal(x.rows, 2);
+  const pv = ok(await p('/api/ws/data/preview', { app: 'clients', entity: 'client', file: x.file.id }));
+  assert.equal(pv.counts.new, 2, 'both rows are new');
+  const im = ok(await p('/api/ws/data/import', { app: 'clients', entity: 'client', file: x.file.id, mapping: pv.mapping }));
+  assert.equal(im.import.counts.saved, 2);
+  // A photo: Rodo reads it into the list's own columns (canned here).
+  const ph = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'image', name: 'book.jpg', mediaType: 'image/jpeg', data: Buffer.from('jpeg').toString('base64') }));
+  assert.equal(ph.rows, 1);
+  assert.equal((await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'x.xlsx', data: Buffer.from('not a zip').toString('base64') })).status, 400);
+  assert.equal((await p('/api/ws/data/convert', { app: 'nope', entity: 'x', kind: 'image', data: 'AAAA' })).status, 404);
+  // In the chat: a list for a module comes back with Import, not one card per row. Excel works there too.
+  await store.grantAssistantCredits(id, 20, 3);
+  const chat = ok(await p('/api/assistant', { text: 'Add these clients please', file: { kind: 'xlsx', name: 'Clients.xlsx', data: await xlsx([['Name'], ['Blue Bay']]) } }));
+  const last = chat.messages.at(-1);
+  assert.deepEqual({ app: last.importTo?.app, entity: last.importTo?.entity }, { app: 'clients', entity: 'client' });
+  assert.equal(last.actions.length, 0);
+});
+
 test('a review request is recorded once, however many times it is sent', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));

@@ -8,6 +8,7 @@
 import { config } from './config.js';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
+import { xlsxToCsv } from './sheets.js';
 import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './workspace.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
@@ -121,6 +122,8 @@ const ASSISTANT_SCHEMA = {
   properties: {
     message: { type: 'string' },
     choices: { type: 'array', items: { type: 'string' } },
+    // A file that is a list one of the owner's modules keeps: "<module>.<list>" (from the module lists), else "".
+    import_to: { type: 'string' },
     drafts: {
       type: 'array',
       items: {
@@ -147,7 +150,7 @@ const ASSISTANT_SCHEMA = {
       },
     },
   },
-  required: ['message', 'choices', 'drafts', 'actions'],
+  required: ['message', 'choices', 'import_to', 'drafts', 'actions'],
   additionalProperties: false,
 };
 
@@ -318,6 +321,13 @@ export function readFile(f) {
   if (f === undefined || f === null) return null;
   if (typeof f !== 'object' || Array.isArray(f)) fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
   const name = clip(f.name, 120) || 'file';
+  // An Excel file as it is: read into CSV text here (the web does this in the browser).
+  if (f.kind === 'xlsx') {
+    if (typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data) || f.data.length > 4e6) fail(400, 'That Excel file could not be read. Try a smaller file.');
+    let table;
+    try { table = xlsxToCsv(Buffer.from(f.data, 'base64')); } catch (e) { fail(400, e.message); }
+    return { name, kind: 'table', text: table.text.slice(0, MAX_TABLE_CHARS), cut: table.text.length > MAX_TABLE_CHARS };
+  }
   if (f.kind === 'table') {
     if (typeof f.text !== 'string' || !f.text.trim()) fail(400, 'That spreadsheet looks empty.');
     const text = f.text.slice(0, MAX_TABLE_CHARS);
@@ -337,11 +347,19 @@ export function readFile(f) {
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
-const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), ...(m.drafts?.length && { drafts: m.drafts }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
+const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), ...(m.drafts?.length && { drafts: m.drafts }), ...(m.import_to && { importTo: m.import_to }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
 
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
   const actions = [];
+  // Test mode: a file for a list a module keeps (named in the message or the file name) goes to Import.
+  if (file) {
+    const said = `${t} ${file.name}`.toLowerCase();
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
+      const e = m.spec.entities.find(x => [x.plural, x.name, x.key].some(w => w && said.includes(String(w).toLowerCase())));
+      if (e) return { message: `(Test mode) This looks like a list of ${e.plural.toLowerCase()}. Tap Import and they all go into ${m.spec.name}. You see them before anything is saved.`, import_to: `${m.key}.${e.key}`, actions: [] };
+    }
+  }
   // Test mode: setup requirements, so the one-by-one check can be tried without live AI.
   if (!file && /what should we set ?up|work out what i need/i.test(t)) {
     const reqs = [['module', 'Consignment stock at each shop', 'Sent, sold, returned and damaged per shop; balance worked out, never typed.'], ['workflow', 'Month-end settlement from the sales report', 'Sold quantity becomes an invoice; returns go back to stock or damaged.'], ['report', 'Stock value at shops, by shop and brand', ''], ['question', 'Which hypermarket has not sent its report?', ''], ['file', 'Supplier price list in AED', 'Bills stay in AED; stock cost is turned into QAR when goods arrive.'], ['access', 'Drivers see shops and stock, not cost or profit', '']];
@@ -405,8 +423,17 @@ async function mockReply(text, records, file, executeTool) {
 }
 
 const FILE_RULE = `
-- This message has a file. If it is a list (products, customers, suppliers, orders and the like) and one of the owner's switched-on modules keeps that kind of list (look up the module lists first), propose no records: in two short lines say what the file is and how many rows it has, then "Open <module name> and tap Import at the top. All <N> rows come in at once, and you see them before anything is saved." Chat records go to the built-in lists, not into a module, so never propose them for a module's list.
-- Otherwise propose at most ${FILE_ACTIONS} records from it in this reply, the first rows in order, and keep each record's fields short. If the file has more rows, say so in one line, for example "Here are the first ${FILE_ACTIONS} of the 31 rows. Tap Add all, then send the file again and say from row ${FILE_ACTIONS + 1}." When the owner sends a file and says where to start, start there.`;
+- This message has a file. Work out what it is. If it is a list that one of the owner's switched-on modules keeps (look up the module lists), set import_to to that list's source ("<module>.<list>"), propose no records, and in two short lines say what the file is, about how many rows, and "Tap Import and they all go into <module name>. You see them before anything is saved." Then, in one line, offer what would make it easier next time when it helps (for example a column the file is missing, or that the template in the module keeps imports matching). The app takes any file as it is; never ask the owner to convert or reformat it first.
+- If no module keeps that kind of list, set import_to to "" and offer to build one for it (one module), using the file's columns as its fields.
+- Otherwise set import_to to "" and propose at most ${FILE_ACTIONS} records from it in this reply, keeping each record's fields short. If there are more rows, say how many and that you can add the rest when they send it again with where to start.`;
+/* The list a file goes into, checked against the owner's switched-on modules: { app, entity, name } or null. */
+function importTarget(raw, records) {
+  const [a, e] = String(raw || '').split('.');
+  const mod = records.find(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE' && r.key === a);
+  const ent = mod?.spec?.entities?.find(x => x.key === e);
+  return ent ? { app: mod.key, entity: ent.key, name: mod.spec.name, plural: ent.plural } : null;
+}
+
 
 async function rodoReply(pilot, text, file, now) {
   const data = await loadRodoContext(pilot);
@@ -437,9 +464,10 @@ async function rodoReply(pilot, text, file, now) {
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile);
+  const importTo = file ? importTarget(out.import_to, data.records) : null;
   return [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
-    { role: 'assistant', content, actions, sources, ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
+    { role: 'assistant', content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
 }
 /* The chart card under a sales answer: the exact figures from get_sales_summary (never the model's
