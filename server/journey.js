@@ -48,7 +48,7 @@ export const changeRequests = records => records.filter(r => r.type === 'change_
 export function journeyText(profile, records) {
   const j = journeyOf(profile), s = requirementSummary(records);
   const lines = [`Setup stage: ${j.label}${j.legacy ? '' : ` (${j.stage})`}`];
-  if (j.stage === 'pilot') lines.push(`Agreed requirements so far: ${s.total}. Missing kinds: ${s.groups.filter(g => !g.items.length && g.kind !== 'open_question').map(g => g.kind).join(', ') || 'none'}.`);
+  if (j.stage === 'pilot') lines.push(`Agreed requirements so far: ${s.total}. The owner asks for one module at a time; do not ask about anything they did not bring up.`);
   if (j.estimateReadyBy) lines.push(`Estimated ready by: ${j.estimateReadyBy}`);
   if (j.freeUntil) lines.push(`Free period: ${j.activatedAt} to ${j.freeUntil}`);
   return lines.join('\n');

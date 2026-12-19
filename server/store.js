@@ -962,6 +962,13 @@ export async function wsFilePut(id, file) {
   const row = { pk: `S#${id}`, sk: `W#FILE#${file.id}`, ...file, created_at: file.created_at || now() };
   await kv.put(row); return strip(row);
 }
+/* A larger file (a document field) is kept in parts of at most 300 KB beside its W#FILE# entry, so each item stays small. */
+export async function wsFilePartPut(id, fid, i, data) { await kv.put({ pk: `S#${id}`, sk: `W#FPART#${fid}#${String(i).padStart(3, '0')}`, data }); }
+export async function wsFileParts(id, fid, n) {
+  let out = '';
+  for (let i = 0; i < n; i++) out += (await kv.get(`S#${id}`, `W#FPART#${fid}#${String(i).padStart(3, '0')}`, { consistent: true }))?.data || '';
+  return out;
+}
 export const wsFileGet = async (id, fid) => { const it = await kv.get(`S#${id}`, `W#FILE#${fid}`, { consistent: true }); return it && strip(it); };
 export const wsFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
 export async function putIncident(id, inc) {

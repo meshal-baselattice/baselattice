@@ -95,10 +95,11 @@ test('ROD-038/040..046 data setup and imports: preview, duplicates, accept, retr
   assert.equal((await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Early' } })).status, 404, 'pending until the import is accepted');
   const pv = ok(await p('/api/ws/data/preview', { file: file.id, app: 'clients', entity: 'client' }));
   assert.deepEqual(pv.mapping, { name: 0, email: 1, joined: 2, kyc_done: 3 }, 'columns map by label');
-  assert.deepEqual([pv.counts.new, pv.counts.invalid, pv.counts.duplicate], [1, 2, 1]);
+  assert.deepEqual([pv.counts.new, pv.counts.invalid, pv.counts.duplicate], [2, 1, 1], 'a bad value in an optional field is left empty; the row still comes in');
+  assert.deepEqual(pv.leftEmpty.map(l => [l.field, l.rows]), [['kyc_done', 1]], '“maybe” is not yes or no: ID checked is left empty for Gamma');
   assert.equal(pv.sample[0].values.joined, '2026-01-05', 'day/month/year dates are read');
   const imp = ok(await p('/api/ws/data/import', { file: file.id, app: 'clients', entity: 'client' }));
-  assert.equal(imp.import.counts.saved, 1);
+  assert.equal(imp.import.counts.saved, 2);
   assert.ok(imp.incident, 'rejected rows go to the incident queue');
   assert.match(imp.say, /haven’t imported any records from those rows/);
   assert.equal((await p('/api/ws/data/import', { file: file.id, app: 'clients', entity: 'client' })).status, 409, 'the same file needs a confirmation');

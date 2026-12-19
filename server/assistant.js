@@ -8,6 +8,7 @@
 import { config } from './config.js';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
+import { xlsxToCsv } from './sheets.js';
 import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './workspace.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
@@ -18,6 +19,7 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
+import { modulesText } from './made.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -25,6 +27,9 @@ const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const DAY = 864e5;
 const CHECKUP_EVERY_MS = 7 * DAY;
 const MAX_ACTIONS = 20;
+/* From a file, a reply holds at most this many records: more does not fit in one answer within the
+   API's 30 seconds. Rodo says how many rows there are and offers the next ones. */
+const FILE_ACTIONS = 12;
 export const ASSISTANT_NAME = 'Rodo';
 export const FILE_CREDITS = 5;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -61,6 +66,7 @@ async function synthesize(text) {
 export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: people and roles, projects, tasks, customer invoices, supplier bills, other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
 
 Your job:
+- A short reply answers your last question ("When they pick up" after "pay at drop-off or at pickup?"). Never say a message stopped, was cut off or was unclear when it fits your question; take it and move on.
 - Use short, natural language. Lead with the useful next step or outcome. Stay calm and respectful; avoid jargon, motivational slogans, rhetorical questions and claims of continuous monitoring or guaranteed results. Your replies may be read aloud, so write short sentences that sound natural when spoken. Keep replies under 80 words unless they ask for detail.
 - Language: reply in the language the owner writes in (for example English, Arabic or Malayalam). Keep record field values in the owner's own words, and keep dates, amounts and the JSON keys as they are.
 - Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before.
@@ -78,9 +84,9 @@ Your job:
 - Modules designed for this business (their own lists such as clients, contracts, subscriptions, checks): use get_module_records for questions about them and run_module_report for counts and totals; never answer about them from memory. Say the date or period the answer covers, give the "open" link so the owner can see the records behind it, and say when a value is empty (unknown) rather than treating it as zero. If two records have similar names, ask which one they mean. If a list has no due rule, say nothing can be overdue there.
 - Connecting new information: when the owner tells you something new (a delay, a cancelled order, a price change), look up the records it touches in every list, say which ones are affected and what else depends on them, and propose the next step. Ask when the link is uncertain. Never change a commitment or contact anyone until the owner confirms.
 - Reports they need that you cannot produce from their records: say so plainly, never estimate, and point them to Reports, where the request is recorded with a reference.
-- Setting up modules: the workspace data gives the setup stage. In Pilot, the base pack is live and you help the owner agree what else their business needs. Work from their files first: when they attach a sample invoice, stock list, report or spreadsheet, say what it shows about how the business works (fields, calculations, business rules, the numbers they track) and suggest the modules, reports and daily questions it points to, so the owner does not have to think of everything. Then ask about what the files do not show, at most two questions per reply: daily tasks and who does them, tools they use today, what they want to manage or understand better, the reports they expect and the numbers on them, what they want to know every day, and who in the team may view, edit, approve or administer what. Propose each confirmed need as a requirement record (kind module, workflow, report, question, file, access or open_question; title short; details with the specifics). The owner taps Add to agree it, so only propose what they said yes to or clearly asked for, and never present a suggestion as agreed. For a wholesale business, inventory, sales and invoicing, purchasing, customer balances, collections and returns are examples to check with the owner, not a fixed package. When the setup covers modules, reports, sample questions, files and team access, tell them they can review it and send it from Setup. Never promise a delivery date, price or credit amount; the team sends an estimate after review.
+- Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. Ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It appears in Modules in about a minute." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount.
   PDF documents: Rodo's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template Rodo writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
-  After the requirements are sent, or once modules are live, a request for something the modules do not do, or outside the agreed setup, is a change_request record (kind feature). A request to go past a usage limit such as more users, more files or more Rodo messages is a change_request with kind limit. Say: "I've noted it as a change request. The team will review what's needed and come back with a timeline and any effect on your credits." Never say it will be built. Asking for a change never uses Rodo credits.
+  Changing what the owner already has: you are Rodo, and you change their modules yourself. When they ask to change one of their modules (add a field such as a photo, a choice or a column, remove one, change a document, a total or a rule), propose ONE requirement record (kind module) titled "Change <module name>: <what>" whose details say exactly what to change. Say: "Tap Add and I'll change it now. It's ready in Modules in about a minute." Photos are possible (an image field). A numbering pattern is a module change too ("Change Sales: invoice numbers like SB/2026/0001, starting again each year"): write the owner's pattern and when it starts again in the details. Never call it a change request, never say the team reviews it, and never tell the owner to ask anyone. Only what modules cannot do at all (going past a usage limit such as more users, files or Rodo messages; connecting to another system; sending things by itself) is a change_request record: kind limit for limits, kind feature otherwise. Then say: "I've noted it for the team. They'll come back with a timeline and any effect on your credits." Asking for a change never uses Rodo credits.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, blocked or late tasks, bills due before money comes in.
 
 Rules:
@@ -117,6 +123,8 @@ const ASSISTANT_SCHEMA = {
   properties: {
     message: { type: 'string' },
     choices: { type: 'array', items: { type: 'string' } },
+    // A file that is a list one of the owner's modules keeps: "<module>.<list>" (from the module lists), else "".
+    import_to: { type: 'string' },
     drafts: {
       type: 'array',
       items: {
@@ -143,7 +151,7 @@ const ASSISTANT_SCHEMA = {
       },
     },
   },
-  required: ['message', 'choices', 'drafts', 'actions'],
+  required: ['message', 'choices', 'import_to', 'drafts', 'actions'],
   additionalProperties: false,
 };
 
@@ -237,11 +245,9 @@ export function welcomeText(pilot, profile, records) {
   if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
   if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
   steps.push('Try one step of your plan with your team this week.');
-  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}. I’ll interview you next to work out exactly what your business needs.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
+  if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
 
-Next, let’s work out the tools and reports that fit your business. Open “Your system” and I’ll ask you the questions an expert would, one at a time. Bring a sample of the files you use today: CSV, Excel, PDF or a photo.
-
-Nothing else is set up until you check it and send it to the team.`;
+Tell me the first thing you’d like to keep track of, for example your orders, customers or invoices, and I’ll build it for you. One at a time, so each one fits how you work. You can type, talk, or send a photo of the book or file you use today.`;
   return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` We start with “${pilot.workflow.name}”.` : ''}
 
 Good first steps:
@@ -316,6 +322,13 @@ export function readFile(f) {
   if (f === undefined || f === null) return null;
   if (typeof f !== 'object' || Array.isArray(f)) fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
   const name = clip(f.name, 120) || 'file';
+  // An Excel file as it is: read into CSV text here (the web does this in the browser).
+  if (f.kind === 'xlsx') {
+    if (typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data) || f.data.length > 4e6) fail(400, 'That Excel file could not be read. Try a smaller file.');
+    let table;
+    try { table = xlsxToCsv(Buffer.from(f.data, 'base64')); } catch (e) { fail(400, e.message); }
+    return { name, kind: 'table', text: table.text.slice(0, MAX_TABLE_CHARS), cut: table.text.length > MAX_TABLE_CHARS };
+  }
   if (f.kind === 'table') {
     if (typeof f.text !== 'string' || !f.text.trim()) fail(400, 'That spreadsheet looks empty.');
     const text = f.text.slice(0, MAX_TABLE_CHARS);
@@ -335,11 +348,19 @@ export function readFile(f) {
   fail(400, 'That file could not be read. Try a CSV, Excel file or picture.');
 }
 const localNow = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
-const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), ...(m.drafts?.length && { drafts: m.drafts }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
+const messageView = m => ({ key: m.key, role: m.role, content: m.content, actions: m.actions || [], sources: m.sources || [], choices: m.choices || [], ...(m.insight && { insight: m.insight }), ...(m.drafts?.length && { drafts: m.drafts }), ...(m.import_to && { importTo: m.import_to }), at: m.created_at, ...(m.team_note && { teamNote: { id: m.team_note.id, memberId: m.team_note.member_id } }) });
 
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
   const actions = [];
+  // Test mode: a file for a list a module keeps (named in the message or the file name) goes to Import.
+  if (file) {
+    const said = `${t} ${file.name}`.toLowerCase();
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
+      const e = m.spec.entities.find(x => [x.plural, x.name, x.key].some(w => w && said.includes(String(w).toLowerCase())));
+      if (e) return { message: `(Test mode) This looks like a list of ${e.plural.toLowerCase()}. Tap Import and they all go into ${m.spec.name}. You see them before anything is saved.`, import_to: `${m.key}.${e.key}`, actions: [] };
+    }
+  }
   // Test mode: setup requirements, so the one-by-one check can be tried without live AI.
   if (!file && /what should we set ?up|work out what i need/i.test(t)) {
     const reqs = [['module', 'Consignment stock at each shop', 'Sent, sold, returned and damaged per shop; balance worked out, never typed.'], ['workflow', 'Month-end settlement from the sales report', 'Sold quantity becomes an invoice; returns go back to stock or damaged.'], ['report', 'Stock value at shops, by shop and brand', ''], ['question', 'Which hypermarket has not sent its report?', ''], ['file', 'Supplier price list in AED', 'Bills stay in AED; stock cost is turned into QAR when goods arrive.'], ['access', 'Drivers see shops and stock, not cost or profit', '']];
@@ -402,6 +423,19 @@ async function mockReply(text, records, file, executeTool) {
   return { message: `(Test mode) You have ${records.length} records in your workspace.${actions.length ? ' Tap Add to save them.' : ''}`, actions };
 }
 
+const FILE_RULE = `
+- This message has a file. Work out what it is. If it is a list that one of the owner's switched-on modules keeps (look up the module lists), set import_to to that list's source ("<module>.<list>"), propose no records, and in two short lines say what the file is, about how many rows, and "Tap Import and they all go into <module name>. You see them before anything is saved." Then, in one line, offer what would make it easier next time when it helps (for example a column the file is missing, or that the template in the module keeps imports matching). The app takes any file as it is; never ask the owner to convert or reformat it first.
+- If no module keeps that kind of list, set import_to to "" and offer to build one for it (one module), using the file's columns as its fields.
+- Otherwise set import_to to "" and propose at most ${FILE_ACTIONS} records from it in this reply, keeping each record's fields short. If there are more rows, say how many and that you can add the rest when they send it again with where to start.`;
+/* The list a file goes into, checked against the owner's switched-on modules: { app, entity, name } or null. */
+function importTarget(raw, records) {
+  const [a, e] = String(raw || '').split('.');
+  const mod = records.find(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE' && r.key === a);
+  const ent = mod?.spec?.entities?.find(x => x.key === e);
+  return ent ? { app: mod.key, entity: ent.key, name: mod.spec.name, plural: ent.plural } : null;
+}
+
+
 async function rodoReply(pilot, text, file, now) {
   const data = await loadRodoContext(pilot);
   if (now) { data.localTime = now; data.today = now.slice(0, 10); }
@@ -411,12 +445,12 @@ async function rodoReply(pilot, text, file, now) {
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },
   ];
-  const out = await assistantCall({ pilotId: pilot.id, purpose: 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES, schema: ASSISTANT_SCHEMA, messages,
+  const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: ASSISTANT_SCHEMA, messages,
     tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool) });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
@@ -431,9 +465,10 @@ async function rodoReply(pilot, text, file, now) {
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile);
+  const importTo = file ? importTarget(out.import_to, data.records) : null;
   return [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
-    { role: 'assistant', content, actions, sources, ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
+    { role: 'assistant', content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
 }
 /* The chart card under a sales answer: the exact figures from get_sales_summary (never the model's
@@ -648,6 +683,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       for (const message of await rodoReply(req.pilot, text, file, localNow(req.body?.now))) await store.addAssistantMessage(req.pilot.id, message);
     } catch (err) {
       await store.refundAssistantCredit(req.pilot.id, cost);
+      console.error('Rodo file reply failed', file?.kind || 'file', err?.message);
       if (err instanceof LimitError) fail(503, err.code === 'paused' ? 'Rodo is paused. Your workspace stays available.' : 'Rodo has reached today’s limit. Try again tomorrow. Your workspace stays available.');
       fail(502, 'The assistant could not answer just now. Your message was not counted. Please try again.');
     }
@@ -739,7 +775,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
           const { alert } = await currentAttention(req.pilot, message.attention.id);
           if (!alert || alert.fingerprint !== message.attention.fingerprint) fail(409, 'The records behind this suggestion changed. Review your current alerts before saving a follow-up.');
         }
-        if (suggestion.type === 'change_request' && suggestion.op === 'add' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'Your setup is still being agreed. Ask Rodo to add this to your requirements instead.');
+        if (suggestion.type === 'change_request' && suggestion.op === 'add' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'While your setup is being agreed, changes go straight into your modules. Say what to change and Rodo makes it.');
         const records = await store.wsList(req.pilot.id);
         if (suggestion.op === 'add' && records.filter(r => r.type === suggestion.type).length >= MAX_PER_TYPE) fail(409, 'This type of record has reached the workspace limit.');
         data = validate(suggestion.type, suggestion.fields, { partial: suggestion.op === 'update', refs: refsOf(records) });

@@ -1,5 +1,5 @@
 /* Live Rodo for the big onboarding moments (welcome, writing your plan, waiting, workspace ready).
-   Screens write <span class="rodo-live"><img src="/app/assets/rodo-bunny-wave.webp" …></span>; this swaps the
+   Screens write <span class="rodo-live"><img src="/app/assets/rodo-round.svg" …></span>; this swaps the
    picture for the live character from rodo-character.js (HD artwork, floor shadow that matches the
    surface, blinking, glossy eyes that follow the pointer). If anything fails, the picture stays.
    Calm by design (docs/future-uiux/roundtable-2026-12-10/07_rodo_interaction_states.csv):
@@ -11,13 +11,13 @@
      any script runs. RodoLoader.html(text) gives it to scripts; add 'fill' to cover the whole screen. */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   window.RodoLoader = {
-    html: (text, extra = '') => `<div class="rodo-loader${extra ? ' ' + extra : ''}" role="status" aria-live="polite"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-bunny-live.webp" width="640" height="800" alt=""></span></span><p>${esc(text)}</p></div>`,
+    html: (text, extra = '') => `<div class="rodo-loader${extra ? ' ' + extra : ''}" role="status" aria-live="polite"><span class="wait-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span><p>${esc(text)}</p></div>`,
   };
 
   if (typeof window.Rodo !== 'function') return;
   const CALM = { art: 'hd', detail: 'medium', gloss: true, breathe: false, idle: false, blink: true, follow: true, floor: true, rim: true };
-  // The character and colour chosen in Admin (rodo-theme.js): his finished picture is used as is.
-  const look = () => { const t = window.RodoTheme?.get(); return t ? { art: t.art, picture: t.live, color: t.color } : {}; };
+  // Rodo is the magic round (rodo-character.js); there is no character or colour to choose.
+  const look = () => ({});
 
   function mount(slot) {
     if (slot.dataset.rodoMounted) return;

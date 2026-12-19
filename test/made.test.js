@@ -23,6 +23,7 @@ function client(jar = {}) {
     for (const c of r.headers.getSetCookie()) { const f = c.split(';')[0]; const i = f.indexOf('='); jar[f.slice(0, i)] = f.slice(i + 1); }
     return { status: r.status, body: await r.json().catch(() => null) };
   };
+  req.jar = jar;
   return req;
 }
 const plan = {
@@ -214,7 +215,7 @@ test('a module that needs review creates a request for the team, and nothing swi
   const cr = (await store.wsList(id)).filter(r => r.type === 'change_request');
   assert.equal(cr.length, 1);
   assert.equal(studio().request.id, cr[0].id);
-  assert.match(cr[0].details, /Storing files/);
+  assert.match(cr[0].details, /Editing images/);
   assert.equal((await p('/api/ws/made/m/image_studio/request', {})).status, 409, 'asked once');
   // The team approves in Admin; the module still waits until the platform supports what it needs.
   await store.wsUpdate(id, 'change_request', cr[0].id, { status: 'accepted' }, cr[0].revision);
@@ -238,12 +239,73 @@ test('a module that needs review creates a request for the team, and nothing swi
   assert.equal((await other.p('/api/ws/made/r', { app: 'content_planner', entity: 'post', values: { title: 'x', channel: 'Instagram', publish_on: '2027-01-01' } })).status, 404);
 });
 
-test('Made for you is step 3: no design before the interview is agreed, even with a request', async () => {
-  const { p } = await pilotClient();
+test('one module at a time: the owner’s request alone is enough to design, and Rodo fills a form without saving it', async () => {
+  const { p, id } = await pilotClient();
   ok(await setup(p));
   const v = ok(await p('/api/ws/made'));
   assert.equal(v.steps.agreed, false);
-  assert.equal((await p('/api/ws/made/design', { change: 'schedule my posts' })).status, 409);
+  assert.equal((await p('/api/ws/made/design', {})).status, 409, 'nothing asked, nothing to design');
+  const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
+  assert.ok(d.modules.length, 'designed from the request, with no interview first');
+  for (const m of d.modules) ok(await p(`/api/ws/data/setup/${m.key}`, { mode: 'fresh' }));
+  const before = (await store.wsList(id)).filter(r => r.type === 'made').length;
+  const f = ok(await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'Acme Trading' }));
+  assert.equal(f.values.name, 'Acme Trading');
+  assert.ok(f.say);
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'made').length, before, 'filling never saves a record');
+  assert.equal(f.change, undefined, 'a plain fill offers no change');
+  // Asking the form for something it lacks: Rodo offers to change the module, never "ask someone else".
+  const ch = ok(await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'I need a field for order count and a weight-based price' }));
+  assert.match(ch.change, /^Change .+: I need a field for order count/);
+  assert.deepEqual(ch.values, {});
+  assert.equal((await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: '' })).status, 400);
+  assert.equal((await p('/api/ws/made/fill', { app: 'nope', entity: 'x', text: 'hi' })).status, 404);
+});
+
+/* A tiny .xlsx (a zip of XML parts) built here, so the Excel reader is tested without a sample file. */
+async function xlsx(rows) {
+  const zlib = await import('node:zlib');
+  const strings = [...new Set(rows.flat())];
+  const parts = {
+    'xl/sharedStrings.xml': `<?xml version="1.0"?><sst>${strings.map(v => `<si><t>${v.replace(/&/g, '&amp;')}</t></si>`).join('')}</sst>`,
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" t="s"><v>${strings.indexOf(v)}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`,
+  };
+  const locals = [], centrals = [];
+  let off = 0;
+  for (const [name, xml] of Object.entries(parts)) {
+    const n = Buffer.from(name), data = zlib.deflateRawSync(Buffer.from(xml));
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(data.length, 18); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(data.length, 20); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, n, data); centrals.push(ch, n); off += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(parts).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]).toString('base64');
+}
+
+test('any file goes into a list: Excel without AI, a photo read by Rodo, and Rodo answers a list with Import', async () => {
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
+  for (const m of d.modules) ok(await p(`/api/ws/data/setup/${m.key}`, { mode: 'fresh' }));
+  // Excel, as it is: becomes a table file, then the usual preview and import.
+  const x = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'Clients.xlsx', data: await xlsx([['Name', 'City'], ['Al Noor Cafe', 'Dubai'], ['Sara & Co', 'Doha']]) }));
+  assert.equal(x.rows, 2);
+  const pv = ok(await p('/api/ws/data/preview', { app: 'clients', entity: 'client', file: x.file.id }));
+  assert.equal(pv.counts.new, 2, 'both rows are new');
+  const im = ok(await p('/api/ws/data/import', { app: 'clients', entity: 'client', file: x.file.id, mapping: pv.mapping }));
+  assert.equal(im.import.counts.saved, 2);
+  // A photo: Rodo reads it into the list's own columns (canned here).
+  const ph = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'image', name: 'book.jpg', mediaType: 'image/jpeg', data: Buffer.from('jpeg').toString('base64') }));
+  assert.equal(ph.rows, 1);
+  assert.equal((await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'x.xlsx', data: Buffer.from('not a zip').toString('base64') })).status, 400);
+  assert.equal((await p('/api/ws/data/convert', { app: 'nope', entity: 'x', kind: 'image', data: 'AAAA' })).status, 404);
+  // In the chat: a list for a module comes back with Import, not one card per row. Excel works there too.
+  await store.grantAssistantCredits(id, 20, 3);
+  const chat = ok(await p('/api/assistant', { text: 'Add these clients please', file: { kind: 'xlsx', name: 'Clients.xlsx', data: await xlsx([['Name'], ['Blue Bay']]) } }));
+  const last = chat.messages.at(-1);
+  assert.deepEqual({ app: last.importTo?.app, entity: last.importTo?.entity }, { app: 'clients', entity: 'client' });
+  assert.equal(last.actions.length, 0);
 });
 
 test('a review request is recorded once, however many times it is sent', async () => {
@@ -318,4 +380,195 @@ test('asking for a feature that is not set up: Rodo asks, then notes it once for
   assert.equal((await store.wsList(id)).filter(x => x.type === 'change_request').length, 1);
   assert.equal(ok(await p('/api/ws/made')).asked.products.title, crs[0].title);
   assert.equal((await p('/api/ws/made/ask', { key: 'products', conv: 'bad!', messages: [] })).status, 400);
+});
+
+test('a record’s number is given by the server, and photos are saved apart and read back by id', async () => {
+  const { numberField, nextNumber, recordValues } = await import('../server/made.js');
+  const inv = { name: 'Invoice', fields: [{ key: 'customer', label: 'Customer', type: 'text' }, { key: 'invoice_number', label: 'Invoice number', type: 'text' }, { key: 'phone', label: 'Phone number', type: 'text' }] };
+  assert.equal(numberField(inv).key, 'invoice_number', 'named by its label, never a phone number');
+  assert.equal(numberField({ name: 'Client', fields: [{ key: 'name', label: 'Name', type: 'text' }] }), null);
+  assert.equal(nextNumber(inv, [], 'Google', new Date('2026-12-19')), 'G2612-01', 'the first number comes from the business name');
+  assert.equal(nextNumber(inv, [], 'Sara Bakes', new Date('2027-03-02')), 'SB2703-01');
+  assert.equal(nextNumber(inv, ['G2612-09'], 'Google'), 'G2612-10', 'then it counts on in that style');
+  assert.equal(nextNumber(inv, []).slice(0, 3), 'INV', 'no business name: from the list name');
+  assert.equal(nextNumber(inv, ['INV-001', 'INV-009', null, 'odd']), 'INV-010');
+  assert.equal(nextNumber(inv, ['2026/99']), '2026/100');
+
+  // The owner's own pattern, kept in the design: SB/2026/0001, starting again each year (or never).
+  const { numberFormat } = await import('../server/made.js');
+  assert.equal(numberFormat('{brand}/{yyyy}/{seq:4}'), '{brand}/{yyyy}/{seq:4}');
+  assert.equal(numberFormat('{brand}-{seq}{seq}'), '', 'one count only');
+  assert.equal(numberFormat('{client}-{seq}'), '', 'only known parts');
+  const own = { name: 'Invoice', fields: [{ key: 'n', label: 'Invoice number', type: 'text', number_format: '{brand}/{yyyy}/{seq:4}', number_reset: 'period' }] };
+  assert.equal(nextNumber(own, ['SB/2026/0041', 'SB/2025/0300', 'G2612-01'], 'Sara Bakes', new Date('2026-12-19')), 'SB/2026/0042');
+  assert.equal(nextNumber(own, ['SB/2026/0041'], 'Sara Bakes', new Date('2027-01-02')), 'SB/2027/0001', 'a new year starts again');
+  own.fields[0].number_reset = 'never';
+  assert.equal(nextNumber(own, ['SB/2026/0041'], 'Sara Bakes', new Date('2027-01-02')), 'SB/2027/0042', 'or keeps counting');
+  const photo = { fields: [{ key: 'photo', label: 'Photo', type: 'image', required: false }] };
+  assert.deepEqual(recordValues(photo, { photo: 'img-0123456789abcdef' }), { photo: 'img-0123456789abcdef' });
+  assert.throws(() => recordValues(photo, { photo: 'https://elsewhere.test/a.jpg' }));
+
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await p('/api/ws/made/image', { data: 'not an image' })).status, 400);
+  const { id } = ok(await p('/api/ws/made/image', { data: `data:image/png;base64,${png}` }));
+  assert.match(id, /^img-/);
+  const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
+  assert.equal(r.status, 401, 'a photo is only for the workspace');
+});
+
+test('a document field keeps any file up to 3 MB, in parts, and Rodo says what changed', async () => {
+  const { recordValues, modulesText } = await import('../server/made.js');
+  const doc = { fields: [{ key: 'cert', label: 'Certificate', type: 'file', required: false }] };
+  assert.deepEqual(recordValues(doc, { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf', extra: 1 } }), { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf' } });
+  assert.throws(() => recordValues(doc, { cert: 'doc-0123456789abcdef' }));
+  assert.throws(() => recordValues(doc, { cert: { id: 'img-0123456789abcdef' } }));
+
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  const cookie = Object.entries(p.jar).map(([k, v]) => `${k}=${v}`).join('; ');
+  const up = (body, name, type) => fetch(`${base}/api/ws/made/file`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream', ...(name && { 'X-File-Name': encodeURIComponent(name) }), ...(type && { 'X-File-Type': type }) }, body });
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(700e3, 7)]); // several parts
+  assert.equal((await up(pdf)).status, 400, 'a name is needed');
+  assert.equal((await up(Buffer.alloc(3e6 + 10), 'big.pdf', 'application/pdf')).status, 413);
+  const { file } = await (await up(pdf, 'Sales certificate – India.pdf', 'application/pdf')).json();
+  assert.match(file.id, /^doc-/);
+  assert.equal(file.name, 'Sales certificate – India.pdf');
+  assert.equal(file.size, pdf.length);
+  const back = await fetch(`${base}/api/ws/made/file/${file.id}`, { headers: { Cookie: cookie } });
+  assert.equal(back.headers.get('content-type'), 'application/pdf');
+  assert.match(back.headers.get('content-disposition'), /^inline/);
+  assert.ok(Buffer.from(await back.arrayBuffer()).equals(pdf), 'the same bytes come back');
+  const odd = await (await up(Buffer.from('<script>alert(1)</script>'), 'page.html', 'text/html')).json();
+  const oddBack = await fetch(`${base}/api/ws/made/file/${odd.file.id}`, { headers: { Cookie: cookie } });
+  assert.equal(oddBack.headers.get('content-type'), 'application/octet-stream');
+  assert.match(oddBack.headers.get('content-disposition'), /^attachment/, 'anything else is downloaded, never shown');
+  assert.equal((await fetch(`${base}/api/ws/made/file/${file.id}`)).status, 401);
+
+  // "Add a PDF certificate to Products": the module gets a file field, and Rodo's chat says so.
+  ok(await p('/api/ws/made/design', { change: 'Sales invoices for my products' }));
+  ok(await p('/api/ws/made/design', { change: 'Change Products: add a PDF certificate to sell in India' }));
+  const made = ok(await p('/api/ws/made'));
+  const products = made.modules.find(m => m.key === 'sales').spec.entities.find(e => e.key === 'product');
+  assert.equal(products.fields.find(f => f.key === 'certificate')?.type, 'file');
+  const said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.match(said, /Products: new field “Certificate”/, 'Rodo says what changed');
+  const knows = modulesText(await store.wsProfile(id), await store.wsList(id));
+  assert.match(knows, /Certificate: file/, 'and knows it when asked later');
+  assert.match(knows, /Last module change asked for: "Change Products: add a PDF certificate to sell in India".*done/);
+});
+
+test('many items on one record: lines with their own copies and formulas, added up by the record', async () => {
+  const { designSpec, deriveValues, recordValues, formulaOk } = await import('../server/made.js');
+  const raw = { intro: '', cannot: [], modules: [{ key: 'sales', name: 'Sales', purpose: '', icon: 'money', why: '', needs: [], level_hint: 1, entities: [
+    { key: 'product', base: 'item', role: 'product', name: 'Product', plural: 'Products', title: 'name', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'price', label: 'Price', type: 'money' }] },
+    { key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', title: 'customer', fields: [
+      { key: 'customer', label: 'Customer', type: 'text' },
+      { key: 'items', label: 'Items', type: 'lines', columns: [
+        { key: 'product', label: 'Product', type: 'ref', ref: 'product' }, { key: 'qty', label: 'Qty', type: 'number' },
+        { key: 'price', label: 'Price', type: 'money', fill_from: 'product.price' }, { key: 'amount', label: 'Amount', type: 'money', formula: 'qty * price' },
+        { key: 'bad', label: 'Bad', type: 'money', formula: 'process.exit()' }, { key: 'pic', label: 'Pic', type: 'image' }] },
+      { key: 'discount', label: 'Discount', type: 'money' },
+      { key: 'total', label: 'Total', type: 'money', formula: 'sum(items.amount) - discount' },
+      { key: 'odd', label: 'Odd', type: 'money', formula: 'sum(items.product)' }] }] }] };
+  const inv = designSpec(raw).modules[0].entities[1];
+  const items = inv.fields.find(f => f.key === 'items');
+  assert.deepEqual(items.columns.map(c => c.key), ['product', 'qty', 'price', 'amount', 'bad'], 'only row kinds');
+  assert.equal(items.columns.find(c => c.key === 'product').ref, 'sales.product');
+  assert.equal(items.columns.find(c => c.key === 'bad').formula, undefined, 'no code in a formula');
+  assert.equal(inv.fields.find(f => f.key === 'total').formula, 'sum(items.amount) - discount');
+  assert.equal(inv.fields.find(f => f.key === 'odd').formula, undefined, 'only number columns are added up');
+  assert.equal(formulaOk('sum(items.amount', 'total', inv.fields), false);
+  const records = [{ type: 'made', id: 'p1', values: { name: 'Loafers', price: 900 } }, { type: 'made', id: 'p2', values: { name: 'Sandals', price: 700 } }];
+  const out = deriveValues(inv, { customer: 'Meshal', items: [{ product: 'p1', qty: 2 }, { product: 'p2', qty: 1, price: 650 }], discount: 50 }, records);
+  assert.deepEqual(out.items.map(r => [r.price, r.amount]), [[900, 1800], [650, 650]], 'price from the product unless typed; each row worked out');
+  assert.equal(out.total, 2400);
+  assert.equal(deriveValues(inv, { customer: 'x', items: [] }, records).total, null, 'nothing to add up: empty');
+  const refs = new Map([['p1', 'sales.product'], ['p2', 'sales.product']]);
+  const saved = recordValues(inv, { customer: 'Meshal', items: [{ product: 'p1', qty: 2, price: 900, amount: 1800 }, { qty: '' }] }, { refs });
+  assert.equal(saved.items.length, 1, 'an empty row is dropped');
+  assert.throws(() => recordValues(inv, { items: [{ product: 'nope' }] }, { refs }), /Product/);
+  assert.throws(() => recordValues(inv, { items: Array.from({ length: 101 }, () => ({ qty: 1 })) }, { refs }));
+
+  // End to end (offline Rodo): "several products on one invoice" gives the invoice item lines and a total.
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/made/design', { change: 'Sales invoices for my products' }));
+  ok(await p('/api/ws/made/design', { change: 'Change Invoices: several products on one invoice' }));
+  ok(await p('/api/ws/data/setup/sales', { mode: 'fresh' }));
+  const made = ok(await p('/api/ws/made'));
+  const spec = made.modules.find(m => m.key === 'sales').spec;
+  assert.equal(spec.entities.find(e => e.key === 'invoice').fields.find(f => f.key === 'items')?.type, 'lines');
+  const a = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'product', values: { name: 'Loafers', price: 900 } })).record;
+  const b = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'product', values: { name: 'Sandals', price: 700 } })).record;
+  const preview = ok(await p('/api/ws/made/compute', { app: 'sales', entity: 'invoice', values: { items: [{ product: a.id, qty: 2 }, { product: b.id, qty: 3 }], discount: 100 } }));
+  assert.deepEqual(preview.values.items.map(r => r.amount), [1800, 2100]);
+  assert.equal(preview.values.total, 3800);
+  const rec = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'invoice', values: { customer: 'Meshal', issued: '2026-12-19', items: [{ product: a.id, qty: 2 }, { product: b.id, qty: 3 }], discount: 100 } })).record;
+  assert.equal(rec.values.total, 3800, 'the server adds it up on save');
+  assert.equal(rec.values.items[1].price, 700);
+});
+
+test('files go back to API Gateway as bytes', async () => {
+  process.env.SKIP_SSM = '1';
+  const { binaryReply } = await import('../server/lambda.js');
+  for (const t of ['image/jpeg', 'application/pdf', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']) assert.ok(binaryReply({ 'content-type': t }), t);
+  for (const t of ['application/json; charset=utf-8', 'text/html', 'image/svg+xml', '']) assert.equal(binaryReply({ 'content-type': t }), false, t);
+});
+
+test('a price comes from the chosen product and the total is worked out by the server', async () => {
+  const { formulaOk, deriveValues, designSpec } = await import('../server/made.js');
+  const fields = [{ key: 'pairs', type: 'number' }, { key: 'price', type: 'money' }, { key: 'discount', type: 'money' }];
+  assert.ok(formulaOk('pairs * price - discount', 'total', fields));
+  assert.ok(formulaOk('(pairs * price) * 0.95', 'total', fields));
+  for (const bad of ['pairs * total', 'process.exit()', 'pairs **', 'pairs; price', 'constructor', '1 / 0']) assert.equal(formulaOk(bad, 'total', fields), false, bad);
+  const inv = { fields: [{ key: 'product', type: 'ref' }, ...fields.map(f => ({ ...f })), { key: 'total', type: 'money', formula: 'pairs * price - discount' }] };
+  inv.fields[2].fill_from = 'product.price';
+  const products = [{ type: 'made', id: 'p1', values: { price: 1000 } }];
+  assert.deepEqual(deriveValues(inv, { product: 'p1', pairs: 2, discount: 150 }, products), { product: 'p1', pairs: 2, discount: 150, price: 1000, total: 1850 });
+  assert.equal(deriveValues(inv, { product: 'p1', pairs: 2, price: 900 }, products).total, 1800, 'a price typed in is kept');
+  assert.equal(deriveValues(inv, {}, products).total, null, 'nothing to work from: empty, not 0');
+  const d = designSpec({ intro: '', cannot: [], modules: [{ key: 'sales', name: 'Sales', purpose: 'x', icon: 'money', why: 'x', needs: [], level_hint: 1, entities: [{ key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', intro: '', empty: '', add: '', title: 'pairs', tiles: [], period: { on: false }, due: { on: false }, document: { on: false },
+    fields: [{ key: 'pairs', label: 'Pairs', type: 'number', fill_from: 'nope.price' }, { key: 'total', label: 'Total', type: 'money', formula: 'pairs * 2' }, { key: 'odd', label: 'Odd', type: 'money', formula: 'secret + 1' }] }] }] });
+  const got = d.modules[0].entities[0].fields;
+  assert.equal(got[0].fill_from, undefined, 'a copy needs a link field');
+  assert.equal(got[1].formula, 'pairs * 2');
+  assert.equal(got[2].formula, undefined, 'unknown fields are refused');
+});
+
+test('the design format stays small enough for the AI service to compile', async () => {
+  // Nested field and column objects inside every entity made the live AI refuse the format (400 "The compiled
+  // grammar is too large", Dec 2026). Fields and columns now travel as JSON text; keep the rest this small.
+  const { DESIGN_SCHEMA } = await import('../server/made.js');
+  let objects = 0, depth = 0, enums = 0;
+  const walk = (s, d) => { if (!s || typeof s !== 'object') return; depth = Math.max(depth, d); if (s.type === 'object') objects++; if (s.enum) enums += s.enum.length;
+    for (const v of Object.values(s.properties || {})) walk(v, d + 1); if (s.items) walk(s.items, d + 1); };
+  walk(DESIGN_SCHEMA, 0);
+  assert.ok(depth <= 7, `design format is ${depth} levels deep (at most 7)`);
+  assert.ok(objects <= 9, `design format has ${objects} objects (at most 9)`);
+  assert.ok(enums <= 20, `design format has ${enums} fixed choices (at most 20)`);
+  const { designSpec } = await import('../server/made.js');
+  const cols = '[{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""},{"key":"price","label":"Price","type":"money","options":[],"ref":"","fill_from":"","formula":""},{"key":"amount","label":"Amount","type":"money","options":[],"ref":"","fill_from":"","formula":"qty * price"}]';
+  const f = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: false, options: [], ref: '', help: '', number_format: '', number_reset: 'never', fill_from: '', formula: '', columns: '', ...extra });
+  const spec = designSpec({ intro: '', modules: [{ key: 'buying', name: 'Purchase orders', purpose: 'Orders to suppliers', icon: 'box', why: '', level_hint: 1, needs: [],
+    entities: [{ key: 'po', base: 'record', role: 'main', name: 'Purchase order', plural: 'Purchase orders', intro: '', empty: '', add: 'Add an order', title: 'number',
+      fields: JSON.stringify([f('number', 'Number', 'text', { required: true }), f('items', 'Items', 'lines', { columns: JSON.parse(cols) }), f('total', 'Total', 'money', { formula: 'sum(items.amount)' })]),
+      period: { on: false, start: '', end: '', soon_days: 0, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' },
+      document: { on: false, name: '', template: '', color: '' }, tiles: [] }] }] });
+  const items = spec.modules[0].entities[0].fields.find(x => x.key === 'items');
+  assert.deepEqual(items.columns.map(c => c.key), ['qty', 'price', 'amount'], 'fields and columns read from the JSON text');
+  assert.equal(items.columns.find(c => c.key === 'amount').formula, 'qty * price');
+  assert.equal(spec.modules[0].entities[0].fields.find(x => x.key === 'total').formula, 'sum(items.amount)');
+  assert.equal(spec.modules[0].icon, 'box');
+  // Broken JSON text reads as no fields, never a crash.
+  const raw = m => ({ intro: '', modules: [m] });
+  const good = { key: 'buying', name: 'Purchase orders', purpose: '', icon: 'rocket', why: '', level_hint: 1, needs: [{ capability: 'teleport', what: 'Beam it over', essential: false }],
+    entities: [{ key: 'po', base: 'record', role: 'main', name: 'Order', plural: 'Orders', intro: '', empty: '', add: '', title: 'number', fields: JSON.stringify([f('number', 'Number', 'text')]),
+      period: { on: false, start: '', end: '', soon_days: 0, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' }, document: { on: false, name: '', template: '', color: '' }, tiles: [] }] };
+  const fixed = designSpec(raw(good));
+  assert.equal(fixed.modules[0].icon, 'box', 'an unknown icon falls back');
+  assert.equal(fixed.modules[0].needs[0].capability, 'other', 'an unknown capability reads as other');
+  const broken = designSpec(raw({ ...good, entities: [{ ...good.entities[0], fields: '[{"key": "x"' }] }));
+  assert.equal(broken.modules.length, 0, 'a list whose fields are broken JSON is left out, never a crash');
 });

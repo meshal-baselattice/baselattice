@@ -38,6 +38,8 @@ export const config = {
     framework: str('AI_MODEL_FRAMEWORK', 'claude-opus-5-5'),
     assistant: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
     checkup: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
+    // A message with a file: the same model, with more room for the records it proposes.
+    assistant_file: str('AI_MODEL_ASSISTANT', 'claude-sonnet-5-5'),
     design: str('AI_MODEL_DESIGN', 'claude-opus-5-5'),
     // A module's daily Rodo run (SPEC 10a): the owner asked for the best drafts, so the top model.
     made_run: str('AI_MODEL_MADE_RUN', 'claude-opus-5-5'),
@@ -47,6 +49,7 @@ export const config = {
     framework: str('AI_EFFORT_FRAMEWORK', 'medium'),
     assistant: str('AI_EFFORT_ASSISTANT', 'low'),
     checkup: str('AI_EFFORT_ASSISTANT', 'low'),
+    assistant_file: str('AI_EFFORT_ASSISTANT', 'low'),
     design: str('AI_EFFORT_DESIGN', 'low'),
     made_run: str('AI_EFFORT_MADE_RUN', 'medium'),
   },
@@ -55,6 +58,8 @@ export const config = {
     framework: num('AI_MAX_TOKENS_FRAMEWORK', 16000),
     assistant: num('AI_MAX_TOKENS_ASSISTANT', 3000),
     checkup: num('AI_MAX_TOKENS_ASSISTANT', 3000),
+    // Up to FILE_ACTIONS records from a spreadsheet or photo, each with its fields, plus the reply.
+    assistant_file: num('AI_MAX_TOKENS_ASSISTANT_FILE', 6000),
     // Rodo designs a whole set of modules (with document templates) in one answer; it runs on the worker.
     design: num('AI_MAX_TOKENS_DESIGN', 12000),
     made_run: num('AI_MAX_TOKENS_MADE_RUN', 8000),

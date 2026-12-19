@@ -158,3 +158,16 @@
 .ws .mf-run-form label.mf-run-on input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); }
 .mf-run-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .mf-run-h { margin: 14px 0 6px; font-size: 14px; }
+
+.mf-img { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mf-img img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); }
+.mf-lines { display: grid; gap: 8px; overflow-x: auto; }
+.mf-lines table { border-collapse: collapse; width: 100%; min-width: 420px; }
+.mf-lines th { text-align: left; font-size: 12px; font-weight: 600; padding: 4px 6px; }
+.mf-lines td { padding: 4px 6px; vertical-align: middle; }
+.mf-lines td input, .mf-lines td select { width: 100%; min-width: 70px; }
+.mf-lines [data-mf-line-add] { justify-self: start; }
+.mf-doc-lines { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-family: system-ui, sans-serif; font-size: 13px; }
+.mf-doc-lines th { text-align: left; border-bottom: 1px solid #bbb; padding: 6px 8px; font-weight: 600; }
+.mf-doc-lines td { border-bottom: 1px solid #eee; padding: 6px 8px; }
+.mf-doc-lines .num { text-align: right; font-variant-numeric: tabular-nums; }

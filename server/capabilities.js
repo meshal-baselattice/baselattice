@@ -10,7 +10,7 @@
                    review        never automatic; the team reviews cost, security and design (Level 3)
      cost          included (part of the platform, bounded by existing limits) · metered (paid per use; needs a
                    verified price and a budget) · unknown (treated as review). Prices are never guessed. */
-export const REGISTRY_VERSION = '2026-12-13.2';
+export const REGISTRY_VERSION = '2026-12-19.1';
 
 const C = (id, name, o) => ({ id, name, provider: 'BaseLattice', inputs: [], outputs: [], sensitivity: 'low', cost: 'included', testing: 'automatic', environments: ['dev', 'test', 'live'], ...o });
 export const CAPABILITIES = [
@@ -29,7 +29,7 @@ export const CAPABILITIES = [
   C('doc_style', 'Document colour and style', { availability: 'approved', activation: 'instant', description: 'A heading colour for printed documents.' }),
   C('email', 'Sending email', { availability: 'setup', activation: 'review', sensitivity: 'medium', testing: 'team', description: 'Email is sent today for sign-in and plan notices only. Sending business email for an owner needs a verified sender and limits.' }),
   // Not available yet. Rodo may propose them; the team decides.
-  C('files', 'Storing files (images, IDs, PDFs)', { availability: 'unsupported', activation: 'review', sensitivity: 'high', cost: 'metered', testing: 'team', description: 'No file storage yet. Needs storage, scanning, size limits and per-workspace isolation.' }),
+  C('files', 'A photo or a document on a record (image and file fields)', { availability: 'approved', activation: 'instant', sensitivity: 'medium', description: 'One photo (shrunk to about 300 KB) or one document of any kind up to 3 MB per field, kept in the workspace and shown only to its people.' }),
   C('image_edit', 'Editing images (background removal, resizing)', { availability: 'unsupported', activation: 'review', cost: 'unknown', testing: 'team', description: 'Needs file storage and an image service.' }),
   C('ai_generation', 'AI-generated images or video', { availability: 'discoverable', activation: 'review', provider: 'Third party (not approved)', cost: 'unknown', testing: 'team', description: 'Paid per image or second; prices and providers not verified.' }),
   C('ai_recurring', 'AI that runs by itself on a schedule', { availability: 'approved', activation: 'review', cost: 'metered', testing: 'team', description: 'A daily Rodo run adds records to one list of a module (for example drafts), with a daily spending limit the owner sets. Paid per run, so the team switches it on per workspace (SPEC 10a).' }),

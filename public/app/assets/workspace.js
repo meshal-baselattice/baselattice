@@ -445,6 +445,15 @@
     btn.disabled = false;
   });
 
+  /* Owners who joined with an invitation code and never chose a password can only get back in from
+     this browser. Say so calmly on Now (no popup) until they save a password or add a passkey. */
+  function accessNotice() {
+    const L = S.login;
+    if (staff() || !L || L.hasPassword || L.hasPasskey) return '';
+    const why = L.emailLocked ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
+      : 'Right now only this browser can open your workspace. Save an email and password, or add a passkey, so you can sign in from any phone or computer.';
+    return `<aside class="ws-context-notice ws-access-notice"><strong>Keep your way back in</strong><p>${esc(why)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-act="password">Save a password</button><a class="ws-btn ghost" href="#settings">Add a passkey</a></div></aside>`;
+  }
   PAGES.now = () => {
     if (staff()) return PAGES.staffHome();
     const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
@@ -452,6 +461,7 @@
     const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
     return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)}</p><h2>${total ? 'Here is what needs you.' : 'What is new in your business?'}</h2><p class="ws-lede">${total ? 'Rodo looked through what you saved. You decide what to do.' : 'Tell Rodo what happened, or ask a question.'}</p></section>
       ${returnText ? `<aside class="ws-context-notice"><strong>Welcome back</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+      ${accessNotice()}
       <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share an update</button><a class="ws-btn ghost" href="#rodo">Ask Rodo</a></div>
       <p class="ws-coverage">${esc(coverageText())}</p>
       ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
@@ -989,12 +999,6 @@
       <form id="ws-password" class="ws-form"><div class="ws-f"><label for="pw-email">Email</label><input id="pw-email" name="email" type="email" maxlength="200" autocomplete="username" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly' : 'required'}></div>
       <div class="ws-f"><label for="pw-new">${L.hasPassword ? 'New password' : 'Password'}</label><input id="pw-new" name="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required aria-describedby="pw-hint"><small class="ws-small" id="pw-hint">At least 10 characters. A short phrase is easy to remember.</small></div>
       <div class="ws-row"><button class="ws-btn small ghost" type="button" data-password-toggle aria-controls="pw-new" aria-pressed="false">Show password</button><button class="ws-btn primary" type="submit">${L.hasPassword ? 'Change password' : 'Save password'}</button></div></form><button class="ws-link" type="button" data-copy-address>Copy workspace address</button>${window.BLPasskeys ? '<div class="ws-passkeys-panel" id="ws-passkeys"></div>' : ''}</section>` : '';
-    // Choose your Rodo: this workspace's own character, or null to follow BaseLattice's choice (rodo-theme.js shows him).
-    const RODOS = [[null, 'BaseLattice’s Rodo', 'The one BaseLattice picks for the season', 'rodo-bunny.webp'], ['classic', 'Classic', 'The original Rodo', 'rodo-bunny.webp'], ['christmas', 'Christmas', 'Santa suit and snow', 'rodo-xmas-373.webp'], ['squishy', 'Squishy', 'Red jelly; press and pull him', 'rodo-squishy-373.webp'], ['cupcake', 'Cupcake', 'A sweet treat', 'rodo-cupcake-373.webp']];
-    const mine = p.rodoLook?.character || p.rodoCharacter || null;
-    const rodo = `<section class="ws-card" id="choose-rodo"><h3>Choose your Rodo</h3><p class="ws-muted" id="rodo-pick-help">Pick how Rodo looks for everyone in this workspace, your team included.</p>
-      <form id="ws-rodo-pick" class="ws-form"><fieldset class="ws-rodo-pick" aria-describedby="rodo-pick-help"><legend class="sr-only">Rodo</legend>${RODOS.map(([id, name, note, pic]) => `<label class="ws-rodo-opt"><input type="radio" name="rodo" value="${id || ''}" ${mine === id ? 'checked' : ''}>${id ? `<img src="/app/assets/${pic}" data-rodo-fixed alt="" width="373" height="520" loading="lazy" decoding="async">` : '<span class="ws-rodo-auto" aria-hidden="true">✦</span>'}<b>${name}</b><small>${note}</small></label>`).join('')}</fieldset>
-      <div class="ws-row"><button class="ws-btn primary" type="submit">Save Rodo</button></div><p class="ws-small" role="status" id="rodo-pick-status"></p></form></section>`;
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     const ai = `<section class="ws-card"><h3>Optional AI review</h3><p class="ws-muted" id="ai-checkup-help">Enable an AI review of your plan and workspace records, at most once a week when you open the app. Your messages to Rodo also use these records. Checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the optional AI review</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
     const watchZone = p.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -1008,7 +1012,7 @@
     const privacy = `<section class="ws-card" id="ai-private"><h3>Private from AI</h3><p class="ws-muted">Items you mark private stay in your workspace but are not sent to our AI provider: Rodo’s answers, the weekly review, the daily review and decision suggestions leave them out. So do facts about them, tasks in a private project, and alerts or earlier messages that name them. Rodo’s advice may be less complete. Checks for overdue work and payments still include them, because they do not use AI.</p>
       ${privateRows.length ? `<ul class="ws-priv-list">${privateRows.map(r => `<li><span><b>${esc(privLabel(r))}</b><small>${esc(r.type === 'fact' ? 'fact' : r.type === 'decision' ? 'decision' : NAMES[r.type] || r.type)}</small></span><button class="ws-btn small ghost" type="button" data-ai-allow="${esc(r.type)}" data-id="${esc(r.id)}">Allow AI</button></li>`).join('')}</ul>` : '<p class="ws-small">Nothing is private from AI yet. Open any record, fact or decision and choose “Keep private from Rodo”.</p>'}
       <p class="ws-small">Messages you type to Rodo are sent as written, so leave out anything you want to keep private.</p></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + rodo + modules + watch + ai + privacy + `
+    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + privacy + `
       <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
@@ -1031,21 +1035,6 @@
     main.querySelector('[data-copy-address]')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(S.login.url); ctx.toast('Workspace address copied.'); }
       catch { prompt('Copy your workspace address', S.login.url); }
-    });
-    main.querySelector('#ws-rodo-pick')?.addEventListener('submit', async e => {
-      e.preventDefault(); if (busy) return; busy = true;
-      const button = e.target.querySelector('[type=submit]'), status = main.querySelector('#rodo-pick-status'); button.disabled = true; status.textContent = 'Saving…';
-      const picked = e.target.querySelector('input[name=rodo]:checked')?.value || null;
-      try {
-        // One stored choice for both pickers (here and Delivery & data → Rodo); a kept character keeps its colour.
-        const keep = picked && S.profile.rodoLook?.character === picked ? S.profile.rodoLook.color : null;
-        const out = await call('/api/ws/rodo-look', { character: picked, color: keep });
-        if (S.profile.rodoCharacter) await call('/api/ws/profile', { rodoCharacter: null });   // the earlier field, so it can't come back
-        S.profile = { ...S.profile, rodoLook: out.rodoLook, rodoCharacter: null };
-        await window.RodoTheme?.refresh();
-        status.textContent = picked ? 'Saved. Rodo has changed for your whole workspace.' : 'Saved. Rodo now follows BaseLattice’s choice.';
-      } catch (error) { if (!error.quiet) status.textContent = error.message; }
-      finally { busy = false; button.disabled = false; }
     });
     main.querySelector('#ws-ai-preference').addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return; busy = true;
@@ -1334,12 +1323,12 @@
   // Ask once for a password in a popup, not a card that fills the home page. "Remind me later" saves a reminder
   // for tomorrow morning and the popup stays away until then.
   const PW_LATER = () => `bl-pw-later-${S.login?.url || ''}`;
-  function offerPassword() {
+  function offerPassword(asked = false) {
     const L = S.login;
     if (!L || L.hasPassword || root.querySelector('.ws-pw')) return;
     const sheet = root.querySelector('#ws-sheet');
     if (!sheet || !sheet.hidden) return;
-    try { if (Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
+    try { if (!asked && Number(localStorage.getItem(PW_LATER())) > Date.now()) return; } catch { /* storage blocked: ask */ }
     const addr = esc(L.url.replace(/^https?:\/\//, ''));
     sheet.innerHTML = `<div class="ws-scrim"></div><form class="ws-sheet ws-move ws-pw" role="dialog" aria-modal="true" aria-labelledby="ws-pw-h" novalidate>
       <div class="ws-sheet-body ws-move-body">
@@ -1810,6 +1799,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();
+        else if (t.dataset.act === 'password') { offerPassword(true); window.blLog?.('password_offer', { l: 'now-card' }); }
         else if (t.dataset.act === 'decision') decisionView(t.dataset.record);
         else if (t.dataset.act === 'memory-retry') { memoryState.items = null; memoryState.error = ''; loadMemory(); }
         else if (t.dataset.act === 'memory-more') loadMemory(true);
