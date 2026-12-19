@@ -19,6 +19,7 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
+import { modulesText } from './made.js';
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -444,7 +445,7 @@ async function rodoReply(pilot, text, file, now) {
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },

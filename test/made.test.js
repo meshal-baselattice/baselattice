@@ -23,6 +23,7 @@ function client(jar = {}) {
     for (const c of r.headers.getSetCookie()) { const f = c.split(';')[0]; const i = f.indexOf('='); jar[f.slice(0, i)] = f.slice(i + 1); }
     return { status: r.status, body: await r.json().catch(() => null) };
   };
+  req.jar = jar;
   return req;
 }
 const plan = {
@@ -214,7 +215,7 @@ test('a module that needs review creates a request for the team, and nothing swi
   const cr = (await store.wsList(id)).filter(r => r.type === 'change_request');
   assert.equal(cr.length, 1);
   assert.equal(studio().request.id, cr[0].id);
-  assert.match(cr[0].details, /Storing files/);
+  assert.match(cr[0].details, /Editing images/);
   assert.equal((await p('/api/ws/made/m/image_studio/request', {})).status, 409, 'asked once');
   // The team approves in Admin; the module still waits until the platform supports what it needs.
   await store.wsUpdate(id, 'change_request', cr[0].id, { status: 'accepted' }, cr[0].revision);
@@ -410,6 +411,105 @@ test('a record’s number is given by the server, and photos are saved apart and
   assert.match(id, /^img-/);
   const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
   assert.equal(r.status, 401, 'a photo is only for the workspace');
+});
+
+test('a document field keeps any file up to 3 MB, in parts, and Rodo says what changed', async () => {
+  const { recordValues, modulesText } = await import('../server/made.js');
+  const doc = { fields: [{ key: 'cert', label: 'Certificate', type: 'file', required: false }] };
+  assert.deepEqual(recordValues(doc, { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf', extra: 1 } }), { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf' } });
+  assert.throws(() => recordValues(doc, { cert: 'doc-0123456789abcdef' }));
+  assert.throws(() => recordValues(doc, { cert: { id: 'img-0123456789abcdef' } }));
+
+  const { p, id } = await pilotClient();
+  ok(await setup(p));
+  const cookie = Object.entries(p.jar).map(([k, v]) => `${k}=${v}`).join('; ');
+  const up = (body, name, type) => fetch(`${base}/api/ws/made/file`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream', ...(name && { 'X-File-Name': encodeURIComponent(name) }), ...(type && { 'X-File-Type': type }) }, body });
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(700e3, 7)]); // several parts
+  assert.equal((await up(pdf)).status, 400, 'a name is needed');
+  assert.equal((await up(Buffer.alloc(3e6 + 10), 'big.pdf', 'application/pdf')).status, 413);
+  const { file } = await (await up(pdf, 'Sales certificate – India.pdf', 'application/pdf')).json();
+  assert.match(file.id, /^doc-/);
+  assert.equal(file.name, 'Sales certificate – India.pdf');
+  assert.equal(file.size, pdf.length);
+  const back = await fetch(`${base}/api/ws/made/file/${file.id}`, { headers: { Cookie: cookie } });
+  assert.equal(back.headers.get('content-type'), 'application/pdf');
+  assert.match(back.headers.get('content-disposition'), /^inline/);
+  assert.ok(Buffer.from(await back.arrayBuffer()).equals(pdf), 'the same bytes come back');
+  const odd = await (await up(Buffer.from('<script>alert(1)</script>'), 'page.html', 'text/html')).json();
+  const oddBack = await fetch(`${base}/api/ws/made/file/${odd.file.id}`, { headers: { Cookie: cookie } });
+  assert.equal(oddBack.headers.get('content-type'), 'application/octet-stream');
+  assert.match(oddBack.headers.get('content-disposition'), /^attachment/, 'anything else is downloaded, never shown');
+  assert.equal((await fetch(`${base}/api/ws/made/file/${file.id}`)).status, 401);
+
+  // "Add a PDF certificate to Products": the module gets a file field, and Rodo's chat says so.
+  ok(await p('/api/ws/made/design', { change: 'Sales invoices for my products' }));
+  ok(await p('/api/ws/made/design', { change: 'Change Products: add a PDF certificate to sell in India' }));
+  const made = ok(await p('/api/ws/made'));
+  const products = made.modules.find(m => m.key === 'sales').spec.entities.find(e => e.key === 'product');
+  assert.equal(products.fields.find(f => f.key === 'certificate')?.type, 'file');
+  const said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.match(said, /Products: new field “Certificate”/, 'Rodo says what changed');
+  const knows = modulesText(await store.wsProfile(id), await store.wsList(id));
+  assert.match(knows, /Certificate: file/, 'and knows it when asked later');
+  assert.match(knows, /Last module change asked for: "Change Products: add a PDF certificate to sell in India".*done/);
+});
+
+test('many items on one record: lines with their own copies and formulas, added up by the record', async () => {
+  const { designSpec, deriveValues, recordValues, formulaOk } = await import('../server/made.js');
+  const raw = { intro: '', cannot: [], modules: [{ key: 'sales', name: 'Sales', purpose: '', icon: 'money', why: '', needs: [], level_hint: 1, entities: [
+    { key: 'product', base: 'item', role: 'product', name: 'Product', plural: 'Products', title: 'name', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'price', label: 'Price', type: 'money' }] },
+    { key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', title: 'customer', fields: [
+      { key: 'customer', label: 'Customer', type: 'text' },
+      { key: 'items', label: 'Items', type: 'lines', columns: [
+        { key: 'product', label: 'Product', type: 'ref', ref: 'product' }, { key: 'qty', label: 'Qty', type: 'number' },
+        { key: 'price', label: 'Price', type: 'money', fill_from: 'product.price' }, { key: 'amount', label: 'Amount', type: 'money', formula: 'qty * price' },
+        { key: 'bad', label: 'Bad', type: 'money', formula: 'process.exit()' }, { key: 'pic', label: 'Pic', type: 'image' }] },
+      { key: 'discount', label: 'Discount', type: 'money' },
+      { key: 'total', label: 'Total', type: 'money', formula: 'sum(items.amount) - discount' },
+      { key: 'odd', label: 'Odd', type: 'money', formula: 'sum(items.product)' }] }] }] };
+  const inv = designSpec(raw).modules[0].entities[1];
+  const items = inv.fields.find(f => f.key === 'items');
+  assert.deepEqual(items.columns.map(c => c.key), ['product', 'qty', 'price', 'amount', 'bad'], 'only row kinds');
+  assert.equal(items.columns.find(c => c.key === 'product').ref, 'sales.product');
+  assert.equal(items.columns.find(c => c.key === 'bad').formula, undefined, 'no code in a formula');
+  assert.equal(inv.fields.find(f => f.key === 'total').formula, 'sum(items.amount) - discount');
+  assert.equal(inv.fields.find(f => f.key === 'odd').formula, undefined, 'only number columns are added up');
+  assert.equal(formulaOk('sum(items.amount', 'total', inv.fields), false);
+  const records = [{ type: 'made', id: 'p1', values: { name: 'Loafers', price: 900 } }, { type: 'made', id: 'p2', values: { name: 'Sandals', price: 700 } }];
+  const out = deriveValues(inv, { customer: 'Meshal', items: [{ product: 'p1', qty: 2 }, { product: 'p2', qty: 1, price: 650 }], discount: 50 }, records);
+  assert.deepEqual(out.items.map(r => [r.price, r.amount]), [[900, 1800], [650, 650]], 'price from the product unless typed; each row worked out');
+  assert.equal(out.total, 2400);
+  assert.equal(deriveValues(inv, { customer: 'x', items: [] }, records).total, null, 'nothing to add up: empty');
+  const refs = new Map([['p1', 'sales.product'], ['p2', 'sales.product']]);
+  const saved = recordValues(inv, { customer: 'Meshal', items: [{ product: 'p1', qty: 2, price: 900, amount: 1800 }, { qty: '' }] }, { refs });
+  assert.equal(saved.items.length, 1, 'an empty row is dropped');
+  assert.throws(() => recordValues(inv, { items: [{ product: 'nope' }] }, { refs }), /Product/);
+  assert.throws(() => recordValues(inv, { items: Array.from({ length: 101 }, () => ({ qty: 1 })) }, { refs }));
+
+  // End to end (offline Rodo): "several products on one invoice" gives the invoice item lines and a total.
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/made/design', { change: 'Sales invoices for my products' }));
+  ok(await p('/api/ws/made/design', { change: 'Change Invoices: several products on one invoice' }));
+  ok(await p('/api/ws/data/setup/sales', { mode: 'fresh' }));
+  const made = ok(await p('/api/ws/made'));
+  const spec = made.modules.find(m => m.key === 'sales').spec;
+  assert.equal(spec.entities.find(e => e.key === 'invoice').fields.find(f => f.key === 'items')?.type, 'lines');
+  const a = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'product', values: { name: 'Loafers', price: 900 } })).record;
+  const b = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'product', values: { name: 'Sandals', price: 700 } })).record;
+  const preview = ok(await p('/api/ws/made/compute', { app: 'sales', entity: 'invoice', values: { items: [{ product: a.id, qty: 2 }, { product: b.id, qty: 3 }], discount: 100 } }));
+  assert.deepEqual(preview.values.items.map(r => r.amount), [1800, 2100]);
+  assert.equal(preview.values.total, 3800);
+  const rec = ok(await p('/api/ws/made/r', { app: 'sales', entity: 'invoice', values: { customer: 'Meshal', issued: '2026-12-19', items: [{ product: a.id, qty: 2 }, { product: b.id, qty: 3 }], discount: 100 } })).record;
+  assert.equal(rec.values.total, 3800, 'the server adds it up on save');
+  assert.equal(rec.values.items[1].price, 700);
+});
+
+test('files go back to API Gateway as bytes', async () => {
+  process.env.SKIP_SSM = '1';
+  const { binaryReply } = await import('../server/lambda.js');
+  for (const t of ['image/jpeg', 'application/pdf', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']) assert.ok(binaryReply({ 'content-type': t }), t);
+  for (const t of ['application/json; charset=utf-8', 'text/html', 'image/svg+xml', '']) assert.equal(binaryReply({ 'content-type': t }), false, t);
 });
 
 test('a price comes from the chosen product and the total is worked out by the server', async () => {

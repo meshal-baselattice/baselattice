@@ -11,6 +11,7 @@
    the blocks cannot cover; they go to the team with the requirements).
    Records: workspace records of type "made" with { app, entity, values }. Owner only for now. */
 import { randomBytes } from 'node:crypto';
+import express from 'express';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
@@ -24,9 +25,19 @@ const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const keyOf = (v, n = 30) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, n);
 
-export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref', 'image'];
+export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref', 'image', 'file', 'lines'];
+/* A lines field holds many rows on one record (invoice lines, order lines, a shipment's parcels): its columns are
+   a small list of fields of their own, with fill_from and formula inside a row, and the record's own formulas
+   can add a column up with sum(items.amount). */
+export const LINE_TYPES = ['text', 'number', 'money', 'ref', 'select', 'date'];
+const MAX_LINES = 100;
 /* An image field keeps the id of a photo saved apart from the records (W#FILE#), so lists stay small. */
 export const IMAGE_ID = /^img-[a-z0-9]{8,40}$/;
+/* A file field keeps { id, name, size, type } of one document (a PDF certificate, a contract, a spreadsheet; any
+   kind of file, up to FILE_MAX) saved apart from the records in parts (W#FILE# + W#FPART#). */
+export const DOC_ID = /^doc-[a-z0-9]{8,40}$/;
+export const FILE_MAX = 3e6;
+const FILE_PART = 300e3;
 /* Every entity sits on a fixed base, whatever Rodo calls it on screen, so the data keeps one shape across
    businesses and wording: customers and vendors are both "party" (role customer / vendor / both), sales and
    purchase orders are both "order" (role sale / purchase), invoices and bills both "invoice" (in / out)… */
@@ -40,12 +51,17 @@ const LIMITS = { modules: 8, entities: 4, fields: 16, options: 12, template: 600
 
 /* ---------- the spec ---------- */
 const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { description: `at most ${max} characters` }) });
+const COLUMN_SCHEMA = { type: 'object', properties: {
+  key: str(30), label: str(40), type: { type: 'string', enum: LINE_TYPES }, options: { type: 'array', items: str(30) }, ref: str(30),
+  fill_from: str(61, { description: '"<link column>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only, from this row\'s other number and money columns, else empty' }),
+}, required: ['key', 'label', 'type', 'options', 'ref', 'fill_from', 'formula'], additionalProperties: false };
 const FIELD_SCHEMA = { type: 'object', properties: {
   key: str(30), label: str(40), type: { type: 'string', enum: FIELD_TYPES }, required: { type: 'boolean' }, list: { type: 'boolean' },
   options: { type: 'array', items: str(30) }, ref: str(30), help: str(140),
   number_format: str(40, { description: 'only on the record number field when the owner gave a pattern, else empty' }), number_reset: { type: 'string', enum: ['period', 'never'] },
-  fill_from: str(61, { description: '"<link field>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only: how the server works it out from this list\'s number and money fields, else empty' }),
-}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset', 'fill_from', 'formula'], additionalProperties: false };
+  fill_from: str(61, { description: '"<link field>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only: how the server works it out from this list\'s number and money fields (and sum(<lines field>.<column>)), else empty' }),
+  columns: { type: 'array', items: COLUMN_SCHEMA, description: 'lines fields only: the columns of each row; else empty' },
+}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset', 'fill_from', 'formula', 'columns'], additionalProperties: false };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   fields: { type: 'array', items: FIELD_SCHEMA },
@@ -65,6 +81,27 @@ export const DESIGN_SCHEMA = { type: 'object', properties: {
   cannot: { type: 'array', items: { type: 'object', properties: { need: str(200), why: str(200) }, required: ['need', 'why'], additionalProperties: false } },
 }, required: ['intro', 'modules', 'cannot'], additionalProperties: false };
 
+/* A lines field's columns: like fields, kept small; copies and formulas stay inside the row. */
+function cleanColumns(raw) {
+  const cols = [], seen = new Set();
+  for (const c of (Array.isArray(raw) ? raw : []).slice(0, 8)) {
+    const ck = keyOf(c?.key || c?.label);
+    if (!ck || seen.has(ck) || !LINE_TYPES.includes(c?.type) || !clip(c.label, 40)) continue;
+    const options = c.type === 'select' ? [...new Set((Array.isArray(c.options) ? c.options : []).map(o => clip(o, 30)).filter(Boolean))].slice(0, LIMITS.options) : [];
+    if (c.type === 'select' && options.length < 2) continue;
+    seen.add(ck);
+    cols.push({ key: ck, label: clip(c.label, 40), type: c.type, required: false, options, ref: c.type === 'ref' ? clip(c.ref, 61) : '',
+      ...(typeof c.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(c.fill_from.trim()) && c.type !== 'ref' && { fill_from: c.fill_from.trim() }),
+      ...(['number', 'money'].includes(c.type) && typeof c.formula === 'string' && c.formula.trim() && { formula: c.formula.trim().slice(0, 120) }) });
+  }
+  for (const c of cols) {
+    if (c.fill_from && !cols.some(x => x.key === c.fill_from.split('.')[0] && x.type === 'ref')) delete c.fill_from;
+    if (c.formula && !formulaOk(c.formula, c.key, cols)) delete c.formula;
+    if (c.formula) delete c.fill_from;
+  }
+  return cols;
+}
+
 /* Check and clean a design. Throws on anything unsafe or broken; drops what is merely empty. */
 export function designSpec(raw, others = []) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.modules)) fail(400, 'That design is not valid.');
@@ -81,6 +118,8 @@ export function designSpec(raw, others = []) {
       for (const f of (Array.isArray(e.fields) ? e.fields : []).slice(0, LIMITS.fields)) {
         const fk = keyOf(f?.key || f?.label);
         if (!fk || fSeen.has(fk) || !FIELD_TYPES.includes(f?.type) || !clip(f.label, 40)) continue;
+        const columns = f.type === 'lines' ? cleanColumns(f.columns) : null;
+        if (f.type === 'lines' && !columns.length) continue;
         const options = f.type === 'select' ? [...new Set((Array.isArray(f.options) ? f.options : []).map(o => clip(o, 30)).filter(Boolean))].slice(0, LIMITS.options) : [];
         if (f.type === 'select' && options.length < 2) continue;
         fSeen.add(fk);
@@ -88,8 +127,9 @@ export function designSpec(raw, others = []) {
         const format = f.type === 'text' && !fields.some(x => x.number_format) ? numberFormat(f.number_format) : '';
         fields.push({ key: fk, label: clip(f.label, 40), type: f.type, required: f.required === true, list: f.list === true, options, ref: f.type === 'ref' ? clip(f.ref, 61) : '', help: clip(f.help, 140),
           ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }),
-          ...(typeof f.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(f.fill_from.trim()) && f.type !== 'ref' && f.type !== 'image' && { fill_from: f.fill_from.trim() }),
-          ...(['number', 'money'].includes(f.type) && typeof f.formula === 'string' && f.formula.trim() && { formula: f.formula.trim().slice(0, 120) }) });
+          ...(typeof f.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(f.fill_from.trim()) && f.type !== 'ref' && f.type !== 'image' && f.type !== 'file' && { fill_from: f.fill_from.trim() }),
+          ...(['number', 'money'].includes(f.type) && typeof f.formula === 'string' && f.formula.trim() && { formula: f.formula.trim().slice(0, 120) }),
+          ...(columns && { columns, list: false }) });
       }
       if (!fields.length) continue;
       // A copy must come through a link field of this list; a formula may use only its other number and money fields.
@@ -127,7 +167,10 @@ export function designSpec(raw, others = []) {
   }
   // A ref names an entity in the same module ("client") or another one ("clients.client"); a broken one becomes text.
   const target = (mod, ref) => { const [a, b] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const m = modules.find(x => x.key === keyOf(a)) || others.find(x => x.key === keyOf(a)); const e = m?.entities.find(x => x.key === keyOf(b)); return e ? `${m.key}.${e.key}` : ''; };
-  for (const m of modules) for (const e of m.entities) for (const f of e.fields) if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
+  for (const m of modules) for (const e of m.entities) for (const f of e.fields) {
+    if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
+    for (const c of f.columns || []) if (c.type === 'ref') { c.ref = target(m, c.ref); if (!c.ref) { c.type = 'text'; delete c.fill_from; } }
+  }
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
 }
 
@@ -190,7 +233,7 @@ const businessOf = profile => profile?.companyName || '';
    worked out by the server on every save from the list's own number and money fields, with + - * / and
    brackets ("pairs * price_per_pair - discount"); an empty value counts as 0, and when every value it uses
    is empty it stays empty. Never eval: a small parser that knows only these. Pure. */
-const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|[a-z][a-z0-9_]*|[-+*/()])/y;
+const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?|[-+*/()])/y;
 function tokens(text) {
   const out = []; FORMULA_TOKEN.lastIndex = 0;
   while (FORMULA_TOKEN.lastIndex < text.length) {
@@ -211,6 +254,9 @@ function evaluate(text, get) {
     if (x === '-') return -factor();
     if (x === '(') { const v = expr(); if (t[i++] !== ')') throw 0; return v; }
     if (/^\d/.test(x)) return Number(x);
+    // sum(items.amount): a lines field's column added up over its rows.
+    if (x === 'sum' && t[i] === '(') { i++; const n = t[i++]; if (!n || !n.includes('.') || t[i++] !== ')') throw 0; return get(`sum:${n}`); }
+    if (x.includes('.')) throw 0;
     if (/^[a-z]/.test(x)) return get(x);
     throw 0;
   };
@@ -218,17 +264,38 @@ function evaluate(text, get) {
   const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], r = term(); v = op === '+' ? v + r : v - r; } return v; };
   try { const v = expr(); return i === t.length && Number.isFinite(v) ? v : null; } catch { return null; }
 }
+/* The names a formula uses: plain fields, and "sum:<lines>.<column>" for each sum(). */
+function formulaNames(text) {
+  const t = tokens(text) || [], out = [];
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === 'sum' && t[i + 1] === '(') { out.push(`sum:${t[i + 2]}`); i += 3; continue; }
+    if (/^[a-z]/.test(t[i])) out.push(t[i]);
+  }
+  return out;
+}
+const numeric = f => ['number', 'money'].includes(f?.type);
 export function formulaOk(text, self, fields) {
-  const t = tokens(text);
-  if (!t) return false;
-  const names = t.filter(x => /^[a-z]/.test(x));
-  if (!names.length || names.some(n => n === self || !fields.some(f => f.key === n && ['number', 'money'].includes(f.type) && !f.formula))) return false;
+  if (!tokens(text)) return false;
+  const names = formulaNames(text);
+  const ok = n => {
+    if (n.startsWith('sum:')) { const [a, b] = n.slice(4).split('.'); return fields.find(f => f.key === a && f.type === 'lines')?.columns?.some(c => c.key === b && numeric(c)) || false; }
+    return n !== self && fields.some(f => f.key === n && numeric(f) && !f.formula);
+  };
+  if (!names.length || !names.every(ok)) return false;
   return evaluate(text, () => 1) !== null;
 }
 /* The values as they will be saved: copies from linked records first (only into empty fields), then formulas. */
 export function deriveValues(entity, values, records) {
   const out = { ...values };
   const empty = v => v === null || v === undefined || v === '';
+  // Each row of a lines field first (the product's price into the row, the row's amount), so the
+  // record's own formulas can add them up.
+  for (const f of entity.fields.filter(x => x.type === 'lines')) {
+    if (!Array.isArray(out[f.key])) continue;
+    out[f.key] = out[f.key].slice(0, MAX_LINES).map(row => (row && typeof row === 'object' && !Array.isArray(row) ? deriveValues({ fields: f.columns || [] }, row, records) : row));
+  }
+  const sumOf = name => { const [a, b] = name.slice(4).split('.'); return (Array.isArray(out[a]) ? out[a] : []).reduce((t, r) => t + (Number(r?.[b]) || 0), 0); };
+  const has = name => (name.startsWith('sum:') ? (Array.isArray(out[name.slice(4).split('.')[0]]) && out[name.slice(4).split('.')[0]].length > 0) : !empty(out[name]));
   for (const f of entity.fields.filter(x => x.fill_from)) {
     if (!empty(out[f.key])) continue;
     const [a, b] = f.fill_from.split('.');
@@ -236,9 +303,8 @@ export function deriveValues(entity, values, records) {
     if (linked && !empty(linked.values?.[b])) out[f.key] = linked.values[b];
   }
   for (const f of entity.fields.filter(x => x.formula)) {
-    const used = (tokens(f.formula) || []).filter(x => /^[a-z]/.test(x));
-    if (used.every(k => empty(out[k]))) { out[f.key] = null; continue; }
-    const v = evaluate(f.formula, k => Number(out[k]) || 0);
+    if (!formulaNames(f.formula).some(has)) { out[f.key] = null; continue; }
+    const v = evaluate(f.formula, k => (k.startsWith('sum:') ? sumOf(k) : Number(out[k]) || 0));
     out[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
   }
   return out;
@@ -312,6 +378,14 @@ export function recordValues(entity, body, { partial = false, refs = new Map() }
       case 'yesno': if (typeof v !== 'boolean') bad(); out[f.key] = v; break;
       case 'ref': if (typeof v !== 'string' || refs.get(v) !== f.ref) bad(); out[f.key] = v; break;
       case 'image': if (typeof v !== 'string' || !IMAGE_ID.test(v)) bad(); out[f.key] = v; break;
+      case 'lines': {
+        if (!Array.isArray(v) || v.length > MAX_LINES) bad();
+        const cols = { fields: f.columns || [] };
+        out[f.key] = v.map(row => (row && typeof row === 'object' && !Array.isArray(row) ? recordValues(cols, row, { refs }) : bad()))
+          .filter(row => Object.values(row).some(x => x !== null && x !== ''));
+        break;
+      }
+      case 'file': if (!v || typeof v !== 'object' || !DOC_ID.test(String(v.id))) bad(); out[f.key] = { id: v.id, name: clip(v.name, 120) || 'Document', size: Math.max(0, Math.min(FILE_MAX, Math.round(Number(v.size) || 0))), type: clip(v.type, 100) }; break;
     }
   }
   return out;
@@ -326,7 +400,8 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
+- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
+- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. Every other field: columns [].
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
@@ -334,12 +409,12 @@ Building blocks:
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
 - money: when amounts can be in more than one currency, add a choice field "currency" whose options are the 3-letter codes (AED, USD, QAR); amounts then show in each record's own currency. A money field that is always in one currency names the code in its label ("Monthly cost AED"). In a document write just {{amount}}, not {{currency}} {{amount}}: the amount already shows its code.
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
-- document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines). It is laid out as a modern document: put each detail on its own line as "Label: {{field}}" (these become neat rows; a line whose field is empty is left out, so never write blank lines to fill in by hand), group them under "## " headings (Bill to, Items, Payment), put the record's number and date as "Label: value" lines before the first heading (they show at the top beside the title), write the amount to pay as a line starting "Total:" (it is shown large), and signatures as "Name: ____" lines at the end.
+- document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. A line holding only {{<lines key>}} prints the rows as a table. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines). It is laid out as a modern document: put each detail on its own line as "Label: {{field}}" (these become neat rows; a line whose field is empty is left out, so never write blank lines to fill in by hand), group them under "## " headings (Bill to, Items, Payment), put the record's number and date as "Label: value" lines before the first heading (they show at the top beside the title), write the amount to pay as a line starting "Total:" (it is shown large), and signatures as "Name: ____" lines at the end.
 
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
-- KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field can hold a photo of the document; other files cannot be stored yet).
+- KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field for a photo of the document, a file field for the PDF or scan).
 - needs: everything the module would need BEYOND records and the period / due / document blocks, as capability ids from this list: ${registryForPrompt()}; use "other" with a clear "what" when nothing fits. essential true when the module is useless without it, false for an extra feature (for example a post planner works without automatic publishing, so publishing is essential false). Still design modules whose needs are not available yet: they are held for review, never switched on by themselves.
 - purpose, why and intro describe only what the module really does with these blocks (keeps records, shows dates and status, totals, prints documents, downloads a spreadsheet). Never say it sends, publishes, reminds, charges or runs by itself unless that is listed in needs.
 - level_hint: your view (1 instant, 2 try first, 3 needs review). The platform decides; your hint is only recorded.
@@ -397,7 +472,7 @@ const MOCK_EXTRA = [
     needs: [{ capability: 'social_publish', what: 'Publish posts to Instagram and YouTube at the planned time', essential: false }], level_hint: 1, entities: [
       { key: 'post', base: 'task', role: 'task', name: 'Post', plural: 'Posts', intro: 'Each post you plan, where it goes and when.', empty: 'Plan your first post.', add: 'Plan a post', title: 'title', fields: [
         F('title', 'Title', 'text', { required: true }), F('channel', 'Channel', 'select', { required: true, options: ['Instagram', 'YouTube'] }), F('publish_on', 'Publish on', 'date', { required: true }),
-        F('caption', 'Caption', 'longtext', { list: false }), F('link', 'Media link', 'url', { list: false, help: 'Paste a link to the photo or video. Files cannot be stored yet.' }), F('posted', 'Posted', 'yesno')],
+        F('caption', 'Caption', 'longtext', { list: false }), F('link', 'Media link', 'url', { list: false, help: 'Paste a link to the photo or video.' }), F('posted', 'Posted', 'yesno')],
       ...none, due: { on: true, field: 'publish_on', done: 'posted', label: 'Not posted yet' } }] }],
   [/image|photo|picture|background/i, { key: 'image_studio', name: 'Product Image Studio', purpose: 'Turn product photos into clean shop images.', icon: 'box', why: 'You asked for product images with clean backgrounds.',
     needs: [{ capability: 'files', what: 'Upload and keep product photos', essential: true }, { capability: 'image_edit', what: 'Remove backgrounds and resize', essential: true }], level_hint: 3, entities: [
@@ -408,6 +483,20 @@ const mockDesign = (change, current) => {
   let extra = MOCK_EXTRA.filter(([re]) => re.test(change || '')).map(([, m]) => m);
   // "invoice numbers like SB/2026/0001": the same module with the owner's pattern on its number field.
   if (/pattern|numbering/i.test(change || '')) extra = extra.map(m => ({ ...m, entities: m.entities.map(e => ({ ...e, fields: e.fields.map(f => (f.key === 'invoice_number' ? { ...f, number_format: '{brand}/{yyyy}/{seq:4}', number_reset: 'period' } : f)) })) }));
+  // "add a PDF certificate to products": a document field on the product list they already have.
+  if (/certificate|pdf|document|licen[cs]e/i.test(change || '')) {
+    const host = current.find(m => m.entities.some(e => e.role === 'product' || e.key === 'product')) || extra[0] || MOCK_EXTRA[0][1];
+    extra = [{ ...host, entities: host.entities.map(e => (e.role === 'product' || e.key === 'product') && !e.fields.some(f => f.type === 'file') ? { ...e, fields: [...e.fields, F('certificate', 'Certificate', 'file', { list: false, help: 'The PDF or scan.' })] } : e) }];
+  }
+  // "several products on one invoice": the invoice gets item lines and a total that adds them up.
+  if (/several|many|items|lines|split/i.test(change || '')) {
+    const host = current.find(m => m.key === 'sales') || MOCK_EXTRA[0][1];
+    extra = [{ ...host, entities: host.entities.map(e => (e.key !== 'invoice' ? e : { ...e, fields: [
+      ...e.fields.filter(f => !['product', 'quantity', 'price', 'total'].includes(f.key)),
+      F('items', 'Items', 'lines', { list: false, columns: [F('product', 'Product', 'ref', { ref: 'sales.product' }), F('qty', 'Quantity', 'number'), F('price', 'Price', 'money', { fill_from: 'product.price' }), F('amount', 'Amount', 'money', { formula: 'qty * price' })] }),
+      F('discount', 'Discount', 'money', { list: false }), F('total', 'Total', 'money', { formula: 'sum(items.amount) - discount' })],
+      document: { on: true, name: 'Invoice', color: '', template: '# Invoice\n\nInvoice number: {{invoice_number}}\nDate: {{issued}}\n\n## Bill to\n\nCustomer: {{customer}}\n\n## Items\n\n{{items}}\n\nDiscount: {{discount}}\nTotal: {{total}}\n\nThank you.' } })) }];
+  }
   if (extra.length) return { intro: 'Here is what I would add for that.', modules: extra, cannot: [] };
   if (current.length) return { intro: 'Your modules already cover this.', modules: [MOCK_DESIGN.modules[3]], cannot: [] };
   return MOCK_DESIGN;
@@ -424,7 +513,8 @@ export function sampleValues(entity, i, refFor) {
     if (f.type === 'select') v[f.key] = f.options[i % f.options.length];
     else if (f.type === 'date') v[f.key] = isoDay(entity.period?.end === f.key ? 10 + i * 30 : entity.period?.start === f.key ? -30 : i * 7 - 3);
     else if (f.type === 'ref') { const id = refFor(f.ref); if (id) v[f.key] = id; }
-    else if (f.type === 'image') continue;
+    else if (f.type === 'image' || f.type === 'file') continue;
+    else if (f.type === 'lines') v[f.key] = [0, 1].map(j => sampleValues({ fields: f.columns || [] }, i + j, refFor));
     else v[f.key] = SAMPLE[f.type](i);
   }
   return v;
@@ -462,6 +552,23 @@ export const TRANSITIONS = {
 };
 export const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
 export const PROPOSED = ['REVIEW_REQUIRED', 'AWAITING_INTERNAL_REVIEW', 'APPROVED', 'BLOCKED', 'VALIDATION_FAILED'];
+
+/* What Rodo knows about the owner's modules when he talks: each module, its lists and fields, any change still
+   waiting, and how the last change he was asked for went. So he answers "where is my PDF field?" from facts. */
+const stateWords = s => (s === 'ACTIVE' ? 'in use' : s === 'DISABLED' ? 'switched off' : PREVIEW.includes(s) ? 'to try first in Modules' : PROPOSED.includes(s) ? 'with the team for review' : 'being prepared');
+export function modulesText(profile, records) {
+  const mods = modulesOf(records).filter(r => r.status !== 'RETIRED');
+  const lists = spec => (spec.entities || []).map(e => `${e.plural} (${e.fields.map(f => `${f.label}: ${f.type}${f.columns ? ` [${f.columns.map(c => `${c.label}${c.formula ? ` = ${c.formula}` : ''}`).join(', ')}]` : ''}${f.formula ? ` = ${f.formula}` : f.fill_from ? ` from ${f.fill_from}` : ''}`).join(', ')})`).join('; ');
+  const lines = mods.map(r => `- ${r.spec.name} [${stateWords(r.status)}]: ${lists(r.spec)}${r.next ? `\n  Version ${r.next.version} is ${stateWords(r.next.status)}, not in use yet: ${specChanges(r.spec, r.next.spec).join('; ') || 'small changes'}` : ''}`);
+  const job = profile?.madeJob, cannot = (profile?.madeCannot || []).slice(-3);
+  const last = job && `Last module change asked for: "${clip(job.change, 200)}" (${job.started_at?.slice(0, 16)}): ${job.status === 'running' ? 'still being built now' : job.status === 'failed' ? `it failed: ${job.error}` : `done${job.placed?.length ? ` (${job.placed.join(', ')})` : ''}`}.`;
+  const text = [
+    `Modules now (what the owner sees in Modules; field kinds: image is a photo, file is any document such as a PDF):\n${lines.join('\n') || '- none yet'}`,
+    last, cannot.length && `Not possible with modules (the team builds these): ${cannot.map(c => `${c.need} (${c.why})`).join('; ')}`,
+    'Answer questions about modules, fields and changes from this list; never guess. If a change asked for is not in the list and not running, say so plainly and offer to make it again.',
+  ].filter(Boolean).join('\n');
+  return text.slice(0, 4000);
+}
 const log = (rec, from, to, note, by = 'owner') => [...(rec?.history || []), { at: new Date().toISOString(), from: from || null, to, by, note: clip(note, 300) }].slice(-40);
 function move(rec, to, note, by) {
   if (rec && !(TRANSITIONS[rec.status] || []).includes(to)) fail(409, `This module cannot go from ${rec.status.toLowerCase().replace(/_/g, ' ')} to ${to.toLowerCase().replace(/_/g, ' ')}.`);
@@ -678,6 +785,18 @@ export async function runMadeDesign(pilotId, jobId) {
     await store.wsSaveProfile(pilotId, { ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
     await finish({ status: 'done', placed });
     const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key));
+    if (change) {
+      // A change says what changed, where to find it, and what could not be done, in Rodo's chat.
+      const said = after.map(r => {
+        const before = current.find(c => c.key === r.key);
+        if (r.next) return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${specChanges(r.spec, r.next.spec).length ? ` (${specChanges(r.spec, r.next.spec).slice(0, 4).join('; ')})` : ''}.`;
+        if (!before) return `${r.spec.name} is new and ${stateWords(r.status)}.`;
+        const ch = specChanges(before, r.spec);
+        return ch.length ? `${r.spec.name}: ${ch.slice(0, 4).join('; ')}.` : `${r.spec.name}: nothing needed changing.`;
+      });
+      const no = design.cannot.map(c => `${c.need}: ${c.why}`);
+      return tell(pilotId, { title: 'Your module is updated', text: [`Done. ${said.join(' ')}`, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+    }
     const n = s => after.filter(r => s.includes(r.status)).length;
     const parts = [n(['ACTIVE']) && `${n(['ACTIVE'])} ready`, n(PREVIEW) && `${n(PREVIEW)} to test first`, n(PROPOSED) && `${n(PROPOSED)} for the team to review`].filter(Boolean);
     await tell(pilotId, { title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
@@ -895,6 +1014,36 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     await store.wsFilePut(req.pilot.id, { id, kind: 'image', media_type: m[1], data: m[2], bytes: Math.floor(m[2].length * 0.75) });
     res.json({ id });
   }));
+  const raw = express.raw({ type: () => true, limit: FILE_MAX });
+  const fileBody = (req, res, next) => raw(req, res, err => (err ? res.status(err.status === 413 ? 413 : 400).json({ error: err.status === 413 ? 'That file is over 3 MB. Please choose a smaller one.' : 'That file could not be read. Please try again.' }) : next()));
+  // Documents for file fields: any kind of file up to 3 MB, sent as bytes with its name in a header.
+  // Kept in parts; read back with its own name. Shown inline only when it is a PDF or a photo.
+  app.post('/api/ws/made/file', needPilot, fileBody, wrap(async (req, res) => {
+    ownerOnly(req);
+    const b = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!b || !b.length || !req.get('x-file-name')) fail(400, 'Choose a file.'); // the name header also keeps other sites from posting here
+    if (b.length > FILE_MAX) fail(413, 'That file is over 3 MB. Please choose a smaller one.');
+    if (await limited(req, `made-file:${req.pilot.id}`, 60, 3600e3)) fail(429, 'That is a lot of files for one hour. Please try again later.');
+    let name = '';
+    try { name = decodeURIComponent(String(req.get('x-file-name') || '')); } catch { /* keep the default */ }
+    name = clip(name.replace(/[\\/\u0000-\u001f"]/g, ' '), 120) || 'Document';
+    const type = /^[a-z]+\/[a-z0-9.+-]{1,80}$/i.test(String(req.get('x-file-type') || '')) ? String(req.get('x-file-type')).toLowerCase() : 'application/octet-stream';
+    const id = `doc-${randomBytes(9).toString('hex')}`, data = b.toString('base64'), parts = Math.ceil(data.length / FILE_PART);
+    for (let i = 0; i < parts; i++) await store.wsFilePartPut(req.pilot.id, id, i, data.slice(i * FILE_PART, (i + 1) * FILE_PART));
+    await store.wsFilePut(req.pilot.id, { id, kind: 'document', name, media_type: type, parts, bytes: b.length });
+    res.json({ file: { id, name, size: b.length, type } });
+  }));
+  app.get('/api/ws/made/file/:id', needPilot, wrap(async (req, res) => {
+    const id = String(req.params.id || '');
+    if (!DOC_ID.test(id)) fail(404, 'That file was not found.');
+    const file = await store.wsFileGet(req.pilot.id, id);
+    if (!file || file.kind !== 'document' || !file.parts) fail(404, 'That file was not found.');
+    const inline = /^(application\/pdf|image\/(jpeg|png|webp|gif|heic))$/.test(file.media_type || '');
+    const safe = String(file.name || 'Document').replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+    res.set({ 'Content-Type': inline ? file.media_type : 'application/octet-stream', 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(file.name || 'Document')}`,
+      'Content-Security-Policy': 'sandbox', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    res.send(Buffer.from(await store.wsFileParts(req.pilot.id, id, file.parts), 'base64'));
+  }));
   app.get('/api/ws/made/image/:id', needPilot, wrap(async (req, res) => {
     const id = String(req.params.id || '');
     if (!IMAGE_ID.test(id)) fail(404, 'That photo was not found.');
@@ -913,7 +1062,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const raw = req.body?.values && typeof req.body.values === 'object' && !Array.isArray(req.body.values) ? req.body.values : {};
     const known = Object.fromEntries(entity.fields.filter(f => Object.hasOwn(raw, f.key)).map(f => [f.key, raw[f.key]]));
     const out = deriveValues(entity, known, records);
-    res.json({ values: Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula).map(f => [f.key, out[f.key] ?? null])) });
+    res.json({ values: Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula || (f.type === 'lines' && (f.columns || []).some(c => c.fill_from || c.formula))).map(f => [f.key, out[f.key] ?? null])) });
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.

@@ -19,13 +19,16 @@ async function loadSecrets() {
   if (r.InvalidParameters?.length) console.warn('Missing SSM parameters:', r.InvalidParameters.join(', '));
 }
 
+/* Photos, PDFs and other files go back as bytes (base64 to API Gateway); without this they were sent as text and broke. */
+export const binaryReply = headers => /^(image\/(?!svg)|audio\/|video\/|font\/|application\/(pdf|octet-stream|zip|vnd\.|msword|x-))/i.test(String(headers['content-type'] || '')) || /gzip|deflate|br/.test(String(headers['content-encoding'] || ''));
+
 let ready;
 const boot = () => (ready ||= (async () => {
   await loadSecrets();
   const name = process.env.APP_NAME;
   const [{ createApp, APP_NAMES }, { runGeneration }, { default: serverless }] = await Promise.all([import('./apps.js'), import('./generate.js'), import('serverless-http')]);
   const app = name ? createApp([name]) : createApp(APP_NAMES, { pages: true });
-  return { http: serverless(app), runGeneration };
+  return { http: serverless(app, { binary: binaryReply }), runGeneration };
 })().catch(err => {
   // Settings are read once when the code loads, so a server that started without them (for
   // example before a secret was stored) cannot recover in place. Exit after replying, and AWS
