@@ -43,7 +43,8 @@ const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { descr
 const FIELD_SCHEMA = { type: 'object', properties: {
   key: str(30), label: str(40), type: { type: 'string', enum: FIELD_TYPES }, required: { type: 'boolean' }, list: { type: 'boolean' },
   options: { type: 'array', items: str(30) }, ref: str(30), help: str(140),
-}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help'], additionalProperties: false };
+  number_format: str(40, { description: 'only on the record number field when the owner gave a pattern, else empty' }), number_reset: { type: 'string', enum: ['period', 'never'] },
+}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset'], additionalProperties: false };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   fields: { type: 'array', items: FIELD_SCHEMA },
@@ -82,7 +83,10 @@ export function designSpec(raw, others = []) {
         const options = f.type === 'select' ? [...new Set((Array.isArray(f.options) ? f.options : []).map(o => clip(o, 30)).filter(Boolean))].slice(0, LIMITS.options) : [];
         if (f.type === 'select' && options.length < 2) continue;
         fSeen.add(fk);
-        fields.push({ key: fk, label: clip(f.label, 40), type: f.type, required: f.required === true, list: f.list === true, options, ref: f.type === 'ref' ? clip(f.ref, 61) : '', help: clip(f.help, 140) });
+        // One numbered field per list: the first that has a pattern.
+        const format = f.type === 'text' && !fields.some(x => x.number_format) ? numberFormat(f.number_format) : '';
+        fields.push({ key: fk, label: clip(f.label, 40), type: f.type, required: f.required === true, list: f.list === true, options, ref: f.type === 'ref' ? clip(f.ref, 61) : '', help: clip(f.help, 140),
+          ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }) });
       }
       if (!fields.length) continue;
       eSeen.add(ek);
@@ -151,25 +155,60 @@ const withCurrency = spec => (spec?.entities ? { ...spec, entities: spec.entitie
    "Order no", "Receipt #", "Reference") is numbered for the owner: left empty, the next one is given on
    save, and the form shows it first (field.next). Read from the design's own words, like currency. */
 export function numberField(entity) {
-  return entity.fields.find(f => f.type === 'text' && /(?:\b(?:number|no\.?|num|ref|reference)|#)\s*$/i.test(f.label.trim()) && !/phone|mobile|tax|vat|trn|id card|passport|account|iban|tracking|bar ?code|qr|sku/i.test(f.label))
+  return entity.fields.find(f => f.type === 'text' && f.number_format) || entity.fields.find(f => f.type === 'text' && /(?:\b(?:number|no\.?|num|ref|reference)|#)\s*$/i.test(f.label.trim()) && !/phone|mobile|tax|vat|trn|id card|passport|account|iban|tracking|bar ?code|qr|sku/i.test(f.label))
     || null;
 }
 /* The next number continues the owner's own style (INV-009 → INV-010). The very first comes from the
    business's name: initials, year and month, then a count ("Google", Dec 2026 → G2612-01). */
 export function nextNumber(entity, values, business = '', today = new Date()) {
+  const field = numberField(entity);
+  if (field?.number_format) return formatNumber(field, values, business, today);
   let best = null;
   for (const v of values) {
     const m = typeof v === 'string' && v.trim().match(/^(.*?)(\d+)$/);
     if (m && (!best || Number(m[2]) >= best.n)) best = { prefix: m[1], n: Number(m[2]), width: m[2].length };
   }
   if (best) return `${best.prefix}${String(best.n + 1).padStart(best.width, '0')}`;
-  const words = String(business || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
-  const initials = words.map(w => w[0]).join('').slice(0, 3).toUpperCase()
+  const initials = initialsOf(business)
     || (entity.name || '').normalize('NFKD').replace(/[^\p{L}]/gu, '').slice(0, 3).toUpperCase() || 'NO';
   const yymm = `${String(today.getUTCFullYear()).slice(2)}${String(today.getUTCMonth() + 1).padStart(2, '0')}`;
   return `${initials}${yymm}-01`;
 }
 const businessOf = profile => profile?.companyName || '';
+
+/* The owner's own numbering pattern (SPEC 5, text option number_format), told to Rodo in words and kept
+   in the design: literal text plus {brand} (the business's initials), {yyyy}, {yy}, {mm} and one {seq:N}
+   (the count, N digits). number_reset "period": the count starts again at 1 when the date part changes
+   (each year for {yyyy}, each month with {mm}); "never": it keeps counting. Applied by the server alone. */
+const FORMAT_TOKEN = /\{(brand|yyyy|yy|mm|seq(?::([1-9]))?)\}/g;
+export function numberFormat(raw) {
+  const f = typeof raw === 'string' ? raw.trim().slice(0, 40) : '';
+  if (!f) return '';
+  const tokens = [...f.matchAll(/\{([^}]*)\}/g)].map(m => m[1]);
+  if (tokens.filter(t => /^seq(:[1-9])?$/.test(t)).length !== 1) return '';
+  if (tokens.some(t => !/^(brand|yyyy|yy|mm|seq(:[1-9])?)$/.test(t))) return '';
+  if (/[^\p{L}\p{N}{}:\-\/._# ]/u.test(f)) return '';
+  return f;
+}
+const initialsOf = business => String(business || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+const escapeRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function formatNumber(field, values, business, today) {
+  const parts = { brand: initialsOf(business) || 'NO', yyyy: String(today.getUTCFullYear()), yy: String(today.getUTCFullYear()).slice(2), mm: String(today.getUTCMonth() + 1).padStart(2, '0') };
+  const fixed = field.number_reset !== 'never';
+  let width = 1, re = '', at = 0;
+  for (const m of field.number_format.matchAll(FORMAT_TOKEN)) {
+    re += escapeRe(field.number_format.slice(at, m.index));
+    if (m[1].startsWith('seq')) { width = Number(m[2] || 1); re += '(\\d+)'; }
+    else if (m[1] === 'brand') re += escapeRe(parts.brand);
+    else re += fixed ? parts[m[1]] : `\\d{${parts[m[1]].length}}`;
+    at = m.index + m[0].length;
+  }
+  re += escapeRe(field.number_format.slice(at));
+  const pattern = new RegExp(`^${re}$`);
+  let n = 0;
+  for (const v of values) { const m = typeof v === 'string' && v.trim().match(pattern); if (m) n = Math.max(n, Number(m[1])); }
+  return field.number_format.replace(FORMAT_TOKEN, (all, t, w) => (t.startsWith('seq') ? String(n + 1).padStart(Number(w || 1), '0') : parts[t]));
+}
 function withNumbers(spec, key, records, business) {
   if (!spec?.entities) return spec;
   return { ...spec, entities: spec.entities.map(e => {
@@ -219,7 +258,7 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (INV-001, INV-002…). list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
@@ -296,7 +335,9 @@ const MOCK_EXTRA = [
         F('product', 'Product', 'text', { required: true }), F('style', 'Style', 'select', { options: ['White background', 'Transparent', 'Lifestyle'] }), F('done', 'Ready', 'yesno')], ...none }] }],
 ];
 const mockDesign = (change, current) => {
-  const extra = MOCK_EXTRA.filter(([re]) => re.test(change || '')).map(([, m]) => m);
+  let extra = MOCK_EXTRA.filter(([re]) => re.test(change || '')).map(([, m]) => m);
+  // "invoice numbers like SB/2026/0001": the same module with the owner's pattern on its number field.
+  if (/pattern|numbering/i.test(change || '')) extra = extra.map(m => ({ ...m, entities: m.entities.map(e => ({ ...e, fields: e.fields.map(f => (f.key === 'invoice_number' ? { ...f, number_format: '{brand}/{yyyy}/{seq:4}', number_reset: 'period' } : f)) })) }));
   if (extra.length) return { intro: 'Here is what I would add for that.', modules: extra, cannot: [] };
   if (current.length) return { intro: 'Your modules already cover this.', modules: [MOCK_DESIGN.modules[3]], cannot: [] };
   return MOCK_DESIGN;
@@ -384,7 +425,8 @@ export function specChanges(from, to) {
     if (!old) { out.push(`New list: ${e.plural}`); continue; }
     if (old.plural !== e.plural) out.push(`${old.plural} renamed to ${e.plural}`);
     const of = new Map(old.fields.map(f => [f.key, f]));
-    for (const f of e.fields) { const o = of.get(f.key); if (!o) out.push(`${e.plural}: new field “${f.label}”`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`); }
+    for (const f of e.fields) { const o = of.get(f.key); if (!o) out.push(`${e.plural}: new field “${f.label}”`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`);
+      else if ((o.number_format || '') !== (f.number_format || '') || (o.number_reset || '') !== (f.number_reset || '')) out.push(f.number_format ? `${e.plural}: “${f.label}” follows ${f.number_format}${f.number_reset === 'never' ? '' : ', starting again each period'}` : `${e.plural}: “${f.label}” numbered as before`); }
     for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
     if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
     if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}` : `${e.plural}: no longer flags overdue`);

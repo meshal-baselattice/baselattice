@@ -388,6 +388,16 @@ test('a record’s number is given by the server, and photos are saved apart and
   assert.equal(nextNumber(inv, ['INV-001', 'INV-009', null, 'odd']), 'INV-010');
   assert.equal(nextNumber(inv, ['2026/99']), '2026/100');
 
+  // The owner's own pattern, kept in the design: SB/2026/0001, starting again each year (or never).
+  const { numberFormat } = await import('../server/made.js');
+  assert.equal(numberFormat('{brand}/{yyyy}/{seq:4}'), '{brand}/{yyyy}/{seq:4}');
+  assert.equal(numberFormat('{brand}-{seq}{seq}'), '', 'one count only');
+  assert.equal(numberFormat('{client}-{seq}'), '', 'only known parts');
+  const own = { name: 'Invoice', fields: [{ key: 'n', label: 'Invoice number', type: 'text', number_format: '{brand}/{yyyy}/{seq:4}', number_reset: 'period' }] };
+  assert.equal(nextNumber(own, ['SB/2026/0041', 'SB/2025/0300', 'G2612-01'], 'Sara Bakes', new Date('2026-12-19')), 'SB/2026/0042');
+  assert.equal(nextNumber(own, ['SB/2026/0041'], 'Sara Bakes', new Date('2027-01-02')), 'SB/2027/0001', 'a new year starts again');
+  own.fields[0].number_reset = 'never';
+  assert.equal(nextNumber(own, ['SB/2026/0041'], 'Sara Bakes', new Date('2027-01-02')), 'SB/2027/0042', 'or keeps counting');
   const photo = { fields: [{ key: 'photo', label: 'Photo', type: 'image', required: false }] };
   assert.deepEqual(recordValues(photo, { photo: 'img-0123456789abcdef' }), { photo: 'img-0123456789abcdef' });
   assert.throws(() => recordValues(photo, { photo: 'https://elsewhere.test/a.jpg' }));
