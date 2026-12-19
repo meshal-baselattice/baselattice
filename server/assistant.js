@@ -405,7 +405,8 @@ async function mockReply(text, records, file, executeTool) {
 }
 
 const FILE_RULE = `
-- This message has a file. Propose at most ${FILE_ACTIONS} records from it in this reply, the first rows in order, and keep each record's fields short. If the file has more rows, say so in one line, for example "Here are the first ${FILE_ACTIONS} of the 31 rows. Tap Add all, then send the file again and say from row ${FILE_ACTIONS + 1}." When the owner sends a file and says where to start, start there.`;
+- This message has a file. If it is a list (products, customers, suppliers, orders and the like) and one of the owner's switched-on modules keeps that kind of list (look up the module lists first), propose no records: in two short lines say what the file is and how many rows it has, then "Open <module name> and tap Import at the top. All <N> rows come in at once, and you see them before anything is saved." Chat records go to the built-in lists, not into a module, so never propose them for a module's list.
+- Otherwise propose at most ${FILE_ACTIONS} records from it in this reply, the first rows in order, and keep each record's fields short. If the file has more rows, say so in one line, for example "Here are the first ${FILE_ACTIONS} of the 31 rows. Tap Add all, then send the file again and say from row ${FILE_ACTIONS + 1}." When the owner sends a file and says where to start, start there.`;
 
 async function rodoReply(pilot, text, file, now) {
   const data = await loadRodoContext(pilot);
