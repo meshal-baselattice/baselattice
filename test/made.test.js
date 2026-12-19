@@ -253,6 +253,11 @@ test('one module at a time: the owner’s request alone is enough to design, and
   assert.equal(f.values.name, 'Acme Trading');
   assert.ok(f.say);
   assert.equal((await store.wsList(id)).filter(r => r.type === 'made').length, before, 'filling never saves a record');
+  assert.equal(f.change, undefined, 'a plain fill offers no change');
+  // Asking the form for something it lacks: Rodo offers to change the module, never "ask someone else".
+  const ch = ok(await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'I need a field for order count and a weight-based price' }));
+  assert.match(ch.change, /^Change .+: I need a field for order count/);
+  assert.deepEqual(ch.values, {});
   assert.equal((await p('/api/ws/made/fill', { app: 'clients', entity: 'client', text: '' })).status, 400);
   assert.equal((await p('/api/ws/made/fill', { app: 'nope', entity: 'x', text: 'hi' })).status, 404);
 });
