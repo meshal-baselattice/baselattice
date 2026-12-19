@@ -111,6 +111,8 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
       try { return JSON.parse(text); } catch { throw new Error('The AI returned an unreadable response. Please try again.'); }
     } catch (err) {
       Object.assign(row, { ok: 0, ...aiErrorMetadata(err) });
+      // The provider's own reason (for example "Schema is too complex for compilation."): no prompt or record text.
+      if (err instanceof Anthropic.APIError && err.status === 400) console.error('AI request refused', purpose, String(err.error?.error?.message || err.message).slice(0, 300));
       if (err instanceof Anthropic.RateLimitError) throw new LimitError('busy', 'The AI service is busy. Please try again in a minute.');
       if (err instanceof Anthropic.AuthenticationError) throw new Error('AI is not configured correctly (authentication failed).');
       if (err instanceof Anthropic.APIConnectionError) throw new Error('Could not reach the AI service. Please try again.');

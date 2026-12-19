@@ -51,16 +51,14 @@ const LIMITS = { modules: 8, entities: 4, fields: 16, options: 12, template: 600
 
 /* ---------- the spec ---------- */
 const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { description: `at most ${max} characters` }) });
-const COLUMN_SCHEMA = { type: 'object', properties: {
-  key: str(30), label: str(40), type: { type: 'string', enum: LINE_TYPES }, options: { type: 'array', items: str(30) }, ref: str(30),
-  fill_from: str(61, { description: '"<link column>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only, from this row\'s other number and money columns, else empty' }),
-}, required: ['key', 'label', 'type', 'options', 'ref', 'fill_from', 'formula'], additionalProperties: false };
 const FIELD_SCHEMA = { type: 'object', properties: {
   key: str(30), label: str(40), type: { type: 'string', enum: FIELD_TYPES }, required: { type: 'boolean' }, list: { type: 'boolean' },
   options: { type: 'array', items: str(30) }, ref: str(30), help: str(140),
   number_format: str(40, { description: 'only on the record number field when the owner gave a pattern, else empty' }), number_reset: { type: 'string', enum: ['period', 'never'] },
   fill_from: str(61, { description: '"<link field>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only: how the server works it out from this list\'s number and money fields (and sum(<lines field>.<column>)), else empty' }),
-  columns: { type: 'array', items: COLUMN_SCHEMA, description: 'lines fields only: the columns of each row; else empty' },
+  // Written as one JSON text, not nested objects: a nested column schema inside every field made the grammar too large
+  // for the AI service (400 "Schema is too complex"). cleanColumns parses and checks it like everything else.
+  columns: str(2000, { description: 'lines fields only: a JSON array of up to 8 columns, each {"key","label","type" (text, number, money, ref, select or date),"options":[...],"ref","fill_from","formula"}; every other field: ""' }),
 }, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset', 'fill_from', 'formula', 'columns'], additionalProperties: false };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
@@ -83,6 +81,7 @@ export const DESIGN_SCHEMA = { type: 'object', properties: {
 
 /* A lines field's columns: like fields, kept small; copies and formulas stay inside the row. */
 function cleanColumns(raw) {
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw || '[]'); } catch { raw = []; } }
   const cols = [], seen = new Set();
   for (const c of (Array.isArray(raw) ? raw : []).slice(0, 8)) {
     const ck = keyOf(c?.key || c?.label);
@@ -401,7 +400,7 @@ Building blocks:
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
-- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. Every other field: columns [].
+- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is one JSON text of the column objects, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns "".
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
