@@ -411,3 +411,23 @@ test('a record’s number is given by the server, and photos are saved apart and
   const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
   assert.equal(r.status, 401, 'a photo is only for the workspace');
 });
+
+test('a price comes from the chosen product and the total is worked out by the server', async () => {
+  const { formulaOk, deriveValues, designSpec } = await import('../server/made.js');
+  const fields = [{ key: 'pairs', type: 'number' }, { key: 'price', type: 'money' }, { key: 'discount', type: 'money' }];
+  assert.ok(formulaOk('pairs * price - discount', 'total', fields));
+  assert.ok(formulaOk('(pairs * price) * 0.95', 'total', fields));
+  for (const bad of ['pairs * total', 'process.exit()', 'pairs **', 'pairs; price', 'constructor', '1 / 0']) assert.equal(formulaOk(bad, 'total', fields), false, bad);
+  const inv = { fields: [{ key: 'product', type: 'ref' }, ...fields.map(f => ({ ...f })), { key: 'total', type: 'money', formula: 'pairs * price - discount' }] };
+  inv.fields[2].fill_from = 'product.price';
+  const products = [{ type: 'made', id: 'p1', values: { price: 1000 } }];
+  assert.deepEqual(deriveValues(inv, { product: 'p1', pairs: 2, discount: 150 }, products), { product: 'p1', pairs: 2, discount: 150, price: 1000, total: 1850 });
+  assert.equal(deriveValues(inv, { product: 'p1', pairs: 2, price: 900 }, products).total, 1800, 'a price typed in is kept');
+  assert.equal(deriveValues(inv, {}, products).total, null, 'nothing to work from: empty, not 0');
+  const d = designSpec({ intro: '', cannot: [], modules: [{ key: 'sales', name: 'Sales', purpose: 'x', icon: 'money', why: 'x', needs: [], level_hint: 1, entities: [{ key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', intro: '', empty: '', add: '', title: 'pairs', tiles: [], period: { on: false }, due: { on: false }, document: { on: false },
+    fields: [{ key: 'pairs', label: 'Pairs', type: 'number', fill_from: 'nope.price' }, { key: 'total', label: 'Total', type: 'money', formula: 'pairs * 2' }, { key: 'odd', label: 'Odd', type: 'money', formula: 'secret + 1' }] }] }] });
+  const got = d.modules[0].entities[0].fields;
+  assert.equal(got[0].fill_from, undefined, 'a copy needs a link field');
+  assert.equal(got[1].formula, 'pairs * 2');
+  assert.equal(got[2].formula, undefined, 'unknown fields are refused');
+});
