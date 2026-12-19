@@ -202,28 +202,9 @@ const stat = (label, value, sub = '', extra = '') => `<div class="stat"><span>${
 const table = (head, rows, empty, cols) => `<div class="tbl"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="sub">${empty}</td></tr>`}</tbody></table></div>`;
 const hbar = (label, value, max, suffix = '') => `<div class="hbar"><span class="hl">${esc(label)}</span><span class="ht"><i style="width:${max ? Math.max(value ? 2 : 0, Math.round(value / max * 100)) : 0}%"></i></span><b class="mono">${value}${suffix}</b></div>`;
 
-/* ---------- Rodo: which character and colour the Pilot app shows (server/admin.js, installRodoRoutes) ----------
-   A new colour is baked here, in this browser, into the two finished pictures the app uses
-   (live 640 px, portrait 373 px), so the app never has to recolour him and he shows with no delay. */
+/* ---------- Rodo: the magic round (19 Dec 2026), as in the Pilot app, the website and the iPhone app ----------
+   There is no character or colour to choose any more; rodo-character.js draws the round. */
 const RODO_AT = '/admin/assets/';
-// Christmas, Squishy and Cupcake are still the old bear: hidden from the picker until there are bunny versions
-// (still shown if one is live, so it can be switched back).
-const RODO_CHARS = [
-  { key: 'classic', label: 'Classic', note: 'The new Rodo: a fluffy pink heart. He keeps his own colours.', art: 'hd', live: 'rodo-bunny-live.webp', portraitArt: 'standard', portrait: 'rodo-bunny.webp', own: '#e9ddd2' },
-  { key: 'christmas', hidden: true, label: 'Christmas', note: 'Santa suit and hat.', art: 'xmas', live: 'rodo-xmas-640.webp', portrait: 'rodo-xmas-373.webp', own: '#a9cfc6' },
-  { key: 'squishy', hidden: true, label: 'Squishy', note: 'Red glitter jelly. Squashes when pressed.', art: 'squishy', live: 'rodo-squishy-640.webp', portrait: 'rodo-squishy-373.webp', own: '#8e1b2b' },
-  { key: 'cupcake', hidden: true, label: 'Cupcake', note: 'Mint frosting on a cupcake.', art: 'cupcake', live: 'rodo-cupcake-640.webp', portrait: 'rodo-cupcake-373.webp', own: '#9fd3c9' },
-];
-const RODO_COLORS = [['mint', '#8fc7bd'], ['sky', '#9cc4e8'], ['lavender', '#bba8e0'], ['blush', '#f2b2c6'], ['peach', '#f6c09a'], ['butter', '#f1dd8a'], ['pine', '#5f9a78'], ['berry', '#d24a4a'], ['cocoa', '#8a6650'], ['charcoal', '#55595e']];
-let RT = null; // the live Rodo choice (read by the chat header); the look page was removed 2026-12-17
-const rodoChar = key => RODO_CHARS.find(c => c.key === key) || RODO_CHARS[0];
-// The finished pictures for a choice: the character's own files, or recoloured copies (blob URLs, cached by rodo-character.js).
-async function rodoPictures(sel) {
-  const c = rodoChar(sel.character), live = RODO_AT + c.live, portrait = RODO_AT + c.portrait;
-  if (!sel.color) return { live, portrait };
-  const [l, p] = await Promise.all([window.Rodo.tintURL(live, sel.color, window.Rodo.tintSpec(c.art)), window.Rodo.tintURL(portrait, sel.color, window.Rodo.tintSpec(c.portraitArt || c.art))]);
-  return { live: l, portrait: p };
-}
 /* ---------- Home feed (server/admin-feed.js): what happened across the platform, as cards ----------
    Close a card with ×; closed cards wait behind the "Closed" button at the top right and can come back. */
 let FEED = null, feedLoading = false;
@@ -1127,8 +1108,8 @@ const ctx = {
   rodoSeat, inviteSheet, reload: () => load(), newClient: t => newClientSheet(t), entityCard, deleteOnboarding,
   // Open Rodo's panel and ask him something (e.g. from a client's sheet).
   askRodo: text => { closeDialog(); if (tab() !== 'home') minimise(); setTimeout(() => { const box = $('rc-input'); if (box) { box.value = text; $('rc-form').requestSubmit(); } }); },
-  rodoLive: async () => { const t = RT || await api('/api/admin/rodo'); const pics = await rodoPictures({ character: t.character, color: t.color }); return { art: rodoChar(t.character).art, picture: pics.live, color: t.color || null }; },
-  rodoPortrait: async () => { const t = RT || await api('/api/admin/rodo'); return (await rodoPictures({ character: t.character, color: t.color })).portrait; }, download: (name, content, type = 'text/plain;charset=utf-8') => {
+  rodoLive: async () => ({ art: 'round', picture: null, color: null }),
+  rodoPortrait: async () => RODO_AT + 'rodo-round-small.svg', download: (name, content, type = 'text/plain;charset=utf-8') => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type }));
     a.download = name; document.body.append(a); a.click(); a.remove();
@@ -1148,21 +1129,20 @@ async function sessionClock() {
   } catch { /* the next request shows sign-in if the session is gone */ }
 }
 
-/* Rodo in the chat header and on the phone sign-in: the standing Rodo (rodo-character.js), still
-   except for his blink. Returns the Rodo. */
+/* Rodo in the chat header and on the phone sign-in: the magic round (rodo-character.js). Returns the Rodo. */
 function rodoSeat(box, { color = null, ...o } = {}) {
   box.innerHTML = ''; box.classList.remove('rodo-seat');
-  return new window.Rodo(box, { art: 'hd', ...(color ? { color } : { picture: RODO_AT + 'rodo-bunny-live.webp' }), width: box.clientWidth, floor: false, ...o });
+  return new window.Rodo(box, { width: box.clientWidth, ...o });
 }
 
-/* Phone sign-in: Rodo on the top edge of the sheet; he only blinks. Stopped once signed in. */
+/* Phone sign-in: Rodo, the magic round, on the top edge of the sheet. Stopped once signed in. */
 let CAST = [];
 function castStart() {
   castStop();
   const box = document.querySelector('.adm-login-cast');
   if (!box || typeof window.Rodo !== 'function' || box.dataset.still !== undefined || !matchMedia('(max-width:640px)').matches) return;
   box.innerHTML = '';
-  CAST.push(new window.Rodo(box, { art: 'hd', picture: RODO_AT + 'rodo-bunny-live.webp', width: box.clientWidth, floor: false, rim: false, snow: false, follow: false, idle: false }));
+  CAST.push(new window.Rodo(box, { width: box.clientWidth }));
 }
 function castStop() { for (const r of CAST) r.destroy(); CAST = []; }
 
