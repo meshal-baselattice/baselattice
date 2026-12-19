@@ -53,6 +53,8 @@
     if (f.type === 'date') return A.date(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
     if (f.type === 'image') return 'Photo';
+    if (f.type === 'file') return v?.name || 'Document';
+    if (f.type === 'lines') return Array.isArray(v) ? `${v.length} ${v.length === 1 ? 'item' : 'items'}` : '';
     if (f.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(f.ref)) : ''; }
     return String(v);
   }
@@ -355,6 +357,19 @@
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     else if (f.type === 'yesno') return `<label class="mf-check"><input type="checkbox" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><span>${esc(f.label)}</span>${help}</label>`;
     else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
+    else if (f.type === 'lines') {
+      const cols = f.columns || [], rows = Array.isArray(v) && v.length ? v : [{}];
+      const cellOf = (c, row, i) => {
+        const cv = row?.[c.key], name = `data-line="${esc(f.key)}" data-row="${i}" data-col="${esc(c.key)}"`;
+        if (c.formula) return `<input type="text" readonly value="${esc(cv == null ? '' : show(c, cv, null))}" placeholder="On save" aria-label="${esc(c.label)}">`;
+        if (c.type === 'ref') { const t = findEntity(c.ref), [m, e] = c.ref.split('.'); return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === cv ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
+        if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+        const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
+        return `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
+      };
+      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}"><table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td>${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="ws-btn ghost" data-mf-line-del="${i}" aria-label="Remove row">×</button></td></tr>`).join('')}</tbody></table><button type="button" class="ws-btn ghost" data-mf-line-add>Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
+    }
+    else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     return `<div class="mf-field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="ws-small">(optional)</span>'}</label>${el}${help}</div>`;
@@ -420,8 +435,17 @@
       return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a], rec);
     };
     const sub = line => esc(line).replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => esc(value(p)) || '<span class="mf-blank">________</span>');
+    const table = key => {
+      const f = e.fields.find(x => x.key === key && x.type === 'lines');
+      if (!f) return null;
+      const rows = Array.isArray(rec.values?.[key]) ? rec.values[key] : [], cols = f.columns || [];
+      const cellText = (c, row) => { const v = row?.[c.key]; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
+      return `<table class="mf-doc-lines"><thead><tr>${cols.map(c => `<th${['number', 'money'].includes(c.type) ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td${['number', 'money'].includes(c.type) ? ' class="num"' : ''}>${esc(cellText(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    };
     return template.split(/\n{2,}/).map(block => {
       const t = block.trim();
+      const only = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/.exec(t), lines = only && table(only[1]);
+      if (lines) return lines;
       if (t.startsWith('# ')) return `<h1>${sub(t.slice(2))}</h1>`;
       if (t.startsWith('## ')) return `<h2>${sub(t.slice(3))}</h2>`;
       return `<p>${t.split('\n').map(sub).join('<br>')}</p>`;
@@ -506,6 +530,36 @@
     main.querySelector('#mf-text')?.addEventListener('input', ev => setChange(ev.target.value));
     const formEl = main.querySelector('#mf-form');
     // A photo is made smaller here, saved on its own, and the field keeps its id.
+    // Lines: add a row (a copy of the last, emptied) or take one away.
+    formEl?.addEventListener('click', ev => {
+      const add = ev.target.closest?.('[data-mf-line-add]'), del = ev.target.closest?.('[data-mf-line-del]');
+      if (!add && !del) return;
+      const box = (add || del).closest('.mf-lines'), body = box.querySelector('tbody');
+      if (add) {
+        if (body.rows.length >= 100) return A.toast('One record holds up to 100 rows.');
+        const row = body.rows[body.rows.length - 1].cloneNode(true), i = body.rows.length;
+        row.querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.dataset.row) x.dataset.row = i; });
+        row.querySelector('[data-mf-line-del]').dataset.mfLineDel = i;
+        body.appendChild(row);
+      } else if (body.rows.length > 1) del.closest('tr').remove();
+      else del.closest('tr').querySelectorAll('input, select').forEach(x => { x.value = ''; });
+    });
+    // A document goes up as it is (any kind, up to 3 MB); the field keeps its id and name.
+    formEl?.addEventListener('change', async ev => {
+      const input = ev.target.closest?.('[data-mf-doc]');
+      const file = input?.files?.[0];
+      if (!file) return;
+      const box = input.closest('.mf-file'), hidden = formEl.elements[input.dataset.mfDoc];
+      try {
+        if (file.size > 3e6) throw new Error('That file is over 3 MB. Please choose a smaller one.');
+        const r = await fetch('/api/ws/made/file', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-File-Type': file.type || 'application/octet-stream' }, body: file });
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(out.error || 'That file could not be added. Please try again.');
+        hidden.value = JSON.stringify(out.file);
+        box.querySelector('a')?.remove();
+        box.insertAdjacentHTML('afterbegin', `<a href="/api/ws/made/file/${esc(out.file.id)}" target="_blank" rel="noopener">${esc(out.file.name)}</a>`);
+      } catch (e) { A.toast(e?.message || 'That file could not be added. Please try again.'); input.value = ''; }
+    });
     formEl?.addEventListener('change', async ev => {
       const input = ev.target.closest?.('[data-mf-img]');
       const file = input?.files?.[0];
@@ -531,6 +585,19 @@
       for (const f of en.fields) {
         const el = formEl.elements[f.key];
         if (!el) continue;
+        if (f.type === 'file') { try { values[f.key] = el.value ? JSON.parse(el.value) : null; } catch { values[f.key] = null; } continue; }
+        if (f.type === 'lines') {
+          // The rows as typed; worked-out columns are left to the server.
+          const box = formEl.querySelector(`[data-mf-lines="${CSS.escape(f.key)}"]`), rows = [];
+          box?.querySelectorAll('tbody tr').forEach((tr, i) => {
+            const row = {};
+            tr.querySelectorAll('[data-col]').forEach(inp => { const c = f.columns.find(x => x.key === inp.dataset.col); if (!c || inp.value === '') return; row[c.key] = ['number', 'money'].includes(c.type) ? Number(inp.value) : inp.value; });
+            if (Object.keys(row).length) rows.push(row);
+            void i;
+          });
+          values[f.key] = rows;
+          continue;
+        }
         values[f.key] = f.type === 'yesno' ? el.checked : f.type === 'number' || f.type === 'money' ? (el.value === '' ? null : Number(el.value)) : el.value.trim() || null;
       }
       const rec = editing === 'new' ? null : byId(editing);
