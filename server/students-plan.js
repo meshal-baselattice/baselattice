@@ -1,18 +1,22 @@
 /* STUDENTS module: what the programme is. Plain data, read by the portal and the admin.
    - TRACKS: the three areas a student works in, each with what it is for and the log it keeps
      (QA → bugs, Content → reels, Tech → notes).
-   - DAY: the daily rhythm (clock in, standup with Rodo, lunch, end-of-day note by 4:30).
+   - DAY: the daily rhythm (10:00 to 18:00: clock in, standup with Rodo, lunch 13:00–14:00,
+     end-of-day note by 17:30) and the rest reminders the Today page shows.
    - WEEK_ONE: the first week's tasks per area, day by day. The admin can add, edit or remove tasks
      for each student; these are only the starting point copied in when the student is invited. */
 
 export const TIME_ZONE = 'Asia/Dubai';
 export const DAY = {
-  start: '09:00', end: '17:30', lunchMinutes: 60, eodDue: '16:30',
+  start: '10:00', end: '18:00', lunchMinutes: 60, lunchAt: '13:00', eodDue: '17:30',
+  /* Rest: the Today page reminds the student to take a short screen break after this many minutes
+     of work without one, and to take the full lunch hour away from the screen. */
+  breakEvery: 90, breakMinutes: 5,
   steps: [
     { key: 'clock_in', label: 'Clock in', detail: 'When you start work.' },
     { key: 'standup', label: 'Standup with Rodo', detail: 'What you did yesterday, what you will do today, anything blocking you.' },
-    { key: 'lunch', label: 'Lunch (1 hour)', detail: 'Clock out for lunch and back in when you return.' },
-    { key: 'eod', label: 'End-of-day note to Rodo', detail: 'What you did and what you learned today. Due by 4:30.' },
+    { key: 'lunch', label: 'Lunch (1 hour, from 13:00)', detail: 'Clock out for lunch and back in when you return. Step away from the screen: eat, walk, rest your eyes.' },
+    { key: 'eod', label: 'End-of-day note to Rodo', detail: 'What you did and what you learned today. Due by 17:30.' },
     { key: 'clock_out', label: 'Clock out', detail: 'When you finish.' },
   ],
 };
@@ -26,7 +30,7 @@ export const TRACKS = {
     role: 'Software QA Intern', day_rate_inr: 1500,
     skills: ['Manual testing of a web product and an AI assistant, end to end', 'Writing clear, repeatable bug reports', 'Checking AI answers for accuracy, gaps and made-up facts', 'Cross-browser and edge-case testing', 'Working in daily standups with an AI teammate'],
     purpose: 'Check all of BaseLattice the way a real business owner would use it: the website, the sign-up and interview with Rodo, the plan Rodo writes, the workspace and this portal. Find what breaks, confuses or gives a wrong answer, and report each bug clearly enough that a developer can repeat it.',
-    outcome: 'By Friday: a test checklist covering every page, at least 15 clear bug reports, Rodo’s answers checked for two businesses, and your top 10 bugs ranked.',
+    outcome: 'By day 4: your own test business onboarded with its modules switched on, at least 15 clear bug reports, your top 5 ranked, and two business briefs checked module by module (made, partly made or missing).',
     log: {
       kind: 'bug', label: 'Bugs', one: 'bug', add: 'Report a bug',
       fields: [
@@ -120,18 +124,43 @@ const videosDay = track => [
   { day: 2, title: 'Watch onboarding videos 5–7', detail: 'The Rodo journey: onboarding, expert Rodo, and living with Rodo. Tell Rodo what you understood after each.' },
   { day: 3, title: 'Watch onboarding videos 8–10', detail: 'Business basics: P&L, cash flow and growth numbers. The businesses we serve live by these.' },
 ];
+/* QA, days 1–4 (Dec 2026): videos and a business of their own, a free testing day, then a new
+   business brief each day. Each task has a time block (at) inside the 10:00–18:00 day, with lunch
+   13:00–14:00 kept free. A test business is made with "Get my onboarding link" on the Today page
+   (POST /api/student/businesses), so no one waits for the team. */
+const LINK = 'On the Today page, under Test businesses, type the business name and press "Get my onboarding link". The link opens the same sign-up a real owner gets.';
+const BUG_RULE = 'Report every problem as a bug as soon as you see it: broken, slow, confusing, or a wrong or made-up answer from Rodo.';
+const brief = ({ name, about, owner, pains, modules }) => `You are ${owner}, the owner of ${name}. ${about}\nWhat goes wrong today: ${pains}\nAsk Rodo for these modules:\n${modules.map((m, i) => `${i + 1}. ${m}`).join('\n')}`;
+const BRIEF_A = {
+  name: 'Al Noor Fresh Produce', owner: 'Karim',
+  about: 'A wholesale fruit and vegetable supplier in Sharjah: 12 staff, 3 delivery vans, about 60 restaurants and grocery shops as customers, most of them paying on 30 days credit. Karim buys every morning at the Dubai market, and the stock spoils in 3 to 5 days.',
+  pains: 'customers pay late and nobody knows who owes what, drivers miss deliveries, and too much stock is thrown away.',
+  modules: ['Customers and credit: each customer’s credit limit, payment terms, what they owe and how late they are.', 'Orders and deliveries: each order, its customer, the van and driver, and whether it was delivered and when.', 'Stock and waste: what came in today, what is left, and what was thrown away and what it cost.'],
+};
+const BRIEF_B = {
+  name: 'Sparkle Home Cleaning', owner: 'Priya',
+  about: 'A home cleaning company in Dubai: 25 cleaners in teams of two, about 40 jobs a day in flats and villas, priced by the size of the home and extras (oven, windows, balcony). No stock to speak of: the business is people and time.',
+  pains: 'jobs are double-booked, teams arrive late or at the wrong address, quotes are written on WhatsApp and forgotten, and nobody knows each cleaner’s hours at the end of the month.',
+  modules: ['Bookings: client, address, date and time, which team, and done or not.', 'Staff and shifts: each cleaner, their team, their working days and hours worked.', 'Quotes: a price from the home size and extras, sent, accepted or not, and turned into a booking.'],
+};
+const briefDay = (day, b, compare) => [
+  { day, at: '10:15–10:45', title: `Read today’s brief: ${b.name}`, detail: `${brief(b)}\n\nBefore you start, write down for each module what you expect to see (the fields, the lists, the buttons). Keep it in a Google Doc. Done when: your expectations are written for all 3 modules.` },
+  { day, at: '10:45–13:00', title: `Onboard as ${b.name} and ask for the 3 modules`, detail: `${LINK} Name it "${b.name}". In the interview, be ${b.owner}: describe the business and what goes wrong in your own words, with real-sounding numbers, and ask clearly for the 3 modules. Done when: the plan is confirmed and Rodo has made modules in Made for you.` },
+  { day, at: '14:00–16:00', title: 'Check each module against the brief', detail: `For each of the 3 modules: did Rodo make it? Does it have what ${b.owner} needs? Switch it on, add 5 real-looking records and try every button. Anything missing or wrong is a bug; so is anything Rodo built or said that ${b.owner} never asked for. Done when: in your Google Doc each module is marked made, partly made or missing, with the bug titles next to it.` },
+  { day, at: '16:00–17:15', title: `Run a busy day as ${b.owner}`, detail: `${b.name === BRIEF_A.name ? 'A customer pays half of what they owe, a delivery fails, 20 kg of tomatoes go bad.' : 'A client moves a booking to tomorrow, a cleaner is off sick, a quote is accepted.'} Record each one in the modules, then ask Rodo in the chat about it (for example: who owes the most? what changed today?). Check every answer against your own records; a wrong answer is a bug, at least Medium.${compare ? ' In your end-of-day note, say which business Rodo served better, yesterday’s or today’s, and why.' : ''}` },
+];
 export const WEEK_ONE = {
   qa: [
-    ...videosDay('qa'),
-    { day: 1, title: 'Write the test checklist', detail: 'Open every page of baselattice.com, the sign-up at /start and this portal. In a Google Sheet, list each page and each thing you can do on it (one row each). Done when: at least 40 rows. Put the link in your end-of-day note.' },
-    { day: 1, title: 'Check the website, page by page', detail: 'Click every link and button on baselattice.com in Chrome on a computer. Report anything broken, slow or confusing as a bug. Done when: every website row in your checklist is ticked.' },
-    { day: 2, title: 'Sign up as a pretend café and finish the interview with Rodo', detail: 'Start the business name with "TEST –" (for example "TEST – BeanBox Café") so the team can tell it apart. Answer as the owner would, with real-sounding numbers. Never use your own or anyone’s real personal details. Done when: the interview is finished and every bug or confusing moment is reported.' },
-    { day: 3, title: 'Check Rodo’s answers against what you said', detail: 'Read the plan Rodo wrote. Mark each point: right, wrong, missing, or made up (Rodo said something you never told it). Report each wrong or made-up point as a bug, severity at least Medium.' },
-    { day: 3, title: 'Do it again as a service business', detail: 'Sign up as "TEST – Fade Room barbers" (bookings and staff, no stock). Do the questions fit a service? Report what does not.' },
-    { day: 4, title: 'Use the workspace for a full day of business, and try to break it', detail: 'Add orders, customers and stock. Then: empty fields, very long text, emoji, Arabic text, the back button, two tabs at once, a slow network (Chrome DevTools → Network → Slow 4G). Done when: every workspace row in your checklist is ticked.' },
-    { day: 4, title: 'Test this portal', detail: 'Clock in and out, standup, videos, tasks, your log. Anything wrong here is a bug too.' },
-    { day: 5, title: 'Repeat the main path on Safari and on a phone', detail: 'Website and sign-up on Safari and on a phone (the portal itself is computer only). Then re-check every bug you reported this week: still there? Update it.' },
-    { day: 5, title: 'Rank your top 10 bugs', detail: 'The 10 that hurt a real owner most, worst first, one line each on why. Put them in your end-of-day note.' },
+    { day: 1, at: '10:15–13:00', title: 'Watch all the onboarding videos', detail: 'Start with video 1 and your QA training, then the rest in order. After each one, tell Rodo what you understood; the next video opens after that. While you watch, write down 5 things BaseLattice promises an owner: you will check them this afternoon. Done when: every video is ticked in Onboarding.' },
+    { day: 1, at: '14:00–14:15', title: 'Get your first onboarding link', detail: `${LINK} Done when: the sign-up page opens.` },
+    { day: 1, at: '14:15–15:30', title: 'Onboard as a business you know', detail: 'Choose a real kind of business you know well (a family shop, a café you visit, a tailor, a pharmacy) and answer Rodo’s interview as its owner, with real-sounding numbers. Use a made-up owner name; never use anyone else’s real details. Done when: the interview is finished and Rodo’s plan is on screen.' },
+    { day: 1, at: '15:30–17:00', title: 'Create your modules', detail: 'Read the plan and confirm it. In the workspace, open Made for you: review each module Rodo made and switch it on. Then ask Rodo in the chat for one more module the business needs. Add 3 real-looking records to each module. Check the 5 promises you wrote down this morning: kept or not? Done when: at least 2 modules are on and have records.' },
+    { day: 1, at: '17:00–17:30', title: 'Tidy today’s bugs', detail: `${BUG_RULE} Before your end-of-day note, read each bug again: clear steps, what you expected, what happened, how bad it is. Done when: at least 5 bugs in your log.` },
+    { day: 2, at: '10:15–13:00', title: 'Free testing: choose what to break', detail: `Today you decide what to test. Ideas: sign up as a very different business (a gym, a garage, a clinic); give Rodo vague, contradicting or very long answers; try emoji, Arabic, the back button, two tabs at once, a slow network (Chrome DevTools → Network → Slow 4G); the Tasks, Money and Team pages; this portal; the iPhone app if you have one. Get a new onboarding link whenever you need one. ${BUG_RULE}` },
+    { day: 2, at: '14:00–16:30', title: 'Go deep where you found the most', detail: 'Take the part with the most problems this morning and test all of it: every button, every field, every message, every way in and out. Done when: every bug you reported has steps a developer can repeat.' },
+    { day: 2, at: '16:30–17:15', title: 'Re-check day 1 and rank your top 5', detail: 'Repeat each bug from day 1: still there? Update it. Then list the 5 bugs that would hurt a real owner most, worst first, in your end-of-day note. Done when: at least 15 bugs in your log in total.' },
+    ...briefDay(3, BRIEF_A, false),
+    ...briefDay(4, BRIEF_B, true),
   ],
   content: [
     ...videosDay('content'),
@@ -164,12 +193,15 @@ export const WEEK_ONE = {
    planned up to today. Each key is stored on the task (plan_key), so a task is never given twice. */
 export const NEXT_TASKS = {
   qa: [
+    { key: 'qa-brief-garage', title: 'New business: Corner Garage', detail: `${brief({ name: 'Corner Garage', owner: 'Faisal', about: 'A car repair garage with 6 mechanics and 4 bays, about 15 cars a day, parts bought from 3 suppliers.', pains: 'cars wait because a part was never ordered, customers call to ask if their car is ready, and nobody reminds them about their next service.', modules: ['Job cards: the car, the work, the mechanic, the parts used, and ready or not.', 'Parts stock: what is on the shelf, what is low, and what is on order from which supplier.', 'Service reminders: each customer’s car and when its next service is due.'] })}\n\n${LINK} Then do what you did on day 3: expectations first, onboard, check each module, run a busy day.` },
     { key: 'qa-retest', title: 'Re-test every bug marked Fixed', detail: 'Repeat its steps. Still broken? Say so in the bug and set it back. Done when: every Fixed bug is checked.' },
-    { key: 'qa-app', title: 'Test the iPhone app (if you have an iPhone)', detail: 'Sign in to the same TEST business. Compare each screen with the web. If you have no iPhone, test the website on the smallest phone you can find.' },
-    { key: 'qa-third', title: 'A third business: a garage', detail: 'Sign up as "TEST – Corner Garage" (parts stock and repair jobs). Check the interview and the plan as before.' },
+    { key: 'qa-brief-print', title: 'New business: Inkline Printing', detail: `${brief({ name: 'Inkline Printing', owner: 'Sara', about: 'A print shop making business cards, banners and menus for about 200 companies, with 2 designers and 3 machines.', pains: 'customers approve the wrong proof, paper runs out mid-job, and big companies pay 60 days late.', modules: ['Print orders and proofs: each job, its proof, approved or not, and its due date.', 'Paper and ink stock: what is left and what to reorder.', 'Company clients and credit: each company, its credit limit and what it owes.'] })}\n\n${LINK} Same steps as day 3.` },
     { key: 'qa-ai-set', title: 'Build a set of 20 tricky owner answers', detail: 'Answers that could confuse Rodo: vague, contradicting, very long, in another language, with typos. Try each in an interview and note how Rodo copes.' },
+    { key: 'qa-brief-events', title: 'New business: Desert Moon Events', detail: `${brief({ name: 'Desert Moon Events', owner: 'Omar', about: 'An events company running weddings and company dinners, about 8 events a month, working with caterers, florists and sound suppliers.', pains: 'clients pay a deposit and the rest is forgotten, supplier quotes are lost in email, and two events once booked the same venue.', modules: ['Events and bookings: each event, its date, venue, client and status.', 'Supplier quotes: each supplier’s quote per event, and which one was chosen.', 'Payments in parts: deposit, second payment and final payment for each event, and what is still due.'] })}\n\n${LINK} Same steps as day 3.` },
+    { key: 'qa-app', title: 'Test the iPhone app (if you have an iPhone)', detail: 'Sign in to one of your test businesses. Compare each screen with the web. If you have no iPhone, test the website on the smallest phone you can find.' },
+    { key: 'qa-brief-gym', title: 'New business: FitHub Gym', detail: `${brief({ name: 'FitHub Gym', owner: 'Lina', about: 'A neighbourhood gym with 400 members, 6 trainers and 30 classes a week.', pains: 'memberships run out and nobody calls the member, classes are overbooked, and trainers argue about their commission.', modules: ['Memberships and renewals: each member, their plan, and when it ends.', 'Class timetable and attendance: each class, its trainer, who booked and who came.', 'Trainer commission: personal-training sessions per trainer and what they earned this month.'] })}\n\n${LINK} Same steps as day 3.` },
     { key: 'qa-access', title: 'Keyboard and readability check', detail: 'Use the website and sign-up with the keyboard only (Tab, Enter). Zoom to 200%. Report anything you cannot reach or read.' },
-    { key: 'qa-regress', title: 'Turn your checklist into a regression list', detail: 'Mark the 25 rows that must be checked before every release, with the expected result for each.' },
+    { key: 'qa-regress', title: 'Turn what you tested into a regression list', detail: 'The 25 checks that must pass before every release, each with the expected result.' },
   ],
   content: [
     { key: 'ct-reel2', title: 'Make reel draft 2 from your next-best script', detail: 'Use what the team said about reel 1. Share the link in your end-of-day note.' },

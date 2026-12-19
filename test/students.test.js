@@ -58,7 +58,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s(`/api/student/invite?token=${token}`)).status, 404, 'the replaced link no longer works');
   const look = (await s(`/api/student/invite?token=${token2}`)).body;
   assert.equal(look.email, 'sam@example.com');
-  assert.equal(look.start_time, '09:00');
+  assert.equal(look.start_time, '10:00', 'the day runs 10:00–18:00');
 
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short' })).status, 400);
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: later, end_date: today, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 400, 'end before join');
@@ -392,4 +392,35 @@ test('students: the admin deletes a student and everything stored for them', asy
   assert.deepEqual((await a(`/api/admin/students/${inv2.student.id}`, { confirm: 'unused@example.com' }, 'DELETE')).body, { ok: true });
   assert.equal((await s(`/api/student/invite?token=${encodeURIComponent(token2)}`)).status, 404, 'the invite link no longer opens');
   assert.equal(await store.studentsKV.get('STUDENT_LINK', store.sha256(token2)), null);
+});
+
+test('students: "Get my onboarding link" makes a one-use owner sign-up, named TEST, capped per day', async () => {
+  const a = client(MAC, '198.51.100.60');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'biz@example.com', name: 'Bea', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.61');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password' })).status, 200);
+
+  let me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.businesses, []);
+  assert.ok(me.tasks.some(t => t.day === 3 && /Al Noor Fresh Produce/.test(t.title) && t.at), 'day 3 is a business brief with a time block');
+  assert.ok(me.tasks.some(t => t.day === 4 && /Sparkle Home Cleaning/.test(t.title)), 'day 4 is another business');
+  assert.equal(me.rhythm.start, '10:00');
+  assert.equal(me.rhythm.lunchAt, '13:00');
+
+  assert.equal((await s('/api/student/businesses', { name: '  ' })).status, 400);
+  const r = (await s('/api/student/businesses', { name: 'test - Al Noor Fresh Produce' })).body.business;
+  assert.equal(r.business, 'TEST – Al Noor Fresh Produce', 'one TEST prefix, never two');
+  assert.match(r.link, /\/start\?code=/);
+  const code = new URL(r.link).searchParams.get('code');
+  const check = await fetch(`${base}/api/invite/check?code=${code}`, { headers: { 'User-Agent': MAC } });
+  assert.equal(check.status, 200, 'the code works on the owner sign-up');
+
+  me = (await s('/api/student/me')).body;
+  assert.equal(me.businesses.length, 1);
+  assert.equal(me.businesses[0].started, false);
+  await s('/api/student/businesses', { name: 'Two' });
+  await s('/api/student/businesses', { name: 'Three' });
+  assert.equal((await s('/api/student/businesses', { name: 'Four' })).status, 429, 'at most 3 a day');
+  assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
 });

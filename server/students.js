@@ -1,8 +1,9 @@
 /* STUDENTS module: the students portal (students.baselattice.com) and the data behind it.
    The admin invites a student by email (server/admin-students.js). The single-use link opens the
    portal on a computer, where the student fills in their joining and end dates and daily hours and
-   chooses a password. Every day: clock in, standup with Rodo, lunch, end-of-day note by 4:30,
-   clock out. The portal also shows the week's plan and tasks, the onboarding videos, the reading
+   chooses a password. Every day (10:00–18:00): clock in, standup with Rodo, lunch 13:00–14:00,
+   end-of-day note by 17:30, clock out. A QA student makes test businesses on their own with
+   "Get my onboarding link" (makeTestBusiness: a real one-use invite to /start, capped per day). The portal also shows the week's plan and tasks, the onboarding videos, the reading
    documents (students-readings.js) and the student's log (bugs for QA, reels for Content, notes for Tech).
 
    Desktop only: every /api/student request from a phone or tablet is refused (desktopOnly), and the
@@ -18,6 +19,7 @@
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
+     ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
    Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
@@ -197,14 +199,14 @@ export async function clock(id, action) {
 }
 
 /* ---------- tasks ---------- */
-const TASK_FIELDS = { title: 200, detail: 2000 };
+const TASK_FIELDS = { title: 200, detail: 2000, at: 20 };
 export async function putTask(id, t) {
-  const task = { id: t.id || newId(), day: Math.max(1, Math.min(400, Math.floor(Number(t.day) || 1))), title: text(t.title, 200), detail: text(t.detail, 2000), source: t.source || 'admin', created_at: t.created_at || nowIso(), ...(t.done_at && { done_at: t.done_at }), ...(t.plan_key && { plan_key: text(t.plan_key, 60) }) };
+  const task = { id: t.id || newId(), day: Math.max(1, Math.min(400, Math.floor(Number(t.day) || 1))), title: text(t.title, 200), detail: text(t.detail, 2000), ...(t.at && { at: text(t.at, 20) }), source: t.source || 'admin', created_at: t.created_at || nowIso(), ...(t.done_at && { done_at: t.done_at }), ...(t.plan_key && { plan_key: text(t.plan_key, 60) }) };
   if (!task.title) fail(400, 'Give the task a title.');
   await kv.put({ pk: `ST#${id}`, sk: `TASK#${task.id}`, ...task });
   return task;
 }
-export const listTasks = async id => (await kv.query(`ST#${id}`, { begins: 'TASK#', consistent: true })).map(strip).sort((a, b) => a.day - b.day || a.created_at.localeCompare(b.created_at));
+export const listTasks = async id => (await kv.query(`ST#${id}`, { begins: 'TASK#', consistent: true })).map(strip).sort((a, b) => a.day - b.day || (a.at || '99').localeCompare(b.at || '99') || a.created_at.localeCompare(b.created_at));
 export async function getTask(id, tid) { return /^[a-z0-9]{8,40}$/.test(tid) ? strip(await kv.get(`ST#${id}`, `TASK#${tid}`, { consistent: true })) : null; }
 export async function editTask(id, tid, b) {
   const t = await getTask(id, tid);
@@ -227,6 +229,36 @@ export async function nextTask(s) {
   const next = (NEXT_TASKS[s.track] || []).find(t => !had.has(t.key));
   if (!next) fail(404, 'Rodo has no more tasks in the list. Say what you would like to work on in your end-of-day note, and the team will add more.');
   return putTask(s.id, { title: next.title, detail: next.detail, day: pday, source: 'rodo', plan_key: next.key });
+}
+
+/* ---------- test businesses: "Get my onboarding link" ----------
+   A student makes a real one-use invite to the owner sign-up (/start?code=…), the same kind the
+   admin makes, without waiting for the team. The name always starts with "TEST – " so the team can
+   tell test businesses apart, and each invite carries an AI budget, so testing cannot run up cost.
+   No email: the link shows in the portal. */
+export const BIZ_PER_DAY = 3, BIZ_BUDGET_USD = 3, BIZ_DAYS = 14;
+export const listBusinesses = async id => (await kv.query(`ST#${id}`, { begins: 'BIZ#', consistent: true })).map(strip).sort((a, b) => b.created_at.localeCompare(a.created_at));
+const ownerSite = req => (config.publicUrl || baseUrl(req)).replace(/\/$/, '');
+export async function makeTestBusiness(req, s, name) {
+  name = text(name, 100).replace(/^\s*test\s*[–—-]\s*/i, '');
+  if (!name) fail(400, 'Type the business name first.');
+  const today = localDate(), mine = await listBusinesses(s.id);
+  if (mine.filter(b => b.date === today).length >= BIZ_PER_DAY) fail(429, `You have made ${BIZ_PER_DAY} test businesses today. Keep testing the ones you have; you can make more tomorrow.`);
+  const business = `TEST – ${name}`;
+  const inv = await store.createInvite({
+    label: business, budget_usd: BIZ_BUDGET_USD, max_sessions: 1, expires_at: new Date(Date.now() + BIZ_DAYS * 864e5).toISOString(),
+    request_id: null, email: null, theme: 'request', student_id: s.id, student_name: s.name || s.email,
+  });
+  const row = { code: inv.code, business, link: `${ownerSite(req)}/start?code=${encodeURIComponent(inv.code)}`, date: today, created_at: nowIso(), expires_at: inv.expires_at };
+  await kv.put({ pk: `ST#${s.id}`, sk: `BIZ#${inv.code}`, ...row });
+  return row;
+}
+/* Has the owner sign-up been started with each link? Read from the invite itself. */
+async function businessesWithState(id) {
+  return Promise.all((await listBusinesses(id)).map(async b => {
+    const inv = await store.getInvite(b.code).catch(() => null);
+    return { ...b, started: !!inv && inv.used_sessions > 0, expired: !inv || inv.revoked || Date.parse(inv.expires_at) <= Date.now() };
+  }));
 }
 
 /* ---------- log: bugs, reels, tech notes ---------- */
@@ -352,7 +384,7 @@ This week's goal: ${t.outcome}
 ${mode === 'standup' ? 'In the standup, help them pick today’s most important task first and say what “done” looks like for it. If they say they will finish early, tell them to press “Next task from Rodo” on the Today page when every task is ticked.\n' : ''}How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
 Cover these, in order: ${Object.values(m.fields).join('; ')}.
 When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words (an empty blocker becomes "None"). Until then done is false and every summary field is an empty string.
-${mode === 'eod' ? 'The end-of-day note is due by 4:30 pm. Encourage them to name what they learned, not only what they did.' : ''}
+${mode === 'eod' ? 'The end-of-day note is due by ${DAY.eodDue}. Encourage them to name what they learned, not only what they did.' : ''}
 
 Their tasks today (programme day ${ctx.day || '—'}):
 ${ctx.tasks || '(none planned)'}
@@ -422,7 +454,7 @@ export async function submitChat(s, mode, summary = {}) {
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
   const date = localDate();
-  const [today, days, tasks, logs, progress, media, checks] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id)]);
+  const [today, days, tasks, logs, progress, media, checks, businesses] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id)]);
   const pday = programmeDay(s.join_date, date);
   return {
     student: publicStudent(s), track: TRACKS[s.track], tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name }])),
@@ -431,7 +463,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -524,6 +556,8 @@ export function installStudentRoutes({ app }) {
     return { task: await editTask(req.student.id, t.id, allowed) };
   }));
 
+  app.post('/api/student/businesses', needStudent, send(async req => ({ business: await makeTestBusiness(req, req.student, req.body?.name) })));
+
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
   app.post('/api/student/logs/:lid', needStudent, send(async req => {
     const l = await getLog(req.student.id, req.params.lid);
@@ -591,7 +625,7 @@ export function readProfile(b, { required, current = {} }) {
   }
   for (const k of ['start_time', 'end_time']) {
     if (!(k in b) && !required) continue;
-    if (!TIME.test(String(b[k] || ''))) fail(400, k === 'start_time' ? 'Enter a starting time (for example 09:00).' : 'Enter a finishing time (for example 17:30).');
+    if (!TIME.test(String(b[k] || ''))) fail(400, k === 'start_time' ? 'Enter a starting time (for example 10:00).' : 'Enter a finishing time (for example 18:00).');
     set[k] = b[k];
   }
   const join = set.join_date ?? current.join_date, end = set.end_date ?? current.end_date;
