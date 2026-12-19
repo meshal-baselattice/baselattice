@@ -376,3 +376,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .vth.sm .vth-n{font-size:24px}
 .vth.sm .vth-k{font-size:10.5px;padding-right:0}
 @media (max-width:1100px){.rail{grid-auto-columns:calc((100% - 2 * 16px) / 3)}.hero-t{font-size:30px}.hero-s{display:none}}
+
+/* Task time blocks, test businesses, rest reminders */
+.t-at{display:inline-block;min-width:86px;margin-right:8px;font-size:12.5px;color:var(--wine);font-weight:600}
+.biz{list-style:none;margin:12px 0 0;padding:0}
+.biz li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line, #eee)}
+.biz li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.biz-a{display:flex;align-items:center;gap:10px;flex:none}
+.card.rest{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}
+.card.rest.warn{background:var(--warn-soft)}
+.card.rest.ok{background:var(--ok-soft)}
+.rest-b{display:flex;flex-direction:column;gap:2px}
+.biz-form{flex-wrap:wrap}
+.biz-form input{flex:1 1 100%}
