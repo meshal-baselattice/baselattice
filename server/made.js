@@ -51,27 +51,20 @@ const LIMITS = { modules: 8, entities: 4, fields: 16, options: 12, template: 600
 
 /* ---------- the spec ---------- */
 const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { description: `at most ${max} characters` }) });
-const FIELD_SCHEMA = { type: 'object', properties: {
-  key: str(30), label: str(40), type: { type: 'string', enum: FIELD_TYPES }, required: { type: 'boolean' }, list: { type: 'boolean' },
-  options: { type: 'array', items: str(30) }, ref: str(30), help: str(140),
-  number_format: str(40, { description: 'only on the record number field when the owner gave a pattern, else empty' }), number_reset: { type: 'string', enum: ['period', 'never'] },
-  fill_from: str(61, { description: '"<link field>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only: how the server works it out from this list\'s number and money fields (and sum(<lines field>.<column>)), else empty' }),
-  // Written as one JSON text, not nested objects: a nested column schema inside every field made the grammar too large
-  // for the AI service (400 "Schema is too complex"). cleanColumns parses and checks it like everything else.
-  columns: str(2000, { description: 'lines fields only: a JSON array of up to 8 columns, each {"key","label","type" (text, number, money, ref, select or date),"options":[...],"ref","fill_from","formula"}; every other field: ""' }),
-}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset', 'fill_from', 'formula', 'columns'], additionalProperties: false };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
-  fields: { type: 'array', items: FIELD_SCHEMA },
+  // One JSON text, not nested objects: the field objects repeated inside every entity of every module made the grammar
+  // too large for the AI service (400 "The compiled grammar is too large"). designSpec parses and checks it.
+  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns"} as the building blocks say' }),
   period: { type: 'object', properties: { on: { type: 'boolean' }, start: str(30), end: str(30), soon_days: { type: 'integer' }, active: str(24), soon: str(24), ended: str(24) }, required: ['on', 'start', 'end', 'soon_days', 'active', 'soon', 'ended'], additionalProperties: false },
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
   tiles: { type: 'array', items: { type: 'object', properties: { label: str(30), kind: { type: 'string', enum: ['count', 'sum'] }, field: str(30), where_field: str(30), where_op: { type: 'string', enum: ['is', 'is_not'] }, where_value: str(30) }, required: ['label', 'kind', 'field', 'where_field', 'where_op', 'where_value'], additionalProperties: false } },
 }, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
-  key: str(30), name: str(40), purpose: str(200), icon: { type: 'string', enum: ICONS }, why: str(240),
+  key: str(30), name: str(40), purpose: str(200), icon: str(10, { description: `one of ${ICONS.join(', ')}` }), why: str(240),
   entities: { type: 'array', items: ENTITY_SCHEMA },
-  needs: { type: 'array', items: { type: 'object', properties: { capability: { type: 'string', enum: [...CAPABILITIES.map(c => c.id), 'other'] }, what: str(160), essential: { type: 'boolean' } }, required: ['capability', 'what', 'essential'], additionalProperties: false } },
+  needs: { type: 'array', items: { type: 'object', properties: { capability: str(30, { description: 'a capability id from the list, or "other"' }), what: str(160), essential: { type: 'boolean' } }, required: ['capability', 'what', 'essential'], additionalProperties: false } },
   level_hint: { type: 'integer', description: 'your suggestion only (1 instant, 2 test, 3 review); the server decides' },
 }, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint'], additionalProperties: false };
 export const DESIGN_SCHEMA = { type: 'object', properties: {
@@ -80,10 +73,15 @@ export const DESIGN_SCHEMA = { type: 'object', properties: {
 }, required: ['intro', 'modules', 'cannot'], additionalProperties: false };
 
 /* A lines field's columns: like fields, kept small; copies and formulas stay inside the row. */
+/* Rodo writes an entity's fields and a lines field's columns as JSON text (see ENTITY_SCHEMA); older designs and the
+   mock hold real arrays. Anything that is not a list reads as none. */
+function jsonList(raw) {
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw.trim() || '[]'); } catch { return []; } }
+  return Array.isArray(raw) ? raw : [];
+}
 function cleanColumns(raw) {
-  if (typeof raw === 'string') { try { raw = JSON.parse(raw || '[]'); } catch { raw = []; } }
   const cols = [], seen = new Set();
-  for (const c of (Array.isArray(raw) ? raw : []).slice(0, 8)) {
+  for (const c of jsonList(raw).slice(0, 8)) {
     const ck = keyOf(c?.key || c?.label);
     if (!ck || seen.has(ck) || !LINE_TYPES.includes(c?.type) || !clip(c.label, 40)) continue;
     const options = c.type === 'select' ? [...new Set((Array.isArray(c.options) ? c.options : []).map(o => clip(o, 30)).filter(Boolean))].slice(0, LIMITS.options) : [];
@@ -114,7 +112,7 @@ export function designSpec(raw, others = []) {
       const ek = keyOf(e?.key || e?.name);
       if (!ek || eSeen.has(ek)) continue;
       const fields = [], fSeen = new Set();
-      for (const f of (Array.isArray(e.fields) ? e.fields : []).slice(0, LIMITS.fields)) {
+      for (const f of jsonList(e.fields).slice(0, LIMITS.fields)) {
         const fk = keyOf(f?.key || f?.label);
         if (!fk || fSeen.has(fk) || !FIELD_TYPES.includes(f?.type) || !clip(f.label, 40)) continue;
         const columns = f.type === 'lines' ? cleanColumns(f.columns) : null;
@@ -399,8 +397,9 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
+- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns"}. It must parse as JSON: escape quotes inside words.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
-- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is one JSON text of the column objects, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns "".
+- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","formula"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns [].
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
