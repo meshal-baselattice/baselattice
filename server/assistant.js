@@ -25,6 +25,9 @@ const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const DAY = 864e5;
 const CHECKUP_EVERY_MS = 7 * DAY;
 const MAX_ACTIONS = 20;
+/* From a file, a reply holds at most this many records: more does not fit in one answer within the
+   API's 30 seconds. Rodo says how many rows there are and offers the next ones. */
+const FILE_ACTIONS = 12;
 export const ASSISTANT_NAME = 'Rodo';
 export const FILE_CREDITS = 5;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -401,6 +404,9 @@ async function mockReply(text, records, file, executeTool) {
   return { message: `(Test mode) You have ${records.length} records in your workspace.${actions.length ? ' Tap Add to save them.' : ''}`, actions };
 }
 
+const FILE_RULE = `
+- This message has a file. Propose at most ${FILE_ACTIONS} records from it in this reply, the first rows in order, and keep each record's fields short. If the file has more rows, say so in one line, for example "Here are the first ${FILE_ACTIONS} of the 31 rows. Tap Add all, then send the file again and say from row ${FILE_ACTIONS + 1}." When the owner sends a file and says where to start, start there.`;
+
 async function rodoReply(pilot, text, file, now) {
   const data = await loadRodoContext(pilot);
   if (now) { data.localTime = now; data.today = now.slice(0, 10); }
@@ -415,7 +421,7 @@ async function rodoReply(pilot, text, file, now) {
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },
   ];
-  const out = await assistantCall({ pilotId: pilot.id, purpose: 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES, schema: ASSISTANT_SCHEMA, messages,
+  const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: ASSISTANT_SCHEMA, messages,
     tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool) });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
@@ -647,6 +653,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       for (const message of await rodoReply(req.pilot, text, file, localNow(req.body?.now))) await store.addAssistantMessage(req.pilot.id, message);
     } catch (err) {
       await store.refundAssistantCredit(req.pilot.id, cost);
+      console.error('Rodo file reply failed', file?.kind || 'file', err?.message);
       if (err instanceof LimitError) fail(503, err.code === 'paused' ? 'Rodo is paused. Your workspace stays available.' : 'Rodo has reached today’s limit. Try again tomorrow. Your workspace stays available.');
       fail(502, 'The assistant could not answer just now. Your message was not counted. Please try again.');
     }
