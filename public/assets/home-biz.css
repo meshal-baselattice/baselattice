@@ -1,5 +1,6 @@
 /* Homepage, business look (brand kit: Burgundy #800020, Oxblood #6E1530, Charcoal #181818, Ivory #F4F1EC).
-   Plain Geist type, the Parisienne wordmark only as the logo, one live Rodo in the hero and one in "How it works".
+   Plain Geist type, the Parisienne wordmark only as the logo. Rodo is the magic round (magic-round.js), as in
+   the iPhone app: one in the hero, one in "How it works" and a small one on each example.
 */
 .marketing{--bz-ink:#181818;--bz-text:#3d3d3d;--bz-mute:#666;--bz-line:#e7e2da;--bz-ivory:#f4f1ec;--bz-burgundy:#800020;--bz-oxblood:#6e1530;
   background:#fff;color:var(--bz-text)}
@@ -21,7 +22,9 @@
 .marketing .bz-hero{flex:1 0 auto;display:grid;gap:8px;align-content:center;padding-block:20px 44px}
 .marketing .bz-hero:focus{outline:none}
 .marketing .bz-hero-rodo{order:-1;margin:0;display:flex;flex-direction:row-reverse;align-items:flex-end;justify-content:space-between;gap:12px}
-.marketing .bz-rig{aspect-ratio:950/1150;width:150px;pointer-events:none;user-select:none}
+.marketing .bz-round{aspect-ratio:1;width:150px;flex:none;pointer-events:none;user-select:none}
+/* a soft halo behind the round, so it sits on the page like a light rather than a sticker */
+.marketing .bz-hero-rodo .bz-round,.marketing .bz-how-rodo .bz-round{border-radius:50%;background:radial-gradient(circle,rgba(176,48,90,.08) 0,rgba(109,74,232,.05) 45%,rgba(255,255,255,0) 70%)}
 .marketing .bz-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;font:500 12px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--bz-oxblood)}
 .marketing .bz-dot{width:7px;height:7px;border-radius:50%;background:var(--bz-burgundy);box-shadow:0 0 0 4px rgba(128,0,32,.12)}
 .marketing .bz-hero h1{margin:0;font-size:clamp(32px,8.6vw,44px);line-height:1.08;font-weight:600;letter-spacing:-.035em;text-wrap:balance;max-width:16ch}
@@ -34,34 +37,34 @@
 @media (min-width:640px){
   .marketing .bz-actions{flex-direction:row;align-items:center}
   .marketing .bz-actions .primary-cta{padding-inline:26px}
-  .marketing .bz-rig{width:190px}
+  .marketing .bz-round{width:180px}
 }
 @media (min-width:960px){
   .marketing .bz-hero{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:48px;padding-block:clamp(24px,5vh,64px)}
   .marketing .bz-hero h1{font-size:clamp(48px,4.2vw,64px)}
   .marketing .bz-lead{font-size:19px;margin:22px 0 32px}
   .marketing .bz-hero-rodo{order:0;position:relative;display:block;justify-self:center}
-  .marketing .bz-rig{width:min(400px,34vw,52vh)}
+  .marketing .bz-hero-rodo .bz-round{width:min(380px,30vw,48vh)}
 }
 
-/* Rodo's thought bubble: beside his head, the thought changes every few seconds */
+/* Rodo's thought bubble beside the round; the thought changes every few seconds */
 .marketing .bz-think{position:relative;align-self:flex-start;margin-top:22px;max-width:190px;padding:10px 14px 11px;border:1px solid var(--bz-line);border-radius:18px;background:#fff;
   box-shadow:0 8px 24px rgba(24,24,24,.07);font-size:13px;line-height:1.35;color:var(--bz-text)}
 .marketing .bz-think strong{display:block;margin-bottom:3px;font:500 11px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--bz-oxblood)}
 .marketing .bz-think-text{display:block;min-height:2.7em;font-size:14px;font-weight:500;color:var(--bz-ink);transition:opacity .35s ease,transform .35s ease}
 .marketing .bz-think-text.out{opacity:0;transform:translateY(4px)}
 .marketing .bz-think-dot{position:absolute;border:1px solid var(--bz-line);border-radius:50%;background:#fff;box-shadow:0 4px 10px rgba(24,24,24,.06)}
-/* phones: bubble on the left, dots lead right to his head */
+/* phones: bubble on the left, dots lead right to the round */
 .marketing .bz-d1{width:12px;height:12px;right:-12px;bottom:4px}
 .marketing .bz-d2{width:7px;height:7px;right:-24px;bottom:-4px}
 @media (min-width:960px){
-  .marketing .bz-think{position:absolute;top:-3%;right:-20%;margin:0;max-width:230px;padding:12px 16px 14px}
+  .marketing .bz-think{position:absolute;top:-12%;right:-34%;margin:0;max-width:230px;padding:12px 16px 14px}
   .marketing .bz-think-text{font-size:15px}
-  /* desktop: bubble above-right, dots lead down-left to his head */
+  /* desktop: bubble above-right, dots lead down-left to the round */
   .marketing .bz-d1{right:auto;left:14px;bottom:-16px}
   .marketing .bz-d2{right:auto;left:2px;bottom:-29px}
 }
-@media (min-width:960px) and (max-width:1180px){.marketing .bz-think{right:-6%;top:-6%}}
+@media (min-width:960px) and (max-width:1180px){.marketing .bz-think{right:-8%;top:-10%}}
 
 /* ---------- Sections ---------- */
 .marketing .bz-section{padding-block:clamp(56px,9vw,104px)}
@@ -79,7 +82,7 @@
 .marketing .bz-cards p{margin:0;font-size:15px;line-height:1.6;color:#555}
 @media (min-width:800px){.marketing .bz-cards{grid-template-columns:repeat(3,1fr);gap:18px}}
 
-/* How it works: steps on the left, Rodo reacting on the right */
+/* How it works: steps on the left, Rodo's round and its line on the right */
 .marketing .bz-how{display:grid;gap:20px;align-items:center}
 .marketing .bz-steps{display:grid;gap:10px;list-style:none;margin:0;padding:0}
 .marketing .bz-step{display:flex;gap:16px;width:100%;padding:18px 20px;text-align:left;border:1px solid var(--bz-line);border-radius:14px;background:rgba(255,255,255,.55);color:inherit;font:inherit;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
@@ -91,7 +94,7 @@
 .marketing .bz-step strong{display:block;font-size:17px;font-weight:600;color:var(--bz-ink);margin-top:3px}
 .marketing .bz-step strong+span{display:block;margin-top:6px;font-size:15px;line-height:1.6;color:#555}
 .marketing .bz-how-rodo{position:relative;margin:0;display:flex;justify-content:center;align-items:flex-end;min-height:250px}
-.marketing .bz-how-rodo .bz-rig{width:190px}
+.marketing .bz-how-rodo .bz-round{width:170px}
 .marketing .bz-bubble{position:absolute;top:0;left:50%;max-width:260px;margin:0;padding:12px 16px;border-radius:16px 16px 16px 4px;background:#fff;border:1px solid var(--bz-line);box-shadow:0 8px 24px rgba(24,24,24,.08);
   font-size:15px;font-weight:500;color:var(--bz-ink);opacity:0;transform:translate(-10%,6px);transition:opacity .25s,transform .25s}
 .marketing .bz-bubble.on{opacity:1;transform:translate(-10%,0)}
@@ -99,8 +102,9 @@
 @media (min-width:800px){
   .marketing .bz-how{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px}
   .marketing .bz-how-rodo{min-height:440px}
-  .marketing .bz-how-rodo .bz-rig{width:min(320px,28vw)}
-  .marketing .bz-bubble{top:6%;left:46%}
+  .marketing .bz-how-rodo{align-items:center}
+  .marketing .bz-how-rodo .bz-round{width:min(300px,26vw)}
+  .marketing .bz-bubble{top:2%;left:46%}
 }
 .marketing .bz-note{display:flex;align-items:center;gap:8px;margin:28px 0 0;font-size:14px;color:var(--bz-mute)}
 
@@ -109,7 +113,7 @@
 @media (min-width:860px){.marketing .bz-examples{grid-template-columns:1fr 1fr;gap:24px}}
 .marketing .bz-example{border:1px solid var(--bz-line);border-radius:16px;background:#fff;overflow:hidden}
 .marketing .bz-example>header{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--bz-line);background:#fcfbf9}
-.marketing .bz-example>header img{width:40px;height:40px;border-radius:50%;object-fit:cover}
+.marketing .bz-example>header .bz-ex-round{display:block;width:40px;height:40px;flex:none;border-radius:50%;background:#fff;border:1px solid var(--bz-line)}
 .marketing .bz-example h3{margin:0;font-size:16px;font-weight:600}
 .marketing .bz-example>header span{font-size:13px;color:var(--bz-mute)}
 .marketing .bz-example ol{list-style:none;margin:0;padding:8px 22px 20px}
@@ -138,3 +142,16 @@
 .marketing .bz-btn-light:hover{background:#ece9e4;border-color:#ece9e4;color:var(--bz-ink)}
 @media (min-width:860px){.marketing .bz-closing-inner{grid-template-columns:1fr auto;align-items:center}}
 .marketing .bz-actions .primary-cta{display:inline-flex}
+
+/* Who we are: the BaseLattice story (from the "What is BaseLattice?" film), with the 9-in-10 dots */
+.marketing .bz-who-grid{display:grid;gap:28px;align-items:center;margin-bottom:clamp(28px,4vw,44px)}
+.marketing .bz-who .bz-head{margin-bottom:0}
+.marketing .bz-stat{margin:0;padding:24px;border:1px solid var(--bz-line);border-radius:16px;background:#fff}
+.marketing .bz-stat-dots{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:280px}
+.marketing .bz-stat-dots i{aspect-ratio:1;border-radius:50%;background:linear-gradient(135deg,#7a0f2e,#b0305a 55%,#6d4ae8)}
+.marketing .bz-stat-dots i.off{background:#e6e2dc}
+.marketing .bz-stat figcaption{margin-top:18px;font-size:16px;line-height:1.5;color:var(--bz-text)}
+.marketing .bz-stat strong{display:block;font-size:34px;line-height:1.1;letter-spacing:-.02em;color:var(--bz-burgundy)}
+.marketing .bz-stat figcaption span{display:block;margin-top:8px;font-size:12px;color:var(--bz-mute)}
+.marketing .bz-who-cards .bz-kicker{margin-bottom:8px;font-size:12px;color:var(--bz-oxblood)}
+@media (min-width:860px){.marketing .bz-who-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:56px}}

@@ -1,16 +1,8 @@
-// Homepage: Rodo (rodo-bunny.js) stands still and blinks. He blinks only while he is on screen,
-// and not at all when reduce motion is on.
+// Homepage: Rodo is the magic round (magic-round.js), as in the iPhone app. Here: the hero's thought
+// bubble, and the "How it works" steps, each with a short line from Rodo. The round turns quicker
+// while Rodo drafts the plan (step 2). Nothing auto-advances with reduce motion on.
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const makeRodo = (host, extra) => {
-    if (!host || !window.RodoBunny) return null;
-    const rodo = new RodoBunny(host, Object.assign({ base: 'assets/rodo/' }, extra));
-    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => e.isIntersecting ? rodo.resume() : rodo.pause()).observe(host);
-    return rodo;
-  };
-
-  makeRodo(document.getElementById('hero-rig'));
 
   // Hero: everyday business questions take turns in Rodo's thought bubble.
   const thought = document.getElementById('hero-thought');
@@ -32,17 +24,18 @@
     }, 350);
   }, 4200);
 
-  // How it works: each step shows a short line from Rodo in his bubble.
+  // How it works: each step shows a short line from Rodo in the bubble.
   (() => {
     const bubble = document.getElementById('how-bubble');
     const steps = [...document.querySelectorAll('.bz-step')];
-    const how = makeRodo(document.getElementById('how-rig'));
-    if (!how || !bubble || !steps.length) return;
+    const round = document.getElementById('how-round');
+    if (!bubble || !steps.length) return;
     let idx = 0, auto = 0, visible = false, touched = false;
     const show = i => {
       idx = i;
       steps.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
       bubble.textContent = steps[i].dataset.say || '';
+      if (window.MagicRound) MagicRound.busy(round, steps[i].dataset.mood === 'thinking');
       bubble.classList.add('on');
     };
     steps.forEach((b, i) => b.addEventListener('click', () => { touched = true; clearInterval(auto); show(i); }));
