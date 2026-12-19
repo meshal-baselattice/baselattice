@@ -10,6 +10,7 @@
    Profile: madeDraft (Rodo's latest design, not yet on), made (the modules switched on), madeCannot (needs
    the blocks cannot cover; they go to the team with the requirements).
    Records: workspace records of type "made" with { app, entity, values }. Owner only for now. */
+import { randomBytes } from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
@@ -23,7 +24,9 @@ const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const keyOf = (v, n = 30) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, n);
 
-export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref'];
+export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref', 'image'];
+/* An image field keeps the id of a photo saved apart from the records (W#FILE#), so lists stay small. */
+export const IMAGE_ID = /^img-[a-z0-9]{8,40}$/;
 /* Every entity sits on a fixed base, whatever Rodo calls it on screen, so the data keeps one shape across
    businesses and wording: customers and vendors are both "party" (role customer / vendor / both), sales and
    purchase orders are both "order" (role sale / purchase), invoices and bills both "invoice" (in / out)… */
@@ -144,6 +147,39 @@ export function linkCurrency(entity) {
 }
 const withCurrency = spec => (spec?.entities ? { ...spec, entities: spec.entities.map(linkCurrency) } : spec);
 
+/* Numbering stays on the server (SPEC 5). A text field named as the record's number ("Invoice number",
+   "Order no", "Receipt #", "Reference") is numbered for the owner: left empty, the next one is given on
+   save, and the form shows it first (field.next). Read from the design's own words, like currency. */
+export function numberField(entity) {
+  return entity.fields.find(f => f.type === 'text' && /(?:\b(?:number|no\.?|num|ref|reference)|#)\s*$/i.test(f.label.trim()) && !/phone|mobile|tax|vat|trn|id card|passport|account|iban|tracking|bar ?code|qr|sku/i.test(f.label))
+    || null;
+}
+/* The next number continues the owner's own style (INV-009 → INV-010). The very first comes from the
+   business's name: initials, year and month, then a count ("Google", Dec 2026 → G2612-01). */
+export function nextNumber(entity, values, business = '', today = new Date()) {
+  let best = null;
+  for (const v of values) {
+    const m = typeof v === 'string' && v.trim().match(/^(.*?)(\d+)$/);
+    if (m && (!best || Number(m[2]) >= best.n)) best = { prefix: m[1], n: Number(m[2]), width: m[2].length };
+  }
+  if (best) return `${best.prefix}${String(best.n + 1).padStart(best.width, '0')}`;
+  const words = String(business || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  const initials = words.map(w => w[0]).join('').slice(0, 3).toUpperCase()
+    || (entity.name || '').normalize('NFKD').replace(/[^\p{L}]/gu, '').slice(0, 3).toUpperCase() || 'NO';
+  const yymm = `${String(today.getUTCFullYear()).slice(2)}${String(today.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `${initials}${yymm}-01`;
+}
+const businessOf = profile => profile?.companyName || '';
+function withNumbers(spec, key, records, business) {
+  if (!spec?.entities) return spec;
+  return { ...spec, entities: spec.entities.map(e => {
+    const f = numberField(e);
+    if (!f) return e;
+    const next = nextNumber(e, records.filter(r => r.type === 'made' && r.app === key && r.entity === e.key && !r.deleting).map(r => r.values?.[f.key]), business);
+    return { ...e, fields: e.fields.map(x => (x === f ? { ...x, auto: true, next } : x)) };
+  }) };
+}
+
 /* ---------- records ---------- */
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
@@ -168,6 +204,7 @@ export function recordValues(entity, body, { partial = false, refs = new Map() }
       case 'select': if (!f.options.includes(v)) bad(); out[f.key] = v; break;
       case 'yesno': if (typeof v !== 'boolean') bad(); out[f.key] = v; break;
       case 'ref': if (typeof v !== 'string' || refs.get(v) !== f.ref) bad(); out[f.key] = v; break;
+      case 'image': if (typeof v !== 'string' || !IMAGE_ID.test(v)) bad(); out[f.key] = v; break;
     }
   }
   return out;
@@ -182,18 +219,18 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"). list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (INV-001, INV-002…). list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
 - money: when amounts can be in more than one currency, add a choice field "currency" whose options are the 3-letter codes (AED, USD, QAR); amounts then show in each record's own currency. A money field that is always in one currency names the code in its label ("Monthly cost AED"). In a document write just {{amount}}, not {{currency}} {{amount}}: the amount already shows its code.
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
-- document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines).
+- document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines). It is laid out as a modern document: put each detail on its own line as "Label: {{field}}" (these become neat rows; a line whose field is empty is left out, so never write blank lines to fill in by hand), group them under "## " headings (Bill to, Items, Payment), put the record's number and date as "Label: value" lines before the first heading (they show at the top beside the title), write the amount to pay as a line starting "Total:" (it is shown large), and signatures as "Name: ____" lines at the end.
 
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
-- KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (files cannot be stored yet; say so in help).
+- KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field can hold a photo of the document; other files cannot be stored yet).
 - needs: everything the module would need BEYOND records and the period / due / document blocks, as capability ids from this list: ${registryForPrompt()}; use "other" with a clear "what" when nothing fits. essential true when the module is useless without it, false for an extra feature (for example a post planner works without automatic publishing, so publishing is essential false). Still design modules whose needs are not available yet: they are held for review, never switched on by themselves.
 - purpose, why and intro describe only what the module really does with these blocks (keeps records, shows dates and status, totals, prints documents, downloads a spreadsheet). Never say it sends, publishes, reminds, charges or runs by itself unless that is listed in needs.
 - level_hint: your view (1 instant, 2 try first, 3 needs review). The platform decides; your hint is only recorded.
@@ -240,6 +277,13 @@ const none = { period: { on: false, start: '', end: '', soon_days: 14, active: '
 const F = (key, label, type, o = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', ...o });
 /* Offline stand-ins for Rodo (no AI key): a planner when posts are mentioned, an image studio for product photos. */
 const MOCK_EXTRA = [
+  [/invoice|sales/i, { key: 'sales', name: 'Sales', purpose: 'Products and the invoices you give for them.', icon: 'money', why: 'You asked for invoices for your products.', needs: [], level_hint: 1, entities: [
+    { key: 'product', base: 'item', role: 'product', name: 'Product', plural: 'Products', intro: 'Everything you sell.', empty: 'Add your first product.', add: 'Add product', title: 'name', fields: [
+      F('name', 'Name', 'text', { required: true }), F('barcode', 'Barcode', 'text', { help: 'Scan or type the code on the box.' }), F('photo', 'Photo', 'image', { list: false }), F('price', 'Price', 'money')], ...none },
+    { key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', intro: 'Each invoice you give.', empty: 'Add your first invoice.', add: 'Add invoice', title: 'invoice_number', fields: [
+      F('invoice_number', 'Invoice number', 'text'), F('customer', 'Customer', 'text', { required: true }), F('product', 'Product', 'ref', { required: true, ref: 'sales.product' }),
+      F('issued', 'Date', 'date', { required: true }), F('quantity', 'Quantity', 'number'), F('total', 'Total', 'money'), F('phone', 'Customer phone', 'phone', { list: false })],
+      ...none, document: { on: true, name: 'Invoice', color: '', template: '# Invoice\n\nInvoice number: {{invoice_number}}\nDate: {{issued}}\n\n## Bill to\n\nCustomer: {{customer}}\nPhone: {{phone}}\n\n## Items\n\nProduct: {{product.name}}\nBarcode: {{product.barcode}}\nQuantity: {{quantity}}\nPrice: {{product.price}}\n\nTotal: {{total}}\n\nThank you for shopping with us.\n\n{{business}}: ____' } }] }],
   [/schedul|instagram|youtube|post|social/i, { key: 'content_planner', name: 'Content planner', purpose: 'Plan Instagram and YouTube posts with dates and status.', icon: 'calendar', why: 'You asked to schedule your social posts.',
     needs: [{ capability: 'social_publish', what: 'Publish posts to Instagram and YouTube at the planned time', essential: false }], level_hint: 1, entities: [
       { key: 'post', base: 'task', role: 'task', name: 'Post', plural: 'Posts', intro: 'Each post you plan, where it goes and when.', empty: 'Plan your first post.', add: 'Plan a post', title: 'title', fields: [
@@ -269,6 +313,7 @@ export function sampleValues(entity, i, refFor) {
     if (f.type === 'select') v[f.key] = f.options[i % f.options.length];
     else if (f.type === 'date') v[f.key] = isoDay(entity.period?.end === f.key ? 10 + i * 30 : entity.period?.start === f.key ? -30 : i * 7 - 3);
     else if (f.type === 'ref') { const id = refFor(f.ref); if (id) v[f.key] = id; }
+    else if (f.type === 'image') continue;
     else v[f.key] = SAMPLE[f.type](i);
   }
   return v;
@@ -355,7 +400,7 @@ const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.de
 
 function summary(r, records = [], profile = null) {
   return { run: runView(r, records, profile), gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
-    spec: withCurrency(r.spec), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
+    spec: withNumbers(withCurrency(r.spec), r.key, records, businessOf(profile)), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
 }
 async function view(pilotId) {
   const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);
@@ -713,9 +758,31 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const entity = live || preview;
     if (!entity) fail(404, 'That module is not on.');
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !!r.sandbox === !!preview && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
-    const values = recordValues(entity, req.body?.values, { refs: refsOf(records) });
+    const body = { ...(req.body?.values || {}) };
+    const numbered = numberField(entity);
+    if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
+    const values = recordValues(entity, body, { refs: refsOf(records) });
     const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }) });
     res.json({ record });
+  }));
+  // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
+  // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
+  app.post('/api/ws/made/image', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
+    if (!m) fail(400, 'Choose a photo (JPEG, PNG or WebP).');
+    if (m[2].length > 320000) fail(413, 'That photo is too large. Please choose a smaller one.');
+    if (await limited(req, `made-image:${req.pilot.id}`, 300, 3600e3)) fail(429, 'That is a lot of photos for one hour. Please try again later.');
+    const id = `img-${randomBytes(9).toString('hex')}`;
+    await store.wsFilePut(req.pilot.id, { id, kind: 'image', media_type: m[1], data: m[2], bytes: Math.floor(m[2].length * 0.75) });
+    res.json({ id });
+  }));
+  app.get('/api/ws/made/image/:id', needPilot, wrap(async (req, res) => {
+    const id = String(req.params.id || '');
+    if (!IMAGE_ID.test(id)) fail(404, 'That photo was not found.');
+    const file = await store.wsFileGet(req.pilot.id, id);
+    if (!file || file.kind !== 'image' || !file.data) fail(404, 'That photo was not found.');
+    res.set('Content-Type', file.media_type || 'image/jpeg').set('Cache-Control', 'private, max-age=31536000, immutable').send(Buffer.from(file.data, 'base64'));
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.

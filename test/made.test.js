@@ -375,3 +375,29 @@ test('asking for a feature that is not set up: Rodo asks, then notes it once for
   assert.equal(ok(await p('/api/ws/made')).asked.products.title, crs[0].title);
   assert.equal((await p('/api/ws/made/ask', { key: 'products', conv: 'bad!', messages: [] })).status, 400);
 });
+
+test('a record’s number is given by the server, and photos are saved apart and read back by id', async () => {
+  const { numberField, nextNumber, recordValues } = await import('../server/made.js');
+  const inv = { name: 'Invoice', fields: [{ key: 'customer', label: 'Customer', type: 'text' }, { key: 'invoice_number', label: 'Invoice number', type: 'text' }, { key: 'phone', label: 'Phone number', type: 'text' }] };
+  assert.equal(numberField(inv).key, 'invoice_number', 'named by its label, never a phone number');
+  assert.equal(numberField({ name: 'Client', fields: [{ key: 'name', label: 'Name', type: 'text' }] }), null);
+  assert.equal(nextNumber(inv, [], 'Google', new Date('2026-12-19')), 'G2612-01', 'the first number comes from the business name');
+  assert.equal(nextNumber(inv, [], 'Sara Bakes', new Date('2027-03-02')), 'SB2703-01');
+  assert.equal(nextNumber(inv, ['G2612-09'], 'Google'), 'G2612-10', 'then it counts on in that style');
+  assert.equal(nextNumber(inv, []).slice(0, 3), 'INV', 'no business name: from the list name');
+  assert.equal(nextNumber(inv, ['INV-001', 'INV-009', null, 'odd']), 'INV-010');
+  assert.equal(nextNumber(inv, ['2026/99']), '2026/100');
+
+  const photo = { fields: [{ key: 'photo', label: 'Photo', type: 'image', required: false }] };
+  assert.deepEqual(recordValues(photo, { photo: 'img-0123456789abcdef' }), { photo: 'img-0123456789abcdef' });
+  assert.throws(() => recordValues(photo, { photo: 'https://elsewhere.test/a.jpg' }));
+
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await p('/api/ws/made/image', { data: 'not an image' })).status, 400);
+  const { id } = ok(await p('/api/ws/made/image', { data: `data:image/png;base64,${png}` }));
+  assert.match(id, /^img-/);
+  const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
+  assert.equal(r.status, 401, 'a photo is only for the workspace');
+});
