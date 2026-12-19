@@ -120,9 +120,9 @@ const ONBOARDING = {
   qa: 'Test BaseLattice like a professional (your QA training)', content: 'Research AI content tools like a professional (your content training)', tech: 'Your first week as a software engineer (your tech training)',
 };
 const videosDay = track => [
-  { day: 1, title: `Watch video 1, then “${ONBOARDING[track]}”, then videos 2–4`, detail: 'The company, your own job, Rodo, who we serve and how Rodo helps. After each video, tell Rodo what you understood (the next one opens after that).' },
-  { day: 2, title: 'Watch onboarding videos 5–7', detail: 'The Rodo journey: onboarding, expert Rodo, and living with Rodo. Tell Rodo what you understood after each.' },
-  { day: 3, title: 'Watch onboarding videos 8–10', detail: 'Business basics: P&L, cash flow and growth numbers. The businesses we serve live by these.' },
+  { day: 1, title: `Watch video 1, then “${ONBOARDING[track]}”, then videos 2–4`, detail: 'The company, your own job, Rodo, AI’s story and attention. After each video, tell Rodo what you understood (the next one opens after that).' },
+  { day: 2, title: 'Watch onboarding videos 5–8', detail: 'How AI really works: the maths, tokens, what an AI model is, and text AI. Tell Rodo what you understood after each.' },
+  { day: 3, title: 'Watch onboarding videos 9–12', detail: 'How AI makes pictures, video, music and speech. The same big ideas, used in different ways.' },
 ];
 /* QA, days 1–4 (Dec 2026): videos and a business of their own, a free testing day, then a new
    business brief each day. Each task has a time block (at) inside the 10:00–18:00 day, with lunch

@@ -69,7 +69,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal(me.student.join_date, today);
   assert.equal(me.student.pass, undefined, 'never the password hash');
   assert.equal(me.track.key, 'qa');
-  assert.equal(me.videos.length, 11, 'the 10 core videos and the QA training video');
+  assert.equal(me.videos.length, 13, 'the 12 core videos and the QA training video');
   assert.equal(me.videos[1].id, 'role-qa-testing', 'the area video comes right after video 1');
   assert.ok(me.tasks.length >= 8, 'week one copied in for the area');
   assert.match(me.openers.standup, /Standup/);
@@ -115,23 +115,23 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/logs', { title: 'x', steps: 'y', actual: 'z', severity: 'huge' })).status, 400);
 
   // Videos.
-  assert.equal((await s('/api/student/videos/core-01-baselattice', { seconds: 30 })).body.progress.seconds, 30);
-  assert.ok((await s('/api/student/videos/core-01-baselattice', { done: true })).body.progress.done_at);
+  assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice', { seconds: 30 })).body.progress.seconds, 30);
+  assert.ok((await s('/api/student/videos/ai-01-what-is-baselattice', { done: true })).body.progress.done_at);
   assert.equal((await s('/api/student/videos/nope', { seconds: 1 })).status, 404);
   // The next video is locked until the student tells Rodo what they understood from this one.
-  const locked = await s('/api/student/videos/core-02-rodo', { seconds: 10 });
+  const locked = await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 });
   assert.equal(locked.status, 400);
   assert.match(locked.body.error, /tell Rodo/);
-  assert.equal((await s('/api/student/videos/core-02-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
-  const thin = await s('/api/student/videos/core-01-baselattice/check', { message: 'nice video' });
+  assert.equal((await s('/api/student/videos/ai-02-meet-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
+  const thin = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'nice video' });
   assert.equal(thin.status, 200);
   assert.ok(!thin.body.check.done_at, 'a thin answer gets asked again');
   assert.equal(thin.body.check.messages.length, 3);
-  const good = await s('/api/student/videos/core-01-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
+  const good = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
   assert.ok(good.body.check.done_at);
-  assert.equal((await s('/api/student/videos/core-01-baselattice/check', { message: 'again' })).status, 409);
+  assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'again' })).status, 409);
   assert.equal((await s('/api/student/videos/role-qa-testing', { seconds: 10 })).status, 200, 'the area video opens after the check-in');
-  assert.equal((await s('/api/student/videos/core-02-rodo', { seconds: 10 })).status, 400, 'video 2 waits for the area video');
+  assert.equal((await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 })).status, 400, 'video 2 waits for the area video');
   const meV = (await s('/api/student/me')).body.videos;
   assert.equal(meV[0].check.verdict, 'partly');
   assert.equal(meV[1].locked, false);
@@ -186,7 +186,7 @@ test('students: Rodo gives the next task once every task up to today is ticked',
   assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
   let me = (await s('/api/student/me')).body;
   assert.equal(me.track.role, 'Software Engineer Intern');
-  assert.equal(me.videos.length, 21, 'core videos, the tech training video and the 10 tech lessons');
+  assert.equal(me.videos.length, 23, 'core videos, the tech training video and the 10 tech lessons');
   assert.equal(me.videos.at(-1).id, 'tech-first-contribution');
   const left = me.next_tasks_left;
   assert.ok(left >= 5);
