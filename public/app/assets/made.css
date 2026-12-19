@@ -158,3 +158,6 @@
 .ws .mf-run-form label.mf-run-on input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); }
 .mf-run-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .mf-run-h { margin: 14px 0 6px; font-size: 14px; }
+
+.mf-img { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mf-img img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); }

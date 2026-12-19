@@ -52,6 +52,7 @@
     if (f.type === 'number') return Number(v).toLocaleString('en-GB');
     if (f.type === 'date') return A.date(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
+    if (f.type === 'image') return 'Photo';
     if (f.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(f.ref)) : ''; }
     return String(v);
   }
@@ -352,6 +353,7 @@
     if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     else if (f.type === 'yesno') return `<label class="mf-check"><input type="checkbox" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><span>${esc(f.label)}</span>${help}</label>`;
+    else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     return `<div class="mf-field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="ws-small">(optional)</span>'}</label>${el}${help}</div>`;
@@ -502,6 +504,24 @@
     });
     main.querySelector('#mf-text')?.addEventListener('input', ev => setChange(ev.target.value));
     const formEl = main.querySelector('#mf-form');
+    // A photo is made smaller here, saved on its own, and the field keeps its id.
+    formEl?.addEventListener('change', async ev => {
+      const input = ev.target.closest?.('[data-mf-img]');
+      const file = input?.files?.[0];
+      if (!file) return;
+      const box = input.closest('.mf-img'), hidden = formEl.elements[input.dataset.mfImg];
+      try {
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        const { id } = await A.call('/api/ws/made/image', { data: c.toDataURL('image/jpeg', 0.8) });
+        hidden.value = id;
+        box.querySelector('img')?.remove();
+        box.insertAdjacentHTML('afterbegin', `<img src="/api/ws/made/image/${esc(id)}" alt="">`);
+      } catch (e) { A.toast(e?.message || 'That photo could not be added. Please try another.'); input.value = ''; }
+    });
     formEl?.addEventListener('submit', ev => {
       ev.preventDefault();
       const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]);
