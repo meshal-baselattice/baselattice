@@ -572,3 +572,76 @@ test('the design format stays small enough for the AI service to compile', async
   const broken = designSpec(raw({ ...good, entities: [{ ...good.entities[0], fields: '[{"key": "x"' }] }));
   assert.equal(broken.modules.length, 0, 'a list whose fields are broken JSON is left out, never a crash');
 });
+
+test('stock moves by rules: a purchase order received adds it, a sale holds it back and shipping takes it out', async () => {
+  const { designSpec } = await import('../server/made.js');
+  const { movements, withBooks, parseBookField } = await import('../server/books.js');
+  assert.deepEqual(parseBookField('inventory.stock:available'), { module: 'inventory', book: 'stock', kind: 'available' });
+  assert.equal(parseBookField('stock:everything'), null);
+  // Rules are checked like any other part: a wrong field, a non-number quantity or an unknown state is dropped.
+  const raw = { intro: '', cannot: [], modules: [{ key: 'inv', name: 'Inventory', purpose: '', icon: 'box', why: '', needs: [], level_hint: 1, entities: [
+    { key: 'item', base: 'item', role: 'product', name: 'Item', plural: 'Items', title: 'name', fields: JSON.stringify([
+      { key: 'name', label: 'Name', type: 'text' }, { key: 'on_hand', label: 'On hand', type: 'number', book: 'stock:on_hand', required: true, formula: '1 + 1' },
+      { key: 'avail', label: 'Available', type: 'number', book: 'stock:available' }, { key: 'odd', label: 'Odd', type: 'number', book: 'nope:on_hand' }]) },
+    { key: 'order', base: 'order', role: 'sale', name: 'Order', plural: 'Orders', title: 'customer', fields: [
+      { key: 'customer', label: 'Customer', type: 'text', book: 'stock:on_hand' }, { key: 'status', label: 'Status', type: 'select', options: ['Draft', 'Shipped'] },
+      { key: 'items', label: 'Items', type: 'lines', columns: [{ key: 'item', label: 'Item', type: 'ref', ref: 'item' }, { key: 'qty', label: 'Qty', type: 'number' }, { key: 'note', label: 'Note', type: 'text' }] }] }],
+    books: '[{"key":"stock","label":"Stock","item":"item","place":""}]',
+    rules: JSON.stringify([
+      { entity: 'order', book: 'stock', kind: 'on_hand', sign: 'remove', item: 'items.item', qty: 'items.qty', place: '', when_field: 'status', when_values: ['Shipped'], label: 'Shipped' },
+      { entity: 'order', book: 'stock', kind: 'on_hand', sign: 'remove', item: 'items.item', qty: 'items.note', place: '' },
+      { entity: 'order', book: 'stock', kind: 'on_hand', sign: 'remove', item: 'items.item', qty: 'items.qty', when_field: 'status', when_values: ['Lost'] },
+      { entity: 'order', book: 'other', kind: 'on_hand', sign: 'add', item: 'items.item', qty: 'items.qty' },
+      { entity: 'order', book: 'stock', kind: 'all', sign: 'add', item: 'items.item', qty: 'items.qty' }]) }] };
+  const m = designSpec(raw).modules[0];
+  assert.deepEqual(m.books, [{ key: 'stock', label: 'Stock', item: 'inv.item', place: '' }]);
+  assert.equal(m.rules.length, 1, 'only the sound rule is kept');
+  assert.deepEqual(m.rules[0].when, { field: 'status', values: ['Shipped'] });
+  const item = m.entities[0];
+  assert.equal(item.fields.find(f => f.key === 'on_hand').book, 'inv.stock:on_hand');
+  assert.equal(item.fields.find(f => f.key === 'on_hand').required, false, 'never typed');
+  assert.equal(item.fields.find(f => f.key === 'on_hand').formula, undefined);
+  assert.equal(item.fields.find(f => f.key === 'odd').book, undefined, 'an unknown book is a plain number');
+  assert.equal(m.entities[1].fields.find(f => f.key === 'customer').book, undefined, 'only numbers on the item list');
+  assert.equal(designSpec({ ...raw, modules: [{ ...raw.modules[0], books: 'not json', rules: '[]' }] }).modules[0].books, undefined, 'broken books: none');
+
+  // End to end (offline Rodo): stock in several warehouses.
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/made/design', { change: 'Track stock of my products in several warehouses' }));
+  ok(await p('/api/ws/data/setup/inventory', { mode: 'fresh' }));
+  let made = ok(await p('/api/ws/made'));
+  const inv = made.modules.find(x => x.key === 'inventory');
+  assert.equal(inv.status, 'ACTIVE', JSON.stringify(inv.gate));
+  assert.equal(inv.spec.rules.length, 4);
+  const add = async (entity, values) => ok(await p('/api/ws/made/r', { app: 'inventory', entity, values })).record;
+  const dubai = await add('warehouse', { name: 'Dubai' }), doha = await add('warehouse', { name: 'Doha' });
+  const shoe = await add('item', { name: 'Loafers', on_hand: 999 });
+  assert.equal(shoe.values.on_hand, undefined, 'a stock figure is never typed in');
+  const po = await add('receipt', { warehouse: dubai.id, status: 'Ordered', items: [{ item: shoe.id, qty: 50 }] });
+  await add('receipt', { warehouse: doha.id, status: 'Received', items: [{ item: shoe.id, qty: 10 }] });
+  const stockOf = async () => ok(await p('/api/ws/made')).records.find(r => r.id === shoe.id);
+  let s = await stockOf();
+  assert.equal(s.values.on_hand, 10, 'an order not received yet adds nothing');
+  ok(await p(`/api/ws/made/r/${po.id}`, { values: { status: 'Received' }, revision: po.revision }));
+  const sale = await add('sale', { customer: 'Meshal', warehouse: dubai.id, status: 'Confirmed', items: [{ item: shoe.id, qty: 2 }] });
+  s = await stockOf();
+  assert.deepEqual([s.values.on_hand, s.values.reserved, s.values.available], [60, 2, 58]);
+  const shipped = ok(await p(`/api/ws/made/r/${sale.id}`, { values: { status: 'Shipped' }, revision: sale.revision })).record;
+  await add('adjustment', { reason: 'Damaged', item: shoe.id, warehouse: doha.id, qty: -1 });
+  s = await stockOf();
+  assert.deepEqual([s.values.on_hand, s.values.reserved, s.values.available], [57, 0, 57]);
+  const book = s.books[0];
+  assert.equal(book.label, 'Stock');
+  assert.deepEqual(book.by_place.map(x => [x.name, x.on_hand]), [['Doha', 9], ['Dubai', 48]]);
+  assert.equal(book.moves.length, 4);
+  assert.ok(book.moves.some(x => x.label === 'Shipped' && x.qty === -2 && x.source.id === sale.id && x.place === 'Dubai'), JSON.stringify(book.moves));
+  // Deleting the shipped sale gives the stock back by itself.
+  ok(await p(`/api/ws/made/r/${sale.id}/delete`, { revision: shipped.revision }));
+  s = await stockOf();
+  assert.equal(s.values.on_hand, 59);
+  // The pure parts agree, and nothing else gets figures.
+  assert.equal(movements([], made.modules.map(x => x.spec)).length, 0);
+  const other = { type: 'made', id: 'z', app: 'inventory', entity: 'warehouse', values: {} };
+  assert.equal(withBooks([other], [inv.spec], [])[0].books, undefined);
+});

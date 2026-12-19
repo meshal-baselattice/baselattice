@@ -340,6 +340,7 @@
         <button class="ws-btn" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : 'Ask Rodo to change it'}</button>
         <p class="mf-small">Small changes made from tested blocks go live straight away, and you can go back to the previous version. Bigger ones wait for you to preview them, and anything new is checked by the team first.</p></form>` : ''}
       <section class="mf-sec"><h3>What it keeps</h3>${shape(m)}</section>
+      ${m.spec.rules?.length ? `<section class="mf-sec"><h3>How stock moves</h3><ul class="mf-checks">${m.spec.rules.map(r => `<li>${esc(m.spec.entities.find(x => x.key === r.entity)?.plural || r.entity)} ${r.sign === 'add' ? 'add to' : 'take from'} ${r.kind === 'reserved' ? 'reserved' : 'on hand'}${r.when ? ` while ${esc(m.spec.entities.find(x => x.key === r.entity)?.fields.find(f => f.key === r.when.field)?.label || r.when.field)} is ${esc(r.when.values.join(' or '))}` : ''}.</li>`).join('')}</ul><p class="mf-small">Stock is worked out from these records each time, so a changed status or a deleted record corrects it by itself.</p></section>` : ''}
       <section class="mf-sec"><h3>History</h3><ol class="mf-hist">${m.history.slice().reverse().map(h => `<li><small>${esc(A.date(String(h.at).slice(0, 10)))}</small> ${esc(h.note || h.to)}</li>`).join('')}</ol>
         <p class="mf-small">Version ${m.version} · decided by the platform’s rules${d.ai_suggested ? `; Rodo suggested level ${d.ai_suggested}` : ''}.</p></section>
       <p>${m.status === 'RETIRED' ? '' : retire}</p>
@@ -352,7 +353,7 @@
     const help = f.help ? `<small id="${id}-h">${esc(f.help)}</small>` : '';
     const desc = f.help ? ` aria-describedby="${id}-h"` : '';
     let el;
-    if (f.formula) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="Worked out when you save"${desc}>`;
+    if (f.formula || f.book) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book ? 'Worked out from the records' : 'Worked out when you save'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     else if (f.type === 'yesno') return `<label class="mf-check"><input type="checkbox" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><span>${esc(f.label)}</span>${help}</label>`;
@@ -374,10 +375,20 @@
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     return `<div class="mf-field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="ws-small">(optional)</span>'}</label>${el}${help}</div>`;
   }
+  /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
+  function bookView(b) {
+    const n = x => Number(x || 0).toLocaleString('en-GB');
+    const places = b.by_place?.length > 1 || b.by_place?.[0]?.place ? `<table class="ws-table"><thead><tr><th>Place</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th></tr></thead><tbody>${b.by_place.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${n(p.on_hand)}</td><td class="num">${n(p.reserved)}</td><td class="num">${n(p.available)}</td></tr>`).join('')}</tbody></table>` : '';
+    const moves = b.moves?.length ? `<ol class="mf-hist">${b.moves.map(x => `<li><small>${esc(A.date(String(x.at).slice(0, 10)))}</small> <b>${x.qty > 0 ? '+' : ''}${n(x.qty)}</b>${x.kind === 'reserved' && !/reserv/i.test(x.label) ? ' reserved' : ''} · ${esc(x.label)}: <a class="ws-link" href="#made?m=${esc(x.source.app)}&e=${esc(x.source.entity)}">${esc(x.source.title)}</a>${x.place ? ` · ${esc(x.place)}` : ''}</li>`).join('')}</ol>` : '<p class="ws-small">Nothing has moved yet.</p>';
+    return `<section class="mf-sec mf-book"><h3>${esc(b.label)}</h3>
+      <div class="ws-tiles"><div class="ws-tile"><span>On hand</span><strong>${n(b.on_hand)}</strong></div><div class="ws-tile"><span>Reserved</span><strong>${n(b.reserved)}</strong></div><div class="ws-tile"><span>Available</span><strong>${n(b.available)}</strong></div></div>
+      ${places}<h4>Recent movements</h4>${moves}</section>`;
+  }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
     return `<form class="mf-form" id="mf-form"><h3>${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>
-      <div class="mf-fields">${e.fields.map(f => input(f, rec?.values?.[f.key])).join('')}</div>
+      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key])).join('')}</div>
+      ${(rec?.books || []).map(bookView).join('')}
       ${errorRow()}
       <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
         ${rec && e.document ? `<a class="ws-btn ghost" href="#made?m=${esc(m.key)}&e=${esc(e.key)}&doc=${esc(rec.id)}">${esc(e.document.name)} as PDF</a>` : ''}
