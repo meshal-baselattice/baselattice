@@ -533,25 +533,37 @@ test('a price comes from the chosen product and the total is worked out by the s
 });
 
 test('the design format stays small enough for the AI service to compile', async () => {
-  // A nested column object inside every field made the live AI refuse the format (400, Dec 2026).
-  // The grammar grows with nesting, so keep it as deep and as wide as the last format that worked live.
+  // Nested field and column objects inside every entity made the live AI refuse the format (400 "The compiled
+  // grammar is too large", Dec 2026). Fields and columns now travel as JSON text; keep the rest this small.
   const { DESIGN_SCHEMA } = await import('../server/made.js');
-  let objects = 0, depth = 0;
-  const walk = (s, d) => { if (!s || typeof s !== 'object') return; depth = Math.max(depth, d); if (s.type === 'object') objects++;
+  let objects = 0, depth = 0, enums = 0;
+  const walk = (s, d) => { if (!s || typeof s !== 'object') return; depth = Math.max(depth, d); if (s.type === 'object') objects++; if (s.enum) enums += s.enum.length;
     for (const v of Object.values(s.properties || {})) walk(v, d + 1); if (s.items) walk(s.items, d + 1); };
   walk(DESIGN_SCHEMA, 0);
-  assert.ok(depth <= 8, `design format is ${depth} levels deep (at most 8)`);
-  assert.ok(objects <= 10, `design format has ${objects} objects (at most 10)`);
+  assert.ok(depth <= 7, `design format is ${depth} levels deep (at most 7)`);
+  assert.ok(objects <= 9, `design format has ${objects} objects (at most 9)`);
+  assert.ok(enums <= 20, `design format has ${enums} fixed choices (at most 20)`);
   const { designSpec } = await import('../server/made.js');
   const cols = '[{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""},{"key":"price","label":"Price","type":"money","options":[],"ref":"","fill_from":"","formula":""},{"key":"amount","label":"Amount","type":"money","options":[],"ref":"","fill_from":"","formula":"qty * price"}]';
   const f = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: false, options: [], ref: '', help: '', number_format: '', number_reset: 'never', fill_from: '', formula: '', columns: '', ...extra });
   const spec = designSpec({ intro: '', modules: [{ key: 'buying', name: 'Purchase orders', purpose: 'Orders to suppliers', icon: 'box', why: '', level_hint: 1, needs: [],
     entities: [{ key: 'po', base: 'record', role: 'main', name: 'Purchase order', plural: 'Purchase orders', intro: '', empty: '', add: 'Add an order', title: 'number',
-      fields: [f('number', 'Number', 'text', { required: true }), f('items', 'Items', 'lines', { columns: cols }), f('total', 'Total', 'money', { formula: 'sum(items.amount)' })],
+      fields: JSON.stringify([f('number', 'Number', 'text', { required: true }), f('items', 'Items', 'lines', { columns: JSON.parse(cols) }), f('total', 'Total', 'money', { formula: 'sum(items.amount)' })]),
       period: { on: false, start: '', end: '', soon_days: 0, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' },
       document: { on: false, name: '', template: '', color: '' }, tiles: [] }] }] });
   const items = spec.modules[0].entities[0].fields.find(x => x.key === 'items');
-  assert.deepEqual(items.columns.map(c => c.key), ['qty', 'price', 'amount'], 'columns read from the JSON text');
+  assert.deepEqual(items.columns.map(c => c.key), ['qty', 'price', 'amount'], 'fields and columns read from the JSON text');
   assert.equal(items.columns.find(c => c.key === 'amount').formula, 'qty * price');
   assert.equal(spec.modules[0].entities[0].fields.find(x => x.key === 'total').formula, 'sum(items.amount)');
+  assert.equal(spec.modules[0].icon, 'box');
+  // Broken JSON text reads as no fields, never a crash.
+  const raw = m => ({ intro: '', modules: [m] });
+  const good = { key: 'buying', name: 'Purchase orders', purpose: '', icon: 'rocket', why: '', level_hint: 1, needs: [{ capability: 'teleport', what: 'Beam it over', essential: false }],
+    entities: [{ key: 'po', base: 'record', role: 'main', name: 'Order', plural: 'Orders', intro: '', empty: '', add: '', title: 'number', fields: JSON.stringify([f('number', 'Number', 'text')]),
+      period: { on: false, start: '', end: '', soon_days: 0, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' }, document: { on: false, name: '', template: '', color: '' }, tiles: [] }] };
+  const fixed = designSpec(raw(good));
+  assert.equal(fixed.modules[0].icon, 'box', 'an unknown icon falls back');
+  assert.equal(fixed.modules[0].needs[0].capability, 'other', 'an unknown capability reads as other');
+  const broken = designSpec(raw({ ...good, entities: [{ ...good.entities[0], fields: '[{"key": "x"' }] }));
+  assert.equal(broken.modules.length, 0, 'a list whose fields are broken JSON is left out, never a crash');
 });
