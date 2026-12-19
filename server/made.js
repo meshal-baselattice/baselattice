@@ -44,7 +44,8 @@ const FIELD_SCHEMA = { type: 'object', properties: {
   key: str(30), label: str(40), type: { type: 'string', enum: FIELD_TYPES }, required: { type: 'boolean' }, list: { type: 'boolean' },
   options: { type: 'array', items: str(30) }, ref: str(30), help: str(140),
   number_format: str(40, { description: 'only on the record number field when the owner gave a pattern, else empty' }), number_reset: { type: 'string', enum: ['period', 'never'] },
-}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset'], additionalProperties: false };
+  fill_from: str(61, { description: '"<link field>.<field>" to copy from the chosen record, else empty' }), formula: str(120, { description: 'number or money only: how the server works it out from this list\'s number and money fields, else empty' }),
+}, required: ['key', 'label', 'type', 'required', 'list', 'options', 'ref', 'help', 'number_format', 'number_reset', 'fill_from', 'formula'], additionalProperties: false };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   fields: { type: 'array', items: FIELD_SCHEMA },
@@ -86,9 +87,17 @@ export function designSpec(raw, others = []) {
         // One numbered field per list: the first that has a pattern.
         const format = f.type === 'text' && !fields.some(x => x.number_format) ? numberFormat(f.number_format) : '';
         fields.push({ key: fk, label: clip(f.label, 40), type: f.type, required: f.required === true, list: f.list === true, options, ref: f.type === 'ref' ? clip(f.ref, 61) : '', help: clip(f.help, 140),
-          ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }) });
+          ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }),
+          ...(typeof f.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(f.fill_from.trim()) && f.type !== 'ref' && f.type !== 'image' && { fill_from: f.fill_from.trim() }),
+          ...(['number', 'money'].includes(f.type) && typeof f.formula === 'string' && f.formula.trim() && { formula: f.formula.trim().slice(0, 120) }) });
       }
       if (!fields.length) continue;
+      // A copy must come through a link field of this list; a formula may use only its other number and money fields.
+      for (const f of fields) {
+        if (f.fill_from && !fields.some(x => x.key === f.fill_from.split('.')[0] && x.type === 'ref')) delete f.fill_from;
+        if (f.formula && !formulaOk(f.formula, f.key, fields)) delete f.formula;
+        if (f.formula) delete f.fill_from;
+      }
       eSeen.add(ek);
       const has = (k, types) => fields.some(f => f.key === k && (!types || types.includes(f.type)));
       const title = has(keyOf(e.title)) ? keyOf(e.title) : (fields.find(f => f.type === 'text') || fields[0]).key;
@@ -176,6 +185,65 @@ export function nextNumber(entity, values, business = '', today = new Date()) {
 }
 const businessOf = profile => profile?.companyName || '';
 
+/* Filled and worked-out fields (SPEC 5, options fill_from and formula). fill_from copies a value from the
+   chosen linked record when the owner leaves the field empty (the price of the product picked). formula is
+   worked out by the server on every save from the list's own number and money fields, with + - * / and
+   brackets ("pairs * price_per_pair - discount"); an empty value counts as 0, and when every value it uses
+   is empty it stays empty. Never eval: a small parser that knows only these. Pure. */
+const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|[a-z][a-z0-9_]*|[-+*/()])/y;
+function tokens(text) {
+  const out = []; FORMULA_TOKEN.lastIndex = 0;
+  while (FORMULA_TOKEN.lastIndex < text.length) {
+    if (/^\s*$/.test(text.slice(FORMULA_TOKEN.lastIndex))) break;
+    const at = FORMULA_TOKEN.lastIndex, m = FORMULA_TOKEN.exec(text);
+    if (!m || m.index !== at) return null;
+    out.push(m[1]);
+  }
+  return out.length && out.length <= 40 ? out : null;
+}
+function evaluate(text, get) {
+  const t = tokens(text);
+  if (!t) return null;
+  let i = 0;
+  const factor = () => {
+    const x = t[i++];
+    if (x === undefined) throw 0;
+    if (x === '-') return -factor();
+    if (x === '(') { const v = expr(); if (t[i++] !== ')') throw 0; return v; }
+    if (/^\d/.test(x)) return Number(x);
+    if (/^[a-z]/.test(x)) return get(x);
+    throw 0;
+  };
+  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') { const op = t[i++], r = factor(); if (op === '/' && r === 0) throw 0; v = op === '*' ? v * r : v / r; } return v; };
+  const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], r = term(); v = op === '+' ? v + r : v - r; } return v; };
+  try { const v = expr(); return i === t.length && Number.isFinite(v) ? v : null; } catch { return null; }
+}
+export function formulaOk(text, self, fields) {
+  const t = tokens(text);
+  if (!t) return false;
+  const names = t.filter(x => /^[a-z]/.test(x));
+  if (!names.length || names.some(n => n === self || !fields.some(f => f.key === n && ['number', 'money'].includes(f.type) && !f.formula))) return false;
+  return evaluate(text, () => 1) !== null;
+}
+/* The values as they will be saved: copies from linked records first (only into empty fields), then formulas. */
+export function deriveValues(entity, values, records) {
+  const out = { ...values };
+  const empty = v => v === null || v === undefined || v === '';
+  for (const f of entity.fields.filter(x => x.fill_from)) {
+    if (!empty(out[f.key])) continue;
+    const [a, b] = f.fill_from.split('.');
+    const linked = records.find(r => r.type === 'made' && r.id === out[a] && !r.deleting);
+    if (linked && !empty(linked.values?.[b])) out[f.key] = linked.values[b];
+  }
+  for (const f of entity.fields.filter(x => x.formula)) {
+    const used = (tokens(f.formula) || []).filter(x => /^[a-z]/.test(x));
+    if (used.every(k => empty(out[k]))) { out[f.key] = null; continue; }
+    const v = evaluate(f.formula, k => Number(out[k]) || 0);
+    out[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
+  }
+  return out;
+}
+
 /* The owner's own numbering pattern (SPEC 5, text option number_format), told to Rodo in words and kept
    in the design: literal text plus {brand} (the business's initials), {yyyy}, {yy}, {mm} and one {seq:N}
    (the count, N digits). number_reset "period": the count starts again at 1 when the date part changes
@@ -258,7 +326,9 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt). A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
+- fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
+- formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
@@ -321,7 +391,7 @@ const MOCK_EXTRA = [
       F('name', 'Name', 'text', { required: true }), F('barcode', 'Barcode', 'text', { help: 'Scan or type the code on the box.' }), F('photo', 'Photo', 'image', { list: false }), F('price', 'Price', 'money')], ...none },
     { key: 'invoice', base: 'invoice', role: 'out', name: 'Invoice', plural: 'Invoices', intro: 'Each invoice you give.', empty: 'Add your first invoice.', add: 'Add invoice', title: 'invoice_number', fields: [
       F('invoice_number', 'Invoice number', 'text'), F('customer', 'Customer', 'text', { required: true }), F('product', 'Product', 'ref', { required: true, ref: 'sales.product' }),
-      F('issued', 'Date', 'date', { required: true }), F('quantity', 'Quantity', 'number'), F('total', 'Total', 'money'), F('phone', 'Customer phone', 'phone', { list: false })],
+      F('issued', 'Date', 'date', { required: true }), F('quantity', 'Quantity', 'number'), F('price', 'Price', 'money', { fill_from: 'product.price' }), F('total', 'Total', 'money', { formula: 'quantity * price' }), F('phone', 'Customer phone', 'phone', { list: false })],
       ...none, document: { on: true, name: 'Invoice', color: '', template: '# Invoice\n\nInvoice number: {{invoice_number}}\nDate: {{issued}}\n\n## Bill to\n\nCustomer: {{customer}}\nPhone: {{phone}}\n\n## Items\n\nProduct: {{product.name}}\nBarcode: {{product.barcode}}\nQuantity: {{quantity}}\nPrice: {{product.price}}\n\nTotal: {{total}}\n\nThank you for shopping with us.\n\n{{business}}: ____' } }] }],
   [/schedul|instagram|youtube|post|social/i, { key: 'content_planner', name: 'Content planner', purpose: 'Plan Instagram and YouTube posts with dates and status.', icon: 'calendar', why: 'You asked to schedule your social posts.',
     needs: [{ capability: 'social_publish', what: 'Publish posts to Instagram and YouTube at the planned time', essential: false }], level_hint: 1, entities: [
@@ -367,6 +437,11 @@ export function smokeTest(module, design) {
     const refFor = ref => { if (!fake.has(ref)) { const id = `sample-${fake.size}`; fake.set(ref, id); refs.set(id, ref); } return fake.get(ref); };
     for (const e of module.entities) {
       for (let i = 0; i < 2; i++) recordValues(e, sampleValues(e, i, refFor), { refs });
+      for (const f of e.fields.filter(x => x.fill_from)) {
+        const [a, b] = f.fill_from.split('.'), link = e.fields.find(x => x.key === a);
+        const from = link && findEntity(link.ref)?.fields.find(x => x.key === b);
+        if (!from || from.type !== f.type) return { ok: false, why: `“${f.label}” copies ${f.fill_from}, which is not a ${f.type} field of the linked list` };
+      }
       if (e.document) for (const [, a, b] of e.document.template.matchAll(PLACEHOLDER)) {
         if (['business', 'today'].includes(a) && !b) continue;
         const f = e.fields.find(x => x.key === a);
@@ -426,6 +501,7 @@ export function specChanges(from, to) {
     if (old.plural !== e.plural) out.push(`${old.plural} renamed to ${e.plural}`);
     const of = new Map(old.fields.map(f => [f.key, f]));
     for (const f of e.fields) { const o = of.get(f.key); if (!o) out.push(`${e.plural}: new field “${f.label}”`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`);
+      else if ((o.formula || '') !== (f.formula || '') || (o.fill_from || '') !== (f.fill_from || '')) out.push(f.formula ? `${e.plural}: “${f.label}” is worked out as ${f.formula}` : f.fill_from ? `${e.plural}: “${f.label}” comes from ${f.fill_from}` : `${e.plural}: “${f.label}” is typed in again`);
       else if ((o.number_format || '') !== (f.number_format || '') || (o.number_reset || '') !== (f.number_reset || '')) out.push(f.number_format ? `${e.plural}: “${f.label}” follows ${f.number_format}${f.number_reset === 'never' ? '' : ', starting again each period'}` : `${e.plural}: “${f.label}” numbered as before`); }
     for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
     if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
@@ -803,7 +879,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const body = { ...(req.body?.values || {}) };
     const numbered = numberField(entity);
     if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
-    const values = recordValues(entity, body, { refs: refsOf(records) });
+    const values = deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records) }), records);
     const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }) });
     res.json({ record });
   }));
@@ -825,6 +901,19 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const file = await store.wsFileGet(req.pilot.id, id);
     if (!file || file.kind !== 'image' || !file.data) fail(404, 'That photo was not found.');
     res.set('Content-Type', file.media_type || 'image/jpeg').set('Cache-Control', 'private, max-age=31536000, immutable').send(Buffer.from(file.data, 'base64'));
+  }));
+  // The form shows what saving would fill in and work out (the product's price, the total), before Save.
+  // No AI and nothing saved: the same deriveValues as the save itself.
+  app.post('/api/ws/made/compute', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const records = await store.wsList(req.pilot.id);
+    const appKey = keyOf(req.body?.app), entKey = keyOf(req.body?.entity);
+    const entity = entityOf(liveSpecs(records), appKey, entKey) || entityOf(previewSpecs(records), appKey, entKey);
+    if (!entity) fail(404, 'That module is not on.');
+    const raw = req.body?.values && typeof req.body.values === 'object' && !Array.isArray(req.body.values) ? req.body.values : {};
+    const known = Object.fromEntries(entity.fields.filter(f => Object.hasOwn(raw, f.key)).map(f => [f.key, raw[f.key]]));
+    const out = deriveValues(entity, known, records);
+    res.json({ values: Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula).map(f => [f.key, out[f.key] ?? null])) });
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.
@@ -873,7 +962,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
     const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
-    const values = { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) };
+    const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
     try { res.json({ record: await store.wsUpdate(req.pilot.id, 'made', current.id, { values }, req.body?.revision) }); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
   }));
