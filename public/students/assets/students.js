@@ -159,7 +159,7 @@
   function chatCard(mode) {
     const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with Rodo' : 'End-of-day note to Rodo';
     const sentChip = c?.submitted_at ? `<span class="chip ok">Sent ${fmtTime(c.submitted_at)}${c.late ? ' · late' : ''}</span>` : '';
-    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-bunny.png" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
+    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
     if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(l)}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
     const msgs = c?.messages || [{ role: 'assistant', content: D.openers[mode] }];
     const userTurns = msgs.filter(m => m.role === 'user').length;
@@ -244,7 +244,7 @@
       const mode = pending ? 'check' : 'play';
       const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">
           <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
-          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to Rodo' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
           <span class="hero-cap">${pending ? 'Talk to Rodo' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
           <div class="hero-in">
@@ -257,7 +257,7 @@
         </section>`
         : `<section class="hero screen">
           <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
-          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <div class="hero-in">
             <p class="hero-k">Onboarding · ${total} of ${total}</p>
             <h2 class="hero-t">You finished every video</h2>
@@ -432,7 +432,7 @@
       const msgs = c?.messages || [{ role: 'assistant', content: v.check_opener }];
       const n = nextOf(v), done = checked(v);
       box.hidden = false;
-      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-bunny.png" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
         <div class="chat" id="vcheck-chat">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
         ${done ? `<div class="vcheck-next">${n ? `<button class="btn wine" type="button" id="vc-next">▶ Play next: ${esc(n.title)}</button>` : '<button class="btn wine" type="button" id="vc-back">All videos done · Back to onboarding</button>'}</div>`
           : `<form class="chat-form" id="vcheck-form"><textarea name="m" rows="2" maxlength="1500" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>`}`;
