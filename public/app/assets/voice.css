@@ -127,3 +127,10 @@ html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .
 .rv-bar.rv-multi{flex-wrap:wrap;padding:8px 6px 6px 18px;row-gap:2px}
 .rv-bar.rv-multi .rv-input{flex:1 1 100%;padding-right:12px}
 .rv-bar.rv-multi .rv-input+.rv-btn{margin-left:auto}
+
+/* Rodo is the magic round (19 Dec 2026): voice.js draws every avatar and portrait as the round
+   (rodo-round.svg / rodo-round-small.svg). It turns slowly while Rodo thinks or speaks. */
+.rodo.rodo-round img{height:100%;width:auto;transform-origin:50% 50%}
+.rodo-portrait.rodo-round img{left:6%;top:6%;width:88%;height:88%;transform-origin:50% 50%}
+.rodo-round[data-state=thinking] img,.rodo-round[data-state=speaking] img,.rodo-round[data-state=listening] img{animation:v-spin 9s linear infinite}
+@media (prefers-reduced-motion:reduce){.rodo-round img{animation:none!important}}

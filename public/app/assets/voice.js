@@ -18,47 +18,31 @@
   const getRoleMeta = id => ROLES.find(role => role.id === id) || ROLES[2];
   const ROLE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'wave', 'blink'];
 
-  /* Rodo, the BaseLattice character (artwork supplied by BaseLattice), always shown whole.
-     size is the height in pixels. The pose follows what Rodo is doing:
-     standing (idle, listening, speaking), waving (wave), a sideways thinking look (thinking). */
-  const POSE = { idle: ['rodo-satchel', 0.717], listening: ['rodo-satchel', 0.717], speaking: ['rodo-satchel', 0.717], wave: ['rodo-satchel-wave', 0.838], thinking: ['rodo-satchel-think', 0.838] };
-  // Large Rodos are drawn as a body and a head layer so the head alone can move, slowly, around the neck.
+  /* Rodo is the magic round (19 Dec 2026), the same as the iPhone app and the website: no character.
+     Every role (assistant, analyst, researcher) shows the same round; the role is said in words.
+     size is the height in pixels: 64 and up the dotted orb (rodo-round.svg, a 4 : 5 picture with the
+     orb in the middle), smaller the simple ring (rodo-round-small.svg). While Rodo thinks or speaks
+     the round turns slowly (voice.css); it is still with reduce motion on. */
+  const ROUND = '/app/assets/rodo-round.svg', SMALL = '/app/assets/rodo-round-small.svg';
   function avatar(size = 32, state = 'idle', role = 'assistant', options = {}) {
     const meta = getRoleMeta(role);
-    const gentle = options?.gentle === true;
-    if (meta.id !== 'assistant') {
-      const height = Number.isFinite(size) && size > 0 ? size : 32;
-      const pose = ROLE_STATES.includes(state) ? state : 'idle';
-      const frames = gentle
-        ? '<span class="rd-role-frame rd-role-body"></span><span class="rd-role-head"><span class="rd-role-frame"></span></span>'
-        : '<span class="rd-role-frame"></span>';
-      return `<span class="rodo rodo-role${gentle ? ' rodo-gentle' : ''}" data-role="${meta.id}" data-state="${pose}" style="--s:${height}px;--role-ratio:${meta.ratio};--rodo-sheet:url('/app/assets/${meta.sheet}')" aria-hidden="true">${frames}</span>`;
-    }
-    const [file, ratio] = POSE[state] || POSE.idle, w = Math.round(size * ratio), src = `/app/assets/${file}.webp`;
-    const img = cls => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" width="${w}" height="${size}" decoding="async">`;
-    return size >= 120 || gentle
-      ? `<span class="rodo rodo-split${gentle ? ' rodo-gentle' : ''}" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('rd-body')}${img('rd-head')}</span>`
-      : `<span class="rodo" data-state="${state}" style="--s:${size}px" aria-hidden="true">${img('')}</span>`;
+    const s = Number.isFinite(size) && size > 0 ? size : 32;
+    const pose = ROLE_STATES.includes(state) ? state : 'idle';
+    const big = s >= 64, src = big ? ROUND : SMALL, w = big ? Math.round(s * 0.8) : s;
+    return `<span class="rodo rodo-round" data-role="${meta.id}" data-state="${pose}" style="--s:${s}px" aria-hidden="true"><img src="${src}" alt="" width="${w}" height="${s}" decoding="async"></span>`;
   }
-  // The conversation portrait: head and shoulders, padded so rims, boom and chin stay whole.
+  // The conversation portrait: the small ring in a soft rounded square.
   // 56px on phones and 64px on computers unless a size is given. Decorative (the name is text).
   function portrait(size, state = 'idle') {
     const p = Number.isFinite(size) && size > 0 ? `${size}px` : 'var(--rodo-portrait,56px)';
-    return `<span class="rodo-portrait" data-state="${state}" style="--p:${p}" aria-hidden="true"><img src="/app/assets/rodo-satchel.webp" alt="" width="373" height="520" decoding="async"></span>`;
+    return `<span class="rodo-portrait rodo-round" data-state="${state}" style="--p:${p}" aria-hidden="true"><img src="${SMALL}" alt="" width="100" height="100" decoding="async"></span>`;
   }
-  // Change pose and motion in place (the voice layer and the building screen).
+  // Change the state in place (the voice layer and the building screen); the round turns while busy.
   const setState = (el, state) => {
     const r = el?.classList?.contains('rodo') || el?.classList?.contains('rodo-portrait') ? el : el?.querySelector?.('.rodo, .rodo-portrait');
     if (!r) return;
-    if (r.classList.contains('rodo-portrait')) { if (r.dataset.state !== state) r.dataset.state = state; return; }
-    if (r.dataset.state === state) return;
-    if (r.classList.contains('rodo-role')) {
-      r.dataset.state = ROLE_STATES.includes(state) ? state : 'idle';
-      return;
-    }
-    r.dataset.state = state;
-    const [file] = POSE[state] || POSE.idle;
-    r.querySelectorAll('img').forEach(img => { if (!img.src.endsWith(`/${file}.webp`)) img.src = `/app/assets/${file}.webp`; });
+    const next = ROLE_STATES.includes(state) ? state : 'idle';
+    if (r.dataset.state !== next) r.dataset.state = next;
   };
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

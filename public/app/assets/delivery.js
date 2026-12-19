@@ -2,7 +2,7 @@
    window.BLDelivery.page(api) for #delivery and after(main, api) to wire it.
    Agentic UI parts used here, by their usual names:
      progress tracker   scope approved → modules designed → data set up → live
-     segmented control  Scope · Data · Reports · Downloads · Inbox · Your Rodo
+     segmented control  Scope · Data · Reports · Downloads · Inbox
      approval checkpoint  the human-in-the-loop step before anything is saved (approve scope, import rows,
                         accept an import, undo an import)
      suggestion chips   one-tap answers (Import a file / Start fresh / Connect a system; agreed reports)
@@ -15,9 +15,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const day = v => { try { return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(v)); } catch { return ''; } };
   const num = v => (v === null || v === undefined ? '—' : new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(v));
-  const TABS = [['scope', 'Scope'], ['data', 'Data'], ['reports', 'Reports'], ['downloads', 'Downloads'], ['inbox', 'Inbox'], ['rodo', 'Your Rodo']];
-  const RODOS = [['classic', 'Classic'], ['cupcake', 'Cupcake'], ['squishy', 'Squishy'], ['christmas', 'Christmas']];
-  const COLOURS = ['', '#9cbdb7', '#e0a458', '#d96c75', '#7b8fe0', '#7fbf6a', '#b07be0'];
+  const TABS = [['scope', 'Scope'], ['data', 'Data'], ['reports', 'Reports'], ['downloads', 'Downloads'], ['inbox', 'Inbox']];
   let A = null, tab = 'scope', D = {}, busy = '', err = '', imp = null, rep = null, loadingTab = '';
   const q = () => new URLSearchParams(location.hash.split('?')[1] || '');
   const fmt = (res, i, v) => (v === null || v === undefined ? '—' : res.money?.[i] && A?.money ? A.money(v) : num(v));
@@ -148,13 +146,6 @@
         <label class="dl-toggle"><input type="checkbox" data-set="alertEmail" ${p.alertEmail ? 'checked' : ''}> Email me when Rodo spots something urgent</label>
         <label class="dl-toggle"><input type="checkbox" data-set="news" ${p.newsOff ? '' : 'checked'}> Show relevant news while modules are prepared</label></section>`;
   }
-  function rodoPage() {
-    const look = (A.profile() || {}).rodoLook || { character: '', color: '' };
-    return `<p class="ws-lede">Choose the Rodo you see in this workspace. Your business details and chats stay as they are.</p>
-      <div class="dl-pick" role="radiogroup" aria-label="Rodo">${[['', 'Team default'], ...RODOS].map(([k, l]) => `<label><input type="radio" name="dl-rodo" value="${k}" ${look.character === k || (!look.character && !k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
-      <div class="dl-swatches" role="radiogroup" aria-label="Colour">${COLOURS.map(c => `<label class="dl-sw" style="${c ? `background:${c}` : ''}" title="${c || 'Original colour'}"><input type="radio" name="dl-colour" value="${c}" ${(look.color || '') === c ? 'checked' : ''}><span class="vh">${c || 'Original colour'}</span></label>`).join('')}</div>
-      <button class="ws-btn primary" data-dl="save-rodo">${busy === 'rodo' ? 'Saving…' : 'Save my Rodo'}</button>`;
-  }
 
   function page(api) {
     A = api;
@@ -163,7 +154,7 @@
     const needs = { scope: 'scope', data: 'data', reports: 'reports', downloads: 'downloads', inbox: 'inbox' }[tab];
     if (needs && !D[needs] && loadingTab !== tab) setTimeout(() => load(tab));
     if (!D.data && loadingTab !== 'data' && tab !== 'data') setTimeout(() => A.call('/api/ws/data').then(d => { D.data = d; A.draw(); }).catch(() => {}));
-    const body = { scope: scopePage, data: dataPage, reports: reportsPage, downloads: downloadsPage, inbox: inboxPage, rodo: rodoPage }[tab]();
+    const body = { scope: scopePage, data: dataPage, reports: reportsPage, downloads: downloadsPage, inbox: inboxPage }[tab]();
     return `<div class="dl">${tracker()}
       <div class="dl-seg" role="tablist">${TABS.map(([k, l]) => `<a href="#delivery?tab=${k}" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}">${l}</a>`).join('')}</div>
       ${err ? `<p class="dl-err" role="alert">${esc(err)}</p>` : ''}${body}</div>`;
@@ -221,13 +212,6 @@
     on('[data-dl=del-report]', el => act('del', async () => { await A.call(`/api/ws/reports/${el.dataset.id}/delete`, {}); D.reports = await A.call('/api/ws/reports'); }));
     on('[data-dl=read-all]', () => act('read', async () => { await A.call('/api/ws/notices/read', {}); D.inbox = await A.call('/api/ws/notices'); }));
     main.querySelectorAll('[data-set]').forEach(el => el.addEventListener('change', () => act('set', async () => { const r = await A.call('/api/ws/notices/settings', { [el.dataset.set]: el.checked }); Object.assign(A.profile() || {}, r); A.toast('Saved.'); })));
-    on('[data-dl=save-rodo]', () => act('rodo', async () => {
-      const character = main.querySelector('[name=dl-rodo]:checked')?.value || null, color = main.querySelector('[name=dl-colour]:checked')?.value || null;
-      const r = await A.call('/api/ws/rodo-look', { character, color });
-      Object.assign(A.profile() || {}, r);
-      try { localStorage.removeItem('rodo-theme'); } catch {}
-      A.toast('Saved. Rodo changes when the page reloads.'); setTimeout(() => location.reload(), 900);
-    }));
   }
   window.BLDelivery = { page, after, reset: () => { D = {}; imp = null; rep = null; tab = 'scope'; }, unread: async api => { try { return (await api.call('/api/ws/notices')).unread; } catch { return 0; } } };
 })();
