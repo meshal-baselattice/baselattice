@@ -16,6 +16,7 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
+import { cleanBooks, withBooks } from './books.js';
 import { decide } from './policy.js';
 import { notifyChangeRequest } from './journey.js';
 import { config } from './config.js';
@@ -47,7 +48,7 @@ export const BASES = {
   check: ['identity', 'quality', 'other'], note: ['note'], task: ['task'], other: ['other'],
 };
 export const ICONS = ['people', 'doc', 'money', 'calendar', 'note', 'shield', 'box', 'chart', 'clock', 'chat'];
-const LIMITS = { modules: 8, entities: 4, fields: 16, options: 12, template: 6000, records: 2000 };
+const LIMITS = { modules: 8, entities: 6, fields: 16, options: 12, template: 6000, records: 2000 };
 
 /* ---------- the spec ---------- */
 const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { description: `at most ${max} characters` }) });
@@ -55,7 +56,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   // One JSON text, not nested objects: the field objects repeated inside every entity of every module made the grammar
   // too large for the AI service (400 "The compiled grammar is too large"). designSpec parses and checks it.
-  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns"} as the building blocks say' }),
+  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","book"} as the building blocks say' }),
   period: { type: 'object', properties: { on: { type: 'boolean' }, start: str(30), end: str(30), soon_days: { type: 'integer' }, active: str(24), soon: str(24), ended: str(24) }, required: ['on', 'start', 'end', 'soon_days', 'active', 'soon', 'ended'], additionalProperties: false },
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
@@ -66,7 +67,9 @@ const MODULE_SCHEMA = { type: 'object', properties: {
   entities: { type: 'array', items: ENTITY_SCHEMA },
   needs: { type: 'array', items: { type: 'object', properties: { capability: str(30, { description: 'a capability id from the list, or "other"' }), what: str(160), essential: { type: 'boolean' } }, required: ['capability', 'what', 'essential'], additionalProperties: false } },
   level_hint: { type: 'integer', description: 'your suggestion only (1 instant, 2 test, 3 review); the server decides' },
-}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint'], additionalProperties: false };
+  books: str(1500, { description: 'a JSON array of books (quantities that move, such as stock) as the building blocks say; else "[]"' }),
+  rules: str(4000, { description: 'a JSON array of the rules that move a book, as the building blocks say; else "[]"' }),
+}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint', 'books', 'rules'], additionalProperties: false };
 export const DESIGN_SCHEMA = { type: 'object', properties: {
   intro: str(300), modules: { type: 'array', items: MODULE_SCHEMA },
   cannot: { type: 'array', items: { type: 'object', properties: { need: str(200), why: str(200) }, required: ['need', 'why'], additionalProperties: false } },
@@ -126,7 +129,9 @@ export function designSpec(raw, others = []) {
           ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }),
           ...(typeof f.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(f.fill_from.trim()) && f.type !== 'ref' && f.type !== 'image' && f.type !== 'file' && { fill_from: f.fill_from.trim() }),
           ...(['number', 'money'].includes(f.type) && typeof f.formula === 'string' && f.formula.trim() && { formula: f.formula.trim().slice(0, 120) }),
-          ...(columns && { columns, list: false }) });
+          ...(columns && { columns, list: false }),
+          // A stock figure ("stock:on_hand"): checked by cleanBooks once every module is known.
+          ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }) });
       }
       if (!fields.length) continue;
       // A copy must come through a link field of this list; a formula may use only its other number and money fields.
@@ -160,7 +165,7 @@ export function designSpec(raw, others = []) {
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
     const needs = (Array.isArray(m.needs) ? m.needs : []).slice(0, 8).map(n => ({ capability: capability(n?.capability) ? n.capability : 'other', what: clip(n?.what, 160), essential: n?.essential !== false })).filter(n => n.what || n.capability !== 'other');
-    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null });
+    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules });
   }
   // A ref names an entity in the same module ("client") or another one ("clients.client"); a broken one becomes text.
   const target = (mod, ref) => { const [a, b] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const m = modules.find(x => x.key === keyOf(a)) || others.find(x => x.key === keyOf(a)); const e = m?.entities.find(x => x.key === keyOf(b)); return e ? `${m.key}.${e.key}` : ''; };
@@ -168,6 +173,7 @@ export function designSpec(raw, others = []) {
     if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
     for (const c of f.columns || []) if (c.type === 'ref') { c.ref = target(m, c.ref); if (!c.ref) { c.type = 'text'; delete c.fill_from; } }
   }
+  cleanBooks(modules, others);
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
 }
 
@@ -276,7 +282,7 @@ export function formulaOk(text, self, fields) {
   const names = formulaNames(text);
   const ok = n => {
     if (n.startsWith('sum:')) { const [a, b] = n.slice(4).split('.'); return fields.find(f => f.key === a && f.type === 'lines')?.columns?.some(c => c.key === b && numeric(c)) || false; }
-    return n !== self && fields.some(f => f.key === n && numeric(f) && !f.formula);
+    return n !== self && fields.some(f => f.key === n && numeric(f) && !f.formula && !f.book && !f._book);
   };
   if (!names.length || !names.every(ok)) return false;
   return evaluate(text, () => 1) !== null;
@@ -359,6 +365,7 @@ export function recordValues(entity, body, { partial = false, refs = new Map() }
   if (unknown.length) fail(400, `Unknown field: ${unknown[0]}.`);
   const out = {};
   for (const f of entity.fields) {
+    if (f.book) continue; // worked out by the server from the book's records, never typed
     if (!Object.hasOwn(body, f.key)) { if (!partial && f.required) fail(400, `${f.label} is needed.`); continue; }
     const v = body[f.key];
     const blank = v === null || v === undefined || v === '';
@@ -397,11 +404,12 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns"}. It must parse as JSON: escape quotes inside words.
+- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","book"}. It must parse as JSON: escape quotes inside words.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
 - lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","formula"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns [].
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>"}. A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
@@ -477,6 +485,25 @@ const MOCK_EXTRA = [
       { key: 'image', base: 'item', role: 'product', name: 'Image', plural: 'Images', intro: 'Each product photo and what to do with it.', empty: 'Add your first product photo.', add: 'Add image', title: 'product', fields: [
         F('product', 'Product', 'text', { required: true }), F('style', 'Style', 'select', { options: ['White background', 'Transparent', 'Lifestyle'] }), F('done', 'Ready', 'yesno')], ...none }] }],
 ];
+/* "stock in several warehouses": a book, moved by receipts, sales and adjustments. */
+const MOCK_STOCK = { key: 'inventory', name: 'Inventory', purpose: 'Stock of each product in each warehouse, moved by receipts and sales.', icon: 'box', why: 'You asked to track stock across warehouses.', needs: [], level_hint: 1, entities: [
+  { key: 'warehouse', base: 'other', role: 'other', name: 'Warehouse', plural: 'Warehouses', intro: 'The places you keep stock.', empty: 'Add your first warehouse.', add: 'Add warehouse', title: 'name', fields: [F('name', 'Name', 'text', { required: true }), F('city', 'City', 'text')], ...none },
+  { key: 'item', base: 'item', role: 'product', name: 'Product', plural: 'Products', intro: 'Everything you keep in stock.', empty: 'Add your first product.', add: 'Add product', title: 'name', fields: [
+    F('name', 'Name', 'text', { required: true }), F('on_hand', 'On hand', 'number', { book: 'stock:on_hand' }), F('reserved', 'Reserved', 'number', { book: 'stock:reserved' }), F('available', 'Available', 'number', { book: 'stock:available' })], ...none },
+  { key: 'receipt', base: 'order', role: 'purchase', name: 'Purchase order', plural: 'Purchase orders', intro: 'Stock you order and receive.', empty: 'Add your first purchase order.', add: 'Add purchase order', title: 'number', fields: [
+    F('number', 'Order number', 'text'), F('warehouse', 'Warehouse', 'ref', { required: true, ref: 'warehouse' }), F('status', 'Status', 'select', { required: true, options: ['Ordered', 'Received'] }),
+    F('items', 'Items', 'lines', { list: false, columns: [F('item', 'Product', 'ref', { ref: 'item' }), F('qty', 'Quantity', 'number')] })], ...none },
+  { key: 'sale', base: 'order', role: 'sale', name: 'Sale', plural: 'Sales', intro: 'Orders you sell and ship.', empty: 'Add your first sale.', add: 'Add sale', title: 'number', fields: [
+    F('number', 'Order number', 'text'), F('customer', 'Customer', 'text', { required: true }), F('warehouse', 'Warehouse', 'ref', { required: true, ref: 'warehouse' }), F('status', 'Status', 'select', { required: true, options: ['Draft', 'Confirmed', 'Shipped'] }),
+    F('items', 'Items', 'lines', { list: false, columns: [F('item', 'Product', 'ref', { ref: 'item' }), F('qty', 'Quantity', 'number')] })], ...none },
+  { key: 'adjustment', base: 'other', role: 'other', name: 'Stock adjustment', plural: 'Stock adjustments', intro: 'Counts, damage and other changes. A negative quantity takes stock away.', empty: 'No adjustments yet.', add: 'Add adjustment', title: 'reason', fields: [
+    F('reason', 'Reason', 'text', { required: true }), F('item', 'Product', 'ref', { required: true, ref: 'item' }), F('warehouse', 'Warehouse', 'ref', { required: true, ref: 'warehouse' }), F('qty', 'Quantity', 'number', { required: true })], ...none }],
+  books: [{ key: 'stock', label: 'Stock', item: 'item', place: 'warehouse' }],
+  rules: [
+    { entity: 'receipt', book: 'stock', kind: 'on_hand', sign: 'add', item: 'items.item', qty: 'items.qty', place: 'warehouse', when_field: 'status', when_values: ['Received'], label: 'Received' },
+    { entity: 'sale', book: 'stock', kind: 'reserved', sign: 'add', item: 'items.item', qty: 'items.qty', place: 'warehouse', when_field: 'status', when_values: ['Confirmed'], label: 'Reserved for a sale' },
+    { entity: 'sale', book: 'stock', kind: 'on_hand', sign: 'remove', item: 'items.item', qty: 'items.qty', place: 'warehouse', when_field: 'status', when_values: ['Shipped'], label: 'Shipped' },
+    { entity: 'adjustment', book: 'stock', kind: 'on_hand', sign: 'add', item: 'item', qty: 'qty', place: 'warehouse', when_field: '', when_values: [], label: 'Adjusted' }] };
 const mockDesign = (change, current) => {
   let extra = MOCK_EXTRA.filter(([re]) => re.test(change || '')).map(([, m]) => m);
   // "invoice numbers like SB/2026/0001": the same module with the owner's pattern on its number field.
@@ -495,6 +522,7 @@ const mockDesign = (change, current) => {
       F('discount', 'Discount', 'money', { list: false }), F('total', 'Total', 'money', { formula: 'sum(items.amount) - discount' })],
       document: { on: true, name: 'Invoice', color: '', template: '# Invoice\n\nInvoice number: {{invoice_number}}\nDate: {{issued}}\n\n## Bill to\n\nCustomer: {{customer}}\n\n## Items\n\n{{items}}\n\nDiscount: {{discount}}\nTotal: {{total}}\n\nThank you.' } })) }];
   }
+  if (/stock|inventory|warehouse/i.test(change || '')) extra = [MOCK_STOCK];
   if (extra.length) return { intro: 'Here is what I would add for that.', modules: extra, cannot: [] };
   if (current.length) return { intro: 'Your modules already cover this.', modules: [MOCK_DESIGN.modules[3]], cannot: [] };
   return MOCK_DESIGN;
@@ -556,8 +584,9 @@ export const PROPOSED = ['REVIEW_REQUIRED', 'AWAITING_INTERNAL_REVIEW', 'APPROVE
 const stateWords = s => (s === 'ACTIVE' ? 'in use' : s === 'DISABLED' ? 'switched off' : PREVIEW.includes(s) ? 'to try first in Modules' : PROPOSED.includes(s) ? 'with the team for review' : 'being prepared');
 export function modulesText(profile, records) {
   const mods = modulesOf(records).filter(r => r.status !== 'RETIRED');
-  const lists = spec => (spec.entities || []).map(e => `${e.plural} (${e.fields.map(f => `${f.label}: ${f.type}${f.columns ? ` [${f.columns.map(c => `${c.label}${c.formula ? ` = ${c.formula}` : ''}`).join(', ')}]` : ''}${f.formula ? ` = ${f.formula}` : f.fill_from ? ` from ${f.fill_from}` : ''}`).join(', ')})`).join('; ');
-  const lines = mods.map(r => `- ${r.spec.name} [${stateWords(r.status)}]: ${lists(r.spec)}${r.next ? `\n  Version ${r.next.version} is ${stateWords(r.next.status)}, not in use yet: ${specChanges(r.spec, r.next.spec).join('; ') || 'small changes'}` : ''}`);
+  const lists = spec => (spec.entities || []).map(e => `${e.plural} (${e.fields.map(f => `${f.label}: ${f.type}${f.columns ? ` [${f.columns.map(c => `${c.label}${c.formula ? ` = ${c.formula}` : ''}`).join(', ')}]` : ''}${f.formula ? ` = ${f.formula}` : f.book ? ` = ${f.book.split(':')[1].replace('_', ' ')} from the ${f.book.split(':')[0]} book` : f.fill_from ? ` from ${f.fill_from}` : ''}`).join(', ')})`).join('; ');
+  const moves = spec => (spec.rules || []).length ? `\n  Stock rules (the server works stock out from these records): ${spec.rules.map(x => `${x.entity} ${x.sign === 'add' ? 'adds' : 'removes'} ${x.kind.replace('_', ' ')}${x.when ? ` while ${x.when.field} is ${x.when.values.join(' or ')}` : ''}`).join('; ')}` : '';
+  const lines = mods.map(r => `- ${r.spec.name} [${stateWords(r.status)}]: ${lists(r.spec)}${moves(r.spec)}${r.next ? `\n  Version ${r.next.version} is ${stateWords(r.next.status)}, not in use yet: ${specChanges(r.spec, r.next.spec).join('; ') || 'small changes'}` : ''}`);
   const job = profile?.madeJob, cannot = (profile?.madeCannot || []).slice(-3);
   const last = job && `Last module change asked for: "${clip(job.change, 200)}" (${job.started_at?.slice(0, 16)}): ${job.status === 'running' ? 'still being built now' : job.status === 'failed' ? `it failed: ${job.error}` : `done${job.placed?.length ? ` (${job.placed.join(', ')})` : ''}`}.`;
   const text = [
@@ -632,7 +661,8 @@ async function view(pilotId) {
     asked: Object.fromEntries(records.filter(r => r.type === 'change_request' && /^fr-/.test(r.id) && r.module && !r.deleting).map(r => [r.module, { title: r.title, status: r.status || 'recorded' }])),
     steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
-    records: records.filter(r => r.type === 'made' && !r.deleting),
+    // Stock and other book figures are worked out here, from the records, every time (books.js).
+    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)),
     newsOff: !!profile?.newsOff,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
     agreedCount: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).length, /* agreed is a preview of at most 30 titles */ cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
