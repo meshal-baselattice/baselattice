@@ -22,7 +22,7 @@
 .marketing .bz-hero{flex:1 0 auto;display:grid;gap:8px;align-content:center;padding-block:20px 44px}
 .marketing .bz-hero:focus{outline:none}
 .marketing .bz-hero-rodo{order:-1;margin:0;display:flex;flex-direction:row-reverse;align-items:flex-end;justify-content:space-between;gap:12px}
-.marketing .bz-round{aspect-ratio:1;width:120px;flex:none;pointer-events:none;user-select:none}
+.marketing .bz-round{aspect-ratio:1;width:150px;flex:none;pointer-events:none;user-select:none}
 /* a soft halo behind the round, so it sits on the page like a light rather than a sticker */
 .marketing .bz-hero-rodo .bz-round,.marketing .bz-how-rodo .bz-round{border-radius:50%;background:radial-gradient(circle,rgba(176,48,90,.08) 0,rgba(109,74,232,.05) 45%,rgba(255,255,255,0) 70%)}
 .marketing .bz-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;font:500 12px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--bz-oxblood)}
@@ -37,7 +37,7 @@
 @media (min-width:640px){
   .marketing .bz-actions{flex-direction:row;align-items:center}
   .marketing .bz-actions .primary-cta{padding-inline:26px}
-  .marketing .bz-round{width:150px}
+  .marketing .bz-round{width:180px}
 }
 @media (min-width:960px){
   .marketing .bz-hero{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:48px;padding-block:clamp(24px,5vh,64px)}
@@ -142,3 +142,16 @@
 .marketing .bz-btn-light:hover{background:#ece9e4;border-color:#ece9e4;color:var(--bz-ink)}
 @media (min-width:860px){.marketing .bz-closing-inner{grid-template-columns:1fr auto;align-items:center}}
 .marketing .bz-actions .primary-cta{display:inline-flex}
+
+/* Who we are: the BaseLattice story (from the "What is BaseLattice?" film), with the 9-in-10 dots */
+.marketing .bz-who-grid{display:grid;gap:28px;align-items:center;margin-bottom:clamp(28px,4vw,44px)}
+.marketing .bz-who .bz-head{margin-bottom:0}
+.marketing .bz-stat{margin:0;padding:24px;border:1px solid var(--bz-line);border-radius:16px;background:#fff}
+.marketing .bz-stat-dots{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:280px}
+.marketing .bz-stat-dots i{aspect-ratio:1;border-radius:50%;background:linear-gradient(135deg,#7a0f2e,#b0305a 55%,#6d4ae8)}
+.marketing .bz-stat-dots i.off{background:#e6e2dc}
+.marketing .bz-stat figcaption{margin-top:18px;font-size:16px;line-height:1.5;color:var(--bz-text)}
+.marketing .bz-stat strong{display:block;font-size:34px;line-height:1.1;letter-spacing:-.02em;color:var(--bz-burgundy)}
+.marketing .bz-stat figcaption span{display:block;margin-top:8px;font-size:12px;color:var(--bz-mute)}
+.marketing .bz-who-cards .bz-kicker{margin-bottom:8px;font-size:12px;color:var(--bz-oxblood)}
+@media (min-width:860px){.marketing .bz-who-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:56px}}

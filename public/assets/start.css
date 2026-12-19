@@ -183,5 +183,5 @@
 
 /* Rodo is the magic round (magic-round.js), as in the iPhone app: a white badge on the sheet's top edge
    with the ring of dots inside. Sizes come from the .hello-rodo rules above. */
-.hello-sheet .hello-rodo{display:block;aspect-ratio:1;height:auto;padding:12px;box-sizing:border-box;border-radius:50%;background:#fff;
+.hello-sheet .hello-rodo{display:block;aspect-ratio:1;height:auto;padding:4px;box-sizing:border-box;border-radius:50%;background:#fff;
   border:1px solid #ece7e0;filter:none;box-shadow:0 12px 28px rgba(24,24,24,.10)}
