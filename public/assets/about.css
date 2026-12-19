@@ -145,10 +145,11 @@
   margin: 0;
 }
 
-.about-page .about-companion-heading img {
+.about-page .about-companion-heading .about-round {
+  display: block;
   flex: none;
-  width: 70px;
-  height: auto;
+  width: 72px;
+  aspect-ratio: 1;
 }
 
 .about-page .about-statement {
@@ -229,8 +230,8 @@
     gap: 32px;
   }
 
-  .about-page .about-companion-heading img {
-    width: 98px;
+  .about-page .about-companion-heading .about-round {
+    width: 96px;
   }
 
   .about-page .about-chapter {
