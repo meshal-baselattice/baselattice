@@ -131,7 +131,7 @@
   }
   async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); }
   addEventListener('hashchange', () => { if (D) { readingOpen = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
-  // Keep the clock, lunch timer and 4:30 countdown fresh without reloading data.
+  // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
   /* ---------- Today ---------- */
@@ -159,7 +159,7 @@
   function chatCard(mode) {
     const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with Rodo' : 'End-of-day note to Rodo';
     const sentChip = c?.submitted_at ? `<span class="chip ok">Sent ${fmtTime(c.submitted_at)}${c.late ? ' · late' : ''}</span>` : '';
-    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-bunny.png" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
+    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
     if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(l)}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
     const msgs = c?.messages || [{ role: 'assistant', content: D.openers[mode] }];
     const userTurns = msgs.filter(m => m.role === 'user').length;
@@ -180,18 +180,50 @@
   function taskItem(t, { compact = false } = {}) {
     const pday = D.programme.day, over = !t.done_at && t.day < pday;
     return `<li class="task ${t.done_at ? 'done' : ''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done_at ? 'checked' : ''} aria-label="Done: ${esc(t.title)}">
-      <div><div class="t-title">${esc(t.title)}</div>${t.detail ? `<div class="t-detail">${nl(t.detail)}</div>` : ''}
-      ${!compact && (over || t.source === 'self') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}</div>` : ''}</div>
+      <div><div class="t-title">${t.at ? `<span class="t-at mono">${esc(t.at)}</span>` : ''}${esc(t.title)}</div>${t.detail ? `<div class="t-detail">${nl(t.detail)}</div>` : ''}
+      ${!compact && (over || t.source === 'self' || t.source === 'rodo') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}${t.source === 'rodo' ? '<span class="chip">From Rodo</span>' : ''}</div>` : ''}</div>
       ${!compact && t.source === 'self' ? `<button class="linkbtn" type="button" data-task-rm="${esc(t.id)}" aria-label="Remove">Remove</button>` : '<span></span>'}</li>`;
   }
   function todayTasks() {
     const pday = D.programme.day;
     const list = D.tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at));
     const done = list.filter(t => t.done_at).length;
+    // Every task up to today ticked: Rodo hands out the next one from the area's list.
+    const allDone = pday > 0 && done === list.length && D.next_tasks_left > 0;
     return `<section class="card"><div class="card-h"><h2>Today’s tasks</h2><span class="sub">${done}/${list.length} done</span></div>
-      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Add what you are working on.' : 'Your programme has not started yet.'}</p>`}
+      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Ask Rodo for a task, or add what you are working on.' : 'Your programme has not started yet.'}</p>`}
+      ${allDone ? `<div class="add-row" style="align-items:center;justify-content:space-between"><span class="sub">${list.length ? 'All done. ' : ''}Rodo has your next task ready.</span><button class="btn wine sm" type="button" id="next-task">Next task from Rodo</button></div>` : ''}
       <form class="add-row" id="add-task"><input type="text" name="title" maxlength="200" placeholder="Add a task for today" required><button class="btn ghost sm" type="submit">Add</button></form></section>`;
   }
+  /* Test businesses: "Get my onboarding link" makes a one-use owner sign-up link straight away. */
+  function businessCard() {
+    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 3) - today);
+    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 3} left today</span></div>
+      <p class="sub" style="margin:0 0 10px">Need a business to test? Type its name and get the same onboarding link a real owner gets. “TEST –” is added to the name for you.</p>
+      <form class="add-row biz-form" id="biz-form" style="margin-top:0"><input type="text" name="name" maxlength="100" placeholder="Business name" required ${left ? '' : 'disabled'}><button class="btn wine sm" type="submit" ${left ? '' : 'disabled'}>Get my onboarding link</button></form>
+      ${list.length ? `<ul class="biz">${list.map(b => `<li><div><b>${esc(b.business)}</b><span class="sub">${esc(fmtDate(b.date))} · ${b.started ? 'Sign-up started' : b.expired ? 'Link expired' : 'Not started yet'}</span></div>
+        <span class="biz-a"><button class="linkbtn" type="button" data-copy="${esc(b.link)}">Copy link</button>${b.expired && !b.started ? '' : `<a class="btn ghost sm" href="${esc(b.link)}" target="_blank" rel="noopener">Open</a>`}</span></li>`).join('')}</ul>` : ''}</section>`;
+  }
+  /* Rest: lunch from 13:00 away from the screen, a short break every 90 minutes, and stop at the
+     end of the day. The last short break is remembered on this computer for the day. */
+  const breakKey = () => `bl-break-${D.now.date}`;
+  function restNow(t) {
+    if (!t.clock_in || t.clock_out || !D.now.workday) return null;
+    const r = D.rhythm, end = D.student.end_time || r.end;
+    if (t.lunch_out && !t.lunch_in) { const back = new Date(Date.parse(t.lunch_out) + r.lunchMinutes * 60e3).toISOString(); return { key: 'lunch-on', tone: 'ok', text: `Rest well. Eat, walk, rest your eyes: no screen until ${fmtTime(back)}.` }; }
+    if (minsUntil(end) <= 0) return { key: 'end', tone: 'warn', text: `It’s ${end}: your day is done. Send your end-of-day note and clock out. Rest well tonight.` };
+    if (!t.lunch_out && minsUntil(r.lunchAt || '13:00') <= 0) return { key: 'lunch', tone: 'warn', text: 'It’s lunch time. Press “Start lunch”, step away from the screen and take the full hour. The bugs will still be here.' };
+    const last = [t.clock_in, t.lunch_in, localStorage.getItem(breakKey())].filter(Boolean).sort().pop();
+    if (elapsed(last) >= (r.breakEvery || 90)) return { key: `break-${last}`, tone: 'warn', text: `You’ve worked ${hm(elapsed(last))} without a break. Take ${r.breakMinutes || 5} minutes: stand up, drink water, look at something far away.`, button: true };
+    return null;
+  }
+  function restCard(t) {
+    const r = restNow(t);
+    if (!r) return '';
+    return `<section class="card rest ${r.tone}"><div class="rest-b"><b>${r.key === 'lunch-on' ? 'On lunch' : r.key === 'end' ? 'Time to stop' : 'Time to rest'}</b><span>${esc(r.text)}</span></div>${r.button ? '<button class="btn ghost sm" type="button" id="took-break">I took a break</button>' : ''}</section>`;
+  }
+  let restShown = '';
+  function restToast() { const r = D && restNow(D.today); if (r && r.key !== 'lunch-on' && r.key !== restShown) { restShown = r.key; toast(r.text); } }
   function notStarted() {
     const p = D.programme;
     if (p.ended) return `<p class="err">Your programme ended on ${esc(fmtDate(D.student.end_date))}. Thank you!</p>`;
@@ -204,9 +236,9 @@
     today() {
       const t = D.today, first = (D.student.name || '').split(' ')[0];
       const hour = Number(nowLocal().slice(0, 2)), greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-      return `${header(`${greet}${first ? `, ${first}` : ''}`, esc(D.track.name))}${notStarted()}
+      return `${header(`${greet}${first ? `, ${first}` : ''}`, esc(D.track.name))}${notStarted()}${restCard(t)}
         <div class="cols"><div class="stack">${clockCard(t)}${chatCard('standup')}${chatCard('eod')}</div>
-        <div class="stack">${rhythmCard(t)}${todayTasks()}</div></div>`;
+        <div class="stack">${rhythmCard(t)}${todayTasks()}${businessCard()}</div></div>`;
     },
     week() {
       const p = D.programme, maxDay = Math.max(5, ...D.tasks.map(t => t.day)), weeks = Math.ceil(maxDay / 5);
@@ -241,7 +273,7 @@
       const mode = pending ? 'check' : 'play';
       const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">
           <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
-          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to Rodo' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
           <span class="hero-cap">${pending ? 'Talk to Rodo' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
           <div class="hero-in">
@@ -254,7 +286,7 @@
         </section>`
         : `<section class="hero screen">
           <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
-          <img class="hero-rodo" src="/students/assets/rodo-bunny.webp" width="373" height="520" alt="">
+          <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <div class="hero-in">
             <p class="hero-k">Onboarding · ${total} of ${total}</p>
             <h2 class="hero-t">You finished every video</h2>
@@ -429,7 +461,7 @@
       const msgs = c?.messages || [{ role: 'assistant', content: v.check_opener }];
       const n = nextOf(v), done = checked(v);
       box.hidden = false;
-      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-bunny.png" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
         <div class="chat" id="vcheck-chat">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
         ${done ? `<div class="vcheck-next">${n ? `<button class="btn wine" type="button" id="vc-next">▶ Play next: ${esc(n.title)}</button>` : '<button class="btn wine" type="button" id="vc-back">All videos done · Back to onboarding</button>'}</div>`
           : `<form class="chat-form" id="vcheck-form"><textarea name="m" rows="2" maxlength="1500" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>`}`;
@@ -474,7 +506,7 @@
       v = next; cancelled = false; hideCard();
       const src = D.media + v.id, i = D.videos.indexOf(v), n = nextOf(v);
       lastSaved = v.progress?.seconds || 0;
-      $('v-eyebrow').textContent = `Onboarding · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
+      $('v-eyebrow').textContent = `${v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
       $('dialog-title').textContent = v.title;
       $('v-summary').textContent = v.summary;
       $('v-chapters').innerHTML = (v.chapters || []).map(c => `<li><button type="button" data-at="${c.start}">${clock(c.start)} ${esc(c.title)}</button></li>`).join('');
@@ -600,6 +632,17 @@
         const r = await api('/api/student/clock', { action: b.dataset.clock }); D.today = { ...D.today, ...r.today }; render();
       }, { in: 'Clocked in. Now your standup with Rodo.', lunch_out: 'Enjoy your lunch. Back in an hour.', lunch_in: 'Welcome back.', out: 'Clocked out. See you tomorrow!' }[b.dataset.clock])));
       wireChat('standup'); wireChat('eod'); wireTasks();
+      $('next-task')?.addEventListener('click', e => act('next-task', e.currentTarget, async () => {
+        const r = await api('/api/student/tasks/next', {}); D.tasks.push(r.task); D.next_tasks_left = Math.max(0, (D.next_tasks_left || 1) - 1); render();
+      }, 'Rodo added your next task.'));
+      $('took-break')?.addEventListener('click', () => { localStorage.setItem(breakKey(), new Date().toISOString()); toast('Good. Back to it when you’re ready.'); render(); });
+      $('biz-form')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const name = e.target.name.value;
+        act('biz', e.submitter, async () => { const r = await api('/api/student/businesses', { name }); D.businesses = [{ ...r.business, started: false, expired: false }, ...(D.businesses || [])]; render(); }, 'Your onboarding link is ready. Press Open to start.');
+      });
+      document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copied.'); } catch { toast('Could not copy. Use Open instead.', true); } }));
+      restToast();
       $('add-task')?.addEventListener('submit', e => {
         e.preventDefault();
         const title = e.target.title.value;

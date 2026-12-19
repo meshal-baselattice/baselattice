@@ -58,7 +58,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s(`/api/student/invite?token=${token}`)).status, 404, 'the replaced link no longer works');
   const look = (await s(`/api/student/invite?token=${token2}`)).body;
   assert.equal(look.email, 'sam@example.com');
-  assert.equal(look.start_time, '09:00');
+  assert.equal(look.start_time, '10:00', 'the day runs 10:00–18:00');
 
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short' })).status, 400);
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: later, end_date: today, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 400, 'end before join');
@@ -69,7 +69,8 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal(me.student.join_date, today);
   assert.equal(me.student.pass, undefined, 'never the password hash');
   assert.equal(me.track.key, 'qa');
-  assert.equal(me.videos.length, 10);
+  assert.equal(me.videos.length, 13, 'the 12 core videos and the QA training video');
+  assert.equal(me.videos[1].id, 'role-qa-testing', 'the area video comes right after video 1');
   assert.ok(me.tasks.length >= 8, 'week one copied in for the area');
   assert.match(me.openers.standup, /Standup/);
 
@@ -114,22 +115,23 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/logs', { title: 'x', steps: 'y', actual: 'z', severity: 'huge' })).status, 400);
 
   // Videos.
-  assert.equal((await s('/api/student/videos/core-01-baselattice', { seconds: 30 })).body.progress.seconds, 30);
-  assert.ok((await s('/api/student/videos/core-01-baselattice', { done: true })).body.progress.done_at);
+  assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice', { seconds: 30 })).body.progress.seconds, 30);
+  assert.ok((await s('/api/student/videos/ai-01-what-is-baselattice', { done: true })).body.progress.done_at);
   assert.equal((await s('/api/student/videos/nope', { seconds: 1 })).status, 404);
   // The next video is locked until the student tells Rodo what they understood from this one.
-  const locked = await s('/api/student/videos/core-02-rodo', { seconds: 10 });
+  const locked = await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 });
   assert.equal(locked.status, 400);
   assert.match(locked.body.error, /tell Rodo/);
-  assert.equal((await s('/api/student/videos/core-02-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
-  const thin = await s('/api/student/videos/core-01-baselattice/check', { message: 'nice video' });
+  assert.equal((await s('/api/student/videos/ai-02-meet-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
+  const thin = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'nice video' });
   assert.equal(thin.status, 200);
   assert.ok(!thin.body.check.done_at, 'a thin answer gets asked again');
   assert.equal(thin.body.check.messages.length, 3);
-  const good = await s('/api/student/videos/core-01-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
+  const good = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
   assert.ok(good.body.check.done_at);
-  assert.equal((await s('/api/student/videos/core-01-baselattice/check', { message: 'again' })).status, 409);
-  assert.equal((await s('/api/student/videos/core-02-rodo', { seconds: 10 })).status, 200, 'unlocked after the check-in');
+  assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'again' })).status, 409);
+  assert.equal((await s('/api/student/videos/role-qa-testing', { seconds: 10 })).status, 200, 'the area video opens after the check-in');
+  assert.equal((await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 })).status, 400, 'video 2 waits for the area video');
   const meV = (await s('/api/student/me')).body.videos;
   assert.equal(meV[0].check.verdict, 'partly');
   assert.equal(meV[1].locked, false);
@@ -176,12 +178,42 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 400);
 });
 
+test('students: Rodo gives the next task once every task up to today is ticked', async () => {
+  const a = client(MAC, '198.51.100.60');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'dev@example.com', name: 'Dev', track: 'tech' })).body;
+  const s = client(MAC, '198.51.100.61');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  let me = (await s('/api/student/me')).body;
+  assert.equal(me.track.role, 'Software Engineer Intern');
+  assert.equal(me.videos.length, 23, 'core videos, the tech training video and the 10 tech lessons');
+  assert.equal(me.videos.at(-1).id, 'tech-first-contribution');
+  const left = me.next_tasks_left;
+  assert.ok(left >= 5);
+  const early = await s('/api/student/tasks/next', {});
+  assert.equal(early.status, 409, 'not while today\'s tasks are open');
+  assert.match(early.body.error, /Finish today/);
+  for (const t of me.tasks.filter(t => t.day <= Math.max(1, me.programme.day))) await s(`/api/student/tasks/${t.id}`, { done: true });
+  const first = (await s('/api/student/tasks/next', {})).body.task;
+  assert.equal(first.source, 'rodo');
+  assert.equal(first.plan_key, 'tc-bug2');
+  assert.equal((await s('/api/student/tasks/next', {})).status, 409, 'one at a time');
+  await s(`/api/student/tasks/${first.id}`, { done: true });
+  const second = (await s('/api/student/tasks/next', {})).body.task;
+  assert.notEqual(second.plan_key, first.plan_key, 'never the same task twice');
+  me = (await s('/api/student/me')).body;
+  assert.equal(me.next_tasks_left, left - 2);
+  // Rodo's check-in after a tech lesson is judged against that lesson's narration.
+  const { VIDEO_SCRIPTS } = await import('../server/students-video-scripts.js');
+  for (const v of me.videos) assert.ok(VIDEO_SCRIPTS[v.id], `narration for ${v.id}`);
+});
+
 test('students: offer letter on setup, end-of-day thanks, completion with certificate and contribution report', async () => {
   const { offerFor, workingDays, readDocToken } = await import('../server/students-docs.js');
   // Pay: the area's rate for an 8-hour day, divided by 8, times the student's own hours and working days.
   assert.equal(workingDays('2027-01-04', '2027-01-15'), 10, 'two working weeks');
   const o = offerFor({ track: 'tech', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 });
-  assert.equal(o.role, 'AI Engineering Intern');
+  assert.equal(o.role, 'Software Engineer Intern');
   assert.equal(o.hourly_rate, 250);
   assert.equal(o.daily_hours, 7.5);
   assert.equal(o.daily_pay, 1875);
@@ -199,7 +231,7 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   const s = client(MAC, '198.51.100.41');
   assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
   const me = (await s('/api/student/me')).body;
-  assert.equal(me.student.offer.role, 'AI Marketing Intern');
+  assert.equal(me.student.offer.role, 'AI Content Creator Intern');
   assert.equal(me.student.offer.hourly_rate, 150);
   assert.equal(me.student.offer_delivery.sent, false, 'email off in tests');
   assert.deepEqual(me.documents.map(d => d.kind), ['offer']);
@@ -222,7 +254,7 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
 
   // Completion: report, certificate, links.
   const done = (await a(`/api/admin/students/${id}/complete`, {})).body;
-  assert.equal(done.completion.role, 'AI Marketing Intern');
+  assert.equal(done.completion.role, 'AI Content Creator Intern');
   assert.match(done.completion.certificate_no, /^BL-INT-\d{4}-[A-Z0-9]{6}$/);
   assert.ok(done.completion.report.summary.length > 10);
   assert.ok(done.completion.report.skills.length >= 1);
@@ -234,20 +266,20 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   assert.equal(rep.kind, 'report');
   assert.deepEqual((await s('/api/student/me')).body.documents.map(d => d.kind), ['offer', 'certificate', 'report']);
   const detail = (await a(`/api/admin/students/${id}`)).body;
-  assert.equal(detail.pay.role, 'AI Marketing Intern');
+  assert.equal(detail.pay.role, 'AI Content Creator Intern');
   assert.ok(detail.documents.certificate);
 });
 
 test('students: the new emails render in the white design', async () => {
   const m = await import('../server/mail.js');
-  const offer = { role: 'AI Engineering Intern', track: 'Tech', join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, full_day_hours: 8, money: { day_rate: '₹2,000', hourly_rate: '₹250', daily_pay: '₹1,875', estimated_total: '₹18,750' } };
+  const offer = { role: 'Software Engineer Intern', track: 'Tech', join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, full_day_hours: 8, money: { day_rate: '₹2,000', hourly_rate: '₹250', daily_pay: '₹1,875', estimated_total: '₹18,750' } };
   const w = m.renderStudentWelcome({ name: 'lina', offer, link: 'https://s/?doc=x', portal: 'https://s' });
   assert.match(w.subject, /Welcome on board, Lina/);
   assert.match(w.html, /₹18,750/);
   assert.match(w.html, /bl-email-wordmark\.png/);
   assert.match(w.html, /prefers-color-scheme:dark/);
   assert.match(m.renderStudentDayThanks({ name: 'lina', date: '2027-01-08', did: 'x', learned: 'y', worked_minutes: 450 }).html, /See you on Monday/);
-  const c = m.renderStudentCompletion({ name: 'lina', role: 'AI Engineering Intern', from: '2027-01-04', to_date: '2027-01-15', stats: { days_present: 10, hours: 75, notes: 10, tasks_done: 8, log_entries: 5, log_label: 'Tech notes' }, report: { summary: 'S', highlights: ['Fixed a bug.'], skills: ['AI'], thanks: 'Thank you.' }, certificate: 'https://s/?doc=c', contribution: 'https://s/?doc=r' });
+  const c = m.renderStudentCompletion({ name: 'lina', role: 'Software Engineer Intern', from: '2027-01-04', to_date: '2027-01-15', stats: { days_present: 10, hours: 75, notes: 10, tasks_done: 8, log_entries: 5, log_label: 'Tech notes' }, report: { summary: 'S', highlights: ['Fixed a bug.'], skills: ['AI'], thanks: 'Thank you.' }, certificate: 'https://s/?doc=c', contribution: 'https://s/?doc=r' });
   assert.match(c.subject, /certificate/);
   assert.match(c.html, /View your certificate/);
 });
@@ -257,7 +289,7 @@ test('students: pay in the student\'s own country and currency, set by the admin
   const hours = { join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 };
   // No pay set: exactly the area's rupee rate, as before.
   const old = offerFor({ track: 'tech', ...hours });
-  assert.deepEqual(old, { role: 'AI Engineering Intern', track: old.track, currency: 'INR', day_rate: 2000, full_day_hours: 8, hourly_rate: 250, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, total_hours: 75, daily_pay: 1875, estimated_total: 18750 });
+  assert.deepEqual(old, { role: 'Software Engineer Intern', track: old.track, currency: 'INR', day_rate: 2000, full_day_hours: 8, hourly_rate: 250, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, total_hours: 75, daily_pay: 1875, estimated_total: 18750 });
   assert.equal(moneyLabels(old).estimated_total, '₹18,750');
   const { currency, ...olderOffer } = old;
   assert.equal(moneyLabels(olderOffer).daily_pay, '₹1,875', 'offers saved before currency existed are rupees');
@@ -360,4 +392,35 @@ test('students: the admin deletes a student and everything stored for them', asy
   assert.deepEqual((await a(`/api/admin/students/${inv2.student.id}`, { confirm: 'unused@example.com' }, 'DELETE')).body, { ok: true });
   assert.equal((await s(`/api/student/invite?token=${encodeURIComponent(token2)}`)).status, 404, 'the invite link no longer opens');
   assert.equal(await store.studentsKV.get('STUDENT_LINK', store.sha256(token2)), null);
+});
+
+test('students: "Get my onboarding link" makes a one-use owner sign-up, named TEST, capped per day', async () => {
+  const a = client(MAC, '198.51.100.60');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'biz@example.com', name: 'Bea', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.61');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password' })).status, 200);
+
+  let me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.businesses, []);
+  assert.ok(me.tasks.some(t => t.day === 3 && /Al Noor Fresh Produce/.test(t.title) && t.at), 'day 3 is a business brief with a time block');
+  assert.ok(me.tasks.some(t => t.day === 4 && /Sparkle Home Cleaning/.test(t.title)), 'day 4 is another business');
+  assert.equal(me.rhythm.start, '10:00');
+  assert.equal(me.rhythm.lunchAt, '13:00');
+
+  assert.equal((await s('/api/student/businesses', { name: '  ' })).status, 400);
+  const r = (await s('/api/student/businesses', { name: 'test - Al Noor Fresh Produce' })).body.business;
+  assert.equal(r.business, 'TEST – Al Noor Fresh Produce', 'one TEST prefix, never two');
+  assert.match(r.link, /\/start\?code=/);
+  const code = new URL(r.link).searchParams.get('code');
+  const check = await fetch(`${base}/api/invite/check?code=${code}`, { headers: { 'User-Agent': MAC } });
+  assert.equal(check.status, 200, 'the code works on the owner sign-up');
+
+  me = (await s('/api/student/me')).body;
+  assert.equal(me.businesses.length, 1);
+  assert.equal(me.businesses[0].started, false);
+  await s('/api/student/businesses', { name: 'Two' });
+  await s('/api/student/businesses', { name: 'Three' });
+  assert.equal((await s('/api/student/businesses', { name: 'Four' })).status, 429, 'at most 3 a day');
+  assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
 });
