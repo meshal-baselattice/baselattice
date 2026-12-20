@@ -628,3 +628,42 @@ test('students: Ask Rodo counts the real cost of each answer', async () => {
   assert.deepEqual(st.askState({ ask_budget_usd: 0 }), { budget_usd: 0, spent_usd: 0, left_usd: 0, open: false }, 'a $0 budget turns Ask Rodo off');
   assert.ok(ai.assistantCall);
 });
+
+test('students: screenshots on a bug: pictures only, 3 at most, seen only by the student and admins', async () => {
+  const a = client(MAC, '198.51.100.130');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'shots@example.com', name: 'Shabna', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.131');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Shabna', password: 'a-long-password', accept_terms: true });
+  const bug = (await s('/api/student/logs', { title: 'Save does nothing', where: 'Workspace', steps: '1. Press Save', expected: 'Saved', actual: 'Nothing', severity: 'high' })).body.entry;
+  assert.ok(bug?.id, 'the bug is saved');
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')}`;
+  const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).toString('base64')}`;
+  const url = `/api/student/logs/${bug.id}/shots`;
+  assert.equal((await s(url, { image: 'data:text/html;base64,PGgxPg==' })).status, 400, 'not a picture type');
+  assert.equal((await s(url, { image: `data:image/png;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}` })).status, 400, 'checked by its first bytes');
+  assert.equal((await s(url, { image: `data:image/jpeg;base64,${'A'.repeat(280004)}` })).status, 413);
+  let e = (await s(url, { image: jpeg })).body.entry;
+  assert.deepEqual(e.shots.map(x => x.n), [1]);
+  await s(url, { image: png });
+  e = (await s(url, { image: jpeg })).body.entry;
+  assert.deepEqual(e.shots.map(x => x.type), ['image/jpeg', 'image/png', 'image/jpeg']);
+  assert.equal((await s(url, { image: jpeg })).status, 409, '3 at most');
+  // The picture itself, as a picture.
+  assert.equal((await fetch(`${base}/api/student/logs/${bug.id}/shots/2`)).status, 401, 'signed in only');
+  const me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.logs.find(x => x.id === bug.id).shots.map(x => x.n), [1, 2, 3]);
+  // Another student cannot see it, the admin can.
+  const other = client(MAC, '198.51.100.132');
+  const inv2 = (await a('/api/admin/students/invite', { email: 'shots2@example.com', track: 'qa' })).body;
+  await other('/api/student/setup', { token: new URL(inv2.link).searchParams.get('invite'), name: 'Other', password: 'a-long-password', accept_terms: true });
+  assert.equal((await other(`/api/student/logs/${bug.id}/shots/1`)).status, 404);
+  assert.equal((await other(url, { image: jpeg })).status, 404, 'nor add to it');
+  const adminShot = await a(`/api/admin/students/${inv.student.id}/logs/${bug.id}/shots/2`);
+  assert.equal(adminShot.status, 200);
+  // Removing one frees its place.
+  e = (await s(`/api/student/logs/${bug.id}/shots/2/delete`, {})).body.entry;
+  assert.deepEqual(e.shots.map(x => x.n), [1, 3]);
+  assert.equal((await s(`/api/student/logs/${bug.id}/shots/2`)).status, 404);
+  assert.deepEqual((await s(url, { image: png })).body.entry.shots.map(x => x.n), [1, 2, 3]);
+});

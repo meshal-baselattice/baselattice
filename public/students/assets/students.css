@@ -495,3 +495,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .team-news{display:grid;gap:12px;margin:6px 0 18px}
 .team-news-i{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .team-news-i .admin-note{margin:8px 0 0}
+
+/* Screenshots on a bug (reel, note) */
+.field .label{display:block;font-weight:600;font-size:13.5px;margin-bottom:6px}
+.shot-pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.shot-pick .btn{cursor:pointer}
+.shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.shots:empty{display:none}
+.shot{position:relative;display:block}
+.shot img{display:block;width:96px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--soft)}
+.shot-rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.shot-rm:hover{color:var(--wine);border-color:var(--wine)}
+.shot-more{cursor:pointer;font-size:13.5px}
