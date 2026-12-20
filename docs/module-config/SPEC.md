@@ -95,7 +95,7 @@ from it.
 
 | Kind | Stored as | Options | Exists today |
 |---|---|---|---|
-| `text` | string | `max` (≤ 2000), `multiline` | yes (`T`) |
+| `text` | string | `max` (≤ 2000), `multiline`; on a record's number field `number_format` (literal text with `{brand}`, `{yyyy}`, `{yy}`, `{mm}` and one `{seq:N}`) and `number_reset` (`period` or `never`): the server gives the next number on save | yes (`T`); numbering in made modules since 19 Dec 2026 |
 | `number` | number | `min`, `max`, `decimals` | yes (`N`) |
 | `money` | number, in the record's or workspace's currency | | stored as `N` today; new as a display kind |
 | `date` | `YYYY-MM-DD` | | yes (`D`) |
@@ -104,16 +104,63 @@ from it.
 | `ref` | record id | `type` (the record type it points to) | yes (`REF`) |
 | `bool` | true/false | | new |
 | `email`, `phone` | string | | text today; new as kinds so renderers use the right keyboard and link |
-| `image` | file id (an uploaded image) | `maxCount` (1–5) | new |
-| `file` | file id | `accept` (pdf, csv, xlsx, image) | new |
-| `lines` | array of `{ ref, name, qty, price, … }` | `ref` type (usually `product`) | written by wholesale routes today; new as an editable kind |
+| `image` | file id (an uploaded image) | `maxCount` (1–5) | yes in made modules, one photo (`img-…` id; `POST /api/ws/made/image`, `GET /api/ws/made/image/:id`), 19 Dec 2026; `maxCount` later |
+| `file` | `{ id, name, size, type }` (`doc-…` id) | | yes in made modules, 19 Dec 2026: any kind of file up to 3 MB, kept in 300 KB parts (`POST /api/ws/made/file` with the bytes and an `X-File-Name` header, `GET /api/ws/made/file/:id`; PDFs and photos open in place, anything else downloads) |
+| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns); at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table |
 
 Every field also has `key`, `label`, `required` (default false) and optional `help` (≤ 140
 characters).
 
+**Filled and worked-out fields (19 Dec 2026, made modules).** Any field except `ref` and `image` may
+have `fill_from: "<link field>.<field>"`: when left empty, the server copies that value from the
+chosen linked record on save (the product's price into an invoice); the owner can still change it. A
+`number` or `money` field may have `formula`: the server works it out on every save from the same
+list's other number and money fields with `+ - * /` and brackets (`pairs * price - discount`); empty
+values count as 0, and it stays empty when every value it uses is empty. Formulas are parsed, never
+evaluated as code, and may not use other formula fields. `POST /api/ws/made/compute` returns what a
+save would fill in and work out, so forms can show it before saving; renderers never compute it.
+
 **Required fields and old records.** `required` applies when a record is added or edited. Records
 saved before a field became required stay valid. The manifest reports how many are missing it, and
 the renderer can list them ("12 products are missing a photo").
+
+## 5b. Books and rules: quantities that move (19 Dec 2026, made modules)
+
+A module may keep a **book**: a quantity per item, optionally per place, that other records move.
+Stock is the first use (products per warehouse); the same shape fits seats, rooms or anything counted.
+
+```json
+"books": [{ "key": "stock", "label": "Stock", "item": "inventory.item", "place": "inventory.warehouse" }],
+"rules": [
+  { "entity": "receipt", "book": "inventory.stock", "kind": "on_hand", "sign": "add",
+    "item": "items.item", "qty": "items.qty", "place": "warehouse",
+    "when": { "field": "status", "values": ["Received"] }, "label": "Received" },
+  { "entity": "sale", "book": "inventory.stock", "kind": "reserved", "sign": "add", "item": "items.item", "qty": "items.qty",
+    "place": "warehouse", "when": { "field": "status", "values": ["Confirmed"] }, "label": "Reserved for a sale" },
+  { "entity": "sale", "book": "inventory.stock", "kind": "on_hand", "sign": "remove", "item": "items.item", "qty": "items.qty",
+    "place": "warehouse", "when": { "field": "status", "values": ["Shipped"] }, "label": "Shipped" }
+]
+```
+
+- At most 3 books and 12 rules a module. `item` and `place` are entities; `kind` is `on_hand` or
+  `reserved`; `sign` is `add` or `remove`. A rule's `item` and `qty` are fields of its entity, or
+  columns of the same `lines` field (`items.item`); `item` must be a `ref` to the book's item, `qty` a
+  number, `place` a `ref` to the book's place (or empty). `when` (a `select` or yes/no field and its
+  values) says while which state a record counts; with no `when` it always counts (a negative
+  quantity takes away).
+- **Nothing is stored for a book.** The server works every figure out from the records each time they
+  are read, so a changed status, an edited row or a deleted record corrects the stock by itself, and
+  every movement names the record it came from.
+- A `number` field on the book's item list may have `book: "<module>.<book>:on_hand|reserved|available"`
+  (available = on hand − reserved). It is never typed or stored; renderers show it read-only.
+- `GET /api/ws/made` gives each item record `books: [{ book, label, on_hand, reserved, available,
+  by_place: [{ place, name, on_hand, reserved, available }], moves: [{ at, qty, kind, label, place?,
+  source: { id, app, entity, title } }] }]` (the latest 15 moves). Renderers show it on the item's page
+  and never add anything up themselves. Renderers that do not know `books` simply skip it.
+- Rodo writes `books` and `rules` as JSON text in the design (like `fields`), and the server checks
+  every rule: one that names a missing field, a non-number quantity or an unknown state is dropped.
+- Later, with the same shape: transfers between places (one rule removes from one place, one adds to
+  the other), and checks on save ("not enough stock").
 
 ## 6. Views and report blocks (closed list)
 
@@ -300,6 +347,46 @@ Change requests after go-live (`change_request` records) follow the same steps 2
 4. Reports: runner and blocks, home tiles.
 5. Proposal call and validator; admin review and publish.
 6. Access per role from the config.
+
+## 13a. Rodo's building pieces: the plan to cover any request (19 Dec 2026)
+
+A desk check of 1000 owner requests (ten kinds of business, four levels) found 29% buildable from
+the blocks above. Instead of a custom module per request, Rodo gets a few more general pieces, each a
+data option in this spec, drawn by the same renderers, run by the existing server and daily job. No
+new servers, queues or paid services. In order of how many requests each makes possible:
+
+| # | Piece | What it is | Unlocks |
+|---|---|---|---|
+| 1 | `lines` | many rows on one record (built 19 Dec 2026) | invoices and orders with several items, split shipments, returns |
+| 2 | `rollup` field | a figure across records, worked out by the server when read: `{ from: "<module.entity>", via: "<ref field there>", op: sum/count/min/max/latest, field }` and the same over `lines` rows | stock on hand, what a customer owes, cost per branch, commission |
+| 3 | `steps` on an entity | a status field with allowed moves, who may make each (`owner`, `member`, a role), and a trail on the record | approvals, job cards, post reviewer, complaints with escalation |
+| 4 | `scope` on an entity | a ref or select field (branch, salesman) that limits what a teammate sees to their own values | branches, each salesman's own customers |
+| 5 | report blocks | section 7, run by the server: sum or count grouped by a field or month, drawn as bar, line or table | sales by month and branch, profit per product |
+| 6 | `repeat` on an entity | the daily job copies a record on a schedule (monthly invoice, weekly checklist) and reminders reach the owner in Rodo's chat | recurring invoices, maintenance schedules, weekly summaries |
+| 7 | share links | a signed link to one record or a filtered list (a customer sees their invoices), and a public form that adds a record (lead, booking request, complaint) | customer and supplier portals, website contact forms, bookings |
+| 8 | `signature` field | a signature drawn on the screen, kept as an image with the time | delivery proof, simple sign-offs |
+| 9 | `ai` field | Rodo writes the field from the record on request (a caption, a description, a reply), within the owner's credits | content maker, descriptions, reply drafts |
+| 10 | hand-off actions | buttons that use the phone's own apps: WhatsApp with the message filled in, email, a call, maps, the share sheet to Instagram | sending invoices and updates, posting by hand |
+| 11 | webhooks | a list can receive records from another system (a URL with a secret) and send each saved record to one | simple links with Shopify, forms and other tools without custom code |
+
+With pieces 1 to 5 the desk check goes from 29% to 55% of requests fully buildable; with all eleven,
+64% fully and another 13% partly (the owner taps Send, or posts by hand). The remaining quarter needs a
+paid or regulated outside service, and stays a request for the team:
+
+- **Taking card payments, payment links:** a payment provider account, fees and compliance. Until then
+  a record can hold the owner's own payment link and print it as a QR code.
+- **Sending WhatsApp or SMS by itself:** Meta's WhatsApp Business API is paid per conversation and
+  needs a verified business. Until then the WhatsApp button fills the message and the owner taps Send.
+- **Publishing to Instagram, TikTok or YouTube by itself:** each needs an app review by the platform.
+  Until then a post is prepared and shared through the phone.
+- **AI images or video:** paid per image or second.
+- **A website on the owner's own domain:** a certificate and hosting per domain. Until then a public
+  page at a BaseLattice address.
+- **Live location, devices and sensors, AI phone calls:** live connections and telephony cost money all
+  the time.
+- **Filing with a tax authority (e-invoicing, VAT returns):** certified, country by country.
+- **An AI that acts on its own across other systems with budgets, real forecasting:** not reliable
+  enough to run a business on today; Rodo suggests and the owner decides.
 
 ## 14. Open questions
 
