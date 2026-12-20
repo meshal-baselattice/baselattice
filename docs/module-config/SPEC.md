@@ -162,6 +162,59 @@ Stock is the first use (products per warehouse); the same shape fits seats, room
 - Later, with the same shape: transfers between places (one rule removes from one place, one adds to
   the other), and checks on save ("not enough stock").
 
+## 5c. Reaching people, and handing a record over (20 Dec 2026, made modules)
+
+Rodo can build a module that finds people and turns them into customers: he researches leads (10a), the
+owner reaches each one with a tap, and a lead that says yes becomes a customer in the customers list.
+Nothing here sends or calls by itself: the phone's own apps do it, and the owner taps Send.
+
+```json
+"contact": [
+  { "kind": "whatsapp", "to": "phone", "text": "{{message}}" },
+  { "kind": "call", "to": "phone" },
+  { "kind": "email", "to": "email", "subject": "Amroud perfumes for {{name}}", "text": "{{message}}" }
+],
+"copy_to": { "when": { "field": "stage", "value": "Active customer" }, "to": "clients.client",
+             "fields": [{ "to": "name", "from": "name" }, { "to": "phone", "from": "phone" }] }
+```
+
+- **`contact`** on an entity: at most 3 buttons. `kind` is `whatsapp`, `call` or `email`; `to` is a
+  `phone` field (WhatsApp, call) or an `email` field (email) of the same list. `text` (at most 600
+  characters) and `subject` (email, at most 120) are templates filled like a document (`{{field}}`,
+  `{{business}}`); a drafted message usually sits in a long text field (`{{message}}`).
+  - Renderers show the buttons on a saved record whose `to` field has a value, and open: WhatsApp
+    `https://wa.me/<digits>?text=…`, call `tel:<number>`, email `mailto:<address>?subject=…&body=…`.
+  - A phone number with a country code (`+971…` or `00971…`) opens that person's chat. Without one,
+    WhatsApp opens with the message, so the owner picks the chat. The phone field's help asks for the
+    country code.
+  - A renderer that does not know a `kind` leaves that button out.
+- **`copy_to`** on an entity: when a record reaches a state, the server adds it to another list, once.
+  - `when` is a `select` field and one of its options, or a yes/no field and `yes`.
+  - `to` is an entity of the same module or another (`module.entity`), never the same list.
+  - `fields` pairs a field of the target (`to`) with one of the source (`from`). The two must be of the
+    same kind, or the target a `text` field.
+  - On save (add or change), if the record is in that state, is not a preview record and has not been
+    copied, the server adds the new record. It is checked like any other, numbered when the target
+    list is numbered, and carries `from: { app, entity, id }`. The source record keeps
+    `copied: { to, id, at }`. The save answers with the new record as `copy`, and a `note`
+    ("Added to Customers.").
+  - Once only: changing the state back and forth never makes a second copy, and deleting the copy does
+    not bring it back.
+  - When the target module is off, or a required field of the target is empty, nothing is copied and
+    the save answers with a `note` saying why ("Not added to Clients: Name is needed."). The copy
+    happens on the next save that can make it.
+  - Renderers show "Added to <target list>" on the source record, and any `note` from a save.
+- Rodo writes `contact` and `copy_to` as JSON text in the design (like `fields`). The server drops a
+  button whose `to` is not a phone or email field of the list, and a `copy_to` whose state, target or
+  fields do not check out.
+- **Outreach rules.** A module that reaches people outside the business:
+  - keeps a stage field whose first option is where a new lead starts (`Found`), and one for a lead
+    who declines (`Not interested`);
+  - lets the owner send every first message themselves;
+  - never re-adds someone already in the list (10a).
+  - Sending or calling by Rodo himself is not built: it needs WhatsApp's paid business service or a
+    phone-call service (13a), and laws on calling hours, consent and do-not-call lists.
+
 ## 6. Views and report blocks (closed list)
 
 List views (`types.<type>.view.kind`):
@@ -283,10 +336,20 @@ the Content module adds five Instagram and YouTube drafts every morning.
   characters), `web` (look up what is current on the web first), `daily_usd` (0.10 to 5.00, the most
   one day may cost), and the last 20 runs: when, by schedule or by the owner, how many records,
   cost in US dollars, web searches, and a note.
-- **What Rodo writes.** Only text, long text, links, dates, yes/no and choices. Never numbers or money
-  (no invented figures), never links to other records, and any choice field named like *status*,
-  *state* or *stage* starts at its first option (for example Draft), so a person reviews every record.
-  Records are validated like any other (section 2, rule 3) and carry `made_by: "rodo"`.
+- **What Rodo writes.** Only text, long text, links, phone numbers, emails, dates, yes/no and choices.
+  Never numbers or money (no invented figures), never links to other records, and any choice field
+  named like *status*, *state* or *stage* starts at its first option (for example Draft or Found), so a
+  person reviews every record. Records are validated like any other (section 2, rule 3) and carry
+  `made_by: "rodo"`.
+- **Leads and contacts** (20 Dec 2026, for 5c). When the list holds people or businesses to reach:
+  - Rodo writes only real businesses and contact details the business publishes itself (its website,
+    its business listing). Never guessed details, never private people's numbers.
+  - Phone numbers carry the country code, and the page where he found the business goes in a link
+    field when the list has one.
+  - A first message is a short draft for the owner to send.
+  - A new record whose email or phone (digits) is already in the list is left out, so nobody is added
+    twice, including someone marked not interested. In a list of people or businesses (one with a
+    phone or email field) the same title counts too; other lists can repeat a title (a daily brief).
 - **What Rodo reads.** The brief, the business name and the module's latest records of every list
   (for example post results with views and likes), so it repeats what worked and avoids repeats.
 - **Cost.** One AI call per run (plus up to 3 web searches at US$0.01 each), reserved against the
@@ -366,7 +429,7 @@ new servers, queues or paid services. In order of how many requests each makes p
 | 7 | share links | a signed link to one record or a filtered list (a customer sees their invoices), and a public form that adds a record (lead, booking request, complaint) | customer and supplier portals, website contact forms, bookings |
 | 8 | `signature` field | a signature drawn on the screen, kept as an image with the time | delivery proof, simple sign-offs |
 | 9 | `ai` field | Rodo writes the field from the record on request (a caption, a description, a reply), within the owner's credits | content maker, descriptions, reply drafts |
-| 10 | hand-off actions | buttons that use the phone's own apps: WhatsApp with the message filled in, email, a call, maps, the share sheet to Instagram | sending invoices and updates, posting by hand |
+| 10 | hand-off actions | buttons that use the phone's own apps: WhatsApp with the message filled in, email, a call, maps, the share sheet to Instagram. WhatsApp, call and email built 20 Dec 2026 as `contact` (5c), with `copy_to` to hand a record over | sending invoices and updates, posting by hand, reaching leads |
 | 11 | webhooks | a list can receive records from another system (a URL with a secret) and send each saved record to one | simple links with Shopify, forms and other tools without custom code |
 
 With pieces 1 to 5 the desk check goes from 29% to 55% of requests fully buildable; with all eleven,
