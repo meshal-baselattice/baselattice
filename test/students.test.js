@@ -25,7 +25,7 @@ function client(ua = MAC, ip = '198.51.100.20') {
     return { status: r.status, body: await r.json().catch(() => null) };
   };
 }
-const today = localDate();
+const today = localDate(new Date(), 'Asia/Kolkata'); // students without a pay country work in India time
 const later = new Date(Date.parse(`${today}T12:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10); // one week at most
 
 test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
@@ -58,16 +58,19 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   assert.equal(look.email, 'sam@example.com');
   assert.equal(look.start_time, '10:00', 'the day runs 10:00–17:00');
   assert.equal(look.end_time, '17:00');
-  assert.equal(look.max_days, 7);
-  const tooLong = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
-  const long = await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: tooLong, start_time: '10:00', end_time: '17:00', password: 'a-long-password' });
-  assert.equal(long.status, 400, 'more than one week is refused');
-  assert.match(long.body.error, /one week at most/);
+  assert.equal(look.zone, 'India time');
 
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short' })).status, 400);
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: later, end_date: today, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 400, 'end before join');
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short', accept_terms: true })).status, 400);
+  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   assert.equal((await client(MAC, '198.51.100.23')(`/api/student/invite?token=${token2}`)).status, 404, 'single use');
+  // Locked: the dates are the admin's (the next Monday to Friday) and the hours 10–5, whatever the student sends.
+  const st = await import('../server/students.js');
+  const me0 = (await s('/api/student/me')).body.student;
+  assert.equal(me0.join_date, st.nextMonday('Asia/Kolkata'));
+  assert.equal(me0.end_date, st.endOf(me0.join_date));
+  assert.deepEqual([me0.start_time, me0.end_time], ['10:00', '17:00']);
+  assert.equal((await s('/api/student/profile', { join_date: '2030-01-07', start_time: '08:00' })).body.student.join_date, me0.join_date, 'a student cannot change the dates');
+  await st.updateStudent(id, { join_date: today, end_date: later }); // the rest runs as if the week started today
 
   let me = (await s('/api/student/me')).body;
   assert.equal(me.student.join_date, today);
@@ -152,7 +155,7 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
 
   // Week intention.
   assert.equal((await s('/api/student/profile', { week: 1, intention: 'Find 10 real bugs' })).body.student.intentions[1], 'Find 10 real bugs');
-  assert.equal((await s('/api/student/profile', { end_date: '2000-01-01' })).status, 400, 'checked against the stored joining date');
+  assert.equal((await s('/api/student/profile', { end_date: '2000-01-01' })).body.student.end_date, later, 'a student cannot change the dates');
 
   // Admin sees it all and can steer.
   const list = (await a('/api/admin/students')).body;
@@ -175,11 +178,11 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   await s('/api/student/logout', {});
   assert.equal((await s('/api/student/me')).status, 401);
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'wrong-password' })).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-long-password', accept_terms: true })).status, 200);
   assert.equal((await s('/api/student/me')).status, 200);
   await a(`/api/admin/students/${id}`, { status: 'ended' });
   assert.equal((await s('/api/student/me')).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 400);
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password', accept_terms: true })).status, 400);
 });
 
 test('students: Rodo gives the next task once every task up to today is ticked', async () => {
@@ -187,7 +190,7 @@ test('students: Rodo gives the next task once every task up to today is ticked',
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'dev@example.com', name: 'Dev', track: 'tech' })).body;
   const s = client(MAC, '198.51.100.61');
-  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   let me = (await s('/api/student/me')).body;
   assert.equal(me.track.role, 'Software Engineer Intern');
   assert.equal(me.videos.length, 23, 'core videos, the tech training video and the 10 tech lessons');
@@ -238,7 +241,7 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   assert.match(early.body.error, /once the invite is opened/);
 
   const s = client(MAC, '198.51.100.41');
-  assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   const me = (await s('/api/student/me')).body;
   assert.equal(me.student.offer.role, 'AI Content Creator Intern');
   assert.equal(me.student.offer.hourly_rate, 150);
@@ -329,13 +332,14 @@ test('students: pay in the student\'s own country and currency, set by the admin
 
   const s = client(MAC, '198.51.100.61');
   const token = new URL(inv.link).searchParams.get('invite');
-  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-08', start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-08', start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   const me = (await s('/api/student/me')).body;
   const o = me.student.offer, lunch = o.lunch_minutes;
   assert.equal(o.currency, 'AED');
   assert.equal(o.hourly_rate, 50);
   assert.equal(o.day_rate, 400);
-  assert.equal(o.estimated_total, Math.round(50 * ((510 - lunch) / 60) * 5));
+  assert.equal(o.estimated_total, 50 * 6 * 5, '₹/AED 50 an hour × 6 hours × Monday to Friday');
+  assert.equal(lunch, 60);
   const doc = (await s(`/api/student/doc/${encodeURIComponent(new URL(me.documents[0].link).searchParams.get('doc'))}`)).body.document;
   assert.match(doc.offer.money.hourly_rate, /^AED\s50$/);
   assert.match(doc.offer.money.day_rate, /^AED\s400$/);
@@ -367,7 +371,7 @@ test('students: the admin deletes a student and everything stored for them', asy
   const inv = (await a('/api/admin/students/invite', { email: 'Del@Example.com', name: 'Del', track: 'tech' })).body;
   const id = inv.student.id;
   const s = client(MAC, '198.51.100.71');
-  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' });
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true });
   await s('/api/student/clock', { action: 'in' });
   assert.equal((await s('/api/student/logs', { title: 'A note', details: 'Something learned' })).status, 200);
   assert.equal((await s('/api/student/me')).status, 200);
@@ -387,7 +391,7 @@ test('students: the admin deletes a student and everything stored for them', asy
   assert.deepEqual((await a(`/api/admin/students/${id}`, { confirm: ' del@EXAMPLE.com ' }, 'DELETE')).body, { ok: true });
 
   assert.equal((await s('/api/student/me')).status, 401, 'the open session stops working');
-  assert.equal((await s('/api/student/login', { email: 'del@example.com', password: 'a-long-password' })).status, 401);
+  assert.equal((await s('/api/student/login', { email: 'del@example.com', password: 'a-long-password', accept_terms: true })).status, 401);
   assert.equal((await s(`/api/student/doc/${encodeURIComponent(new URL(offerLink).searchParams.get('doc'))}`)).status, 404, 'documents are gone');
   assert.equal((await a(`/api/admin/students/${id}`)).status, 404);
   assert.equal((await a(`/api/admin/students/${id}`, { confirm: 'del@example.com' }, 'DELETE')).status, 404, 'already deleted');
@@ -408,7 +412,7 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'biz@example.com', name: 'Bea', track: 'qa' })).body;
   const s = client(MAC, '198.51.100.61');
-  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password', accept_terms: true })).status, 200);
 
   let me = (await s('/api/student/me')).body;
   assert.deepEqual(me.businesses, []);
@@ -434,14 +438,19 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
 });
 
-test('students: one week at most, the joining day counts, and hours count 10:00–13:00 and 14:00–17:00', async () => {
+test('students: Monday to Friday, locked; the joining day counts; hours count 10:00–13:00 and 14:00–17:00', async () => {
   const st = await import('../server/students.js');
-  assert.equal(st.lastEndDate('2027-01-03'), '2027-01-09');
-  assert.throws(() => st.readProfile({ join_date: '2027-01-03', end_date: '2027-01-10' }, { required: false }), /one week at most/);
-  assert.deepEqual(st.readProfile({ join_date: '2027-01-03', end_date: '2027-01-08' }, { required: false }), { join_date: '2027-01-03', end_date: '2027-01-08' });
-  // An older, longer programme can still save its dates unchanged.
-  const old = { join_date: '2026-12-01', end_date: '2027-01-30' };
-  assert.doesNotThrow(() => st.readProfile({ ...old, name: 'X' }, { required: false, current: old }));
+  const mon = st.nextMonday('Asia/Kolkata');
+  assert.equal(new Date(`${mon}T12:00:00Z`).getUTCDay(), 1);
+  assert.equal(st.endOf('2027-01-04'), '2027-01-08', 'Monday to Friday');
+  assert.throws(() => st.readProfile({ join_date: '2030-01-08' }, { required: false, dates: true }), /starts on a Monday/, 'a Tuesday is refused');
+  assert.throws(() => st.readProfile({ join_date: '2020-01-06' }, { required: false, dates: true }), /this week/, 'a past Monday is refused');
+  assert.deepEqual(st.readProfile({ join_date: '2030-01-07' }, { required: false, dates: true }), { join_date: '2030-01-07', end_date: '2030-01-11', start_time: '10:00', end_time: '17:00', lunch_minutes: 60 });
+  assert.deepEqual(st.readProfile({ join_date: '2030-01-07', end_date: '2030-02-01', start_time: '08:00', name: 'X' }, { required: false }), { name: 'X' }, 'only the admin sets dates; nobody sets hours');
+  // Hanan's Sunday-to-Friday week (set up before) stays as it is.
+  const old = { join_date: '2026-12-20', end_date: '2026-12-25' };
+  assert.deepEqual(st.readProfile({ ...old, name: 'H' }, { required: false, current: old, dates: true }), { name: 'H' });
+  assert.equal(st.programmeDay('2026-12-20', '2026-12-25'), 6, 'Sunday to Friday is 6 working days');
   // Joining on Sunday 3 Jan 2027: Sunday is day 1, Monday day 2.
   assert.equal(st.programmeDay('2027-01-03', '2027-01-03'), 1);
   assert.equal(st.programmeDay('2027-01-03', '2027-01-04'), 2);
@@ -463,7 +472,7 @@ test('students: any student adds a suggestion with a title', async () => {
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'sug@example.com', name: 'Sug', track: 'tech' })).body;
   const s = client(MAC, '198.51.100.81');
-  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Sug', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Sug', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password', accept_terms: true })).status, 200);
   assert.equal((await s('/api/student/suggestions', { part: 'students', detail: 'no title' })).status, 400, 'a title is needed');
   assert.equal((await s('/api/student/suggestions', { title: 'x', detail: 'y' })).status, 400, 'which part is needed');
   assert.equal((await s('/api/student/suggestions', { title: 'x', part: 'nowhere', detail: 'y' })).status, 400, 'a known part');
@@ -481,4 +490,56 @@ test('students: any student adds a suggestion with a title', async () => {
   assert.equal(me.suggestions[1].fields.title, 'A dark mode for the portal');
   assert.equal(me.logs.length, 0, 'suggestions are apart from the area log');
   assert.equal(me.suggest.label, 'Suggestions');
+});
+
+test('students: the internship letter is from the founder personally, and the terms are accepted at setup', async () => {
+  const a = client(MAC, '198.51.100.95');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'terms@example.com', name: 'Tara', track: 'qa' })).body;
+  const token = new URL(inv.link).searchParams.get('invite'), s = client(MAC, '198.51.100.96');
+  const look = (await s(`/api/student/invite?token=${token}`)).body;
+  assert.ok(look.terms.some(t => /not a job/.test(t)), 'the setup page shows the terms');
+  const body = { token, name: 'Tara', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password' };
+  const no = await s('/api/student/setup', body);
+  assert.equal(no.status, 400, 'no setup without accepting the terms');
+  assert.match(no.body.error, /internship terms/);
+  assert.equal((await s('/api/student/setup', { ...body, accept_terms: true })).status, 200);
+  const me = (await s('/api/student/me')).body;
+  assert.equal(me.documents[0].label, 'Internship letter');
+  const { docToken } = await import('../server/students-docs.js');
+  const doc = (await s(`/api/student/doc/${encodeURIComponent(docToken(inv.student.id, 'offer'))}`)).body.document;
+  assert.equal(doc.signer.title, 'Founder, BaseLattice');
+  assert.match(doc.issuer_status, /not yet a registered company/);
+  assert.ok(doc.accepted.at && doc.accepted.version, 'when the terms were accepted, and which version');
+  assert.ok(doc.terms.some(t => /not a job/.test(t)) && doc.terms.some(t => /within 7 days/.test(t)));
+  assert.ok(!doc.terms.some(t => /court|sue|legal action/i.test(t)), 'the terms take away no one\'s rights');
+  assert.equal((await s('/api/student/terms', {})).status, 400, 'accepting needs a tick');
+  const again = (await s('/api/student/terms', { accept: true })).body.student;
+  assert.ok(again.terms_accepted_at, 'accepting again keeps the first time');
+  assert.ok((await s('/api/student/me')).body.terms.length >= 10);
+});
+
+test('students: the welcome email waits for 9:55 am on the first Monday, in the student\'s time, and goes once', async () => {
+  const st = await import('../server/students.js');
+  const a = client(MAC, '198.51.100.97');
+  await adminLogin(a);
+  const mon = '2030-01-07'; // a Monday, far ahead
+  assert.equal((await a('/api/admin/students/invite', { email: 'tue@example.com', track: 'qa', join_date: '2030-01-08' })).status, 400, 'a Tuesday is refused');
+  const inv = (await a('/api/admin/students/invite', { email: 'mon@example.com', name: 'Mona', track: 'qa', join_date: mon })).body;
+  assert.equal(inv.student.join_date, mon);
+  assert.equal(inv.student.end_date, '2030-01-11', 'to Friday');
+  assert.equal(inv.scheduled_for, '2030-01-07T04:25:00.000Z', '9:55 am India time');
+  assert.equal(inv.student.delivery.sent, false);
+  assert.ok(inv.link, 'the admin can still copy the link');
+  await st.sendDueStudentMail(Date.parse('2030-01-07T04:20:00Z'));
+  assert.ok((await st.getStudent(inv.student.id)).invite_pending, 'not before 9:55');
+  const due = Date.parse('2030-01-07T04:26:00Z');
+  await st.sendDueStudentMail(due);
+  const row = await st.getStudent(inv.student.id);
+  assert.equal(row.invite_pending, undefined, 'sent at 9:55, and the stored link is dropped');
+  assert.equal(row.invite_claim, 1);
+  assert.equal((await st.sendDueStudentMail(due)).sent, 0, 'never twice');
+  // The UAE: 9:55 am Dubai time.
+  const ae = (await a('/api/admin/students/invite', { email: 'dxb@example.com', track: 'qa', join_date: mon, country: 'AE', hourly_rate: 40 })).body;
+  assert.equal(ae.scheduled_for, '2030-01-07T05:55:00.000Z');
 });

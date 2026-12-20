@@ -7,9 +7,15 @@
      for each student; these are only the starting point copied in when the student is invited. */
 
 export const TIME_ZONE = 'Asia/Dubai';
+/* Each student's day runs in their own country's time (20 Dec 2026): the pay country's tz, India
+   when none is set. TIME_ZONE stays for days recorded before, and for the admin's own view. */
+export const DEFAULT_STUDENT_TZ = 'Asia/Kolkata';
+/* The welcome email (with the portal link) goes out at this local time on the first Monday. */
+export const INVITE_SEND_AT = '09:55';
 export const DAY = {
   start: '10:00', end: '17:00', lunchMinutes: 60, lunchAt: '13:00', eodDue: '16:30',
-  /* The programme is one week at most: the end date is no more than this many days after the joining date. */
+  /* The programme is one week, Monday to Friday: the admin picks the Monday, and the dates and the
+     10:00–17:00 hours are locked (students set up before 20 Dec 2026 keep their own dates). */
   maxDays: 7,
   /* Rest: the Today page reminds the student to take a short screen break after this many minutes
      of work without one, and to take the full lunch hour away from the screen. */
@@ -24,6 +30,30 @@ export const DAY = {
 };
 
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
+
+/* Who gives the internship (20 Dec 2026). BaseLattice is not yet a registered company, so the
+   internship letter and the certificate are given, and the stipend is paid, by the founder
+   personally. Every document says so plainly: nothing may present BaseLattice as a registered
+   company or the internship as a job. Change this when the company is registered. */
+export const ISSUER = {
+  name: 'Meshal', title: 'Founder, BaseLattice', contact: 'hello@baselattice.com', payWithinDays: 7,
+  status: 'BaseLattice is not yet a registered company.',
+};
+/* The internship terms the student reads and accepts at setup (the version is stored with the
+   acceptance). Plain words; they explain, they do not take away anyone's rights. */
+export const TERMS_VERSION = '2026-12-20';
+export const termsFor = (hourly = 'the hourly rate in your letter') => [
+  'This is an internship for learning. It is not a job, and it does not make you anyone’s employee.',
+  `${ISSUER.status} This letter is given, and your stipend is paid, by ${ISSUER.name}, its founder, personally.`,
+  `Your stipend is paid only for the hours you clock in the students portal, inside 10:00–13:00 and 14:00–17:00 (your local time), at ${hourly}. It is paid within ${ISSUER.payWithinDays} days after the internship ends, to the bank account you give. The total in your letter is an estimate, not a fixed amount.`,
+  'There is no promise of a job, a longer internship or more pay after the internship.',
+  'Either of us can end the internship at any time by email. You are paid for the hours you clocked up to that day.',
+  'What you make during the internship (bug reports, notes, content, code, ideas and suggestions) belongs to BaseLattice and may be used freely.',
+  'Keep anything you see that is not public (the product before release, test businesses, our plans) to yourself, during and after the internship.',
+  'We keep your name, email, dates, attendance, chats with Rodo and your work, only to run the programme, pay you and write your certificate. Ask us and we delete them once any payment is settled.',
+  `If something is not right, email ${ISSUER.contact} first. We reply within 7 days and will work it out with you.`,
+  'Your certificate states only the dates and hours you actually clocked.',
+];
 
 /* Suggestions (20 Dec 2026): every student, whatever their area, can suggest an idea for
    BaseLattice or the programme: a title, which part it is for, and a description they can type or
@@ -115,14 +145,14 @@ export const PAY = { currency: 'INR', fullDayHours: 8 };
    country's currency, kept on the student row as pay = { country, currency, hourly_rate, set_at }.
    With no pay set, the area's INR rate above is used. locale = how amounts are written. */
 export const PAY_COUNTRIES = {
-  IN: { name: 'India', currency: 'INR', locale: 'en-IN' },
-  AE: { name: 'United Arab Emirates', currency: 'AED', locale: 'en-AE' },
-  GB: { name: 'United Kingdom', currency: 'GBP', locale: 'en-GB' },
-  US: { name: 'United States', currency: 'USD', locale: 'en-US' },
-  SA: { name: 'Saudi Arabia', currency: 'SAR', locale: 'en-SA' },
-  PK: { name: 'Pakistan', currency: 'PKR', locale: 'en-PK' },
-  PH: { name: 'Philippines', currency: 'PHP', locale: 'en-PH' },
-  EG: { name: 'Egypt', currency: 'EGP', locale: 'en-EG' },
+  IN: { name: 'India', currency: 'INR', locale: 'en-IN', tz: 'Asia/Kolkata' },
+  AE: { name: 'United Arab Emirates', currency: 'AED', locale: 'en-AE', tz: 'Asia/Dubai' },
+  GB: { name: 'United Kingdom', currency: 'GBP', locale: 'en-GB', tz: 'Europe/London' },
+  US: { name: 'United States', currency: 'USD', locale: 'en-US', tz: 'America/New_York' },
+  SA: { name: 'Saudi Arabia', currency: 'SAR', locale: 'en-SA', tz: 'Asia/Riyadh' },
+  PK: { name: 'Pakistan', currency: 'PKR', locale: 'en-PK', tz: 'Asia/Karachi' },
+  PH: { name: 'Philippines', currency: 'PHP', locale: 'en-PH', tz: 'Asia/Manila' },
+  EG: { name: 'Egypt', currency: 'EGP', locale: 'en-EG', tz: 'Africa/Cairo' },
 };
 export const CURRENCY_LOCALE = Object.fromEntries(Object.values(PAY_COUNTRIES).map(c => [c.currency, c.locale]));
 

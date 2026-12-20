@@ -15,7 +15,7 @@ import { config } from './config.js';
 import { assistantCall } from './ai.js';
 import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion } from './mail.js';
 import { baseUrl } from './http.js';
-import { TRACKS, PAY, CURRENCY_LOCALE } from './students-plan.js';
+import { TRACKS, PAY, CURRENCY_LOCALE, ISSUER, termsFor, TERMS_VERSION, PAY_COUNTRIES, DEFAULT_STUDENT_TZ } from './students-plan.js';
 
 const DOC_KINDS = ['offer', 'certificate', 'report'];
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -70,7 +70,7 @@ export const docLink = (req, id, kind) => `${portalUrl(req)}?doc=${encodeURIComp
 export async function issueOffer(req, s, { updateStudent }) {
   const offer = { ...offerFor(s), ref: `BL-OFFER-${s.id.slice(-6).toUpperCase()}`, issued_at: nowIso() };
   await updateStudent(s.id, { offer });
-  const r = await sendStudentWelcome({ to: s.email, name: s.name, offer: { ...offer, money: moneyLabels(offer) }, link: docLink(req, s.id, 'offer'), portal: portalUrl(req), site: siteUrl(req) });
+  const r = await sendStudentWelcome({ to: s.email, name: s.name, offer: { ...offer, money: moneyLabels(offer), issuer: ISSUER.name }, link: docLink(req, s.id, 'offer'), portal: portalUrl(req), site: siteUrl(req) });
   await updateStudent(s.id, { offer_delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } });
   return offer;
 }
@@ -168,12 +168,16 @@ export async function completeInternship(req, s, { listDays, listTasks, listLogs
 
 /* What a document page draws. Only the student's name, role and dates, never the email. */
 export function documentFor(s, kind) {
-  const base = { kind, name: s.name || 'Student', company: 'BaseLattice', site: 'baselattice.com', signer: { name: 'BaseLattice', title: 'Authorised signatory' } };
+  // Signed by the founder personally: BaseLattice is not yet a registered company (ISSUER).
+  const base = { kind, name: s.name || 'Student', company: 'BaseLattice', site: 'baselattice.com', issuer_status: ISSUER.status, signer: { name: ISSUER.name, title: ISSUER.title },
+    time_zone: PAY_COUNTRIES[s.pay?.country]?.tz || DEFAULT_STUDENT_TZ, zone: `${PAY_COUNTRIES[s.pay?.country]?.name || 'India'} time` };
   if (kind === 'offer') {
     // No offer before the student has set their dates and hours (opening the invite).
     if (!s.offer && !(s.join_date && s.end_date && s.pass)) return null;
     const offer = s.offer || { ...offerFor(s), ref: `BL-OFFER-${s.id.slice(-6).toUpperCase()}`, issued_at: s.setup_at || nowIso() };
-    return { ...base, offer: { ...offer, money: moneyLabels(offer) }, skills: TRACKS[s.track]?.skills || [] };
+    const money = moneyLabels(offer);
+    return { ...base, offer: { ...offer, money }, skills: TRACKS[s.track]?.skills || [], terms: termsFor(`${money.hourly_rate} an hour`), contact: ISSUER.contact,
+      accepted: s.terms_accepted_at ? { at: s.terms_accepted_at, version: s.terms_version || TERMS_VERSION } : null };
   }
   if (!s.completion) return null;
   const c = s.completion;
