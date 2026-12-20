@@ -271,6 +271,7 @@
       return `${head}
         <div class="stats">${c.stat('Active', c.int(active.length), `${all.filter(x => x.status === 'invited').length} invited`)}${c.stat('Clocked in today', c.int(active.filter(x => x.today.clock_in).length))}${c.stat('Standups today', `${active.filter(x => x.today.standup).length}/${active.length}`)}${c.stat('Notes today', `${active.filter(x => x.today.eod).length}/${active.length}`, `due ${c.esc(S.data.rhythm.eodDue)} UAE`)}</div>
 
+        ${liveHtml(c)}
         ${noticesHtml(c)}
         <form class="adm-queue" id="st-find"><div class="field"><label for="st-q">Search</label><input id="st-q" type="search" value="${c.esc(S.q)}" placeholder="Name, email or area"></div>
           <div class="field"><label for="st-show">Show</label><select id="st-show">${[['current', 'Active and invited'], ['active', 'Active'], ['invited', 'Invited'], ['ended', 'Ended'], ['all', 'Everyone']].map(([k, l]) => `<option value="${k}"${S.show === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -285,11 +286,38 @@
       document.getElementById('st-new')?.addEventListener('click', e => newStudentSheet(c, e.currentTarget));
       document.getElementById('st-find')?.addEventListener('submit', e => { e.preventDefault(); S.q = document.getElementById('st-q').value.trim(); S.show = document.getElementById('st-show').value; c.render(); });
       document.getElementById('st-show')?.addEventListener('change', () => document.getElementById('st-find').requestSubmit());
-      wireNotices(c);
+      wireNotices(c); wireLive(c);
       document.getElementById('st-media')?.addEventListener('submit', e => { e.preventDefault(); c.action('st-media', e.target, async () => { await c.api('/api/admin/students-media', { base: document.getElementById('st-media-base').value }); await load(c); }, 'Saved.'); });
     },
-    leave() { S.last = null; },
+    leave() { S.last = null; clearInterval(LV.timer); LV.timer = null; },
   });
+
+  /* ---------- Live now: what each student is doing, refreshed every 15 seconds ---------- */
+  const LV = { data: null, error: null, timer: null, loading: false };
+  async function loadLive(c) {
+    if (LV.loading) return; LV.loading = true;
+    try { LV.data = await c.api('/api/admin/students-live'); LV.error = null; } catch (e) { LV.error = e.message; }
+    LV.loading = false;
+    const box = document.getElementById('lv-box');
+    if (c.tab() === 'students' && box) box.outerHTML = liveHtml(c);
+  }
+  const ago = iso => { if (!iso) return 'never'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  function liveHtml(c) {
+    if (LV.error) return `<section class="cl-box lv-box" id="lv-box"><p class="msg err">Could not load Live now: ${c.esc(LV.error)}</p></section>`;
+    if (!LV.data) return '<section class="cl-box lv-box" id="lv-box"><h2 class="nt-h">Live now</h2><p class="sub">Loading…</p></section>';
+    const list = LV.data.students, on = list.filter(s => s.online);
+    const t = (iso, zone) => iso ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(iso)) : '';
+    const dayLine = s => { const d = s.day; return !d.clock_in ? 'Not clocked in today' : [`In ${t(d.clock_in, s.zone)}`, d.standup ? 'standup ✓' : 'no standup yet', d.lunch_out ? (d.lunch_in ? `lunch ${t(d.lunch_out, s.zone)}–${t(d.lunch_in, s.zone)}` : `at lunch since ${t(d.lunch_out, s.zone)}`) : '', d.eod ? 'note ✓' : '', d.clock_out ? `out ${t(d.clock_out, s.zone)}` : ''].filter(Boolean).join(' · '); };
+    return `<section class="cl-box lv-box" id="lv-box"><div class="lv-top"><h2 class="nt-h"><i class="lv-dot${on.length ? ' on' : ''}"></i>Live now</h2><span class="sub">${c.int(on.length)} online · updates every 15 s · their own time</span></div>
+      ${list.length ? `<ul class="lv-list">${list.map(s => `<li class="${s.online ? 'on' : ''}"><div class="lv-h"><b><i class="lv-dot${s.online ? ' on' : ''}"></i>${c.esc(s.name)}</b><span class="sub">${c.esc(s.track_label || '')} · ${s.online ? 'online' : s.away ? `left the portal ${ago(s.seen_at)}` : `last seen ${ago(s.seen_at)}`}</span></div>
+        <p class="lv-doing">${s.doing ? c.esc(s.doing) : '<span class="sub">Nothing reported yet</span>'}</p>
+        <p class="sub">${c.esc(dayLine(s))} · videos ${s.videos.done}/${s.videos.total} · ${c.int(s.logs)} logged</p>
+        ${s.recent.length ? `<details class="lv-recent"><summary>Latest actions</summary><ul>${s.recent.map(x => `<li><span class="sub">${c.esc(t(x.at, s.zone))}</span> ${c.esc(x.text)}</li>`).join('')}</ul></details>` : ''}</li>`).join('')}</ul>` : '<p class="sub">No active students.</p>'}</section>`;
+  }
+  function wireLive(c) {
+    if (!LV.data && !LV.loading && !LV.error) loadLive(c);
+    if (!LV.timer) LV.timer = setInterval(() => { if (c.tab() === 'students' && !document.hidden) loadLive(c); else if (c.tab() !== 'students') { clearInterval(LV.timer); LV.timer = null; } }, 15e3);
+  }
 
   /* ---------- Messages to students: they pop up in every open portal within a minute ---------- */
   const N = { data: null, loading: false, error: null };
