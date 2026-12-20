@@ -31,8 +31,8 @@ the other app's folder.
 
 **Students portal:** `public/students.html`, `public/students/assets/*`; `server/students.js`,
 `students-plan.js` (areas, daily rhythm, week-one tasks), `students-videos.js`. Its admin page is
-`public/admin/assets/space-students.js` + `server/admin-students.js` (admin owns those). Desktop only:
-`/api/student/*` refuses phone and tablet browsers and the page shows "open this on a computer".
+`public/admin/assets/space-students.js` + `server/admin-students.js` (admin owns those). Mobile
+first: the CSS is written for phones and adds columns at 560, 820 and 1100px; any device can sign in.
 The onboarding videos are uploaded once with `npm run upload:student-videos[:test]` into
 `students-media/` in the pages bucket; no app deploy uploads or removes them.
 

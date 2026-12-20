@@ -1,13 +1,12 @@
 /* STUDENTS module: the students portal (students.baselattice.com) and the data behind it.
    The admin invites a student by email (server/admin-students.js). The single-use link opens the
-   portal on a computer, where the student fills in their joining and end dates and daily hours and
+   portal (phone, tablet or computer), where the student fills in their joining and end dates and daily hours and
    chooses a password. Every day (10:00–18:00): clock in, standup with Rodo, lunch 13:00–14:00,
    end-of-day note by 17:30, clock out. A QA student makes test businesses on their own with
    "Get my onboarding link" (makeTestBusiness: a real one-use invite to /start, capped per day). The portal also shows the week's plan and tasks, the onboarding videos, the reading
    documents (students-readings.js) and the student's log (bugs for QA, reels for Content, notes for Tech).
 
-   Desktop only: every /api/student request from a phone or tablet is refused (desktopOnly), and the
-   page shows "open this on a computer" before it loads anything.
+   Mobile first (20 Dec 2026): the portal works on any phone, tablet or computer.
 
    Storage (one table, see store.js):
      STUDENT / <id>                    profile, password hash, session epoch, pay (country, currency, hourly rate)
@@ -94,13 +93,6 @@ async function sessionStudent(req) {
   const s = await getStudent(id);
   return s && s.status === 'active' && s.epoch === epoch ? s : null;
 }
-
-/* Desktop only (the owner's rule): phones and tablets are refused. iPads asking for the desktop
-   site send a Mac user agent; the page itself catches those (touch screen with no mouse). */
-export const MOBILE_UA = /Mobi|Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i;
-const desktopOnly = (req, res, next) => (MOBILE_UA.test(req.get('user-agent') || '')
-  ? res.status(400).json({ error: 'The students portal opens on a laptop or desktop computer only.', code: 'desktop_only' })
-  : next());
 
 /* ---------- students ---------- */
 export async function getStudent(id) { return typeof id === 'string' && /^[a-z0-9]{8,40}$/.test(id) ? strip(await kv.get('STUDENT', id, { consistent: true })) : null; }
@@ -469,8 +461,6 @@ export async function studentOverview(s) {
 
 /* ---------- routes: /api/student/* ---------- */
 export function installStudentRoutes({ app }) {
-  // The documents (offer letter, certificate, contribution report) open on any device; the rest is desktop only.
-  app.use('/api/student', (req, res, next) => (req.path.startsWith('/doc/') ? next() : desktopOnly(req, res, next)));
   const needStudent = wrap(async (req, res, next) => {
     const s = await sessionStudent(req);
     if (!s) return res.status(401).json({ error: 'Sign in to the students portal.' });

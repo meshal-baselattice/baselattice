@@ -15,7 +15,7 @@
   let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
-  if (document.documentElement.dataset.device === 'mobile') { $('gate').hidden = false; return; }
+  const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
 
   async function api(url, body) {
     const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -471,7 +471,7 @@
       const form = $('vcheck-form');
       if (!form) return;
       const ta = form.elements.m;
-      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch) { e.preventDefault(); form.requestSubmit(); } });
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const message = ta.value.trim(), cur = v;
@@ -600,7 +600,7 @@
     const form = document.querySelector(`[data-chat-form="${mode}"]`);
     if (form) {
       const ta = form.querySelector('textarea');
-      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
       ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(140, ta.scrollHeight)}px`; });
       form.addEventListener('submit', e => {
         e.preventDefault();
@@ -705,7 +705,7 @@
     const token = new URLSearchParams(location.search).get('invite');
     if (token) return showSetup(token);
     try { await reload(); $('auth').hidden = true; $('app').hidden = false; }
-    catch (e) { if (e.status === 401) return showLogin(); if (e.body?.code === 'desktop_only') { $('gate').hidden = false; return; } showLogin(e.message); }
+    catch (e) { if (e.status === 401) return showLogin(); showLogin(e.message); }
   }
   boot();
 })();
