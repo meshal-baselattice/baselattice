@@ -57,6 +57,7 @@ Parameters:
 
 Conditions:
   IsPilot: !Equals [!Ref AppName, pilot]
+  IsStudents: !Equals [!Ref AppName, students]
   HasMailFrom: !Not [!Equals [!Ref MailFrom, '']]
   HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
   PilotAlarm: !And [!Condition IsPilot, !Condition HasAlarm]
@@ -134,6 +135,37 @@ Resources:
         EntryPoints: [server/lambda.js]
         OutExtension: [.js=.mjs]
         Banner: ["js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);"]
+
+  # Students app only: every 5 minutes, sends the welcome emails that are due (9:55 am on the
+  # student's first Monday, in their own time; server/students.js sendDueStudentMail).
+  StudentsTimerFunction:
+    Type: AWS::Serverless::Function
+    Condition: IsStudents
+    Properties:
+      CodeUri: ..
+      Handler: lambda.timer
+      Timeout: 60
+      Events:
+        StudentsMail:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Input: '{"kind":"students-mail"}'
+            Enabled: true
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TableName }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretsPrefix}/*'
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: '*'
+              Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
+            - Effect: Allow
+              Action: [ses:SendEmail, ses:SendRawEmail]
+              Resource: '*'
+    Metadata: *esbuild
 
   # Pilot app only: drafts plans in the background (about a minute; up to 5 allowed). Not
   # retried, so a failure never bills twice; the owner sees a message and can try again.

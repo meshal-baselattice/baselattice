@@ -42,6 +42,13 @@ export async function api(event, context) {
   if (one) { res.cookies = [...(res.cookies || []), one]; delete res.headers['set-cookie']; }
   return res;
 }
+/* Students app only: every 5 minutes, send the welcome emails that are due (9:55 am on a
+   student's first Monday, in their own time). */
+export const timer = async event => {
+  await boot();
+  if (event?.kind === 'students-mail') { const { sendDueStudentMail } = await import('./students.js'); return sendDueStudentMail(); }
+  return null;
+};
 export const worker = async (event, context) => {
   await boot();
   if (event.kind === 'rodo-message') {
