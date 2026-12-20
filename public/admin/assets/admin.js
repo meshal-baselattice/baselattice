@@ -398,11 +398,11 @@ const PAGES = {
     return `<h1 class="adm-h1">AI cost</h1>
       <p class="sub">Interview model ${esc(D.models.interview)} (${esc(D.effort.interview)} effort) · Plan model ${esc(D.models.framework)} (${esc(D.effort.framework)} effort)</p>
       <div class="stats">
-        ${stat('Spent today', price(sp.today.usd), `of ${usd(L.dailyUsd)} daily cap`, meter(sp.today.usd, L.dailyUsd))}
-        ${stat('Spent this month', price(sp.month.usd), `of ${usd(L.monthlyUsd)} monthly cap`, meter(sp.month.usd, L.monthlyUsd))}
-        ${stat('Average per onboarding', price(D.avgPerOnboardingUsd), 'onboardings that reached a plan')}
-        ${stat('Onboardings left this month', D.onboardingsLeftThisMonth ?? '–', 'at the current average')}
-        ${stat('Rodo per customer this month', price(D.rodoPerCustomerMonthUsd), `average of ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} using Rodo`)}
+        ${stat('Spent today', price(sp.today.usd), `The daily cap is ${usd(L.dailyUsd)}. AI calls that could go over it are refused.`, meter(sp.today.usd, L.dailyUsd))}
+        ${stat('Spent this month', price(sp.month.usd), `The monthly cap is ${usd(L.monthlyUsd)}. AI calls that could go over it are refused.`, meter(sp.month.usd, L.monthlyUsd))}
+        ${stat('Average per onboarding', price(D.avgPerOnboardingUsd), 'What the interview and plan cost on average, counting only onboardings that reached a plan.')}
+        ${stat('Onboardings left this month', D.onboardingsLeftThisMonth ?? '–', 'How many more onboardings fit in what is left of the monthly cap, at that average.')}
+        ${stat('Rodo per customer this month', price(D.rodoPerCustomerMonthUsd), `What Rodo costs this month for a customer who uses it, averaged over the ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} who used Rodo this month.`)}
       </div>
       <section class="adm-sec" id="bill">${billHtml()}</section>
       <section class="adm-sec"><h2>Each customer</h2>
