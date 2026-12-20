@@ -214,7 +214,8 @@ export function numberField(entity) {
     || null;
 }
 /* The next number continues the owner's own style (INV-009 → INV-010). The very first comes from the
-   business's name: initials, year and month, then a count ("Google", Dec 2026 → G2612-01). */
+   business's name and the list's own code, then year and month and a count ("Google" invoices, Dec 2026 →
+   G-INV2612-01; purchase orders → G-PO2612-01), so two lists never start on the same number. */
 export function nextNumber(entity, values, business = '', today = new Date()) {
   const field = numberField(entity);
   if (field?.number_format) return formatNumber(field, values, business, today);
@@ -224,11 +225,16 @@ export function nextNumber(entity, values, business = '', today = new Date()) {
     if (m && (!best || Number(m[2]) >= best.n)) best = { prefix: m[1], n: Number(m[2]), width: m[2].length };
   }
   if (best) return `${best.prefix}${String(best.n + 1).padStart(best.width, '0')}`;
-  const initials = initialsOf(business)
-    || (entity.name || '').normalize('NFKD').replace(/[^\p{L}]/gu, '').slice(0, 3).toUpperCase() || 'NO';
+  const initials = initialsOf(business), code = listCode(entity.name);
   const yymm = `${String(today.getUTCFullYear()).slice(2)}${String(today.getUTCMonth() + 1).padStart(2, '0')}`;
-  return `${initials}${yymm}-01`;
+  return `${[initials, code].filter(Boolean).join('-') || 'NO'}${yymm}-01`;
 }
+/* A list's short code: the initials of a name of several words (Purchase order → PO), else its first
+   three letters (Sale → SAL, Invoice → INV). */
+const listCode = name => {
+  const words = String(name || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(Boolean);
+  return (words.length > 1 ? words.map(w => w[0]).join('') : words[0] || '').slice(0, 3).toUpperCase();
+};
 const businessOf = profile => profile?.companyName || '';
 
 /* Filled and worked-out fields (SPEC 5, options fill_from and formula). fill_from copies a value from the
@@ -405,7 +411,7 @@ Building blocks:
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
 - fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","book"}. It must parse as JSON: escape quotes inside words.
-- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
+- Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name and the list's name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
 - lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns ("qty * price"). The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","formula"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns [].
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
