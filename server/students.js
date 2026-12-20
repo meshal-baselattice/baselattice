@@ -82,6 +82,18 @@ export function dateOfDay(joinDate, n) {
   for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (works(d, joinDate) && ++k === n) return d;
   return null;
 }
+/* Clocking in, the standup and the end-of-day note work only on the student's programme days: from
+   the joining date to the end date, Monday to Friday (and the joining day). Says why not, or null. */
+export function offDay(s, date, what = 'clock') {
+  if (!s?.join_date) return null;
+  const then = what === 'clock' ? `You can clock in from ${s.start_time || DAY.start} that day.` : what === 'standup' ? 'Your first standup is that morning.' : 'Your first end-of-day note is that afternoon.';
+  if (date < s.join_date) return `Your internship starts on ${dayLabel(s.join_date)}. ${then}`;
+  if (s.end_date && date > s.end_date) return `Your internship ended on ${dayLabel(s.end_date)}. Thank you for your work.`;
+  if (works(date, s.join_date)) return null;
+  let next = addDays(date, 1);
+  while (!works(next, s.join_date)) next = addDays(next, 1);
+  return s.end_date && next > s.end_date ? `Your internship ended on ${dayLabel(s.end_date)}. Thank you for your work.` : `Today is not a working day. See you on ${dayLabel(next)}.`;
+}
 const minutesBetween = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60e3));
 const hhmm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const asHhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
@@ -306,7 +318,11 @@ const CLOCK = {
 export async function clock(id, action, s = {}) {
   const c = CLOCK[action];
   if (!c) fail(400, 'Unknown clock action.');
-  const tz = tzOf(s), day = await getDay(id, localDate(new Date(), tz));
+  const tz = tzOf(s), date = localDate(new Date(), tz);
+  // A day starts only on a programme day (lunch and clocking out finish a day already started).
+  const off = action === 'in' && offDay(s, date);
+  if (off) fail(409, off);
+  const day = await getDay(id, date);
   if (!c.need(day)) fail(409, c.no);
   // Clocking in keeps the day's paid blocks with the day, so later changes to the hours don't rewrite it.
   return saveDay(id, day, { [c.field]: nowIso(), ...(action === 'in' && { blocks: workBlocks(DAY.start, DAY.end), tz }) });
@@ -515,7 +531,7 @@ How to answer (plain, warm, short: two to five sentences, no headings, no lists 
 - If it is mostly wrong, say so kindly, then give the main point of the video in two sentences. verdict "off", done true.
 - If the answer is too thin to judge (a few words, "good video", off topic), ask them for one thing they learned, with a small hint. verdict "thin", done false.${tries >= CHECK_TRIES ? '\n- This is their last try: whatever they wrote, set done true and give the main points of the video in two or three sentences.' : ''}
 When done is true, end with one short line that they can go on to the next video.
-Only judge against the video above. Never invent facts that are not in it.`;
+Only judge against the video above. Never invent facts that are not in it. If they also say something true that this video does not cover (they may know it from another video or from BaseLattice), do not count it against them or call it wrong; at most say it comes up elsewhere.`;
 }
 function mockCheck(v, answer, tries) {
   if (answer.split(/\s+/).filter(Boolean).length < 6 && tries < CHECK_TRIES) return { message: 'Tell me a bit more: what is one thing you learned from the video?', done: false, verdict: 'thin' };
@@ -571,16 +587,18 @@ const chatSchema = mode => ({
   required: ['message', 'done', 'summary'],
   additionalProperties: false,
 });
-function chatSystem(mode, s, ctx) {
+export function chatSystem(mode, s, ctx) {
   const t = TRACKS[s.track], m = MODES[mode];
   return `You are Rodo, the AI teammate at BaseLattice. You run a short ${m.label} with ${s.name || 'a student'}, a student in the BaseLattice students programme.
 Their area: ${t.name}. What the area is for: ${t.purpose}
 This week's goal: ${t.outcome}
 
 ${mode === 'standup' ? 'In the standup, help them pick today’s most important task first and say what “done” looks like for it. If they say they will finish early, tell them to press “Next task from Rodo” on the Today page when every task is ticked.\n' : ''}How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
-Cover these, in order: ${Object.values(m.fields).join('; ')}.
-When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words (an empty blocker becomes "None"). Until then done is false and every summary field is an empty string.
-${mode === 'eod' ? 'The end-of-day note is due by ${DAY.eodDue}. Encourage them to name what they learned, not only what they did.' : ''}
+${mode === 'standup' && ctx.first ? `This is their first day, so there is no yesterday: never ask what they did yesterday. You opened by asking what they want to get out of this first week.
+Cover these, in order: what they want from this week; today; blockers.
+When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words: "yesterday" starts with "First day. This week I want to" and gives their goal for the week; an empty blocker becomes "None". Until then done is false and every summary field is an empty string.` : `Cover these, in order: ${Object.values(m.fields).join('; ')}.
+When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words (an empty blocker becomes "None"). Until then done is false and every summary field is an empty string.`}
+${mode === 'eod' ? `The end-of-day note is due by ${DAY.eodDue}. Encourage them to name what they learned, not only what they did.` : ''}
 
 Their tasks today (programme day ${ctx.day || '—'}):
 ${ctx.tasks || '(none planned)'}
@@ -597,7 +615,8 @@ const summaryText = (mode, sum) => sum ? Object.entries(MODES[mode].fields).map(
 
 export function openChat(mode, s) {
   const first = programmeDay(s.join_date, localDate(new Date(), tzOf(s))) <= 1;
-  const hi = `Hi ${(s.name || '').split(' ')[0] || 'there'}!`;
+  // The first name with a capital, however it was typed ("chalil" → "Chalil").
+  const f = String(s.name || '').trim().split(/\s+/)[0], hi = `Hi ${f ? f[0].toUpperCase() + f.slice(1) : 'there'}!`;
   const opener = mode === 'standup' ? `${hi} Standup time. ${first ? MODES.standup.firstDayAsk : MODES.standup.ask[0]}` : `${hi} ${MODES.eod.ask[0]}`;
   return { status: 'open', messages: [{ role: 'assistant', content: opener, at: nowIso() }], summary: null, started_at: nowIso() };
 }
@@ -606,7 +625,9 @@ export async function chatTurn(s, mode, message) {
   if (!MODES[mode]) fail(400, 'Unknown chat.');
   message = text(message, MSG_CHARS);
   if (!message) fail(400, 'Write a message first.');
-  const date = localDate(new Date(), tzOf(s)), day = await getDay(s.id, date);
+  const date = localDate(new Date(), tzOf(s)), off = offDay(s, date, mode);
+  if (off) fail(409, off);
+  const day = await getDay(s.id, date);
   const chat = day[mode] || openChat(mode, s);
   if (chat.submitted_at) fail(409, `Today’s ${MODES[mode].label} is already sent.`);
   if (chat.messages.filter(x => x.role === 'user').length >= CHAT_TURNS) fail(409, 'This chat is long enough. Fill in the note below and send it.', { manual: true });
@@ -615,7 +636,7 @@ export async function chatTurn(s, mode, message) {
   const tasks = await listTasks(s.id), pday = programmeDay(s.join_date, date);
   const lastEod = (await listDays(s.id, 6)).find(d => d.date < date && d.eod?.submitted_at);
   const ctx = {
-    day: pday, tasks: tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at)).map(t => `- ${t.title}${t.day < pday ? ' (carried over)' : ''}${t.done_at ? ' (done)' : ''}`).join('\n'),
+    day: pday, first: pday <= 1, tasks: tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at)).map(t => `- ${t.title}${t.day < pday ? ' (carried over)' : ''}${t.done_at ? ' (done)' : ''}`).join('\n'),
     previous: summaryText('eod', lastEod?.eod?.summary), standup: mode === 'eod' ? summaryText('standup', day.standup?.summary) : '',
   };
   let out;
@@ -636,7 +657,9 @@ export async function chatTurn(s, mode, message) {
 /* The student checks (and may edit) the note, then sends it. Works with or without the chat. */
 export async function submitChat(s, mode, summary = {}) {
   if (!MODES[mode]) fail(400, 'Unknown note.');
-  const date = localDate(new Date(), tzOf(s)), day = await getDay(s.id, date);
+  const date = localDate(new Date(), tzOf(s)), off = offDay(s, date, mode);
+  if (off) fail(409, off);
+  const day = await getDay(s.id, date);
   const chat = day[mode] || { status: 'open', messages: [], started_at: nowIso() };
   if (chat.submitted_at) fail(409, `Today’s ${MODES[mode].label} is already sent.`);
   const fields = Object.fromEntries(Object.keys(MODES[mode].fields).map(k => [k, text(summary[k], 1500)]));
@@ -893,10 +916,14 @@ export async function studentOverview(s) {
     student: publicStudent(s), track: TRACKS[s.track], tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name }])),
     rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: works(date, s.join_date) },
     programme: { day: pday, total_days: totalDays, week: !pday ? 0 : oneWeek ? 1 : Math.ceil(pday / 5), started: !!s.join_date && date >= s.join_date, ended: !!s.end_date && date > s.end_date,
+      // Today is a programme day (clock in, standup, note); off says why not.
+      open: !offDay(s, date), off: offDay(s, date) || null,
+      // Every programme day with its date, for the week at a glance on the Start here page.
+      all: Array.from({ length: totalDays }, (_, i) => ({ day: i + 1, date: dateOfDay(s.join_date, i + 1) })),
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, suggestions, suggest: SUGGESTIONS, ask: { ...askState(s), chats: askList(asks), max_chats: ASK.chats }, terms: termsFor(), videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, suggestions, suggest: SUGGESTIONS, ask: { ...askState(s), chats: askList(asks), max_chats: ASK.chats }, terms: termsFor(), videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(s.track), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -1009,6 +1036,11 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/terms', needStudent, send(async req => {
     if (req.body?.accept !== true) fail(400, 'Tick the box to accept the internship terms.');
     const s = req.student.terms_accepted_at ? req.student : await updateStudent(req.student.id, { terms_accepted_at: nowIso(), terms_version: TERMS_VERSION });
+    return { student: publicStudent(s) };
+  }));
+  // The Start here page opens by itself until the student has seen it once.
+  app.post('/api/student/welcome-seen', needStudent, send(async req => {
+    const s = req.student.welcome_seen_at ? req.student : await updateStudent(req.student.id, { welcome_seen_at: nowIso() });
     return { student: publicStudent(s) };
   }));
   app.post('/api/student/profile', needStudent, send(async req => {

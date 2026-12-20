@@ -1,7 +1,8 @@
 /* STUDENTS module: reading documents for signed-in students (the portal's Reading page).
    Each reading is trusted HTML written by the BaseLattice team, drawn inside the portal's article
    style. The list (no body) goes out with /api/student/me; the body comes from
-   GET /api/student/readings/:id, for signed-in students only. To add a reading, add an entry here. */
+   GET /api/student/readings/:id, for signed-in students only. To add a reading, add an entry here.
+   tracks: the areas a reading is written for. Students in other areas see it too, marked optional. */
 
 const AI_VIDEO_CASE_STUDY = `
 <p class="lead">One small brand made three AI-generated Instagram Reels in one night with a paid video API, and learned that it costs about USD 5–20 per finished Reel. This reading uses that real project as a case study.</p>
@@ -259,10 +260,11 @@ export const READINGS = [
     summary: 'How a small brand made three AI Reels with a paid video API: the platform, requests, token costs, prompt rules, the skip-rate lesson, risks, and a brief to build our own tool.',
     minutes: 15,
     published: '2026-12-17',
+    tracks: ['content'],
     html: AI_VIDEO_CASE_STUDY,
   },
 ];
 
-/* The list sent with /api/student/me: everything except the body. */
-export const readingList = () => READINGS.map(({ html, ...r }) => r);
+/* The list sent with /api/student/me: everything except the body. own: written for their area. */
+export const readingList = track => READINGS.map(({ html, ...r }) => ({ ...r, own: !r.tracks || r.tracks.includes(track) }));
 export const readingById = id => READINGS.find(r => r.id === id) || null;

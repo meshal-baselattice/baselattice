@@ -294,6 +294,7 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   assert.equal((await phone(`/api/student/doc/${encodeURIComponent(offerToken.replace('offer.', 'certificate.'))}`)).status, 404, 'a link is for one document');
 
   // End of day: the note is sent, and the thank-you email never holds it up.
+  await (await import('../server/students.js')).updateStudent(id, { join_date: today, end_date: later });
   await s('/api/student/clock', { action: 'in' });
   const eod = await s('/api/student/chat/submit', { mode: 'eod', summary: { did: 'Logged 6 reels', learned: 'Hooks in the first second', blockers: '', tomorrow: 'More reels' } });
   assert.equal(eod.status, 200);
@@ -415,6 +416,7 @@ test('students: the admin deletes a student and everything stored for them', asy
   const inv = (await a('/api/admin/students/invite', { email: 'Del@Example.com', name: 'Del', track: 'tech' })).body;
   const id = inv.student.id;
   const s = client(MAC, '198.51.100.71');
+  await (await import('../server/students.js')).updateStudent(id, { join_date: today, end_date: later });
   await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true });
   await s('/api/student/clock', { action: 'in' });
   assert.equal((await s('/api/student/logs', { title: 'A note', details: 'Something learned' })).status, 200);
@@ -922,6 +924,7 @@ test('students: the admin opens a student\'s portal to see it as they do, read o
   const id = inv.student.id;
   assert.equal((await a(`/api/admin/students/${id}/view`, {})).status, 400, 'not set up yet: nothing to see');
   const s = client(MAC, '198.51.100.91');
+  await (await import('../server/students.js')).updateStudent(id, { join_date: today, end_date: later });
   await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Vee', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true });
   await s('/api/student/clock', { action: 'in' });
   const before = (await s('/api/student/me')).body;
@@ -956,4 +959,85 @@ test('students: the admin opens a student\'s portal to see it as they do, read o
   assert.equal((await s('/api/student/me')).status, 200, 'the student stays signed in');
   assert.equal((await v('/api/student/view/end', {})).status, 200);
   assert.equal((await v('/api/student/me')).status, 401, 'stop viewing ends it');
+});
+
+test('students: Start here, and clock-in, standup and note only on programme days', async () => {
+  const st = await import('../server/students.js');
+  const plan = await import('../server/students-plan.js');
+  const { readingList } = await import('../server/students-readings.js');
+  const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+  // Why a day is not a programme day: before the start, after the end, a weekend. Null on a programme day.
+  const week = { join_date: '2027-01-04', end_date: '2027-01-08', start_time: '10:00' };
+  assert.equal(st.offDay(week, '2027-01-03'), 'Your internship starts on Monday 4 January. You can clock in from 10:00 that day.');
+  assert.match(st.offDay(week, '2027-01-03', 'standup'), /Your first standup is that morning/);
+  assert.match(st.offDay(week, '2027-01-03', 'eod'), /Your first end-of-day note is that afternoon/);
+  assert.equal(st.offDay(week, '2027-01-04'), null, 'day 1');
+  assert.equal(st.offDay(week, '2027-01-08'), null, 'the last day');
+  assert.equal(st.offDay(week, '2027-01-09'), 'Your internship ended on Friday 8 January. Thank you for your work.');
+  assert.equal(st.offDay({ join_date: '2027-01-04', end_date: '2027-01-15' }, '2027-01-09'), 'Today is not a working day. See you on Monday 11 January.');
+  assert.equal(st.offDay({ join_date: '2027-01-03', end_date: '2027-01-08' }, '2027-01-03'), null, 'a Sunday joining day counts');
+  assert.equal(st.offDay({}, '2027-01-03'), null, 'no dates yet: nothing to refuse');
+
+  // Day 1 has no yesterday: Rodo asks about the week instead, and the note says so.
+  const qa = { name: 'Asha', track: 'qa' };
+  const first = st.chatSystem('standup', qa, { day: 1, first: true, tasks: '' });
+  assert.match(first, /never ask what they did yesterday/);
+  assert.match(first, /Cover these, in order: what they want from this week; today; blockers\./);
+  assert.doesNotMatch(st.chatSystem('standup', qa, { day: 2, first: false, tasks: '' }), /first day/);
+  assert.match(st.chatSystem('eod', qa, { day: 2, tasks: '' }), /due by 16:30\./, 'the due time, not the code that makes it');
+
+  // QA Friday has its own tasks: re-test, a last full run, the test report, suggestions.
+  const fri = plan.WEEK_ONE.qa.filter(t => t.day === 5);
+  assert.equal(fri.length, 4);
+  assert.ok(fri.every(t => t.at && t.title && t.detail));
+  assert.match(plan.TRACKS.qa.outcome, /By Friday/);
+
+  // Readings say whether they are written for the area; the text is never in the list.
+  assert.ok(readingList('qa').every(r => r.html === undefined && typeof r.own === 'boolean'));
+  assert.ok(readingList('content').some(r => r.own));
+  assert.ok(readingList('qa').some(r => !r.own), 'the content reading is optional for QA');
+
+  // Through the portal: before the first day nothing is clocked or sent.
+  const a = client(MAC, '198.51.100.180');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'asha@example.com', name: 'asha menon', track: 'qa' })).body;
+  const id = inv.student.id, s = client(MAC, '198.51.100.181');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'asha menon', password: 'a-long-password', accept_terms: true })).status, 200);
+  const mon = (m => m === today ? addDays(m, 7) : m)(st.nextMonday('Asia/Kolkata'));
+  await st.updateStudent(id, { join_date: mon, end_date: st.endOf(mon) });
+  let me = (await s('/api/student/me')).body;
+  assert.equal(me.programme.open, false);
+  assert.match(me.programme.off, /^Your internship starts on /);
+  assert.deepEqual(me.programme.all.map(d => d.day), [1, 2, 3, 4, 5]);
+  assert.deepEqual([me.programme.all[0].date, me.programme.all[4].date], [mon, st.endOf(mon)]);
+  assert.equal(me.tasks.filter(t => t.day === 5).length, 4, 'a QA invite gets the Friday tasks');
+  assert.equal(me.student.welcome_seen_at, undefined, 'Start here opens by itself');
+  const early = await s('/api/student/clock', { action: 'in' });
+  assert.equal(early.status, 409);
+  assert.match(early.body.error, /starts on .* You can clock in from 10:00 that day\./);
+  assert.equal((await s('/api/student/chat', { mode: 'standup', message: 'Hello' })).status, 409);
+  assert.equal((await s('/api/student/chat/submit', { mode: 'eod', summary: { did: 'x', learned: 'y', blockers: '', tomorrow: 'z' } })).status, 409);
+  assert.equal((await s('/api/student/me')).body.today.clock_in, undefined, 'nothing was stored');
+
+  // Seen once, and only once.
+  const seen = await s('/api/student/welcome-seen', {});
+  assert.equal(seen.status, 200);
+  assert.ok(seen.body.student.welcome_seen_at);
+  assert.equal((await s('/api/student/welcome-seen', {})).body.student.welcome_seen_at, seen.body.student.welcome_seen_at);
+  assert.equal((await client(MAC, '198.51.100.182')('/api/student/welcome-seen', {})).status, 401);
+
+  // On day 1 it all works; after the last day clocking in is refused again.
+  await st.updateStudent(id, { join_date: today, end_date: later });
+  me = (await s('/api/student/me')).body;
+  assert.equal(me.programme.open, true);
+  assert.equal(me.programme.off, null);
+  assert.equal((await s('/api/student/chat', { mode: 'standup', message: 'Find my first 5 bugs' })).status, 200);
+  assert.equal((await s('/api/student/clock', { action: 'in' })).status, 200);
+  await st.updateStudent(id, { join_date: addDays(today, -14), end_date: addDays(today, -10) });
+  const after = await s('/api/student/clock', { action: 'in' });
+  assert.equal(after.status, 409);
+  assert.match(after.body.error, /^Your internship ended on /, 'refused for the dates, before "once a day"');
+  assert.equal((await s('/api/student/clock', { action: 'lunch_out' })).status, 200, 'a day already started can still be finished');
+  assert.match((await s('/api/student/me')).body.programme.off, /^Your internship ended on /);
 });

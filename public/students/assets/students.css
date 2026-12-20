@@ -559,3 +559,35 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .view-bar{position:sticky;top:0;z-index:70;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--ink);color:#fff;padding:10px 16px;font-size:14px}
 .view-bar .btn{background:#fff;color:var(--ink);border-color:#fff}
 body.viewing #logout{display:none}
+
+/* Start here: the introduction page, and the Today page before the first day */
+.start-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:st}
+.start-steps li{position:relative;display:grid;gap:2px;padding:0 0 12px 36px;border-bottom:1px solid var(--line);counter-increment:st}
+.start-steps li:last-child{border-bottom:0;padding-bottom:0}
+.start-steps li::before{content:counter(st);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--wine-soft);color:var(--wine);font-size:13px;font-weight:600;display:grid;place-items:center}
+.start-steps li:only-child{padding-left:0}
+.start-steps li:only-child::before{display:none}
+.start-steps li > a,.start-steps b{font-weight:500}
+.start-act{margin-top:8px}
+.glance{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.glance > li{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.glance > li.today{border-color:var(--wine);box-shadow:0 0 0 3px var(--wine-soft)}
+.glance > li.past{background:var(--soft)}
+.dp-h{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;margin:0 0 6px}
+.dp-h .chip{align-self:center}
+.glance ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.glance ul li{display:flex;gap:10px;font-size:14px;line-height:1.45}
+.glance ul .mono{flex:0 0 90px;color:var(--mute);font-size:12.5px;padding-top:1px}
+.glance ul li.done span:last-child{text-decoration:line-through;color:var(--mute)}
+.glance > li > .sub{margin:0;font-size:13.5px}
+.where{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.where li{display:grid;gap:1px;padding:10px 0;border-bottom:1px solid var(--line)}
+.where li:last-child{border-bottom:0}
+.where a{font-weight:500;color:var(--wine);text-decoration:none}
+.where a:hover{text-decoration:underline}
+.where .sub{font-size:13.5px}
+@media (min-width:820px){
+  .glance{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .where.cols-2{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+}
+@media (min-width:1100px){.glance{grid-template-columns:repeat(3,minmax(0,1fr))}}

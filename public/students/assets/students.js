@@ -45,6 +45,8 @@
   const fmtTime = iso => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '—';
   const fmtDate = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
   const hm = mins => `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
+  // The first name for greetings, with a capital (names are typed by hand: "chalil" → "Chalil").
+  const firstName = n => { const f = String(n || '').trim().split(/\s+/)[0] || ''; return f ? f[0].toUpperCase() + f.slice(1) : ''; };
   const nowLocal = () => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   const minsUntil = hhmm => { const [h, m] = hhmm.split(':').map(Number), [nh, nm] = nowLocal().split(':').map(Number); return h * 60 + m - (nh * 60 + nm); };
   const elapsed = iso => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60e3));
@@ -63,7 +65,7 @@
     $('login').addEventListener('submit', async e => {
       e.preventDefault();
       const btn = e.submitter; btn.disabled = true; $('l-err').hidden = true;
-      try { await api('/api/student/login', { email: $('l-email').value, password: $('l-pw').value }); await boot(); }
+      try { await api('/api/student/login', { email: $('l-email').value, password: $('l-pw').value }); await boot(); scrollTo(0, 0); }
       catch (err) { $('l-err').textContent = err.message; $('l-err').hidden = false; }
       finally { btn.disabled = false; }
     });
@@ -113,7 +115,7 @@
     let inv;
     try { inv = await api(`/api/student/invite?token=${encodeURIComponent(token)}`); }
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
-    showAuth(`<h1>Welcome${inv.name ? `, ${esc(inv.name.split(' ')[0])}` : ''}</h1>
+    showAuth(`<h1>Welcome${inv.name ? `, ${esc(firstName(inv.name))}` : ''}</h1>
       <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Check your week, read the terms and choose a password.</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"></div>
@@ -138,9 +140,9 @@
       const btn = e.submitter; btn.disabled = true;
       try {
         await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value, accept_terms: true });
-        history.replaceState(null, '', `${location.pathname}#onboarding`);
-        await boot();
-        toast('You are all set. Start with the onboarding videos.');
+        history.replaceState(null, '', `${location.pathname}#start`);
+        await boot(); scrollTo(0, 0);
+        toast('You are all set. Here is how your week works.');
       } catch (x) { err(x.message); } finally { btn.disabled = false; }
     });
   }
@@ -148,20 +150,21 @@
   /* ---------- shell ---------- */
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    start: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', reading: '<path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
     ask: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4"/><path d="M12 14.5h.01"/>',
     suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
-      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
+      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: (D.readings || []).some(r => r.own) ? `<span class="count">${D.readings.filter(r => r.own).length}</span>` : '', log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
@@ -229,7 +232,7 @@
     if (!D?.now?.workday || !D.today?.clock_in || D.today.clock_out || minsUntil(D.rhythm.eodDue) > 0 || !$('overlay').hidden) return;
     const key = `bl-st-wrap-${D.now.date}`;
     try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* private mode: show it */ }
-    const first = esc((D.student.name || '').split(' ')[0] || 'there'), noteSent = !!D.today.eod?.submitted_at;
+    const first = esc(firstName(D.student.name) || 'there'), noteSent = !!D.today.eod?.submitted_at;
     const friday = new Date(`${D.now.date}T12:00:00Z`).getUTCDay() === 5;
     $('dialog').innerHTML = `<div class="wrap-up">
       <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
@@ -304,7 +307,7 @@
   /* ---------- Today ---------- */
   const STEP_DONE = t => ({ clock_in: !!t.clock_in, standup: !!t.standup?.submitted_at, lunch: !!t.lunch_in, eod: !!t.eod?.submitted_at, clock_out: !!t.clock_out });
   function nextStep(t) { const d = STEP_DONE(t); return D.rhythm.steps.find(s => !d[s.key])?.key || null; }
-  function header(title, sub) { return `<div class="head"><div><p class="eyebrow">${esc(fmtDate(D.now.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${D.programme.day ? ` · Day ${D.programme.day} · Week ${D.programme.week}` : ''}</p><h1>${esc(title)}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`; }
+  function header(title, sub) { return `<div class="head"><div><p class="eyebrow">${esc(fmtDate(D.now.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${D.programme.day && D.programme.open ? ` · Day ${D.programme.day} · Week ${D.programme.week}` : ''}</p><h1>${esc(title)}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`; }
 
   function clockCard(t) {
     const lunchOn = t.lunch_out && !t.lunch_in, lunchMins = lunchOn ? elapsed(t.lunch_out) : 0, over = lunchMins > D.rhythm.lunchMinutes;
@@ -318,16 +321,20 @@
       <div class="clock-times"><div><span>Clock in</span><b>${fmtTime(t.clock_in)}</b></div><div><span>Lunch</span><b>${t.lunch_out ? `${fmtTime(t.lunch_out)}–${t.lunch_in ? fmtTime(t.lunch_in) : '…'}` : '—'}</b></div><div><span>Clock out</span><b>${fmtTime(t.clock_out)}</b></div><div><span>Worked</span><b>${hm(t.worked_minutes || 0)}</b></div></div>
       <div class="clock-actions">${btns}</div></section>`;
   }
-  function rhythmCard(t) {
-    const d = STEP_DONE(t), next = nextStep(t), due = minsUntil(D.rhythm.eodDue);
-    return `<section class="card"><div class="card-h"><h2>Your day</h2>${!d.eod && t.clock_in ? `<span class="chip ${due < 0 ? 'bad' : due <= 60 ? 'warn' : ''}">${due < 0 ? `End-of-day note overdue (${esc(D.rhythm.eodDue)})` : `End-of-day note in ${hm(due)}`}</span>` : ''}</div>
-      <ol class="rhythm">${D.rhythm.steps.map(s => `<li><span class="tick ${d[s.key] ? 'on' : s.key === next ? 'now' : ''}">${d[s.key] ? '✓' : ''}</span><span><b>${esc(s.label)}</b><small>${esc(s.detail)}</small></span><span class="sub mono">${s.key === 'eod' ? esc(D.rhythm.eodDue) : s.key === 'clock_in' ? esc(D.student.start_time) : s.key === 'clock_out' ? esc(D.student.end_time) : ''}</span></li>`).join('')}</ol></section>`;
+  function rhythmCard(t, preview = false) {
+    const d = STEP_DONE(t), next = preview ? null : nextStep(t), due = minsUntil(D.rhythm.eodDue);
+    return `<section class="card"><div class="card-h"><h2>${preview ? 'Every working day' : 'Your day'}</h2>${!preview && !d.eod && t.clock_in ? `<span class="chip ${due < 0 ? 'bad' : due <= 60 ? 'warn' : ''}">${due < 0 ? `End-of-day note overdue (${esc(D.rhythm.eodDue)})` : `End-of-day note in ${hm(due)}`}</span>` : ''}</div>
+      <ol class="rhythm">${D.rhythm.steps.map(s => `<li><span class="tick ${d[s.key] ? 'on' : s.key === next ? 'now' : ''}">${d[s.key] ? '✓' : ''}</span><span><b>${esc(s.label)}</b><small>${esc(s.key === 'standup' && firstDay() ? FIRST_STANDUP : s.detail)}</small></span><span class="sub mono">${s.key === 'eod' ? esc(D.rhythm.eodDue) : s.key === 'clock_in' ? esc(D.student.start_time) : s.key === 'clock_out' ? esc(D.student.end_time) : ''}</span></li>`).join('')}</ol></section>`;
   }
+  // Day 1 has no yesterday: the standup's first answer is what the student wants from the week.
+  const firstDay = () => (D.programme.day || 0) <= 1;
+  const FIRST_STANDUP = 'On your first day: what you want from this week, what you will do today, anything blocking you.';
+  const fieldLabel = (mode, k, l) => mode === 'standup' && k === 'yesterday' && firstDay() ? 'This week I want to' : l;
   function chatCard(mode) {
     const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with Rodo' : 'End-of-day note to Rodo';
     const sentChip = c?.submitted_at ? `<span class="chip ok">Sent ${fmtTime(c.submitted_at)}${c.late ? ' · late' : ''}</span>` : '';
-    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? 'Yesterday · today · blockers' : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
-    if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(l)}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
+    const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? (firstDay() ? 'Your week · today · blockers' : 'Yesterday · today · blockers') : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
+    if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(fieldLabel(mode, k, l))}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
     const msgs = c?.messages || [{ role: 'assistant', content: D.openers[mode] }];
     const userTurns = msgs.filter(m => m.role === 'user').length;
     const ready = c?.status === 'ready' || c?.manual;
@@ -341,7 +348,7 @@
   function summaryForm(mode, sum) {
     const fields = D.modes[mode];
     return `<form class="summary" data-summary="${mode}"><p class="eyebrow">${mode === 'standup' ? 'Your standup' : 'Your end-of-day note'} · check it, then send</p>
-      ${Object.entries(fields).map(([k, l]) => `<div class="field"><label for="sum-${mode}-${k}">${esc(l)}</label><textarea id="sum-${mode}-${k}" name="${k}" rows="2" maxlength="1500">${esc(sum[k] || '')}</textarea></div>`).join('')}
+      ${Object.entries(fields).map(([k, l]) => `<div class="field"><label for="sum-${mode}-${k}">${esc(fieldLabel(mode, k, l))}</label><textarea id="sum-${mode}-${k}" name="${k}" rows="2" maxlength="1500">${esc(sum[k] || '')}</textarea></div>`).join('')}
       <button class="btn wine" type="submit">Send to Rodo</button></form>`;
   }
   function taskItem(t, { compact = false } = {}) {
@@ -391,21 +398,84 @@
   }
   let restShown = '';
   function restToast() { const r = D && restNow(D.today); if (r && r.key !== 'lunch-on' && r.key !== restShown) { restShown = r.key; toast(r.text); } }
-  function notStarted() {
-    const p = D.programme;
-    if (p.ended) return `<p class="err">Your programme ended on ${esc(fmtDate(D.student.end_date))}. Thank you!</p>`;
-    if (!p.started) return `<p class="note" style="margin:0 0 18px">Your programme starts on <b>${esc(fmtDate(D.student.join_date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b>. Until then, watch the onboarding videos and read your week plan.</p>`;
-    if (!D.now.workday) return '<p class="note" style="margin:0 0 18px">It’s the weekend. Nothing is due today.</p>';
-    return '';
+  /* Before the first day, on a weekend or after the last day there is nothing to clock or send:
+     one calm card says when the next working day is and what to do until then. */
+  function offCard() {
+    const p = D.programme, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
+    if (p.ended) return `<section class="card"><div class="card-h"><h2>Your internship has ended</h2></div>
+      <p>Thank you for your work, ${esc(firstName(D.student.name) || 'and well done')}. Your letter, your stipend and, once Meshal issues them, your certificate and contribution report are on your Profile.</p>
+      <p style="margin:14px 0 0"><a class="btn wine" href="#profile">Open my Profile</a></p></section>`;
+    if (p.started) return `<section class="card"><div class="card-h"><h2>Not a working day</h2></div>
+      <p>${esc(p.off || 'Nothing is due today.')}</p><p class="sub">Nothing is due today. Rest well.</p></section>`;
+    return `<section class="card now"><div class="card-h"><h2>Before you start</h2></div>
+      <p>Your internship starts on <b>${esc(fmtDate(D.student.join_date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b> at ${esc(D.student.start_time)} (${esc(D.zone || 'your time')}). That morning you clock in here and do a short standup with Rodo.</p>
+      <p class="sub" style="margin:12px 0 6px">Nothing is needed before then. If you want to look around first:</p>
+      <ol class="start-steps">
+        <li><a href="#start">Read how your week works</a><span class="sub">A few minutes.</span></li>
+        <li><a href="#week">Read your week plan</a><span class="sub">What your area is for, the goal and each day’s tasks.</span></li>
+        ${D.videos.length ? `<li><a href="#onboarding">See the onboarding videos</a><span class="sub">They are part of your first day.${vids ? ` ${vids} of ${D.videos.length} done.` : ''}</span></li>` : ''}
+      </ol></section>`;
   }
 
   const VIEWS = {
+    /* Start here: the introduction. What the week is for, what to do now, each day at a glance, the
+       daily rhythm, the pay, where to get help and where things are. It opens by itself until seen once. */
+    start() {
+      const p = D.programme, s = D.student, st = D.stipend, first = firstName(s.name), today = D.now.date;
+      const longDate = d => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+      const vids = D.videos.length, vidsDone = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
+      const step = (title, text, link = '') => `<li><b>${title}</b><span class="sub">${text}</span>${link ? `<span class="start-act">${link}</span>` : ''}</li>`;
+      const now = p.ended ? step('Your internship has ended', `Thank you for your work${first ? `, ${esc(first)}` : ''}. Your letter, your stipend and, once Meshal issues them, your certificate and contribution report are on your Profile.`, '<a class="btn wine sm" href="#profile">Open my Profile</a>')
+        : p.started ? (p.open ? step(`Today is day ${p.day}`, `Go to Today: clock in, do your standup with Rodo, work through your tasks and send your end-of-day note by ${esc(D.rhythm.eodDue)}.`, '<a class="btn wine sm" href="#today">Go to Today</a>')
+          : step('Today is not a working day', esc(p.off || 'Nothing is due today.'), '<a class="btn ghost sm" href="#week">Open the week plan</a>'))
+        : [step(`Your first day is ${esc(longDate(s.join_date))}`, `At ${esc(s.start_time)} (${esc(D.zone)}) open Today and press Clock in. Then a short standup with Rodo: what you want from this week, your plan for the day and anything blocking you.`),
+          step('Nothing is needed before then', 'If you want to look around first, read your week plan.', '<a class="btn ghost sm" href="#week">Open the week plan</a>'),
+          vids ? step(`The onboarding videos${vidsDone ? ` (${vidsDone} of ${vids} done)` : ''}`, 'They are part of your first day. After each one, tell Rodo in a few words what you understood, and the next one opens.', `<a class="btn ghost sm" href="#onboarding">${vidsDone ? 'Continue the videos' : 'See the videos'}</a>`) : ''].join('');
+      // One week of days: the whole programme when it is a week, otherwise the current week.
+      const wk = Math.max(1, p.week || 1), days = (p.all || []).filter(d => p.all.length <= 7 || Math.ceil(d.day / 5) === wk);
+      const dayItem = d => {
+        const list = D.tasks.filter(t => t.day === d.day), when = d.date === today ? 'today' : d.date < today ? 'past' : '';
+        return `<li class="${when}"><div class="dp-h"><b>Day ${d.day}</b><span class="sub">${esc(fmtDate(d.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span>${when === 'today' ? '<span class="chip wine">Today</span>' : ''}</div>
+          ${list.length ? `<ul>${list.map(t => `<li${t.done_at ? ' class="done"' : ''}>${t.at ? `<span class="mono">${esc(t.at)}</span>` : ''}<span>${esc(t.title)}</span></li>`).join('')}</ul>`
+            : `<p class="sub">Your tasks come as you go: when the ones you have are done, press “Next task from Rodo” on the Today page.</p>`}</li>`;
+      };
+      const STEP_TIME = { clock_in: s.start_time, lunch: '13:00', eod: `By ${D.rhythm.eodDue}`, clock_out: s.end_time };
+      const log = D.track.log;
+      const where = [['today', 'Today', 'Clock in and out, your standup, your tasks and your end-of-day note.'], ['ask', 'Ask Rodo', 'Any question about your work, the tools or BaseLattice.'],
+        ['week', 'Week plan', 'What your area is for, this week’s goal and the tasks day by day.'], ['onboarding', 'Onboarding', 'The videos for your first day.'],
+        ['reading', 'Reading', 'Documents from the BaseLattice team.'], ['log', log.label, `Where you write each ${log.one}.`],
+        ['suggestions', 'Suggestions', 'Ideas to make BaseLattice or this programme better.'], ['history', 'Attendance', `Your days and hours${st ? ', and what you earned' : ''}.`],
+        ['profile', 'Profile', `Your dates${st ? ', your stipend' : ''} and your documents.`]];
+      return `${header(`Welcome${first ? `, ${first}` : ''}`, 'Here is how your week works. This page stays in the menu, so come back to it any time.')}
+        <div class="cols" style="margin-bottom:18px">
+          <section class="card picture"><p class="eyebrow">Your area</p><h2>${esc(D.track.name)}</h2><p>${esc(D.track.purpose)}</p><div class="goal"><p class="eyebrow">By the end of the week</p>${esc(D.track.outcome)}</div></section>
+          <section class="card"><div class="card-h"><h2>${p.started ? 'Now' : 'Before you start'}</h2></div><ol class="start-steps">${now}</ol></section>
+        </div>
+        <section class="card" style="margin-bottom:18px"><div class="card-h"><h2>${p.all?.length > 7 ? `Week ${wk} at a glance` : 'Your week at a glance'}</h2><a class="sub" href="#week">Every task in full</a></div>
+          ${days.length ? `<ol class="glance">${days.map(dayItem).join('')}</ol>` : '<p class="sub">Your dates are not set yet. The BaseLattice team will add them.</p>'}
+          <p class="sub" style="margin:14px 0 0">After your last day the BaseLattice team issues your certificate and a report of what you contributed. Both appear on your Profile${st?.pay_by ? `, and your stipend is paid by ${esc(fmtDate(st.pay_by, { day: 'numeric', month: 'long' }))}` : ''}.</p></section>
+        <div class="cols" style="margin-bottom:18px">
+          <section class="card"><div class="card-h"><h2>Every working day</h2><span class="sub">${esc(s.start_time)}–${esc(s.end_time)} · ${esc(D.zone)}</span></div>
+            <ol class="rhythm">${D.rhythm.steps.map(x => `<li><span class="tick"></span><span><b>${esc(x.label)}</b><small>${x.key === 'standup' ? 'What you did yesterday, what you will do today, anything blocking you. On your first day: what you want from the week.' : esc(x.detail)}</small></span><span class="sub mono">${esc(STEP_TIME[x.key] || '')}</span></li>`).join('')}</ol>
+            ${st ? `<p class="note" style="margin:12px 0 0">You earn ${esc(st.money.hourly_rate)} an hour for the hours you clock${st.estimate > 0 ? `: up to ${esc(st.money.estimate)} for the week if you clock every working day in full` : ''}. Clock in when you start and out when you finish, so every hour counts.</p>` : ''}</section>
+          <section class="card"><div class="card-h"><h2>If you need help</h2></div>
+            <ul class="where">
+              <li><a href="#ask">Ask Rodo</a><span class="sub">A question about a task, a tool or BaseLattice. No question is too small.</span></li>
+              <li><a href="#${D.track.log.kind === 'bug' ? 'log' : 'suggestions'}">Something does not work?</a><span class="sub">${D.track.log.kind === 'bug' ? 'Report it on the Bugs page, with the steps to repeat it.' : 'Write it on the Suggestions page, and choose the part it is in.'}</span></li>
+              <li><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span class="sub">Pay, dates, or anything private.</span></li>
+            </ul></section>
+        </div>
+        <section class="card"><div class="card-h"><h2>Where things are</h2></div>
+          <ul class="where cols-2">${where.map(([h, t, d]) => `<li><a href="#${h}">${esc(t)}</a><span class="sub">${esc(d)}</span></li>`).join('')}</ul></section>`;
+    },
     today() {
-      const t = D.today, first = (D.student.name || '').split(' ')[0];
+      const t = D.today, first = firstName(D.student.name);
       const hour = Number(nowLocal().slice(0, 2)), greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-      return `${header(`${greet}${first ? `, ${first}` : ''}`, esc(D.track.name))}${notStarted()}${restCard(t)}
-        <div class="cols"><div class="stack">${clockCard(t)}${chatCard('standup')}${chatCard('eod')}</div>
-        <div class="stack">${rhythmCard(t)}${earnCard()}${todayTasks()}${businessCard()}</div></div>`;
+      // A programme day (or a day already clocked in, so it can be finished) shows the clock and the chats.
+      const working = D.programme.open || !!t.clock_in;
+      return `${header(`${greet}${first ? `, ${first}` : ''}`, esc(D.track.name))}${working ? restCard(t) : ''}
+        <div class="cols"><div class="stack">${working ? `${clockCard(t)}${chatCard('standup')}${chatCard('eod')}` : offCard()}</div>
+        <div class="stack">${D.programme.ended ? '' : rhythmCard(t, !working)}${D.programme.started ? earnCard() : ''}${working ? `${todayTasks()}${businessCard()}` : ''}</div></div>`;
     },
     week() {
       const p = D.programme, oneWeek = p.total_days > 0 && p.total_days <= 7;
@@ -414,7 +484,7 @@
       const days = oneWeek ? Array.from({ length: Math.max(5, p.total_days, ...D.tasks.map(t => t.day)) }, (_, i) => i + 1) : [1, 2, 3, 4, 5].map(i => (w - 1) * 5 + i);
       const wt = D.tasks.filter(t => days.includes(t.day)), done = wt.filter(t => t.done_at).length;
       const intention = D.student.intentions?.[w] || '';
-      return `${header('Week plan', 'The clear picture: what your area is for, what you aim for this week, and the tasks day by day.')}
+      return `${header('Week plan', 'The clear picture: what your area is for, what you aim for this week, and the tasks day by day. <a href="#start">How your week works</a>')}
         <div class="cols" style="margin-bottom:20px">
           <section class="card picture"><p class="eyebrow">Your area</p><h2>${esc(D.track.name)}</h2><p>${esc(D.track.purpose)}</p><div class="goal"><p class="eyebrow">This week’s goal</p>${esc(D.track.outcome)}</div></section>
           <section class="card"><div class="card-h"><h2>My intention for week ${w}</h2><span class="sub">${done}/${wt.length} tasks done</span></div>
@@ -425,7 +495,7 @@
         <div class="weekdays" style="--n:${days.length}">${days.map(n => {
           const list = D.tasks.filter(t => t.day === n), date = D.programme.dates?.[n];
           return `<div class="wd ${n === p.day ? 'today' : ''}"><div class="wd-h"><b>Day ${n}</b><span class="sub">${date ? esc(fmtDate(date)) : ''}</span></div>
-            ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : '<p class="sub">No tasks yet.</p>'}</div>`;
+            ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : `<p class="sub">${D.next_tasks_left > 0 ? 'Nothing planned yet. When your tasks are done, press “Next task from Rodo” on the Today page.' : 'Nothing planned yet.'}</p>`}</div>`;
         }).join('')}</div>`;
     },
     onboarding() {
@@ -480,8 +550,11 @@
           <article class="article">${r.html}</article>
           <p style="margin-top:28px"><button class="btn ghost sm" type="button" id="reading-back-2">← All readings</button></p>`;
       }
+      const card = r => `<button class="reading-card" type="button" data-reading="${esc(r.id)}"><span class="sub">${esc(r.short || 'Reading')} · ${esc(r.minutes)} min</span><b>${esc(r.title)}</b><span>${esc(r.summary)}</span></button>`;
+      const own = list.filter(r => r.own), other = list.filter(r => !r.own);
       return `${header('Reading', 'Documents from the BaseLattice team. Read them at your own pace.')}
-        ${list.length ? `<div class="readings">${list.map(r => `<button class="reading-card" type="button" data-reading="${esc(r.id)}"><span class="sub">${esc(r.short || 'Reading')} · ${esc(r.minutes)} min</span><b>${esc(r.title)}</b><span>${esc(r.summary)}</span></button>`).join('')}</div>` : '<p class="sub">No readings yet.</p>'}`;
+        ${own.length ? `<div class="readings">${own.map(card).join('')}</div>` : `<p class="sub">No reading for your area yet.${other.length ? ' The one below is written for another area: read it if you are curious.' : ''}</p>`}
+        ${other.length ? `<div class="row-h" style="margin-top:24px"><h2>From other areas</h2><span class="sub">Optional</span></div><div class="readings">${other.map(card).join('')}</div>` : ''}`;
     },
     log() {
       const L = D.track.log;
@@ -497,7 +570,7 @@
       return `${header('Ask Rodo', 'Ask anything about your work, BaseLattice or what you are learning. Type it, or speak in Malayalam or English.')}
         <div class="cols ask-cols"><div class="stack"><section class="card ask-card"><div class="card-h"><h2>${askChat ? esc(askChat.title) : 'New question'}</h2>${askChat ? '<button class="btn ghost sm" type="button" id="ask-new">New question</button>' : ''}</div>
           <div class="chat ask-chat" id="ask-chat">${msgs.length ? msgs.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')
-            : `<div class="msg rodo">Hi ${esc((D.student.name || '').split(' ')[0] || 'there')}! What would you like to know? No question is too small.</div>${starters.length ? `<div class="ask-starters">${starters.map(q => `<button class="chip-btn" type="button" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}`}</div>
+            : `<div class="msg rodo">Hi ${esc(firstName(D.student.name) || 'there')}! What would you like to know? No question is too small.</div>${starters.length ? `<div class="ask-starters">${starters.map(q => `<button class="chip-btn" type="button" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}`}</div>
           ${A.open ? `<form class="chat-form ask-form" id="ask-form"><textarea id="ask-m" name="m" rows="1" maxlength="1500" placeholder="Ask Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('ask-m')}`
             : `<p class="note">You have used your Rodo budget for this internship. If you need more, ask Meshal. Your standup, end-of-day note and video check-ins with Rodo still work.</p>`}
         </section></div>
@@ -964,6 +1037,9 @@
     });
   }
   const MOUNT = {
+    start() {
+      if (!D.viewing && !D.student.welcome_seen_at) quiet(api('/api/student/welcome-seen', {}).then(r => { D.student = r.student; }));
+    },
     today() {
       document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => act(`clock`, b, async () => {
         const r = await api('/api/student/clock', { action: b.dataset.clock }); D.today = { ...D.today, ...r.today }; render();
@@ -1118,7 +1194,12 @@
     if (token) return showSetup(token);
     const reset = new URLSearchParams(location.search).get('reset');
     if (reset) return showReset(reset);
-    try { await reload(); $('auth').hidden = true; $('app').hidden = false; }
+    try {
+      await reload();
+      // Start here opens by itself until the student has seen it (not when the team is viewing).
+      if (!D.viewing && !D.student.welcome_seen_at && !location.hash) { history.replaceState(null, '', `${location.pathname}${location.search}#start`); render(); }
+      $('auth').hidden = true; $('app').hidden = false;
+    }
     catch (e) { if (e.status === 401) return showLogin(); showLogin(e.message); }
   }
   boot();
