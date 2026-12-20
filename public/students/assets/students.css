@@ -471,3 +471,27 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .week-box dl{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;margin:4px 0 8px;font-size:14.5px}
 .week-box dt{color:var(--mute)}.week-box dd{margin:0;font-weight:500}
 .week-box .sub{margin:0;font-size:13px}
+
+/* Ask Rodo */
+.ask-chat{max-height:none;min-height:180px}
+@media (min-width:820px){.ask-chat{max-height:min(560px,62vh)}}
+.msg pre{white-space:pre-wrap;background:var(--paper,#fff);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;font:13px/1.45 ui-monospace,Menlo,monospace;overflow-x:auto}
+.msg code{font:13px ui-monospace,Menlo,monospace;background:rgba(0,0,0,.06);border-radius:4px;padding:1px 4px}
+.ask-starters{display:flex;flex-wrap:wrap;gap:8px}
+.chip-btn{font:inherit;font-size:13.5px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;cursor:pointer;color:var(--ink)}
+.chip-btn:hover{border-color:var(--wine)}
+.ask-form{margin-top:4px}
+.ask-meter{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin:2px 0 10px}
+.ask-meter i{display:block;height:100%;background:var(--wine);border-radius:99px}
+.ask-list{display:grid;gap:6px}
+.ask-item{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ask-item.on{border-color:var(--wine)}
+.ask-item button[data-ask]{flex:1;min-width:0;display:grid;gap:2px;text-align:left;font:inherit;background:none;border:0;padding:9px 12px;cursor:pointer;color:var(--ink)}
+.ask-item button[data-ask] b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ask-rm{border:0;background:none;font-size:18px;color:var(--mute);padding:0 12px;cursor:pointer;min-width:44px}
+.ask-rm:hover{color:var(--wine)}
+
+/* The team's update on a bug, reel, note or suggestion (pop-up when the portal opens) */
+.team-news{display:grid;gap:12px;margin:6px 0 18px}
+.team-news-i{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.team-news-i .admin-note{margin:8px 0 0}

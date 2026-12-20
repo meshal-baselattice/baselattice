@@ -19,6 +19,7 @@
                                        plan_key when Rodo gave it from NEXT_TASKS
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
      ST#<id> / SUG#<entry id>          a suggestion (any area)
+     ST#<id> / ASK#<chat id>           an Ask Rodo chat (the spend is ask_spent_usd on the STUDENT row)
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
@@ -31,7 +32,7 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite, sendStudentScheduled } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
@@ -378,6 +379,22 @@ export async function getSuggestion(id, sid) { return /^[a-z0-9]{8,40}$/.test(si
 export async function editSuggestion(id, sid, set) { return strip(await kv.update(`ST#${id}`, `SUG#${sid}`, { set: { ...set, updated_at: nowIso() } }, [{ exists: true }])); }
 export const listLogs = async id => (await kv.query(`ST#${id}`, { begins: 'LOG#', desc: true, consistent: true })).map(strip);
 export async function getLog(id, lid) { return /^[a-z0-9]{8,40}$/.test(lid) ? strip(await kv.get(`ST#${id}`, `LOG#${lid}`, { consistent: true })) : null; }
+/* A reply from the team: when the admin changes an entry's status or note, it is stamped
+   team_update_at, and the portal shows the student a notice once (until team_seen_at catches up). */
+export function withTeamUpdate(before, set) {
+  const changed = ('status' in set && set.status !== (before.status || 'new')) || ('admin_note' in set && set.admin_note && set.admin_note !== (before.admin_note || ''));
+  return changed ? { ...set, team_update_at: nowIso() } : set;
+}
+const SEEN_PREFIX = { log: 'LOG#', suggestion: 'SUG#' };
+export async function markTeamSeen(id, items) {
+  const at = nowIso();
+  for (const { kind, id: eid } of (Array.isArray(items) ? items : []).slice(0, 50)) {
+    if (!SEEN_PREFIX[kind] || !/^[a-z0-9]{8,40}$/.test(String(eid))) continue;
+    try { await kv.update(`ST#${id}`, `${SEEN_PREFIX[kind]}${eid}`, { set: { team_seen_at: at } }, [{ exists: true }]); }
+    catch (e) { if (!(e instanceof ConditionFailed)) throw e; }
+  }
+  return { seen_at: at };
+}
 export async function editLog(id, lid, set) { return strip(await kv.update(`ST#${id}`, `LOG#${lid}`, { set: { ...set, updated_at: nowIso() } }, [{ exists: true }])); }
 
 /* ---------- onboarding videos ---------- */
@@ -548,10 +565,83 @@ export async function submitChat(s, mode, summary = {}) {
   return saved[mode];
 }
 
+/* ---------- Ask Rodo: the student's own questions, within an AI budget ---------- */
+const cents = n => Math.round((Number(n) || 0) * 100) / 100;
+export function askState(s) {
+  const budget = cents(s.ask_budget_usd ?? ASK.budgetUsd), spent = cents(s.ask_spent_usd);
+  return { budget_usd: budget, spent_usd: spent, left_usd: Math.max(0, cents(budget - spent)), open: spent < budget };
+}
+export async function listAsks(id) {
+  return (await kv.query(`ST#${id}`, { begins: 'ASK#' })).map(strip).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+}
+const askSchema = { type: 'object', properties: { message: { type: 'string' } }, required: ['message'], additionalProperties: false };
+function askSystem(s, ctx) {
+  const t = TRACKS[s.track];
+  return `You are Rodo, the AI teammate at BaseLattice. ${s.name || 'A student'} is an intern in the BaseLattice students programme, and is asking you a question of their own: about their work, BaseLattice, or something they are learning.
+Their area: ${t.name}. What the area is for: ${t.purpose}
+This week's goal: ${t.outcome}
+Their day: ${DAY.start} to ${DAY.end} their time, lunch at ${DAY.lunchAt}, end-of-day note by ${DAY.eodDue}, Monday to Friday.
+The onboarding videos they watch:
+${videosFor(s.track).map(v => `- ${v.title}: ${v.summary}`).join('\n')}
+
+How to answer:
+- Like a patient senior teammate: plain, warm and short. Start with the answer, then explain only as much as they need. Use small examples. Lists only when there are steps.
+- Teach, don't just do their work for them: for a bug report, a test plan, a reel or code, show how and help them improve their own draft. A short code example is fine.
+- If they write in Malayalam or another language, answer in the same language.
+- If you are not sure, say so and suggest how they can check. Never make up facts about BaseLattice; if it is not in what you know here, say you don't know and that the team can answer.
+- Pay, the stipend, the internship terms, a job offer, a complaint or anything personal or legal: say kindly that Meshal handles that, at hello@baselattice.com. Never promise anything on BaseLattice's behalf.
+- Never ask for or repeat passwords, bank details or other private information.
+
+Today is programme day ${ctx.day || '—'}. Their tasks:
+${ctx.tasks || '(none planned)'}`;
+}
+const mockAsk = q => ({ message: `Good question. Here is a short answer to “${q.slice(0, 80)}”: start with the main idea, then try it on one small example. Ask me again if any part is unclear.` });
+
+export async function askTurn(s, chatId, message) {
+  message = text(message, MSG_CHARS);
+  if (!message) fail(400, 'Write your question first.');
+  const st = askState(s);
+  if (!st.open) fail(402, `You have used your Rodo budget for this internship ($${st.budget_usd.toFixed(2)}). If you need more, ask Meshal.`, { budget: st });
+  const cid = chatId ? String(chatId) : '';
+  let chat = /^[a-z0-9]{8,40}$/.test(cid) ? strip(await kv.get(`ST#${s.id}`, `ASK#${cid}`, { consistent: true })) : null;
+  if (cid && !chat) fail(404, 'This chat is not here any more. Start a new question.');
+  if (!chat) {
+    if ((await listAsks(s.id)).length >= ASK.chats) fail(409, `You have ${ASK.chats} chats. Carry on in one of them.`);
+    chat = { id: newId(), title: text(message.split('\n')[0], 80), messages: [], started_at: nowIso() };
+  }
+  if (chat.messages.filter(m => m.role === 'user').length >= ASK.turns) fail(409, 'This chat is long. Start a new question.');
+  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s Rodo messages. Ask again tomorrow.');
+  const messages = [...chat.messages, { role: 'user', content: message, at: nowIso() }];
+  const date = localDate(new Date(), tzOf(s)), pday = programmeDay(s.join_date, date), tasks = await listTasks(s.id);
+  const ctx = { day: pday, tasks: tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at)).map(t => `- ${t.title}${t.done_at ? ' (done)' : ''}`).join('\n') };
+  const meter = {};
+  let out;
+  try {
+    out = await assistantCall({
+      pilotId: `student:${s.id}`, purpose: 'assistant', system: askSystem(s, ctx), schema: askSchema, meter,
+      // The last turns only (an odd number, so it starts with the student), to keep long chats cheap.
+      messages: messages.slice(-ASK.history).map(x => ({ role: x.role, content: x.content })), mock: async () => mockAsk(message),
+    });
+  } catch (e) {
+    console.error('student ask', e.message);
+    fail(503, e instanceof LimitError ? 'Rodo is not available right now. Try again later.' : 'Rodo could not answer just now. Try again.');
+  } finally {
+    // The real cost of the answer counts against the student's budget.
+    if (meter.usd > 0) await kv.update('STUDENT', s.id, { add: { ask_spent_usd: meter.usd } }).catch(e => console.error('ask spend', e.message));
+  }
+  const row = { ...chat, messages: [...messages, { role: 'assistant', content: text(out.message, 6000) || 'Sorry, I have no answer to that.', at: nowIso() }], updated_at: nowIso() };
+  await kv.put({ pk: `ST#${s.id}`, sk: `ASK#${row.id}`, ...row });
+  return { chat: row, budget: askState(await getStudent(s.id) || s) };
+}
+export async function getAsk(id, chatId) { return /^[a-z0-9]{8,40}$/.test(String(chatId)) ? strip(await kv.get(`ST#${id}`, `ASK#${chatId}`, { consistent: true })) : null; }
+export async function deleteAsk(id, chatId) { if (/^[a-z0-9]{8,40}$/.test(String(chatId))) await kv.del(`ST#${id}`, `ASK#${chatId}`); }
+/* The list of chats without their messages (the portal opens one at a time). */
+const askList = list => list.map(c => ({ id: c.id, title: c.title, updated_at: c.updated_at, questions: c.messages.filter(m => m.role === 'user').length }));
+
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
   const tz = tzOf(s), date = localDate(new Date(), tz);
-  const [today, days, tasks, logs, progress, media, checks, businesses, suggestions] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id), listSuggestions(s.id)]);
+  const [today, days, tasks, logs, progress, media, checks, businesses, suggestions, asks] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id), listSuggestions(s.id), listAsks(s.id)]);
   const pday = programmeDay(s.join_date, date);
   // A one-week programme (Sunday to Friday is 6 working days) is a single week on the Week plan.
   const totalDays = s.end_date ? programmeDay(s.join_date, s.end_date) : 0, oneWeek = totalDays > 0 && totalDays <= DAY.maxDays;
@@ -562,7 +652,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, suggestions, suggest: SUGGESTIONS, terms: termsFor(), videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, suggestions, suggest: SUGGESTIONS, ask: { ...askState(s), chats: askList(asks), max_chats: ASK.chats }, terms: termsFor(), videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -577,7 +667,7 @@ export function installStudentRoutes({ app }) {
   });
   const send = fn => wrap(async (req, res) => {
     try { res.json(await fn(req, res)); }
-    catch (e) { if (e.ownerMessage) return res.status(e.status).json({ error: e.message, ...(e.manual && { manual: true }) }); throw e; }
+    catch (e) { if (e.ownerMessage) return res.status(e.status).json({ error: e.message, ...(e.manual && { manual: true }), ...(e.budget && { budget: e.budget }) }); throw e; }
   });
 
   // The invite link: who it is for (shown on the setup form). It is used up only by setup.
@@ -665,8 +755,16 @@ export function installStudentRoutes({ app }) {
 
   app.post('/api/student/businesses', needStudent, send(async req => ({ business: await makeTestBusiness(req, req.student, req.body?.name) })));
 
+  app.get('/api/student/ask/:cid', needStudent, send(async req => {
+    const chat = await getAsk(req.student.id, req.params.cid);
+    if (!chat) fail(404, 'This chat is not here any more.');
+    return { chat };
+  }));
+  app.post('/api/student/ask', needStudent, send(async req => askTurn(req.student, req.body?.chat_id, req.body?.message)));
+  app.post('/api/student/ask/:cid/delete', needStudent, send(async req => { await deleteAsk(req.student.id, req.params.cid); return { ok: true }; }));
   app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
+  app.post('/api/student/team-seen', needStudent, send(async req => markTeamSeen(req.student.id, req.body?.items)));
   app.post('/api/student/logs/:lid', needStudent, send(async req => {
     const l = await getLog(req.student.id, req.params.lid);
     if (!l) fail(404, 'Not found.');
@@ -678,7 +776,7 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-doc', 60, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const t = readDocToken(req.params.token), s = t && await getStudent(t.id);
     const doc = s && documentFor(s, t.kind);
-    if (!doc && s && t.kind === 'offer') fail(404, 'The offer letter is ready once the invite is opened and the dates and hours are set. Open the invite link from your email first.');
+    if (!doc && s && t.kind === 'offer') fail(404, 'The internship letter is ready once the invite is opened and the terms are accepted. Open the invite link from your email first.');
     if (!doc) fail(404, 'This document link is not valid. Ask the BaseLattice team for a new one.');
     return { document: doc };
   }));

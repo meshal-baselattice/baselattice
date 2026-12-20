@@ -169,6 +169,19 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   assert.equal(detail.logs[0].fields.title, 'Start button does nothing');
   assert.equal(detail.days[0].standup.summary.blockers, 'None');
   assert.equal((await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'confirmed', admin_note: 'Repro on Chrome' })).body.entry.status, 'confirmed');
+  // The student is told once: the entry carries team_update_at until they have seen it.
+  let mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_update_at && !mine.team_seen_at, 'a team update waits to be shown');
+  assert.equal((await s('/api/student/team-seen', { items: [{ kind: 'log', id: bug.id }, { kind: 'log', id: 'nosuchentry1' }, { kind: 'task', id: bug.id }] })).status, 200);
+  mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_seen_at >= mine.team_update_at, 'seen');
+  const stamp = mine.team_update_at;
+  await new Promise(r => setTimeout(r, 5));
+  await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'confirmed', admin_note: 'Repro on Chrome' });
+  assert.equal((await s('/api/student/me')).body.logs.find(e => e.id === bug.id).team_update_at, stamp, 'saving the same status and note again is not news');
+  await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'fixed', admin_note: 'Fixed. Reload and try again.' });
+  mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_update_at > mine.team_seen_at, 'a new status is news again');
   const t = (await a(`/api/admin/students/${id}/tasks`, { title: 'Test the invite email', day: 2 })).body.task;
   assert.equal(t.source, 'admin');
   assert.equal((await a(`/api/admin/students/${id}`, { track: 'tech' })).body.student.track, 'tech');
@@ -564,4 +577,58 @@ test('admin: one Suggestions list across students, with status and a note back',
   const mine = (await s('/api/student/me')).body.suggestions[0];
   assert.equal(mine.status, 'planned');
   assert.equal(mine.admin_note, 'Good idea, next month.', 'the student sees the note');
+  // A reply from the team pops up once for the student.
+  assert.ok(mine.team_update_at && !mine.team_seen_at);
+});
+
+test('students: Ask Rodo answers in chats, within a budget the admin sets', async () => {
+  const st = await import('../server/students.js');
+  const a = client(MAC, '198.51.100.120');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'ask@example.com', name: 'Asha', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.121');
+  assert.equal((await s('/api/student/ask', { message: 'hi' })).status, 401, 'students only');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Asha', password: 'a-long-password', accept_terms: true });
+  const me = (await s('/api/student/me')).body;
+  assert.deepEqual([me.ask.budget_usd, me.ask.spent_usd, me.ask.open, me.ask.chats.length], [5, 0, true, 0], '$5 by default');
+  assert.equal((await s('/api/student/ask', { message: '  ' })).status, 400);
+  const r1 = (await s('/api/student/ask', { message: 'How do I write a good bug report?' })).body;
+  assert.equal(r1.chat.title, 'How do I write a good bug report?');
+  assert.equal(r1.chat.messages.length, 2);
+  assert.equal(r1.chat.messages[1].role, 'assistant');
+  const r2 = (await s('/api/student/ask', { chat_id: r1.chat.id, message: 'And what is severity?' })).body;
+  assert.equal(r2.chat.id, r1.chat.id, 'the same chat goes on');
+  assert.equal(r2.chat.messages.length, 4);
+  assert.equal((await s('/api/student/ask', { chat_id: 'nosuchchat1', message: 'x' })).status, 404);
+  assert.equal((await s(`/api/student/ask/${r1.chat.id}`)).body.chat.messages.length, 4);
+  assert.equal((await s('/api/student/me')).body.ask.chats[0].questions, 2);
+  // Spent: Ask Rodo stops, and says why.
+  await st.updateStudent(inv.student.id, { ask_spent_usd: 5.01 });
+  const over = await s('/api/student/ask', { message: 'one more?' });
+  assert.equal(over.status, 402);
+  assert.match(over.body.error, /used your Rodo budget/);
+  assert.equal(over.body.budget.open, false);
+  // The admin sees the spend and gives more.
+  const url = `/api/admin/students/${inv.student.id}`;
+  const d = (await a(url)).body;
+  assert.equal(d.ask.spent_usd, 5.01);
+  assert.equal(d.ask.chats[0].questions, 2);
+  assert.equal(d.ask.chats[0].messages, undefined, 'the admin sees titles, not the chats');
+  assert.equal((await a(url, { ask_budget_usd: 51 })).status, 400);
+  assert.equal((await a(url, { ask_budget_usd: 'x' })).status, 400);
+  assert.equal((await a(url, { ask_budget_usd: 10 })).body.student.ask_budget_usd, 10);
+  assert.equal((await s('/api/student/ask', { message: 'one more?' })).status, 200);
+  assert.equal((await s('/api/student/me')).body.ask.left_usd, 4.99);
+  // A chat can be deleted.
+  await s(`/api/student/ask/${r1.chat.id}/delete`, {});
+  assert.equal((await s(`/api/student/ask/${r1.chat.id}`)).status, 404);
+});
+
+test('students: Ask Rodo counts the real cost of each answer', async () => {
+  const st = await import('../server/students.js');
+  const ai = await import('../server/ai.js');
+  assert.equal(typeof st.askState, 'function');
+  assert.deepEqual(st.askState({ ask_spent_usd: 1.234 }), { budget_usd: 5, spent_usd: 1.23, left_usd: 3.77, open: true });
+  assert.deepEqual(st.askState({ ask_budget_usd: 0 }), { budget_usd: 0, spent_usd: 0, left_usd: 0, open: false }, 'a $0 budget turns Ask Rodo off');
+  assert.ok(ai.assistantCall);
 });

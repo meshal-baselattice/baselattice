@@ -33,8 +33,9 @@ the other app's folder.
 `students-plan.js` (areas, daily rhythm, week-one tasks), `students-videos.js`. Its admin page is
 `public/admin/assets/space-students.js` + `server/admin-students.js` (admin owns those). Mobile
 first: the CSS is written for phones and adds columns at 560, 820 and 1100px; any device can sign in.
-The onboarding videos are uploaded once with `npm run upload:student-videos[:test]` into
-`students-media/` in the pages bucket; no app deploy uploads or removes them.
+The onboarding videos live in `students-media/` in the pages bucket. `npm run deploy:students[:test]`
+uploads new or changed ones first (`scripts/upload-student-videos.mjs`, also runnable alone) and stops
+if a video in `students-videos.js` is not on the site; no deploy removes them.
 
 **Shared (every app depends on them):** `public/shared/*` (base styles, background, logos, icons and the
 tracking script: copied into each app's asset folder when that app deploys, so a change reaches an

@@ -12,7 +12,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = s => esc(s).replace(/\n/g, '<br>');
-  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null;
+  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
@@ -109,11 +109,12 @@
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', reading: '<path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    ask: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4"/><path d="M12 14.5h.01"/>',
     suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => [['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
@@ -134,7 +135,7 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms()) wrapUp(); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms() && !teamNews()) wrapUp(); }
 
   /* Students set up before the internship terms existed accept them once, before anything else. */
   function askTerms() {
@@ -151,6 +152,28 @@
       try { const r = await api('/api/student/terms', { accept: true }); D.student = r.student; $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); toast('Thank you. The terms are in your internship letter.'); }
       catch (x) { $('t-err').textContent = x.message; $('t-err').hidden = false; btn.disabled = false; }
     });
+    return true;
+  }
+
+  /* When the team changed the status of a bug (reel, note, suggestion) or wrote a note on it since
+     the student last looked, show it once in a pop-up. It is marked seen as soon as it shows. */
+  function teamNews() {
+    if (!D || !$('overlay').hidden) return false;
+    const unseen = e => e.team_update_at && !(e.team_seen_at >= e.team_update_at);
+    const items = [...(D.logs || []).filter(unseen).map(e => ({ e, kind: 'log', L: D.track.log, page: 'log' })),
+      ...(D.suggestions || []).filter(unseen).map(e => ({ e, kind: 'suggestion', L: D.suggest, page: 'suggestions' }))];
+    if (!items.length) return false;
+    const title = ({ e, L }) => { const f = e.fields || {}, k = L.fields[0].key; return f[k] || L.one; };
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">From the team</p><h2 id="dialog-title">${items.length === 1 ? `An update on your ${esc(items[0].L.one)}` : `${items.length} updates on your work`}</h2></div></div>
+      <div class="team-news">${items.map(x => `<div class="team-news-i"><div class="entry-h"><b>${esc(title(x))}</b>${x.L.statuses?.[x.e.status] ? `<span class="chip ${{ fixed: 'ok', done: 'ok', used: 'ok', reviewed: 'ok', planned: 'wine', confirmed: 'wine', shortlisted: 'wine', wont_fix: 'bad', duplicate: 'bad', skip: 'bad', not_now: 'bad' }[x.e.status] || ''}">${esc(x.L.statuses[x.e.status])}</span>` : ''}</div>
+        ${x.e.admin_note ? `<p class="note admin-note">${nl(x.e.admin_note)}</p>` : ''}</div>`).join('')}</div>
+      <div class="wrap-acts"><button class="btn wine" type="button" id="news-go">Open ${esc(items[0].page === 'log' ? D.track.log.label : 'Suggestions')}</button><button class="btn ghost" type="button" id="news-close">Close</button></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    const at = new Date().toISOString();
+    items.forEach(x => { x.e.team_seen_at = at; });
+    quiet(api('/api/student/team-seen', { items: items.map(x => ({ kind: x.kind, id: x.e.id })) }));
+    $('news-close').addEventListener('click', closeDialog);
+    $('news-go').addEventListener('click', () => { closeDialog(); location.hash = items[0].page; });
     return true;
   }
 
@@ -182,7 +205,7 @@
     });
   }
   setInterval(wrapUp, 30e3);
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -375,6 +398,23 @@
         <div class="stack"><section class="card"><div class="card-h"><h2>Your ${esc(L.label.toLowerCase())}</h2><span class="sub">${D.logs.length}</span></div>
           <div class="log-list">${D.logs.map(e => logEntry(L, e)).join('') || `<p class="sub">Nothing yet. Your first ${esc(L.one)} goes on the left.</p>`}</div></section></div></div>`;
     },
+    ask() {
+      const A = D.ask, msgs = askChat?.messages || [];
+      const money = n => `$${Number(n).toFixed(2)}`, used = A.budget_usd ? Math.min(100, Math.round(A.spent_usd / A.budget_usd * 100)) : 100;
+      const starters = ASK_STARTERS[D.track.key] || [];
+      return `${header('Ask Rodo', 'Ask anything about your work, BaseLattice or what you are learning. Type it, or speak in Malayalam or English.')}
+        <div class="cols ask-cols"><div class="stack"><section class="card ask-card"><div class="card-h"><h2>${askChat ? esc(askChat.title) : 'New question'}</h2>${askChat ? '<button class="btn ghost sm" type="button" id="ask-new">New question</button>' : ''}</div>
+          <div class="chat ask-chat" id="ask-chat">${msgs.length ? msgs.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')
+            : `<div class="msg rodo">Hi ${esc((D.student.name || '').split(' ')[0] || 'there')}! What would you like to know? No question is too small.</div>${starters.length ? `<div class="ask-starters">${starters.map(q => `<button class="chip-btn" type="button" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}`}</div>
+          ${A.open ? `<form class="chat-form ask-form" id="ask-form"><textarea id="ask-m" name="m" rows="1" maxlength="1500" placeholder="Ask Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('ask-m')}`
+            : `<p class="note">You have used your Rodo budget for this internship. If you need more, ask Meshal. Your standup, end-of-day note and video check-ins with Rodo still work.</p>`}
+        </section></div>
+        <div class="stack"><section class="card"><div class="card-h"><h2>Your Rodo budget</h2></div>
+          <div class="ask-meter" role="meter" aria-valuemin="0" aria-valuemax="${A.budget_usd}" aria-valuenow="${A.spent_usd}" aria-label="Rodo budget used"><i style="width:${used}%"></i></div>
+          <p class="sub"><b>${money(A.left_usd)}</b> left of ${money(A.budget_usd)}. Every answer costs a little; long chats cost more, so start a new question for a new topic.</p></section>
+          <section class="card"><div class="card-h"><h2>Your chats</h2><span class="sub">${A.chats.length}</span></div>
+          <div class="ask-list">${A.chats.map(c => `<div class="ask-item${askChat?.id === c.id ? ' on' : ''}"><button type="button" data-ask="${esc(c.id)}"><b>${esc(c.title)}</b><span class="sub">${esc(fmtDate(c.updated_at.slice(0, 10)))} · ${c.questions} question${c.questions === 1 ? '' : 's'}</span></button><button class="ask-rm" type="button" data-ask-rm="${esc(c.id)}" aria-label="Delete this chat" title="Delete">×</button></div>`).join('') || '<p class="sub">Your questions will show here.</p>'}</div></section></div></div>`;
+    },
     suggestions() {
       const L = D.suggest, list = D.suggestions || [];
       return `${header(L.label, 'An idea to make BaseLattice, Rodo or this programme better? Write it, or speak it in Malayalam or English. The team reads every one.')}
@@ -407,6 +447,15 @@
           <p class="sub">Open, print or save as a PDF.</p><div class="doc-links">${D.documents.map(d => `<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('')}</div></section>` : ''}`;
     },
   };
+
+  /* ---------- Ask Rodo ---------- */
+  const ASK_STARTERS = {
+    qa: ['How do I write a bug report a developer can repeat?', 'What should I test first in BaseLattice?', 'How do I check if Rodo’s answer is right?'],
+    content: ['How do I compare two AI video tools fairly?', 'What makes the first second of a reel work?', 'How do I write a prompt that keeps Rodo looking the same?'],
+    tech: ['Explain a request from the button to the database', 'What is the difference between a branch and a deploy?', 'How do I start debugging a failed save?'],
+  };
+  /* Rodo's answers: plain text with **bold**, `code` and ``` blocks. Escaped first, so nothing else becomes HTML. */
+  const rich = s => esc(s).replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, c) => `<pre>${c.trim()}</pre>`).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
 
   /* ---------- log ---------- */
   function logForm(L, values = {}) {
@@ -779,6 +828,44 @@
         const body = Object.fromEntries(new FormData(e.target));
         act('log', e.submitter, async () => { const r = await api('/api/student/logs', body); D.logs.unshift(r.entry); render(); }, 'Saved. Thank you!');
       });
+    },
+    ask() {
+      const box = $('ask-chat'); if (box) box.scrollTop = box.scrollHeight;
+      const form = $('ask-form'), ta = $('ask-m');
+      $('ask-new')?.addEventListener('click', () => { askChat = null; render(); $('ask-m')?.focus(); });
+      document.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => act('ask-open', b, async () => {
+        askChat = (await api(`/api/student/ask/${encodeURIComponent(b.dataset.ask)}`)).chat; render(); if (innerWidth < 820) $('ask-chat')?.scrollIntoView({ block: 'start' });
+      })));
+      document.querySelectorAll('[data-ask-rm]').forEach(b => b.addEventListener('click', () => {
+        if (!confirm('Delete this chat?')) return;
+        act('ask-rm', b, async () => {
+          await api(`/api/student/ask/${encodeURIComponent(b.dataset.askRm)}/delete`, {});
+          D.ask.chats = D.ask.chats.filter(c => c.id !== b.dataset.askRm); if (askChat?.id === b.dataset.askRm) askChat = null; render();
+        }, 'Chat deleted.');
+      }));
+      if (!form) return;
+      wireMic(form.parentElement);
+      document.querySelectorAll('[data-starter]').forEach(b => b.addEventListener('click', () => { ta.value = b.dataset.starter; form.requestSubmit(); }));
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(160, ta.scrollHeight)}px`; });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        micRec?.stop();
+        const message = ta.value.trim(); if (!message) return;
+        box.querySelector('.ask-starters')?.remove();
+        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is thinking…</div>`); box.scrollTop = box.scrollHeight;
+        ta.value = ''; ta.disabled = true;
+        act('ask', form.querySelector('button'), async () => {
+          try {
+            const r = await api('/api/student/ask', { chat_id: askChat?.id, message });
+            askChat = r.chat; Object.assign(D.ask, r.budget);
+            const i = D.ask.chats.findIndex(c => c.id === r.chat.id), row = { id: r.chat.id, title: r.chat.title, updated_at: r.chat.updated_at, questions: r.chat.messages.filter(m => m.role === 'user').length };
+            if (i >= 0) D.ask.chats.splice(i, 1); D.ask.chats.unshift(row);
+          } catch (err) { if (err.body?.budget) Object.assign(D.ask, err.body.budget); else { render(); $('ask-m').value = message; } throw err; }
+          render(); $('ask-m')?.focus({ preventScroll: true });
+        }).catch(() => { if (!D.ask.open) render(); });
+      });
+      if (!document.activeElement || document.activeElement === document.body) ta.focus({ preventScroll: true });
     },
     suggestions() {
       wireMic($('log-form'));

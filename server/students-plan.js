@@ -68,6 +68,12 @@ export const SUGGESTIONS = {
   ],
   statuses: { new: 'New', planned: 'Planned', done: 'Done', not_now: 'Not now' },
 };
+/* Ask Rodo (20 Dec 2026): the student asks Rodo anything about their work, BaseLattice or what they
+   are learning, in their own chats. Each student has an AI budget in US dollars (the admin sets it;
+   budgetUsd by default), counted from the real cost of every answer. When it is used up, Ask Rodo
+   stops (standups, notes and video check-ins go on). One answer may go a few cents over the budget. */
+export const ASK = { budgetUsd: 5, maxBudgetUsd: 50, turns: 30, history: 15, chats: 30 };
+
 export const TRACKS = {
   qa: {
     key: 'qa', label: 'QA', name: 'Software QA · check the whole product',
