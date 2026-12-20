@@ -61,7 +61,10 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
   tiles: { type: 'array', items: { type: 'object', properties: { label: str(30), kind: { type: 'string', enum: ['count', 'sum'] }, field: str(30), where_field: str(30), where_op: { type: 'string', enum: ['is', 'is_not'] }, where_value: str(30) }, required: ['label', 'kind', 'field', 'where_field', 'where_op', 'where_value'], additionalProperties: false } },
-}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles'], additionalProperties: false };
+  // SPEC 5c, as JSON text like fields (the grammar stays small).
+  contact: str(1500, { description: 'a JSON array of contact buttons (WhatsApp, call, email) as the building blocks say; else "[]"' }),
+  copy_to: str(800, { description: 'a JSON object that hands a record over to another list as the building blocks say; else ""' }),
+}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
   key: str(30), name: str(40), purpose: str(200), icon: str(10, { description: `one of ${ICONS.join(', ')}` }), why: str(240),
   entities: { type: 'array', items: ENTITY_SCHEMA },
@@ -100,6 +103,48 @@ function cleanColumns(raw) {
     if (c.formula) delete c.fill_from;
   }
   return cols;
+}
+
+/* SPEC 5c. Contact buttons open the phone's own apps with the message filled in; the owner sends. Each needs a
+   phone field (WhatsApp, call) or an email field (email) of the same list; at most one of each kind. */
+const CONTACT_TO = { whatsapp: 'phone', call: 'phone', email: 'email' };
+export function cleanContact(raw, fields) {
+  const out = [];
+  for (const c of jsonList(raw)) {
+    const kind = String(c?.kind || '').toLowerCase(), to = keyOf(c?.to);
+    if (!CONTACT_TO[kind] || out.some(x => x.kind === kind) || !fields.some(f => f.key === to && f.type === CONTACT_TO[kind])) continue;
+    const text = typeof c.text === 'string' ? c.text.replace(/\r/g, '').trim().slice(0, 600) : '';
+    out.push({ kind, to, ...(kind !== 'call' && text && { text }), ...(kind === 'email' && clip(c.subject, 120) && { subject: clip(c.subject, 120) }) });
+    if (out.length === 3) break;
+  }
+  return out;
+}
+/* SPEC 5c. copy_to hands a record over to another list once it reaches a state: a select option, or yes on a
+   yes/no field. Pairs must be of the same kind, or land in a text field; a book or worked-out field is never
+   written. resolve gives "module.entity" for a ref ("customer", "clients.client"); entityAt finds its spec. */
+export function cleanCopy(raw, entity, mod, resolve, entityAt) {
+  let c = raw;
+  if (typeof c === 'string') { try { c = JSON.parse(c.trim() || 'null'); } catch { return null; } }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const wf = keyOf(c.when?.field ?? c.when_field), wv = c.when?.value ?? c.when_value;
+  const w = entity.fields.find(f => f.key === wf && ['select', 'yesno'].includes(f.type));
+  const value = !w ? null : w.type === 'yesno' ? (/^(yes|true)$/i.test(String(wv)) ? 'yes' : null) : w.options.find(o => o === wv) || null;
+  const to = value && typeof c.to === 'string' ? resolve(mod, c.to.trim()) : '';
+  if (!to || to === `${mod.key}.${entity.key}`) return null;
+  const target = entityAt(to);
+  if (!target) return null;
+  const fields = [], seen = new Set();
+  for (const p of (Array.isArray(c.fields) ? c.fields : []).slice(0, LIMITS.fields)) {
+    const tf = target.fields.find(f => f.key === keyOf(p?.to)), sf = entity.fields.find(f => f.key === keyOf(p?.from));
+    if (!tf || !sf || seen.has(tf.key) || tf.book || tf._book || tf.formula || ['lines', 'file', 'image'].includes(tf.type)) continue;
+    const fits = tf.type === 'text' ? ['text', 'phone', 'email', 'url', 'select', 'date'].includes(sf.type)
+      : tf.type === 'longtext' ? ['text', 'longtext'].includes(sf.type)
+        : tf.type === sf.type && (tf.type !== 'ref' || tf.ref === sf.ref);
+    if (!fits) continue;
+    seen.add(tf.key);
+    fields.push({ to: tf.key, from: sf.key });
+  }
+  return fields.length ? { when: { field: wf, value }, to, fields } : null;
 }
 
 /* Check and clean a design. Throws on anything unsafe or broken; drops what is merely empty. */
@@ -160,7 +205,9 @@ export function designSpec(raw, others = []) {
         return { label: clip(t.label, 30) || (kind === 'sum' ? 'Total' : 'Count'), kind, ...(kind === 'sum' && { field }), ...(w && { where_field: wf, where_value: wv, ...(t.where_op === 'is_not' && { where_op: 'is_not' }) }) };
       }).filter(Boolean);
       const base = Object.hasOwn(BASES, e.base) ? e.base : 'other', role = BASES[base].includes(e.role) ? e.role : BASES[base][0];
-      entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles }));
+      const contact = cleanContact(e.contact, fields);
+      entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles,
+        ...(contact.length && { contact }), _copy: e.copy_to }));
     }
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
@@ -172,6 +219,13 @@ export function designSpec(raw, others = []) {
   for (const m of modules) for (const e of m.entities) for (const f of e.fields) {
     if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
     for (const c of f.columns || []) if (c.type === 'ref') { c.ref = target(m, c.ref); if (!c.ref) { c.type = 'text'; delete c.fill_from; } }
+  }
+  // copy_to once every list is known (its target may be in another module, new or already there).
+  const entityAt = ref => { const [a, b] = ref.split('.'); return (modules.find(x => x.key === a) || others.find(x => x.key === a))?.entities.find(x => x.key === b) || null; };
+  for (const m of modules) for (const e of m.entities) {
+    const copy = e._copy === undefined || e._copy === '' ? null : cleanCopy(e._copy, e, m, target, entityAt);
+    delete e._copy;
+    if (copy) e.copy_to = copy;
   }
   cleanBooks(modules, others);
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
@@ -423,9 +477,13 @@ Building blocks:
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
 - document (on/off): a template that becomes a printable page with the business logo, saved as PDF. Write the full template in plain text: "# " starts the title, "## " a heading, blank lines between paragraphs, {{field_key}} inserts a field of the record, {{ref_field.field_key}} a field of the linked record, {{business}} the business name, {{today}} today's date. A line holding only {{<lines key>}} prints the rows as a table. Write a complete, sensible document in the owner's terms (for a contract: parties, services, fees, payment terms, term and renewal, ending, signatures with lines). It is laid out as a modern document: put each detail on its own line as "Label: {{field}}" (these become neat rows; a line whose field is empty is left out, so never write blank lines to fill in by hand), group them under "## " headings (Bill to, Items, Payment), put the record's number and date as "Label: value" lines before the first heading (they show at the top beside the title), write the amount to pay as a line starting "Total:" (it is shown large), and signatures as "Name: ____" lines at the end.
 
+- contact: buttons on a saved record that open the owner's phone apps (WhatsApp, Phone, Mail) with the message filled in; the owner taps Send, nothing is sent by itself. JSON text, an array of at most 3 {"kind": "whatsapp" | "call" | "email", "to": "<a phone field key for whatsapp and call, an email field key for email>", "text": "<the message, a template with {{field_key}} and {{business}}; empty for call>", "subject": "<email only, a template>"}; else "[]". Use it when the owner reaches people from a list (leads, customers, suppliers).
+- copy_to: hands a record over to another list once, when it reaches a state: a lead whose stage becomes Active customer is added to the customers list, an accepted quote to the orders, an approved application to the members. JSON text {"when": {"field": "<a choice field, or a yes/no field>", "value": "<one of its options, or yes>"}, "to": "<entity> in this module or <module.entity>", "fields": [{"to": "<field key of the target>", "from": "<field key of this list>"}]}; else "". Prefer the owner's existing customers or clients list as the target when there is one.
+
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
+- Finding and reaching customers (leads, prospects, outreach): a list of leads with a stage choice whose first option is where a new lead starts (Found) and one for those who decline (Not interested), the business name, phone (help: with the country code), email, website, why they may buy and a drafted first message (long text); contact buttons for WhatsApp, call and email that use that message; copy_to into the customers list when the stage reaches the customer stage; need ai_recurring (essential false) so Rodo finds new leads every morning. Rodo never sends a message or calls by himself: say so in "cannot".
 - KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field for a photo of the document, a file field for the PDF or scan).
 - needs: everything the module would need BEYOND records and the period / due / document blocks, as capability ids from this list: ${registryForPrompt()}; use "other" with a clear "what" when nothing fits. essential true when the module is useless without it, false for an extra feature (for example a post planner works without automatic publishing, so publishing is essential false). Still design modules whose needs are not available yet: they are held for review, never switched on by themselves.
 - purpose, why and intro describe only what the module really does with these blocks (keeps records, shows dates and status, totals, prints documents, downloads a spreadsheet). Never say it sends, publishes, reminds, charges or runs by itself unless that is listed in needs.
@@ -472,6 +530,18 @@ const MOCK_DESIGN = {
 const none = { period: { on: false, start: '', end: '', soon_days: 14, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' }, document: { on: false, name: '', template: '' } };
 const F = (key, label, type, o = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', ...o });
 /* Offline stand-ins for Rodo (no AI key): a planner when posts are mentioned, an image studio for product photos. */
+/* Test mode, SPEC 5c: leads Rodo finds, reached with a tap, handed over to Customers when they buy. */
+const MOCK_OUTREACH = { key: 'customer_finder', name: 'Customer finder', purpose: 'Leads Rodo finds for you, reached with a tap, and the ones who buy.', icon: 'people', why: 'You asked Rodo to find customers and help you reach them.',
+  needs: [{ capability: 'ai_recurring', what: 'Rodo finds new leads every morning', essential: false }], level_hint: 1, entities: [
+    { key: 'lead', base: 'party', role: 'customer', name: 'Lead', plural: 'Leads', intro: 'Businesses that may buy from you, and how far each one has come.', empty: 'Add a lead, or let Rodo find some each morning.', add: 'Add lead', title: 'name', fields: [
+      F('name', 'Business', 'text', { required: true }), F('stage', 'Stage', 'select', { required: true, options: ['Found', 'Contacted', 'Interested', 'Active customer', 'Not interested'] }),
+      F('phone', 'Phone', 'phone', { help: 'With the country code, for example +971 50 123 4567.' }), F('email', 'Email', 'email'), F('website', 'Website', 'url', { list: false }),
+      F('why', 'Why they may buy', 'longtext', { list: false }), F('message', 'First message', 'longtext', { list: false, help: 'Rodo drafts it; you send it.' })],
+      ...none, contact: [{ kind: 'whatsapp', to: 'phone', text: '{{message}}' }, { kind: 'call', to: 'phone' }, { kind: 'email', to: 'email', subject: 'Hello from {{business}}', text: '{{message}}' }],
+      copy_to: { when: { field: 'stage', value: 'Active customer' }, to: 'customer', fields: [{ to: 'name', from: 'name' }, { to: 'phone', from: 'phone' }, { to: 'email', from: 'email' }] } },
+    { key: 'customer', base: 'party', role: 'customer', name: 'Customer', plural: 'Customers', intro: 'Leads who became customers.', empty: 'A lead lands here when it becomes an active customer.', add: 'Add customer', title: 'name', fields: [
+      F('name', 'Name', 'text', { required: true }), F('phone', 'Phone', 'phone'), F('email', 'Email', 'email'), F('since', 'Customer since', 'date')], ...none }] };
+const OUTREACH = /\bfind (?:new |more )?(?:customers|clients|buyers)\b|\bleads?\b|\bprospects?\b/i;
 const MOCK_EXTRA = [
   [/invoice|sales/i, { key: 'sales', name: 'Sales', purpose: 'Products and the invoices you give for them.', icon: 'money', why: 'You asked for invoices for your products.', needs: [], level_hint: 1, entities: [
     { key: 'product', base: 'item', role: 'product', name: 'Product', plural: 'Products', intro: 'Everything you sell.', empty: 'Add your first product.', add: 'Add product', title: 'name', fields: [
@@ -529,6 +599,8 @@ const mockDesign = (change, current) => {
       document: { on: true, name: 'Invoice', color: '', template: '# Invoice\n\nInvoice number: {{invoice_number}}\nDate: {{issued}}\n\n## Bill to\n\nCustomer: {{customer}}\n\n## Items\n\n{{items}}\n\nDiscount: {{discount}}\nTotal: {{total}}\n\nThank you.' } })) }];
   }
   if (/stock|inventory|warehouse/i.test(change || '')) extra = [MOCK_STOCK];
+  if (OUTREACH.test(change || '')) return { intro: 'Here is a Customer finder: I find leads each morning, you reach them with a tap, and the ones who buy move to Customers.', modules: [MOCK_OUTREACH],
+    cannot: [{ need: 'Rodo sending messages or calling by himself', why: 'That needs WhatsApp’s paid business service or a phone-call service. For now you tap Send.' }] };
   if (extra.length) return { intro: 'Here is what I would add for that.', modules: extra, cannot: [] };
   if (current.length) return { intro: 'Your modules already cover this.', modules: [MOCK_DESIGN.modules[3]], cannot: [] };
   return MOCK_DESIGN;
@@ -632,6 +704,7 @@ const statusOfLevel = { instant: 'READY', test: 'TEST_MODE', review: 'REVIEW_REQ
 
 /* The modules that can be used now (drawn by the page) and the ones whose records may be saved. */
 /* What a new version changes, in the owner's words: lists and fields added, removed or renamed. */
+const CONTACT_WORD = { whatsapp: 'WhatsApp', call: 'a call', email: 'email' };
 export function specChanges(from, to) {
   if (!from || !to) return [];
   const out = [], fe = new Map((from.entities || []).map(e => [e.key, e]));
@@ -646,6 +719,9 @@ export function specChanges(from, to) {
     for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
     if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
     if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}` : `${e.plural}: no longer flags overdue`);
+    const kinds = x => (x.contact || []).map(c => c.kind).join(',');
+    if (kinds(old) !== kinds(e)) out.push(e.contact?.length ? `${e.plural}: ${e.contact.map(c => CONTACT_WORD[c.kind]).join(', ')} from a record` : `${e.plural}: no contact buttons`);
+    if (JSON.stringify(old.copy_to || null) !== JSON.stringify(e.copy_to || null)) out.push(e.copy_to ? `${e.plural}: added to another list at “${e.copy_to.when.value}”` : `${e.plural}: no longer added to another list`);
   }
   for (const e of from.entities || []) if (!(to.entities || []).some(x => x.key === e.key)) out.push(`List removed: ${e.plural} (its records are kept)`);
   if (from.name !== to.name) out.push(`Module renamed to ${to.name}`);
@@ -655,6 +731,46 @@ const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE
 const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(r.status)).map(r => r.spec);
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
 const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
+
+/* SPEC 5c. A saved record in its copy_to state is added to the other list, once: the source keeps copied, the
+   copy keeps from. A value the target cannot hold is left out; when the target is off or a needed field is empty,
+   nothing is copied and the note says why (the next save tries again). Preview records never copy. */
+export async function copyOver(pilotId, records, entity, record) {
+  const c = entity.copy_to;
+  if (!c || record.sandbox || record.locked || record.copied) return { record };
+  const v = record.values?.[c.when.field];
+  if (!(c.when.value === 'yes' ? v === true : v === c.when.value)) return { record };
+  const [app, ent] = c.to.split('.');
+  const named = modulesOf(records).find(r => r.key === app)?.spec?.entities?.find(e => e.key === ent);
+  const where = named?.plural || 'the other list';
+  const target = entityOf(liveSpecs(records), app, ent);
+  if (!target) return { record, note: `Not added to ${where}: that module is not on.` };
+  const mine = records.filter(r => r.type === 'made' && r.app === app && r.entity === ent && !r.deleting);
+  if (mine.filter(r => !r.sandbox).length >= LIMITS.records) return { record, note: `Not added to ${where}: that list is full.` };
+  const refs = refsOf(records), body = {};
+  for (const p of c.fields) {
+    let value = record.values?.[p.from];
+    if (value === null || value === undefined || value === '') continue;
+    if (target.fields.find(f => f.key === p.to)?.type === 'text' && typeof value !== 'string') value = String(value);
+    try { Object.assign(body, recordValues(target, { [p.to]: value }, { partial: true, refs })); } catch { /* left out: the target cannot hold it */ }
+  }
+  const numbered = numberField(target);
+  if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(target, mine.map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(pilotId)));
+  let values;
+  try { values = deriveValues(target, recordValues(target, deriveValues(target, body, records), { refs }), records); }
+  catch (err) { return { record, note: `Not added to ${where}: ${err.message}` }; }
+  const copy = await store.wsCreate(pilotId, { type: 'made', app, entity: ent, base: target.base, role: target.role, values, from: { app: record.app, entity: record.entity, id: record.id } });
+  try {
+    const updated = await store.wsUpdate(pilotId, 'made', record.id, { copied: { to: c.to, id: copy.id, at: new Date().toISOString() } }, record.revision);
+    return { record: updated, copy, note: `Added to ${where}.` };
+  } catch (err) {
+    if (!(err instanceof store.WorkspaceConflict)) throw err;
+    // Changed in another window meanwhile: the copy stands; mark the latest version so it is not copied again.
+    const latest = (await store.wsList(pilotId)).find(r => r.type === 'made' && r.id === record.id);
+    if (latest && !latest.copied) await store.wsUpdate(pilotId, 'made', record.id, { copied: { to: c.to, id: copy.id, at: new Date().toISOString() } }, latest.revision);
+    return { record: latest || record, copy, note: `Added to ${where}.` };
+  }
+}
 
 function summary(r, records = [], profile = null) {
   return { run: runView(r, records, profile), gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
@@ -1036,7 +1152,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
     const values = deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records) }), records);
     const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }) });
-    res.json({ record });
+    const out = await copyOver(req.pilot.id, [...records, record], entity, record);
+    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
   }));
   // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
   // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
@@ -1153,8 +1270,11 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
     const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
-    try { res.json({ record: await store.wsUpdate(req.pilot.id, 'made', current.id, { values }, req.body?.revision) }); }
+    let record;
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
+    const out = await copyOver(req.pilot.id, records.map(r => (r.id === record.id && r.type === 'made' ? record : r)), entity, record);
+    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
   }));
   app.post('/api/ws/made/r/:rid/delete', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
