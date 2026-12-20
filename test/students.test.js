@@ -543,3 +543,25 @@ test('students: the welcome email waits for 9:55 am on the first Monday, in the 
   const ae = (await a('/api/admin/students/invite', { email: 'dxb@example.com', track: 'qa', join_date: mon, country: 'AE', hourly_rate: 40 })).body;
   assert.equal(ae.scheduled_for, '2030-01-07T05:55:00.000Z');
 });
+
+test('admin: one Suggestions list across students, with status and a note back', async () => {
+  const a = client(MAC, '198.51.100.90');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'idea@example.com', name: 'Idea Person', track: 'content' })).body;
+  const s = client(MAC, '198.51.100.91');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Idea Person', password: 'a-long-password', accept_terms: true });
+  const e = (await s('/api/student/suggestions', { title: 'ഡാർക്ക് മോഡ്', part: 'website', detail: 'രാത്രിയിൽ', spoken: 'ml' })).body.entry;
+  assert.equal((await client(MAC, '198.51.100.92')('/api/admin/suggestions')).status, 401, 'admins only');
+  const list = (await a('/api/admin/suggestions')).body;
+  const row = list.suggestions.find(x => x.id === e.id);
+  assert.equal(row.student.name, 'Idea Person');
+  assert.equal(row.fields.part, 'website');
+  assert.ok(row.english, 'the English version comes with it');
+  assert.equal(list.def.statuses.planned, 'Planned');
+  const url = `/api/admin/students/${inv.student.id}/suggestions/${e.id}`;
+  assert.equal((await a(url, { status: 'nope' })).status, 400);
+  assert.equal((await a(url, { status: 'planned', admin_note: 'Good idea, next month.' })).body.entry.status, 'planned');
+  const mine = (await s('/api/student/me')).body.suggestions[0];
+  assert.equal(mine.status, 'planned');
+  assert.equal(mine.admin_note, 'Good idea, next month.', 'the student sees the note');
+});

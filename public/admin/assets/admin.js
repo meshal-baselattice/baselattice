@@ -91,10 +91,10 @@ const LEGACY = [
 const MENU_GROUPS = [
   ['New clients', ['requests', 'invites', 'live', 'onboardings', 'pilots']],
   ['Money and numbers', ['cost', 'overview', 'activity']],
-  ['Improve the product', ['research', 'imports', 'incidents', 'qa']],
+  ['Improve the product', ['suggestions', 'research', 'imports', 'incidents', 'qa']],
   ['Website', ['text']],
 ];
-const MENU_ICON = { requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', text: 'doc' };
+const MENU_ICON = { suggestions: 'idea', requests: 'requests', invites: 'note', live: 'live', onboardings: 'people', pilots: 'box', cost: 'money', overview: 'chart', activity: 'chart', research: 'research', imports: 'doc', incidents: 'shield', qa: 'shield', text: 'doc' };
 let SPACES = [], TABS = [], MODS = [];
 /* The admin's own modules (made with Rodo, server/admin-rodo.js) become spaces too, drawn by one
    generic screen (space-modules.js) from their config: never a hand-built page. */
@@ -118,6 +118,7 @@ const ICON = {
   people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>', doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', money: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', note: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>', shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
   students: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6"/>',
+  idea: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
   box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const icon = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.box}</svg>`;

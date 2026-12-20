@@ -3,14 +3,17 @@
    students portal (server/students.js). Here the admin sees every student: today's clock times,
    standup and end-of-day note, the week's tasks (and can change them), the onboarding videos
    watched, and the student's log (bugs, reels, notes) with a status for each entry. The admin also
-   sets each student's country and hourly rate (used for the offer letter) and can delete a student. */
+   sets each student's country and hourly rate (used for the offer letter) and can delete a student.
+   Suggestions (any student, any area) are one list across students (GET /api/admin/suggestions),
+   with the English version of Malayalam ones, a status and a note back to the student. */
 import * as store from './store.js';
 import { wrap } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, videoChecks, mediaBase, dateOfDay,
+  listSuggestions, getSuggestion, editSuggestion,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
@@ -110,7 +113,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   // The offer, worked out again from the current dates and hours, and emailed again.
   app.post('/api/admin/students/:id/offer', needAdmin, send(async req => {
     const s = await student(req);
-    if (!s.pass || !s.join_date || !s.end_date) fail(409, 'The student sets their dates and hours when they open the invite. Send the offer after that.');
+    if (!s.pass || !s.join_date || !s.end_date) fail(409, 'The internship letter is ready once the student opens the invite and accepts the terms. Send it after that.');
     const offer = await issueOffer(req, s, { updateStudent });
     return { offer: { ...offer, money: moneyLabels(offer) }, link: docLink(req, s.id, 'offer'), student: publicStudent(await getStudent(s.id)) };
   }));
@@ -141,6 +144,22 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if ('status' in b) { if (!TRACKS[l.track].log.statuses[b.status]) fail(400, 'Unknown status.'); set.status = b.status; }
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 2000);
     return { entry: await editLog(s.id, l.id, set) };
+  }));
+
+  // Every student's suggestions, newest first.
+  app.get('/api/admin/suggestions', needAdmin, send(async () => {
+    const list = await listStudents();
+    const rows = (await Promise.all(list.map(async s => (await listSuggestions(s.id)).map(e => ({ ...e, student: { id: s.id, name: s.name || s.email, track_label: TRACKS[s.track]?.label || '' } }))))).flat();
+    rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { def: SUGGESTIONS, suggestions: rows };
+  }));
+  app.post('/api/admin/students/:id/suggestions/:sid', needAdmin, send(async req => {
+    const s = await student(req), e = await getSuggestion(s.id, req.params.sid);
+    if (!e) fail(404, 'Suggestion not found.');
+    const b = req.body || {}, set = {};
+    if ('status' in b) { if (!SUGGESTIONS.statuses[b.status]) fail(400, 'Unknown status.'); set.status = b.status; }
+    if ('admin_note' in b) set.admin_note = text(b.admin_note, 2000);
+    return { entry: await editSuggestion(s.id, e.id, set) };
   }));
 
   app.get('/api/admin/students/:id/day/:date', needAdmin, send(async req => {

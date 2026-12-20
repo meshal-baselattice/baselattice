@@ -99,9 +99,10 @@
     const d = S.data;
     c.openDialog(`<form class="nc" id="ns-form">
       <div class="inv-head"><h2 id="dialog-title">New student</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
-      <p class="nc-sub">They get an email with a link to set up their dates and hours. The offer letter goes out when they finish.</p>
+      <p class="nc-sub">They get an email now saying their account is ready. The welcome email with their link goes on their first Monday at 9:55 am, their time. The week is Monday to Friday, 10:00 to 17:00.</p>
       <label class="nc-f"><span>Email</span><input id="ns-email" type="email" required maxlength="254" placeholder="student@example.com" autocomplete="off"></label>
       <label class="nc-f"><span>Name</span><input id="ns-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="nc-f"><span>First day</span><select id="ns-join">${mondays().map(m => `<option value="${m}">${c.esc(dayName(m))} to ${c.esc(dayName(plusDays(m, 4)))}</option>`).join('')}</select></label>
       <label class="nc-f"><span>Area</span><select id="ns-track">${trackOpts(c, 'qa')}</select></label>
       <p class="sub" id="ns-purpose" style="margin:-4px 0 12px">${c.esc(d.tracks.qa.purpose)}</p>
       <div class="formrow ns-pay">${payFields(c, d.countries, null, 'ns')}</div>
@@ -113,14 +114,14 @@
     const pay = wirePay(c, d.countries || [], 'ns');
     document.getElementById('ns-form').addEventListener('submit', e => {
       e.preventDefault();
-      const p = pay(), body = { email: document.getElementById('ns-email').value.trim(), name: document.getElementById('ns-name').value.trim(), track: track.value, ...(p.country && p) };
+      const p = pay(), body = { email: document.getElementById('ns-email').value.trim(), name: document.getElementById('ns-name').value.trim(), track: track.value, join_date: document.getElementById('ns-join').value, ...(p.country && p) };
       c.action('st-invite', e.target, async () => {
         const r = await c.api('/api/admin/students/invite', body);
         S.last = r;
         document.getElementById('dialog').innerHTML = `<div class="inv-head"><h2 id="dialog-title">Invite ready</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>${linkBox(c, r)}`;
         document.getElementById('close').addEventListener('click', () => c.closeDialog());
         wireCopy(); load(c);
-      }, () => S.last?.email?.sent ? `Invite sent to ${body.email}.` : 'Invite made. Copy the link.', 'Inviting…');
+      }, () => S.last?.scheduled_for ? `Welcome email set for ${dayName(body.join_date)}, 9:55 am their time.` : S.last?.email?.sent ? `Invite sent to ${body.email}.` : 'Invite made. Copy the link.', 'Inviting…');
     });
   }
   /* Pay, the offer letter, and completing the internship (certificate, contribution report, thank-you email). */
@@ -146,7 +147,15 @@
         <p class="sub">Completing: Rodo writes a contribution report from the student's standups, notes, tasks and log, the experience certificate is issued as ${c.esc(r.tracks[s.track].role || '')}, and a thank-you email links to both. Their portal access stays until you end it.</p>` : ''}
     </details>`;
   }
-  const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
+  /* The next Mondays a student can start on (today too, if today is a Monday). */
+  const plusDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const dayName = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  function mondays() {
+    const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const first = plusDays(today, (8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
+    return Array.from({ length: 8 }, (_, i) => plusDays(first, i * 7));
+  }
+  const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.scheduled_for ? `Account email sent. The welcome email with this link goes on ${c.esc(dayName(r.student.join_date))} at 9:55 am, their time.` : r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
     <div class="formrow"><input readonly value="${c.esc(r.link)}" id="st-link-input" style="flex:1"><button class="btn sm" type="button" id="st-copy">Copy link</button></div>
     <p class="sub">Works once, until ${c.esc(c.when(r.expires_at))}. It opens on a phone or a computer.</p></div>`;
   function wireCopy() {
@@ -236,7 +245,7 @@
     key: 'students', label: 'Students', order: 24,
     badge() { return (S.data?.students || []).filter(x => x.status === 'active' && x.logs_new).length || 0; },
     render(c) {
-      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at students.baselattice.com (opens on computers only). Invite by email; each student picks their dates and hours, clocks in, does standup with Rodo, takes a 1-hour lunch and sends an end-of-day note by 4:30.</p>`;
+      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at baselattice.com/students, on a phone or a computer. You pick the Monday they start; the week runs Monday to Friday, 10:00 to 17:00 their time. Each day they clock in, do standup with Rodo, take a 1-hour lunch at 1 and send an end-of-day note by 4:30.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load students: ${c.esc(S.error)} <button class="linkbtn" type="button" data-st-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const all = S.data.students, active = all.filter(x => x.status === 'active'), list = shown();
@@ -259,5 +268,52 @@
       document.getElementById('st-media')?.addEventListener('submit', e => { e.preventDefault(); c.action('st-media', e.target, async () => { await c.api('/api/admin/students-media', { base: document.getElementById('st-media-base').value }); await load(c); }, 'Saved.'); });
     },
     leave() { S.last = null; },
+  });
+
+  /* ---------- Suggestions: every student's ideas, in one list ---------- */
+  const G = { data: null, error: null, loading: false, status: 'new', part: '' };
+  async function loadSuggestions(c) {
+    G.loading = true;
+    try { G.data = await c.api('/api/admin/suggestions'); G.error = null; }
+    catch (e) { G.error = e.message; }
+    G.loading = false; if (c.tab() === 'suggestions') c.render();
+  }
+  const SG_TONE = { new: 'wine', planned: '', done: 'ok', not_now: 'bad' };
+  function suggestionHtml(c, e) {
+    const D = G.data.def, f = e.fields || {}, en = e.english, part = D.fields.find(x => x.key === 'part')?.choices[f.part] || f.part;
+    const id = `${e.student.id}-${e.id}`;
+    return `<section class="cl-box sg-item"><div class="sg-top"><b>${c.esc(en?.title || f.title)}</b><span class="tag">${c.esc(D.statuses[e.status] || e.status)}</span></div>
+      <p class="sub">${c.esc(part)} · ${c.esc(e.student.name)}${e.student.track_label ? ` (${c.esc(e.student.track_label)})` : ''} · ${c.esc(dateOf(e.date))}${e.spoken ? ` · spoken${e.spoken === 'ml' ? ' in Malayalam' : ''}` : ''}</p>
+      <p class="sg-desc">${c.esc(en?.detail || f.detail)}</p>
+      ${en ? `<details class="adm-detail"><summary>The student's own words</summary><p><b>${c.esc(f.title)}</b></p><p class="sg-desc">${c.esc(f.detail)}</p></details>` : ''}
+      <form class="formrow" data-sg="${c.esc(e.student.id)}" data-sg-id="${c.esc(e.id)}"><div class="field"><label for="sg-s-${c.esc(id)}">Status</label><select id="sg-s-${c.esc(id)}" name="status">${Object.entries(D.statuses).map(([k, l]) => `<option value="${k}"${e.status === k ? ' selected' : ''}>${c.esc(l)}</option>`).join('')}</select></div>
+        <div class="field" style="flex:1"><label for="sg-n-${c.esc(id)}">Note to the student</label><input id="sg-n-${c.esc(id)}" name="admin_note" maxlength="2000" value="${c.esc(e.admin_note || '')}"></div><button class="btn sm" type="submit">Save</button></form></section>`;
+  }
+  window.ADMIN_SPACES.push({
+    key: 'suggestions', label: 'Suggestions', order: 25,
+    badge() { return (G.data?.suggestions || []).filter(x => x.status === 'new').length || 0; },
+    render(c) {
+      const head = '<h1 class="adm-h1">Suggestions</h1><p class="sub">Ideas from the students, for any part of BaseLattice. Malayalam ones show in English, with the student\'s own words below.</p>';
+      if (G.error) return `${head}<p class="msg err">Could not load suggestions: ${c.esc(G.error)} <button class="linkbtn" type="button" data-sg-retry>Try again</button></p>`;
+      if (!G.data) return `${head}<p class="sub">Loading…</p>`;
+      const D = G.data.def, parts = D.fields.find(x => x.key === 'part')?.choices || {}, all = G.data.suggestions;
+      const list = all.filter(e => (!G.status || e.status === G.status) && (!G.part || e.fields?.part === G.part));
+      return `${head}
+        <div class="stats">${c.stat('New', c.int(all.filter(e => e.status === 'new').length))}${c.stat('Planned', c.int(all.filter(e => e.status === 'planned').length))}${c.stat('Done', c.int(all.filter(e => e.status === 'done').length))}${c.stat('All', c.int(all.length))}</div>
+        <form class="adm-queue" id="sg-find"><div class="field"><label for="sg-status">Status</label><select id="sg-status"><option value="">All</option>${Object.entries(D.statuses).map(([k, l]) => `<option value="${k}"${G.status === k ? ' selected' : ''}>${c.esc(l)}</option>`).join('')}</select></div>
+          <div class="field"><label for="sg-part">Which part</label><select id="sg-part"><option value="">Every part</option>${Object.entries(parts).map(([k, l]) => `<option value="${k}"${G.part === k ? ' selected' : ''}>${c.esc(l)}</option>`).join('')}</select></div></form>
+        ${list.map(e => suggestionHtml(c, e)).join('') || `<p class="sub">${all.length ? 'No suggestions match.' : 'No suggestions yet.'}</p>`}
+        <p class="sub"><button class="linkbtn" type="button" data-sg-refresh>Refresh</button></p>`;
+    },
+    mount(c) {
+      if (!G.data && !G.loading && !G.error) loadSuggestions(c);
+      document.querySelector('[data-sg-retry]')?.addEventListener('click', () => { G.error = null; c.render(); });
+      document.querySelector('[data-sg-refresh]')?.addEventListener('click', e => c.action('sg-refresh', e.target, () => loadSuggestions(c), '', 'Refreshing…'));
+      ['sg-status', 'sg-part'].forEach(id => document.getElementById(id)?.addEventListener('change', () => { G.status = document.getElementById('sg-status').value; G.part = document.getElementById('sg-part').value; c.render(); }));
+      document.querySelectorAll('[data-sg]').forEach(f => f.addEventListener('submit', e => {
+        e.preventDefault();
+        c.action(`sg-${f.dataset.sgId}`, f, async () => { await c.api(`/api/admin/students/${encodeURIComponent(f.dataset.sg)}/suggestions/${encodeURIComponent(f.dataset.sgId)}`, Object.fromEntries(new FormData(f))); await loadSuggestions(c); }, 'Saved.');
+      }));
+    },
   });
 })();
