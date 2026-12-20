@@ -30,6 +30,8 @@
   const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
   /* Rodo designs in the background; the page follows the job the server keeps. */
   const designing = () => busy === 'design' || V?.job?.status === 'running';
+  /* What Rodo built in his last finished design comes first, so the owner sees what they asked for (same as the iPhone app). */
+  const newestFirst = ms => { const fresh = V?.job?.status === 'done' ? V.job.placed || [] : []; return [...ms].sort((a, b) => fresh.includes(b.key) - fresh.includes(a.key)); };
   const jobFailed = () => V?.job?.status === 'failed' && Date.now() - Date.parse(V.job.started_at) < 15 * 60e3 ? V.job.error : '';
   function follow() {
     const j = V?.job;
@@ -202,7 +204,7 @@
   function launcher(api) {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
-    const on = V.modules.filter(m => m.status === 'ACTIVE').map(m => {
+    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => {
       const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
       const lists = m.spec.entities.map(e => e.plural).join(' · ');
       if (m.gate?.length) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
@@ -226,7 +228,7 @@
     ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
 
   function overview() {
-    const mods = V.modules, cannot = V.cannot || [];
+    const mods = newestFirst(V.modules), cannot = V.cannot || [];
     if (!mods.length && !V.steps?.agreed && !designing()) return lockedView();
     const said = mods.length ? [V.intro, summaryLine()].filter(Boolean).join(' ') : 'I’m ready to design your modules from what we agreed in the interview.';
     return `<div class="mf">
