@@ -308,8 +308,8 @@
   }
   /* Test businesses: "Get my onboarding link" makes a one-use owner sign-up link straight away. */
   function businessCard() {
-    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 3) - today);
-    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 3} left today</span></div>
+    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 2) - today);
+    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 2} left today</span></div>
       <p class="sub" style="margin:0 0 10px">Need a business to test? Type its name and get the same onboarding link a real owner gets. “TEST –” is added to the name for you.</p>
       <form class="add-row biz-form" id="biz-form" style="margin-top:0"><input type="text" name="name" maxlength="100" placeholder="Business name" required ${left ? '' : 'disabled'}><button class="btn wine sm" type="submit" ${left ? '' : 'disabled'}>Get my onboarding link</button></form>
       ${list.length ? `<ul class="biz">${list.map(b => `<li><div><b>${esc(b.business)}</b><span class="sub">${esc(fmtDate(b.date))} · ${b.started ? 'Sign-up started' : b.expired ? 'Link expired' : 'Not started yet'}</span></div>

@@ -326,8 +326,9 @@ export async function nextTask(s) {
    A student makes a real one-use invite to the owner sign-up (/start?code=…), the same kind the
    admin makes, without waiting for the team. The name always starts with "TEST – " so the team can
    tell test businesses apart, and each invite carries an AI budget, so testing cannot run up cost.
+   Two a day (20 Dec 2026): enough for QA's plan (a new business on days 1, 3 and 4), and cost stays capped.
    No email: the link shows in the portal. */
-export const BIZ_PER_DAY = 3, BIZ_BUDGET_USD = 3, BIZ_DAYS = 14;
+export const BIZ_PER_DAY = 2, BIZ_BUDGET_USD = 3, BIZ_DAYS = 14;
 export const listBusinesses = async id => (await kv.query(`ST#${id}`, { begins: 'BIZ#', consistent: true })).map(strip).sort((a, b) => b.created_at.localeCompare(a.created_at));
 const ownerSite = req => (config.publicUrl || baseUrl(req)).replace(/\/$/, '');
 export async function makeTestBusiness(req, s, name) {
