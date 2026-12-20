@@ -6,11 +6,11 @@
    sets each student's country and hourly rate (used for the offer letter) and can delete a student. */
 import * as store from './store.js';
 import { wrap } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { ASK, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, videoProgress, videoChecks, mediaBase, dateOfDay,
+  askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, videoProgress, videoChecks, mediaBase, dateOfDay,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
@@ -58,7 +58,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.get('/api/admin/students/:id', needAdmin, send(async req => {
     const s = await student(req);
-    const [allDays, tasks, logs, videos, checks] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id)]);
+    const [allDays, tasks, logs, videos, checks, asks] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id)]);
     const days = allDays.slice(0, 60);
     // The pay shown is the offer that was sent (or, before that, what it would be). Earned so far: every finished day clocked, at its hourly rate.
     const worked = allDays.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
@@ -69,6 +69,8 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
       documents: { offer: docLink(req, s.id, 'offer'), ...(s.completion && { certificate: docLink(req, s.id, 'certificate'), report: docLink(req, s.id, 'report') }) },
       days: days.map(d => ({ ...d, ...dayHours(d) })),
       tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
+      // Ask Rodo: the budget, what is spent, and each chat's first question (the chats stay the student's).
+      ask: { ...askState(s), max_usd: ASK.maxBudgetUsd, chats: asks.map(c => ({ title: c.title, questions: c.messages.filter(m => m.role === 'user').length, updated_at: c.updated_at })) },
       videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null, check: checks[v.id] || null })),
     };
   }));
@@ -79,6 +81,11 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     const set = readProfile(b, { required: false, current: s, dates: true });
     if ('track' in b) { if (!TRACKS[b.track]) fail(400, 'Unknown area.'); set.track = b.track; }
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 3000);
+    if ('ask_budget_usd' in b) {
+      const usd = Number(b.ask_budget_usd);
+      if (!Number.isFinite(usd) || usd < 0 || usd > ASK.maxBudgetUsd) fail(400, `The Ask Rodo budget is between $0 and $${ASK.maxBudgetUsd}.`);
+      set.ask_budget_usd = Math.round(usd * 100) / 100;
+    }
     // Country and hourly rate (both, or both null to go back to the area's rupee rate). The offer changes when it is sent again.
     let unset = [];
     if ('country' in b || 'hourly_rate' in b) { const pay = readPay(b); if (pay) set.pay = pay; else unset = ['pay']; }
@@ -140,7 +147,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     const b = req.body || {}, set = {};
     if ('status' in b) { if (!TRACKS[l.track].log.statuses[b.status]) fail(400, 'Unknown status.'); set.status = b.status; }
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 2000);
-    return { entry: await editLog(s.id, l.id, set) };
+    return { entry: await editLog(s.id, l.id, withTeamUpdate(l, set)) };
   }));
 
   app.get('/api/admin/students/:id/day/:date', needAdmin, send(async req => {

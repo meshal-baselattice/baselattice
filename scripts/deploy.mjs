@@ -102,6 +102,9 @@ if (target === 'core') {
 /* ---------- one app ---------- */
 const core = await outputs(CORE);
 if (!core) { console.error(`\nThe ${where} core stack (${CORE}) does not exist yet. Deploy it first: npm run deploy:core${TEST ? ':test' : ''}`); process.exit(1); }
+// The students portal lists videos that live in the pages bucket: upload them first, and stop
+// before going live if any listed video is still missing (a student cannot get past it).
+if (target === 'students') run('node', ['scripts/upload-student-videos.mjs', ...(TEST ? ['test'] : [])]);
 sam('infra/app.yaml', stackOf(target), params({
   AppName: target, TableName: core.TableName, SecretsPrefix: SECRETS_PREFIX, PublicUrl: settings.DOMAIN_NAME ? `https://${settings.DOMAIN_NAME}` : '',
   StudentsUrl: settings.STUDENTS_DOMAIN_NAME ? `https://${settings.STUDENTS_DOMAIN_NAME}` : '',
