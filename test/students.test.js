@@ -796,3 +796,86 @@ test('students: checking certificates is rate-limited', async () => {
   for (let i = 0; i < 41; i++) last = await c(`/api/student/verify/BL-INT-2026-AAAAA${i % 10}`);
   assert.equal(last.status, 429);
 });
+
+test('students: stipend payments, receipts, "I received this" and cancelling', async () => {
+  const store = await import('../server/store.js');
+  const { readDocToken, docToken } = await import('../server/students-docs.js');
+  const m = await import('../server/mail.js');
+  const a = client(MAC, '198.51.100.170');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'ravi@example.com', name: 'Ravi Nair', track: 'content' })).body;
+  const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
+  assert.equal((await a(`/api/admin/students/${id}/payments`, { amount: 100, paid_on: today, method: 'upi' })).status, 409, 'nothing to pay before the letter');
+
+  const s = client(MAC, '198.51.100.171');
+  assert.equal((await s('/api/student/setup', { token, name: 'Ravi Nair', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password', accept_terms: true })).status, 200);
+  // A finished 6-hour day (an older day without blocks counts clock in to out): 6 × ₹150 = ₹900 earned.
+  await store.studentsKV.put({ pk: `ST#${id}`, sk: 'DAY#2026-12-14', date: '2026-12-14', clock_in: '2026-12-14T04:30:00.000Z', clock_out: '2026-12-14T10:30:00.000Z' });
+  let me = (await s('/api/student/me')).body;
+  assert.equal(me.stipend.earned, 900);
+  assert.equal(me.stipend.money.due, '₹900');
+  assert.deepEqual(me.payments, []);
+
+  // The admin's checks.
+  for (const [b, why] of [[{ amount: 0, paid_on: today, method: 'upi' }, 'amount'], [{ amount: 500, paid_on: '2099-01-01', method: 'upi' }, 'future'], [{ amount: 500, paid_on: 'soon', method: 'upi' }, 'date'], [{ amount: 500, paid_on: today, method: 'cheque' }, 'method']]) {
+    assert.equal((await a(`/api/admin/students/${id}/payments`, b)).status, 400, why);
+  }
+  assert.equal((await s(`/api/admin/students/${id}/payments`, { amount: 500, paid_on: today, method: 'upi' })).status, 401, 'admin only');
+  const p1 = (await a(`/api/admin/students/${id}/payments`, { amount: 500, paid_on: today, method: 'upi', reference: 'UPI 4512 7781', note: 'First part' })).body;
+  assert.match(p1.payment.no, /^BL-PAY-\d{4}-[0-9A-F]{6}$/);
+  assert.equal(p1.payment.currency, 'INR');
+  assert.equal(p1.payment.money.amount, '₹500');
+  assert.equal(p1.payment.delivery.sent, false, 'email off in tests');
+  assert.equal(p1.stipend.paid, 500);
+  assert.equal(p1.stipend.due, 400);
+  const p2 = (await a(`/api/admin/students/${id}/payments`, { amount: 400, paid_on: today, method: 'bank' })).body;
+  assert.equal(p2.stipend.due, 0);
+  const detail = (await a(`/api/admin/students/${id}`)).body;
+  assert.deepEqual(detail.payments.map(p => p.id), [p2.payment.id, p1.payment.id], 'newest first');
+  assert.equal(detail.pay_methods.upi, 'UPI');
+  assert.equal((await a('/api/admin/students')).body.students.find(x => x.id === id).stipend.due, 0);
+
+  // The receipt opens from its private link, without signing in, and never changes later.
+  const phone = client(IPHONE, '198.51.100.172');
+  const rt = new URL(p2.payment.receipt).searchParams.get('doc');
+  assert.deepEqual(readDocToken(rt), { kind: 'receipt', id, item: p2.payment.id });
+  const r2 = (await phone(`/api/student/doc/${encodeURIComponent(rt)}`)).body.document;
+  assert.equal(r2.kind, 'receipt');
+  assert.equal(r2.name, 'Ravi Nair');
+  assert.equal(r2.email, undefined, 'never the email');
+  assert.equal(r2.receipt.method, 'Bank transfer');
+  assert.deepEqual(r2.receipt.money, { amount: '₹400', hourly_rate: '₹150', earned: '₹900', paid_before: '₹500', paid_total: '₹900', due: '₹0' });
+  assert.equal(r2.receipt.received_at, null);
+  assert.equal(readDocToken(`receipt.${id}.${rt.split('.')[2]}`), null, 'a receipt link names its payment');
+  assert.equal(readDocToken(docToken(id, 'offer', p2.payment.id)), null, 'only receipts name a payment');
+  assert.equal((await phone(`/api/student/doc/${encodeURIComponent(rt.replace(p2.payment.id, p1.payment.id))}`)).status, 404, 'a link is for one payment');
+  assert.equal((await phone(`/api/student/doc/${encodeURIComponent(docToken(id, 'receipt', 'zzzzzzzzzzzz'))}`)).status, 404, 'unknown payment');
+
+  // The student confirms; the receipt says so.
+  me = (await s('/api/student/me')).body;
+  assert.equal(me.stipend.money.paid, '₹900');
+  assert.deepEqual(me.payments.map(p => p.no), [p2.payment.no, p1.payment.no]);
+  const got = (await s(`/api/student/payments/${p2.payment.id}/received`, {})).body.payment;
+  assert.ok(got.received_at);
+  assert.equal((await s(`/api/student/payments/${p2.payment.id}/received`, {})).body.payment.received_at, got.received_at, 'once');
+  assert.ok((await phone(`/api/student/doc/${encodeURIComponent(rt)}`)).body.document.receipt.received_at);
+  assert.equal((await client(MAC, '198.51.100.173')(`/api/student/payments/${p2.payment.id}/received`, {})).status, 401);
+
+  // A mistake is cancelled, never deleted: it stops counting and its receipt says cancelled.
+  const c = (await a(`/api/admin/students/${id}/payments/${p1.payment.id}/cancel`, { reason: 'Wrong amount' })).body;
+  assert.ok(c.payment.cancelled_at);
+  assert.equal(c.stipend.paid, 400);
+  assert.equal(c.stipend.due, 500);
+  assert.equal((await s(`/api/student/payments/${p1.payment.id}/received`, {})).status, 409);
+  const r1 = (await phone(`/api/student/doc/${encodeURIComponent(new URL(p1.payment.receipt).searchParams.get('doc'))}`)).body.document.receipt;
+  assert.ok(r1.cancelled_at);
+  assert.equal(r1.cancel_reason, 'Wrong amount');
+  assert.equal((await a(`/api/admin/students/${id}/payments/nope1234/cancel`, {})).status, 404);
+
+  // The email.
+  const e = m.renderStudentReceipt({ name: 'ravi nair', amount: '₹400', paid_on: '2026-12-26', method: 'UPI', reference: 'UPI 1', no: 'BL-PAY-2026-ABC123', link: 'https://s/?doc=r' });
+  assert.equal(e.subject, 'Your BaseLattice stipend: ₹400 sent');
+  assert.match(e.text, /Hi Ravi,/);
+  assert.match(e.text, /26 December 2026 by UPI/);
+  assert.match(e.html, /I received this/);
+});

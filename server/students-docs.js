@@ -9,15 +9,17 @@
      (completion on the student row) and a thank-you email links to both.
    Each document opens from a private link, /?doc=<token> on the students portal, on any device
    (phones too): the token is signed with the session secret, so it needs no sign-in and cannot be
-   guessed. GET /api/student/doc/:token returns what the page draws. */
+   guessed. GET /api/student/doc/:token returns what the page draws.
+   - Receipt: one for each stipend payment the admin records (students.js addPayment). Its link
+     names the payment too: receipt.<student id>_<payment id>.<signature>. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { assistantCall } from './ai.js';
-import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion } from './mail.js';
+import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion, sendStudentReceipt } from './mail.js';
 import { baseUrl } from './http.js';
-import { TRACKS, PAY, CURRENCY_LOCALE, ISSUER, termsFor, TERMS_VERSION, PAY_COUNTRIES, DEFAULT_STUDENT_TZ } from './students-plan.js';
+import { TRACKS, PAY, CURRENCY_LOCALE, ISSUER, termsFor, TERMS_VERSION, PAY_COUNTRIES, PAY_METHODS, DEFAULT_STUDENT_TZ } from './students-plan.js';
 
-const DOC_KINDS = ['offer', 'certificate', 'report'];
+const DOC_KINDS = ['offer', 'certificate', 'report', 'receipt'];
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const nowIso = () => new Date().toISOString();
 const mins = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + m; };
@@ -57,14 +59,16 @@ export function offerFor(s) {
 
 /* ---------- private document links ---------- */
 const sig = (id, kind) => crypto.createHmac('sha256', config.sessionSecret).update(`student-doc:${id}:${kind}`).digest('base64url').slice(0, 32);
-export const docToken = (id, kind) => `${kind}.${id}.${sig(id, kind)}`;
+// item: the payment a receipt is for (receipts only).
+export const docToken = (id, kind, item) => { const key = item ? `${id}_${item}` : id; return `${kind}.${key}.${sig(key, kind)}`; };
 export function readDocToken(token) {
-  const [kind, id, mac] = String(token || '').split('.');
-  if (!DOC_KINDS.includes(kind) || !/^[a-z0-9]{8,40}$/.test(id || '') || typeof mac !== 'string') return null;
-  const want = sig(id, kind);
-  return mac.length === want.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want)) ? { kind, id } : null;
+  const [kind, key, mac] = String(token || '').split('.');
+  const m = /^([a-z0-9]{8,40})(?:_([a-z0-9]{8,40}))?$/.exec(key || '');
+  if (!DOC_KINDS.includes(kind) || !m || typeof mac !== 'string' || !!m[2] !== (kind === 'receipt')) return null;
+  const want = sig(key, kind);
+  return mac.length === want.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want)) ? { kind, id: m[1], ...(m[2] && { item: m[2] }) } : null;
 }
-export const docLink = (req, id, kind) => `${portalUrl(req)}?doc=${encodeURIComponent(docToken(id, kind))}`;
+export const docLink = (req, id, kind, item) => `${portalUrl(req)}?doc=${encodeURIComponent(docToken(id, kind, item))}`;
 
 /* ---------- emails ---------- */
 export async function issueOffer(req, s, { updateStudent }) {
@@ -79,6 +83,9 @@ export const moneyLabels = o => {
   const c = o.currency || PAY.currency;
   return { day_rate: money(o.day_rate, c), hourly_rate: money(o.hourly_rate, c), daily_pay: money(o.daily_pay, c), estimated_total: money(o.estimated_total, c) };
 };
+
+/* The receipt email for a payment (p as publicPayment gives it). */
+export const sendReceipt = (req, s, p) => sendStudentReceipt({ to: s.email, name: s.name, amount: p.money.amount, paid_on: p.paid_on, method: p.method_label, reference: p.reference, no: p.no, link: p.receipt, portal: portalUrl(req), site: siteUrl(req) });
 
 export function sendDayThanks(req, s, day, eod, worked) {
   return sendStudentDayThanks({ to: s.email, name: s.name, date: day.date, did: eod.summary?.did, learned: eod.summary?.learned, worked_minutes: worked, late: !!eod.late, portal: portalUrl(req), site: siteUrl(req) })
@@ -167,7 +174,7 @@ export async function completeInternship(req, s, { listDays, listTasks, listLogs
 }
 
 /* What a document page draws. Only the student's name, role and dates, never the email. */
-export function documentFor(s, kind) {
+export function documentFor(s, kind, { payment } = {}) {
   // Signed by the founder personally: BaseLattice is not yet a registered company (ISSUER).
   const base = { kind, name: s.name || 'Student', company: 'BaseLattice', site: 'baselattice.com', issuer_status: ISSUER.status, signer: { name: ISSUER.name, title: ISSUER.title },
     time_zone: PAY_COUNTRIES[s.pay?.country]?.tz || DEFAULT_STUDENT_TZ, zone: `${PAY_COUNTRIES[s.pay?.country]?.name || 'India'} time` };
@@ -178,6 +185,18 @@ export function documentFor(s, kind) {
     const money = moneyLabels(offer);
     return { ...base, offer: { ...offer, money }, skills: TRACKS[s.track]?.skills || [], terms: termsFor(`${money.hourly_rate} an hour`), contact: ISSUER.contact,
       accepted: s.terms_accepted_at ? { at: s.terms_accepted_at, version: s.terms_version || TERMS_VERSION } : null };
+  }
+  if (kind === 'receipt') {
+    if (!payment) return null;
+    const p = payment, c = p.currency, o = s.offer || offerFor(s), total = round2(p.paid_before + p.amount);
+    return { ...base, contact: ISSUER.contact, receipt: {
+      no: p.no, paid_on: p.paid_on, method: PAY_METHODS[p.method] || p.method, reference: p.reference, note: p.note,
+      created_at: p.created_at, received_at: p.received_at || null, cancelled_at: p.cancelled_at || null, cancel_reason: p.cancel_reason || '',
+      role: o.role, track: o.track, from: s.join_date, to: s.end_date, hours: p.earned_then.hours,
+      money: { amount: money(p.amount, c), hourly_rate: money(p.earned_then.hourly_rate, c), earned: money(p.earned_then.amount, c), paid_before: money(p.paid_before, c), paid_total: money(total, c),
+        due: money(Math.max(0, round2(p.earned_then.amount - total)), c) },
+      due: Math.max(0, round2(p.earned_then.amount - total)), first: !p.paid_before,
+    } };
   }
   if (!s.completion) return null;
   const c = s.completion;

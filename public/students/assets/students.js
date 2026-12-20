@@ -526,10 +526,24 @@
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
           <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. Nothing else: no screen recording, and nothing you type until you send it.</p>
           <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
+        ${stipendCard()}
         ${(D.documents || []).length ? `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your documents</h2></div>
           <p class="sub">Open, print or save as a PDF.</p><div class="doc-links">${D.documents.map(d => `<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('')}</div></section>` : ''}`;
     },
   };
+
+  /* ---------- stipend: earned, paid and each payment's receipt ---------- */
+  function stipendCard() {
+    const st = D.stipend, list = D.payments || [];
+    if (!st) return '';
+    const item = p => `<div class="pay-item${p.cancelled_at ? ' off' : ''}"><div class="pay-what"><b>${esc(p.money.amount)}</b><span class="sub">${esc(fmtDate(p.paid_on, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${esc(p.method_label)}${p.reference ? ` · <span class="mono">${esc(p.reference)}</span>` : ''}</span></div>
+      <div class="pay-acts">${p.cancelled_at ? '<span class="chip">Cancelled</span>' : p.received_at ? '<span class="chip ok">Received</span>' : `<button class="btn wine sm" type="button" data-received="${esc(p.id)}">I received this</button>`}<a class="btn ghost sm" href="${esc(p.receipt)}" target="_blank" rel="noopener">Receipt</a></div></div>`;
+    return `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your stipend</h2></div>
+      <div class="stats pay-stats"><div class="stat"><span>Hours clocked</span><b>${hm(st.worked_minutes)}</b></div><div class="stat"><span>Earned</span><b>${esc(st.money.earned)}</b></div>
+      <div class="stat"><span>Paid</span><b>${esc(st.money.paid)}</b></div><div class="stat"><span>Still to pay</span><b>${esc(st.money.due)}</b></div></div>
+      <p class="sub">${esc(st.money.hourly_rate)} an hour, for the hours you clock (finished days only).${st.pay_by ? ` Paid within a week after your last day, by ${esc(fmtDate(st.pay_by, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : ''} Questions about pay: hello@baselattice.com.</p>
+      ${list.length ? `<div class="pay-list">${list.map(item).join('')}</div><p class="sub" style="margin:10px 0 0">When a payment reaches you, press “I received this”. It shows on your receipt.</p>` : ''}</section>`;
+  }
 
   /* ---------- Ask Rodo ---------- */
   const ASK_STARTERS = {
@@ -1055,6 +1069,10 @@
           D.student = r.student; await reload();
         }, 'Saved.');
       });
+      document.querySelectorAll('[data-received]').forEach(b => b.addEventListener('click', () => act('received', b, async () => {
+        const r = await api(`/api/student/payments/${encodeURIComponent(b.dataset.received)}/received`, {});
+        D.payments = D.payments.map(p => p.id === r.payment.id ? r.payment : p); render();
+      }, 'Thank you. The receipt now says you received it.').catch(() => {})));
       $('logout').addEventListener('click', e => act('logout', e.target, async () => { await api('/api/student/logout', {}); D = null; showLogin('You are signed out.'); }));
     },
   };

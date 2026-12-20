@@ -253,6 +253,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 
 /* ---------- documents: offer letter, certificate, contribution report (any device, prints to A4) ---------- */
 .doc-links{display:flex;flex-wrap:wrap;gap:10px}
+/* Profile: the stipend and each payment's receipt. */
+.pay-stats{margin:0 0 12px}
+.pay-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.pay-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.pay-item.off{opacity:.6}.pay-item.off b{text-decoration:line-through}
+.pay-what{display:flex;flex-direction:column;gap:2px;min-width:0}.pay-what b{font-size:17px}
+.pay-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .doc{min-height:100vh;background:#f1eeea;padding:0 0 48px}
 .doc-wait{padding:80px 20px;text-align:center;color:var(--mute)}
 .doc-error{max-width:420px;margin:0 auto;padding:90px 24px;text-align:center}.doc-error img{margin:0 auto 14px}.doc-error h1{font-size:24px;margin-bottom:8px}.doc-error p{color:var(--mute)}
@@ -464,6 +471,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .terms-ok input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--wine)}
 .doc-terms-list{margin:0 0 14px;padding-left:20px}.doc-terms-list li{margin:0 0 6px}
 .doc-issuer{font-size:13px;color:var(--mute);margin:0 0 18px!important}
+/* Stipend receipt: the amount, and a cancelled receipt's warning. */
+.doc-amount{display:flex;flex-direction:column;gap:2px;margin:4px 0 22px;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.doc-amount span{font-size:13px;color:var(--mute)}.doc-amount b{font-size:34px;letter-spacing:-.02em;color:var(--wine);line-height:1.2}
+.doc-void{display:flex;flex-direction:column;gap:4px;margin:0 0 18px;padding:14px 18px;border:1.5px solid #c0392b;border-radius:12px;background:#fbecea;color:#8e2418;font-size:14px}
+.doc-void b{font-size:16px;text-transform:uppercase;letter-spacing:.04em}
+.sheet .mono{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
 .cert-issuer{margin:10px 0 0;font-size:11.5px;color:var(--mute)}
 
 /* The locked week (setup and profile) */
