@@ -20,6 +20,7 @@
                                        plan_key when Rodo gave it from NEXT_TASKS
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
      ST#<id> / SUG#<entry id>          a suggestion (any area)
+     ST#<id> / SHOT#<entry id>#<n>     a screenshot on a log entry (1–3; the entry lists them in shots)
      ST#<id> / ASK#<chat id>           an Ask Rodo chat (the spend is ask_spent_usd on the STUDENT row)
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
@@ -326,8 +327,9 @@ export async function nextTask(s) {
    A student makes a real one-use invite to the owner sign-up (/start?code=…), the same kind the
    admin makes, without waiting for the team. The name always starts with "TEST – " so the team can
    tell test businesses apart, and each invite carries an AI budget, so testing cannot run up cost.
+   Two a day (20 Dec 2026): enough for QA's plan (a new business on days 1, 3 and 4), and cost stays capped.
    No email: the link shows in the portal. */
-export const BIZ_PER_DAY = 3, BIZ_BUDGET_USD = 3, BIZ_DAYS = 14;
+export const BIZ_PER_DAY = 2, BIZ_BUDGET_USD = 3, BIZ_DAYS = 14;
 export const listBusinesses = async id => (await kv.query(`ST#${id}`, { begins: 'BIZ#', consistent: true })).map(strip).sort((a, b) => b.created_at.localeCompare(a.created_at));
 const ownerSite = req => (config.publicUrl || baseUrl(req)).replace(/\/$/, '');
 export async function makeTestBusiness(req, s, name) {
@@ -363,6 +365,42 @@ export function readLogFields(track, b, { partial = false, def = TRACKS[track].l
     out[f.key] = v;
   }
   return out;
+}
+/* Screenshots on a log entry (20 Dec 2026): the portal shrinks each picture (JPEG, at most 1600px)
+   and sends it on its own; each is one row, SHOT#<entry id>#<n>, up to SHOTS_MAX per entry. Only
+   JPEG, PNG and WebP, checked by their first bytes, and served back only to the student and admins. */
+export const SHOTS_MAX = 3, SHOT_CHARS = 280000;
+const SHOT_TYPES = { 'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, 'image/png': b => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' };
+export async function addShot(id, lid, image) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(image || ''));
+  if (!m) fail(400, 'Attach a picture (JPEG, PNG or WebP).');
+  if (m[2].length > SHOT_CHARS) fail(413, 'This picture is too large. Try a smaller screenshot.');
+  const bytes = Buffer.from(m[2], 'base64');
+  if (!SHOT_TYPES[m[1]](bytes)) fail(400, 'This file is not a picture.');
+  const log = await getLog(id, lid);
+  if (!log) fail(404, 'Not found.');
+  const taken = new Set((log.shots || []).map(x => x.n));
+  if (taken.size >= SHOTS_MAX) fail(409, `${SHOTS_MAX} screenshots at most.`);
+  const n = [1, 2, 3].find(i => !taken.has(i)), at = nowIso();
+  await kv.put({ pk: `ST#${id}`, sk: `SHOT#${lid}#${n}`, type: m[1], data: m[2], created_at: at });
+  return editLog(id, lid, { shots: [...(log.shots || []), { n, type: m[1], at }].sort((a, b) => a.n - b.n) });
+}
+export async function getShot(id, lid, n) {
+  if (!/^[a-z0-9]{8,40}$/.test(String(lid)) || !/^[1-3]$/.test(String(n))) return null;
+  const r = await kv.get(`ST#${id}`, `SHOT#${lid}#${n}`);
+  return r && SHOT_TYPES[r.type] ? { type: r.type, bytes: Buffer.from(r.data, 'base64') } : null;
+}
+export async function removeShot(id, lid, n) {
+  const log = await getLog(id, lid);
+  if (!log) fail(404, 'Not found.');
+  await kv.del(`ST#${id}`, `SHOT#${lid}#${Number(n)}`);
+  return editLog(id, lid, { shots: (log.shots || []).filter(x => x.n !== Number(n)) });
+}
+/* Sends a stored screenshot as a picture (never as a page). */
+export function sendShot(res, shot) {
+  if (!shot) return res.status(404).json({ error: 'Not found.' });
+  res.set({ 'Content-Type': shot.type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'", 'Content-Disposition': 'inline' });
+  res.send(shot.bytes);
 }
 export async function addLog(s, b) {
   const kind = TRACKS[s.track].log.kind, at = nowIso();
@@ -815,6 +853,9 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
   app.post('/api/student/team-seen', needStudent, send(async req => markTeamSeen(req.student.id, req.body?.items)));
+  app.post('/api/student/logs/:lid/shots', needStudent, send(async req => ({ entry: await addShot(req.student.id, req.params.lid, req.body?.image) })));
+  app.post('/api/student/logs/:lid/shots/:n/delete', needStudent, send(async req => ({ entry: await removeShot(req.student.id, req.params.lid, req.params.n) })));
+  app.get('/api/student/logs/:lid/shots/:n', needStudent, wrap(async (req, res) => sendShot(res, await getShot(req.student.id, req.params.lid, req.params.n))));
   app.post('/api/student/logs/:lid', needStudent, send(async req => {
     const l = await getLog(req.student.id, req.params.lid);
     if (!l) fail(404, 'Not found.');

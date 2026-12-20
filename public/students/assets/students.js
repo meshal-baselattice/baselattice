@@ -308,8 +308,8 @@
   }
   /* Test businesses: "Get my onboarding link" makes a one-use owner sign-up link straight away. */
   function businessCard() {
-    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 3) - today);
-    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 3} left today</span></div>
+    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 2) - today);
+    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 2} left today</span></div>
       <p class="sub" style="margin:0 0 10px">Need a business to test? Type its name and get the same onboarding link a real owner gets. “TEST –” is added to the name for you.</p>
       <form class="add-row biz-form" id="biz-form" style="margin-top:0"><input type="text" name="name" maxlength="100" placeholder="Business name" required ${left ? '' : 'disabled'}><button class="btn wine sm" type="submit" ${left ? '' : 'disabled'}>Get my onboarding link</button></form>
       ${list.length ? `<ul class="biz">${list.map(b => `<li><div><b>${esc(b.business)}</b><span class="sub">${esc(fmtDate(b.date))} · ${b.started ? 'Sign-up started' : b.expired ? 'Link expired' : 'Not started yet'}</span></div>
@@ -430,7 +430,7 @@
     log() {
       const L = D.track.log;
       return `${header(L.label, esc(D.track.purpose))}
-        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L)}</section></div>
+        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L, {}, { shots: true })}</section></div>
         <div class="stack"><section class="card"><div class="card-h"><h2>Your ${esc(L.label.toLowerCase())}</h2><span class="sub">${D.logs.length}</span></div>
           <div class="log-list">${D.logs.map(e => logEntry(L, e)).join('') || `<p class="sub">Nothing yet. Your first ${esc(L.one)} goes on the left.</p>`}</div></section></div></div>`;
     },
@@ -494,14 +494,16 @@
   const rich = s => esc(s).replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, c) => `<pre>${c.trim()}</pre>`).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
 
   /* ---------- log ---------- */
-  function logForm(L, values = {}) {
+  function logForm(L, values = {}, { shots = false } = {}) {
     return `<form id="log-form">${L.fields.map(f => {
       const id = `lf-${f.key}`, req = f.required ? ' required' : '', v = values[f.key] || '';
       const input = f.kind === 'long' ? `<textarea id="${id}" name="${f.key}" rows="3" maxlength="${f.max || 2000}"${req}>${esc(v)}</textarea>`
         : f.kind === 'choice' ? `<select id="${id}" name="${f.key}"${req}><option value="">Choose…</option>${Object.entries(f.choices).map(([k, l]) => `<option value="${esc(k)}"${v === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
         : `<input id="${id}" name="${f.key}" type="text" maxlength="${f.max || 300}" value="${esc(v)}"${req}>`;
       return `<div class="field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="sub">(optional)</span>'}</label>${input}${f.voice ? micRow(id) : ''}</div>`;
-    }).join('')}<button class="btn wine" type="submit">${esc(L.add)}</button></form>`;
+    }).join('')}${shots ? `<div class="field"><span class="label">Screenshots <span class="sub">(optional, up to ${SHOTS_MAX})</span></span>
+      <div class="shot-pick"><label class="btn ghost sm"><input type="file" accept="image/*" multiple id="shot-file" hidden>Add screenshot</label>${touch ? '' : '<span class="sub">or paste one here (Ctrl+V or ⌘V)</span>'}</div>
+      <div class="shots" id="shot-prev"></div></div>` : ''}<button class="btn wine" type="submit">${esc(L.add)}</button></form>`;
   }
 
   /* Voice typing for a description: the browser turns speech into text (English or Malayalam),
@@ -534,6 +536,35 @@
       form.dataset.spoken = lang.startsWith('ml') ? 'ml' : 'en';
     }));
   }
+  /* Screenshots: shrunk in the browser to a JPEG at most 1600px wide or high and under the server's
+     size, then sent one by one after the entry is saved. */
+  const SHOTS_MAX = 3, SHOT_CHARS = 280000;
+  let pendingShots = [];
+  async function shrink(file) {
+    if (!/^image\//.test(file.type)) throw new Error('Choose a picture (a screenshot).');
+    const img = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be read. Try another one.'); });
+    let scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    for (let i = 0; i < 6; i++) {
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.85, 0.7, 0.55]) { const url = c.toDataURL('image/jpeg', q); if (url.length - 23 <= SHOT_CHARS) return url; }
+      scale *= 0.75;
+    }
+    throw new Error('This picture is too large. Try a smaller screenshot.');
+  }
+  const shotUrl = (id, n) => `/api/student/logs/${encodeURIComponent(id)}/shots/${n}`;
+  function showPending() {
+    const box = $('shot-prev'); if (!box) return;
+    box.innerHTML = pendingShots.map((u, i) => `<span class="shot"><img src="${u}" alt="Screenshot ${i + 1}"><button type="button" class="shot-rm" data-pend-rm="${i}" aria-label="Remove screenshot ${i + 1}">×</button></span>`).join('');
+    box.querySelectorAll('[data-pend-rm]').forEach(b => b.addEventListener('click', () => { pendingShots.splice(Number(b.dataset.pendRm), 1); showPending(); }));
+  }
+  async function takeShots(files) {
+    for (const f of files) {
+      if (pendingShots.length >= SHOTS_MAX) { toast(`${SHOTS_MAX} screenshots at most.`, true); break; }
+      try { pendingShots.push(await shrink(f)); } catch (e) { toast(e.message, true); }
+    }
+    showPending();
+  }
   function logEntry(L, e) {
     const [first, ...rest] = L.fields, st = e.status || 'new', f = e.fields || {};
     const tone = { new: '', confirmed: 'wine', fixed: 'ok', used: 'ok', done: 'ok', reviewed: 'ok', shortlisted: 'wine', wont_fix: 'bad', duplicate: 'bad', skip: 'bad' }[st] || '';
@@ -543,6 +574,8 @@
       <span class="sub">${esc(fmtDate(e.date))}${e.spoken ? ' · spoken' : ''}</span>
       <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}
       ${e.english ? `<dt>In English</dt><dd><b>${esc(e.english.title)}</b>\n${esc(e.english.detail)}</dd>` : ''}</dl>
+      ${L.kind === 'suggestion' ? '' : `<div class="shots">${(e.shots || []).map(x => `<span class="shot"><a href="${shotUrl(e.id, x.n)}" target="_blank" rel="noopener"><img src="${shotUrl(e.id, x.n)}" alt="Screenshot ${x.n}" loading="lazy"></a><button type="button" class="shot-rm" data-shot-rm="${esc(e.id)}:${x.n}" aria-label="Remove screenshot ${x.n}">×</button></span>`).join('')}
+        ${(e.shots || []).length < SHOTS_MAX ? `<label class="linkbtn shot-more"><input type="file" accept="image/*" data-shot-add="${esc(e.id)}" hidden>Add screenshot</label>` : ''}</div>`}
       ${e.admin_note ? `<p class="note admin-note"><b>From the team:</b> ${nl(e.admin_note)}</p>` : ''}</article>`;
   }
 
@@ -859,11 +892,30 @@
       ['reading-back', 'reading-back-2'].forEach(id => $(id)?.addEventListener('click', () => { readingOpen = null; render(); scrollTo(0, 0); }));
     },
     log() {
-      $('log-form').addEventListener('submit', e => {
+      const form = $('log-form');
+      showPending();
+      $('shot-file').addEventListener('change', e => { takeShots([...e.target.files]); e.target.value = ''; });
+      form.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); takeShots(files); } });
+      form.addEventListener('submit', e => {
         e.preventDefault();
         const body = Object.fromEntries(new FormData(e.target));
-        act('log', e.submitter, async () => { const r = await api('/api/student/logs', body); D.logs.unshift(r.entry); render(); }, 'Saved. Thank you!');
+        act('log', e.submitter, async () => {
+          let { entry } = await api('/api/student/logs', body), failed = 0;
+          for (const image of pendingShots) { try { entry = (await api(`/api/student/logs/${entry.id}/shots`, { image })).entry; } catch { failed++; } }
+          pendingShots = []; D.logs.unshift(entry); render();
+          if (failed) toast(`Saved, but ${failed} screenshot${failed === 1 ? '' : 's'} could not be sent. Add ${failed === 1 ? 'it' : 'them'} again below.`, true);
+        }, 'Saved. Thank you!');
       });
+      const put = entry => { const i = D.logs.findIndex(x => x.id === entry.id); if (i >= 0) D.logs[i] = entry; render(); };
+      document.querySelectorAll('[data-shot-add]').forEach(inp => inp.addEventListener('change', () => {
+        const f = inp.files[0]; if (!f) return;
+        act(`shot-${inp.dataset.shotAdd}`, null, async () => put((await api(`/api/student/logs/${inp.dataset.shotAdd}/shots`, { image: await shrink(f) })).entry), 'Screenshot added.');
+      }));
+      document.querySelectorAll('[data-shot-rm]').forEach(b => b.addEventListener('click', () => {
+        if (!confirm('Remove this screenshot?')) return;
+        const [id, n] = b.dataset.shotRm.split(':');
+        act(`shot-${id}`, b, async () => put((await api(`/api/student/logs/${id}/shots/${n}/delete`, {})).entry), 'Screenshot removed.');
+      }));
     },
     ask() {
       const box = $('ask-chat'); if (box) box.scrollTop = box.scrollHeight;

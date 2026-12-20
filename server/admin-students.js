@@ -12,7 +12,7 @@ import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PA
 import { VIDEOS } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
+  getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
@@ -144,6 +144,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     return { task: await editTask(s.id, req.params.tid, req.body || {}) };
   }));
 
+  app.get('/api/admin/students/:id/logs/:lid/shots/:n', needAdmin, wrap(async (req, res) => { const s = await student(req); sendShot(res, await getShot(s.id, req.params.lid, req.params.n)); }));
   app.post('/api/admin/students/:id/logs/:lid', needAdmin, send(async req => {
     const s = await student(req), l = await getLog(s.id, req.params.lid);
     if (!l) fail(404, 'Entry not found.');

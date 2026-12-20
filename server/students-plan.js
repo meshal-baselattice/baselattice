@@ -92,7 +92,7 @@ export const TRACKS = {
         f('actual', 'What happened instead', 'long', { required: true, max: 1500 }),
         f('severity', 'How bad is it', 'choice', { choices: { low: 'Low · cosmetic', medium: 'Medium · annoying', high: 'High · blocks a task', blocker: 'Blocker · cannot continue' }, required: true }),
         f('device', 'Browser and device', 'text', { max: 160 }),
-        f('evidence', 'Screenshot or recording link', 'text', { max: 500 }),
+        f('evidence', 'Recording or other link', 'text', { max: 500 }),
       ],
       statuses: { new: 'New', confirmed: 'Confirmed', fixed: 'Fixed', wont_fix: 'Won’t fix', duplicate: 'Duplicate' },
     },
