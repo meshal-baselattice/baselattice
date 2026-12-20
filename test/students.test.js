@@ -25,10 +25,10 @@ function client(ua = MAC, ip = '198.51.100.20') {
     return { status: r.status, body: await r.json().catch(() => null) };
   };
 }
-const today = localDate();
-const later = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+const today = localDate(new Date(), 'Asia/Kolkata'); // students without a pay country work in India time
+const later = new Date(Date.parse(`${today}T12:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10); // one week at most
 
-test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
+test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
   const a = client();
   assert.equal((await a('/api/admin/students')).status, 401, 'admin only');
   await adminLogin(a);
@@ -48,22 +48,29 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal(again.student.id, id);
   const token2 = new URL(again.link).searchParams.get('invite');
 
-  // Desktop only: a phone is refused before anything else.
+  // Mobile first: a phone opens the portal too.
   const phone = client(IPHONE, '198.51.100.21');
-  const refused = await phone(`/api/student/invite?token=${token2}`);
-  assert.equal(refused.status, 400);
-  assert.equal(refused.body.code, 'desktop_only');
+  assert.equal((await phone(`/api/student/invite?token=${token2}`)).status, 200);
 
   const s = client(MAC, '198.51.100.22');
   assert.equal((await s(`/api/student/invite?token=${token}`)).status, 404, 'the replaced link no longer works');
   const look = (await s(`/api/student/invite?token=${token2}`)).body;
   assert.equal(look.email, 'sam@example.com');
-  assert.equal(look.start_time, '10:00', 'the day runs 10:00–18:00');
+  assert.equal(look.start_time, '10:00', 'the day runs 10:00–17:00');
+  assert.equal(look.end_time, '17:00');
+  assert.equal(look.zone, 'India time');
 
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short' })).status, 400);
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: later, end_date: today, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 400, 'end before join');
-  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short', accept_terms: true })).status, 400);
+  assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   assert.equal((await client(MAC, '198.51.100.23')(`/api/student/invite?token=${token2}`)).status, 404, 'single use');
+  // Locked: the dates are the admin's (the next Monday to Friday) and the hours 10–5, whatever the student sends.
+  const st = await import('../server/students.js');
+  const me0 = (await s('/api/student/me')).body.student;
+  assert.equal(me0.join_date, st.nextMonday('Asia/Kolkata'));
+  assert.equal(me0.end_date, st.endOf(me0.join_date));
+  assert.deepEqual([me0.start_time, me0.end_time], ['10:00', '17:00']);
+  assert.equal((await s('/api/student/profile', { join_date: '2030-01-07', start_time: '08:00' })).body.student.join_date, me0.join_date, 'a student cannot change the dates');
+  await st.updateStudent(id, { join_date: today, end_date: later }); // the rest runs as if the week started today
 
   let me = (await s('/api/student/me')).body;
   assert.equal(me.student.join_date, today);
@@ -148,7 +155,7 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
 
   // Week intention.
   assert.equal((await s('/api/student/profile', { week: 1, intention: 'Find 10 real bugs' })).body.student.intentions[1], 'Find 10 real bugs');
-  assert.equal((await s('/api/student/profile', { end_date: '2000-01-01' })).status, 400, 'checked against the stored joining date');
+  assert.equal((await s('/api/student/profile', { end_date: '2000-01-01' })).body.student.end_date, later, 'a student cannot change the dates');
 
   // Admin sees it all and can steer.
   const list = (await a('/api/admin/students')).body;
@@ -162,20 +169,51 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal(detail.logs[0].fields.title, 'Start button does nothing');
   assert.equal(detail.days[0].standup.summary.blockers, 'None');
   assert.equal((await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'confirmed', admin_note: 'Repro on Chrome' })).body.entry.status, 'confirmed');
+  // The student is told once: the entry carries team_update_at until they have seen it.
+  let mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_update_at && !mine.team_seen_at, 'a team update waits to be shown');
+  assert.equal((await s('/api/student/team-seen', { items: [{ kind: 'log', id: bug.id }, { kind: 'log', id: 'nosuchentry1' }, { kind: 'task', id: bug.id }] })).status, 200);
+  mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_seen_at >= mine.team_update_at, 'seen');
+  const stamp = mine.team_update_at;
+  await new Promise(r => setTimeout(r, 5));
+  await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'confirmed', admin_note: 'Repro on Chrome' });
+  assert.equal((await s('/api/student/me')).body.logs.find(e => e.id === bug.id).team_update_at, stamp, 'saving the same status and note again is not news');
+  await a(`/api/admin/students/${id}/logs/${bug.id}`, { status: 'fixed', admin_note: 'Fixed. Reload and try again.' });
+  mine = (await s('/api/student/me')).body.logs.find(e => e.id === bug.id);
+  assert.ok(mine.team_update_at > mine.team_seen_at, 'a new status is news again');
   const t = (await a(`/api/admin/students/${id}/tasks`, { title: 'Test the invite email', day: 2 })).body.task;
   assert.equal(t.source, 'admin');
   assert.equal((await a(`/api/admin/students/${id}`, { track: 'tech' })).body.student.track, 'tech');
-  assert.equal((await a(`/api/admin/students/${id}/resend`, {})).status, 409, 'already set up');
+  // Set up already: Resend gives a link to choose a new password (forgot it, or set up on another device).
+  const rs = (await a(`/api/admin/students/${id}/resend`, {})).body;
+  assert.ok(rs.reset && rs.link.includes('?reset='));
+  const resetToken = new URL(rs.link).searchParams.get('reset');
+  const other = client(MAC, '198.51.100.30');
+  assert.equal((await other('/api/student/reset?token=nope')).status, 404);
+  assert.equal((await other(`/api/student/reset?token=${resetToken}`)).body.email, 'sam@example.com');
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'short' })).status, 400);
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'a-new-long-password' })).status, 200);
+  assert.equal((await other('/api/student/me')).status, 200, 'signed in with the new password');
+  assert.equal((await s('/api/student/me')).status, 401, 'signed out on the other device');
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'another-long-password' })).status, 404, 'the link works once');
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-new-long-password' })).status, 200);
+  assert.equal((await s('/api/student/me')).body.logs.length >= 1, true, 'the work is all still there');
+  assert.equal((await s('/api/student/me')).body.student.reset_hash, undefined);
+  // Forgot password from the sign-in page: the same answer for any email.
+  const f1 = await other('/api/student/forgot', { email: 'sam@example.com' }), f2 = await other('/api/student/forgot', { email: 'nobody@example.com' });
+  assert.deepEqual([f1.status, f2.status, f1.body.message], [200, 200, f2.body.message]);
+  assert.equal((await other('/api/student/forgot', { email: 'nope' })).status, 400);
 
   // Sign out and back in; ending access signs the student out everywhere.
   await s('/api/student/logout', {});
   assert.equal((await s('/api/student/me')).status, 401);
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'wrong-password' })).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-new-long-password', accept_terms: true })).status, 200);
   assert.equal((await s('/api/student/me')).status, 200);
   await a(`/api/admin/students/${id}`, { status: 'ended' });
   assert.equal((await s('/api/student/me')).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password' })).status, 400);
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-new-long-password', accept_terms: true })).status, 400);
 });
 
 test('students: Rodo gives the next task once every task up to today is ticked', async () => {
@@ -183,7 +221,7 @@ test('students: Rodo gives the next task once every task up to today is ticked',
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'dev@example.com', name: 'Dev', track: 'tech' })).body;
   const s = client(MAC, '198.51.100.61');
-  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Dev', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   let me = (await s('/api/student/me')).body;
   assert.equal(me.track.role, 'Software Engineer Intern');
   assert.equal(me.videos.length, 23, 'core videos, the tech training video and the 10 tech lessons');
@@ -209,9 +247,11 @@ test('students: Rodo gives the next task once every task up to today is ticked',
 });
 
 test('students: offer letter on setup, end-of-day thanks, completion with certificate and contribution report', async () => {
-  const { offerFor, workingDays, readDocToken } = await import('../server/students-docs.js');
+  const { offerFor, workingDays, readDocToken, docToken } = await import('../server/students-docs.js');
   // Pay: the area's rate for an 8-hour day, divided by 8, times the student's own hours and working days.
   assert.equal(workingDays('2027-01-04', '2027-01-15'), 10, 'two working weeks');
+  assert.equal(workingDays('2027-01-03', '2027-01-08'), 6, 'joining on a Sunday: Sunday to Friday is 6 working days');
+  assert.equal(workingDays('2027-01-04', '2027-01-08'), 5, 'Monday to Friday');
   const o = offerFor({ track: 'tech', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 });
   assert.equal(o.role, 'Software Engineer Intern');
   assert.equal(o.hourly_rate, 250);
@@ -227,9 +267,12 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   const inv = (await a('/api/admin/students/invite', { email: 'lina@example.com', name: 'Lina Rao', track: 'content' })).body;
   const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
   assert.equal((await a(`/api/admin/students/${id}/offer`, {})).status, 409, 'no offer before setup');
+  const early = await client(MAC, '198.51.100.49')(`/api/student/doc/${encodeURIComponent(docToken(id, 'offer'))}`);
+  assert.equal(early.status, 404, 'no offer letter page before setup');
+  assert.match(early.body.error, /once the invite is opened/);
 
   const s = client(MAC, '198.51.100.41');
-  assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   const me = (await s('/api/student/me')).body;
   assert.equal(me.student.offer.role, 'AI Content Creator Intern');
   assert.equal(me.student.offer.hourly_rate, 150);
@@ -320,13 +363,14 @@ test('students: pay in the student\'s own country and currency, set by the admin
 
   const s = client(MAC, '198.51.100.61');
   const token = new URL(inv.link).searchParams.get('invite');
-  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-08', start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true })).status, 200);
   const me = (await s('/api/student/me')).body;
   const o = me.student.offer, lunch = o.lunch_minutes;
   assert.equal(o.currency, 'AED');
   assert.equal(o.hourly_rate, 50);
   assert.equal(o.day_rate, 400);
-  assert.equal(o.estimated_total, Math.round(50 * ((510 - lunch) / 60) * 10));
+  assert.equal(o.estimated_total, 50 * 6 * 5, '₹/AED 50 an hour × 6 hours × Monday to Friday');
+  assert.equal(lunch, 60);
   const doc = (await s(`/api/student/doc/${encodeURIComponent(new URL(me.documents[0].link).searchParams.get('doc'))}`)).body.document;
   assert.match(doc.offer.money.hourly_rate, /^AED\s50$/);
   assert.match(doc.offer.money.day_rate, /^AED\s400$/);
@@ -358,7 +402,7 @@ test('students: the admin deletes a student and everything stored for them', asy
   const inv = (await a('/api/admin/students/invite', { email: 'Del@Example.com', name: 'Del', track: 'tech' })).body;
   const id = inv.student.id;
   const s = client(MAC, '198.51.100.71');
-  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' });
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Del', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true });
   await s('/api/student/clock', { action: 'in' });
   assert.equal((await s('/api/student/logs', { title: 'A note', details: 'Something learned' })).status, 200);
   assert.equal((await s('/api/student/me')).status, 200);
@@ -378,7 +422,7 @@ test('students: the admin deletes a student and everything stored for them', asy
   assert.deepEqual((await a(`/api/admin/students/${id}`, { confirm: ' del@EXAMPLE.com ' }, 'DELETE')).body, { ok: true });
 
   assert.equal((await s('/api/student/me')).status, 401, 'the open session stops working');
-  assert.equal((await s('/api/student/login', { email: 'del@example.com', password: 'a-long-password' })).status, 401);
+  assert.equal((await s('/api/student/login', { email: 'del@example.com', password: 'a-long-password', accept_terms: true })).status, 401);
   assert.equal((await s(`/api/student/doc/${encodeURIComponent(new URL(offerLink).searchParams.get('doc'))}`)).status, 404, 'documents are gone');
   assert.equal((await a(`/api/admin/students/${id}`)).status, 404);
   assert.equal((await a(`/api/admin/students/${id}`, { confirm: 'del@example.com' }, 'DELETE')).status, 404, 'already deleted');
@@ -399,7 +443,7 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'biz@example.com', name: 'Bea', track: 'qa' })).body;
   const s = client(MAC, '198.51.100.61');
-  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Bea', join_date: today, end_date: later, start_time: '10:00', end_time: '18:00', password: 'a-long-password', accept_terms: true })).status, 200);
 
   let me = (await s('/api/student/me')).body;
   assert.deepEqual(me.businesses, []);
@@ -420,7 +464,270 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   assert.equal(me.businesses.length, 1);
   assert.equal(me.businesses[0].started, false);
   await s('/api/student/businesses', { name: 'Two' });
-  await s('/api/student/businesses', { name: 'Three' });
-  assert.equal((await s('/api/student/businesses', { name: 'Four' })).status, 429, 'at most 3 a day');
+  const third = await s('/api/student/businesses', { name: 'Three' });
+  assert.equal(third.status, 429, 'at most 2 a day');
+  assert.match(third.body.error, /2 test businesses today/);
+  assert.equal((await s('/api/student/me')).body.business_limit, 2);
   assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
+});
+
+test('students: Monday to Friday, locked; the joining day counts; hours count 10:00–13:00 and 14:00–17:00', async () => {
+  const st = await import('../server/students.js');
+  const mon = st.nextMonday('Asia/Kolkata');
+  assert.equal(new Date(`${mon}T12:00:00Z`).getUTCDay(), 1);
+  assert.equal(st.endOf('2027-01-04'), '2027-01-08', 'Monday to Friday');
+  assert.throws(() => st.readProfile({ join_date: '2030-01-08' }, { required: false, dates: true }), /starts on a Monday/, 'a Tuesday is refused');
+  assert.throws(() => st.readProfile({ join_date: '2020-01-06' }, { required: false, dates: true }), /this week/, 'a past Monday is refused');
+  assert.deepEqual(st.readProfile({ join_date: '2030-01-07' }, { required: false, dates: true }), { join_date: '2030-01-07', end_date: '2030-01-11', start_time: '10:00', end_time: '17:00', lunch_minutes: 60 });
+  assert.deepEqual(st.readProfile({ join_date: '2030-01-07', end_date: '2030-02-01', start_time: '08:00', name: 'X' }, { required: false }), { name: 'X' }, 'only the admin sets dates; nobody sets hours');
+  // Hanan's Sunday-to-Friday week (set up before) stays as it is.
+  const old = { join_date: '2026-12-20', end_date: '2026-12-25' };
+  assert.deepEqual(st.readProfile({ ...old, name: 'H' }, { required: false, current: old, dates: true }), { name: 'H' });
+  assert.equal(st.programmeDay('2026-12-20', '2026-12-25'), 6, 'Sunday to Friday is 6 working days');
+  // Joining on Sunday 3 Jan 2027: Sunday is day 1, Monday day 2.
+  assert.equal(st.programmeDay('2027-01-03', '2027-01-03'), 1);
+  assert.equal(st.programmeDay('2027-01-03', '2027-01-04'), 2);
+  assert.equal(st.dateOfDay('2027-01-03', 6), '2027-01-08');
+  // Blocks: 10–13 and 14–17 by default.
+  assert.deepEqual(st.workBlocks(), [['10:00', '13:00'], ['14:00', '17:00']]);
+  assert.deepEqual(st.workBlocks('09:00', '12:00'), [['09:00', '12:00']]);
+  const at = t => new Date(Date.parse(`2027-01-04T${t}:00+04:00`)).toISOString(); // UAE time
+  const blocks = st.workBlocks();
+  const day = (o) => st.dayHours({ date: '2027-01-04', blocks, ...o }).worked_minutes;
+  assert.equal(day({ clock_in: at('10:00'), lunch_out: at('13:00'), lunch_in: at('14:00'), clock_out: at('17:00') }), 360, '3 + 3 hours');
+  assert.equal(day({ clock_in: at('09:00'), clock_out: at('18:30') }), 360, 'time outside the blocks and the lunch hour does not count');
+  assert.equal(day({ clock_in: at('10:30'), lunch_out: at('12:30'), lunch_in: at('14:15'), clock_out: at('16:00') }), 120 + 105, 'late in, long lunch, early out');
+  assert.equal(st.dayHours({ date: '2027-01-04', clock_in: at('09:00'), clock_out: at('18:00') }).worked_minutes, 540, 'older days without blocks keep the plain count');
+});
+
+test('students: any student adds a suggestion with a title', async () => {
+  const a = client(MAC, '198.51.100.80');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'sug@example.com', name: 'Sug', track: 'tech' })).body;
+  const s = client(MAC, '198.51.100.81');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Sug', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password', accept_terms: true })).status, 200);
+  assert.equal((await s('/api/student/suggestions', { part: 'students', detail: 'no title' })).status, 400, 'a title is needed');
+  assert.equal((await s('/api/student/suggestions', { title: 'x', detail: 'y' })).status, 400, 'which part is needed');
+  assert.equal((await s('/api/student/suggestions', { title: 'x', part: 'nowhere', detail: 'y' })).status, 400, 'a known part');
+  const e = (await s('/api/student/suggestions', { title: 'A dark mode for the portal', part: 'students', detail: 'Easier on the eyes at night.', spoken: 'en' })).body.entry;
+  assert.equal(e.fields.part, 'students');
+  assert.equal(e.spoken, 'en');
+  assert.equal(e.english, undefined, 'English needs no translation');
+  const ml = (await s('/api/student/suggestions', { title: 'ഡാർക്ക് മോഡ്', part: 'mobile', detail: 'രാത്രിയിൽ കണ്ണിന് എളുപ്പം', spoken: 'ml' })).body.entry;
+  assert.equal(ml.fields.title, 'ഡാർക്ക് മോഡ്', 'the student\'s own words are kept');
+  assert.match(ml.english.title, /ഡാർക്ക്/, 'and an English version is added (canned AI here)');
+  assert.equal(e.kind, 'suggestion');
+  assert.equal(e.status, 'new');
+  const me = (await s('/api/student/me')).body;
+  assert.equal(me.suggestions.length, 2);
+  assert.equal(me.suggestions[1].fields.title, 'A dark mode for the portal');
+  assert.equal(me.logs.length, 0, 'suggestions are apart from the area log');
+  assert.equal(me.suggest.label, 'Suggestions');
+});
+
+test('students: the internship letter is from the founder personally, and the terms are accepted at setup', async () => {
+  const a = client(MAC, '198.51.100.95');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'terms@example.com', name: 'Tara', track: 'qa' })).body;
+  const token = new URL(inv.link).searchParams.get('invite'), s = client(MAC, '198.51.100.96');
+  const look = (await s(`/api/student/invite?token=${token}`)).body;
+  assert.ok(look.terms.some(t => /not a job/.test(t)), 'the setup page shows the terms');
+  const body = { token, name: 'Tara', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password' };
+  const no = await s('/api/student/setup', body);
+  assert.equal(no.status, 400, 'no setup without accepting the terms');
+  assert.match(no.body.error, /internship terms/);
+  assert.equal((await s('/api/student/setup', { ...body, accept_terms: true })).status, 200);
+  const me = (await s('/api/student/me')).body;
+  assert.equal(me.documents[0].label, 'Internship letter');
+  const { docToken } = await import('../server/students-docs.js');
+  const doc = (await s(`/api/student/doc/${encodeURIComponent(docToken(inv.student.id, 'offer'))}`)).body.document;
+  assert.equal(doc.signer.title, 'Founder, BaseLattice');
+  assert.match(doc.issuer_status, /not yet a registered company/);
+  assert.ok(doc.accepted.at && doc.accepted.version, 'when the terms were accepted, and which version');
+  assert.ok(doc.terms.some(t => /not a job/.test(t)) && doc.terms.some(t => /within 7 days/.test(t)));
+  assert.ok(!doc.terms.some(t => /court|sue|legal action/i.test(t)), 'the terms take away no one\'s rights');
+  assert.equal((await s('/api/student/terms', {})).status, 400, 'accepting needs a tick');
+  const again = (await s('/api/student/terms', { accept: true })).body.student;
+  assert.ok(again.terms_accepted_at, 'accepting again keeps the first time');
+  assert.ok((await s('/api/student/me')).body.terms.length >= 10);
+});
+
+test('students: the welcome email waits for 9:55 am on the first Monday, in the student\'s time, and goes once', async () => {
+  const st = await import('../server/students.js');
+  const a = client(MAC, '198.51.100.97');
+  await adminLogin(a);
+  const mon = '2030-01-07'; // a Monday, far ahead
+  assert.equal((await a('/api/admin/students/invite', { email: 'tue@example.com', track: 'qa', join_date: '2030-01-08' })).status, 400, 'a Tuesday is refused');
+  const inv = (await a('/api/admin/students/invite', { email: 'mon@example.com', name: 'Mona', track: 'qa', join_date: mon })).body;
+  assert.equal(inv.student.join_date, mon);
+  assert.equal(inv.student.end_date, '2030-01-11', 'to Friday');
+  assert.equal(inv.scheduled_for, '2030-01-07T04:25:00.000Z', '9:55 am India time');
+  assert.equal(inv.student.delivery.sent, false);
+  assert.ok(inv.link, 'the admin can still copy the link');
+  await st.sendDueStudentMail(Date.parse('2030-01-07T04:20:00Z'));
+  assert.ok((await st.getStudent(inv.student.id)).invite_pending, 'not before 9:55');
+  const due = Date.parse('2030-01-07T04:26:00Z');
+  await st.sendDueStudentMail(due);
+  const row = await st.getStudent(inv.student.id);
+  assert.equal(row.invite_pending, undefined, 'sent at 9:55, and the stored link is dropped');
+  assert.equal(row.invite_claim, 1);
+  assert.equal((await st.sendDueStudentMail(due)).sent, 0, 'never twice');
+  // The UAE: 9:55 am Dubai time.
+  const ae = (await a('/api/admin/students/invite', { email: 'dxb@example.com', track: 'qa', join_date: mon, country: 'AE', hourly_rate: 40 })).body;
+  assert.equal(ae.scheduled_for, '2030-01-07T05:55:00.000Z');
+});
+
+test('admin: one Suggestions list across students, with status and a note back', async () => {
+  const a = client(MAC, '198.51.100.90');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'idea@example.com', name: 'Idea Person', track: 'content' })).body;
+  const s = client(MAC, '198.51.100.91');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Idea Person', password: 'a-long-password', accept_terms: true });
+  const e = (await s('/api/student/suggestions', { title: 'ഡാർക്ക് മോഡ്', part: 'website', detail: 'രാത്രിയിൽ', spoken: 'ml' })).body.entry;
+  assert.equal((await client(MAC, '198.51.100.92')('/api/admin/suggestions')).status, 401, 'admins only');
+  const list = (await a('/api/admin/suggestions')).body;
+  const row = list.suggestions.find(x => x.id === e.id);
+  assert.equal(row.student.name, 'Idea Person');
+  assert.equal(row.fields.part, 'website');
+  assert.ok(row.english, 'the English version comes with it');
+  assert.equal(list.def.statuses.planned, 'Planned');
+  const url = `/api/admin/students/${inv.student.id}/suggestions/${e.id}`;
+  assert.equal((await a(url, { status: 'nope' })).status, 400);
+  assert.equal((await a(url, { status: 'planned', admin_note: 'Good idea, next month.' })).body.entry.status, 'planned');
+  const mine = (await s('/api/student/me')).body.suggestions[0];
+  assert.equal(mine.status, 'planned');
+  assert.equal(mine.admin_note, 'Good idea, next month.', 'the student sees the note');
+  // A reply from the team pops up once for the student.
+  assert.ok(mine.team_update_at && !mine.team_seen_at);
+});
+
+test('students: Ask Rodo answers in chats, within a budget the admin sets', async () => {
+  const st = await import('../server/students.js');
+  const a = client(MAC, '198.51.100.120');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'ask@example.com', name: 'Asha', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.121');
+  assert.equal((await s('/api/student/ask', { message: 'hi' })).status, 401, 'students only');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Asha', password: 'a-long-password', accept_terms: true });
+  const me = (await s('/api/student/me')).body;
+  assert.deepEqual([me.ask.budget_usd, me.ask.spent_usd, me.ask.open, me.ask.chats.length], [5, 0, true, 0], '$5 by default');
+  assert.equal((await s('/api/student/ask', { message: '  ' })).status, 400);
+  const r1 = (await s('/api/student/ask', { message: 'How do I write a good bug report?' })).body;
+  assert.equal(r1.chat.title, 'How do I write a good bug report?');
+  assert.equal(r1.chat.messages.length, 2);
+  assert.equal(r1.chat.messages[1].role, 'assistant');
+  const r2 = (await s('/api/student/ask', { chat_id: r1.chat.id, message: 'And what is severity?' })).body;
+  assert.equal(r2.chat.id, r1.chat.id, 'the same chat goes on');
+  assert.equal(r2.chat.messages.length, 4);
+  assert.equal((await s('/api/student/ask', { chat_id: 'nosuchchat1', message: 'x' })).status, 404);
+  assert.equal((await s(`/api/student/ask/${r1.chat.id}`)).body.chat.messages.length, 4);
+  assert.equal((await s('/api/student/me')).body.ask.chats[0].questions, 2);
+  // Spent: Ask Rodo stops, and says why.
+  await st.updateStudent(inv.student.id, { ask_spent_usd: 5.01 });
+  const over = await s('/api/student/ask', { message: 'one more?' });
+  assert.equal(over.status, 402);
+  assert.match(over.body.error, /used your Rodo budget/);
+  assert.equal(over.body.budget.open, false);
+  // The admin sees the spend and gives more.
+  const url = `/api/admin/students/${inv.student.id}`;
+  const d = (await a(url)).body;
+  assert.equal(d.ask.spent_usd, 5.01);
+  assert.equal(d.ask.chats[0].questions, 2);
+  assert.equal(d.ask.chats[0].messages, undefined, 'the admin sees titles, not the chats');
+  assert.equal((await a(url, { ask_budget_usd: 51 })).status, 400);
+  assert.equal((await a(url, { ask_budget_usd: 'x' })).status, 400);
+  assert.equal((await a(url, { ask_budget_usd: 10 })).body.student.ask_budget_usd, 10);
+  assert.equal((await s('/api/student/ask', { message: 'one more?' })).status, 200);
+  assert.equal((await s('/api/student/me')).body.ask.left_usd, 4.99);
+  // A chat can be deleted.
+  await s(`/api/student/ask/${r1.chat.id}/delete`, {});
+  assert.equal((await s(`/api/student/ask/${r1.chat.id}`)).status, 404);
+});
+
+test('students: Ask Rodo counts the real cost of each answer', async () => {
+  const st = await import('../server/students.js');
+  const ai = await import('../server/ai.js');
+  assert.equal(typeof st.askState, 'function');
+  assert.deepEqual(st.askState({ ask_spent_usd: 1.234 }), { budget_usd: 5, spent_usd: 1.23, left_usd: 3.77, open: true });
+  assert.deepEqual(st.askState({ ask_budget_usd: 0 }), { budget_usd: 0, spent_usd: 0, left_usd: 0, open: false }, 'a $0 budget turns Ask Rodo off');
+  assert.ok(ai.assistantCall);
+});
+
+test('students: screenshots on a bug: pictures only, 3 at most, seen only by the student and admins', async () => {
+  const a = client(MAC, '198.51.100.130');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'shots@example.com', name: 'Shabna', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.131');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Shabna', password: 'a-long-password', accept_terms: true });
+  const bug = (await s('/api/student/logs', { title: 'Save does nothing', where: 'Workspace', steps: '1. Press Save', expected: 'Saved', actual: 'Nothing', severity: 'high' })).body.entry;
+  assert.ok(bug?.id, 'the bug is saved');
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')}`;
+  const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).toString('base64')}`;
+  const url = `/api/student/logs/${bug.id}/shots`;
+  assert.equal((await s(url, { image: 'data:text/html;base64,PGgxPg==' })).status, 400, 'not a picture type');
+  assert.equal((await s(url, { image: `data:image/png;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}` })).status, 400, 'checked by its first bytes');
+  assert.equal((await s(url, { image: `data:image/jpeg;base64,${'A'.repeat(280004)}` })).status, 413);
+  let e = (await s(url, { image: jpeg })).body.entry;
+  assert.deepEqual(e.shots.map(x => x.n), [1]);
+  await s(url, { image: png });
+  e = (await s(url, { image: jpeg })).body.entry;
+  assert.deepEqual(e.shots.map(x => x.type), ['image/jpeg', 'image/png', 'image/jpeg']);
+  assert.equal((await s(url, { image: jpeg })).status, 409, '3 at most');
+  // The picture itself, as a picture.
+  assert.equal((await fetch(`${base}/api/student/logs/${bug.id}/shots/2`)).status, 401, 'signed in only');
+  const me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.logs.find(x => x.id === bug.id).shots.map(x => x.n), [1, 2, 3]);
+  // Another student cannot see it, the admin can.
+  const other = client(MAC, '198.51.100.132');
+  const inv2 = (await a('/api/admin/students/invite', { email: 'shots2@example.com', track: 'qa' })).body;
+  await other('/api/student/setup', { token: new URL(inv2.link).searchParams.get('invite'), name: 'Other', password: 'a-long-password', accept_terms: true });
+  assert.equal((await other(`/api/student/logs/${bug.id}/shots/1`)).status, 404);
+  assert.equal((await other(url, { image: jpeg })).status, 404, 'nor add to it');
+  const adminShot = await a(`/api/admin/students/${inv.student.id}/logs/${bug.id}/shots/2`);
+  assert.equal(adminShot.status, 200);
+  // Removing one frees its place.
+  e = (await s(`/api/student/logs/${bug.id}/shots/2/delete`, {})).body.entry;
+  assert.deepEqual(e.shots.map(x => x.n), [1, 3]);
+  assert.equal((await s(`/api/student/logs/${bug.id}/shots/2`)).status, 404);
+  assert.deepEqual((await s(url, { image: png })).body.entry.shots.map(x => x.n), [1, 2, 3]);
+});
+
+test('students: a message from the team reaches every open portal without a refresh, once', async () => {
+  const a = client(MAC, '198.51.100.140');
+  await adminLogin(a);
+  const mk = async (email, name, ip) => {
+    const inv = (await a('/api/admin/students/invite', { email, name, track: 'qa' })).body, s = client(MAC, ip);
+    await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name, password: 'a-long-password', accept_terms: true });
+    return { s, id: inv.student.id };
+  };
+  const one = await mk('live1@example.com', 'Lina', '198.51.100.141'), two = await mk('live2@example.com', 'Tariq', '198.51.100.142');
+  assert.equal((await client(MAC, '198.51.100.143')('/api/admin/student-notices', { title: 'x' })).status, 401, 'admins only');
+  assert.equal((await a('/api/admin/student-notices', { title: ' ' })).status, 400);
+  assert.equal((await a('/api/admin/student-notices', { title: 'x', to: 'nosuchstudent1' })).status, 400);
+  const all = (await a('/api/admin/student-notices', { title: 'Oh oh, please wait', body: 'Could you please check your WhatsApp?', hours: '1h' })).body.notice;
+  assert.equal(all.to, 'all');
+  assert.ok(Date.parse(all.expires_at) - Date.parse(all.created_at) === 3600e3, 'live for an hour');
+  const only = (await a('/api/admin/student-notices', { title: 'Lina, a quick call?', to: one.id })).body.notice;
+  // Each portal's next check gets what is new for that student.
+  const p1 = (await one.s('/api/student/pulse')).body.notices.map(n => n.title);
+  assert.ok(p1.includes('Oh oh, please wait') && p1.includes('Lina, a quick call?'));
+  const p2 = (await two.s('/api/student/pulse')).body.notices.map(n => n.title);
+  assert.ok(p2.includes('Oh oh, please wait') && !p2.includes('Lina, a quick call?'), 'a message for one student goes only to them');
+  // Seen once: it does not come back, and it is counted once.
+  await one.s(`/api/student/notices/${all.id}/seen`, {});
+  await one.s(`/api/student/notices/${all.id}/seen`, {});
+  assert.ok(!(await one.s('/api/student/pulse')).body.notices.some(n => n.id === all.id));
+  const list = (await a('/api/admin/student-notices')).body;
+  const row = list.notices.find(n => n.id === all.id);
+  assert.equal(row.seen, 1);
+  assert.equal(row.live, true);
+  assert.ok(row.of >= 2);
+  assert.ok(list.students.some(s => s.id === one.id));
+  // Stopped: no one gets it any more.
+  await a(`/api/admin/student-notices/${only.id}/end`, {});
+  assert.ok(!(await one.s('/api/student/pulse')).body.notices.some(n => n.id === only.id));
+  await a(`/api/admin/student-notices/${all.id}/end`, {});
+  assert.ok(!(await two.s('/api/student/pulse')).body.notices.some(n => n.id === all.id));
+  assert.equal((await a('/api/admin/student-notices/nosuchnotice1/end', {})).status, 404);
+  assert.equal((await client(MAC, '198.51.100.144')('/api/student/pulse')).status, 401);
 });

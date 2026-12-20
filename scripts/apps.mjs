@@ -24,7 +24,7 @@ export const APPS = {
   },
 };
 /* The onboarding videos for students (large files) are uploaded once with
-   scripts/upload-student-videos.mjs, not by a deploy, and no app's deploy ever removes them. */
+   scripts/upload-student-videos.mjs (which deploy:students runs first), and no deploy ever removes them. */
 export const STUDENT_MEDIA_PREFIX = 'students-media/';
 
 const owner = key => {

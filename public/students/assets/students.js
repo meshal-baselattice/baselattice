@@ -12,10 +12,10 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = s => esc(s).replace(/\n/g, '<br>');
-  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null;
+  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
-  if (document.documentElement.dataset.device === 'mobile') { $('gate').hidden = false; return; }
+  const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
 
   async function api(url, body) {
     const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -53,7 +53,9 @@
       <form id="login"><div class="field"><label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required></div>
       <p class="err" id="l-err" hidden></p><button class="btn wine block" type="submit">Sign in</button></form>
-      <p class="sub" style="margin-top:16px">First time here? Open the invite link from your email. Lost it? Ask the BaseLattice team for a new one.</p>`);
+      <p class="sub" style="margin-top:16px"><a href="#" id="l-forgot">Forgot your password?</a></p>
+      <p class="sub">First time here? Open the invite link from your email. Lost it? Ask the BaseLattice team for a new one.</p>`);
+    $('l-forgot').addEventListener('click', e => { e.preventDefault(); showForgot($('l-email').value); });
     $('login').addEventListener('submit', async e => {
       e.preventDefault();
       const btn = e.submitter; btn.disabled = true; $('l-err').hidden = true;
@@ -62,27 +64,64 @@
       finally { btn.disabled = false; }
     });
   }
+  /* Forgot password: we email a one-use link (one hour) to choose a new one. */
+  function showForgot(email = '') {
+    showAuth(`<h1>Forgot your password?</h1><p class="sub">Enter the email you were invited with. We’ll send you a link to choose a new password. Your work stays as it is.</p>
+      <form id="forgot"><div class="field"><label for="f-email">Email</label><input id="f-email" type="email" autocomplete="username" required value="${esc(email)}"></div>
+      <p class="err" id="f-err" hidden></p><p class="note" id="f-ok" hidden></p><button class="btn wine block" type="submit">Send me a link</button></form>
+      <p class="sub" style="margin-top:16px"><a href="#" id="f-back">Back to sign in</a></p>`);
+    $('f-back').addEventListener('click', e => { e.preventDefault(); showLogin(); });
+    $('forgot').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true; $('f-err').hidden = true;
+      try { const r = await api('/api/student/forgot', { email: $('f-email').value }); $('f-ok').textContent = r.message; $('f-ok').hidden = false; btn.textContent = 'Send it again'; }
+      catch (err) { $('f-err').textContent = err.message; $('f-err').hidden = false; }
+      finally { btn.disabled = false; }
+    });
+  }
+  async function showReset(token) {
+    let who;
+    try { who = await api(`/api/student/reset?token=${encodeURIComponent(token)}`); }
+    catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
+    showAuth(`<h1>Choose a new password</h1><p class="sub">For ${esc(who.email)}. You’ll be signed out on your other devices.</p>
+      <form id="reset"><input type="email" autocomplete="username" value="${esc(who.email)}" hidden>
+        <div class="field"><label for="r-pw">New password</label><input id="r-pw" type="password" autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="r-pw2">New password again</label><input id="r-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+        <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        <p class="err" id="r-err" hidden></p><button class="btn wine block" type="submit">Save and sign in</button></form>`);
+    $('reset').addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = m => { $('r-err').textContent = m; $('r-err').hidden = false; };
+      if ($('r-pw').value !== $('r-pw2').value) return err('The two passwords are not the same.');
+      const btn = e.submitter; btn.disabled = true; $('r-err').hidden = true;
+      try { await api('/api/student/reset', { token, password: $('r-pw').value }); history.replaceState(null, '', location.pathname); await boot(); toast('Your new password is saved.'); }
+      catch (x) { err(x.message); btn.disabled = false; }
+    });
+  }
+  /* Dates and hours are set by the BaseLattice team and locked: Monday to Friday, 10:00–17:00 in the
+     student's own time. The student only sees them. */
+  const longDay = d => d ? new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
+  const HOURS_NOTE = 'Your hours count 10:00–13:00 and 14:00–17:00: 3 + 3 = 6 hours a day. Lunch is 13:00–14:00.';
+  const weekBox = (join, end, zone) => `<div class="week-box"><p class="eyebrow">Your internship</p>
+    <dl><dt>Dates</dt><dd>${esc(longDay(join))} to ${esc(longDay(end))}</dd><dt>Hours</dt><dd>10:00 am to 5:00 pm${zone ? ` (${esc(zone)})` : ''}, lunch 1:00 to 2:00 pm</dd></dl>
+    <p class="sub">${HOURS_NOTE} The dates and hours are set by the BaseLattice team. To change them, email hello@baselattice.com.</p></div>`;
   async function showSetup(token) {
     let inv;
     try { inv = await api(`/api/student/invite?token=${encodeURIComponent(token)}`); }
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(inv.name.split(' ')[0])}` : ''}</h1>
-      <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Fill in your dates and daily hours and choose a password.</p>
+      <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Check your week, read the terms and choose a password.</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"></div>
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
-        <div class="grid2">
-          <div class="field"><label for="s-join">Joining date</label><input id="s-join" type="date" required value="${esc(inv.join_date)}"></div>
-          <div class="field"><label for="s-end">End date</label><input id="s-end" type="date" required value="${esc(inv.end_date)}"></div>
-          <div class="field"><label for="s-start">Starting time</label><input id="s-start" type="time" required value="${esc(inv.start_time)}"></div>
-          <div class="field"><label for="s-finish">Finishing time</label><input id="s-finish" type="time" required value="${esc(inv.end_time)}"></div>
-        </div>
-        <p class="note" style="margin:0 0 14px">Lunch is ${esc(inv.lunch_minutes)} minutes. You clock out for lunch and back in when you return.</p>
+        ${weekBox(inv.join_date, inv.end_date, inv.zone)}
         <div class="grid2">
           <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" autocomplete="new-password" minlength="10" required></div>
           <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
         </div>
         <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        <details class="terms" open><summary>The internship terms</summary><ol>${(inv.terms || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>
+        <label class="terms-ok"><input type="checkbox" id="s-terms" required> <span>I have read the internship terms and I accept them.</span></label>
         <p class="err" id="s-err" hidden></p>
         <button class="btn wine block" type="submit">Start the programme</button>
       </form>`);
@@ -91,9 +130,10 @@
       const err = m => { $('s-err').textContent = m; $('s-err').hidden = false; };
       $('s-err').hidden = true;
       if ($('s-pw').value !== $('s-pw2').value) return err('The two passwords are not the same.');
+      if (!$('s-terms').checked) return err('Read the internship terms and tick the box to accept them.');
       const btn = e.submitter; btn.disabled = true;
       try {
-        await api('/api/student/setup', { token, name: $('s-name').value, join_date: $('s-join').value, end_date: $('s-end').value, start_time: $('s-start').value, end_time: $('s-finish').value, password: $('s-pw').value });
+        await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value, accept_terms: true });
         history.replaceState(null, '', `${location.pathname}#onboarding`);
         await boot();
         toast('You are all set. Start with the onboarding videos.');
@@ -105,17 +145,19 @@
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', reading: '<path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    ask: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4"/><path d="M12 14.5h.01"/>',
+    suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => [['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
-      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`,
+      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
@@ -129,8 +171,115 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); }
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+
+  /* Students set up before the internship terms existed accept them once, before anything else. */
+  function askTerms() {
+    if (!D || D.student.terms_accepted_at || !(D.terms || []).length) return false;
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">Please read</p><h2 id="dialog-title">The internship terms</h2></div></div>
+      <p class="sub">We have written down the terms of your internship, so everything is clear for both of us.</p>
+      <ol class="doc-terms-list">${D.terms.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      <form id="terms-form"><label class="terms-ok"><input type="checkbox" id="t-ok" required> <span>I have read the internship terms and I accept them.</span></label>
+      <p class="err" id="t-err" hidden></p><button class="btn wine" type="submit">Accept and continue</button></form>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('terms-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true;
+      try { const r = await api('/api/student/terms', { accept: true }); D.student = r.student; $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); toast('Thank you. The terms are in your internship letter.'); }
+      catch (x) { $('t-err').textContent = x.message; $('t-err').hidden = false; btn.disabled = false; }
+    });
+    return true;
+  }
+
+  /* When the team changed the status of a bug (reel, note, suggestion) or wrote a note on it since
+     the student last looked, show it once in a pop-up. It is marked seen as soon as it shows. */
+  function teamNews() {
+    if (!D || !$('overlay').hidden) return false;
+    const unseen = e => e.team_update_at && !(e.team_seen_at >= e.team_update_at);
+    const items = [...(D.logs || []).filter(unseen).map(e => ({ e, kind: 'log', L: D.track.log, page: 'log' })),
+      ...(D.suggestions || []).filter(unseen).map(e => ({ e, kind: 'suggestion', L: D.suggest, page: 'suggestions' }))];
+    if (!items.length) return false;
+    const title = ({ e, L }) => { const f = e.fields || {}, k = L.fields[0].key; return f[k] || L.one; };
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">From the team</p><h2 id="dialog-title">${items.length === 1 ? `An update on your ${esc(items[0].L.one)}` : `${items.length} updates on your work`}</h2></div></div>
+      <div class="team-news">${items.map(x => `<div class="team-news-i"><div class="entry-h"><b>${esc(title(x))}</b>${x.L.statuses?.[x.e.status] ? `<span class="chip ${{ fixed: 'ok', done: 'ok', used: 'ok', reviewed: 'ok', planned: 'wine', confirmed: 'wine', shortlisted: 'wine', wont_fix: 'bad', duplicate: 'bad', skip: 'bad', not_now: 'bad' }[x.e.status] || ''}">${esc(x.L.statuses[x.e.status])}</span>` : ''}</div>
+        ${x.e.admin_note ? `<p class="note admin-note">${nl(x.e.admin_note)}</p>` : ''}</div>`).join('')}</div>
+      <div class="wrap-acts"><button class="btn wine" type="button" id="news-go">Open ${esc(items[0].page === 'log' ? D.track.log.label : 'Suggestions')}</button><button class="btn ghost" type="button" id="news-close">Close</button></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    const at = new Date().toISOString();
+    items.forEach(x => { x.e.team_seen_at = at; });
+    quiet(api('/api/student/team-seen', { items: items.map(x => ({ kind: x.kind, id: x.e.id })) }));
+    $('news-close').addEventListener('click', closeDialog);
+    $('news-go').addEventListener('click', () => { closeDialog(); location.hash = items[0].page; });
+    return true;
+  }
+
+  /* 4:30 pm (the end-of-day note's time): once a day, a calm note to wrap up. It shows to a student
+     who is clocked in and not yet clocked out on a working day. The words are the founder's (hard-coded). */
+  function wrapUp() {
+    if (!D?.now?.workday || !D.today?.clock_in || D.today.clock_out || minsUntil(D.rhythm.eodDue) > 0 || !$('overlay').hidden) return;
+    const key = `bl-st-wrap-${D.now.date}`;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* private mode: show it */ }
+    const first = esc((D.student.name || '').split(' ')[0] || 'there'), noteSent = !!D.today.eod?.submitted_at;
+    const friday = new Date(`${D.now.date}T12:00:00Z`).getUTCDay() === 5;
+    $('dialog').innerHTML = `<div class="wrap-up">
+      <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
+      <h2 id="dialog-title">It’s 4:30, ${first}</h2>
+      <p>Don’t rush it. Good work takes time.</p>
+      <p>${noteSent ? 'Your end-of-day note is in. Clock out when you finish' : 'Talk to Rodo about your day, then clock out'}, and we’ll see you ${friday ? 'on Monday' : 'tomorrow'}.</p>
+      <p class="wrap-praise">${first}, you’re doing a great job. Your work and effort are noticed.</p>
+      <p>We really value the time and effort you are putting into BaseLattice. Let’s grow together.</p>
+      <div class="wrap-acts"><button class="btn wine" type="button" id="wrap-go">${noteSent ? 'Clock out' : 'Talk to Rodo about today'}</button><button class="btn ghost" type="button" id="wrap-close">Close</button></div></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('wrap-close').addEventListener('click', closeDialog);
+    $('wrap-go').addEventListener('click', () => {
+      closeDialog();
+      if (page() !== 'today') { location.hash = 'today'; }
+      setTimeout(() => {
+        const target = noteSent ? document.querySelector('.clock-actions') : document.querySelector('[data-chat-form="eod"] textarea');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!noteSent) target?.focus({ preventScroll: true });
+      }, 120);
+    });
+  }
+  setInterval(wrapUp, 30e3);
+
+  /* Live, without a refresh: every minute (and when the tab is shown again) the portal asks for new
+     messages from the team and pops the first one up, and checks whether a new version of the portal
+     was deployed. A new version reloads the page by itself when nothing would be lost (no dialog open,
+     nothing typed, no screenshot waiting, not speaking); otherwise a bar offers Refresh. */
+  let shipped = null, lastPulse = 0, newVersion = false;
+  const version = () => fetch('/deployed/students.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => v?.at || null).catch(() => null);
+  version().then(v => { shipped = v; });
+  const busyTyping = () => !$('overlay').hidden || !!micRec || pendingShots.length > 0 || busy.size > 0
+    || [...document.querySelectorAll('#view textarea, #view input[type=text], #view input:not([type])')].some(el => el.value.trim() && !el.readOnly && !el.disabled)
+    || /^(input|textarea|select)$/i.test(document.activeElement?.tagName || '');
+  function offerRefresh() {
+    if ($('new-version')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div class="new-version" id="new-version" role="status"><span>A new version of the portal is ready.</span><button class="btn wine sm" type="button" id="nv-go">Refresh</button></div>`);
+    $('nv-go').addEventListener('click', () => location.reload());
+  }
+  function showNotice(n) {
+    $('dialog').innerHTML = `<div class="wrap-up notice">
+      <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
+      <p class="eyebrow">From the BaseLattice team</p>
+      <h2 id="dialog-title">${esc(n.title)}</h2>
+      ${n.body ? `<p>${nl(n.body)}</p>` : ''}
+      <div class="wrap-acts"><button class="btn wine" type="button" id="notice-ok">OK, got it</button></div></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('notice-ok').addEventListener('click', () => { quiet(api(`/api/student/notices/${encodeURIComponent(n.id)}/seen`, {})); closeDialog(); setTimeout(pulse, 400); });
+  }
+  async function pulse() {
+    if (!D || document.hidden || !$('app') || $('app').hidden) return;
+    lastPulse = Date.now();
+    const [p, v] = await Promise.all([api('/api/student/pulse').catch(e => { if (e.status === 401) showLogin('Your session ended. Sign in again.'); return null; }), version()]);
+    if (v && shipped && v !== shipped) newVersion = true;
+    if (newVersion) { if (busyTyping()) offerRefresh(); else return location.reload(); }
+    const n = p?.notices?.[0];
+    // A message waits while a video plays or another pop-up is open; it shows at the next check.
+    if (n && $('overlay').hidden) showNotice(n);
+  }
+  setInterval(pulse, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastPulse > 15e3) pulse(); });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -197,8 +346,8 @@
   }
   /* Test businesses: "Get my onboarding link" makes a one-use owner sign-up link straight away. */
   function businessCard() {
-    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 3) - today);
-    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 3} left today</span></div>
+    const list = D.businesses || [], today = list.filter(b => b.date === D.now.date).length, left = Math.max(0, (D.business_limit || 2) - today);
+    return `<section class="card"><div class="card-h"><h2>Test businesses</h2><span class="sub">${left} of ${D.business_limit || 2} left today</span></div>
       <p class="sub" style="margin:0 0 10px">Need a business to test? Type its name and get the same onboarding link a real owner gets. “TEST –” is added to the name for you.</p>
       <form class="add-row biz-form" id="biz-form" style="margin-top:0"><input type="text" name="name" maxlength="100" placeholder="Business name" required ${left ? '' : 'disabled'}><button class="btn wine sm" type="submit" ${left ? '' : 'disabled'}>Get my onboarding link</button></form>
       ${list.length ? `<ul class="biz">${list.map(b => `<li><div><b>${esc(b.business)}</b><span class="sub">${esc(fmtDate(b.date))} · ${b.started ? 'Sign-up started' : b.expired ? 'Link expired' : 'Not started yet'}</span></div>
@@ -241,8 +390,10 @@
         <div class="stack">${rhythmCard(t)}${todayTasks()}${businessCard()}</div></div>`;
     },
     week() {
-      const p = D.programme, maxDay = Math.max(5, ...D.tasks.map(t => t.day)), weeks = Math.ceil(maxDay / 5);
-      const w = weekShown || Math.max(1, p.week || 1), days = [1, 2, 3, 4, 5].map(i => (w - 1) * 5 + i);
+      const p = D.programme, oneWeek = p.total_days > 0 && p.total_days <= 7;
+      const maxDay = Math.max(5, ...D.tasks.map(t => t.day)), weeks = oneWeek ? 1 : Math.ceil(maxDay / 5);
+      const w = oneWeek ? 1 : weekShown || Math.max(1, p.week || 1);
+      const days = oneWeek ? Array.from({ length: Math.max(5, p.total_days, ...D.tasks.map(t => t.day)) }, (_, i) => i + 1) : [1, 2, 3, 4, 5].map(i => (w - 1) * 5 + i);
       const wt = D.tasks.filter(t => days.includes(t.day)), done = wt.filter(t => t.done_at).length;
       const intention = D.student.intentions?.[w] || '';
       return `${header('Week plan', 'The clear picture: what your area is for, what you aim for this week, and the tasks day by day.')}
@@ -252,8 +403,8 @@
             <form id="intention"><div class="field"><label class="sub" for="int-text">What you are going to do this week, and what “done” looks like by Friday.</label><textarea id="int-text" rows="5" maxlength="3000" placeholder="This week I will…">${esc(intention)}</textarea></div><button class="btn sm" type="submit">Save intention</button></form>
             <div class="meter" style="margin-top:14px"><i style="width:${wt.length ? Math.round(done / wt.length * 100) : 0}%"></i></div></section>
         </div>
-        <div class="card-h"><h2>Week ${w}</h2><div class="week-nav"><button class="btn ghost sm" data-week="${w - 1}" ${w <= 1 ? 'disabled' : ''}>← Week ${w - 1}</button><button class="btn ghost sm" data-week="${w + 1}" ${w >= weeks && w >= (p.week || 1) ? 'disabled' : ''}>Week ${w + 1} →</button></div></div>
-        <div class="weekdays">${days.map(n => {
+        <div class="card-h"><h2>Week ${w}</h2><div class="week-nav"${oneWeek ? ' hidden' : ''}><button class="btn ghost sm" data-week="${w - 1}" ${w <= 1 ? 'disabled' : ''}>← Week ${w - 1}</button><button class="btn ghost sm" data-week="${w + 1}" ${w >= weeks && w >= (p.week || 1) ? 'disabled' : ''}>Week ${w + 1} →</button></div></div>
+        <div class="weekdays" style="--n:${days.length}">${days.map(n => {
           const list = D.tasks.filter(t => t.day === n), date = D.programme.dates?.[n];
           return `<div class="wd ${n === p.day ? 'today' : ''}"><div class="wd-h"><b>Day ${n}</b><span class="sub">${date ? esc(fmtDate(date)) : ''}</span></div>
             ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : '<p class="sub">No tasks yet.</p>'}</div>`;
@@ -317,9 +468,33 @@
     log() {
       const L = D.track.log;
       return `${header(L.label, esc(D.track.purpose))}
-        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L)}</section></div>
+        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L, {}, { shots: true })}</section></div>
         <div class="stack"><section class="card"><div class="card-h"><h2>Your ${esc(L.label.toLowerCase())}</h2><span class="sub">${D.logs.length}</span></div>
           <div class="log-list">${D.logs.map(e => logEntry(L, e)).join('') || `<p class="sub">Nothing yet. Your first ${esc(L.one)} goes on the left.</p>`}</div></section></div></div>`;
+    },
+    ask() {
+      const A = D.ask, msgs = askChat?.messages || [];
+      const money = n => `$${Number(n).toFixed(2)}`, used = A.budget_usd ? Math.min(100, Math.round(A.spent_usd / A.budget_usd * 100)) : 100;
+      const starters = ASK_STARTERS[D.track.key] || [];
+      return `${header('Ask Rodo', 'Ask anything about your work, BaseLattice or what you are learning. Type it, or speak in Malayalam or English.')}
+        <div class="cols ask-cols"><div class="stack"><section class="card ask-card"><div class="card-h"><h2>${askChat ? esc(askChat.title) : 'New question'}</h2>${askChat ? '<button class="btn ghost sm" type="button" id="ask-new">New question</button>' : ''}</div>
+          <div class="chat ask-chat" id="ask-chat">${msgs.length ? msgs.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')
+            : `<div class="msg rodo">Hi ${esc((D.student.name || '').split(' ')[0] || 'there')}! What would you like to know? No question is too small.</div>${starters.length ? `<div class="ask-starters">${starters.map(q => `<button class="chip-btn" type="button" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}`}</div>
+          ${A.open ? `<form class="chat-form ask-form" id="ask-form"><textarea id="ask-m" name="m" rows="1" maxlength="1500" placeholder="Ask Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('ask-m')}`
+            : `<p class="note">You have used your Rodo budget for this internship. If you need more, ask Meshal. Your standup, end-of-day note and video check-ins with Rodo still work.</p>`}
+        </section></div>
+        <div class="stack"><section class="card"><div class="card-h"><h2>Your Rodo budget</h2></div>
+          <div class="ask-meter" role="meter" aria-valuemin="0" aria-valuemax="${A.budget_usd}" aria-valuenow="${A.spent_usd}" aria-label="Rodo budget used"><i style="width:${used}%"></i></div>
+          <p class="sub"><b>${money(A.left_usd)}</b> left of ${money(A.budget_usd)}. Every answer costs a little; long chats cost more, so start a new question for a new topic.</p></section>
+          <section class="card"><div class="card-h"><h2>Your chats</h2><span class="sub">${A.chats.length}</span></div>
+          <div class="ask-list">${A.chats.map(c => `<div class="ask-item${askChat?.id === c.id ? ' on' : ''}"><button type="button" data-ask="${esc(c.id)}"><b>${esc(c.title)}</b><span class="sub">${esc(fmtDate(c.updated_at.slice(0, 10)))} · ${c.questions} question${c.questions === 1 ? '' : 's'}</span></button><button class="ask-rm" type="button" data-ask-rm="${esc(c.id)}" aria-label="Delete this chat" title="Delete">×</button></div>`).join('') || '<p class="sub">Your questions will show here.</p>'}</div></section></div></div>`;
+    },
+    suggestions() {
+      const L = D.suggest, list = D.suggestions || [];
+      return `${header(L.label, 'An idea to make BaseLattice, Rodo or this programme better? Write it, or speak it in Malayalam or English. The team reads every one.')}
+        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L)}</section></div>
+        <div class="stack"><section class="card"><div class="card-h"><h2>Your suggestions</h2><span class="sub">${list.length}</span></div>
+          <div class="log-list">${list.map(e => logEntry(L, e)).join('') || '<p class="sub">Nothing yet. Your first suggestion will show here.</p>'}</div></section></div></div>`;
     },
     history() {
       const rows = D.days;
@@ -335,12 +510,11 @@
     profile() {
       const s = D.student;
       return `${header('Profile', esc(s.email))}
-        <div class="cols"><section class="card"><div class="card-h"><h2>Dates and hours</h2></div>
+        <div class="cols"><section class="card"><div class="card-h"><h2>You and your week</h2></div>
           <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required></div>
-          <div class="grid2"><div class="field"><label for="p-join">Joining date</label><input id="p-join" type="date" value="${esc(s.join_date)}" required></div><div class="field"><label for="p-end">End date</label><input id="p-end" type="date" value="${esc(s.end_date)}" required></div>
-          <div class="field"><label for="p-start">Starting time</label><input id="p-start" type="time" value="${esc(s.start_time)}" required></div><div class="field"><label for="p-finish">Finishing time</label><input id="p-finish" type="time" value="${esc(s.end_time)}" required></div></div>
-          <p class="note" style="margin:0 0 14px">Lunch: ${D.rhythm.lunchMinutes} minutes. End-of-day note due by ${esc(D.rhythm.eodDue)} (UAE time).</p>
-          <button class="btn" type="submit">Save</button></form></section>
+          <button class="btn sm" type="submit">Save name</button></form>
+          <div style="margin-top:16px">${weekBox(s.join_date, s.end_date, D.zone)}</div>
+          <p class="note" style="margin:10px 0 0">End-of-day note due by ${esc(D.rhythm.eodDue)} (${esc(D.zone || 'your time')}).</p></section>
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
           <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
         ${(D.documents || []).length ? `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your documents</h2></div>
@@ -348,15 +522,86 @@
     },
   };
 
+  /* ---------- Ask Rodo ---------- */
+  const ASK_STARTERS = {
+    qa: ['How do I write a bug report a developer can repeat?', 'What should I test first in BaseLattice?', 'How do I check if Rodo’s answer is right?'],
+    content: ['How do I compare two AI video tools fairly?', 'What makes the first second of a reel work?', 'How do I write a prompt that keeps Rodo looking the same?'],
+    tech: ['Explain a request from the button to the database', 'What is the difference between a branch and a deploy?', 'How do I start debugging a failed save?'],
+  };
+  /* Rodo's answers: plain text with **bold**, `code` and ``` blocks. Escaped first, so nothing else becomes HTML. */
+  const rich = s => esc(s).replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, c) => `<pre>${c.trim()}</pre>`).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+
   /* ---------- log ---------- */
-  function logForm(L, values = {}) {
+  function logForm(L, values = {}, { shots = false } = {}) {
     return `<form id="log-form">${L.fields.map(f => {
       const id = `lf-${f.key}`, req = f.required ? ' required' : '', v = values[f.key] || '';
       const input = f.kind === 'long' ? `<textarea id="${id}" name="${f.key}" rows="3" maxlength="${f.max || 2000}"${req}>${esc(v)}</textarea>`
         : f.kind === 'choice' ? `<select id="${id}" name="${f.key}"${req}><option value="">Choose…</option>${Object.entries(f.choices).map(([k, l]) => `<option value="${esc(k)}"${v === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
         : `<input id="${id}" name="${f.key}" type="text" maxlength="${f.max || 300}" value="${esc(v)}"${req}>`;
-      return `<div class="field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="sub">(optional)</span>'}</label>${input}</div>`;
-    }).join('')}<button class="btn wine" type="submit">${esc(L.add)}</button></form>`;
+      return `<div class="field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="sub">(optional)</span>'}</label>${input}${f.voice ? micRow(id) : ''}</div>`;
+    }).join('')}${shots ? `<div class="field"><span class="label">Screenshots <span class="sub">(optional, up to ${SHOTS_MAX})</span></span>
+      <div class="shot-pick"><label class="btn ghost sm"><input type="file" accept="image/*" multiple id="shot-file" hidden>Add screenshot</label>${touch ? '' : '<span class="sub">or paste one here (Ctrl+V or ⌘V)</span>'}</div>
+      <div class="shots" id="shot-prev"></div></div>` : ''}<button class="btn wine" type="submit">${esc(L.add)}</button></form>`;
+  }
+
+  /* Voice typing for a description: the browser turns speech into text (English or Malayalam),
+     written into the box so the student can read and fix it before sending. Nothing is recorded or
+     kept; Malayalam is translated into English for the team when the suggestion is saved. */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const VOICE_LANGS = [['ml-IN', 'മലയാളം Malayalam'], ['en-IN', 'English']];
+  const vlang = () => { try { return localStorage.getItem('bl-st-voice') || 'ml-IN'; } catch { return 'ml-IN'; } };
+  function micRow(id) {
+    if (!SR) return '<p class="sub mic-none">To speak instead of typing, tap the microphone on your keyboard.</p>';
+    return `<div class="mic-row"><button class="btn ghost sm mic-btn" type="button" data-mic="${id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Speak</span></button>
+      <select class="mic-lang" data-mic-lang="${id}" aria-label="Language you speak in">${VOICE_LANGS.map(([k, l]) => `<option value="${k}"${vlang() === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="sub mic-state" data-mic-state="${id}" aria-live="polite"></span></div>`;
+  }
+  let micRec = null;
+  function wireMic(form) {
+    form.querySelectorAll('[data-mic-lang]').forEach(sel => sel.addEventListener('change', () => { try { localStorage.setItem('bl-st-voice', sel.value); } catch { /* private mode */ } }));
+    form.querySelectorAll('[data-mic]').forEach(btn => btn.addEventListener('click', () => {
+      const id = btn.dataset.mic, box = $(id), state = form.querySelector(`[data-mic-state="${id}"]`), label = btn.querySelector('span');
+      if (micRec) { micRec.stop(); return; }
+      const r = new SR(), lang = form.querySelector(`[data-mic-lang="${id}"]`).value, before = box.value.trim();
+      r.lang = lang; r.interimResults = true; r.continuous = true;
+      let heard = '';
+      const show = interim => { box.value = [before, heard, interim].filter(Boolean).join(' '); box.dispatchEvent(new Event('input')); };
+      r.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (e.results[i].isFinal) heard = [heard, t].filter(Boolean).join(' '); else interim += ` ${t}`; } show(interim.trim()); };
+      r.onerror = e => { state.textContent = e.error === 'not-allowed' ? 'Allow the microphone to speak.' : e.error === 'no-speech' ? 'I couldn’t hear anything. Tap Speak to try again.' : e.error === 'language-not-supported' ? 'This browser can’t type Malayalam. Try Chrome, or the microphone on your keyboard.' : 'Voice typing stopped. Tap Speak to try again.'; };
+      r.onend = () => { micRec = null; btn.classList.remove('on'); label.textContent = 'Speak'; show(''); if (state.textContent === 'Listening… tap Stop when you finish.') state.textContent = heard ? 'Done. Read it and fix anything before you send.' : ''; };
+      try { r.start(); } catch { state.textContent = 'Voice typing could not start. Type instead.'; return; }
+      micRec = r; btn.classList.add('on'); label.textContent = 'Stop'; state.textContent = 'Listening… tap Stop when you finish.';
+      form.dataset.spoken = lang.startsWith('ml') ? 'ml' : 'en';
+    }));
+  }
+  /* Screenshots: shrunk in the browser to a JPEG at most 1600px wide or high and under the server's
+     size, then sent one by one after the entry is saved. */
+  const SHOTS_MAX = 3, SHOT_CHARS = 280000;
+  let pendingShots = [];
+  async function shrink(file) {
+    if (!/^image\//.test(file.type)) throw new Error('Choose a picture (a screenshot).');
+    const img = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be read. Try another one.'); });
+    let scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    for (let i = 0; i < 6; i++) {
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.85, 0.7, 0.55]) { const url = c.toDataURL('image/jpeg', q); if (url.length - 23 <= SHOT_CHARS) return url; }
+      scale *= 0.75;
+    }
+    throw new Error('This picture is too large. Try a smaller screenshot.');
+  }
+  const shotUrl = (id, n) => `/api/student/logs/${encodeURIComponent(id)}/shots/${n}`;
+  function showPending() {
+    const box = $('shot-prev'); if (!box) return;
+    box.innerHTML = pendingShots.map((u, i) => `<span class="shot"><img src="${u}" alt="Screenshot ${i + 1}"><button type="button" class="shot-rm" data-pend-rm="${i}" aria-label="Remove screenshot ${i + 1}">×</button></span>`).join('');
+    box.querySelectorAll('[data-pend-rm]').forEach(b => b.addEventListener('click', () => { pendingShots.splice(Number(b.dataset.pendRm), 1); showPending(); }));
+  }
+  async function takeShots(files) {
+    for (const f of files) {
+      if (pendingShots.length >= SHOTS_MAX) { toast(`${SHOTS_MAX} screenshots at most.`, true); break; }
+      try { pendingShots.push(await shrink(f)); } catch (e) { toast(e.message, true); }
+    }
+    showPending();
   }
   function logEntry(L, e) {
     const [first, ...rest] = L.fields, st = e.status || 'new', f = e.fields || {};
@@ -364,8 +609,11 @@
     const val = (fd, v) => fd.kind === 'choice' ? (fd.choices[v] || v) : v;
     const link = v => /^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v);
     return `<article class="entry"><div class="entry-h"><b>${first.key === 'link' ? link(f.link) : esc(f[first.key])}</b><span class="chip ${tone}">${esc(L.statuses[st] || st)}</span></div>
-      <span class="sub">${esc(fmtDate(e.date))}</span>
-      <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}</dl>
+      <span class="sub">${esc(fmtDate(e.date))}${e.spoken ? ' · spoken' : ''}</span>
+      <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}
+      ${e.english ? `<dt>In English</dt><dd><b>${esc(e.english.title)}</b>\n${esc(e.english.detail)}</dd>` : ''}</dl>
+      ${L.kind === 'suggestion' ? '' : `<div class="shots">${(e.shots || []).map(x => `<span class="shot"><a href="${shotUrl(e.id, x.n)}" target="_blank" rel="noopener"><img src="${shotUrl(e.id, x.n)}" alt="Screenshot ${x.n}" loading="lazy"></a><button type="button" class="shot-rm" data-shot-rm="${esc(e.id)}:${x.n}" aria-label="Remove screenshot ${x.n}">×</button></span>`).join('')}
+        ${(e.shots || []).length < SHOTS_MAX ? `<label class="linkbtn shot-more"><input type="file" accept="image/*" data-shot-add="${esc(e.id)}" hidden>Add screenshot</label>` : ''}</div>`}
       ${e.admin_note ? `<p class="note admin-note"><b>From the team:</b> ${nl(e.admin_note)}</p>` : ''}</article>`;
   }
 
@@ -471,7 +719,7 @@
       const form = $('vcheck-form');
       if (!form) return;
       const ta = form.elements.m;
-      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch) { e.preventDefault(); form.requestSubmit(); } });
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const message = ta.value.trim(), cur = v;
@@ -600,7 +848,7 @@
     const form = document.querySelector(`[data-chat-form="${mode}"]`);
     if (form) {
       const ta = form.querySelector('textarea');
-      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
       ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(140, ta.scrollHeight)}px`; });
       form.addEventListener('submit', e => {
         e.preventDefault();
@@ -682,17 +930,83 @@
       ['reading-back', 'reading-back-2'].forEach(id => $(id)?.addEventListener('click', () => { readingOpen = null; render(); scrollTo(0, 0); }));
     },
     log() {
-      $('log-form').addEventListener('submit', e => {
+      const form = $('log-form');
+      showPending();
+      $('shot-file').addEventListener('change', e => { takeShots([...e.target.files]); e.target.value = ''; });
+      form.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); takeShots(files); } });
+      form.addEventListener('submit', e => {
         e.preventDefault();
         const body = Object.fromEntries(new FormData(e.target));
-        act('log', e.submitter, async () => { const r = await api('/api/student/logs', body); D.logs.unshift(r.entry); render(); }, 'Saved. Thank you!');
+        act('log', e.submitter, async () => {
+          let { entry } = await api('/api/student/logs', body), failed = 0;
+          for (const image of pendingShots) { try { entry = (await api(`/api/student/logs/${entry.id}/shots`, { image })).entry; } catch { failed++; } }
+          pendingShots = []; D.logs.unshift(entry); render();
+          if (failed) toast(`Saved, but ${failed} screenshot${failed === 1 ? '' : 's'} could not be sent. Add ${failed === 1 ? 'it' : 'them'} again below.`, true);
+        }, 'Saved. Thank you!');
+      });
+      const put = entry => { const i = D.logs.findIndex(x => x.id === entry.id); if (i >= 0) D.logs[i] = entry; render(); };
+      document.querySelectorAll('[data-shot-add]').forEach(inp => inp.addEventListener('change', () => {
+        const f = inp.files[0]; if (!f) return;
+        act(`shot-${inp.dataset.shotAdd}`, null, async () => put((await api(`/api/student/logs/${inp.dataset.shotAdd}/shots`, { image: await shrink(f) })).entry), 'Screenshot added.');
+      }));
+      document.querySelectorAll('[data-shot-rm]').forEach(b => b.addEventListener('click', () => {
+        if (!confirm('Remove this screenshot?')) return;
+        const [id, n] = b.dataset.shotRm.split(':');
+        act(`shot-${id}`, b, async () => put((await api(`/api/student/logs/${id}/shots/${n}/delete`, {})).entry), 'Screenshot removed.');
+      }));
+    },
+    ask() {
+      const box = $('ask-chat'); if (box) box.scrollTop = box.scrollHeight;
+      const form = $('ask-form'), ta = $('ask-m');
+      $('ask-new')?.addEventListener('click', () => { askChat = null; render(); $('ask-m')?.focus(); });
+      document.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => act('ask-open', b, async () => {
+        askChat = (await api(`/api/student/ask/${encodeURIComponent(b.dataset.ask)}`)).chat; render(); if (innerWidth < 820) $('ask-chat')?.scrollIntoView({ block: 'start' });
+      })));
+      document.querySelectorAll('[data-ask-rm]').forEach(b => b.addEventListener('click', () => {
+        if (!confirm('Delete this chat?')) return;
+        act('ask-rm', b, async () => {
+          await api(`/api/student/ask/${encodeURIComponent(b.dataset.askRm)}/delete`, {});
+          D.ask.chats = D.ask.chats.filter(c => c.id !== b.dataset.askRm); if (askChat?.id === b.dataset.askRm) askChat = null; render();
+        }, 'Chat deleted.');
+      }));
+      if (!form) return;
+      wireMic(form.parentElement);
+      document.querySelectorAll('[data-starter]').forEach(b => b.addEventListener('click', () => { ta.value = b.dataset.starter; form.requestSubmit(); }));
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+      ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(160, ta.scrollHeight)}px`; });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        micRec?.stop();
+        const message = ta.value.trim(); if (!message) return;
+        box.querySelector('.ask-starters')?.remove();
+        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is thinking…</div>`); box.scrollTop = box.scrollHeight;
+        ta.value = ''; ta.disabled = true;
+        act('ask', form.querySelector('button'), async () => {
+          try {
+            const r = await api('/api/student/ask', { chat_id: askChat?.id, message });
+            askChat = r.chat; Object.assign(D.ask, r.budget);
+            const i = D.ask.chats.findIndex(c => c.id === r.chat.id), row = { id: r.chat.id, title: r.chat.title, updated_at: r.chat.updated_at, questions: r.chat.messages.filter(m => m.role === 'user').length };
+            if (i >= 0) D.ask.chats.splice(i, 1); D.ask.chats.unshift(row);
+          } catch (err) { if (err.body?.budget) Object.assign(D.ask, err.body.budget); else { render(); $('ask-m').value = message; } throw err; }
+          render(); $('ask-m')?.focus({ preventScroll: true });
+        }).catch(() => { if (!D.ask.open) render(); });
+      });
+      if (!document.activeElement || document.activeElement === document.body) ta.focus({ preventScroll: true });
+    },
+    suggestions() {
+      wireMic($('log-form'));
+      $('log-form').addEventListener('submit', e => {
+        e.preventDefault();
+        micRec?.stop();
+        const body = { ...Object.fromEntries(new FormData(e.target)), ...(e.target.dataset.spoken && { spoken: e.target.dataset.spoken }) };
+        act('suggest', e.submitter, async () => { const r = await api('/api/student/suggestions', body); (D.suggestions ||= []).unshift(r.entry); render(); }, 'Thank you for your suggestion!');
       });
     },
     profile() {
       $('profile').addEventListener('submit', e => {
         e.preventDefault();
         act('profile', e.submitter, async () => {
-          const r = await api('/api/student/profile', { name: $('p-name').value, join_date: $('p-join').value, end_date: $('p-end').value, start_time: $('p-start').value, end_time: $('p-finish').value });
+          const r = await api('/api/student/profile', { name: $('p-name').value });
           D.student = r.student; await reload();
         }, 'Saved.');
       });
@@ -704,8 +1018,10 @@
   async function boot() {
     const token = new URLSearchParams(location.search).get('invite');
     if (token) return showSetup(token);
+    const reset = new URLSearchParams(location.search).get('reset');
+    if (reset) return showReset(reset);
     try { await reload(); $('auth').hidden = true; $('app').hidden = false; }
-    catch (e) { if (e.status === 401) return showLogin(); if (e.body?.code === 'desktop_only') { $('gate').hidden = false; return; } showLogin(e.message); }
+    catch (e) { if (e.status === 401) return showLogin(); showLogin(e.message); }
   }
   boot();
 })();
