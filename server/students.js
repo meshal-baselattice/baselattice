@@ -129,6 +129,25 @@ async function sessionStudent(req) {
   const s = await getStudent(id);
   return s && s.status === 'active' && s.epoch === epoch ? s : null;
 }
+/* View as the student: the admin presses "Open their portal" and gets a link that works for 2
+   minutes. Opening it sets a separate view cookie (an hour), so the admin sees the portal exactly as
+   the student does, read only: every change is refused, and nothing counts as the student's
+   activity. The student's own sign-in is never touched. */
+const VIEW_COOKIE = 'bl_student_view', VIEW_LINK_MS = 2 * 60e3, VIEW_MS = 60 * 60e3;
+const viewSign = (kind, v) => crypto.createHmac('sha256', config.sessionSecret).update(`student-${kind}:${v}`).digest('base64url');
+export function viewLink(req, student) {
+  const v = `${student.id}.${Date.now() + VIEW_LINK_MS}`;
+  return `${studentsUrl(req)}?view=${encodeURIComponent(`${v}.${viewSign('view-link', v)}`)}`;
+}
+function readView(raw, kind) {
+  const [id, exp, mac] = String(raw || '').split('.');
+  return id && exp && mac && Number(exp) > Date.now() && same(mac, viewSign(kind, `${id}.${exp}`)) ? id : null;
+}
+async function viewStudent(req) {
+  const id = readView(req.cookies?.[VIEW_COOKIE], 'view');
+  const s = id && await getStudent(id);
+  return s && s.status !== 'invited' ? s : null;
+}
 
 /* ---------- students ---------- */
 export async function getStudent(id) { return typeof id === 'string' && /^[a-z0-9]{8,40}$/.test(id) ? strip(await kv.get('STUDENT', id, { consistent: true })) : null; }
@@ -875,6 +894,12 @@ export async function studentOverview(s) {
 /* ---------- routes: /api/student/* ---------- */
 export function installStudentRoutes({ app }) {
   const needStudent = wrap(async (req, res, next) => {
+    const v = await viewStudent(req);
+    if (v) {
+      // Read only: the only POST that goes through is the check-in, which records nothing.
+      if (req.method !== 'GET' && req.path !== '/api/student/pulse') return res.status(403).json({ error: 'You are viewing this portal as the team. Nothing can be changed here.', viewing: true });
+      req.student = v; req.viewing = true; return next();
+    }
     const s = await sessionStudent(req);
     if (!s) return res.status(401).json({ error: 'Sign in to the students portal.' });
     req.student = s;
@@ -950,6 +975,14 @@ export function installStudentRoutes({ app }) {
     setSession(res, saved);
     return { ok: true };
   }));
+  app.post('/api/student/view', send(async (req, res) => {
+    const id = readView(req.body?.token, 'view-link'), s = id && await getStudent(id);
+    if (!s || s.status === 'invited') fail(400, 'This link has run out. Press “Open their portal” in the admin again.');
+    const v = `${s.id}.${Date.now() + VIEW_MS}`;
+    res.cookie(VIEW_COOKIE, `${v}.${viewSign('view', v)}`, { ...cookieOpts, maxAge: VIEW_MS });
+    return { ok: true };
+  }));
+  app.post('/api/student/view/end', send(async (req, res) => { res.clearCookie(VIEW_COOKIE, cookieOpts); return { ok: true }; }));
   app.post('/api/student/logout', send(async (req, res) => {
     const s = await sessionStudent(req);
     if (s) await updateStudent(s.id, { epoch: store.randomToken(9) }); // signs out every device
@@ -959,7 +992,7 @@ export function installStudentRoutes({ app }) {
 
   app.get('/api/student/me', needStudent, send(async req => {
     const s = req.student, payments = await listPayments(s.id);
-    return { ...(await studentOverview(s)), documents: studentDocuments(req, s), stipend: await stipendFor(s, { payments }), payments: payments.map(p => publicPayment(req, s, p)).reverse() };
+    return { ...(await studentOverview(s)), ...(req.viewing && { viewing: true }), documents: studentDocuments(req, s), stipend: await stipendFor(s, { payments }), payments: payments.map(p => publicPayment(req, s, p)).reverse() };
   }));
   // "I received this": the student confirms a stipend payment reached them.
   app.post('/api/student/payments/:pid/received', needStudent, send(async req => ({ payment: publicPayment(req, req.student, await confirmPayment(req.student, req.params.pid)) })));
@@ -1014,7 +1047,7 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
   app.get('/api/student/pulse', needStudent, send(async req => pulseFor(req.student)));
-  app.post('/api/student/pulse', needStudent, send(async req => { await noteActivity(req.student, req.body || {}); return pulseFor(req.student); }));
+  app.post('/api/student/pulse', needStudent, send(async req => { if (!req.viewing) await noteActivity(req.student, req.body || {}); return pulseFor(req.student); }));
   app.post('/api/student/notices/:nid/seen', needStudent, send(async req => seeNotice(req.student, req.params.nid)));
   app.post('/api/student/team-seen', needStudent, send(async req => markTeamSeen(req.student.id, req.body?.items)));
   app.post('/api/student/logs/:lid/shots', needStudent, send(async req => ({ entry: await addShot(req.student.id, req.params.lid, req.body?.image) })));

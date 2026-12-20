@@ -49,6 +49,7 @@
       ${v.check?.messages?.length > 1 ? `<details class="adm-detail"><summary>Check-in with Rodo</summary>${v.check.messages.map(m => `<p class="sub"><b>${m.role === 'user' ? 'Student' : 'Rodo'}:</b> ${c.esc(m.content)}</p>`).join('')}</details>` : ''}</li>`).join('');
     return `<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(s.name || s.email)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
       <p class="cl-chips"><span class="tag">${c.esc(STATUS[s.status] || s.status)}</span><span class="tag">${c.esc(tr.name)}</span>${s.programme_day ? `<span class="tag">Day ${s.programme_day} · week ${s.week}</span>` : ''}<span class="tag">${c.esc(s.email)}</span></p>
+      ${s.status !== 'invited' ? '<p class="adm-actions"><button class="btn sm" type="button" id="st-view">Open their portal</button> <span class="sub">See it exactly as they do, read only.</span></p>' : ''}
       <p class="sub">Invited ${c.esc(c.when(s.invited_at))}${s.setup_at ? ` · set up ${c.esc(c.when(s.setup_at))}` : ''}${s.last_seen_at ? ` · last seen ${c.esc(c.when(s.last_seen_at))}` : ''}${s.delivery ? ` · invite email ${s.delivery.sent ? 'sent' : `not sent (${c.esc(s.delivery.reason || 'email off')})`}` : ''}</p>
       <div class="stats">${c.stat('Tasks done', `${s.tasks_done}/${s.tasks_due}`, `${s.tasks_total} planned`)}${c.stat('Videos', `${s.videos_done}/${s.videos_total}`)}${c.stat(L.label, c.int(s.logs_total), `${s.logs_new} new`)}${c.stat('Days logged', c.int(r.days.filter(d => d.clock_in).length))}</div>
       ${Object.values(s.intentions || {}).length ? `<section class="cl-box"><h3>Week intentions</h3>${Object.entries(s.intentions).map(([w, v]) => block(`Week ${w}`, v)).join('')}</section>` : ''}
@@ -180,6 +181,14 @@
       e.preventDefault();
       c.action(`st-log-${f.dataset.stLog}`, f, async () => { await c.api(`${url}/logs/${f.dataset.stLog}`, Object.fromEntries(new FormData(f))); await again(); }, 'Saved.');
     }));
+    // A new tab first (a tab opened after the wait would be blocked), then the 2-minute link.
+    document.getElementById('st-view')?.addEventListener('click', e => {
+      const tab = window.open('', '_blank');
+      c.action(`st-view-${id}`, e.target, async () => {
+        try { const res = await c.api(`${url}/view`, {}); if (tab) tab.location.href = res.url; else location.href = res.url; }
+        catch (x) { tab?.close(); throw x; }
+      }, 'Their portal is open in a new tab.', 'Opening…');
+    });
     document.getElementById('st-resend')?.addEventListener('click', e => c.action(`st-resend-${id}`, e.target, async () => {
       const res = await c.api(`${url}/resend`, {}); document.getElementById('st-link').innerHTML = linkBox(c, res); wireCopy(); await load(c);
     }, '', 'Sending…'));

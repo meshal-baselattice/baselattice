@@ -17,7 +17,11 @@
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
 
+  /* Viewing as the team (the admin's "Open their portal"): the portal shows what the student sees,
+     read only. Changes are not sent; the server refuses them too. */
+  const VIEW_OK = ['/api/student/pulse', '/api/student/view', '/api/student/view/end'];
   async function api(url, body) {
+    if (D?.viewing && body !== undefined && !VIEW_OK.includes(url)) throw Object.assign(new Error('You are viewing this portal as the team. Nothing can be changed here.'), { status: 403 });
     const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong. Please try again.'), { status: r.status, body: j });
@@ -171,7 +175,13 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+  function viewBar() {
+    document.body.classList.toggle('viewing', !!D?.viewing);
+    if (!D?.viewing || $('view-bar')) return;
+    document.body.insertAdjacentHTML('afterbegin', `<div class="view-bar" id="view-bar" role="status"><span>You are viewing <b>${esc(D.student.name || D.student.email)}</b>’s portal as the team. Read only: nothing you do here changes anything.</span><button class="btn sm" type="button" id="view-end">Stop viewing</button></div>`);
+    $('view-end').addEventListener('click', async () => { await quiet(api('/api/student/view/end', {})); D = null; $('view-bar').remove(); document.body.classList.remove('viewing'); showLogin('You stopped viewing. You can close this tab.'); });
+  }
 
   /* Students set up before the internship terms existed accept them once, before anything else. */
   function askTerms() {
@@ -240,7 +250,7 @@
       }, 120);
     });
   }
-  setInterval(wrapUp, 30e3);
+  setInterval(() => { if (!D?.viewing) wrapUp(); }, 30e3);
 
   /* Live, without a refresh: every minute (and when the tab is shown again) the portal asks for new
      messages from the team and pops the first one up, and checks whether a new version of the portal
@@ -280,7 +290,7 @@
     if (newVersion) { if (busyTyping()) offerRefresh(); else return location.reload(); }
     const n = p?.notices?.[0];
     // A message waits while a video plays or another pop-up is open; it shows at the next check.
-    if (n && $('overlay').hidden) showNotice(n);
+    if (n && $('overlay').hidden && !D.viewing) showNotice(n);
   }
   setInterval(pulse, 60e3);
   document.addEventListener('visibilitychange', () => { if (document.hidden) setTimeout(report, 50); else if (Date.now() - lastPulse > 15e3) pulse(); else report(); });
@@ -1084,6 +1094,11 @@
 
   /* ---------- start ---------- */
   async function boot() {
+    const view = new URLSearchParams(location.search).get('view');
+    if (view) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      try { await api('/api/student/view', { token: view }); } catch (e) { return showLogin(e.message); }
+    }
     const token = new URLSearchParams(location.search).get('invite');
     if (token) return showSetup(token);
     const reset = new URLSearchParams(location.search).get('reset');

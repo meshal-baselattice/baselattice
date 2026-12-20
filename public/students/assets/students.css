@@ -551,3 +551,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .verify-res dd{margin:0;font-weight:500}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .cert-check{font-size:11px;color:#6f6669;margin:8px 0 0;text-align:center;letter-spacing:.01em}
+
+/* Viewing as the team (the admin's "Open their portal"): a bar on top, read only */
+.view-bar{position:sticky;top:0;z-index:70;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--ink);color:#fff;padding:10px 16px;font-size:14px}
+.view-bar .btn{background:#fff;color:var(--ink);border-color:#fff}
+body.viewing #logout{display:none}
