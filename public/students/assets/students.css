@@ -439,3 +439,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .rest-b{display:flex;flex-direction:column;gap:2px}
 .biz-form{flex-wrap:wrap}
 .biz-form input{flex:1 1 100%}
+
+/* Voice typing under a description (suggestions) */
+.mic-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:2px}
+.mic-btn.on{background:var(--wine);border-color:var(--wine);color:#fff}
+.mic-lang{width:auto;min-height:38px;padding:6px 10px;font-size:14px}
+.mic-state{flex:1 1 100%}
+.mic-none{margin:2px 0 0}
