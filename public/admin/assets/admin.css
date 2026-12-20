@@ -1429,3 +1429,10 @@ body.has-rail .win-body .ht i{background:linear-gradient(90deg,#a3203f,#800020)!
 .lv-doing{margin:4px 0;font-weight:500}
 .lv-recent ul{margin:6px 0 0;padding-left:18px}
 @media (prefers-reduced-motion:reduce){.lv-dot.on{animation:none}}
+
+/* Students: stipend payments. */
+.sp-list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sp-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.sp-item.off{opacity:.6}.sp-item.off b{text-decoration:line-through}
+.sp-item .tag.ok{background:color-mix(in srgb,#30D158 18%,transparent);color:var(--ink);border-color:color-mix(in srgb,#30D158 45%,transparent)}
+.sp-late{margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid color-mix(in srgb,#ff453a 50%,transparent);background:color-mix(in srgb,#ff453a 12%,transparent);color:var(--ink);font-size:14px}

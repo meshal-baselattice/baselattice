@@ -65,6 +65,7 @@
       <details class="adm-detail"><summary>${c.esc(L.label)} · ${r.logs.length}</summary>${logs}</details>
       <details class="adm-detail"><summary>Onboarding videos · ${s.videos_done}/${s.videos_total}</summary><ul>${vids}</ul></details>
       ${payHtml(c, r)}
+      ${stipendHtml(c, r)}
       ${askHtml(c, r)}
       <details class="adm-detail"><summary>Area, dates and hours</summary>
         <form id="st-edit"><div class="adm-grid">
@@ -131,6 +132,31 @@
     });
   }
   /* Pay, the offer letter, and completing the internship (certificate, contribution report, thank-you email). */
+  /* Stipend: earned, paid and still to pay; record a payment (the student gets the receipt by
+     email and in the portal), and cancel one made by mistake (it is kept, marked cancelled). */
+  function stipendHtml(c, r) {
+    const st = r.stipend, s = r.student; if (!st) return '';
+    const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const list = r.payments || [], methods = r.pay_methods || {};
+    const late = st.due > 0 && st.pay_by && today > st.pay_by;
+    const item = p => `<li class="sp-item${p.cancelled_at ? ' off' : ''}"><div><b>${c.esc(p.money.amount)}</b> <span class="sub">${c.esc(dateOf(p.paid_on))} · ${c.esc(p.method_label)}${p.reference ? ` · ${c.esc(p.reference)}` : ''} · ${c.esc(p.no)}</span>
+        ${p.note ? `<br><span class="sub">${c.esc(p.note)}</span>` : ''}<br>
+        ${p.cancelled_at ? `<span class="tag">Cancelled ${c.esc(c.when(p.cancelled_at))}${p.cancel_reason ? `: ${c.esc(p.cancel_reason)}` : ''}</span>` : p.received_at ? `<span class="tag ok">Received ✓ ${c.esc(c.when(p.received_at))}</span>` : '<span class="tag">Not yet confirmed by the student</span>'}
+        <span class="sub">· receipt email ${p.delivery?.sent ? 'sent' : `not sent (${c.esc(p.delivery?.reason || 'email off')})`}</span></div>
+      <div class="adm-actions"><a class="btn sm ghost" href="${c.esc(p.receipt)}" target="_blank" rel="noopener">Receipt</a>${p.cancelled_at ? '' : `<button class="btn sm ghost" type="button" data-st-pay-cancel="${c.esc(p.id)}">Cancel</button>`}</div></li>`;
+    return `<details class="adm-detail"><summary>Stipend · ${c.esc(st.money.paid)} paid${st.due > 0 ? ` · ${c.esc(st.money.due)} to pay${st.pay_by ? ` by ${c.esc(dateOf(st.pay_by))}` : ''}` : ''}${late ? ' · late' : ''}</summary>
+      <div class="stats">${c.stat('Hours clocked', hm(st.worked_minutes), `${st.money.hourly_rate} an hour`)}${c.stat('Earned', st.money.earned)}${c.stat('Paid', st.money.paid)}${c.stat('Still to pay', st.money.due, st.pay_by ? `by ${dateOf(st.pay_by)}` : '')}</div>
+      ${late ? `<p class="sp-late">The letter promises payment by ${c.esc(dateOf(st.pay_by))}. ${c.esc(st.money.due)} is still to pay.</p>` : ''}
+      ${s.has_password ? `<form id="st-paid"><div class="formrow">
+        <div class="field"><label for="sp-amount">Amount (${c.esc(st.currency)})</label><input id="sp-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${st.due > 0 ? st.due : ''}" style="width:130px"></div>
+        <div class="field"><label for="sp-on">Paid on</label><input id="sp-on" type="date" required max="${today}" value="${today}"></div>
+        <div class="field"><label for="sp-method">How</label><select id="sp-method" required>${Object.entries(methods).map(([k, l]) => `<option value="${c.esc(k)}"${k === 'upi' ? ' selected' : ''}>${c.esc(l)}</option>`).join('')}</select></div>
+        <div class="field" style="flex:1"><label for="sp-ref">Reference <span class="sub">(UPI or bank)</span></label><input id="sp-ref" maxlength="80"></div></div>
+        <div class="field"><label for="sp-note">Note on the receipt <span class="sub">(optional)</span></label><input id="sp-note" maxlength="300"></div>
+        <button class="btn sm" type="submit">Record payment and email the receipt</button></form>
+        <p class="sub">Record a payment after you have sent the money. ${c.esc(s.name || 'The student')} gets an email with the receipt and confirms in the portal when it arrives. Paid by you personally; the receipt says BaseLattice is not yet registered.</p>` : '<p class="sub">Payments can be recorded once the student has set up their account.</p>'}
+      ${list.length ? `<ul class="sp-list">${list.map(item).join('')}</ul>` : '<p class="sub">No payments yet.</p>'}</details>`;
+  }
   /* Ask Rodo: the student's AI budget, what is spent, and each chat's first question. */
   function askHtml(c, r) {
     const A = r.ask; if (!A) return '';
@@ -212,6 +238,19 @@
       e.preventDefault();
       c.action(`st-ask-${id}`, e.target, async () => { await c.api(url, { ask_budget_usd: Number(document.getElementById('st-ask-usd').value) }); await again(); }, 'Ask Rodo budget saved.');
     });
+    document.getElementById('st-paid')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = k => document.getElementById(`sp-${k}`).value;
+      const body = { amount: Number(v('amount')), paid_on: v('on'), method: v('method'), reference: v('ref'), note: v('note') };
+      const over = body.amount > r.stipend.due ? `\n\nThis is more than the ${r.stipend.money.due} still to pay for the hours clocked so far.` : '';
+      if (!confirm(`Record ${body.amount} ${r.stipend.currency} paid to ${s(r)} on ${dateOf(body.paid_on)}? A receipt is emailed to ${r.student.email}.${over}`)) return;
+      c.action(`st-paid-${id}`, e.target, async () => { await c.api(`${url}/payments`, body); await again(); }, 'Payment recorded. The receipt was sent.', 'Recording…');
+    });
+    document.querySelectorAll('[data-st-pay-cancel]').forEach(b => b.addEventListener('click', () => {
+      const reason = prompt('Cancel this payment? It stays on record, marked cancelled, and stops counting as paid. The student sees it cancelled.\n\nWhy (shown on the receipt):');
+      if (reason === null) return;
+      c.action(`st-pay-cancel-${b.dataset.stPayCancel}`, b, async () => { await c.api(`${url}/payments/${b.dataset.stPayCancel}/cancel`, { reason }); await again(); }, 'Payment cancelled.');
+    }));
     const payNow = wirePay(c, r.countries || [], 'st-p');
     document.getElementById('st-pay')?.addEventListener('submit', e => {
       e.preventDefault();
@@ -238,7 +277,8 @@
   const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
   const card = (c, x) => c.entityCard({
     kind: 'student', id: x.id, title: x.name || x.email,
-    text: [x.track_label, STATUS[x.status] || x.status, x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : ''].filter(Boolean).join(' · '),
+    text: [x.track_label, STATUS[x.status] || x.status, x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
+      x.stipend?.ended && x.stipend.due > 0 ? `${x.stipend.due_label} stipend to pay by ${dateOf(x.stipend.pay_by)}` : ''].filter(Boolean).join(' · '),
     cost: x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
     note: x.offer ? 'offer' : '',
   });
