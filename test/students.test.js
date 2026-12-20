@@ -308,6 +308,16 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   assert.equal((await a(`/api/admin/students/${id}/complete`, {})).status, 409, 'asks before issuing again');
   const cert = (await phone(`/api/student/doc/${encodeURIComponent(new URL(done.certificate).searchParams.get('doc'))}`)).body.document;
   assert.equal(cert.completion.certificate_no, done.completion.certificate_no);
+  // Anyone can check the certificate by its number (no sign-in), and sees only what it says.
+  const no = done.completion.certificate_no, anyone = client(MAC, '198.51.100.160');
+  const ok = (await anyone(`/api/student/verify/${encodeURIComponent(` ${no.toLowerCase().replace(/-/g, '–')} `)}`)).body.certificate;
+  assert.equal(ok.valid, true, 'lower case, spaces and long dashes are fine');
+  assert.equal(ok.certificate_no, no);
+  assert.equal(ok.role, 'AI Content Creator Intern');
+  assert.ok(ok.name && ok.from && ok.to && ok.issued_at && ok.issuer.name);
+  assert.ok(!JSON.stringify(ok).includes('@'), 'never the email');
+  assert.deepEqual((await anyone('/api/student/verify/BL-INT-2026-ZZZZZZ')).body.certificate, { valid: false, certificate_no: 'BL-INT-2026-ZZZZZZ' });
+  assert.equal((await anyone('/api/student/verify/hello')).body.certificate.reason, 'format');
   const rep = (await phone(`/api/student/doc/${encodeURIComponent(new URL(done.report).searchParams.get('doc'))}`)).body.document;
   assert.equal(rep.kind, 'report');
   assert.deepEqual((await s('/api/student/me')).body.documents.map(d => d.kind), ['offer', 'certificate', 'report']);
@@ -778,4 +788,11 @@ test('admin: Live now shows what each student is doing, from the portal\'s check
   assert.equal(me.doing, null);
   assert.equal(me.online, false);
   assert.equal(me.away, true);
+});
+
+test('students: checking certificates is rate-limited', async () => {
+  const c = client(MAC, '198.51.100.161');
+  let last;
+  for (let i = 0; i < 41; i++) last = await c(`/api/student/verify/BL-INT-2026-AAAAA${i % 10}`);
+  assert.equal(last.status, 429);
 });

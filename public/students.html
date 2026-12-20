@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/students/assets/students.css">
 <script>
   /* A document link from an email (offer letter, certificate, report) draws the document only. */
-  if (/[?&]doc=/.test(location.search)) document.documentElement.dataset.doc = '1';
+  if (/[?&](doc|verify)(=|&|$)/.test(location.search)) document.documentElement.dataset.doc = '1';
 </script>
 </head>
 <body>
