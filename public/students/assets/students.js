@@ -770,7 +770,12 @@
           const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/check`, { message });
           cur.check = r.check;
           if (checked(cur) && nextOf(cur)) nextOf(cur).locked = false;
-        } catch (err) { if (cur === v) { btn.disabled = false; ta.disabled = false; chat.querySelector('.typing')?.remove(); chat.lastElementChild?.remove(); ta.value = message; } return; }
+        } catch (err) {
+          // Say why (never leave "Rodo is reading…" with no answer); the answer goes back in the box.
+          if (err.status === 401) { showLogin('Your session ended. Sign in again.'); return; }
+          if (cur === v) { btn.disabled = false; ta.disabled = false; chat.querySelector('.typing')?.remove(); chat.lastElementChild?.remove(); ta.value = message; $('vid-msg').textContent = `${err.message} Your answer is still in the box.`; }
+          toast(err.message, true); return;
+        }
         if (cur !== v) return;
         drawCheck(true); nextLabel();
         if (checked(v)) $('vcheck').querySelector('#vc-next, #vc-back')?.focus(); else $('vcheck-form')?.elements.m.focus();
