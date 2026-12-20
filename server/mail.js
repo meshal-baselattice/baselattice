@@ -562,3 +562,32 @@ ${signoff}` });
   return { subject: `Congratulations${first ? `, ${first}` : ''}: your BaseLattice internship certificate`, text, html };
 }
 export const sendStudentCompletion = ({ to, ...rest }) => send({ to, ...renderStudentCompletion(rest) });
+
+/* A stipend payment: what was paid, when and how, and the private link to the receipt. */
+export function renderStudentReceipt({ name, amount, paid_on, method, reference, no, link, portal, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const intro = `Your stipend payment of ${amount} was sent on ${fmtDay(paid_on)} by ${method}.`;
+  const list = [['Amount', amount], ['Paid on', fmtDay(paid_on)], ['How', method], ...(reference ? [['Reference', reference]] : []), ['Receipt no.', no]];
+  const check = 'When the money reaches you, open the receipt in the students portal (Profile) and press “I received this”. If it has not arrived within 3 working days, email hello@baselattice.com.';
+  const text = `${hi}
+
+${intro}
+
+${list.map(([k, v]) => `${k}: ${v}`).join('\n')}
+
+Your receipt: ${link}
+
+${check}
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title: `Your stipend: ${amount}`, eyebrow: 'Stipend payment', preheader: `${amount} sent on ${fmtDay(paid_on)} by ${method}.`, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+${box(`${label('Payment')}${rows(list)}`)}
+${btn(link, 'View your receipt', '8px 0 20px')}
+<p class="mu" style="${P};font-size:13px;color:${MUTE}">${esc(check)}</p>
+${signoff}` });
+  return { subject: `Your BaseLattice stipend: ${amount} sent`, text, html };
+}
+export const sendStudentReceipt = ({ to, ...rest }) => send({ to, ...renderStudentReceipt(rest) });
