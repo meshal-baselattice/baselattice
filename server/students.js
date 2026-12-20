@@ -748,6 +748,17 @@ export async function endNotice(nid) {
   try { return strip(await kv.update('STUDENT_NOTICE', nid, { set: { ended_at: nowIso() } }, [{ exists: true }])); }
   catch (e) { if (e instanceof ConditionFailed) fail(404, 'Message not found.'); throw e; }
 }
+/* What the student is doing now (20 Dec 2026), for the admin's "Live now": each check-in (POST
+   /api/student/pulse) says which page is open and, with a video open, which one, where and whether it
+   plays. Kept on the student's row as now {page, video, t, playing, at}; nothing else is recorded. */
+const PAGES = ['today', 'ask', 'week', 'onboarding', 'reading', 'log', 'suggestions', 'history', 'profile'];
+export async function noteActivity(s, b = {}) {
+  const page = PAGES.includes(b.page) ? b.page : null;
+  const v = b.video && videosFor(s.track).find(x => x.id === b.video.id);
+  const now = { page, ...(v && { video: v.id, t: Math.max(0, Math.min(v.seconds, Math.floor(Number(b.video.t) || 0))), playing: b.video.playing === true }), hidden: b.hidden === true, at: nowIso() };
+  await updateStudent(s.id, { now, last_seen_at: now.at }).catch(() => {});
+  return now;
+}
 /* The live messages for one student that they have not seen yet. */
 export async function pulseFor(s) {
   const live = (await listNotices()).filter(n => liveNotice(n) && (n.to === 'all' || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
@@ -918,6 +929,7 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
   app.get('/api/student/pulse', needStudent, send(async req => pulseFor(req.student)));
+  app.post('/api/student/pulse', needStudent, send(async req => { await noteActivity(req.student, req.body || {}); return pulseFor(req.student); }));
   app.post('/api/student/notices/:nid/seen', needStudent, send(async req => seeNotice(req.student, req.params.nid)));
   app.post('/api/student/team-seen', needStudent, send(async req => markTeamSeen(req.student.id, req.body?.items)));
   app.post('/api/student/logs/:lid/shots', needStudent, send(async req => ({ entry: await addShot(req.student.id, req.params.lid, req.body?.image) })));

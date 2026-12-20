@@ -267,10 +267,15 @@
     $('overlay').hidden = false; $('dialog').focus();
     $('notice-ok').addEventListener('click', () => { quiet(api(`/api/student/notices/${encodeURIComponent(n.id)}/seen`, {})); closeDialog(); setTimeout(pulse, 400); });
   }
+  /* Each check-in also tells the team what is open (page, and the video, its time and whether it
+     plays), for the admin's "Live now". */
+  let liveVideo = () => null;
+  const activity = () => ({ page: page(), video: liveVideo(), hidden: document.hidden });
+  const report = () => { if (D && !$('app').hidden) quiet(api('/api/student/pulse', activity())); };
   async function pulse() {
     if (!D || document.hidden || !$('app') || $('app').hidden) return;
     lastPulse = Date.now();
-    const [p, v] = await Promise.all([api('/api/student/pulse').catch(e => { if (e.status === 401) showLogin('Your session ended. Sign in again.'); return null; }), version()]);
+    const [p, v] = await Promise.all([api('/api/student/pulse', activity()).catch(e => { if (e.status === 401) showLogin('Your session ended. Sign in again.'); return null; }), version()]);
     if (v && shipped && v !== shipped) newVersion = true;
     if (newVersion) { if (busyTyping()) offerRefresh(); else return location.reload(); }
     const n = p?.notices?.[0];
@@ -278,7 +283,10 @@
     if (n && $('overlay').hidden) showNotice(n);
   }
   setInterval(pulse, 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastPulse > 15e3) pulse(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setTimeout(report, 50); else if (Date.now() - lastPulse > 15e3) pulse(); else report(); });
+  addEventListener('hashchange', () => setTimeout(report, 300));
+  // While a video plays, tell the team every 20 seconds where it is.
+  setInterval(() => { const lv = liveVideo(); if (lv?.playing && !document.hidden) report(); }, 20e3);
   addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
@@ -668,6 +676,9 @@
       $('still').hidden = false; $('still-go').focus({ preventScroll: true });
     };
     $('still-go').addEventListener('click', () => { answeredMs = Date.now() - askedAt; $('still').hidden = true; save(true); el.play().catch(() => {}); });
+    liveVideo = () => (v ? { id: v.id, t: Math.floor(el.currentTime || 0), playing: !el.paused && !el.ended } : null);
+    el.addEventListener('play', () => setTimeout(report, 500));
+    el.addEventListener('pause', () => { if (!document.hidden) report(); });
     const onHide = () => { if (document.hidden && v && !el.paused) { el.pause(); awayAdd++; save(true); } };
     document.addEventListener('visibilitychange', onHide);
     const hideCard = () => { clearInterval(timer); timer = null; card.hidden = true; card.innerHTML = ''; };
@@ -844,7 +855,7 @@
       $('vid-msg').textContent = 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
     });
     $('close').addEventListener('click', closeDialog);
-    stopVideo = () => { save(true); hideCard(); document.removeEventListener('visibilitychange', onHide); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+    stopVideo = () => { save(true); liveVideo = () => null; setTimeout(report, 100); hideCard(); document.removeEventListener('visibilitychange', onHide); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 
     load(D.videos.find(x => x.id === id), mode === 'play');
     if (mode === 'check') openCheck();

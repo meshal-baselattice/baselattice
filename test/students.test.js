@@ -775,3 +775,31 @@ test('owners: a used-up AI budget is not called "paused"', async () => {
   assert.match(ownerError(new LimitError('paused', 'x'))[1], /paused/);
   assert.equal(ownerError(new LimitError('daily', 'x'))[0], 503);
 });
+
+test('admin: Live now shows what each student is doing, from the portal\'s check-ins', async () => {
+  const a = client(MAC, '198.51.100.150');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'live-now@example.com', name: 'Hana', track: 'qa' })).body;
+  const s = client(MAC, '198.51.100.151');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Hana', password: 'a-long-password', accept_terms: true });
+  assert.equal((await client(MAC, '198.51.100.152')('/api/admin/students-live')).status, 401, 'admins only');
+  // Watching a video.
+  const r = await s('/api/student/pulse', { page: 'onboarding', video: { id: 'ai-02-meet-rodo', t: 80, playing: true } });
+  assert.ok(Array.isArray(r.body.notices), 'the check-in still brings new messages');
+  let me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.online, true);
+  assert.match(me.doing, /^Watching “2\. Meet Rodo” at 1:20 of 3:11$/);
+  assert.equal(me.videos.total, 13);
+  // On the bug page; then a bug shows in the latest actions.
+  await s('/api/student/pulse', { page: 'log' });
+  await s('/api/student/logs', { title: 'Save does nothing', steps: '1. Press Save', actual: 'Nothing', severity: 'high' });
+  me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.doing, 'On Bugs');
+  assert.equal(me.recent[0].text, 'Bug: Save does nothing');
+  // Anything unknown is left out; a hidden tab is not "online".
+  await s('/api/student/pulse', { page: '<script>', video: { id: 'nope', t: 5 }, hidden: true });
+  me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.doing, null);
+  assert.equal(me.online, false);
+  assert.equal(me.away, true);
+});

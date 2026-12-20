@@ -12,12 +12,40 @@ import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PA
 import { videosFor } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
+  tzOf, NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
+/* Live now: online = a check-in in the last 2 minutes (the portal checks in every minute, every 20
+   seconds while a video plays). Latest actions come from the student's own rows. */
+const PAGE_NAMES = { today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile' };
+async function liveStudents() {
+  const now = Date.now(), list = (await listStudents()).filter(s => s.status === 'active');
+  const students = await Promise.all(list.map(async s => {
+    const n = s.now, at = Date.parse(n?.at || s.last_seen_at || 0), online = now - at < 120e3 && !n?.hidden;
+    const videos = videosFor(s.track), v = n?.video && videos.find(x => x.id === n.video);
+    const L = TRACKS[s.track].log;
+    const [day, logs, progress, checks, asks] = await Promise.all([getDay(s.id, localDate(new Date(), tzOf(s))), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id)]);
+    const recent = [
+      ...logs.map(l => ({ at: l.created_at, text: `${L.one[0].toUpperCase()}${L.one.slice(1)}: ${l.fields?.[L.fields[0].key] || ''}` })),
+      ...Object.values(progress).filter(p => p.done_at).map(p => ({ at: p.done_at, text: `Watched “${videos.find(x => x.id === p.video)?.title || p.video}”` })),
+      ...Object.entries(checks).filter(([, c]) => c.done_at).map(([id, c]) => ({ at: c.done_at, text: `Rodo check-in on “${videos.find(x => x.id === id)?.title || id}”` })),
+      ...asks.map(a => ({ at: a.updated_at, text: `Asked Rodo: ${a.title}` })),
+      ...['clock_in', 'lunch_out', 'lunch_in', 'clock_out'].filter(k => day[k]).map(k => ({ at: day[k], text: { clock_in: 'Clocked in', lunch_out: 'Went to lunch', lunch_in: 'Back from lunch', clock_out: 'Clocked out' }[k] })),
+      ...['standup', 'eod'].filter(k => day[k]?.submitted_at).map(k => ({ at: day[k].submitted_at, text: k === 'standup' ? 'Sent the standup' : 'Sent the end-of-day note' })),
+    ].filter(x => x.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+    const doing = !n ? null : n.hidden ? (v ? `Left the portal while watching “${v.title}” at ${Math.floor(n.t / 60)}:${String(n.t % 60).padStart(2, '0')}` : n.page ? `Left the portal from ${PAGE_NAMES[n.page] === 'their log' ? L.label : PAGE_NAMES[n.page]}` : null) : v ? `${n.playing ? 'Watching' : 'Paused on'} “${v.title}” at ${Math.floor(n.t / 60)}:${String(n.t % 60).padStart(2, '0')} of ${Math.floor(v.seconds / 60)}:${String(v.seconds % 60).padStart(2, '0')}` : n.page ? `On ${PAGE_NAMES[n.page] === 'their log' ? L.label : PAGE_NAMES[n.page]}` : null;
+    return {
+      id: s.id, name: s.name || s.email, track_label: TRACKS[s.track]?.label, online, seen_at: n?.at || s.last_seen_at || null, doing, away: !!n?.hidden,
+      day: { clock_in: day.clock_in || null, lunch_out: day.lunch_out || null, lunch_in: day.lunch_in || null, clock_out: day.clock_out || null, standup: !!day.standup?.submitted_at, eod: !!day.eod?.submitted_at },
+      videos: { done: Object.values(progress).filter(p => p.done_at).length, total: videos.length }, logs: logs.length, recent, zone: tzOf(s),
+    };
+  }));
+  return { at: new Date(now).toISOString(), students: students.sort((a, b) => (b.online - a.online) || (b.seen_at || '').localeCompare(a.seen_at || '')) };
+}
 
 /* One line per student for the list: where they are today. */
 async function summary(s) {
@@ -145,6 +173,9 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   }));
 
   app.get('/api/admin/students/:id/logs/:lid/shots/:n', needAdmin, wrap(async (req, res) => { const s = await student(req); sendShot(res, await getShot(s.id, req.params.lid, req.params.n)); }));
+  // Live now: every active student, what they are doing (from the portal's check-ins), their day, and
+  // their latest actions. The admin page asks again every 15 seconds.
+  app.get('/api/admin/students-live', needAdmin, send(async () => liveStudents()));
   // Messages to students: they pop up in every open portal within a minute, no refresh.
   app.get('/api/admin/student-notices', needAdmin, send(async () => {
     const [notices, students] = await Promise.all([listNotices(), listStudents()]);
