@@ -20,6 +20,8 @@
                                        plan_key when Rodo gave it from NEXT_TASKS
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
      ST#<id> / SUG#<entry id>          a suggestion (any area)
+     ST#<id> / NOTICE#<notice id>      when the student saw a message from the team
+     STUDENT_NOTICE / <notice id>      a message from the team (everyone or one student; live until expires_at)
      ST#<id> / SHOT#<entry id>#<n>     a screenshot on a log entry (1–3; the entry lists them in shots)
      ST#<id> / ASK#<chat id>           an Ask Rodo chat (the spend is ask_spent_usd on the STUDENT row)
      ST#<id> / VIDEO#<video id>        onboarding video progress
@@ -698,6 +700,44 @@ export async function deleteAsk(id, chatId) { if (/^[a-z0-9]{8,40}$/.test(String
 /* The list of chats without their messages (the portal opens one at a time). */
 const askList = list => list.map(c => ({ id: c.id, title: c.title, updated_at: c.updated_at, questions: c.messages.filter(m => m.role === 'user').length }));
 
+/* ---------- messages from the team: shown live, without a refresh ----------
+   The admin writes a short message ("Please check your WhatsApp") for every active student or one
+   student, for a while (NOTICE_HOURS). Each open portal asks GET /api/student/pulse every minute and
+   shows a new message in a pop-up once; the student's seen receipt is ST#<id> / NOTICE#<notice id>,
+   counted once on the message (seen). */
+export const NOTICE_HOURS = { '1h': 1, '4h': 4, '1d': 24, '3d': 72 };
+const noticeId = () => `${Date.now().toString(36).padStart(9, '0')}${crypto.randomBytes(3).toString('hex')}`;
+export async function addNotice(b) {
+  const title = text(b.title, 80), body = text(b.body, 600), to = String(b.to || 'all'), hours = NOTICE_HOURS[b.hours] || NOTICE_HOURS['4h'];
+  if (!title) fail(400, 'Write a short title.');
+  let student = null;
+  if (to !== 'all') { student = await getStudent(to); if (!student) fail(400, 'Choose a student, or everyone.'); }
+  const now = Date.now(), n = { id: noticeId(), title, body, to: student ? student.id : 'all', to_name: student ? (student.name || student.email) : null, seen: 0, created_at: new Date(now).toISOString(), expires_at: new Date(now + hours * 3600e3).toISOString() };
+  await kv.put({ pk: 'STUDENT_NOTICE', sk: n.id, ...n, ttl: Math.ceil((now + 30 * 864e5) / 1000) });
+  return n;
+}
+export const listNotices = async () => (await kv.query('STUDENT_NOTICE', { desc: true, consistent: true })).map(strip);
+const liveNotice = (n, now = Date.now()) => !n.ended_at && Date.parse(n.expires_at) > now;
+export async function endNotice(nid) {
+  if (!/^[a-z0-9]{8,40}$/.test(String(nid))) fail(404, 'Message not found.');
+  try { return strip(await kv.update('STUDENT_NOTICE', nid, { set: { ended_at: nowIso() } }, [{ exists: true }])); }
+  catch (e) { if (e instanceof ConditionFailed) fail(404, 'Message not found.'); throw e; }
+}
+/* The live messages for one student that they have not seen yet. */
+export async function pulseFor(s) {
+  const live = (await listNotices()).filter(n => liveNotice(n) && (n.to === 'all' || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
+  if (!live.length) return { notices: [] };
+  const seen = new Set((await kv.query(`ST#${s.id}`, { begins: 'NOTICE#' })).map(r => r.sk.slice(7)));
+  return { notices: live.filter(n => !seen.has(n.id)).map(({ id, title, body, created_at }) => ({ id, title, body, created_at })) };
+}
+export async function seeNotice(s, nid) {
+  if (!/^[a-z0-9]{8,40}$/.test(String(nid))) fail(404, 'Message not found.');
+  try { await kv.put({ pk: `ST#${s.id}`, sk: `NOTICE#${nid}`, seen_at: nowIso() }, { ifNotExists: true }); }
+  catch (e) { if (e instanceof ConditionFailed) return { ok: true }; throw e; }
+  await kv.update('STUDENT_NOTICE', nid, { add: { seen: 1 } }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  return { ok: true };
+}
+
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
   const tz = tzOf(s), date = localDate(new Date(), tz);
@@ -852,6 +892,8 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/ask/:cid/delete', needStudent, send(async req => { await deleteAsk(req.student.id, req.params.cid); return { ok: true }; }));
   app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
+  app.get('/api/student/pulse', needStudent, send(async req => pulseFor(req.student)));
+  app.post('/api/student/notices/:nid/seen', needStudent, send(async req => seeNotice(req.student, req.params.nid)));
   app.post('/api/student/team-seen', needStudent, send(async req => markTeamSeen(req.student.id, req.body?.items)));
   app.post('/api/student/logs/:lid/shots', needStudent, send(async req => ({ entry: await addShot(req.student.id, req.params.lid, req.body?.image) })));
   app.post('/api/student/logs/:lid/shots/:n/delete', needStudent, send(async req => ({ entry: await removeShot(req.student.id, req.params.lid, req.params.n) })));

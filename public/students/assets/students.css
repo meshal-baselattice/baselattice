@@ -507,3 +507,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .shot-rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
 .shot-rm:hover{color:var(--wine);border-color:var(--wine)}
 .shot-more{cursor:pointer;font-size:13.5px}
+
+/* Live: a message from the team, and a new version of the portal */
+.notice .eyebrow{margin:6px 0 0}
+.new-version{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 28px rgba(0,0,0,.18);width:max-content;max-width:calc(100vw - 24px);font-size:14px}

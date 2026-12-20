@@ -12,7 +12,7 @@ import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PA
 import { VIDEOS } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
+  NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
@@ -145,6 +145,14 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   }));
 
   app.get('/api/admin/students/:id/logs/:lid/shots/:n', needAdmin, wrap(async (req, res) => { const s = await student(req); sendShot(res, await getShot(s.id, req.params.lid, req.params.n)); }));
+  // Messages to students: they pop up in every open portal within a minute, no refresh.
+  app.get('/api/admin/student-notices', needAdmin, send(async () => {
+    const [notices, students] = await Promise.all([listNotices(), listStudents()]);
+    const active = students.filter(s => s.status === 'active');
+    return { notices: notices.slice(0, 30).map(n => ({ ...n, live: !n.ended_at && Date.parse(n.expires_at) > Date.now(), of: n.to === 'all' ? active.length : 1 })), hours: Object.keys(NOTICE_HOURS), students: active.map(s => ({ id: s.id, name: s.name || s.email })) };
+  }));
+  app.post('/api/admin/student-notices', needAdmin, send(async req => ({ notice: await addNotice(req.body || {}) })));
+  app.post('/api/admin/student-notices/:nid/end', needAdmin, send(async req => ({ notice: await endNotice(req.params.nid) })));
   app.post('/api/admin/students/:id/logs/:lid', needAdmin, send(async req => {
     const s = await student(req), l = await getLog(s.id, req.params.lid);
     if (!l) fail(404, 'Entry not found.');

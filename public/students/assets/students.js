@@ -171,7 +171,7 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms() && !teamNews()) wrapUp(); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
 
   /* Students set up before the internship terms existed accept them once, before anything else. */
   function askTerms() {
@@ -241,6 +241,44 @@
     });
   }
   setInterval(wrapUp, 30e3);
+
+  /* Live, without a refresh: every minute (and when the tab is shown again) the portal asks for new
+     messages from the team and pops the first one up, and checks whether a new version of the portal
+     was deployed. A new version reloads the page by itself when nothing would be lost (no dialog open,
+     nothing typed, no screenshot waiting, not speaking); otherwise a bar offers Refresh. */
+  let shipped = null, lastPulse = 0, newVersion = false;
+  const version = () => fetch('/deployed/students.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => v?.at || null).catch(() => null);
+  version().then(v => { shipped = v; });
+  const busyTyping = () => !$('overlay').hidden || !!micRec || pendingShots.length > 0 || busy.size > 0
+    || [...document.querySelectorAll('#view textarea, #view input[type=text], #view input:not([type])')].some(el => el.value.trim() && !el.readOnly && !el.disabled)
+    || /^(input|textarea|select)$/i.test(document.activeElement?.tagName || '');
+  function offerRefresh() {
+    if ($('new-version')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div class="new-version" id="new-version" role="status"><span>A new version of the portal is ready.</span><button class="btn wine sm" type="button" id="nv-go">Refresh</button></div>`);
+    $('nv-go').addEventListener('click', () => location.reload());
+  }
+  function showNotice(n) {
+    $('dialog').innerHTML = `<div class="wrap-up notice">
+      <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
+      <p class="eyebrow">From the BaseLattice team</p>
+      <h2 id="dialog-title">${esc(n.title)}</h2>
+      ${n.body ? `<p>${nl(n.body)}</p>` : ''}
+      <div class="wrap-acts"><button class="btn wine" type="button" id="notice-ok">OK, got it</button></div></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('notice-ok').addEventListener('click', () => { quiet(api(`/api/student/notices/${encodeURIComponent(n.id)}/seen`, {})); closeDialog(); setTimeout(pulse, 400); });
+  }
+  async function pulse() {
+    if (!D || document.hidden || !$('app') || $('app').hidden) return;
+    lastPulse = Date.now();
+    const [p, v] = await Promise.all([api('/api/student/pulse').catch(e => { if (e.status === 401) showLogin('Your session ended. Sign in again.'); return null; }), version()]);
+    if (v && shipped && v !== shipped) newVersion = true;
+    if (newVersion) { if (busyTyping()) offerRefresh(); else return location.reload(); }
+    const n = p?.notices?.[0];
+    // A message waits while a video plays or another pop-up is open; it shows at the next check.
+    if (n && $('overlay').hidden) showNotice(n);
+  }
+  setInterval(pulse, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastPulse > 15e3) pulse(); });
   addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
