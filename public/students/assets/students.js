@@ -124,17 +124,18 @@
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     onboarding: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>', reading: '<path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/>', log: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => [['today', 'Today'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
-      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`,
+      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: `<span class="count">${(D.readings || []).length}</span>`, log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
@@ -342,6 +343,13 @@
         <div class="stack"><section class="card"><div class="card-h"><h2>Your ${esc(L.label.toLowerCase())}</h2><span class="sub">${D.logs.length}</span></div>
           <div class="log-list">${D.logs.map(e => logEntry(L, e)).join('') || `<p class="sub">Nothing yet. Your first ${esc(L.one)} goes on the left.</p>`}</div></section></div></div>`;
     },
+    suggestions() {
+      const L = D.suggest, list = D.suggestions || [];
+      return `${header(L.label, 'An idea to make BaseLattice, Rodo or this programme better? Write it, or speak it in Malayalam or English. The team reads every one.')}
+        <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L)}</section></div>
+        <div class="stack"><section class="card"><div class="card-h"><h2>Your suggestions</h2><span class="sub">${list.length}</span></div>
+          <div class="log-list">${list.map(e => logEntry(L, e)).join('') || '<p class="sub">Nothing yet. Your first suggestion will show here.</p>'}</div></section></div></div>`;
+    },
     history() {
       const rows = D.days;
       const worked = rows.reduce((a, d) => a + (d.worked_minutes || 0), 0);
@@ -378,8 +386,39 @@
       const input = f.kind === 'long' ? `<textarea id="${id}" name="${f.key}" rows="3" maxlength="${f.max || 2000}"${req}>${esc(v)}</textarea>`
         : f.kind === 'choice' ? `<select id="${id}" name="${f.key}"${req}><option value="">Choose…</option>${Object.entries(f.choices).map(([k, l]) => `<option value="${esc(k)}"${v === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
         : `<input id="${id}" name="${f.key}" type="text" maxlength="${f.max || 300}" value="${esc(v)}"${req}>`;
-      return `<div class="field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="sub">(optional)</span>'}</label>${input}</div>`;
+      return `<div class="field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="sub">(optional)</span>'}</label>${input}${f.voice ? micRow(id) : ''}</div>`;
     }).join('')}<button class="btn wine" type="submit">${esc(L.add)}</button></form>`;
+  }
+
+  /* Voice typing for a description: the browser turns speech into text (English or Malayalam),
+     written into the box so the student can read and fix it before sending. Nothing is recorded or
+     kept; Malayalam is translated into English for the team when the suggestion is saved. */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const VOICE_LANGS = [['ml-IN', 'മലയാളം Malayalam'], ['en-IN', 'English']];
+  const vlang = () => { try { return localStorage.getItem('bl-st-voice') || 'ml-IN'; } catch { return 'ml-IN'; } };
+  function micRow(id) {
+    if (!SR) return '<p class="sub mic-none">To speak instead of typing, tap the microphone on your keyboard.</p>';
+    return `<div class="mic-row"><button class="btn ghost sm mic-btn" type="button" data-mic="${id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Speak</span></button>
+      <select class="mic-lang" data-mic-lang="${id}" aria-label="Language you speak in">${VOICE_LANGS.map(([k, l]) => `<option value="${k}"${vlang() === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="sub mic-state" data-mic-state="${id}" aria-live="polite"></span></div>`;
+  }
+  let micRec = null;
+  function wireMic(form) {
+    form.querySelectorAll('[data-mic-lang]').forEach(sel => sel.addEventListener('change', () => { try { localStorage.setItem('bl-st-voice', sel.value); } catch { /* private mode */ } }));
+    form.querySelectorAll('[data-mic]').forEach(btn => btn.addEventListener('click', () => {
+      const id = btn.dataset.mic, box = $(id), state = form.querySelector(`[data-mic-state="${id}"]`), label = btn.querySelector('span');
+      if (micRec) { micRec.stop(); return; }
+      const r = new SR(), lang = form.querySelector(`[data-mic-lang="${id}"]`).value, before = box.value.trim();
+      r.lang = lang; r.interimResults = true; r.continuous = true;
+      let heard = '';
+      const show = interim => { box.value = [before, heard, interim].filter(Boolean).join(' '); box.dispatchEvent(new Event('input')); };
+      r.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (e.results[i].isFinal) heard = [heard, t].filter(Boolean).join(' '); else interim += ` ${t}`; } show(interim.trim()); };
+      r.onerror = e => { state.textContent = e.error === 'not-allowed' ? 'Allow the microphone to speak.' : e.error === 'no-speech' ? 'I couldn’t hear anything. Tap Speak to try again.' : e.error === 'language-not-supported' ? 'This browser can’t type Malayalam. Try Chrome, or the microphone on your keyboard.' : 'Voice typing stopped. Tap Speak to try again.'; };
+      r.onend = () => { micRec = null; btn.classList.remove('on'); label.textContent = 'Speak'; show(''); if (state.textContent === 'Listening… tap Stop when you finish.') state.textContent = heard ? 'Done. Read it and fix anything before you send.' : ''; };
+      try { r.start(); } catch { state.textContent = 'Voice typing could not start. Type instead.'; return; }
+      micRec = r; btn.classList.add('on'); label.textContent = 'Stop'; state.textContent = 'Listening… tap Stop when you finish.';
+      form.dataset.spoken = lang.startsWith('ml') ? 'ml' : 'en';
+    }));
   }
   function logEntry(L, e) {
     const [first, ...rest] = L.fields, st = e.status || 'new', f = e.fields || {};
@@ -387,8 +426,9 @@
     const val = (fd, v) => fd.kind === 'choice' ? (fd.choices[v] || v) : v;
     const link = v => /^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v);
     return `<article class="entry"><div class="entry-h"><b>${first.key === 'link' ? link(f.link) : esc(f[first.key])}</b><span class="chip ${tone}">${esc(L.statuses[st] || st)}</span></div>
-      <span class="sub">${esc(fmtDate(e.date))}</span>
-      <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}</dl>
+      <span class="sub">${esc(fmtDate(e.date))}${e.spoken ? ' · spoken' : ''}</span>
+      <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}
+      ${e.english ? `<dt>In English</dt><dd><b>${esc(e.english.title)}</b>\n${esc(e.english.detail)}</dd>` : ''}</dl>
       ${e.admin_note ? `<p class="note admin-note"><b>From the team:</b> ${nl(e.admin_note)}</p>` : ''}</article>`;
   }
 
@@ -709,6 +749,15 @@
         e.preventDefault();
         const body = Object.fromEntries(new FormData(e.target));
         act('log', e.submitter, async () => { const r = await api('/api/student/logs', body); D.logs.unshift(r.entry); render(); }, 'Saved. Thank you!');
+      });
+    },
+    suggestions() {
+      wireMic($('log-form'));
+      $('log-form').addEventListener('submit', e => {
+        e.preventDefault();
+        micRec?.stop();
+        const body = { ...Object.fromEntries(new FormData(e.target)), ...(e.target.dataset.spoken && { spoken: e.target.dataset.spoken }) };
+        act('suggest', e.submitter, async () => { const r = await api('/api/student/suggestions', body); (D.suggestions ||= []).unshift(r.entry); render(); }, 'Thank you for your suggestion!');
       });
     },
     profile() {

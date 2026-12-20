@@ -457,3 +457,28 @@ test('students: one week at most, the joining day counts, and hours count 10:00�
   assert.equal(day({ clock_in: at('10:30'), lunch_out: at('12:30'), lunch_in: at('14:15'), clock_out: at('16:00') }), 120 + 105, 'late in, long lunch, early out');
   assert.equal(st.dayHours({ date: '2027-01-04', clock_in: at('09:00'), clock_out: at('18:00') }).worked_minutes, 540, 'older days without blocks keep the plain count');
 });
+
+test('students: any student adds a suggestion with a title', async () => {
+  const a = client(MAC, '198.51.100.80');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'sug@example.com', name: 'Sug', track: 'tech' })).body;
+  const s = client(MAC, '198.51.100.81');
+  assert.equal((await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Sug', join_date: today, end_date: later, start_time: '10:00', end_time: '17:00', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/suggestions', { part: 'students', detail: 'no title' })).status, 400, 'a title is needed');
+  assert.equal((await s('/api/student/suggestions', { title: 'x', detail: 'y' })).status, 400, 'which part is needed');
+  assert.equal((await s('/api/student/suggestions', { title: 'x', part: 'nowhere', detail: 'y' })).status, 400, 'a known part');
+  const e = (await s('/api/student/suggestions', { title: 'A dark mode for the portal', part: 'students', detail: 'Easier on the eyes at night.', spoken: 'en' })).body.entry;
+  assert.equal(e.fields.part, 'students');
+  assert.equal(e.spoken, 'en');
+  assert.equal(e.english, undefined, 'English needs no translation');
+  const ml = (await s('/api/student/suggestions', { title: 'ഡാർക്ക് മോഡ്', part: 'mobile', detail: 'രാത്രിയിൽ കണ്ണിന് എളുപ്പം', spoken: 'ml' })).body.entry;
+  assert.equal(ml.fields.title, 'ഡാർക്ക് മോഡ്', 'the student\'s own words are kept');
+  assert.match(ml.english.title, /ഡാർക്ക്/, 'and an English version is added (canned AI here)');
+  assert.equal(e.kind, 'suggestion');
+  assert.equal(e.status, 'new');
+  const me = (await s('/api/student/me')).body;
+  assert.equal(me.suggestions.length, 2);
+  assert.equal(me.suggestions[1].fields.title, 'A dark mode for the portal');
+  assert.equal(me.logs.length, 0, 'suggestions are apart from the area log');
+  assert.equal(me.suggest.label, 'Suggestions');
+});

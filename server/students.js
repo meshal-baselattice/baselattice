@@ -18,6 +18,7 @@
      ST#<id> / TASK#<task id>          a task on a programme day (1 = joining day, working days only);
                                        plan_key when Rodo gave it from NEXT_TASKS
      ST#<id> / LOG#<entry id>          a bug, reel or tech note
+     ST#<id> / SUG#<entry id>          a suggestion (any area)
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
@@ -30,7 +31,7 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
@@ -293,8 +294,8 @@ async function businessesWithState(id) {
 }
 
 /* ---------- log: bugs, reels, tech notes ---------- */
-export function readLogFields(track, b, { partial = false } = {}) {
-  const def = TRACKS[track].log, out = {};
+export function readLogFields(track, b, { partial = false, def = TRACKS[track].log } = {}) {
+  const out = {};
   for (const f of def.fields) {
     if (partial && !(f.key in b)) continue;
     let v = text(b[f.key], f.max || 2000);
@@ -310,6 +311,33 @@ export async function addLog(s, b) {
   await kv.put({ pk: `ST#${s.id}`, sk: `LOG#${entry.id}`, ...entry });
   return entry;
 }
+/* Suggestions: a title and, if they like, more detail. */
+const entryId = () => `${Date.now().toString(36).padStart(9, '0')}${crypto.randomBytes(3).toString('hex')}`;
+const MALAYALAM = /[\u0D00-\u0D7F]/;
+const translateSchema = { type: 'object', properties: { title: { type: 'string' }, detail: { type: 'string' } }, required: ['title', 'detail'], additionalProperties: false };
+/* Malayalam (typed or spoken) is translated into plain English for the team. If the AI is not
+   available the suggestion is still saved, in the student's own words. */
+async function inEnglish(s, fields) {
+  if (!MALAYALAM.test(`${fields.title} ${fields.detail}`)) return null;
+  try {
+    if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) return null;
+    const out = await assistantCall({
+      pilotId: `student:${s.id}`, purpose: 'assistant', schema: translateSchema,
+      system: 'Translate a student intern\'s suggestion for a software product into plain, natural English. Keep the meaning, names and numbers exactly; do not add or remove ideas. If a part is already English, keep it. The description may come from voice typing, so fix obvious speech-to-text slips. Return the title and the description.',
+      messages: [{ role: 'user', content: `Title: ${fields.title}\n\nDescription: ${fields.detail}` }],
+      mock: async () => ({ title: `(English) ${fields.title}`, detail: `(English) ${fields.detail}` }),
+    });
+    return { title: text(out.title, 300), detail: text(out.detail, 4000) };
+  } catch (e) { console.error('suggestion translation', e.message); return null; }
+}
+export async function addSuggestion(s, b) {
+  const at = nowIso(), fields = readLogFields(s.track, b, { def: SUGGESTIONS });
+  const spoken = ['ml', 'en'].includes(b.spoken) ? b.spoken : null, english = await inEnglish(s, fields);
+  const entry = { id: entryId(), kind: SUGGESTIONS.kind, track: s.track, fields, ...(spoken && { spoken }), ...(english && { english }), status: 'new', created_at: at, updated_at: at, date: localDate() };
+  await kv.put({ pk: `ST#${s.id}`, sk: `SUG#${entry.id}`, ...entry });
+  return entry;
+}
+export const listSuggestions = async id => (await kv.query(`ST#${id}`, { begins: 'SUG#', desc: true, consistent: true })).map(strip);
 export const listLogs = async id => (await kv.query(`ST#${id}`, { begins: 'LOG#', desc: true, consistent: true })).map(strip);
 export async function getLog(id, lid) { return /^[a-z0-9]{8,40}$/.test(lid) ? strip(await kv.get(`ST#${id}`, `LOG#${lid}`, { consistent: true })) : null; }
 export async function editLog(id, lid, set) { return strip(await kv.update(`ST#${id}`, `LOG#${lid}`, { set: { ...set, updated_at: nowIso() } }, [{ exists: true }])); }
@@ -485,7 +513,7 @@ export async function submitChat(s, mode, summary = {}) {
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
   const date = localDate();
-  const [today, days, tasks, logs, progress, media, checks, businesses] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id)]);
+  const [today, days, tasks, logs, progress, media, checks, businesses, suggestions] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id), listSuggestions(s.id)]);
   const pday = programmeDay(s.join_date, date);
   // A one-week programme (Sunday to Friday is 6 working days) is a single week on the Week plan.
   const totalDays = s.end_date ? programmeDay(s.join_date, s.end_date) : 0, oneWeek = totalDays > 0 && totalDays <= DAY.maxDays;
@@ -496,7 +524,7 @@ export async function studentOverview(s) {
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, suggestions, suggest: SUGGESTIONS, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -589,6 +617,7 @@ export function installStudentRoutes({ app }) {
 
   app.post('/api/student/businesses', needStudent, send(async req => ({ business: await makeTestBusiness(req, req.student, req.body?.name) })));
 
+  app.post('/api/student/suggestions', needStudent, send(async req => ({ entry: await addSuggestion(req.student, req.body || {}) })));
   app.post('/api/student/logs', needStudent, send(async req => ({ entry: await addLog(req.student, req.body || {}) })));
   app.post('/api/student/logs/:lid', needStudent, send(async req => {
     const l = await getLog(req.student.id, req.params.lid);

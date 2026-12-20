@@ -25,6 +25,19 @@ export const DAY = {
 
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
 
+/* Suggestions (20 Dec 2026): every student, whatever their area, can suggest an idea for
+   BaseLattice or the programme: a title, which part it is for, and a description they can type or
+   speak (English or Malayalam, voice typing in the browser). Malayalam is translated into English
+   for the team when it is saved. Drawn with the same form and list as the area's log. */
+export const SUGGESTIONS = {
+  kind: 'suggestion', label: 'Suggestions', one: 'suggestion', add: 'Add a suggestion',
+  fields: [
+    f('title', 'Title', 'text', { required: true, max: 160 }),
+    f('part', 'Which part', 'choice', { required: true, choices: { students: 'Students portal', pilot: 'Pilot app', website: 'Website', admin: 'Admin', mobile: 'Mobile app' } }),
+    f('detail', 'Description', 'long', { required: true, max: 3000, voice: true }),
+  ],
+  statuses: { new: 'New', planned: 'Planned', done: 'Done', not_now: 'Not now' },
+};
 export const TRACKS = {
   qa: {
     key: 'qa', label: 'QA', name: 'Software QA · check the whole product',
