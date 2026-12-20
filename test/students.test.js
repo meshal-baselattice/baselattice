@@ -28,7 +28,7 @@ function client(ua = MAC, ip = '198.51.100.20') {
 const today = localDate();
 const later = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
 
-test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
+test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
   const a = client();
   assert.equal((await a('/api/admin/students')).status, 401, 'admin only');
   await adminLogin(a);
@@ -48,11 +48,9 @@ test('students: invite, set up on a computer, daily rhythm with Rodo, tasks, bug
   assert.equal(again.student.id, id);
   const token2 = new URL(again.link).searchParams.get('invite');
 
-  // Desktop only: a phone is refused before anything else.
+  // Mobile first: a phone opens the portal too.
   const phone = client(IPHONE, '198.51.100.21');
-  const refused = await phone(`/api/student/invite?token=${token2}`);
-  assert.equal(refused.status, 400);
-  assert.equal(refused.body.code, 'desktop_only');
+  assert.equal((await phone(`/api/student/invite?token=${token2}`)).status, 200);
 
   const s = client(MAC, '198.51.100.22');
   assert.equal((await s(`/api/student/invite?token=${token}`)).status, 404, 'the replaced link no longer works');

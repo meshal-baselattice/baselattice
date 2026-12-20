@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex, nofollow">
 <title>Students | BaseLattice</title>
-<meta name="claude:search" content="BaseLattice students portal (students.baselattice.com), desktop only. Invited students set their joining date, end date and daily hours, then each day clock in, do a standup with Rodo, take a one-hour lunch, send an end-of-day note to Rodo by 4:30 and clock out. Shows the week's plan and tasks for their area (QA, Content research, Tech), the onboarding videos, reading documents from the team, their log of bugs, reels or tech notes, and attendance history.">
+<meta name="claude:search" content="BaseLattice students portal (students.baselattice.com), mobile first: works on phones, tablets and computers. Invited students set their joining date, end date and daily hours, then each day clock in, do a standup with Rodo, take a one-hour lunch, send an end-of-day note to Rodo by 4:30 and clock out. Shows the week's plan and tasks for their area (QA, Content research, Tech), the onboarding videos, reading documents from the team, their log of bugs, reels or tech notes, and attendance history.">
 <link rel="icon" href="/students/assets/bl-b-favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/students/assets/bl-b-favicon-48.png" sizes="48x48" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,26 +14,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/students/assets/students.css">
 <script>
-  /* Desktop only: decide before anything else draws, so a phone never sees the portal. */
-  (function () {
-    var ua = navigator.userAgent || '';
-    var mobile = /Mobi|Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i.test(ua)
-      || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
-      || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
-    document.documentElement.dataset.device = mobile ? 'mobile' : 'desktop';
-    // A document link from an email (offer letter, certificate, report) opens on any device.
-    if (/[?&]doc=/.test(location.search)) document.documentElement.dataset.doc = '1';
-  })();
+  /* A document link from an email (offer letter, certificate, report) draws the document only. */
+  if (/[?&]doc=/.test(location.search)) document.documentElement.dataset.doc = '1';
 </script>
 </head>
 <body>
 <main id="doc" class="doc" hidden></main>
 
-<section id="gate" class="gate" hidden>
-  <img src="/students/assets/bl-b-icon-180.png" width="72" height="72" alt="BaseLattice">
-  <h1>Open this on a computer</h1>
-  <p>The BaseLattice students portal works on a laptop or desktop computer only. Open the same link in a browser on your computer.</p>
-</section>
 
 <section id="auth" class="auth" hidden>
   <div class="auth-card">
