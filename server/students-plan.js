@@ -160,6 +160,8 @@ export const PAY_COUNTRIES = {
   PH: { name: 'Philippines', currency: 'PHP', locale: 'en-PH', tz: 'Asia/Manila' },
   EG: { name: 'Egypt', currency: 'EGP', locale: 'en-EG', tz: 'Africa/Cairo' },
 };
+/* How a stipend payment was made (the receipt says it). */
+export const PAY_METHODS = { bank: 'Bank transfer', upi: 'UPI', cash: 'Cash', other: 'Other' };
 export const CURRENCY_LOCALE = Object.fromEntries(Object.values(PAY_COUNTRIES).map(c => [c.currency, c.locale]));
 
 /* Week one, day by day (1 = Monday). Planned for someone who knows nothing yet: the mornings of

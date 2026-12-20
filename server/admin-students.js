@@ -5,15 +5,17 @@
    watched, and the student's log (bugs, reels, notes) with a status for each entry. The admin also
    sets each student's country and hourly rate (used for the offer letter) and can delete a student.
    Suggestions (any student, any area) are one list across students (GET /api/admin/suggestions),
-   with the English version of Malayalam ones, a status and a note back to the student. */
+   with the English version of Malayalam ones, a status and a note back to the student.
+   Stipend: the admin records each payment made (amount, day, how, reference); the student gets a
+   receipt by email and in the portal, and the list shows what is still to pay and by when. */
 import * as store from './store.js';
 import { wrap } from './http.js';
-import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   tzOf, NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
-  listSuggestions, getSuggestion, editSuggestion,
+  listSuggestions, getSuggestion, editSuggestion, listPayments, stipendFor, publicPayment, addPayment, cancelPayment,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
@@ -50,7 +52,7 @@ async function liveStudents() {
 /* One line per student for the list: where they are today. */
 async function summary(s) {
   const date = localDate();
-  const [today, tasks, logs, videos] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
+  const [today, tasks, logs, videos, stipend] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id), stipendFor(s)]);
   const pday = programmeDay(s.join_date, date);
   const due = tasks.filter(t => t.day <= pday);
   return {
@@ -60,6 +62,8 @@ async function summary(s) {
     tasks_done: due.filter(t => t.done_at).length, tasks_due: due.length, tasks_total: tasks.length,
     videos_done: Object.values(videos).filter(v => v.done_at).length, videos_total: videosFor(s.track).length,
     logs_total: logs.length, logs_new: logs.filter(l => l.status === 'new').length,
+    // Still to pay once the last day is over (the letter promises payment by pay_by).
+    stipend: stipend && { due: stipend.due, due_label: stipend.money.due, paid_label: stipend.money.paid, pay_by: stipend.pay_by, ended: !!s.end_date && date > s.end_date },
   };
 }
 
@@ -89,7 +93,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.get('/api/admin/students/:id', needAdmin, send(async req => {
     const s = await student(req);
-    const [allDays, tasks, logs, videos, checks, asks] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id)]);
+    const [allDays, tasks, logs, videos, checks, asks, payments] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id), listPayments(s.id)]);
     const days = allDays.slice(0, 60);
     // The pay shown is the offer that was sent (or, before that, what it would be). Earned so far: every finished day clocked, at its hourly rate.
     const worked = allDays.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
@@ -97,6 +101,8 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     return {
       ...meta(), student: await summary(s),
       pay: s.join_date && s.end_date ? payFor(s.offer || offerFor(s)) : null,
+      // Stipend: earned, paid and still to pay, each payment with its receipt (newest first).
+      stipend: await stipendFor(s, { days: allDays, payments }), payments: payments.map(p => publicPayment(req, s, p)).reverse(), pay_methods: PAY_METHODS,
       documents: { offer: docLink(req, s.id, 'offer'), ...(s.completion && { certificate: docLink(req, s.id, 'certificate'), report: docLink(req, s.id, 'report') }) },
       days: days.map(d => ({ ...d, ...dayHours(d) })),
       tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
@@ -151,6 +157,15 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if (!s.pass || !s.join_date || !s.end_date) fail(409, 'The internship letter is ready once the student opens the invite and accepts the terms. Send it after that.');
     const offer = await issueOffer(req, s, { updateStudent });
     return { offer: { ...offer, money: moneyLabels(offer) }, link: docLink(req, s.id, 'offer'), student: publicStudent(await getStudent(s.id)) };
+  }));
+  // Record a stipend payment: the student gets an email with the receipt. A mistake is cancelled, never deleted.
+  app.post('/api/admin/students/:id/payments', needAdmin, send(async req => {
+    const s = await student(req), p = await addPayment(req, s, req.body || {});
+    return { payment: publicPayment(req, s, p), stipend: await stipendFor(s) };
+  }));
+  app.post('/api/admin/students/:id/payments/:pid/cancel', needAdmin, send(async req => {
+    const s = await student(req), p = await cancelPayment(s, req.params.pid, req.body?.reason);
+    return { payment: publicPayment(req, s, p), stipend: await stipendFor(s) };
   }));
   // Complete the internship: Rodo writes the contribution report, the certificate is issued and a thank-you email goes out.
   app.post('/api/admin/students/:id/complete', needAdmin, send(async req => {

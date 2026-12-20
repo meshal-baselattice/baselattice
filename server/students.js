@@ -27,6 +27,7 @@
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
+     ST#<id> / PAY#<payment id>        a stipend payment and its receipt (cancelled, never deleted)
    Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
@@ -36,11 +37,11 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite, sendStudentScheduled, sendStudentReset } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { ISSUER, ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { ISSUER, ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
-import { issueOffer, sendDayThanks, readDocToken, documentFor, docLink } from './students-docs.js';
+import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
 
 const kv = store.studentsKV;
 export const STUDENT_COOKIE = 'bl_student';
@@ -743,6 +744,67 @@ export async function verifyCertificate(no) {
   };
 }
 
+/* ---------- stipend payments and receipts (20 Dec 2026) ----------
+   The admin records each payment made to a student: the amount (in the letter's currency), the day
+   it was paid, how (PAY_METHODS) and the bank or UPI reference. Each payment gets a receipt number
+   (BL-PAY-<year>-<6>), a private receipt link and an email to the student. The payment keeps the
+   hours and stipend earned up to then and what was paid before it, so a receipt never changes
+   later. A mistake is cancelled (kept and marked cancelled), never deleted. The student confirms
+   "I received this" in the portal. Paid by the founder personally (ISSUER).
+     ST#<id> / PAY#<payment id> */
+const round2 = n => Math.round(n * 100) / 100;
+export const listPayments = async id => (await kv.query(`ST#${id}`, { begins: 'PAY#', consistent: true })).map(strip).sort((a, b) => a.created_at.localeCompare(b.created_at));
+export async function getPayment(id, pid) { return /^[a-z0-9]{8,40}$/.test(pid || '') ? strip(await kv.get(`ST#${id}`, `PAY#${pid}`, { consistent: true })) : null; }
+/* Earned (every finished day clocked, at the letter's hourly rate), paid (payments not cancelled)
+   and still to pay. Null before the student has dates (no letter yet). */
+export async function stipendFor(s, { days, payments } = {}) {
+  const o = s.offer || (s.join_date && s.end_date ? offerFor(s) : null);
+  if (!o) return null;
+  [days, payments] = await Promise.all([days || listDays(s.id, 400), payments || listPayments(s.id)]);
+  const minutes = days.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
+  const currency = o.currency || 'INR', earned = Math.round(o.hourly_rate * minutes / 60);
+  const paid = round2(payments.filter(p => !p.cancelled_at).reduce((n, p) => n + p.amount, 0)), due = Math.max(0, round2(earned - paid));
+  // Paid within ISSUER.payWithinDays days after the last day.
+  const pay_by = s.end_date ? new Date(Date.parse(`${s.end_date}T12:00:00Z`) + ISSUER.payWithinDays * 864e5).toISOString().slice(0, 10) : null;
+  return { currency, hourly_rate: o.hourly_rate, worked_minutes: minutes, hours: round2(minutes / 60), earned, paid, due, pay_by,
+    money: { hourly_rate: money(o.hourly_rate, currency), earned: money(earned, currency), paid: money(paid, currency), due: money(due, currency) } };
+}
+/* A payment as the portal and the admin show it, with its receipt link. */
+export const publicPayment = (req, s, p) => ({ ...p, method_label: PAY_METHODS[p.method] || p.method, money: { amount: money(p.amount, p.currency) }, receipt: docLink(req, s.id, 'receipt', p.id) });
+export async function addPayment(req, s, b = {}) {
+  const st = s.pass && await stipendFor(s);
+  if (!st) fail(409, 'This student has not set up their account yet, so there is nothing to pay.');
+  const amount = Number(b.amount), paid_on = String(b.paid_on || ''), method = String(b.method || '');
+  if (!(Number.isFinite(amount) && amount > 0 && amount <= 1e7)) fail(400, 'Enter the amount paid, above 0.');
+  if (!validDate(paid_on)) fail(400, 'Enter the day it was paid.');
+  if (paid_on > localDate(new Date(Date.now() + 864e5), tzOf(s)) || paid_on < '2026-01-01') fail(400, 'The day paid cannot be in the future.');
+  if (!PAY_METHODS[method]) fail(400, `Choose how it was paid: ${Object.values(PAY_METHODS).join(', ')}.`);
+  const id = newId(), at = nowIso();
+  const p = {
+    id, no: `BL-PAY-${paid_on.slice(0, 4)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`, amount: round2(amount), currency: st.currency, paid_on, method,
+    reference: text(b.reference, 80), note: text(b.note, 300),
+    // Fixed with the payment: what was earned and paid before it, so the receipt never changes.
+    earned_then: { hours: st.hours, amount: st.earned, hourly_rate: st.hourly_rate }, paid_before: st.paid, created_at: at,
+  };
+  await kv.put({ pk: `ST#${s.id}`, sk: `PAY#${id}`, ...p });
+  const r = await sendReceipt(req, s, publicPayment(req, s, p)).catch(e => ({ sent: false, reason: e.message }));
+  const delivery = { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() };
+  return strip(await kv.update(`ST#${s.id}`, `PAY#${id}`, { set: { delivery } }));
+}
+export async function cancelPayment(s, pid, reason) {
+  const p = await getPayment(s.id, pid);
+  if (!p) fail(404, 'Payment not found.');
+  if (p.cancelled_at) return p;
+  return strip(await kv.update(`ST#${s.id}`, `PAY#${pid}`, { set: { cancelled_at: nowIso(), cancel_reason: text(reason, 200) } }));
+}
+export async function confirmPayment(s, pid) {
+  const p = await getPayment(s.id, pid);
+  if (!p) fail(404, 'Payment not found.');
+  if (p.cancelled_at) fail(409, 'This payment was cancelled by the team.');
+  if (p.received_at) return p;
+  return strip(await kv.update(`ST#${s.id}`, `PAY#${pid}`, { set: { received_at: nowIso() } }));
+}
+
 /* ---------- messages from the team: shown live, without a refresh ----------
    The admin writes a short message ("Please check your WhatsApp") for every active student or one
    student, for a while (NOTICE_HOURS). Each open portal asks GET /api/student/pulse every minute and
@@ -895,7 +957,12 @@ export function installStudentRoutes({ app }) {
     return { ok: true };
   }));
 
-  app.get('/api/student/me', needStudent, send(async req => ({ ...(await studentOverview(req.student)), documents: studentDocuments(req, req.student) })));
+  app.get('/api/student/me', needStudent, send(async req => {
+    const s = req.student, payments = await listPayments(s.id);
+    return { ...(await studentOverview(s)), documents: studentDocuments(req, s), stipend: await stipendFor(s, { payments }), payments: payments.map(p => publicPayment(req, s, p)).reverse() };
+  }));
+  // "I received this": the student confirms a stipend payment reached them.
+  app.post('/api/student/payments/:pid/received', needStudent, send(async req => ({ payment: publicPayment(req, req.student, await confirmPayment(req.student, req.params.pid)) })));
   // Students set up before the terms existed (20 Dec 2026) read and accept them once in the portal.
   app.post('/api/student/terms', needStudent, send(async req => {
     if (req.body?.accept !== true) fail(400, 'Tick the box to accept the internship terms.');
@@ -967,7 +1034,8 @@ export function installStudentRoutes({ app }) {
   app.get('/api/student/doc/:token', send(async req => {
     if (await limited(req, 'student-doc', 60, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const t = readDocToken(req.params.token), s = t && await getStudent(t.id);
-    const doc = s && documentFor(s, t.kind);
+    const payment = s && t.kind === 'receipt' ? await getPayment(s.id, t.item) : null;
+    const doc = s && (t.kind !== 'receipt' || payment) && documentFor(s, t.kind, { payment });
     if (!doc && s && t.kind === 'offer') fail(404, 'The internship letter is ready once the invite is opened and the terms are accepted. Open the invite link from your email first.');
     if (!doc) fail(404, 'This document link is not valid. Ask the BaseLattice team for a new one.');
     return { document: doc };

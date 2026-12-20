@@ -5,6 +5,8 @@
                   student accepted. Given by the founder personally (BaseLattice is not yet registered).
      certificate  the experience certificate
      report       the contribution report Rodo wrote from the student's standups, notes, tasks and log
+     receipt      a stipend payment: amount, day, how, reference, the stipend so far, and whether the
+                  student confirmed it reached them (or that the team cancelled it)
    Server: GET /api/student/doc/:token (server/students-docs.js).
    Also the public certificate check (?verify=<certificate no.>): anyone types the number printed on
    a certificate and sees whether it is genuine (GET /api/student/verify/:no). */
@@ -107,6 +109,39 @@
     </article>`;
   }
 
+  function receipt(d) {
+    const r = d.receipt, m = r.money, first = d.name.split(' ')[0];
+    const when = t => esc(day(t, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    return `${bar('Stipend receipt')}
+    <article class="sheet">
+      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="1400" height="270"><div class="doc-meta"><span>Stipend receipt</span><span>${esc(r.no)}</span><span>${esc(day(r.created_at))}</span></div></header>
+      <h1 class="doc-title">Stipend receipt</h1>
+      <p class="doc-issuer">Paid by ${esc(d.signer.name)}, ${esc(d.signer.title)}, personally. ${esc(d.issuer_status || '')}</p>
+      ${r.cancelled_at ? `<div class="doc-void"><b>Cancelled on ${esc(day(r.cancelled_at))}</b><span>${r.cancel_reason ? `${esc(r.cancel_reason)}. ` : ''}This receipt is not valid. Questions: ${esc(d.contact)}.</span></div>` : ''}
+      <div class="doc-amount"><span>Amount paid</span><b>${esc(m.amount)}</b><span>to ${esc(d.name)} on ${esc(day(r.paid_on))}</span></div>
+      <table class="doc-terms">
+        <tr><th>Paid to</th><td>${esc(d.name)}</td></tr>
+        <tr><th>For</th><td>Stipend for the BaseLattice student internship as ${esc(r.role)}${r.from ? `, ${esc(day(r.from))} to ${esc(day(r.to))}` : ''}</td></tr>
+        <tr><th>Paid on</th><td>${esc(day(r.paid_on))}</td></tr>
+        <tr><th>How</th><td>${esc(r.method)}</td></tr>
+        ${r.reference ? `<tr><th>Reference</th><td class="mono">${esc(r.reference)}</td></tr>` : ''}
+        ${r.note ? `<tr><th>Note</th><td>${esc(r.note)}</td></tr>` : ''}
+        <tr><th>Receipt no.</th><td class="mono">${esc(r.no)}</td></tr>
+      </table>
+      <h2>Your stipend up to this payment</h2>
+      <table class="doc-terms">
+        <tr><th>Hours clocked</th><td>${esc(hours(r.hours))} at ${esc(m.hourly_rate)} an hour</td></tr>
+        <tr><th>Stipend earned</th><td>${esc(m.earned)}</td></tr>
+        ${r.first ? '' : `<tr><th>Paid before</th><td>${esc(m.paid_before)}</td></tr>`}
+        <tr><th>This payment</th><td>${esc(m.amount)}</td></tr>
+        <tr class="total"><th>${r.due > 0 ? 'Still to pay' : 'Total paid'}</th><td>${r.due > 0 ? `${esc(m.due)} <span class="doc-small">(paid ${esc(m.paid_total)} so far)</span>` : `${esc(m.paid_total)}`}</td></tr>
+      </table>
+      <p class="doc-small">The stipend is for the hours clocked in the students portal, inside the paid hours. This is a stipend for a learning internship, not a salary.</p>
+      <footer class="doc-foot">${sign(d)}${r.cancelled_at && !r.received_at ? '' : `<div class="doc-accept"><span>${r.received_at ? 'Received and confirmed by' : 'To be confirmed by'}</span><b>${esc(d.name)}</b><span>${r.received_at ? `on ${when(r.received_at)} (${esc(d.zone || 'local time')}), in the students portal` : `${esc(first)} presses “I received this” in the students portal when the money arrives`}</span></div>`}</footer>
+      <p class="doc-site">${esc(d.company)} · ${esc(d.site)}</p>
+    </article>`;
+  }
+
   /* ---------- the public certificate check ---------- */
   function verifyPage(start) {
     document.title = 'Check a certificate | BaseLattice';
@@ -141,8 +176,8 @@
   }
   if (!token) return verifyPage(params.get('verify'));
 
-  const DRAW = { offer, certificate, report };
-  const NAMES = { offer: 'Internship letter', certificate: 'Experience certificate', report: 'Contribution report' };
+  const DRAW = { offer, certificate, report, receipt };
+  const NAMES = { offer: 'Internship letter', certificate: 'Experience certificate', report: 'Contribution report', receipt: 'Stipend receipt' };
   root.hidden = false;
   root.innerHTML = '<p class="doc-wait">Opening your document…</p>';
   fetch(`/api/student/doc/${encodeURIComponent(token)}`).then(async r => {
