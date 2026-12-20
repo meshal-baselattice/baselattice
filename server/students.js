@@ -775,18 +775,27 @@ const round2 = n => Math.round(n * 100) / 100;
 export const listPayments = async id => (await kv.query(`ST#${id}`, { begins: 'PAY#', consistent: true })).map(strip).sort((a, b) => a.created_at.localeCompare(b.created_at));
 export async function getPayment(id, pid) { return /^[a-z0-9]{8,40}$/.test(pid || '') ? strip(await kv.get(`ST#${id}`, `PAY#${pid}`, { consistent: true })) : null; }
 /* Earned (every finished day clocked, at the letter's hourly rate), paid (payments not cancelled)
-   and still to pay. Null before the student has dates (no letter yet). */
+   and still to pay. Also each finished day's hours and stipend, today's hours so far (counted when
+   the student clocks out) and the letter's estimate for the whole internship, so the portal shows
+   the student where they are. Null before the student has dates (no letter yet). */
 export async function stipendFor(s, { days, payments } = {}) {
   const o = s.offer || (s.join_date && s.end_date ? offerFor(s) : null);
   if (!o) return null;
   [days, payments] = await Promise.all([days || listDays(s.id, 400), payments || listPayments(s.id)]);
-  const minutes = days.reduce((n, d) => n + (d.clock_out ? dayHours(d).worked_minutes : 0), 0);
-  const currency = o.currency || 'INR', earned = Math.round(o.hourly_rate * minutes / 60);
+  const currency = o.currency || 'INR', rate = o.hourly_rate, m = n => money(n, currency);
+  const done = days.filter(d => d.clock_out).map(d => ({ date: d.date, minutes: dayHours(d).worked_minutes }));
+  const minutes = done.reduce((n, d) => n + d.minutes, 0), earned = round2(rate * minutes / 60); // to the paisa, so the days add up
   const paid = round2(payments.filter(p => !p.cancelled_at).reduce((n, p) => n + p.amount, 0)), due = Math.max(0, round2(earned - paid));
   // Paid within ISSUER.payWithinDays days after the last day.
   const pay_by = s.end_date ? new Date(Date.parse(`${s.end_date}T12:00:00Z`) + ISSUER.payWithinDays * 864e5).toISOString().slice(0, 10) : null;
-  return { currency, hourly_rate: o.hourly_rate, worked_minutes: minutes, hours: round2(minutes / 60), earned, paid, due, pay_by,
-    money: { hourly_rate: money(o.hourly_rate, currency), earned: money(earned, currency), paid: money(paid, currency), due: money(due, currency) } };
+  const open = days.find(d => d.date === localDate(new Date(), tzOf(s)) && d.clock_in && !d.clock_out);
+  const todayMin = open ? dayHours(open).worked_minutes : 0, todayEarned = round2(rate * todayMin / 60);
+  const estimate = o.estimated_total ?? null;
+  return { currency, hourly_rate: rate, worked_minutes: minutes, hours: round2(minutes / 60), days_worked: done.filter(d => d.minutes > 0).length, earned, paid, due, pay_by,
+    estimate, estimate_hours: o.total_hours ?? null,
+    days: done.map(d => { const e = round2(rate * d.minutes / 60); return { ...d, earned: e, label: m(e) }; }),
+    today: open ? { minutes: todayMin, earned: todayEarned, label: m(todayEarned) } : null,
+    money: { hourly_rate: m(rate), earned: m(earned), paid: m(paid), due: m(due), ...(estimate != null && { estimate: m(estimate) }) } };
 }
 /* A payment as the portal and the admin show it, with its receipt link. */
 export const publicPayment = (req, s, p) => ({ ...p, method_label: PAY_METHODS[p.method] || p.method, money: { amount: money(p.amount, p.currency) }, receipt: docLink(req, s.id, 'receipt', p.id) });

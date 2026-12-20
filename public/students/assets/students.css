@@ -255,6 +255,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .doc-links{display:flex;flex-wrap:wrap;gap:10px}
 /* Profile: the stipend and each payment's receipt. */
 .pay-stats{margin:0 0 12px}
+.pay-big{display:flex;flex-direction:column;gap:2px;margin:0 0 12px}.pay-big b{font-size:30px;letter-spacing:-.02em;color:var(--wine);line-height:1.15}
+.pay-today{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px}
+.pay-meter{margin:4px 0 8px}
 .pay-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .pay-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
 .pay-item.off{opacity:.6}.pay-item.off b{text-decoration:line-through}

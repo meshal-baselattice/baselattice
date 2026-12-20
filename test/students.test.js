@@ -839,6 +839,17 @@ test('students: stipend payments, receipts, "I received this" and cancelling', a
   assert.equal(me.stipend.earned, 900);
   assert.equal(me.stipend.money.due, '₹900');
   assert.deepEqual(me.payments, []);
+  // What the portal shows: each finished day, today so far (counts at clock-out) and the letter's estimate.
+  assert.deepEqual(me.stipend.days, [{ date: '2026-12-14', minutes: 360, earned: 900, label: '₹900' }]);
+  assert.equal(me.stipend.days_worked, 1);
+  assert.equal(me.stipend.estimate, me.student.offer.estimated_total);
+  assert.equal(me.stipend.money.estimate, `₹${me.student.offer.estimated_total.toLocaleString('en-IN')}`);
+  assert.equal(me.stipend.today, null, 'not clocked in today');
+  await store.studentsKV.put({ pk: `ST#${id}`, sk: `DAY#${today}`, date: today, clock_in: new Date(Date.now() - 60 * 60e3).toISOString() });
+  const open = (await s('/api/student/me')).body.stipend;
+  assert.ok(open.today.minutes >= 59 && open.today.minutes <= 61);
+  assert.equal(open.earned, 900, 'today counts only at clock-out');
+  await store.studentsKV.del(`ST#${id}`, `DAY#${today}`);
 
   // The admin's checks.
   for (const [b, why] of [[{ amount: 0, paid_on: today, method: 'upi' }, 'amount'], [{ amount: 500, paid_on: '2099-01-01', method: 'upi' }, 'future'], [{ amount: 500, paid_on: 'soon', method: 'upi' }, 'date'], [{ amount: 500, paid_on: today, method: 'cheque' }, 'method']]) {
