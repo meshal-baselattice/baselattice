@@ -405,7 +405,7 @@
       const hour = Number(nowLocal().slice(0, 2)), greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
       return `${header(`${greet}${first ? `, ${first}` : ''}`, esc(D.track.name))}${notStarted()}${restCard(t)}
         <div class="cols"><div class="stack">${clockCard(t)}${chatCard('standup')}${chatCard('eod')}</div>
-        <div class="stack">${rhythmCard(t)}${todayTasks()}${businessCard()}</div></div>`;
+        <div class="stack">${rhythmCard(t)}${earnCard()}${todayTasks()}${businessCard()}</div></div>`;
     },
     week() {
       const p = D.programme, oneWeek = p.total_days > 0 && p.total_days <= 7;
@@ -516,13 +516,15 @@
     },
     history() {
       const rows = D.days;
+      // A finished day's stipend, from the server; today (still clocked in) counts at clock-out.
+      const earnedOn = d => D.stipend?.days.find(x => x.date === d.date)?.label || (d.clock_in && !d.clock_out ? 'at clock-out' : '—');
       const worked = rows.reduce((a, d) => a + (d.worked_minutes || 0), 0);
       return `${header('Attendance', `Your last ${rows.length} day${rows.length === 1 ? '' : 's'} at work.`)}
-        <div class="stats"><div class="stat"><span>Days</span><b>${rows.filter(d => d.clock_in).length}</b></div><div class="stat"><span>Hours worked</span><b>${hm(worked)}</b></div>
+        <div class="stats"><div class="stat"><span>Days</span><b>${rows.filter(d => d.clock_in).length}</b></div><div class="stat"><span>Hours worked</span><b>${hm(worked)}</b></div>${D.stipend ? `<div class="stat"><span>Stipend earned</span><b>${esc(D.stipend.money.earned)}</b></div>` : ''}
         <div class="stat"><span>Standups sent</span><b>${rows.filter(d => d.standup).length}</b></div><div class="stat"><span>End-of-day notes</span><b>${rows.filter(d => d.eod).length}<span class="sub"> · ${rows.filter(d => d.eod_late).length} late</span></b></div></div>
-        <section class="card"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Lunch</th><th>Out</th><th>Worked</th><th>Standup</th><th>End-of-day</th></tr></thead><tbody>
-        ${rows.map(d => `<tr><td>${esc(fmtDate(d.date))}</td><td class="mono">${fmtTime(d.clock_in)}</td><td class="mono">${d.lunch_out ? `${fmtTime(d.lunch_out)}–${fmtTime(d.lunch_in)}` : '—'}${d.lunch_minutes > D.rhythm.lunchMinutes ? ` <span class="chip warn">${d.lunch_minutes} min</span>` : ''}</td><td class="mono">${fmtTime(d.clock_out)}</td><td class="mono">${hm(d.worked_minutes || 0)}</td>
-          <td>${d.standup ? '<span class="chip ok">Sent</span>' : '<span class="chip">—</span>'}</td><td>${d.eod ? `<span class="chip ${d.eod_late ? 'warn' : 'ok'}">${d.eod_late ? 'Late' : 'Sent'}</span>` : '<span class="chip">—</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">No days yet. Clock in on the Today page.</td></tr>'}
+        <section class="card"><table class="tbl"><thead><tr><th>Date</th><th>In</th><th>Lunch</th><th>Out</th><th>Worked</th>${D.stipend ? '<th>Earned</th>' : ''}<th>Standup</th><th>End-of-day</th></tr></thead><tbody>
+        ${rows.map(d => `<tr><td>${esc(fmtDate(d.date))}</td><td class="mono">${fmtTime(d.clock_in)}</td><td class="mono">${d.lunch_out ? `${fmtTime(d.lunch_out)}–${fmtTime(d.lunch_in)}` : '—'}${d.lunch_minutes > D.rhythm.lunchMinutes ? ` <span class="chip warn">${d.lunch_minutes} min</span>` : ''}</td><td class="mono">${fmtTime(d.clock_out)}</td><td class="mono">${hm(d.worked_minutes || 0)}</td>${D.stipend ? `<td class="mono">${esc(earnedOn(d))}</td>` : ''}
+          <td>${d.standup ? '<span class="chip ok">Sent</span>' : '<span class="chip">—</span>'}</td><td>${d.eod ? `<span class="chip ${d.eod_late ? 'warn' : 'ok'}">${d.eod_late ? 'Late' : 'Sent'}</span>` : '<span class="chip">—</span>'}</td></tr>`).join('') || `<tr><td colspan="${D.stipend ? 8 : 7}" class="sub">No days yet. Clock in on the Today page.</td></tr>`}
         </tbody></table></section>`;
     },
     profile() {
@@ -542,7 +544,19 @@
     },
   };
 
-  /* ---------- stipend: earned, paid and each payment's receipt ---------- */
+  /* ---------- stipend: earned, paid and each payment's receipt ----------
+     The server works every figure out (stipendFor); the portal only shows them. */
+  // How far along the letter's estimate (every working day clocked in full) the student is.
+  const estimateBar = st => st.estimate > 0 ? `<div class="meter pay-meter" role="meter" aria-valuemin="0" aria-valuemax="${st.estimate}" aria-valuenow="${st.earned}" aria-label="Stipend earned of the estimate"><i style="width:${Math.min(100, Math.round(st.earned / st.estimate * 100))}%"></i></div>
+    <p class="sub">${esc(st.money.earned)} of up to ${esc(st.money.estimate)} in your letter, if every working day is clocked in full.</p>` : '';
+  function earnCard() {
+    const st = D.stipend;
+    if (!st) return '';
+    const today = st.today ? `<p class="pay-today"><b>Today so far: ${hm(st.today.minutes)}</b>, about ${esc(st.today.label)}. It counts when you clock out.</p>` : '';
+    return `<section class="card"><div class="card-h"><h2>Your stipend so far</h2><a class="sub" href="#profile">Details</a></div>
+      <p class="pay-big"><b>${esc(st.money.earned)}</b><span class="sub">for ${hm(st.worked_minutes)} clocked${st.days_worked ? ` over ${st.days_worked} day${st.days_worked === 1 ? '' : 's'}` : ''}, at ${esc(st.money.hourly_rate)} an hour</span></p>
+      ${today}${estimateBar(st)}${st.paid > 0 ? `<p class="sub">Paid ${esc(st.money.paid)} · still to pay ${esc(st.money.due)}.</p>` : ''}</section>`;
+  }
   function stipendCard() {
     const st = D.stipend, list = D.payments || [];
     if (!st) return '';
@@ -551,6 +565,7 @@
     return `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your stipend</h2></div>
       <div class="stats pay-stats"><div class="stat"><span>Hours clocked</span><b>${hm(st.worked_minutes)}</b></div><div class="stat"><span>Earned</span><b>${esc(st.money.earned)}</b></div>
       <div class="stat"><span>Paid</span><b>${esc(st.money.paid)}</b></div><div class="stat"><span>Still to pay</span><b>${esc(st.money.due)}</b></div></div>
+      ${estimateBar(st)}${st.today ? `<p class="sub">Today so far: ${hm(st.today.minutes)}, about ${esc(st.today.label)}. It counts when you clock out.</p>` : ''}
       <p class="sub">${esc(st.money.hourly_rate)} an hour, for the hours you clock (finished days only).${st.pay_by ? ` Paid within a week after your last day, by ${esc(fmtDate(st.pay_by, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : ''} Questions about pay: hello@baselattice.com.</p>
       ${list.length ? `<div class="pay-list">${list.map(item).join('')}</div><p class="sub" style="margin:10px 0 0">When a payment reaches you, press “I received this”. It shows on your receipt.</p>` : ''}</section>`;
   }
