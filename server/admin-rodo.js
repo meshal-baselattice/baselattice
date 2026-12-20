@@ -11,7 +11,7 @@
    chat's messages in admin_chat_<id>, admin_modules (the modules), admin_records_<key> (their records),
    admin_builds (build requests: what Meshal wanted that the platform cannot do yet, for the team). */
 import * as store from './store.js';
-import { assistantCall, aiEnabled } from './ai.js';
+import { assistantCall, aiEnabled, effectiveLimits } from './ai.js';
 import { designSpec, recordValues, FIELD_TYPES, ICONS, PREVIEW } from './made.js';
 import { CAPABILITIES, capability } from './capabilities.js';
 import { wrap } from './http.js';
@@ -160,11 +160,13 @@ function makeReader({ req, anthropicCost }) {
     return list.find(c => c.id === s) || list.find(c => c.business.toLowerCase() === s) || list.find(c => c.business && (c.business.toLowerCase().includes(s) || s.includes(c.business.toLowerCase()))) || null;
   };
   const summary = () => once('summary', async () => {
-    const [cost, live, list, requests, enabled, modules] = await Promise.all([
-      costReport({ from: monthStart(), to: today(), anthropicCost }), liveReport(), clients(), leads(), aiEnabled(), adminModules()]);
+    const [cost, live, list, requests, enabled, modules, spent, limits] = await Promise.all([
+      costReport({ from: monthStart(), to: today(), anthropicCost }), liveReport(), clients(), leads(), aiEnabled(), adminModules(), store.spend(), effectiveLimits()]);
     const creditAsks = (await Promise.all(list.filter(c => c.has_pilot).map(async c => ((await store.assistantCredits(c.id))?.requested_at ? c : null)))).filter(Boolean);
     return {
-      today: today(), ai_enabled: enabled, admin_look: (await store.getSetting('admin_theme', 'dark')) || 'dark',
+      today: today(), ai_enabled: enabled,
+      // What counts against the AI spending limits (UTC day and month); Rodo stops for everyone when one is used up.
+      ai_budget: { month_usd: spent.month.usd, monthly_usd: limits.monthlyUsd, day_usd: spent.today.usd, daily_usd: limits.dailyUsd }, admin_look: (await store.getSetting('admin_theme', 'dark')) || 'dark',
       cost_this_month: { from: cost.from, to: cost.to, ai_usd: cost.ai_usd, total_usd: cost.total_usd, sources: cost.sources.map(s => ({ name: s.name, usd: s.usd, ai: s.ai })) },
       onboarding_today: cost.onboarding,
       leads_waiting: requests.filter(r => r.status === 'new').slice(0, 10).map(r => ({ id: r.id, business: r.business, name: r.name, created_at: r.created_at })),
@@ -252,6 +254,11 @@ async function buildCard(type, reader) {
     case 'attention': {
       const items = [];
       if (!s.ai_enabled) items.push({ label: 'AI is paused for everyone', href: '#overview' });
+      // Warn at 80% of a spending limit; when one is used up, Rodo stops for every client and student.
+      for (const [used, cap, what] of [[s.ai_budget.month_usd, s.ai_budget.monthly_usd, 'this month'], [s.ai_budget.day_usd, s.ai_budget.daily_usd, 'today']]) {
+        if (!(cap > 0) || used < cap * 0.8) continue;
+        items.push({ label: used >= cap - 0.05 ? `AI limit for ${what} is used up ($${used.toFixed(2)} of $${cap}): Rodo has stopped for everyone` : `AI spend ${what} is at ${Math.round(used / cap * 100)}% of the limit ($${used.toFixed(2)} of $${cap})`, href: '#cost' });
+      }
       if (s.onboarding_today.reached) items.push({ label: `Onboarding reached today’s $${s.onboarding_today.cap} cap`, href: '#live' });
       if (s.leads_waiting.length) items.push({ label: `${s.leads_waiting.length} ${s.leads_waiting.length === 1 ? 'lead is' : 'leads are'} waiting for a reply`, href: '#requests' });
       if (s.credit_requests.length) items.push({ label: `${s.credit_requests.length} ${s.credit_requests.length === 1 ? 'client asks' : 'clients ask'} for more messages`, href: '#pilots' });
