@@ -387,9 +387,13 @@ test('a record’s number is given by the server, and photos are saved apart and
   const inv = { name: 'Invoice', fields: [{ key: 'customer', label: 'Customer', type: 'text' }, { key: 'invoice_number', label: 'Invoice number', type: 'text' }, { key: 'phone', label: 'Phone number', type: 'text' }] };
   assert.equal(numberField(inv).key, 'invoice_number', 'named by its label, never a phone number');
   assert.equal(numberField({ name: 'Client', fields: [{ key: 'name', label: 'Name', type: 'text' }] }), null);
-  assert.equal(nextNumber(inv, [], 'Google', new Date('2026-12-19')), 'G2612-01', 'the first number comes from the business name');
-  assert.equal(nextNumber(inv, [], 'Sara Bakes', new Date('2027-03-02')), 'SB2703-01');
-  assert.equal(nextNumber(inv, ['G2612-09'], 'Google'), 'G2612-10', 'then it counts on in that style');
+  assert.equal(nextNumber(inv, [], 'Google', new Date('2026-12-19')), 'G-INV2612-01', 'the first number comes from the business and list names');
+  assert.equal(nextNumber(inv, [], 'Sara Bakes', new Date('2027-03-02')), 'SB-INV2703-01');
+  const po = { name: 'Purchase order', fields: [{ key: 'number', label: 'Order number', type: 'text' }] }, sale = { name: 'Sale', fields: [{ key: 'number', label: 'Order number', type: 'text' }] };
+  assert.equal(nextNumber(po, [], 'Sara Bakes', new Date('2026-12-20')), 'SB-PO2612-01');
+  assert.equal(nextNumber(sale, [], 'Sara Bakes', new Date('2026-12-20')), 'SB-SAL2612-01', 'two lists never start on the same number');
+  assert.equal(nextNumber(inv, ['G2612-09'], 'Google'), 'G2612-10', 'then it counts on in that style, old numbers included');
+  assert.equal(nextNumber(sale, ['SB-SAL2612-01'], 'Sara Bakes'), 'SB-SAL2612-02');
   assert.equal(nextNumber(inv, []).slice(0, 3), 'INV', 'no business name: from the list name');
   assert.equal(nextNumber(inv, ['INV-001', 'INV-009', null, 'odd']), 'INV-010');
   assert.equal(nextNumber(inv, ['2026/99']), '2026/100');
