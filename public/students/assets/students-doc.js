@@ -5,10 +5,12 @@
                   student accepted. Given by the founder personally (BaseLattice is not yet registered).
      certificate  the experience certificate
      report       the contribution report Rodo wrote from the student's standups, notes, tasks and log
-   Server: GET /api/student/doc/:token (server/students-docs.js). */
+   Server: GET /api/student/doc/:token (server/students-docs.js).
+   Also the public certificate check (?verify=<certificate no.>): anyone types the number printed on
+   a certificate and sees whether it is genuine (GET /api/student/verify/:no). */
 (() => {
-  const token = new URLSearchParams(location.search).get('doc');
-  if (!token) return;
+  const params = new URLSearchParams(location.search), token = params.get('doc');
+  if (!token && !params.has('verify')) return;
   const root = document.getElementById('doc');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // A plain date (2027-01-04) as it is; a moment (issued_at) in the student's own time.
@@ -79,6 +81,7 @@
           <img class="cert-seal" src="${MARK}" alt="" width="180" height="180">
           ${sign(d)}
         </div>
+        <p class="cert-check">Check this certificate at ${esc(d.site)}/students?verify=${esc(c.certificate_no)}</p>
         ${d.issuer_status ? `<p class="cert-issuer">Issued by ${esc(d.signer.name)}, ${esc(d.signer.title)}. ${esc(d.issuer_status)}</p>` : ''}
       </div>
     </article>`;
@@ -103,6 +106,40 @@
       <p class="doc-site">${esc(d.company)} · ${esc(d.site)}</p>
     </article>`;
   }
+
+  /* ---------- the public certificate check ---------- */
+  function verifyPage(start) {
+    document.title = 'Check a certificate | BaseLattice';
+    root.hidden = false;
+    root.innerHTML = `<div class="verify"><img class="verify-logo" src="${LOGO}" alt="BaseLattice" width="1400" height="270">
+      <p class="eyebrow">Students programme</p><h1>Check a certificate</h1>
+      <p class="sub">Type the certificate number printed on a BaseLattice experience certificate, for example BL-INT-2026-ABC123.</p>
+      <form id="v-form" class="verify-form"><label class="sr" for="v-no">Certificate number</label><input id="v-no" name="no" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BL-INT-2026-…" required value="${esc(start || '')}"><button class="btn wine" type="submit">Check</button></form>
+      <div id="v-out" aria-live="polite"></div></div>`;
+    const out = document.getElementById('v-out'), input = document.getElementById('v-no');
+    const row = (k, v) => v ? `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '';
+    async function check(no) {
+      out.innerHTML = '<p class="sub">Checking…</p>';
+      history.replaceState(null, '', `${location.pathname}?verify=${encodeURIComponent(no)}`);
+      try {
+        const r = await fetch(`/api/student/verify/${encodeURIComponent(no)}`), j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'The check did not work. Try again.');
+        const c = j.certificate;
+        if (!c.valid) {
+          out.innerHTML = `<div class="verify-res bad"><b>${c.reason === 'format' ? 'This is not a BaseLattice certificate number' : 'No certificate has this number'}</b>
+            <p>${c.reason === 'format' ? 'A certificate number looks like BL-INT-2026-ABC123. Check what you typed.' : `Check the number and try again. If it still does not match, the certificate is not one BaseLattice issued. Questions: hello@baselattice.com.`}</p></div>`;
+          return;
+        }
+        TZ = 'UTC';
+        out.innerHTML = `<div class="verify-res ok"><b>✓ Genuine certificate</b><p>BaseLattice issued this certificate to ${esc(c.name)}.</p>
+          <dl>${row('Name', c.name)}${row('Role', c.role)}${row('Area', c.track)}${row('Dates', `${day(c.from)} to ${day(c.to)}`)}${c.hours ? row('Worked', `${hours(c.hours)} over ${c.days} working ${c.days === 1 ? 'day' : 'days'}`) : ''}${row('Issued', day(c.issued_at))}${row('Certificate no.', c.certificate_no)}</dl>
+          <p class="sub">Issued by ${esc(c.issuer.name)}, ${esc(c.issuer.title)}. ${esc(c.issuer_status || '')}</p></div>`;
+      } catch (e) { out.innerHTML = `<div class="verify-res bad"><b>Could not check</b><p>${esc(e.message)}</p></div>`; }
+    }
+    document.getElementById('v-form').addEventListener('submit', e => { e.preventDefault(); const no = input.value.trim(); if (no) check(no); });
+    if (start) check(start); else input.focus();
+  }
+  if (!token) return verifyPage(params.get('verify'));
 
   const DRAW = { offer, certificate, report };
   const NAMES = { offer: 'Internship letter', certificate: 'Experience certificate', report: 'Contribution report' };

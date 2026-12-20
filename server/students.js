@@ -36,7 +36,7 @@ import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { sendStudentInvite, sendStudentScheduled, sendStudentReset } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { ISSUER, ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
@@ -725,6 +725,24 @@ export function watchStep(v, cur, b, now = Date.now()) {
   return { ...row, ...(done && { done_at: cur.done_at || row.updated_at }) };
 }
 
+/* ---------- certificate check (public, 20 Dec 2026) ----------
+   Anyone (an employer, a college) can check a certificate by its number at /students?verify=<no>.
+   It shows only what the certificate itself says: name, role, dates, days and hours, issue date and
+   who issued it; never the email. A deleted student's certificate is no longer found. */
+export const CERT_NO = /^BL-INT-\d{4}-[A-Z0-9]{6}$/;
+export const normCert = v => String(v || '').toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, '');
+export async function verifyCertificate(no) {
+  no = normCert(no);
+  if (!CERT_NO.test(no)) return { valid: false, certificate_no: no, reason: 'format' };
+  const s = (await listStudents()).find(x => x.completion?.certificate_no === no);
+  if (!s) return { valid: false, certificate_no: no };
+  const c = s.completion;
+  return {
+    valid: true, certificate_no: no, name: s.name || 'Student', role: c.role, track: c.track, from: c.from, to: c.to, issued_at: c.issued_at,
+    days: c.stats?.days_present ?? null, hours: c.stats?.hours ?? null, issuer: { name: ISSUER.name, title: ISSUER.title }, issuer_status: ISSUER.status,
+  };
+}
+
 /* ---------- messages from the team: shown live, without a refresh ----------
    The admin writes a short message ("Please check your WhatsApp") for every active student or one
    student, for a while (NOTICE_HOURS). Each open portal asks GET /api/student/pulse every minute and
@@ -942,6 +960,10 @@ export function installStudentRoutes({ app }) {
   }));
 
   // A private document link from an email (offer letter, certificate, contribution report).
+  app.get('/api/student/verify/:no', send(async req => {
+    if (await limited(req, 'student-verify', 40, 900e3)) fail(429, 'Too many checks. Wait 15 minutes and try again.');
+    return { certificate: await verifyCertificate(req.params.no) };
+  }));
   app.get('/api/student/doc/:token', send(async req => {
     if (await limited(req, 'student-doc', 60, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const t = readDocToken(req.params.token), s = t && await getStudent(t.id);
