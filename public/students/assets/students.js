@@ -524,6 +524,7 @@
           <div style="margin-top:16px">${weekBox(s.join_date, s.end_date, D.zone)}</div>
           <p class="note" style="margin:10px 0 0">End-of-day note due by ${esc(D.rhythm.eodDue)} (${esc(D.zone || 'your time')}).</p></section>
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
+          <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. Nothing else: no screen recording, and nothing you type until you send it.</p>
           <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
         ${(D.documents || []).length ? `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your documents</h2></div>
           <p class="sub">Open, print or save as a PDF.</p><div class="doc-links">${D.documents.map(d => `<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('')}</div></section>` : ''}`;
