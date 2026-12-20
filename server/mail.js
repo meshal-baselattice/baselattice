@@ -341,7 +341,7 @@ export function notifyAdminOfIncident(r, base = SITE()) {
 }
 
 /* Students programme: the invitation to the students portal (students.baselattice.com). The link
-   is single-use and opens the portal on a computer, where the student fills in their dates and
+   is single-use and opens the portal (on a phone or a computer), where the student fills in their dates and
    hours and chooses a password. */
 export function renderStudentInvite({ name, link, expiresAt, track, site = SITE() }) {
   const first = firstName(name);
@@ -350,8 +350,8 @@ export function renderStudentInvite({ name, link, expiresAt, track, site = SITE(
   const title = first ? `Congratulations, ${first}!` : 'Congratulations!';
   const welcome = 'We’re excited to welcome you to the BaseLattice student internship programme.';
   const area = track ? ` You’ll start in ${track}.` : '';
-  const day = 'Each day you’ll do a short standup with Rodo, our AI teammate, work through your week’s tasks and send a short end-of-day note by 5:30 pm.';
-  const steps = ['Open the link on a laptop or desktop computer (the portal does not open on phones).', 'Fill in your joining date, end date and daily hours, and choose a password.', 'Watch the onboarding videos, then start your first standup with Rodo.'];
+  const day = 'Each day you’ll do a short standup with Rodo, our AI teammate, work through your week’s tasks and send a short end-of-day note by 4:30 pm.';
+  const steps = ['Open the link on your phone or computer.', 'Check your dates (one week at most) and daily hours (10:00 to 17:00), and choose a password.', 'Watch the onboarding videos, then start your first standup with Rodo.'];
   const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
   const text = `${hi}
 
@@ -417,7 +417,7 @@ ${note}
 Your offer letter: ${link}
 The students portal: ${portal}
 
-Each day: clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 5:30 pm and clock out.
+Each day: clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 pm and clock out.
 
 We’re glad to have you with us.
 
@@ -428,7 +428,7 @@ The BaseLattice team${textFooter(site)}`;
 ${box(`${label('Your offer')}${rows(list)}`)}
 <p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(note)}</p>
 ${btn(link, 'View your offer letter', '4px 0 14px')}
-<p class="tx" style="${P}">You can open your offer letter, print it or save it as a PDF at any time. Your daily work happens in the <a href="${esc(portal)}" class="lnk" style="color:${ACCENT}">students portal</a>: clock in, a short standup with ${rodo}, lunch, your end-of-day note by 5:30 pm, then clock out.</p>
+<p class="tx" style="${P}">You can open your offer letter, print it or save it as a PDF at any time. Your daily work happens in the <a href="${esc(portal)}" class="lnk" style="color:${ACCENT}">students portal</a>: clock in, a short standup with ${rodo}, lunch, your end-of-day note by 4:30 pm, then clock out.</p>
 <p class="tx" style="${P}">We’re glad to have you with us.</p>
 ${signoff}` });
   return { subject: first ? `Welcome on board, ${first}: your BaseLattice offer` : 'Welcome on board: your BaseLattice offer', text, html };
@@ -440,7 +440,7 @@ export function renderStudentDayThanks({ name, date, did, learned, worked_minute
   const friday = date && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
   const title = first ? `Thanks for today, ${first}.` : 'Thanks for today.';
   const bye = friday ? 'Have a restful weekend. See you on Monday.' : 'Rest well. See you tomorrow.';
-  const lateNote = late ? 'A gentle reminder: end-of-day notes are due by 5:30 pm.' : '';
+  const lateNote = late ? 'A gentle reminder: end-of-day notes are due by 4:30 pm.' : '';
   const worked = worked_minutes ? `You’ve worked ${hmLabel(worked_minutes)} so far today. Remember to clock out when you finish.` : '';
   const text = `${first ? `Hi ${first},` : 'Hi there,'}
 
