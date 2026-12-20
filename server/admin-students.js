@@ -10,7 +10,7 @@ import { ASK, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES }
 import { VIDEOS } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, videoProgress, videoChecks, mediaBase, dateOfDay,
+  askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
 
@@ -109,7 +109,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   // A fresh single-use link (the old one stops working), emailed again and shown to copy.
   app.post('/api/admin/students/:id/resend', needAdmin, send(async req => {
     const s = await student(req);
-    if (s.status === 'active') fail(409, 'This student already set up their account. They sign in with their email and password.');
+    if (s.status === 'active') return newResetLink(req, s); // set up already: a link to choose a new password
     if (s.status === 'ended') await updateStudent(s.id, { status: 'invited' });
     return newInviteLink(req, s);
   }));

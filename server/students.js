@@ -14,6 +14,7 @@
      STUDENT / <id>                    profile, password hash, session epoch, pay (country, currency, hourly rate)
      STUDENT_EMAIL / <sha256 email>    which student an email belongs to
      STUDENT_LINK / <sha256 token>     single-use invite link (expires through TTL)
+     STUDENT_RESET / <sha256 token>    single-use link to choose a new password (1 hour, TTL)
      ST#<id> / DAY#<yyyy-mm-dd>        that day: clock times, standup chat and summary, end-of-day note
      ST#<id> / TASK#<task id>          a task on a programme day (1 = joining day, working days only);
                                        plan_key when Rodo gave it from NEXT_TASKS
@@ -30,7 +31,7 @@ import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
-import { sendStudentInvite, sendStudentScheduled } from './mail.js';
+import { sendStudentInvite, sendStudentScheduled, sendStudentReset } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { videosFor } from './students-videos.js';
@@ -132,7 +133,7 @@ const studentForEmail = async email => (await kv.get('STUDENT_EMAIL', store.sha2
 export async function updateStudent(id, set, remove = []) { return strip(await kv.update('STUDENT', id, { set: { ...set, updated_at: nowIso() }, remove }, [{ exists: true }])); }
 const studentsUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).replace(/\/$/, '');
 /* What a student sees of themself (never the password hash or the session epoch). */
-export const publicStudent = s => s && (({ pass, epoch, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
+export const publicStudent = s => s && (({ pass, epoch, reset_hash, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
 
 /* Create (or re-invite) a student and make a fresh single-use link. Returns { student, link, email }. */
 export async function inviteStudent(req, { email, name, track, join_date, pay }) {
@@ -211,10 +212,31 @@ export async function sendDueStudentMail(now = Date.now()) {
 export async function deleteStudent(s) {
   await updateStudent(s.id, { epoch: store.randomToken(9) }, ['link_hash', 'link_expires_at']);
   if (s.link_hash) await kv.del('STUDENT_LINK', s.link_hash);
+  if (s.reset_hash) await kv.del('STUDENT_RESET', s.reset_hash);
   for (const it of await kv.query(`ST#${s.id}`, { consistent: true })) await kv.del(it.pk, it.sk);
   await kv.del('STUDENT_EMAIL', store.sha256(normEmail(s.email)), [{ attr: 'id', eq: s.id }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
   await kv.del('STUDENT', s.id);
 }
+
+/* Forgot password: a one-use link, for an hour, to choose a new one. Only the newest works (reset_hash
+   on the row). Asked for by the student (POST /api/student/forgot) or sent by the team (admin Resend). */
+const RESET_MINUTES = 60;
+export async function newResetLink(req, student, { send = true } = {}) {
+  const token = store.randomToken(24), hash = store.sha256(token), expires = Date.now() + RESET_MINUTES * 60e3;
+  await kv.put({ pk: 'STUDENT_RESET', sk: hash, id: student.id, expires_at: new Date(expires).toISOString(), ttl: Math.ceil(expires / 1000) + 86400 });
+  await updateStudent(student.id, { reset_hash: hash });
+  const link = `${studentsUrl(req)}?reset=${encodeURIComponent(token)}`;
+  const email = send ? await sendStudentReset({ to: student.email, name: student.name, link, expiresAt: expires, site: config.publicUrl || baseUrl(req) }) : { sent: false };
+  return { link, email, expires_at: new Date(expires).toISOString(), reset: true };
+}
+async function resetFor(token) {
+  const hash = store.sha256(String(token || ''));
+  const row = await kv.get('STUDENT_RESET', hash, { consistent: true });
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
+  const s = await getStudent(row.id);
+  return s && s.reset_hash === hash && s.status === 'active' ? s : null;
+}
+const RESET_GONE = 'This link has expired or was already used. Ask for a new one from the sign-in page.';
 
 async function inviteFor(token) {
   const hash = store.sha256(String(token || ''));
@@ -674,13 +696,13 @@ export function installStudentRoutes({ app }) {
   app.get('/api/student/invite', send(async req => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
-    if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
+    if (!s) fail(404, 'This invite link has expired or was already used. If you already set up your account, sign in below. Forgot your password? Ask for a new one below.');
     return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, zone: zoneLabel(s), terms: termsFor() };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const b = req.body || {}, s = await inviteFor(b.token);
-    if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
+    if (!s) fail(404, 'This invite link has expired or was already used. If you already set up your account, sign in below. Forgot your password? Ask for a new one below.');
     const p = readProfile(b, { required: true });
     // The dates and hours are the ones the admin set (locked). An invite from before 20 Dec 2026 without dates gets the next Monday.
     if (!s.join_date) Object.assign(p, { join_date: nextMonday(tzOf(s)), end_date: endOf(nextMonday(tzOf(s))) });
@@ -704,6 +726,34 @@ export function installStudentRoutes({ app }) {
     if (!s || !ok) fail(401, 'Wrong email or password.');
     if (s.status !== 'active') fail(400, s.status === 'ended' ? 'Your access to the students portal has ended.' : 'Open the invite link in your email first.');
     setSession(res, s);
+    return { ok: true };
+  }));
+  // Forgot password: the same answer whether or not the email has an account, so it reveals nothing.
+  app.post('/api/student/forgot', send(async req => {
+    if (await limited(req, 'student-forgot', 5, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
+    const email = normEmail(req.body?.email);
+    if (!validEmail(email)) fail(400, 'Enter the email you were invited with.');
+    const s = await getStudent(await studentForEmail(email));
+    if (s?.status === 'active') await newResetLink(req, s).catch(e => console.error('student reset', e.message));
+    return { ok: true, message: 'If that email has a student account, we have sent it a link to choose a new password. It works for one hour. Check your spam folder too.' };
+  }));
+  app.get('/api/student/reset', send(async req => {
+    if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
+    const s = await resetFor(req.query.token);
+    if (!s) fail(404, RESET_GONE);
+    return { email: s.email, name: s.name };
+  }));
+  app.post('/api/student/reset', send(async (req, res) => {
+    if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
+    const b = req.body || {}, s = await resetFor(b.token);
+    if (!s) fail(404, RESET_GONE);
+    const password = String(b.password || '');
+    if (password.length < 10 || password.length > 200) fail(400, 'Choose a password of at least 10 characters.');
+    try { await kv.del('STUDENT_RESET', store.sha256(String(b.token)), [{ exists: true }]); }
+    catch (e) { if (e instanceof ConditionFailed) fail(404, RESET_GONE); throw e; }
+    // A new epoch signs the student out on every other device.
+    const saved = await updateStudent(s.id, { pass: await hashPassword(password), epoch: store.randomToken(9), password_reset_at: nowIso() }, ['reset_hash']);
+    setSession(res, saved);
     return { ok: true };
   }));
   app.post('/api/student/logout', send(async (req, res) => {

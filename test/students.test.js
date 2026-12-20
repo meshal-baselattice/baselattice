@@ -185,17 +185,35 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   const t = (await a(`/api/admin/students/${id}/tasks`, { title: 'Test the invite email', day: 2 })).body.task;
   assert.equal(t.source, 'admin');
   assert.equal((await a(`/api/admin/students/${id}`, { track: 'tech' })).body.student.track, 'tech');
-  assert.equal((await a(`/api/admin/students/${id}/resend`, {})).status, 409, 'already set up');
+  // Set up already: Resend gives a link to choose a new password (forgot it, or set up on another device).
+  const rs = (await a(`/api/admin/students/${id}/resend`, {})).body;
+  assert.ok(rs.reset && rs.link.includes('?reset='));
+  const resetToken = new URL(rs.link).searchParams.get('reset');
+  const other = client(MAC, '198.51.100.30');
+  assert.equal((await other('/api/student/reset?token=nope')).status, 404);
+  assert.equal((await other(`/api/student/reset?token=${resetToken}`)).body.email, 'sam@example.com');
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'short' })).status, 400);
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'a-new-long-password' })).status, 200);
+  assert.equal((await other('/api/student/me')).status, 200, 'signed in with the new password');
+  assert.equal((await s('/api/student/me')).status, 401, 'signed out on the other device');
+  assert.equal((await other('/api/student/reset', { token: resetToken, password: 'another-long-password' })).status, 404, 'the link works once');
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-new-long-password' })).status, 200);
+  assert.equal((await s('/api/student/me')).body.logs.length >= 1, true, 'the work is all still there');
+  assert.equal((await s('/api/student/me')).body.student.reset_hash, undefined);
+  // Forgot password from the sign-in page: the same answer for any email.
+  const f1 = await other('/api/student/forgot', { email: 'sam@example.com' }), f2 = await other('/api/student/forgot', { email: 'nobody@example.com' });
+  assert.deepEqual([f1.status, f2.status, f1.body.message], [200, 200, f2.body.message]);
+  assert.equal((await other('/api/student/forgot', { email: 'nope' })).status, 400);
 
   // Sign out and back in; ending access signs the student out everywhere.
   await s('/api/student/logout', {});
   assert.equal((await s('/api/student/me')).status, 401);
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'wrong-password' })).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-long-password', accept_terms: true })).status, 200);
+  assert.equal((await s('/api/student/login', { email: 'SAM@example.com', password: 'a-new-long-password', accept_terms: true })).status, 200);
   assert.equal((await s('/api/student/me')).status, 200);
   await a(`/api/admin/students/${id}`, { status: 'ended' });
   assert.equal((await s('/api/student/me')).status, 401);
-  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-long-password', accept_terms: true })).status, 400);
+  assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-new-long-password', accept_terms: true })).status, 400);
 });
 
 test('students: Rodo gives the next task once every task up to today is ticked', async () => {

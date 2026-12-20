@@ -382,6 +382,35 @@ ${signoff}` });
 }
 export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStudentInvite(rest) });
 
+/* A student forgot their password (or the team sent a reset): a one-use link to choose a new one. */
+export function renderStudentReset({ name, link, expiresAt, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const until = expiryLabel(expiresAt);
+  const why = 'Here is your link to choose a new password for the BaseLattice students portal. Your work, tasks and videos stay as they are.';
+  const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
+  const notYou = 'If you did not ask for this, you can ignore this email. Your password stays the same.';
+  const text = `${hi}
+
+${why}
+
+Choose a new password: ${link}
+${linkNote} Keep it private.
+
+${notYou}
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title: 'Choose a new password', eyebrow: 'Student internship programme', preheader: 'Your link to choose a new password.', body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(why)}</p>
+${btn(link, 'Choose a new password', '8px 0 18px')}
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(linkNote)} Keep it private.</p>
+<p class="tx" style="${P}">${esc(notYou)}</p>
+${signoff}` });
+  return { subject: 'Choose a new password for the BaseLattice students portal', text, html };
+}
+export const sendStudentReset = ({ to, ...rest }) => send({ to, ...renderStudentReset(rest) });
+
 /* Sent when the admin creates the student: the account is ready, and the welcome email (with the
    portal link) comes at 9:55 am on the first Monday, in their own time. */
 export function renderStudentScheduled({ name, track, start, end, at = '9:55 am', zone = 'India time', site = SITE() }) {
