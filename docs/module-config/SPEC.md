@@ -95,7 +95,7 @@ from it.
 
 | Kind | Stored as | Options | Exists today |
 |---|---|---|---|
-| `text` | string | `max` (≤ 2000), `multiline`; on a record's number field `number_format` (literal text with `{brand}`, `{yyyy}`, `{yy}`, `{mm}` and one `{seq:N}`) and `number_reset` (`period` or `never`): the server gives the next number on save | yes (`T`); numbering in made modules since 19 Dec 2026 |
+| `text` | string | `max` (≤ 2000), `multiline`; on a record's number field `number_format` (literal text with `{brand}`, `{yyyy}`, `{yy}`, `{mm}` and one `{seq:N}`) and `number_reset` (`period` or `never`): the server gives the next number on save (it continues the list's own numbers; a list with none starts from the business initials, the list's code and year and month, `SB-PO2612-01`, so two lists never start on the same number) | yes (`T`); numbering in made modules since 19 Dec 2026 |
 | `number` | number | `min`, `max`, `decimals` | yes (`N`) |
 | `money` | number, in the record's or workspace's currency | | stored as `N` today; new as a display kind |
 | `date` | `YYYY-MM-DD` | | yes (`D`) |
