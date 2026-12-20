@@ -667,3 +667,43 @@ test('students: screenshots on a bug: pictures only, 3 at most, seen only by the
   assert.equal((await s(`/api/student/logs/${bug.id}/shots/2`)).status, 404);
   assert.deepEqual((await s(url, { image: png })).body.entry.shots.map(x => x.n), [1, 2, 3]);
 });
+
+test('students: a message from the team reaches every open portal without a refresh, once', async () => {
+  const a = client(MAC, '198.51.100.140');
+  await adminLogin(a);
+  const mk = async (email, name, ip) => {
+    const inv = (await a('/api/admin/students/invite', { email, name, track: 'qa' })).body, s = client(MAC, ip);
+    await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name, password: 'a-long-password', accept_terms: true });
+    return { s, id: inv.student.id };
+  };
+  const one = await mk('live1@example.com', 'Lina', '198.51.100.141'), two = await mk('live2@example.com', 'Tariq', '198.51.100.142');
+  assert.equal((await client(MAC, '198.51.100.143')('/api/admin/student-notices', { title: 'x' })).status, 401, 'admins only');
+  assert.equal((await a('/api/admin/student-notices', { title: ' ' })).status, 400);
+  assert.equal((await a('/api/admin/student-notices', { title: 'x', to: 'nosuchstudent1' })).status, 400);
+  const all = (await a('/api/admin/student-notices', { title: 'Oh oh, please wait', body: 'Could you please check your WhatsApp?', hours: '1h' })).body.notice;
+  assert.equal(all.to, 'all');
+  assert.ok(Date.parse(all.expires_at) - Date.parse(all.created_at) === 3600e3, 'live for an hour');
+  const only = (await a('/api/admin/student-notices', { title: 'Lina, a quick call?', to: one.id })).body.notice;
+  // Each portal's next check gets what is new for that student.
+  const p1 = (await one.s('/api/student/pulse')).body.notices.map(n => n.title);
+  assert.ok(p1.includes('Oh oh, please wait') && p1.includes('Lina, a quick call?'));
+  const p2 = (await two.s('/api/student/pulse')).body.notices.map(n => n.title);
+  assert.ok(p2.includes('Oh oh, please wait') && !p2.includes('Lina, a quick call?'), 'a message for one student goes only to them');
+  // Seen once: it does not come back, and it is counted once.
+  await one.s(`/api/student/notices/${all.id}/seen`, {});
+  await one.s(`/api/student/notices/${all.id}/seen`, {});
+  assert.ok(!(await one.s('/api/student/pulse')).body.notices.some(n => n.id === all.id));
+  const list = (await a('/api/admin/student-notices')).body;
+  const row = list.notices.find(n => n.id === all.id);
+  assert.equal(row.seen, 1);
+  assert.equal(row.live, true);
+  assert.ok(row.of >= 2);
+  assert.ok(list.students.some(s => s.id === one.id));
+  // Stopped: no one gets it any more.
+  await a(`/api/admin/student-notices/${only.id}/end`, {});
+  assert.ok(!(await one.s('/api/student/pulse')).body.notices.some(n => n.id === only.id));
+  await a(`/api/admin/student-notices/${all.id}/end`, {});
+  assert.ok(!(await two.s('/api/student/pulse')).body.notices.some(n => n.id === all.id));
+  assert.equal((await a('/api/admin/student-notices/nosuchnotice1/end', {})).status, 404);
+  assert.equal((await client(MAC, '198.51.100.144')('/api/student/pulse')).status, 401);
+});
