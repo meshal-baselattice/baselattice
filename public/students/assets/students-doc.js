@@ -48,7 +48,7 @@
       </table>
       <p class="doc-small">Your stipend is calculated from the hours you clock in the students portal, at ${esc(o.money.hourly_rate)} an hour. The estimate above assumes every working day at your set hours.</p>
       <h2>Your day</h2>
-      <p>Clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 5:30 pm (UAE time) and clock out. Your week's tasks and the onboarding videos are in the portal.</p>
+      <p>Clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 pm (UAE time) and clock out. Your week's tasks and the onboarding videos are in the portal.</p>
       ${d.skills.length ? `<h2>What you will learn</h2><ul>${d.skills.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       <p>We are glad to have you with us, ${esc(first)}, and look forward to working together.</p>
       <footer class="doc-foot">${sign(d)}<div class="doc-accept"><span>Accepted by</span><b>${esc(d.name)}</b><span>when setting up the students portal</span></div></footer>

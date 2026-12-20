@@ -245,7 +245,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 @media (min-width:1100px){
   .main{padding:30px 40px 60px}
   .cols{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
-  .weekdays{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .weekdays{grid-template-columns:repeat(var(--n,5),minmax(0,1fr))}
   .wd{min-height:180px}
   .wd .task{grid-template-columns:20px 1fr;padding:7px 0}
   .wd .task input[type=checkbox]{width:18px;height:18px}

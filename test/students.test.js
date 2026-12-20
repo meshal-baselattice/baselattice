@@ -26,7 +26,7 @@ function client(ua = MAC, ip = '198.51.100.20') {
   };
 }
 const today = localDate();
-const later = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+const later = new Date(Date.parse(`${today}T12:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10); // one week at most
 
 test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
   const a = client();
@@ -56,7 +56,13 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   assert.equal((await s(`/api/student/invite?token=${token}`)).status, 404, 'the replaced link no longer works');
   const look = (await s(`/api/student/invite?token=${token2}`)).body;
   assert.equal(look.email, 'sam@example.com');
-  assert.equal(look.start_time, '10:00', 'the day runs 10:00–18:00');
+  assert.equal(look.start_time, '10:00', 'the day runs 10:00–17:00');
+  assert.equal(look.end_time, '17:00');
+  assert.equal(look.max_days, 7);
+  const tooLong = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+  const long = await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: tooLong, start_time: '10:00', end_time: '17:00', password: 'a-long-password' });
+  assert.equal(long.status, 400, 'more than one week is refused');
+  assert.match(long.body.error, /one week at most/);
 
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'short' })).status, 400);
   assert.equal((await s('/api/student/setup', { token: token2, name: 'Sam', join_date: later, end_date: today, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 400, 'end before join');
@@ -210,6 +216,8 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   const { offerFor, workingDays, readDocToken } = await import('../server/students-docs.js');
   // Pay: the area's rate for an 8-hour day, divided by 8, times the student's own hours and working days.
   assert.equal(workingDays('2027-01-04', '2027-01-15'), 10, 'two working weeks');
+  assert.equal(workingDays('2027-01-03', '2027-01-08'), 6, 'joining on a Sunday: Sunday to Friday is 6 working days');
+  assert.equal(workingDays('2027-01-04', '2027-01-08'), 5, 'Monday to Friday');
   const o = offerFor({ track: 'tech', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', lunch_minutes: 60 });
   assert.equal(o.role, 'Software Engineer Intern');
   assert.equal(o.hourly_rate, 250);
@@ -318,13 +326,13 @@ test('students: pay in the student\'s own country and currency, set by the admin
 
   const s = client(MAC, '198.51.100.61');
   const token = new URL(inv.link).searchParams.get('invite');
-  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-15', start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
+  assert.equal((await s('/api/student/setup', { token, name: 'Omar', join_date: '2027-01-04', end_date: '2027-01-08', start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);
   const me = (await s('/api/student/me')).body;
   const o = me.student.offer, lunch = o.lunch_minutes;
   assert.equal(o.currency, 'AED');
   assert.equal(o.hourly_rate, 50);
   assert.equal(o.day_rate, 400);
-  assert.equal(o.estimated_total, Math.round(50 * ((510 - lunch) / 60) * 10));
+  assert.equal(o.estimated_total, Math.round(50 * ((510 - lunch) / 60) * 5));
   const doc = (await s(`/api/student/doc/${encodeURIComponent(new URL(me.documents[0].link).searchParams.get('doc'))}`)).body.document;
   assert.match(doc.offer.money.hourly_rate, /^AED\s50$/);
   assert.match(doc.offer.money.day_rate, /^AED\s400$/);
@@ -421,4 +429,28 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   await s('/api/student/businesses', { name: 'Three' });
   assert.equal((await s('/api/student/businesses', { name: 'Four' })).status, 429, 'at most 3 a day');
   assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
+});
+
+test('students: one week at most, the joining day counts, and hours count 10:00–13:00 and 14:00–17:00', async () => {
+  const st = await import('../server/students.js');
+  assert.equal(st.lastEndDate('2027-01-03'), '2027-01-09');
+  assert.throws(() => st.readProfile({ join_date: '2027-01-03', end_date: '2027-01-10' }, { required: false }), /one week at most/);
+  assert.deepEqual(st.readProfile({ join_date: '2027-01-03', end_date: '2027-01-08' }, { required: false }), { join_date: '2027-01-03', end_date: '2027-01-08' });
+  // An older, longer programme can still save its dates unchanged.
+  const old = { join_date: '2026-12-01', end_date: '2027-01-30' };
+  assert.doesNotThrow(() => st.readProfile({ ...old, name: 'X' }, { required: false, current: old }));
+  // Joining on Sunday 3 Jan 2027: Sunday is day 1, Monday day 2.
+  assert.equal(st.programmeDay('2027-01-03', '2027-01-03'), 1);
+  assert.equal(st.programmeDay('2027-01-03', '2027-01-04'), 2);
+  assert.equal(st.dateOfDay('2027-01-03', 6), '2027-01-08');
+  // Blocks: 10–13 and 14–17 by default.
+  assert.deepEqual(st.workBlocks(), [['10:00', '13:00'], ['14:00', '17:00']]);
+  assert.deepEqual(st.workBlocks('09:00', '12:00'), [['09:00', '12:00']]);
+  const at = t => new Date(Date.parse(`2027-01-04T${t}:00+04:00`)).toISOString(); // UAE time
+  const blocks = st.workBlocks();
+  const day = (o) => st.dayHours({ date: '2027-01-04', blocks, ...o }).worked_minutes;
+  assert.equal(day({ clock_in: at('10:00'), lunch_out: at('13:00'), lunch_in: at('14:00'), clock_out: at('17:00') }), 360, '3 + 3 hours');
+  assert.equal(day({ clock_in: at('09:00'), clock_out: at('18:30') }), 360, 'time outside the blocks and the lunch hour does not count');
+  assert.equal(day({ clock_in: at('10:30'), lunch_out: at('12:30'), lunch_in: at('14:15'), clock_out: at('16:00') }), 120 + 105, 'late in, long lunch, early out');
+  assert.equal(st.dayHours({ date: '2027-01-04', clock_in: at('09:00'), clock_out: at('18:00') }).worked_minutes, 540, 'older days without blocks keep the plain count');
 });

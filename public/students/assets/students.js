@@ -62,22 +62,40 @@
       finally { btn.disabled = false; }
     });
   }
+  /* Dates: one week at most. The default is the joining day to the Friday after it
+     (Sunday to Friday when you join on a Sunday, Monday to Friday on a Monday). */
+  const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const fridayFrom = d => addDays(d, (5 - new Date(`${d}T12:00:00Z`).getUTCDay() + 7) % 7);
+  const WEEK_HINT = 'One week at most: for example Sunday to Friday, or Monday to Friday.';
+  const HOURS_NOTE = 'Your hours count from your starting time to 13:00 and from 14:00 to your finishing time: 10:00–13:00 and 14:00–17:00 make 3 + 3 = 6 hours. Lunch is 13:00–14:00.';
+  function wireDates(joinId, endId, maxDays = 7) {
+    const join = $(joinId), end = $(endId);
+    const limit = () => { if (!join.value) return; end.min = join.value; end.max = addDays(join.value, maxDays - 1); };
+    join.addEventListener('change', () => { limit(); if (join.value && (!end.value || end.value < end.min || end.value > end.max)) end.value = fridayFrom(join.value); });
+    // An older programme longer than a week keeps its dates until one of them is changed.
+    if (!join.value || !end.value || end.value <= addDays(join.value, maxDays - 1)) limit();
+    else end.addEventListener('change', limit, { once: true });
+  }
   async function showSetup(token) {
     let inv;
     try { inv = await api(`/api/student/invite?token=${encodeURIComponent(token)}`); }
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
+    const join = inv.join_date || inv.today, end = inv.join_date && inv.end_date ? inv.end_date : fridayFrom(join);
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(inv.name.split(' ')[0])}` : ''}</h1>
       <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Fill in your dates and daily hours and choose a password.</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"></div>
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
         <div class="grid2">
-          <div class="field"><label for="s-join">Joining date</label><input id="s-join" type="date" required value="${esc(inv.join_date)}"></div>
-          <div class="field"><label for="s-end">End date</label><input id="s-end" type="date" required value="${esc(inv.end_date)}"></div>
+          <div class="field"><label for="s-join">Joining date</label><input id="s-join" type="date" required min="${esc(inv.today)}" value="${esc(join)}"></div>
+          <div class="field"><label for="s-end">End date</label><input id="s-end" type="date" required value="${esc(end)}"></div>
+        </div>
+        <p class="sub" style="margin:-6px 0 14px">${WEEK_HINT}</p>
+        <div class="grid2">
           <div class="field"><label for="s-start">Starting time</label><input id="s-start" type="time" required value="${esc(inv.start_time)}"></div>
           <div class="field"><label for="s-finish">Finishing time</label><input id="s-finish" type="time" required value="${esc(inv.end_time)}"></div>
         </div>
-        <p class="note" style="margin:0 0 14px">Lunch is ${esc(inv.lunch_minutes)} minutes. You clock out for lunch and back in when you return.</p>
+        <p class="note" style="margin:0 0 14px">${HOURS_NOTE} Clock out for lunch and back in when you return.</p>
         <div class="grid2">
           <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" autocomplete="new-password" minlength="10" required></div>
           <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
@@ -86,6 +104,7 @@
         <p class="err" id="s-err" hidden></p>
         <button class="btn wine block" type="submit">Start the programme</button>
       </form>`);
+    wireDates('s-join', 's-end', inv.max_days || 7);
     $('setup').addEventListener('submit', async e => {
       e.preventDefault();
       const err = m => { $('s-err').textContent = m; $('s-err').hidden = false; };
@@ -241,8 +260,10 @@
         <div class="stack">${rhythmCard(t)}${todayTasks()}${businessCard()}</div></div>`;
     },
     week() {
-      const p = D.programme, maxDay = Math.max(5, ...D.tasks.map(t => t.day)), weeks = Math.ceil(maxDay / 5);
-      const w = weekShown || Math.max(1, p.week || 1), days = [1, 2, 3, 4, 5].map(i => (w - 1) * 5 + i);
+      const p = D.programme, oneWeek = p.total_days > 0 && p.total_days <= 7;
+      const maxDay = Math.max(5, ...D.tasks.map(t => t.day)), weeks = oneWeek ? 1 : Math.ceil(maxDay / 5);
+      const w = oneWeek ? 1 : weekShown || Math.max(1, p.week || 1);
+      const days = oneWeek ? Array.from({ length: Math.max(5, p.total_days, ...D.tasks.map(t => t.day)) }, (_, i) => i + 1) : [1, 2, 3, 4, 5].map(i => (w - 1) * 5 + i);
       const wt = D.tasks.filter(t => days.includes(t.day)), done = wt.filter(t => t.done_at).length;
       const intention = D.student.intentions?.[w] || '';
       return `${header('Week plan', 'The clear picture: what your area is for, what you aim for this week, and the tasks day by day.')}
@@ -252,8 +273,8 @@
             <form id="intention"><div class="field"><label class="sub" for="int-text">What you are going to do this week, and what “done” looks like by Friday.</label><textarea id="int-text" rows="5" maxlength="3000" placeholder="This week I will…">${esc(intention)}</textarea></div><button class="btn sm" type="submit">Save intention</button></form>
             <div class="meter" style="margin-top:14px"><i style="width:${wt.length ? Math.round(done / wt.length * 100) : 0}%"></i></div></section>
         </div>
-        <div class="card-h"><h2>Week ${w}</h2><div class="week-nav"><button class="btn ghost sm" data-week="${w - 1}" ${w <= 1 ? 'disabled' : ''}>← Week ${w - 1}</button><button class="btn ghost sm" data-week="${w + 1}" ${w >= weeks && w >= (p.week || 1) ? 'disabled' : ''}>Week ${w + 1} →</button></div></div>
-        <div class="weekdays">${days.map(n => {
+        <div class="card-h"><h2>Week ${w}</h2><div class="week-nav"${oneWeek ? ' hidden' : ''}><button class="btn ghost sm" data-week="${w - 1}" ${w <= 1 ? 'disabled' : ''}>← Week ${w - 1}</button><button class="btn ghost sm" data-week="${w + 1}" ${w >= weeks && w >= (p.week || 1) ? 'disabled' : ''}>Week ${w + 1} →</button></div></div>
+        <div class="weekdays" style="--n:${days.length}">${days.map(n => {
           const list = D.tasks.filter(t => t.day === n), date = D.programme.dates?.[n];
           return `<div class="wd ${n === p.day ? 'today' : ''}"><div class="wd-h"><b>Day ${n}</b><span class="sub">${date ? esc(fmtDate(date)) : ''}</span></div>
             ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : '<p class="sub">No tasks yet.</p>'}</div>`;
@@ -337,9 +358,11 @@
       return `${header('Profile', esc(s.email))}
         <div class="cols"><section class="card"><div class="card-h"><h2>Dates and hours</h2></div>
           <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required></div>
-          <div class="grid2"><div class="field"><label for="p-join">Joining date</label><input id="p-join" type="date" value="${esc(s.join_date)}" required></div><div class="field"><label for="p-end">End date</label><input id="p-end" type="date" value="${esc(s.end_date)}" required></div>
+          <div class="grid2"><div class="field"><label for="p-join">Joining date</label><input id="p-join" type="date" value="${esc(s.join_date)}" required></div><div class="field"><label for="p-end">End date</label><input id="p-end" type="date" value="${esc(s.end_date)}" required></div></div>
+          <p class="sub" style="margin:-6px 0 14px">${WEEK_HINT}</p>
+          <div class="grid2">
           <div class="field"><label for="p-start">Starting time</label><input id="p-start" type="time" value="${esc(s.start_time)}" required></div><div class="field"><label for="p-finish">Finishing time</label><input id="p-finish" type="time" value="${esc(s.end_time)}" required></div></div>
-          <p class="note" style="margin:0 0 14px">Lunch: ${D.rhythm.lunchMinutes} minutes. End-of-day note due by ${esc(D.rhythm.eodDue)} (UAE time).</p>
+          <p class="note" style="margin:0 0 14px">${HOURS_NOTE} End-of-day note due by ${esc(D.rhythm.eodDue)} (UAE time).</p>
           <button class="btn" type="submit">Save</button></form></section>
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
           <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
@@ -689,6 +712,7 @@
       });
     },
     profile() {
+      wireDates('p-join', 'p-end');
       $('profile').addEventListener('submit', e => {
         e.preventDefault();
         act('profile', e.submitter, async () => {

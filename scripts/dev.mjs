@@ -59,7 +59,7 @@ const samToken = new URL(sam.link).searchParams.get('invite');
 const noor = await students.inviteStudent(fakeReq, { email: 'noor@example.com', name: 'Noor', track: 'content' });
 
 const server = app.listen(port, async () => {
-  const setup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: samToken, name: 'Sam Student', join_date: students.localDate(), end_date: new Date(Date.now() + 56 * 864e5).toISOString().slice(0, 10), start_time: '10:00', end_time: '18:00', password: STUDENT_PASSWORD }) });
+  const setup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: samToken, name: 'Sam Student', join_date: students.localDate(), end_date: new Date(Date.parse(`${students.localDate()}T12:00:00Z`) + ((5 - new Date(`${students.localDate()}T12:00:00Z`).getUTCDay() + 7) % 7) * 864e5).toISOString().slice(0, 10), start_time: '10:00', end_time: '17:00', password: STUDENT_PASSWORD }) });
   if (!setup.ok) console.error('Sample student setup failed:', await setup.text());
   // The owner checks every assumption before confirming; the sample owner says each one is right.
   const checks = Object.fromEntries(SAMPLE_PLAN.assumptions.map((_, i) => [i, 'right']));
