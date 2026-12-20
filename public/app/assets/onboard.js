@@ -56,7 +56,9 @@ function render() {
   view.onclick = view.onchange = null; clearInterval(genTick);
   if (S.status === 'consent') return renderConsent();
   if (S.status === 'generating') return renderGenerating();
-  if (S.status === 'interview' && !S.framework) renderInterview(); else renderFramework();
+  if ((S.status === 'framework' || S.status === 'confirmed') && needsDetails()) return renderDetailsStep();
+  // The interview shows whenever it is open, also after "Go back and add more detail" with a draft plan (as in the app).
+  if (S.status === 'interview') renderInterview(); else renderFramework();
   if (S.generationError && S.generationError !== shownGenError) { shownGenError = S.generationError; showErr(S.generationError); }
 }
 
@@ -122,6 +124,9 @@ async function checkGeneration() {
 const genWaitText = () => S?.login?.hasPassword ? 'Usually about a minute. We’ll email you when it’s ready.' : 'Usually about a minute.';
 function genLoginHtml() {
   const L = S.login || {};
+  // Begun from Start (no invitation): the email, confirmed with a code, is the sign-in. No password.
+  if (needsDetails()) return detailsHtml();
+  if (L.verified && !L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p>I’ll email <b>${esc(L.email)}</b> when your plan is ready. Sign in any time with a code sent there.</p></div>`;
   if (L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p><b>Your sign-in is set.</b> We’ll email ${esc(L.email)} when your plan is ready. Come back any time and sign in with your email and password. You can close this page.</p></div>`;
   return `<form class="gw-login" id="gen-login" novalidate>
       <p class="gw-login-t"><b>Set your sign-in while you wait.</b> We’ll email you when your plan is ready, and you can come back any time with this email and password.</p>
@@ -135,6 +140,7 @@ function genLoginHtml() {
     </form>`;
 }
 function bindGenLogin() {
+  if ($('od-box')) return bindDetails();
   const form = $('gen-login'); if (!form || form.tagName !== 'FORM') return;
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -148,6 +154,81 @@ function bindGenLogin() {
     } catch (error) { err.textContent = error.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Save my sign-in'; }
   });
 }
+/* ---------- your details (a conversation begun from Start) ----------
+   Name, email and phone while the plan is written; the email is confirmed with a 6-digit code and
+   becomes the sign-in. The same step as the iPhone app (OwnerDetailsCard). Kept here while typing, so
+   nothing is lost when the plan finishes and the page changes. */
+const needsDetails = () => !!S?.login && S.login.verified !== true && !S.login.emailLocked;
+const details = { email: '', name: '', phone: '', sentTo: null, code: '' };
+function detailsHtml() {
+  if (details.sentTo) return `<form class="gw-login od-box" id="od-box" novalidate>
+      <p class="gw-login-t"><b>Enter the code I sent to ${esc(details.sentTo)}</b></p>
+      <label class="vh" for="od-code">6-digit code</label>
+      <input id="od-code" class="ob-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit code" value="${esc(details.code)}">
+      <p class="msg err" id="od-err" role="alert" hidden></p>
+      <button class="btn" id="od-go" type="submit">Confirm my email</button>
+      <p class="od-links"><button class="linkbtn" id="od-resend" type="button">Send a new code</button><button class="linkbtn" id="od-change" type="button">Change email</button></p>
+    </form>`;
+  return `<form class="gw-login od-box" id="od-box" novalidate>
+      <p class="gw-login-t"><b>Where should I send your plan?</b> Your email is also how you sign in.</p>
+      <label class="vh" for="od-email">Email</label>
+      <input id="od-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" value="${esc(details.email)}" required>
+      <label class="vh" for="od-name">Your name</label>
+      <input id="od-name" autocomplete="name" placeholder="Your name" value="${esc(details.name)}" required>
+      <label class="vh" for="od-phone">Phone (optional)</label>
+      <input id="od-phone" type="tel" autocomplete="tel" placeholder="Phone (optional)" value="${esc(details.phone)}">
+      <p class="sub od-note">No password. I’ll send a 6-digit code to check it.</p>
+      <p class="msg err" id="od-err" role="alert" hidden></p>
+      <button class="btn" id="od-go" type="submit">Send me a code</button>
+    </form>`;
+}
+function bindDetails() {
+  const box = $('od-box'); if (!box) return;
+  const err = m => { const o = $('od-err'); o.textContent = m; o.hidden = !m; };
+  const redraw = () => { box.outerHTML = detailsHtml(); bindDetails(); ($('od-code') || $('od-email'))?.focus(); };
+  const send = async () => {
+    const email = details.sentTo || $('od-email').value.trim(), name = details.sentTo ? details.name : $('od-name').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err('Enter your email, like name@company.com'); $('od-email')?.focus(); return; }
+    if (!name) { err('Add your name, so I know who to send it to'); $('od-name')?.focus(); return; }
+    err(''); $('od-go').disabled = true; $('od-go').textContent = 'Sending…';
+    try {
+      const r = await api('/api/session/details', { email, name, phone: details.sentTo ? details.phone : $('od-phone').value.trim() });
+      Object.assign(details, { email, name, sentTo: email, code: r.devCode || '' }); redraw();
+    } catch (error) { err(error.message); $('od-go').disabled = false; $('od-go').textContent = details.sentTo ? 'Confirm my email' : 'Send me a code'; }
+  };
+  if (!details.sentTo) {
+    box.addEventListener('input', () => { details.email = $('od-email').value; details.name = $('od-name').value; details.phone = $('od-phone').value; });
+    box.addEventListener('submit', e => { e.preventDefault(); send(); });
+    return;
+  }
+  const num = $('od-code');
+  num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 6); details.code = num.value; if (num.value.length === 6) box.requestSubmit(); });
+  $('od-resend').addEventListener('click', send);
+  $('od-change').addEventListener('click', () => { details.sentTo = null; details.code = ''; redraw(); });
+  box.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (num.value.length !== 6) return err('Enter the 6-digit code from the email.');
+    err(''); $('od-go').disabled = true; $('od-go').textContent = 'Checking…';
+    try {
+      const r = await api('/api/session/details/verify', { email: details.sentTo, code: num.value });
+      S = { ...S, ...r }; details.sentTo = null; details.code = '';
+      logStep('details_confirmed');
+      if (S.status === 'generating') { box.outerHTML = genLoginHtml(); if ($('gen-status')) $('gen-status').textContent = genWaitText(); }
+      else render();
+    } catch (error) { err(error.message); num.value = ''; details.code = ''; num.focus(); $('od-go').disabled = false; $('od-go').textContent = 'Confirm my email'; }
+  });
+}
+// The plan finished before the email was confirmed: the details first, then the plan.
+function renderDetailsStep() {
+  stepper(3);
+  view.innerHTML = `<div class="narrow card ob-start ob-details">
+    <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
+    <h2>Your plan is ready</h2>
+    <p class="sub">Before I show it, tell me where to send it, so you can come back to it any time.</p>
+    ${detailsHtml()}</div>`;
+  bindDetails();
+}
+
 // A few short reads Rodo picks for businesses like this one, so the wait is worth something.
 let readTick = 0;
 const READ_KIND = { idea: 'Idea', pattern: 'Common pattern', watch: 'Worth watching' };
@@ -187,8 +268,9 @@ function renderGenerating() {
         <p class="gw-sub" id="gen-status" role="status" aria-live="polite">${genWaitText()}</p>
         <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
         <p class="msg" id="gen-connection" hidden></p>
+        ${needsDetails() ? genLoginHtml() : ''}
         <div class="gw-reads" id="gen-reads" hidden></div>
-        ${genLoginHtml()}
+        ${needsDetails() ? '' : genLoginHtml()}
       </div>
       <div class="gw-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></div>
     </section></div>`;
@@ -397,7 +479,10 @@ function renderInterview() {
   // tapping it first asks once ("Keep chatting" is the main choice).
   const open = S.sections.filter(x => x.status !== 'done').map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
   const openList = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.length > 1 ? `${open.slice(0, -1).join(', ')} and ${open.at(-1)}` : open[0] || '';
-  const early = S.canGenerate && !finished ? (earlyAsk
+  // Back in the chat after "Go back and add more detail": the draft stays, and the new detail goes
+  // to Rodo as a revision (the server makes a first plan only once).
+  const redo = !!S.framework;
+  const early = S.canGenerate && !finished && !redo ? (earlyAsk
     ? `<div class="iv-ready is-early is-ask" role="status">
         <p class="iv-ready-t"><b>${openList ? `Your plan will be thin on ${esc(openList)}.` : 'Your plan will have less detail.'}</b> A few more answers now make it sharper and let ${Voice.NAME} take on more for you.</p>
         <div class="iv-ready-acts"><button class="iv-keep" id="keep-chatting" type="button">Keep chatting</button><button class="iv-early" id="generate" type="button" ${sending ? 'disabled' : ''}>Create it anyway</button></div>
@@ -406,7 +491,11 @@ function renderInterview() {
         <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
         <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my plan now</button>
       </div>`) : '';
-  const gen = early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
+  const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
+      <p class="iv-ready-t">Add what was missing, then update your plan. ${Voice.NAME} keeps your draft until then.</p>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">✏️</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>` : `<p class="msg">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</p>`)
+    : early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
       <p class="iv-ready-t">${finished ? 'All set. Your plan is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
       <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
@@ -634,7 +723,7 @@ function startTalk() {
     role: 'assistant', title: Voice.NAME,
     intro: lastAi,
     send: async text => {
-      if (S.canGenerate && WANTS_PLAN.test(text)) return { text: 'Great. Tap Create my plan and I’ll put it together.', note: 'Your answers are saved.', button: 'Create my plan' };
+      if (S.canGenerate && WANTS_PLAN.test(text)) return S.framework ? { text: 'Great. Tap Update my plan and I’ll add this to your draft.', note: 'Your answers are saved.', button: 'Update my plan' } : { text: 'Great. Tap Create my plan and I’ll put it together.', note: 'Your answers are saved.', button: 'Create my plan' };
       await send(false, text);
       if (S.turnsLeft === 0 || S.ready) return { text: lastAi(), note: 'Your plan is ready to create.', button: 'Create my plan' };
       return lastAi();
@@ -889,10 +978,12 @@ async function send(skip = false, spoken = null) {
 }
 
 async function generate() {
-  if (sending || generating || !S.canGenerate) return;
+  if (sending || generating || !(S.canGenerate || S.framework)) return;
   generating = true;
   $('generate').disabled = true;
-  try { S = { ...S, ...(await api('/api/session/generate', {})) }; generating = false; window.scrollTo(0, 0); render(); }
+  // With a draft already made, the detail added in the chat goes to Rodo as a revision.
+  const call = S.framework ? api('/api/session/revise', { feedback: 'Include the details I added in the chat since the last draft.' }) : api('/api/session/generate', {});
+  try { S = { ...S, ...(await call) }; generating = false; window.scrollTo(0, 0); render(); }
   catch (err) { generating = false; render(); showErr(err.message); }
 }
 
@@ -1440,7 +1531,8 @@ function renderFramework() {
           : nChanges ? (S.revisionsLeft ? `<button class="dk-go" type="button" id="revise">${PEN_ICON}Send changes to ${Voice.NAME}</button>` : `<span class="dk-note">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</span>`)
           : `<button class="dk-go${canApprove ? ' dk-magic' : ''}" type="button" id="confirm" ${canApprove ? '' : 'disabled'}>${canApprove ? `<span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Approve my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>` : `${SPARK}Approve my plan`}</button>`;
         thread += rodo(line, '', '', 'dk-now');
-        sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few guesses left to check' : 'Your changes'}</h2>${canApprove ? `<ol class="dk-next" aria-label="What happens next"><li><b>1</b><span>I turn your plan into first steps and who does them.</span></li><li><b>2</b><span>Your workspace opens, ready to use.</span></li></ol>` : ''}${rows.length ? `<p class="dk-sub">${canApprove ? 'You told me these are right' : 'Your answers'}</p><ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}</div>`, main: btn };
+        const back = S.status === 'framework' && S.revisionsLeft ? `<button class="linkbtn dk-back" id="add-detail" type="button">Go back and add more detail</button>` : '';
+        sheet = { body: `<div class="dk-attach dk-final"><div class="dk-top">${dkIcon('final')}<p class="dk-label">Last step</p><span class="dk-count">${k + 1}/${cards.length}</span></div><h2 class="dk-title">${canApprove ? 'Approve your plan' : open.length ? 'A few guesses left to check' : 'Your changes'}</h2>${canApprove ? `<ol class="dk-next" aria-label="What happens next"><li><b>1</b><span>I turn your plan into first steps and who does them.</span></li><li><b>2</b><span>Your workspace opens, ready to use.</span></li></ol>` : ''}${rows.length ? `<p class="dk-sub">${canApprove ? 'You told me these are right' : 'Your answers'}</p><ul class="dk-list dk-ticks">${rows.join('')}</ul>` : ''}${back}</div>`, main: btn };
         continue;
       }
       const say = c.kind === 'check' ? (c.i === 0 ? 'Now a few things I had to guess. Are they right?' : 'Next guess. Is this right?') : c.say || '';
@@ -1671,37 +1763,176 @@ window.addEventListener('beforeunload', event => {
   }
 });
 
+// "Go back and add more detail" (the plan's last step): back to the chat; the plan stays as the latest draft.
+view.addEventListener('click', async e => {
+  const b = e.target.closest('#add-detail'); if (!b) return;
+  b.disabled = true;
+  try { S = { ...S, ...(await api('/api/session/reopen', {})) }; window.scrollTo(0, 0); render(); }
+  catch (error) { b.disabled = false; showErr(error.message); }
+});
+
+/* ---------- signed out: start with Rodo, or sign in ----------
+   The same choices as the iPhone app's first screen: start a conversation with no invitation code
+   (POST /api/session/start; when today's conversations are full, a short contact form), sign in with
+   a 6-digit code sent to your email (or your password), or use an invitation code. */
+const signinToken = new URLSearchParams(location.search).get('signin') || '';
+function signedOut(focus = 'start') {
+  stepper(0); $('where').textContent = '';
+  $('save-exit').hidden = true;
+  view.setAttribute('aria-busy', 'false');
+  view.innerHTML = `<div class="narrow card ob-start">
+    <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
+    <h2>Hi, I’m ${Voice.NAME}</h2>
+    <p class="sub">I’ll ask about your business, one question at a time. Answer in your own words, typed or spoken. You can stop and come back any time.</p>
+    <p class="msg err" id="st-err" role="alert" hidden></p>
+    <div class="ob-acts">
+      <button class="btn block" id="st-go" type="button">Start with ${Voice.NAME}</button>
+      <button class="btn ghost block" id="st-signin" type="button">Sign in</button>
+    </div>
+    <p class="sub ob-more"><a href="/start?invite=1">I have an invitation code</a></p></div>`;
+  $('st-go').addEventListener('click', startNew);
+  $('st-signin').addEventListener('click', () => signIn());
+  if (focus === 'signin' || signinToken) signIn(); else $('st-go').focus();
+}
+
+async function startNew() {
+  const btn = $('st-go'), err = $('st-err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
+  if (err) err.hidden = true;
+  try {
+    const r = await api('/api/session/start', {});
+    if (r.full) return startFull(r.message);
+    logStep('start_no_code');
+    S = await api('/api/session'); render();
+  } catch (error) {
+    if (err) { err.textContent = error.message; err.hidden = false; }
+    if (btn) { btn.disabled = false; btn.textContent = `Start with ${Voice.NAME}`; }
+  }
+}
+
+// When today's conversations are full: name and contact details, saved as an access request.
+function startFull(message) {
+  view.innerHTML = `<div class="narrow card ob-start"><h2>${Voice.NAME} is busy today</h2>
+    <p class="sub">${esc(message || `${Voice.NAME} has met a lot of businesses today. Leave your details and we’ll get back to you.`)}</p>
+    <form id="lead" novalidate>
+      <div class="field"><label for="ld-name">Your name</label><input id="ld-name" autocomplete="name" required></div>
+      <div class="field"><label for="ld-email">Email</label><input id="ld-email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="ld-phone">Phone (optional)</label><input id="ld-phone" type="tel" autocomplete="tel"></div>
+      <div class="field"><label for="ld-business">Business (optional)</label><input id="ld-business" autocomplete="organization"></div>
+      <label class="check"><input type="checkbox" id="ld-ok"> <span>You can store these details and contact me.</span></label>
+      <p class="msg err" id="ld-err" role="alert" hidden></p>
+      <button class="btn block" id="ld-go" type="submit" disabled>Send my details</button>
+    </form></div>`;
+  const ready = () => { $('ld-go').disabled = !($('ld-name').value.trim() && /@/.test($('ld-email').value) && $('ld-ok').checked); };
+  $('lead').addEventListener('input', ready); $('lead').addEventListener('change', ready);
+  $('lead').addEventListener('submit', async e => {
+    e.preventDefault(); ready(); if ($('ld-go').disabled) return;
+    const name = $('ld-name').value.trim(), out = $('ld-err'); out.hidden = true; $('ld-go').disabled = true; $('ld-go').textContent = 'Sending…';
+    try {
+      await api('/api/session/start/lead', { name, email: $('ld-email').value.trim(), phone: $('ld-phone').value.trim(), business: $('ld-business').value.trim(), consent: true });
+      view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">We have your details and will get back to you, usually within a day.</p><a class="btn block" href="/">Done</a></div>`;
+    } catch (error) { out.textContent = error.message; out.hidden = false; $('ld-go').disabled = false; $('ld-go').textContent = 'Send my details'; }
+  });
+  $('ld-name').focus();
+}
+
+/* Sign in: a 6-digit code sent to your email, or your password. To the workspace when it exists,
+   else back to the conversation (the plan still being written or checked). */
+function signIn(email = '', step = 'email') {
+  let sentAt = 0, timer = 0;
+  const html = step === 'password' ? `
+      <form id="si-form" novalidate>
+        <div class="field"><label for="si-email">Email</label><input id="si-email" type="email" autocomplete="username" value="${esc(email)}" required></div>
+        <div class="field"><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password" required></div>
+        <p class="msg err" id="si-err" role="alert" hidden></p>
+        <button class="btn block" id="si-go" type="submit">Sign in</button>
+      </form>
+      <p class="sub ob-more"><button class="linkbtn" id="si-other" type="button">Email me a code instead</button></p>`
+    : `
+      <form id="si-form" novalidate>
+        <div class="field"><label for="si-email">Email</label><input id="si-email" type="email" autocomplete="email" inputmode="email" value="${esc(email)}" required></div>
+        <p class="msg err" id="si-err" role="alert" hidden></p>
+        <button class="btn block" id="si-go" type="submit">Email me a code</button>
+      </form>
+      <p class="sub ob-more"><button class="linkbtn" id="si-other" type="button">Use my password instead</button></p>`;
+  view.innerHTML = `<div class="narrow card ob-start ob-signin"><h2>Sign in</h2>
+    <p class="sub">${step === 'password' ? 'Use the email and password you set.' : 'We’ll email you a 6-digit code. No password needed.'}</p>
+    ${html}
+    <p class="sub ob-more"><button class="linkbtn" id="si-back" type="button">‹ Back</button></p></div>`;
+  $('si-back').addEventListener('click', () => { clearInterval(timer); signedOut(); });
+  $('si-other').addEventListener('click', () => signIn($('si-email').value.trim(), step === 'password' ? 'email' : 'password'));
+  const err = m => { const o = $('si-err'); o.textContent = m; o.hidden = !m; };
+  if (step === 'password') {
+    $('si-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const address = $('si-email').value.trim(), password = $('si-pass').value;
+      if (!address) return err('Enter the email you sign in with.');
+      if (!password) return err('Enter your password.');
+      err(''); $('si-go').disabled = true;
+      try {
+        const r = await api('/api/session/login', { email: address, password, signin: signinToken });
+        if (r.workspace) {
+          // The plan was confirmed: the workspace has its own sign-in with the same email and password.
+          await api('/api/pilot/login', { email: address, password, ...(r.slug ? { slug: r.slug } : {}) });
+          location.href = r.slug ? `/pilot/${r.slug}` : '/pilot'; return;
+        }
+        location.href = '/onboard';
+      } catch (error) { err(error.status === 401 ? 'That email and password don’t match.' : error.message); $('si-go').disabled = false; }
+    });
+    (email ? $('si-pass') : $('si-email')).focus();
+    return;
+  }
+  const sendCode = async () => {
+    const address = $('si-email')?.value.trim() || email;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return err('Enter the email you sign in with.');
+    err(''); const go = $('si-go'); if (go) go.disabled = true;
+    try {
+      const r = await api('/api/session/signin/code', { email: address });
+      email = address; sentAt = Date.now(); codeStep(r.devCode || '');
+    } catch (error) { err(error.message); if (go) go.disabled = false; }
+  };
+  function codeStep(prefill) {
+    $('si-form').outerHTML = `<form id="si-code" novalidate>
+        <p class="sub">Enter the code we sent to <b>${esc(email)}</b>. It works for 10 minutes.</p>
+        <div class="field"><label for="si-num">6-digit code</label><input id="si-num" class="ob-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" value="${esc(prefill)}" required></div>
+        <p class="msg err" id="si-err" role="alert" hidden></p>
+        <button class="btn block" id="si-go" type="submit">Sign in</button>
+        <button class="linkbtn ob-resend" id="si-resend" type="button" disabled></button>
+        <p class="sub ob-more">No code? Check your spam folder.</p>
+        <button class="linkbtn ob-resend" id="si-change" type="button">Use a different email</button>
+      </form>`;
+    $('si-other').closest('p').hidden = false;
+    const num = $('si-num'), resend = $('si-resend');
+    num.addEventListener('input', () => { num.value = num.value.replace(/\D/g, '').slice(0, 6); if (num.value.length === 6) $('si-code').requestSubmit(); });
+    const tick = () => { const left = Math.max(0, 30 - Math.floor((Date.now() - sentAt) / 1000)); resend.disabled = left > 0; resend.textContent = left > 0 ? `Send a new code in ${left}s` : 'Send a new code'; if (!left) clearInterval(timer); };
+    clearInterval(timer); timer = setInterval(tick, 1000); tick();
+    resend.addEventListener('click', async () => { resend.disabled = true; try { const r = await api('/api/session/signin/code', { email }); sentAt = Date.now(); num.value = r.devCode || ''; clearInterval(timer); timer = setInterval(tick, 1000); tick(); err(''); } catch (error) { err(error.message); tick(); } });
+    $('si-change').addEventListener('click', () => { clearInterval(timer); signIn(email); });
+    $('si-code').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (num.value.length !== 6) return err('Enter the 6-digit code from the email.');
+      err(''); $('si-go').disabled = true; $('si-go').textContent = 'Signing in…';
+      try {
+        const r = await api('/api/session/signin/verify', { email, code: num.value });
+        clearInterval(timer);
+        location.href = r.workspace ? (r.slug ? `/pilot/${r.slug}` : '/pilot') : '/onboard';
+      } catch (error) { err(error.message); num.value = ''; num.focus(); $('si-go').disabled = false; $('si-go').textContent = 'Sign in'; }
+    });
+    num.focus();
+  }
+  $('si-form').addEventListener('submit', e => { e.preventDefault(); sendCode(); });
+  $('si-email').focus();
+}
+
 /* ---------- boot ---------- */
 api('/api/session').then(s => { S = s; render(); }).catch(err => {
   view.setAttribute('aria-busy', 'false');
   $('where').textContent = '';
   if (err.status !== 401) { view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`; return; }
-  // Signed out: sign in with the email and password set while the plan was written.
-  const signin = new URLSearchParams(location.search).get('signin') || '';
-  view.innerHTML = `<div class="narrow card ob-signin"><h2>Sign in to your plan</h2>
-    <p class="sub">Use the email and password you set while ${Voice.NAME} wrote your plan.</p>
-    <form id="ob-login" novalidate>
-      <div class="field"><label for="ol-email">Email</label><input id="ol-email" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="ol-pass">Password</label><input id="ol-pass" type="password" autocomplete="current-password" required></div>
-      <p class="msg err" id="ol-err" role="alert" hidden></p>
-      <button class="btn block" id="ol-go" type="submit">Sign in</button>
-    </form>
-    <p class="sub" style="margin-top:14px">No sign-in yet? <a href="/start?invite=1">Enter your invitation code</a> or open your private planning link.</p></div>`;
-  $('ob-login').addEventListener('submit', async e => {
-    e.preventDefault();
-    const email = $('ol-email').value.trim(), password = $('ol-pass').value, out = $('ol-err');
-    out.hidden = true; $('ol-go').disabled = true;
-    try {
-      const r = await api('/api/session/login', { email, password, signin });
-      if (r.workspace) {
-        // The plan was confirmed: the workspace has its own sign-in with the same email and password.
-        await api('/api/pilot/login', { email, password, ...(r.slug ? { slug: r.slug } : {}) });
-        location.href = r.slug ? `/pilot/${r.slug}` : '/pilot'; return;
-      }
-      location.href = '/onboard';
-    } catch (error) { out.textContent = error.status === 401 ? 'That email and password don’t match.' : error.message; out.hidden = false; $('ol-go').disabled = false; }
-  });
-  $('ol-email').focus();
+  // /onboard?start=1 (from the website) starts at once; ?signin=… (from an email) opens sign-in.
+  const q = new URLSearchParams(location.search);
+  signedOut(q.has('signin') ? 'signin' : 'start');
+  if (q.get('start') === '1') { history.replaceState(null, '', '/onboard'); startNew(); }
 });
 }
 
