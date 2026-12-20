@@ -30,11 +30,12 @@ export const inr = n => money(n, 'INR');
 const portalUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).replace(/\/$/, '');
 const siteUrl = req => config.publicUrl || baseUrl(req);
 
-/* Working days (Monday to Friday) from the joining date to the end date, both included. */
+/* Working days (Monday to Friday, and the joining day even on a weekend) from the joining date to
+   the end date, both included. */
 export function workingDays(join, end) {
   if (!join || !end || end < join) return 0;
   let n = 0;
-  for (let d = join, guard = 0; d <= end && guard < 800; d = addDays(d, 1), guard++) if (isWorkday(d)) n++;
+  for (let d = join, guard = 0; d <= end && guard < 800; d = addDays(d, 1), guard++) if (d === join || isWorkday(d)) n++;
   return n;
 }
 

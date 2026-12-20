@@ -1,8 +1,10 @@
 /* STUDENTS module: the students portal (students.baselattice.com) and the data behind it.
    The admin invites a student by email (server/admin-students.js). The single-use link opens the
    portal (phone, tablet or computer), where the student fills in their joining and end dates and daily hours and
-   chooses a password. Every day (10:00–18:00): clock in, standup with Rodo, lunch 13:00–14:00,
-   end-of-day note by 17:30, clock out. A QA student makes test businesses on their own with
+   chooses a password. The programme is one week at most (DAY.maxDays), Monday to Friday plus the
+   joining day if it falls on a weekend. Every day (10:00–17:00): clock in, standup with Rodo, lunch
+   13:00–14:00, end-of-day note by 16:30, clock out. Worked time counts inside 10:00–13:00 and
+   14:00–17:00 only (3 + 3 hours; dayHours). A QA student makes test businesses on their own with
    "Get my onboarding link" (makeTestBusiness: a real one-use invite to /start, capped per day). The portal also shows the week's plan and tasks, the onboarding videos, the reading
    documents (students-readings.js) and the student's log (bugs for QA, reels for Content, notes for Tech).
 
@@ -56,21 +58,44 @@ export const localDate = (d = new Date()) => { const p = parts(d); return `${p.y
 export const localTime = (d = new Date()) => { const p = parts(d); return `${p.hour}:${p.minute}`; };
 const weekday = date => new Date(`${date}T12:00:00Z`).getUTCDay(); // 0 Sunday … 6 Saturday
 const isWorkday = date => ![0, 6].includes(weekday(date));
+/* A working day for one student: Monday to Friday, and the joining day even on a weekend. */
+const works = (date, joinDate) => date === joinDate || isWorkday(date);
 const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 /* Programme day: 1 on the joining date (or the first working day after it), counting working days only. */
 export function programmeDay(joinDate, date = localDate()) {
   if (!joinDate || !validDate(joinDate) || date < joinDate) return 0;
   let n = 0;
-  for (let d = joinDate; d <= date; d = addDays(d, 1)) if (isWorkday(d)) n++;
+  for (let d = joinDate; d <= date; d = addDays(d, 1)) if (works(d, joinDate)) n++;
   return n;
 }
 export function dateOfDay(joinDate, n) {
   if (!joinDate || n < 1) return null;
   let d = joinDate, k = 0;
-  for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (isWorkday(d) && ++k === n) return d;
+  for (let i = 0; i < 400; i++, d = addDays(d, 1)) if (works(d, joinDate) && ++k === n) return d;
   return null;
 }
 const minutesBetween = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60e3));
+const hhmm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const asHhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+/* A local (UAE) date and time as epoch milliseconds. */
+function localMs(date, time) {
+  const noon = Date.parse(`${date}T12:00:00Z`), p = parts(new Date(noon));
+  const offset = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - noon;
+  return Date.parse(`${date}T${time}:00Z`) - offset;
+}
+/* The latest end date for a joining date: one week at most. */
+export const lastEndDate = joinDate => addDays(joinDate, DAY.maxDays - 1);
+function checkWeek(join, end) {
+  if (!join || !end) return;
+  if (end < join) fail(400, 'The end date must be on or after the joining date.');
+  if (end > lastEndDate(join)) fail(400, `The programme is one week at most. Choose an end date on or before ${new Date(`${lastEndDate(join)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}.`, { code: 'one_week' });
+}
+/* The paid blocks of a day: from the starting time to lunch, and from the end of lunch to the
+   finishing time (10:00–13:00 and 14:00–17:00 by default: 3 + 3 hours). */
+export function workBlocks(start = DAY.start, end = DAY.end) {
+  const lunchAt = hhmm(DAY.lunchAt), back = lunchAt + DAY.lunchMinutes, s = hhmm(start), e = hhmm(end);
+  return [[s, Math.min(e, lunchAt)], [Math.max(s, back), e]].filter(([a, b]) => b > a).map(([a, b]) => [asHhmm(a), asHhmm(b)]);
+}
 
 /* ---------- passwords and sessions ---------- */
 const scrypt = (password, salt) => new Promise((ok, no) => crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? no(e) : ok(k))));
@@ -111,6 +136,7 @@ export async function inviteStudent(req, { email, name, track, join_date, end_da
   pay = pay ? readPay(pay) : null;
   if (join_date && !validDate(join_date)) fail(400, 'The joining date is not a valid date.');
   if (end_date && !validDate(end_date)) fail(400, 'The end date is not a valid date.');
+  checkWeek(join_date, end_date);
   let student = await getStudent(await studentForEmail(email));
   if (student && student.status === 'active') fail(409, `${email} already has an active student account. Open it to resend a link or change the area.`);
   const at = nowIso();
@@ -170,11 +196,23 @@ async function saveDay(id, day, set) {
   try { return strip(await kv.update(`ST#${id}`, dayKey(day.date), { set: { ...set, date: day.date, rev, updated_at: nowIso() } }, day.rev ? [{ attr: 'rev', eq: day.rev }] : [{ attr: 'rev', missingOrLte: 0 }])); }
   catch (e) { if (e instanceof ConditionFailed) fail(409, 'This day was changed in another window. Reload and try again.'); throw e; }
 }
+/* Worked time: the clocked time, less lunch. A day that stored its blocks at clock-in (from 20 Dec
+   2026) counts only the time inside them, so 10:00–13:00 and 14:00–17:00 make 6 hours at most.
+   Older days keep the plain count they were paid on. */
 export function dayHours(d) {
   if (!d?.clock_in) return { worked_minutes: 0, lunch_minutes: 0 };
   const end = d.clock_out || nowIso();
   const lunch = d.lunch_out ? minutesBetween(d.lunch_out, d.lunch_in || (d.clock_out ? d.clock_out : nowIso())) : 0;
-  return { worked_minutes: Math.max(0, minutesBetween(d.clock_in, end) - lunch), lunch_minutes: lunch };
+  if (!Array.isArray(d.blocks)) return { worked_minutes: Math.max(0, minutesBetween(d.clock_in, end) - lunch), lunch_minutes: lunch };
+  const overlap = (a, b, c, e) => Math.max(0, Math.min(b, e) - Math.max(a, c));
+  const inAt = Date.parse(d.clock_in), outAt = Date.parse(end);
+  const lo = d.lunch_out ? Date.parse(d.lunch_out) : 0, li = d.lunch_out ? Date.parse(d.lunch_in || end) : 0;
+  let ms = 0;
+  for (const [a, b] of d.blocks) {
+    const from = localMs(d.date, a), to = localMs(d.date, b);
+    ms += overlap(inAt, outAt, from, to) - (d.lunch_out ? overlap(Math.max(lo, inAt), Math.min(li, outAt), from, to) : 0);
+  }
+  return { worked_minutes: Math.max(0, Math.round(ms / 60e3)), lunch_minutes: lunch };
 }
 const CLOCK = {
   in: { need: d => !d.clock_in, field: 'clock_in', no: 'You already clocked in today.' },
@@ -182,12 +220,13 @@ const CLOCK = {
   lunch_in: { need: d => d.lunch_out && !d.lunch_in, field: 'lunch_in', no: 'You are not on lunch.' },
   out: { need: d => d.clock_in && !d.clock_out && (!d.lunch_out || d.lunch_in), field: 'clock_out', no: 'Clock in first, and end lunch before clocking out.' },
 };
-export async function clock(id, action) {
+export async function clock(id, action, s = {}) {
   const c = CLOCK[action];
   if (!c) fail(400, 'Unknown clock action.');
   const day = await getDay(id, localDate());
   if (!c.need(day)) fail(409, c.no);
-  return saveDay(id, day, { [c.field]: nowIso() });
+  // Clocking in keeps the day's paid blocks with the day, so later changes to the hours don't rewrite it.
+  return saveDay(id, day, { [c.field]: nowIso(), ...(action === 'in' && { blocks: workBlocks(s.start_time || DAY.start, s.end_time || DAY.end) }) });
 }
 
 /* ---------- tasks ---------- */
@@ -448,10 +487,12 @@ export async function studentOverview(s) {
   const date = localDate();
   const [today, days, tasks, logs, progress, media, checks, businesses] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id)]);
   const pday = programmeDay(s.join_date, date);
+  // A one-week programme (Sunday to Friday is 6 working days) is a single week on the Week plan.
+  const totalDays = s.end_date ? programmeDay(s.join_date, s.end_date) : 0, oneWeek = totalDays > 0 && totalDays <= DAY.maxDays;
   return {
     student: publicStudent(s), track: TRACKS[s.track], tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name }])),
-    rhythm: DAY, time_zone: TIME_ZONE, now: { date, time: localTime(), workday: isWorkday(date) },
-    programme: { day: pday, week: pday ? Math.ceil(pday / 5) : 0, started: !!s.join_date && date >= s.join_date, ended: !!s.end_date && date > s.end_date,
+    rhythm: DAY, time_zone: TIME_ZONE, now: { date, time: localTime(), workday: works(date, s.join_date) },
+    programme: { day: pday, total_days: totalDays, week: !pday ? 0 : oneWeek ? 1 : Math.ceil(pday / 5), started: !!s.join_date && date >= s.join_date, ended: !!s.end_date && date > s.end_date,
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
@@ -478,7 +519,7 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
     if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
-    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: s.start_time, end_time: s.end_time, lunch_minutes: s.lunch_minutes };
+    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: s.start_time || DAY.start, end_time: s.end_time || DAY.end, lunch_minutes: s.lunch_minutes, today: localDate(), max_days: DAY.maxDays };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
@@ -522,7 +563,7 @@ export function installStudentRoutes({ app }) {
     }
     return { student: publicStudent(await updateStudent(req.student.id, set)) };
   }));
-  app.post('/api/student/clock', needStudent, send(async req => { const d = await clock(req.student.id, String(req.body?.action || '')); return { today: { ...d, ...dayHours(d) } }; }));
+  app.post('/api/student/clock', needStudent, send(async req => { const d = await clock(req.student.id, String(req.body?.action || ''), req.student); return { today: { ...d, ...dayHours(d) } }; }));
   app.post('/api/student/chat', needStudent, send(async req => ({ chat: await chatTurn(req.student, String(req.body?.mode || ''), req.body?.message) })));
   app.post('/api/student/chat/submit', needStudent, send(async req => {
     const mode = String(req.body?.mode || ''), chat = await submitChat(req.student, mode, req.body?.summary || {});
@@ -615,12 +656,14 @@ export function readProfile(b, { required, current = {} }) {
   }
   for (const k of ['start_time', 'end_time']) {
     if (!(k in b) && !required) continue;
-    if (!TIME.test(String(b[k] || ''))) fail(400, k === 'start_time' ? 'Enter a starting time (for example 10:00).' : 'Enter a finishing time (for example 18:00).');
+    if (!TIME.test(String(b[k] || ''))) fail(400, k === 'start_time' ? 'Enter a starting time (for example 10:00).' : 'Enter a finishing time (for example 17:00).');
     set[k] = b[k];
   }
   const join = set.join_date ?? current.join_date, end = set.end_date ?? current.end_date;
   const start = set.start_time ?? current.start_time, finish = set.end_time ?? current.end_time;
-  if (join && end && end < join) fail(400, 'The end date must be after the joining date.');
+  if (join && end && end < join) fail(400, 'The end date must be on or after the joining date.');
+  // One week at most; checked when a date changes, so an older, longer programme can still save its name or hours.
+  if (['join_date', 'end_date'].some(k => k in set && set[k] !== current[k])) checkWeek(join, end);
   if (start && finish && finish <= start) fail(400, 'The finishing time must be after the starting time.');
   return set;
 }
