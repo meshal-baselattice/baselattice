@@ -73,7 +73,7 @@
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
           <button class="btn sm" type="submit">Save</button></form></details>
       <details class="adm-detail"><summary>Access</summary><p class="adm-actions">
-        ${s.status !== 'active' ? '<button class="btn sm" type="button" id="st-resend">Send a new invite link</button>' : ''}
+        <button class="btn sm" type="button" id="st-resend">${s.status === 'active' ? 'Send a link to choose a new password' : 'Send a new invite link'}</button>
         ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
         ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
         <p class="sub">Ending access signs the student out everywhere; their days, tasks and log are kept.</p><div id="st-link"></div>
@@ -165,7 +165,7 @@
     const first = plusDays(today, (8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
     return Array.from({ length: 8 }, (_, i) => plusDays(first, i * 7));
   }
-  const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.scheduled_for ? `Account email sent. The welcome email with this link goes on ${c.esc(dayName(r.student.join_date))} at 9:55 am, their time.` : r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
+  const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.reset ? (r.email?.sent ? 'Password link sent. It works once, for one hour.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself. It works once, for one hour.') : r.scheduled_for ? `Account email sent. The welcome email with this link goes on ${c.esc(dayName(r.student.join_date))} at 9:55 am, their time.` : r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
     <div class="formrow"><input readonly value="${c.esc(r.link)}" id="st-link-input" style="flex:1"><button class="btn sm" type="button" id="st-copy">Copy link</button></div>
     <p class="sub">Works once, until ${c.esc(c.when(r.expires_at))}. It opens on a phone or a computer.</p></div>`;
   function wireCopy() {

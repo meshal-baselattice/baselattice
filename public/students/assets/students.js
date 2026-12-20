@@ -53,13 +53,49 @@
       <form id="login"><div class="field"><label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required></div>
       <p class="err" id="l-err" hidden></p><button class="btn wine block" type="submit">Sign in</button></form>
-      <p class="sub" style="margin-top:16px">First time here? Open the invite link from your email. Lost it? Ask the BaseLattice team for a new one.</p>`);
+      <p class="sub" style="margin-top:16px"><a href="#" id="l-forgot">Forgot your password?</a></p>
+      <p class="sub">First time here? Open the invite link from your email. Lost it? Ask the BaseLattice team for a new one.</p>`);
+    $('l-forgot').addEventListener('click', e => { e.preventDefault(); showForgot($('l-email').value); });
     $('login').addEventListener('submit', async e => {
       e.preventDefault();
       const btn = e.submitter; btn.disabled = true; $('l-err').hidden = true;
       try { await api('/api/student/login', { email: $('l-email').value, password: $('l-pw').value }); await boot(); }
       catch (err) { $('l-err').textContent = err.message; $('l-err').hidden = false; }
       finally { btn.disabled = false; }
+    });
+  }
+  /* Forgot password: we email a one-use link (one hour) to choose a new one. */
+  function showForgot(email = '') {
+    showAuth(`<h1>Forgot your password?</h1><p class="sub">Enter the email you were invited with. We’ll send you a link to choose a new password. Your work stays as it is.</p>
+      <form id="forgot"><div class="field"><label for="f-email">Email</label><input id="f-email" type="email" autocomplete="username" required value="${esc(email)}"></div>
+      <p class="err" id="f-err" hidden></p><p class="note" id="f-ok" hidden></p><button class="btn wine block" type="submit">Send me a link</button></form>
+      <p class="sub" style="margin-top:16px"><a href="#" id="f-back">Back to sign in</a></p>`);
+    $('f-back').addEventListener('click', e => { e.preventDefault(); showLogin(); });
+    $('forgot').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true; $('f-err').hidden = true;
+      try { const r = await api('/api/student/forgot', { email: $('f-email').value }); $('f-ok').textContent = r.message; $('f-ok').hidden = false; btn.textContent = 'Send it again'; }
+      catch (err) { $('f-err').textContent = err.message; $('f-err').hidden = false; }
+      finally { btn.disabled = false; }
+    });
+  }
+  async function showReset(token) {
+    let who;
+    try { who = await api(`/api/student/reset?token=${encodeURIComponent(token)}`); }
+    catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
+    showAuth(`<h1>Choose a new password</h1><p class="sub">For ${esc(who.email)}. You’ll be signed out on your other devices.</p>
+      <form id="reset"><input type="email" autocomplete="username" value="${esc(who.email)}" hidden>
+        <div class="field"><label for="r-pw">New password</label><input id="r-pw" type="password" autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="r-pw2">New password again</label><input id="r-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+        <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        <p class="err" id="r-err" hidden></p><button class="btn wine block" type="submit">Save and sign in</button></form>`);
+    $('reset').addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = m => { $('r-err').textContent = m; $('r-err').hidden = false; };
+      if ($('r-pw').value !== $('r-pw2').value) return err('The two passwords are not the same.');
+      const btn = e.submitter; btn.disabled = true; $('r-err').hidden = true;
+      try { await api('/api/student/reset', { token, password: $('r-pw').value }); history.replaceState(null, '', location.pathname); await boot(); toast('Your new password is saved.'); }
+      catch (x) { err(x.message); btn.disabled = false; }
     });
   }
   /* Dates and hours are set by the BaseLattice team and locked: Monday to Friday, 10:00–17:00 in the
@@ -892,6 +928,8 @@
   async function boot() {
     const token = new URLSearchParams(location.search).get('invite');
     if (token) return showSetup(token);
+    const reset = new URLSearchParams(location.search).get('reset');
+    if (reset) return showReset(reset);
     try { await reload(); $('auth').hidden = true; $('app').hidden = false; }
     catch (e) { if (e.status === 401) return showLogin(); showLogin(e.message); }
   }
