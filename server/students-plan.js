@@ -81,7 +81,7 @@ export const TRACKS = {
     role: 'Software QA Intern', day_rate_inr: 1500,
     skills: ['Manual testing of a web product and an AI assistant, end to end', 'Writing clear, repeatable bug reports', 'Checking AI answers for accuracy, gaps and made-up facts', 'Cross-browser and edge-case testing', 'Working in daily standups with an AI teammate'],
     purpose: 'Check all of BaseLattice the way a real business owner would use it: the website, the sign-up and interview with Rodo, the plan Rodo writes, the workspace and this portal. Find what breaks, confuses or gives a wrong answer, and report each bug clearly enough that a developer can repeat it.',
-    outcome: 'By day 4: your own test business onboarded with its modules switched on, at least 15 clear bug reports, your top 5 ranked, and two business briefs checked module by module (made, partly made or missing).',
+    outcome: 'By day 4: your own test business onboarded with its modules switched on, at least 15 clear bug reports, your top 5 ranked, and two business briefs checked module by module (made, partly made or missing). By Friday: every bug re-tested and your test report with your top 10.',
     log: {
       kind: 'bug', label: 'Bugs', one: 'bug', add: 'Report a bug',
       fields: [
@@ -178,7 +178,8 @@ const videosDay = track => [
   { day: 3, title: 'Watch onboarding videos 9–12', detail: 'How AI makes pictures, video, music and speech. The same big ideas, used in different ways.' },
 ];
 /* QA, days 1–4 (Dec 2026): videos and a business of their own, a free testing day, then a new
-   business brief each day. Each task has a time block (at) inside the 10:00–17:00 day, with lunch
+   business brief each day. Day 5 (QA_FRIDAY, 20 Dec 2026): the wrap-up, re-test, one last full run,
+   the test report with a top 10, and suggestions. Each task has a time block (at) inside the 10:00–17:00 day, with lunch
    13:00–14:00 kept free. A test business is made with "Get my onboarding link" on the Today page
    (POST /api/student/businesses), so no one waits for the team. */
 const LINK = 'On the Today page, under Test businesses, type the business name and press "Get my onboarding link". The link opens the same sign-up a real owner gets.';
@@ -202,6 +203,13 @@ const briefDay = (day, b, compare) => [
   { day, at: '14:00–15:30', title: 'Check each module against the brief', detail: `For each of the 3 modules: did Rodo make it? Does it have what ${b.owner} needs? Switch it on, add 5 real-looking records and try every button. Anything missing or wrong is a bug; so is anything Rodo built or said that ${b.owner} never asked for. Done when: in your Google Doc each module is marked made, partly made or missing, with the bug titles next to it.` },
   { day, at: '15:30–16:30', title: `Run a busy day as ${b.owner}`, detail: `${b.name === BRIEF_A.name ? 'A customer pays half of what they owe, a delivery fails, 20 kg of tomatoes go bad.' : 'A client moves a booking to tomorrow, a cleaner is off sick, a quote is accepted.'} Record each one in the modules, then ask Rodo in the chat about it (for example: who owes the most? what changed today?). Check every answer against your own records; a wrong answer is a bug, at least Medium.${compare ? ' In your end-of-day note, say which business Rodo served better, yesterday’s or today’s, and why.' : ''}` },
 ];
+/* QA's last day: the same tasks also go onto the last day of QA students invited before it existed. */
+export const QA_FRIDAY = [
+  { at: '10:15–12:00', title: 'Re-test every bug you reported', detail: 'Go through your Bugs page from the first bug to the last. For each one, follow its steps again. Still there? Add what you saw today to the bug. Gone? Say so in the bug. Read the notes from the team on your bugs as well. Done when: every bug is re-tested today.' },
+  { at: '12:00–13:00', title: 'One last full run, start to finish', detail: `${LINK} Pick any business and go from the sign-up to the workspace without stopping to explore. Write each step down in order in your Google Doc (start one if you have none): this is the test map the next students start from. ${BUG_RULE} Done when: your step list is in the doc.` },
+  { at: '14:00–15:30', title: 'Write your test report', detail: 'In your Google Doc: what you tested this week (the parts and the businesses), your top 10 bugs worst first (the title and why it hurts a real owner), 3 things that work well, and what you would test next week. Share the link to the doc in your end-of-day note. Done when: the report is shared.' },
+  { at: '15:30–16:30', title: 'Suggestions and your last note of the week', detail: 'Add at least 2 ideas on the Suggestions page: what would make BaseLattice or this programme better. Then read your intention for the week on the Week plan: did you do what you set out to do? Say so in your end-of-day note. Done when: 2 suggestions and your last end-of-day note are sent.' },
+];
 export const WEEK_ONE = {
   qa: [
     { day: 1, at: '10:15–13:00', title: 'Watch all the onboarding videos', detail: 'Start with video 1 and your QA training, then the rest in order. After each one, tell Rodo what you understood; the next video opens after that. While you watch, write down 5 things BaseLattice promises an owner: you will check them this afternoon. Done when: every video is ticked in Onboarding.' },
@@ -214,6 +222,7 @@ export const WEEK_ONE = {
     { day: 2, at: '15:45–16:30', title: 'Re-check day 1 and rank your top 5', detail: 'Repeat each bug from day 1: still there? Update it. Then list the 5 bugs that would hurt a real owner most, worst first, in your end-of-day note. Done when: at least 15 bugs in your log in total.' },
     ...briefDay(3, BRIEF_A, false),
     ...briefDay(4, BRIEF_B, true),
+    ...QA_FRIDAY.map(t => ({ day: 5, ...t })),
   ],
   content: [
     ...videosDay('content'),
