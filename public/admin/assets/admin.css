@@ -1403,3 +1403,7 @@ body.has-rail .win-body .ht i{background:linear-gradient(90deg,#a3203f,#800020)!
 .sg-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .sg-desc{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 8px}
 .sg-item .sub{margin:4px 0 0}
+
+/* Screenshots on a student's bug */
+.st-shots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.st-shots img{display:block;width:140px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#ece7e8)}
