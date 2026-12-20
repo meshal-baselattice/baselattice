@@ -439,6 +439,9 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-ai-listen.on { width: auto; min-height: 44px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 999px; color: var(--ink); font: inherit; font-size: 14px; font-weight: 550; }
 @media (pointer: coarse) { .ws .ws-ai-listen { width: 44px; height: 44px; } .ws .ws-ai-listen.on { width: auto; } }
 .ws-ai-all { margin: 8px 0 0; }
+.ws-ai-switch { margin: 10px 0 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; background: var(--panel); }
+.ws-ai-switch p { margin: 0 0 8px; font-size: 14px; }
+button.ws-mod-tile { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .ws-ai-file { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 4px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line2); font-size: 13px; }
 .ws-ai-file::before { content: ""; width: 12px; height: 14px; border: 1.5px solid currentColor; border-radius: 2px; opacity: .7; }
 .ws-ai-out { grid-template-columns: 1fr; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel); }

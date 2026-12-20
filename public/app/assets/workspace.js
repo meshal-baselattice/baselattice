@@ -110,6 +110,18 @@
   ];
   const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', 'money-in': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', 'money-out': 'purchasing', contracts: 'contracts' };
   const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
+  /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
+     way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
+  const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
+  async function switchOn(m, from = 'modules') {
+    if (!SWITCH_LABEL[m] || staff()) return false;
+    const now = S?.profile?.modules || [];
+    if (!now.includes(m)) S.profile = (await call('/api/ws/profile', { modules: [...now, m] })).profile;
+    window.blLog?.('module_on', { l: `${m}:${from}` });
+    ctx.toast(`${SWITCH_LABEL[m]} is on. Find it under Modules.`);
+    draw();
+    return true;
+  }
   const MODULE_KEYS = new Set(MODULE_GROUPS.flatMap(([, items]) => items.map(i => i[0])));
   /* Staff (staff.js on the server decides; this only trims what they would be refused anyway). */
   const STAFF_PAGES = {
@@ -317,7 +329,7 @@
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
     if (!staff()) window.BLAssistant?.attach({
       app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
-      profile: () => S.profile, records: () => S.records,
+      profile: () => S.profile, records: () => S.records, switchOn: m => switchOn(m, 'rodo'), switchLabel: SWITCH_LABEL,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
@@ -1263,7 +1275,7 @@
     // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
     // The owner sees every built-in screen: the ones not set up are greyed out, and Rodo asks about them (made.js).
     const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && (builtInOn(k) || (!staff() && window.BLMade)) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
-    const offTile = ([k, l]) => { const asked = BLMade.asked(madeApi(), k); return `<a class="ws-mod-tile mf-off" href="#made?ask=${encodeURIComponent(k)}&l=${encodeURIComponent(l)}" aria-label="${esc(l)}: not set up. ${asked ? 'Requested' : 'Ask for it'}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Not set up</small><span class="mf-off-tag">${asked ? 'Requested ✓' : 'Request'}</span></span></a>`; };
+    const offTile = ([k, l]) => { const m = PAGE_MODULE[k]; if (SWITCH_LABEL[m]) return `<button type="button" class="ws-mod-tile mf-off" data-act="switch-on" data-m="${esc(m)}" aria-label="${esc(l)}: not on yet. Switch on ${esc(SWITCH_LABEL[m])}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Ready to use</small><span class="mf-off-tag">Switch on</span></span></button>`; const asked = BLMade.asked(madeApi(), k); return `<a class="ws-mod-tile mf-off" href="#made?ask=${encodeURIComponent(k)}&l=${encodeURIComponent(l)}" aria-label="${esc(l)}: not set up. ${asked ? 'Requested' : 'Ask for it'}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Not set up</small><span class="mf-off-tag">${asked ? 'Requested ✓' : 'Request'}</span></span></a>`; };
     return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (!staff() && window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { if (!builtInOn(k)) return offTile([k, l]); const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
@@ -1799,6 +1811,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();
+        else if (t.dataset.act === 'switch-on') { t.disabled = true; switchOn(t.dataset.m).catch(err => { t.disabled = false; ctx.toast(err.message); }); }
         else if (t.dataset.act === 'password') { offerPassword(true); window.blLog?.('password_offer', { l: 'now-card' }); }
         else if (t.dataset.act === 'decision') decisionView(t.dataset.record);
         else if (t.dataset.act === 'memory-retry') { memoryState.items = null; memoryState.error = ''; loadMemory(); }

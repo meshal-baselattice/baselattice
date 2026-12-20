@@ -77,6 +77,22 @@ modules, records, fields, reports, the manifest or any module screen.**
 - To add a field kind, view, block or action, update the spec first, then build it on the server,
   the web renderer and the iPhone renderer. Tell the person which of these still need it.
 - Field keys are never renamed or reused. Hide a field instead of removing it.
+- The pages never compute business figures (totals, tax, stock, aging). The server does; the page
+  shows what it returns. The iPhone app follows the same rule, so both always show the same number.
+- Unknown field kinds, views, blocks or actions must fall back (read-only text, or "Ask Rodo") and
+  never break the page, so a newer config never breaks an older page or app version.
+- Hand-built screens are only for what every client has: onboarding, Tasks, Money, Team, Rodo chat,
+  Settings and the teammate screens.
+
+## Web and iPhone stay in step
+
+The iPhone app (`../baselattice-app`, native SwiftUI) calls the same API as the pilot pages.
+- An API change must keep working for the app versions already on people's phones: add fields and
+  routes, never rename or remove one in the same release (the same rule as stored data).
+- When you change a route, a response shape or a feature that the pilot pages show, say that the
+  iPhone app needs it too (for example `server/team.js` ↔ `Core/Models/Team.swift`). Do not edit
+  the app from here.
+- Use the same words in both: a label, button or message on the web reads the same in the app.
 
 ## Standing rules
 

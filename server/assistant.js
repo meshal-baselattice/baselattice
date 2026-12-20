@@ -9,7 +9,7 @@ import { config } from './config.js';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { xlsxToCsv } from './sheets.js';
-import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE } from './workspace.js';
+import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE, MODULE_TYPES } from './workspace.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
@@ -19,7 +19,14 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { modulesText } from './made.js';
+import { modulesText as madeModulesText } from './made.js';
+/* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
+   and the owner can switch it on with one tap under Rodo's suggestions. */
+const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
+export function modulesText(profile) {
+  const on = profile?.modules || [], off = Object.keys(SWITCH_LABEL).filter(m => !on.includes(m));
+  return `Ready-made lists switched on: ${on.join(', ') || 'none'}${off.length ? `. Off: ${off.map(m => `${m} (${(MODULE_TYPES[m] || []).join(', ')}; button "Switch on ${SWITCH_LABEL[m]}")`).join(', ')}` : ''}`;
+}
 import { loadRodoContext, attentionFor, currentAttention, runRodoWatch, workspaceFingerprint } from './rodo-agent.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -100,6 +107,7 @@ Rules:
 - If the owner asks a side question, answer it and return to the open point.
 - Never invent figures, dates, customers or people. Use only what the owner said or what is in the workspace data. If a required detail is missing (a required field marked *), ask for it instead of guessing and propose no action for that record.
 - A figure the owner already gave counts as said: a price, cost or rate in the business action plan or the saved facts (for example "the viral dress sells for 950") fills that field. Use it, say where it came from in a few words, and do not ask for it again.
+- A list that is switched off never stops you. When the owner asks to add orders, customers, payments, suppliers, products or contracts and that ready-made list is off (see the workspace data), propose the records as usual; they are saved either way. Say in one short sentence that they can tap "Switch on <name>" under your suggestions to see them as a list. Never call it a request for the team, a wait or an extra cost.
 - Customer names are optional for the owner. Onboarding asks owners to leave out customers' names, so never refuse or hold back an order or payment because a name is missing. When none is given, propose a label the owner can recognise as the customer, built from what they said, such as "Order 1, Dubai, black M"; mention once that a first name also works. Never ask for full names.
 - Dates are YYYY-MM-DD. Work out unambiguous relative dates from the supplied local time. When a stated date conflicts with a weekday, or the intended date is unclear, ask instead of choosing silently.
 - Amounts are plain numbers with no symbols or commas, in the record's currency: supplier bills and purchase orders use the purchase currency when one is given below, everything else the workspace currency. Never reinterpret a foreign-currency amount as the workspace currency or invent an exchange rate; ask before proposing it.
@@ -231,7 +239,7 @@ export function contextText(pilot, profile, allRecords, today) {
     measures: (pilot.measures || []).map(m => ({ name: m.name, kind: m.kind, baseline: m.baseline, actual: m.actual, unit: m.unit })),
     pilot_project: pilot.project,
   };
-  return `Today: ${today}\nWorkspace currency (sales): ${profile?.currency || 'AED'}\n${isTwoCurrency(profile) ? `Purchase currency (supplier bills and purchase orders): ${purchaseCurrency(profile)}; 1 ${purchaseCurrency(profile)} = ${defaultRate(profile) ?? 'rate not set'} ${profile.currency || 'AED'}\n` : ''}Company: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n${journeyText(profile, records)}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
+  return `Today: ${today}\nWorkspace currency (sales): ${profile?.currency || 'AED'}\n${isTwoCurrency(profile) ? `Purchase currency (supplier bills and purchase orders): ${purchaseCurrency(profile)}; 1 ${purchaseCurrency(profile)} = ${defaultRate(profile) ?? 'rate not set'} ${profile.currency || 'AED'}\n` : ''}Company: ${profile?.companyName || pilot.businessName}\nTeam size: ${profile?.teamSize || 'not given'}\n${journeyText(profile, records)}\n${modulesText(profile)}\n\nBusiness action plan (approved by the owner):\n${JSON.stringify(plan)}\n\nWorkspace records:\n${rows}`;
 }
 
 /* Free, fixed welcome shown before the owner's first message. Built from their plan and workspace. */
@@ -445,7 +453,7 @@ async function rodoReply(pilot, text, file, now) {
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },

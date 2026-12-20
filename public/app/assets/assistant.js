@@ -12,6 +12,15 @@
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
   const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request' };
+  /* Suggestions for a ready-made list that is off: the records save either way; one tap shows the list. */
+  const TYPE_MODULE = { customer: 'sales', sales_order: 'sales', receipt: 'sales', supplier: 'purchasing', purchase_order: 'purchasing', product: 'catalog', contract: 'contracts' };
+  const offModules = m => { const on = api?.profile?.()?.modules || []; return [...new Set((m.actions || []).map(a => TYPE_MODULE[a.type]).filter(x => x && api?.switchLabel?.[x] && !on.includes(x)))]; };
+  function switchHtml(m, mi) {
+    if (m.role === 'user' || !api?.switchOn) return '';
+    const off = offModules(m);
+    if (!off.length || (st.messages || []).some((x, j) => j > mi && offModules(x).length)) return '';
+    return `<div class="ws-ai-switch"><p>${off.length === 1 ? `${esc(api.switchLabel[off[0]])} isn’t switched on yet.` : 'These lists aren’t switched on yet.'} Records are saved either way. Switch on to see them as a list.</p>${off.map(x => `<button type="button" class="ws-btn small" data-ai="switch-on" data-m="${esc(x)}" ${pending() ? 'disabled' : ''}>Switch on ${esc(api.switchLabel[x])}</button>`).join(' ')}</div>`;
+  }
   const NAME = R?.NAME || 'Assistant';
   const SPEAKER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 
@@ -546,6 +555,7 @@
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${deck ? deckHtml(m) : ''}
+      ${switchHtml(m, mi)}
       ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
         ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved after your approval' : 'Skipped; no record change'}</span>${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
@@ -882,6 +892,7 @@
     }
     else if (k === 'speak-stop') { const i = speakingIndex; speakingIndex = null; R?.hush(); paint(); host()?.querySelector(`[data-ai=speak][data-i="${i}"]`)?.focus({ preventScroll: true }); }
     else if (k === 'apply-all') applyAll(t.dataset.k);
+    else if (k === 'switch-on') { t.disabled = true; api.switchOn(t.dataset.m).then(() => paint(), e => { t.disabled = false; api.toast(e.message); }); }
     else if (k === 'ask-about') { const a = st.alerts[+t.dataset.i]; st.draft = a ? `About “${a.title}”: what should we do?` : ''; if (st.open === 'alerts') close(); if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'rq-change') { st.draft = `Change “${t.dataset.t}”: `; if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'apply') act(t.dataset.k, +t.dataset.i, true);

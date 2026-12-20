@@ -90,6 +90,10 @@ who owns research by default. (Research is admin-only for now.)
 | Delete a student (17 Dec 2026) | The admin deletes a student by typing their email to confirm (DELETE /api/admin/students/:id). The student row and everything under it go (days, tasks, log, video progress, Rodo check-ins); an open portal session and an unused invite link stop working at once, and the email can be invited again. AI cost records stay. | Server live (test and production, 17 Dec 2026); no admin screen yet, to build in the admin app |
 | Pay in the student's own country and currency (17 Dec 2026) | The admin sets a country (IN, AE, GB, US, SA, PK, PH, EG) and an hourly rate per student, on invite or later (stored as student.pay). The offer letter, the "Welcome on board" email and the admin's pay box use that rate and currency (AED 50 an hour → AED 400 for an 8-hour day). With no rate set, the area's rupee rate is used as before. A changed rate reaches the offer when the admin presses "Work out the pay again and resend the offer". Country list in `server/students-plan.js` (PAY_COUNTRIES). | Server live (test and production, 17 Dec 2026); no admin screen yet, to build in the admin app. Until then every student keeps the area's rupee rate |
 
+## Rodo's look
+
+- **Rodo with his satchel** (Dec 2026): smooth white, glossy black eyes, brown satchel. Four poses: standing, waving, eyes closed (sleep) and a sideways look (thinking). Built in the pilot app as the classic (default) Rodo, in `public/app/assets/rodo-satchel*.webp`; not deployed yet. Still to do: the website, admin and students apps and the iPhone app still show the bunny.
+
 ## Already live (keep these)
 
 - Admin Clients page is one searchable list (stage, open requests, cost this month); challenge businesses fold away. A client opens as a sheet with key facts and two buttons on top (Ask Rodo how it went, Open workspace), the AI comment, and the rest folded: workspace and credits, what they want, modules, chat and plan, Rodo behind the scenes, contract, challenge business. *(built 2026-12-16)*
