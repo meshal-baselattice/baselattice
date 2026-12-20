@@ -519,7 +519,7 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
     if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
-    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: s.start_time || DAY.start, end_time: s.end_time || DAY.end, lunch_minutes: s.lunch_minutes, today: localDate(), max_days: DAY.maxDays };
+    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, today: localDate(), max_days: DAY.maxDays };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
