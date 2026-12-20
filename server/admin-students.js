@@ -14,7 +14,7 @@ import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PA
 import { videosFor } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  tzOf, NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
+  tzOf, viewLink, NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion, listPayments, stipendFor, publicPayment, addPayment, cancelPayment,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
@@ -144,6 +144,12 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   }));
 
   // A fresh single-use link (the old one stops working), emailed again and shown to copy.
+  // Open their portal: a 2-minute link to the students portal as this student, read only.
+  app.post('/api/admin/students/:id/view', needAdmin, send(async req => {
+    const s = await student(req);
+    if (s.status === 'invited') fail(400, 'The student has not set up their portal yet.');
+    return { url: viewLink(req, s) };
+  }));
   app.post('/api/admin/students/:id/resend', needAdmin, send(async req => {
     const s = await student(req);
     if (s.status === 'active') return newResetLink(req, s); // set up already: a link to choose a new password

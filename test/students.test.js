@@ -903,3 +903,46 @@ test('students: stipend payments, receipts, "I received this" and cancelling', a
   assert.match(e.text, /26 December 2026 by UPI/);
   assert.match(e.html, /I received this/);
 });
+
+test('students: the admin opens a student\'s portal to see it as they do, read only', async () => {
+  const a = client(MAC, '198.51.100.90');
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'view@example.com', name: 'Vee', track: 'qa' })).body;
+  const id = inv.student.id;
+  assert.equal((await a(`/api/admin/students/${id}/view`, {})).status, 400, 'not set up yet: nothing to see');
+  const s = client(MAC, '198.51.100.91');
+  await s('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Vee', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password', accept_terms: true });
+  await s('/api/student/clock', { action: 'in' });
+  const before = (await s('/api/student/me')).body;
+
+  assert.equal((await client()(`/api/admin/students/${id}/view`, {})).status, 401, 'admin only');
+  const { url } = (await a(`/api/admin/students/${id}/view`, {})).body;
+  assert.match(url, /\/students\?view=/);
+  const token = new URL(url).searchParams.get('view');
+
+  const v = client(MAC, '198.51.100.92');
+  assert.equal((await v('/api/student/me')).status, 401);
+  assert.equal((await v('/api/student/view', { token: token.slice(0, -2) + 'xx' })).status, 400, 'a changed link is refused');
+  assert.equal((await v('/api/student/view', { token })).status, 200);
+  const me = (await v('/api/student/me')).body;
+  assert.equal(me.viewing, true);
+  assert.equal(me.student.id, id);
+  assert.equal(me.today.clock_in, before.today.clock_in, 'the same portal the student sees');
+  assert.equal(before.viewing, undefined, 'the student is not marked as viewing');
+
+  for (const [path, body] of [['/api/student/clock', { action: 'out' }], ['/api/student/logs', { title: 'x' }], ['/api/student/profile', { name: 'Hacked' }], ['/api/student/terms', { accept: true }]]) {
+    const r = await v(path, body);
+    assert.equal(r.status, 403, `${path} is refused while viewing`);
+    assert.match(r.body.error, /viewing this portal as the team/);
+  }
+  assert.equal((await v('/api/student/pulse', { page: 'log' })).status, 200, 'the check-in works but records nothing');
+  const live = (await a('/api/admin/students-live')).body.students.find(x => x.id === id);
+  assert.ok(!/QA log|Bugs|log/i.test(live.doing || ''), 'the admin\'s view is not the student\'s activity');
+  assert.equal((await s('/api/student/me')).body.today.clock_out, before.today.clock_out, 'nothing changed');
+  assert.equal((await s('/api/student/me')).body.student.name, 'Vee');
+
+  assert.equal((await v('/api/student/logout', {})).status, 200);
+  assert.equal((await s('/api/student/me')).status, 200, 'the student stays signed in');
+  assert.equal((await v('/api/student/view/end', {})).status, 200);
+  assert.equal((await v('/api/student/me')).status, 401, 'stop viewing ends it');
+});
