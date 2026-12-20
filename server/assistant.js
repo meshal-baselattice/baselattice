@@ -374,6 +374,10 @@ async function mockReply(text, records, file, executeTool) {
     const reqs = [['module', 'Consignment stock at each shop', 'Sent, sold, returned and damaged per shop; balance worked out, never typed.'], ['workflow', 'Month-end settlement from the sales report', 'Sold quantity becomes an invoice; returns go back to stock or damaged.'], ['report', 'Stock value at shops, by shop and brand', ''], ['question', 'Which hypermarket has not sent its report?', ''], ['file', 'Supplier price list in AED', 'Bills stay in AED; stock cost is turned into QAR when goods arrive.'], ['access', 'Drivers see shops and stock, not cost or profit', '']];
     return { message: `(Test mode) I've drafted ${reqs.length} requirements. Let's check them one at a time.`, actions: reqs.map(([kind, title, details]) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind, title, details }) })) };
   }
+  // "add a product: Vanilla cake" (also customer, supplier, contract) suggests a record of a ready-made list,
+  // so the chat's "Switch on" note can be checked on the test site and locally.
+  const rec = !file && t.match(/^add an? (product|customer|supplier|contract):\s*(.+)$/i);
+  if (rec) return { message: `(Test mode) Shall I add ${rec[2].slice(0, 80)}?`, choices: [], actions: [{ op: 'add', type: rec[1].toLowerCase(), id: '', summary: `${rec[1][0].toUpperCase()}${rec[1].slice(1).toLowerCase()}: ${rec[2].slice(0, 80)}`, fields_json: JSON.stringify({ name: rec[2].slice(0, 200) }) }] };
   const ORDERISH = /\b(qty|quantity)\b/i;
   if (file?.kind === 'table' && ORDERISH.test(file.text.split(/\r?\n/).slice(0, 5).join(' '))) {
     const lines = file.text.split(/\r?\n/).slice(1).filter(l => l.trim()).length;
