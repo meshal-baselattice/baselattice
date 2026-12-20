@@ -68,6 +68,7 @@
           <div class="field"><label for="st-e-end">End date</label><input id="st-e-end" type="date" value="${c.esc(s.end_date || '')}"></div>
           <div class="field"><label for="st-e-start">Starting time</label><input id="st-e-start" type="time" value="${c.esc(s.start_time || '')}"></div>
           <div class="field"><label for="st-e-finish">Finishing time</label><input id="st-e-finish" type="time" value="${c.esc(s.end_time || '')}"></div></div>
+          <p class="sub" style="margin:-4px 0 12px">One week at most. Hours count 10:00–13:00 and 14:00–17:00 (3 + 3 hours).</p>
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
           <button class="btn sm" type="submit">Save</button></form></details>
       <details class="adm-detail"><summary>Access</summary><p class="adm-actions">
@@ -147,7 +148,7 @@
   }
   const linkBox = (c, r) => `<div class="cl-box"><p><b>${r.email?.sent ? 'Invite email sent.' : 'Email is off here, so nothing was sent. Copy the link and send it yourself.'}</b></p>
     <div class="formrow"><input readonly value="${c.esc(r.link)}" id="st-link-input" style="flex:1"><button class="btn sm" type="button" id="st-copy">Copy link</button></div>
-    <p class="sub">Works once, until ${c.esc(c.when(r.expires_at))}. It opens on a computer only.</p></div>`;
+    <p class="sub">Works once, until ${c.esc(c.when(r.expires_at))}. It opens on a phone or a computer.</p></div>`;
   function wireCopy() {
     document.getElementById('st-copy')?.addEventListener('click', e => { const i = document.getElementById('st-link-input'); i.select(); navigator.clipboard?.writeText(i.value); e.target.textContent = 'Copied'; });
   }
