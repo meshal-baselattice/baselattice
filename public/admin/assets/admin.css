@@ -1407,3 +1407,11 @@ body.has-rail .win-body .ht i{background:linear-gradient(90deg,#a3203f,#800020)!
 /* Screenshots on a student's bug */
 .st-shots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .st-shots img{display:block;width:140px;height:100px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#ece7e8)}
+
+/* Messages to students */
+.nt-box{margin:16px 0}
+.nt-h{font-size:17px;margin:0 0 4px}
+.nt-form{display:grid;gap:4px;margin:10px 0}
+.nt-form .btn{justify-self:start}
+.nt-list{list-style:none;padding:0;margin:6px 0;display:grid;gap:8px}
+.nt-list li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 12px;border:1px solid var(--line,#ece7e8);border-radius:10px}

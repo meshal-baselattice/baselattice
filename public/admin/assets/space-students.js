@@ -267,6 +267,7 @@
       return `${head}
         <div class="stats">${c.stat('Active', c.int(active.length), `${all.filter(x => x.status === 'invited').length} invited`)}${c.stat('Clocked in today', c.int(active.filter(x => x.today.clock_in).length))}${c.stat('Standups today', `${active.filter(x => x.today.standup).length}/${active.length}`)}${c.stat('Notes today', `${active.filter(x => x.today.eod).length}/${active.length}`, `due ${c.esc(S.data.rhythm.eodDue)} UAE`)}</div>
 
+        ${noticesHtml(c)}
         <form class="adm-queue" id="st-find"><div class="field"><label for="st-q">Search</label><input id="st-q" type="search" value="${c.esc(S.q)}" placeholder="Name, email or area"></div>
           <div class="field"><label for="st-show">Show</label><select id="st-show">${[['current', 'Active and invited'], ['active', 'Active'], ['invited', 'Invited'], ['ended', 'Ended'], ['all', 'Everyone']].map(([k, l]) => `<option value="${k}"${S.show === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
           <button class="btn sm" type="submit">Search</button></form>
@@ -280,10 +281,46 @@
       document.getElementById('st-new')?.addEventListener('click', e => newStudentSheet(c, e.currentTarget));
       document.getElementById('st-find')?.addEventListener('submit', e => { e.preventDefault(); S.q = document.getElementById('st-q').value.trim(); S.show = document.getElementById('st-show').value; c.render(); });
       document.getElementById('st-show')?.addEventListener('change', () => document.getElementById('st-find').requestSubmit());
+      wireNotices(c);
       document.getElementById('st-media')?.addEventListener('submit', e => { e.preventDefault(); c.action('st-media', e.target, async () => { await c.api('/api/admin/students-media', { base: document.getElementById('st-media-base').value }); await load(c); }, 'Saved.'); });
     },
     leave() { S.last = null; },
   });
+
+  /* ---------- Messages to students: they pop up in every open portal within a minute ---------- */
+  const N = { data: null, loading: false, error: null };
+  async function loadNotices(c) {
+    N.loading = true;
+    try { N.data = await c.api('/api/admin/student-notices'); N.error = null; } catch (e) { N.error = e.message; }
+    N.loading = false; if (c.tab() === 'students') c.render();
+  }
+  const HOURS = { '1h': 'For 1 hour', '4h': 'For 4 hours', '1d': 'For a day', '3d': 'For 3 days' };
+  function noticesHtml(c) {
+    if (N.error) return `<p class="msg err">Could not load messages: ${c.esc(N.error)}</p>`;
+    if (!N.data) return '';
+    const D = N.data, live = D.notices.filter(n => n.live), past = D.notices.filter(n => !n.live).slice(0, 5);
+    const row = n => `<li><div><b>${c.esc(n.title)}</b>${n.body ? `<br><span class="sub">${c.esc(n.body)}</span>` : ''}<br><span class="sub">${n.to === 'all' ? 'Everyone' : c.esc(n.to_name || 'One student')} · seen by ${c.int(n.seen || 0)} of ${c.int(n.of)} · ${n.live ? `until ${c.esc(c.when(n.expires_at))}` : n.ended_at ? 'stopped' : 'ended'}</span></div>
+      ${n.live ? `<button class="btn sm ghost" type="button" data-nt-end="${c.esc(n.id)}">Stop showing</button>` : ''}</li>`;
+    return `<section class="cl-box nt-box"><h2 class="nt-h">Message students</h2>
+      <p class="sub">It pops up on their portal within a minute, without a refresh, and shows once. For example: “Oh oh, please wait. Could you please check your WhatsApp?”</p>
+      <form id="nt-form" class="nt-form">
+        <div class="formrow"><div class="field" style="flex:1"><label for="nt-to">To</label><select id="nt-to"><option value="all">Every active student (${c.int(D.students.length)})</option>${D.students.map(s => `<option value="${c.esc(s.id)}">${c.esc(s.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="nt-hours">Show it</label><select id="nt-hours">${D.hours.map(h => `<option value="${h}"${h === '4h' ? ' selected' : ''}>${HOURS[h] || h}</option>`).join('')}</select></div></div>
+        <div class="field"><label for="nt-title">Title</label><input id="nt-title" maxlength="80" required placeholder="Oh oh, please wait"></div>
+        <div class="field"><label for="nt-body">Message <span class="sub">(optional)</span></label><textarea id="nt-body" rows="2" maxlength="600" placeholder="Could you please check your WhatsApp?"></textarea></div>
+        <button class="btn sm" type="submit">Send now</button></form>
+      ${live.length ? `<p class="pil-sh">Showing now</p><ul class="nt-list">${live.map(row).join('')}</ul>` : ''}
+      ${past.length ? `<details class="adm-detail"><summary>Earlier messages</summary><ul class="nt-list">${past.map(row).join('')}</ul></details>` : ''}</section>`;
+  }
+  function wireNotices(c) {
+    if (!N.data && !N.loading && !N.error) loadNotices(c);
+    document.getElementById('nt-form')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = id => document.getElementById(id).value;
+      c.action('nt-send', e.target, async () => { await c.api('/api/admin/student-notices', { to: v('nt-to'), hours: v('nt-hours'), title: v('nt-title'), body: v('nt-body') }); await loadNotices(c); }, 'Sent. Open portals show it within a minute.');
+    });
+    document.querySelectorAll('[data-nt-end]').forEach(b => b.addEventListener('click', () => c.action(`nt-end-${b.dataset.ntEnd}`, b, async () => { await c.api(`/api/admin/student-notices/${encodeURIComponent(b.dataset.ntEnd)}/end`, {}); await loadNotices(c); }, 'Stopped.')));
+  }
 
   /* ---------- Suggestions: every student's ideas, in one list ---------- */
   const G = { data: null, error: null, loading: false, status: 'new', part: '' };
