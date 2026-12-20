@@ -338,6 +338,8 @@ export async function addSuggestion(s, b) {
   return entry;
 }
 export const listSuggestions = async id => (await kv.query(`ST#${id}`, { begins: 'SUG#', desc: true, consistent: true })).map(strip);
+export async function getSuggestion(id, sid) { return /^[a-z0-9]{8,40}$/.test(sid) ? strip(await kv.get(`ST#${id}`, `SUG#${sid}`, { consistent: true })) : null; }
+export async function editSuggestion(id, sid, set) { return strip(await kv.update(`ST#${id}`, `SUG#${sid}`, { set: { ...set, updated_at: nowIso() } }, [{ exists: true }])); }
 export const listLogs = async id => (await kv.query(`ST#${id}`, { begins: 'LOG#', desc: true, consistent: true })).map(strip);
 export async function getLog(id, lid) { return /^[a-z0-9]{8,40}$/.test(lid) ? strip(await kv.get(`ST#${id}`, `LOG#${lid}`, { consistent: true })) : null; }
 export async function editLog(id, lid, set) { return strip(await kv.update(`ST#${id}`, `LOG#${lid}`, { set: { ...set, updated_at: nowIso() } }, [{ exists: true }])); }
