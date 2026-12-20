@@ -152,7 +152,7 @@ export async function inviteStudent(req, { email, name, track, join_date, end_da
     // The first week's plan for their area, copied in so the admin can change it per student.
     for (const t of WEEK_ONE[track]) await putTask(student.id, { ...t, source: 'plan' });
   } else {
-    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(join_date && { join_date }), ...(end_date && { end_date }), ...(pay && { pay }) });
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, ...(join_date && { join_date }), ...(end_date && { end_date }), ...(pay && { pay }) });
   }
   return { student, ...(await newInviteLink(req, student)) };
 }
@@ -601,6 +601,7 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-doc', 60, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const t = readDocToken(req.params.token), s = t && await getStudent(t.id);
     const doc = s && documentFor(s, t.kind);
+    if (!doc && s && t.kind === 'offer') fail(404, 'The offer letter is ready once the invite is opened and the dates and hours are set. Open the invite link from your email first.');
     if (!doc) fail(404, 'This document link is not valid. Ask the BaseLattice team for a new one.');
     return { document: doc };
   }));

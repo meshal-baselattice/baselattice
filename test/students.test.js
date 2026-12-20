@@ -213,7 +213,7 @@ test('students: Rodo gives the next task once every task up to today is ticked',
 });
 
 test('students: offer letter on setup, end-of-day thanks, completion with certificate and contribution report', async () => {
-  const { offerFor, workingDays, readDocToken } = await import('../server/students-docs.js');
+  const { offerFor, workingDays, readDocToken, docToken } = await import('../server/students-docs.js');
   // Pay: the area's rate for an 8-hour day, divided by 8, times the student's own hours and working days.
   assert.equal(workingDays('2027-01-04', '2027-01-15'), 10, 'two working weeks');
   assert.equal(workingDays('2027-01-03', '2027-01-08'), 6, 'joining on a Sunday: Sunday to Friday is 6 working days');
@@ -233,6 +233,9 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
   const inv = (await a('/api/admin/students/invite', { email: 'lina@example.com', name: 'Lina Rao', track: 'content' })).body;
   const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
   assert.equal((await a(`/api/admin/students/${id}/offer`, {})).status, 409, 'no offer before setup');
+  const early = await client(MAC, '198.51.100.49')(`/api/student/doc/${encodeURIComponent(docToken(id, 'offer'))}`);
+  assert.equal(early.status, 404, 'no offer letter page before setup');
+  assert.match(early.body.error, /once the invite is opened/);
 
   const s = client(MAC, '198.51.100.41');
   assert.equal((await s('/api/student/setup', { token, name: 'Lina Rao', join_date: today, end_date: later, start_time: '09:00', end_time: '17:30', password: 'a-long-password' })).status, 200);

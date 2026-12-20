@@ -170,6 +170,8 @@ export async function completeInternship(req, s, { listDays, listTasks, listLogs
 export function documentFor(s, kind) {
   const base = { kind, name: s.name || 'Student', company: 'BaseLattice', site: 'baselattice.com', signer: { name: 'BaseLattice', title: 'Authorised signatory' } };
   if (kind === 'offer') {
+    // No offer before the student has set their dates and hours (opening the invite).
+    if (!s.offer && !(s.join_date && s.end_date && s.pass)) return null;
     const offer = s.offer || { ...offerFor(s), ref: `BL-OFFER-${s.id.slice(-6).toUpperCase()}`, issued_at: s.setup_at || nowIso() };
     return { ...base, offer: { ...offer, money: moneyLabels(offer) }, skills: TRACKS[s.track]?.skills || [] };
   }
