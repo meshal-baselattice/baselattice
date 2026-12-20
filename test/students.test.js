@@ -123,7 +123,10 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
 
   // Videos.
   assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice', { seconds: 30 })).body.progress.seconds, 30);
-  assert.ok((await s('/api/student/videos/ai-01-what-is-baselattice', { done: true })).body.progress.done_at);
+  assert.ok(!(await s('/api/student/videos/ai-01-what-is-baselattice', { done: true, seconds: 91, furthest: 91 })).body.progress.done_at, 'saying "done" or jumping to the end is not watching');
+  // Watched for real (the counting rules are tested on their own below).
+  const store = await import('../server/store.js');
+  await store.studentsKV.put({ pk: `ST#${inv.student.id}`, sk: 'VIDEO#ai-01-what-is-baselattice', video: 'ai-01-what-is-baselattice', seconds: 91, furthest: 91, watched: 91, done_at: new Date().toISOString() });
   assert.equal((await s('/api/student/videos/nope', { seconds: 1 })).status, 404);
   // The next video is locked until the student tells Rodo what they understood from this one.
   const locked = await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 });
@@ -730,4 +733,45 @@ test('students: a message from the team reaches every open portal without a refr
   assert.ok(!(await two.s('/api/student/pulse')).body.notices.some(n => n.id === all.id));
   assert.equal((await a('/api/admin/student-notices/nosuchnotice1/end', {})).status, 404);
   assert.equal((await client(MAC, '198.51.100.144')('/api/student/pulse')).status, 401);
+});
+
+test('students: a video counts as watched only when it was really played to the end', async () => {
+  const { watchStep, WATCH_STEP } = await import('../server/students.js');
+  const v = { id: 'v1', seconds: 120 }, t0 = Date.parse('2030-01-07T05:00:00Z');
+  let row = {}, now = t0;
+  const step = (b, secs) => { now += secs * 1000; row = watchStep(v, row, b, now); return row; };
+  // Jumping to the end, or claiming a long watch at once, does not count.
+  step({ seconds: 120, furthest: 120, watched: 500 }, 1);
+  assert.ok(row.watched <= WATCH_STEP, 'one save adds at most WATCH_STEP seconds');
+  assert.ok(!row.done_at);
+  row = {}; now = t0;
+  step({ seconds: 10, furthest: 10, watched: 10 }, 10);
+  assert.equal(step({ seconds: 30, furthest: 30, watched: 25 }, 2).watched, 10 + 6, 'no more than twice the real time since the last save');
+  // Played through at normal speed, saving every 10 seconds: watched.
+  row = {}; now = t0;
+  for (let s = 10; s <= 120; s += 10) step({ seconds: s, furthest: s, watched: 10 }, 10);
+  assert.equal(row.watched, 120);
+  assert.ok(row.done_at, 'played to the end: watched');
+  // At 2x speed it still counts; at the end but with too little played, it does not.
+  row = {}; now = t0;
+  for (let s = 20; s <= 120; s += 20) step({ seconds: s, furthest: s, watched: 20 }, 10);
+  assert.ok(row.done_at, '2x speed is fine');
+  row = {}; now = t0;
+  for (let s = 10; s <= 60; s += 10) step({ seconds: s, furthest: s, watched: 10 }, 10);
+  step({ seconds: 120, furthest: 120, watched: 0 }, 10);
+  assert.ok(!row.done_at, 'half watched, then the end: not yet');
+  // What the admin sees adds up; the first answer to "Still with us?" stays.
+  row = {}; now = t0;
+  step({ seconds: 10, furthest: 10, watched: 10, away: 1, skips: 2, asked: true, answered_ms: 4200 }, 10);
+  step({ seconds: 20, furthest: 20, watched: 10, away: 1, answered_ms: 9999 }, 10);
+  assert.deepEqual([row.away, row.skips, row.asked, row.answered_ms], [2, 2, true, 4200]);
+  // A video watched before these rules keeps its done_at.
+  assert.ok(watchStep(v, { seconds: 120, done_at: '2026-12-19T10:00:00.000Z' }, { seconds: 5 }, t0).done_at);
+});
+
+test('owners: a used-up AI budget is not called "paused"', async () => {
+  const { ownerError, LimitError } = await import('../server/errors.js');
+  assert.match(ownerError(new LimitError('daily', 'AI budget reached.'))[1], /reached its limit/);
+  assert.match(ownerError(new LimitError('paused', 'x'))[1], /paused/);
+  assert.equal(ownerError(new LimitError('daily', 'x'))[0], 503);
 });

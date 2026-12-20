@@ -511,3 +511,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 /* Live: a message from the team, and a new version of the portal */
 .notice .eyebrow{margin:6px 0 0}
 .new-version{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 28px rgba(0,0,0,.18);width:max-content;max-width:calc(100vw - 24px);font-size:14px}
+
+/* "Still with us?" over the video */
+.still{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:rgba(18,14,16,.82);color:#fff;text-align:center;padding:20px;z-index:3}
+.still b{font-size:20px}
+.still span{opacity:.85;font-size:14.5px}
+.still .btn{margin-top:6px}

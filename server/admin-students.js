@@ -9,7 +9,7 @@
 import * as store from './store.js';
 import { wrap } from './http.js';
 import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
-import { VIDEOS } from './students-videos.js';
+import { videosFor } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
@@ -30,7 +30,7 @@ async function summary(s) {
     today: { clock_in: today.clock_in || null, clock_out: today.clock_out || null, on_lunch: !!today.lunch_out && !today.lunch_in, ...dayHours(today),
       standup: !!today.standup?.submitted_at, eod: !!today.eod?.submitted_at, eod_late: !!today.eod?.late, blockers: today.standup?.summary?.blockers || '' },
     tasks_done: due.filter(t => t.done_at).length, tasks_due: due.length, tasks_total: tasks.length,
-    videos_done: Object.values(videos).filter(v => v.done_at).length, videos_total: VIDEOS.length,
+    videos_done: Object.values(videos).filter(v => v.done_at).length, videos_total: videosFor(s.track).length,
     logs_total: logs.length, logs_new: logs.filter(l => l.status === 'new').length,
   };
 }
@@ -74,7 +74,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
       tasks: tasks.map(t => ({ ...t, date: dateOfDay(s.join_date, t.day) })), logs,
       // Ask Rodo: the budget, what is spent, and each chat's first question (the chats stay the student's).
       ask: { ...askState(s), max_usd: ASK.maxBudgetUsd, chats: asks.map(c => ({ title: c.title, questions: c.messages.filter(m => m.role === 'user').length, updated_at: c.updated_at })) },
-      videos: VIDEOS.map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null, check: checks[v.id] || null })),
+      videos: videosFor(s.track).map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null, check: checks[v.id] || null })),
     };
   }));
 

@@ -700,6 +700,31 @@ export async function deleteAsk(id, chatId) { if (/^[a-z0-9]{8,40}$/.test(String
 /* The list of chats without their messages (the portal opens one at a time). */
 const askList = list => list.map(c => ({ id: c.id, title: c.title, updated_at: c.updated_at, questions: c.messages.filter(m => m.role === 'user').length }));
 
+/* ---------- watching a video, for real (20 Dec 2026) ----------
+   The player sends, every few seconds: where it is (seconds), the furthest point reached by playing
+   (furthest; the portal stops skipping ahead), and what happened since the last save: seconds really
+   played with the tab in view (watched), times the student left the tab (away), skips stopped
+   (skips), and the "Still with us?" check (asked / answered_ms). The server adds them up, with a
+   cap: one save adds at most WATCH_STEP seconds and no more than twice the real time since the last
+   save (2× speed). A video counts as watched (done_at) when the end is reached and at least
+   WATCH_SHARE of it was really played. Rows from before this keep the done_at they have. */
+export const WATCH_SHARE = 0.9, WATCH_STEP = 30, WATCH_END = 15; // the end: the last 15 seconds (the up-next card shows in the last 10)
+const num = (x, max) => Math.max(0, Math.min(max, Math.floor(Number(x) || 0)));
+export function watchStep(v, cur, b, now = Date.now()) {
+  const since = cur.saved_at ? (now - Date.parse(cur.saved_at)) / 1000 : WATCH_STEP;
+  const add = Math.min(num(b.watched, WATCH_STEP), Math.ceil(Math.max(0, since) * 2) + 2);
+  const watched = Math.min(v.seconds * 3, (cur.watched || 0) + add);
+  const furthest = Math.max(cur.furthest || 0, Math.min(v.seconds, num(b.furthest, v.seconds)));
+  const row = {
+    video: v.id, seconds: Math.min(v.seconds, num(b.seconds, v.seconds)), furthest, watched,
+    away: (cur.away || 0) + num(b.away, 20), skips: (cur.skips || 0) + num(b.skips, 20),
+    ...(cur.asked || b.asked ? { asked: true } : {}), ...(cur.answered_ms != null ? { answered_ms: cur.answered_ms } : b.answered_ms != null ? { answered_ms: num(b.answered_ms, 36e5) } : {}),
+    updated_at: new Date(now).toISOString(), saved_at: new Date(now).toISOString(),
+  };
+  const done = cur.done_at || (furthest >= v.seconds - WATCH_END && watched >= v.seconds * WATCH_SHARE);
+  return { ...row, ...(done && { done_at: cur.done_at || row.updated_at }) };
+}
+
 /* ---------- messages from the team: shown live, without a refresh ----------
    The admin writes a short message ("Please check your WhatsApp") for every active student or one
    student, for a while (NOTICE_HOURS). Each open portal asks GET /api/student/pulse every minute and
@@ -927,9 +952,7 @@ export function installStudentRoutes({ app }) {
     if (!v) fail(404, 'Unknown video.');
     if (videoLocked(i, await videoChecks(req.student.id), list)) fail(400, `First tell Rodo what you understood from “${list[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
-    const seconds = Math.max(cur.seconds || 0, Math.min(v.seconds, Math.floor(Number(req.body?.seconds) || 0)));
-    const done = req.body?.done === true || cur.done_at || seconds >= v.seconds - 5;
-    const row = { video: v.id, seconds, updated_at: nowIso(), ...(done && { done_at: cur.done_at || nowIso() }) };
+    const row = watchStep(v, cur, req.body || {});
     await kv.put({ pk: `ST#${req.student.id}`, sk: `VIDEO#${v.id}`, ...row });
     return { progress: row };
   }));

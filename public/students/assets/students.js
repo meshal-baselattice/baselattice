@@ -640,23 +640,36 @@
     $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow" id="v-eyebrow"></p><h2 id="dialog-title"></h2></div><button class="x-btn" type="button" id="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="player" id="stage"><video id="player" controls controlslist="nofullscreen" disablepictureinpicture playsinline preload="metadata"></video>
         <button class="pl-fs" type="button" id="fs" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-        <div class="upnext" id="upnext" hidden role="status" aria-live="polite"></div></div>
+        <div class="upnext" id="upnext" hidden role="status" aria-live="polite"></div>
+        <div class="still" id="still" hidden role="dialog" aria-label="Still with us?"><b>Still with us?</b><span>Tap to carry on watching.</span><button class="btn wine" type="button" id="still-go">Yes, carry on</button></div></div>
       <section class="vcheck" id="vcheck" hidden aria-live="polite"></section>
       <p class="sub v-sum" id="v-summary"></p><ul class="chapters" id="v-chapters"></ul>
       <p class="v-acts"><span class="sub" id="vid-msg"></span><button class="btn ghost sm" type="button" id="next-btn"></button></p>`;
     $('overlay').hidden = false; $('dialog').focus();
     const el = $('player'), stage = $('stage'), card = $('upnext');
-    let v = null, lastSaved = 0, cancelled = false, timer = null, left = 0, saving = Promise.resolve();
+    let v = null, cancelled = false, timer = null, left = 0, saving = Promise.resolve();
+    /* Real watching: seconds played with the tab in view (sent as a change since the last save), the
+       furthest point reached by playing (no skipping ahead until the video is watched), times the
+       tab was left, skips stopped, and one "Still with us?" at a random point. */
+    let furthest = 0, watchedAdd = 0, awayAdd = 0, skipsAdd = 0, lastT = null, lastSaveAt = 0, askAt = null, askedFlag = false, askedAt = 0, answeredMs = null;
+    const isDone = () => !!v?.progress?.done_at;
     const nextOf = cur => D.videos[D.videos.indexOf(cur) + 1] || null;
     const checked = x => !!x?.check?.done_at;
 
-    const save = (done = false) => {
-      if (!v) return Promise.resolve();
-      const s = Math.floor(el.currentTime || 0), cur = v;
-      if (!done && s < lastSaved + 10) return Promise.resolve();
-      lastSaved = Math.max(lastSaved, s);
-      return quiet(api(`/api/student/videos/${encodeURIComponent(cur.id)}`, { seconds: s, ...(done && { done: true }) }).then(r => { cur.progress = r.progress; }));
+    const save = (force = false) => {
+      if (!v || (!force && Date.now() - lastSaveAt < 10e3)) return Promise.resolve();
+      lastSaveAt = Date.now();
+      const cur = v, body = { seconds: Math.floor(el.currentTime || 0), furthest: Math.floor(furthest), watched: Math.round(watchedAdd), away: awayAdd, skips: skipsAdd, ...(askedFlag && { asked: true }), ...(answeredMs != null && { answered_ms: answeredMs }) };
+      watchedAdd = 0; awayAdd = 0; skipsAdd = 0;
+      return quiet(api(`/api/student/videos/${encodeURIComponent(cur.id)}`, body).then(r => { cur.progress = r.progress; }));
     };
+    const askStill = () => {
+      el.pause(); askedFlag = true; askedAt = Date.now();
+      $('still').hidden = false; $('still-go').focus({ preventScroll: true });
+    };
+    $('still-go').addEventListener('click', () => { answeredMs = Date.now() - askedAt; $('still').hidden = true; save(true); el.play().catch(() => {}); });
+    const onHide = () => { if (document.hidden && v && !el.paused) { el.pause(); awayAdd++; save(true); } };
+    document.addEventListener('visibilitychange', onHide);
     const hideCard = () => { clearInterval(timer); timer = null; card.hidden = true; card.innerHTML = ''; };
     const go = (n, done) => { if (done) save(true); hideCard(); load(n, true); };
     const showCard = () => {
@@ -742,6 +755,8 @@
     function openCheck() {
       const nearEnd = el.ended || ((el.duration || v.seconds) - el.currentTime) <= UP_NEXT + 1;
       if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = 'Watch this video to the end first, then tell Rodo what you understood.'; return; }
+      const seen = (v.progress?.watched || 0) + watchedAdd;
+      if (!v.progress?.done_at && seen < v.seconds * 0.9) { hideCard(); $('vid-msg').textContent = `You have watched ${clock(seen)} of ${clock(v.seconds)}. Go back and watch the parts you missed; then Rodo’s check-in opens.`; return; }
       hideCard(); el.pause();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       stage.classList.remove('pl-max');
@@ -751,9 +766,13 @@
     }
 
     function load(next, autoplay) {
-      v = next; cancelled = false; hideCard();
+      if (v) save(true);
+      v = next; cancelled = false; hideCard(); $('still').hidden = true;
       const src = D.media + v.id, i = D.videos.indexOf(v), n = nextOf(v);
-      lastSaved = v.progress?.seconds || 0;
+      furthest = v.progress?.furthest ?? v.progress?.seconds ?? 0; watchedAdd = 0; awayAdd = 0; skipsAdd = 0; lastT = null; lastSaveAt = Date.now();
+      askedFlag = !!v.progress?.asked; answeredMs = null;
+      askAt = !isDone() && !askedFlag && v.seconds > 60 ? Math.max(furthest + 20, v.seconds * (0.35 + Math.random() * 0.4)) : null;
+      const resume = Math.min(v.progress?.seconds || 0, furthest);
       $('v-eyebrow').textContent = `${v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
       $('dialog-title').textContent = v.title;
       $('v-summary').textContent = v.summary;
@@ -768,7 +787,7 @@
       const tr = Object.assign(document.createElement('track'), { kind: 'captions', src: `${src}/captions.vtt`, srclang: 'en', label: 'English', default: true });
       el.appendChild(tr);
       el.addEventListener('loadedmetadata', () => {
-        if (lastSaved > 5 && !v.progress?.done_at && lastSaved < v.seconds - 10) el.currentTime = lastSaved;
+        if (resume > 5 && !isDone() && resume < v.seconds - 10) el.currentTime = resume;
         if (el.textTracks[0]) el.textTracks[0].mode = 'showing';
       }, { once: true });
       el.load();
@@ -778,6 +797,13 @@
 
     el.addEventListener('error', () => { $('vid-msg').textContent = 'The video could not load. Tell the BaseLattice team.'; }, true);
     el.addEventListener('timeupdate', () => {
+      const t = el.currentTime;
+      if (lastT != null && !el.paused && !el.seeking && !document.hidden) {
+        const d = t - lastT;
+        if (d > 0 && d <= 1.5 * Math.max(1, el.playbackRate) + 0.5) { watchedAdd += d; if (t > furthest) furthest = t; }
+      }
+      lastT = t;
+      if (askAt != null && !askedFlag && !isDone() && !el.paused && t >= askAt && (el.duration || v.seconds) - t > UP_NEXT + 5) askStill();
       save();
       const rest = (el.duration || 0) - el.currentTime;
       if (!cancelled && el.duration && rest <= UP_NEXT) showCard();   // shows when paused too; the countdown waits
@@ -785,6 +811,13 @@
     el.addEventListener('seeked', () => { const rest = (el.duration || 0) - el.currentTime; if (!cancelled && el.duration && rest <= UP_NEXT) showCard(); });
     el.addEventListener('seeked', () => { if (!card.hidden && (el.duration || 0) - el.currentTime > UP_NEXT + 1) hideCard(); if ((el.duration || 0) - el.currentTime > UP_NEXT + 1) cancelled = false; });
     el.addEventListener('pause', () => save());
+    // No skipping ahead until the video is watched; going back is always fine.
+    el.addEventListener('seeking', () => {
+      lastT = null;
+      if (!isDone() && el.currentTime > furthest + 2) { el.currentTime = furthest; skipsAdd++; const m = $('vid-msg'); m.textContent = 'You can skip ahead once you have watched this video. Going back is fine.'; clearTimeout(m.t); m.t = setTimeout(() => { if (m.textContent.startsWith('You can skip ahead')) m.textContent = ''; }, 6000); }
+    });
+    el.addEventListener('seeked', () => { lastT = el.currentTime; });
+    el.addEventListener('ratechange', () => { if (el.playbackRate > 2) el.playbackRate = 2; });
     el.addEventListener('ended', () => {
       if (!checked(v)) return openCheck();
       save(true);
@@ -811,7 +844,7 @@
       $('vid-msg').textContent = 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
     });
     $('close').addEventListener('click', closeDialog);
-    stopVideo = () => { save(); hideCard(); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+    stopVideo = () => { save(true); hideCard(); document.removeEventListener('visibilitychange', onHide); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 
     load(D.videos.find(x => x.id === id), mode === 'play');
     if (mode === 'check') openCheck();
