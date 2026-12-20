@@ -60,6 +60,7 @@
       <details class="adm-detail"><summary>${c.esc(L.label)} · ${r.logs.length}</summary>${logs}</details>
       <details class="adm-detail"><summary>Onboarding videos · ${s.videos_done}/${s.videos_total}</summary><ul>${vids}</ul></details>
       ${payHtml(c, r)}
+      ${askHtml(c, r)}
       <details class="adm-detail"><summary>Area, dates and hours</summary>
         <form id="st-edit"><div class="adm-grid">
           <div class="field"><label for="st-e-name">Name</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
@@ -125,6 +126,15 @@
     });
   }
   /* Pay, the offer letter, and completing the internship (certificate, contribution report, thank-you email). */
+  /* Ask Rodo: the student's AI budget, what is spent, and each chat's first question. */
+  function askHtml(c, r) {
+    const A = r.ask; if (!A) return '';
+    const usd = n => `$${Number(n).toFixed(2)}`;
+    return `<details class="adm-detail"><summary>Ask Rodo · ${usd(A.spent_usd)} of ${usd(A.budget_usd)} used${A.open ? '' : ' · used up'}</summary>
+      <p class="sub">The student's own questions to Rodo. Every answer's real cost counts against this budget; when it is used up, Ask Rodo stops (standups, notes and video check-ins go on).</p>
+      <form class="formrow" id="st-ask"><div class="field"><label for="st-ask-usd">Budget (US$, 0 to ${A.max_usd})</label><input id="st-ask-usd" type="number" min="0" max="${A.max_usd}" step="0.5" inputmode="decimal" value="${A.budget_usd}" style="width:140px"></div><button class="btn sm" type="submit">Save budget</button></form>
+      ${A.chats.length ? `<p class="sub" style="margin-top:12px">${A.chats.length} chat${A.chats.length === 1 ? '' : 's'} (first question only; the chats stay the student's):</p><ul>${A.chats.map(x => `<li>${c.esc(x.title)} <span class="sub">· ${x.questions} question${x.questions === 1 ? '' : 's'} · ${c.esc(c.when(x.updated_at))}</span></li>`).join('')}</ul>` : '<p class="sub">No questions yet.</p>'}</details>`;
+  }
   function payHtml(c, r) {
     const s = r.student, p = r.pay, done = s.completion;
     const worked = p?.worked_minutes ?? r.days.reduce((n, d) => n + (d.clock_out ? d.worked_minutes || 0 : 0), 0);
@@ -193,6 +203,10 @@
     document.getElementById('st-resend')?.addEventListener('click', e => c.action(`st-resend-${id}`, e.target, async () => {
       const res = await c.api(`${url}/resend`, {}); document.getElementById('st-link').innerHTML = linkBox(c, res); wireCopy(); await load(c);
     }, '', 'Sending…'));
+    document.getElementById('st-ask')?.addEventListener('submit', e => {
+      e.preventDefault();
+      c.action(`st-ask-${id}`, e.target, async () => { await c.api(url, { ask_budget_usd: Number(document.getElementById('st-ask-usd').value) }); await again(); }, 'Ask Rodo budget saved.');
+    });
     const payNow = wirePay(c, r.countries || [], 'st-p');
     document.getElementById('st-pay')?.addEventListener('submit', e => {
       e.preventDefault();
