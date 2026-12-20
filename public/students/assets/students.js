@@ -62,57 +62,42 @@
       finally { btn.disabled = false; }
     });
   }
-  /* Dates: one week at most. The default is the joining day to the Friday after it
-     (Sunday to Friday when you join on a Sunday, Monday to Friday on a Monday). */
-  const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-  const fridayFrom = d => addDays(d, (5 - new Date(`${d}T12:00:00Z`).getUTCDay() + 7) % 7);
-  const WEEK_HINT = 'One week at most: for example Sunday to Friday, or Monday to Friday.';
-  const HOURS_NOTE = 'Your hours count from your starting time to 13:00 and from 14:00 to your finishing time: 10:00–13:00 and 14:00–17:00 make 3 + 3 = 6 hours. Lunch is 13:00–14:00.';
-  function wireDates(joinId, endId, maxDays = 7) {
-    const join = $(joinId), end = $(endId);
-    const limit = () => { if (!join.value) return; end.min = join.value; end.max = addDays(join.value, maxDays - 1); };
-    join.addEventListener('change', () => { limit(); if (join.value && (!end.value || end.value < end.min || end.value > end.max)) end.value = fridayFrom(join.value); });
-    // An older programme longer than a week keeps its dates until one of them is changed.
-    if (!join.value || !end.value || end.value <= addDays(join.value, maxDays - 1)) limit();
-    else end.addEventListener('change', limit, { once: true });
-  }
+  /* Dates and hours are set by the BaseLattice team and locked: Monday to Friday, 10:00–17:00 in the
+     student's own time. The student only sees them. */
+  const longDay = d => d ? new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
+  const HOURS_NOTE = 'Your hours count 10:00–13:00 and 14:00–17:00: 3 + 3 = 6 hours a day. Lunch is 13:00–14:00.';
+  const weekBox = (join, end, zone) => `<div class="week-box"><p class="eyebrow">Your internship</p>
+    <dl><dt>Dates</dt><dd>${esc(longDay(join))} to ${esc(longDay(end))}</dd><dt>Hours</dt><dd>10:00 am to 5:00 pm${zone ? ` (${esc(zone)})` : ''}, lunch 1:00 to 2:00 pm</dd></dl>
+    <p class="sub">${HOURS_NOTE} The dates and hours are set by the BaseLattice team. To change them, email hello@baselattice.com.</p></div>`;
   async function showSetup(token) {
     let inv;
     try { inv = await api(`/api/student/invite?token=${encodeURIComponent(token)}`); }
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
-    const join = inv.join_date || inv.today, end = inv.join_date && inv.end_date ? inv.end_date : fridayFrom(join);
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(inv.name.split(' ')[0])}` : ''}</h1>
-      <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Fill in your dates and daily hours and choose a password.</p>
+      <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Check your week, read the terms and choose a password.</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"></div>
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
-        <div class="grid2">
-          <div class="field"><label for="s-join">Joining date</label><input id="s-join" type="date" required min="${esc(inv.today)}" value="${esc(join)}"></div>
-          <div class="field"><label for="s-end">End date</label><input id="s-end" type="date" required value="${esc(end)}"></div>
-        </div>
-        <p class="sub" style="margin:-6px 0 14px">${WEEK_HINT}</p>
-        <div class="grid2">
-          <div class="field"><label for="s-start">Starting time</label><input id="s-start" type="time" required value="${esc(inv.start_time)}"></div>
-          <div class="field"><label for="s-finish">Finishing time</label><input id="s-finish" type="time" required value="${esc(inv.end_time)}"></div>
-        </div>
-        <p class="note" style="margin:0 0 14px">${HOURS_NOTE} Clock out for lunch and back in when you return.</p>
+        ${weekBox(inv.join_date, inv.end_date, inv.zone)}
         <div class="grid2">
           <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" autocomplete="new-password" minlength="10" required></div>
           <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
         </div>
         <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        <details class="terms" open><summary>The internship terms</summary><ol>${(inv.terms || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>
+        <label class="terms-ok"><input type="checkbox" id="s-terms" required> <span>I have read the internship terms and I accept them.</span></label>
         <p class="err" id="s-err" hidden></p>
         <button class="btn wine block" type="submit">Start the programme</button>
       </form>`);
-    wireDates('s-join', 's-end', inv.max_days || 7);
     $('setup').addEventListener('submit', async e => {
       e.preventDefault();
       const err = m => { $('s-err').textContent = m; $('s-err').hidden = false; };
       $('s-err').hidden = true;
       if ($('s-pw').value !== $('s-pw2').value) return err('The two passwords are not the same.');
+      if (!$('s-terms').checked) return err('Read the internship terms and tick the box to accept them.');
       const btn = e.submitter; btn.disabled = true;
       try {
-        await api('/api/student/setup', { token, name: $('s-name').value, join_date: $('s-join').value, end_date: $('s-end').value, start_time: $('s-start').value, end_time: $('s-finish').value, password: $('s-pw').value });
+        await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value, accept_terms: true });
         history.replaceState(null, '', `${location.pathname}#onboarding`);
         await boot();
         toast('You are all set. Start with the onboarding videos.');
@@ -149,7 +134,54 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); if (!askTerms()) wrapUp(); }
+
+  /* Students set up before the internship terms existed accept them once, before anything else. */
+  function askTerms() {
+    if (!D || D.student.terms_accepted_at || !(D.terms || []).length) return false;
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">Please read</p><h2 id="dialog-title">The internship terms</h2></div></div>
+      <p class="sub">We have written down the terms of your internship, so everything is clear for both of us.</p>
+      <ol class="doc-terms-list">${D.terms.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      <form id="terms-form"><label class="terms-ok"><input type="checkbox" id="t-ok" required> <span>I have read the internship terms and I accept them.</span></label>
+      <p class="err" id="t-err" hidden></p><button class="btn wine" type="submit">Accept and continue</button></form>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('terms-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true;
+      try { const r = await api('/api/student/terms', { accept: true }); D.student = r.student; $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); toast('Thank you. The terms are in your internship letter.'); }
+      catch (x) { $('t-err').textContent = x.message; $('t-err').hidden = false; btn.disabled = false; }
+    });
+    return true;
+  }
+
+  /* 4:30 pm (the end-of-day note's time): once a day, a calm note to wrap up. It shows to a student
+     who is clocked in and not yet clocked out on a working day. The words are the founder's (hard-coded). */
+  function wrapUp() {
+    if (!D?.now?.workday || !D.today?.clock_in || D.today.clock_out || minsUntil(D.rhythm.eodDue) > 0 || !$('overlay').hidden) return;
+    const key = `bl-st-wrap-${D.now.date}`;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* private mode: show it */ }
+    const first = esc((D.student.name || '').split(' ')[0] || 'there'), noteSent = !!D.today.eod?.submitted_at;
+    const friday = new Date(`${D.now.date}T12:00:00Z`).getUTCDay() === 5;
+    $('dialog').innerHTML = `<div class="wrap-up">
+      <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
+      <h2 id="dialog-title">It’s 4:30, ${first}</h2>
+      <p>Don’t rush it. Good work takes time.</p>
+      <p>${noteSent ? 'Your end-of-day note is in. Clock out when you finish' : 'Talk to Rodo about your day, then clock out'}, and we’ll see you ${friday ? 'on Monday' : 'tomorrow'}.</p>
+      <p class="wrap-praise">${first}, you’re doing a great job. Your work and effort are noticed.</p>
+      <p>We really value the time and effort you are putting into BaseLattice. Let’s grow together.</p>
+      <div class="wrap-acts"><button class="btn wine" type="button" id="wrap-go">${noteSent ? 'Clock out' : 'Talk to Rodo about today'}</button><button class="btn ghost" type="button" id="wrap-close">Close</button></div></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('wrap-close').addEventListener('click', closeDialog);
+    $('wrap-go').addEventListener('click', () => {
+      closeDialog();
+      if (page() !== 'today') { location.hash = 'today'; }
+      setTimeout(() => {
+        const target = noteSent ? document.querySelector('.clock-actions') : document.querySelector('[data-chat-form="eod"] textarea');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!noteSent) target?.focus({ preventScroll: true });
+      }, 120);
+    });
+  }
+  setInterval(wrapUp, 30e3);
   addEventListener('hashchange', () => { if (D) { readingOpen = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
@@ -364,14 +396,11 @@
     profile() {
       const s = D.student;
       return `${header('Profile', esc(s.email))}
-        <div class="cols"><section class="card"><div class="card-h"><h2>Dates and hours</h2></div>
+        <div class="cols"><section class="card"><div class="card-h"><h2>You and your week</h2></div>
           <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required></div>
-          <div class="grid2"><div class="field"><label for="p-join">Joining date</label><input id="p-join" type="date" value="${esc(s.join_date)}" required></div><div class="field"><label for="p-end">End date</label><input id="p-end" type="date" value="${esc(s.end_date)}" required></div></div>
-          <p class="sub" style="margin:-6px 0 14px">${WEEK_HINT}</p>
-          <div class="grid2">
-          <div class="field"><label for="p-start">Starting time</label><input id="p-start" type="time" value="${esc(s.start_time)}" required></div><div class="field"><label for="p-finish">Finishing time</label><input id="p-finish" type="time" value="${esc(s.end_time)}" required></div></div>
-          <p class="note" style="margin:0 0 14px">${HOURS_NOTE} End-of-day note due by ${esc(D.rhythm.eodDue)} (UAE time).</p>
-          <button class="btn" type="submit">Save</button></form></section>
+          <button class="btn sm" type="submit">Save name</button></form>
+          <div style="margin-top:16px">${weekBox(s.join_date, s.end_date, D.zone)}</div>
+          <p class="note" style="margin:10px 0 0">End-of-day note due by ${esc(D.rhythm.eodDue)} (${esc(D.zone || 'your time')}).</p></section>
           <section class="card"><div class="card-h"><h2>Your area</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${esc(D.track.purpose)}</p><p class="sub">Your area is set by the BaseLattice team.</p>
           <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
         ${(D.documents || []).length ? `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your documents</h2></div>
@@ -761,11 +790,10 @@
       });
     },
     profile() {
-      wireDates('p-join', 'p-end');
       $('profile').addEventListener('submit', e => {
         e.preventDefault();
         act('profile', e.submitter, async () => {
-          const r = await api('/api/student/profile', { name: $('p-name').value, join_date: $('p-join').value, end_date: $('p-end').value, start_time: $('p-start').value, end_time: $('p-finish').value });
+          const r = await api('/api/student/profile', { name: $('p-name').value });
           D.student = r.student; await reload();
         }, 'Saved.');
       });

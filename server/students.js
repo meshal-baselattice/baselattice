@@ -29,9 +29,9 @@ import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
-import { sendStudentInvite } from './mail.js';
+import { sendStudentInvite, sendStudentScheduled } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
+import { SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById } from './students-readings.js';
@@ -50,13 +50,14 @@ const strip = it => { if (!it) return null; const { pk, sk, ttl, ...rest } = it;
 const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
 export const normEmail = e => String(e || '').trim().toLowerCase();
 export const validEmail = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
-const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = d => DATE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 
-/* Dates and times in the programme's time zone (UAE). */
-const parts = (d = new Date()) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(d).map(p => [p.type, p.value]));
-export const localDate = (d = new Date()) => { const p = parts(d); return `${p.year}-${p.month}-${p.day}`; };
-export const localTime = (d = new Date()) => { const p = parts(d); return `${p.hour}:${p.minute}`; };
+/* Dates and times in a time zone: the student's own (tzOf), or the programme's (UAE) by default. */
+export const tzOf = s => PAY_COUNTRIES[s?.pay?.country]?.tz || DEFAULT_STUDENT_TZ;
+const parts = (d = new Date(), tz = TIME_ZONE) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(d).map(p => [p.type, p.value]));
+export const localDate = (d = new Date(), tz) => { const p = parts(d, tz); return `${p.year}-${p.month}-${p.day}`; };
+export const localTime = (d = new Date(), tz) => { const p = parts(d, tz); return `${p.hour}:${p.minute}`; };
 const weekday = date => new Date(`${date}T12:00:00Z`).getUTCDay(); // 0 Sunday … 6 Saturday
 const isWorkday = date => ![0, 6].includes(weekday(date));
 /* A working day for one student: Monday to Friday, and the joining day even on a weekend. */
@@ -79,17 +80,20 @@ const minutesBetween = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.pa
 const hhmm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const asHhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 /* A local (UAE) date and time as epoch milliseconds. */
-function localMs(date, time) {
-  const noon = Date.parse(`${date}T12:00:00Z`), p = parts(new Date(noon));
+export function localMs(date, time, tz = TIME_ZONE) {
+  const noon = Date.parse(`${date}T12:00:00Z`), p = parts(new Date(noon), tz);
   const offset = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - noon;
   return Date.parse(`${date}T${time}:00Z`) - offset;
 }
-/* The latest end date for a joining date: one week at most. */
-export const lastEndDate = joinDate => addDays(joinDate, DAY.maxDays - 1);
-function checkWeek(join, end) {
-  if (!join || !end) return;
-  if (end < join) fail(400, 'The end date must be on or after the joining date.');
-  if (end > lastEndDate(join)) fail(400, `The programme is one week at most. Choose an end date on or before ${new Date(`${lastEndDate(join)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}.`, { code: 'one_week' });
+/* The programme is one week, Monday to Friday. The admin picks the Monday; the Friday follows. */
+const mondayOf = date => addDays(date, -((weekday(date) + 6) % 7));
+export const endOf = join => addDays(join, 4);
+export const nextMonday = tz => { const t = localDate(new Date(), tz); return weekday(t) === 1 ? t : addDays(t, (8 - weekday(t)) % 7); };
+export const dayLabel = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+function checkStart(join, tz) {
+  if (!validDate(String(join || ''))) fail(400, 'Choose the Monday the internship starts.');
+  if (weekday(join) !== 1) fail(400, `The internship runs Monday to Friday, so it starts on a Monday. ${dayLabel(join)} is not a Monday.`, { code: 'monday' });
+  if (join < mondayOf(localDate(new Date(), tz))) fail(400, 'Choose this week’s Monday or a later one.');
 }
 /* The paid blocks of a day: from the starting time to lunch, and from the end of lunch to the
    finishing time (10:00–13:00 and 14:00–17:00 by default: 3 + 3 hours). */
@@ -130,21 +134,23 @@ const studentsUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).re
 export const publicStudent = s => s && (({ pass, epoch, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
 
 /* Create (or re-invite) a student and make a fresh single-use link. Returns { student, link, email }. */
-export async function inviteStudent(req, { email, name, track, join_date, end_date, pay }) {
+export async function inviteStudent(req, { email, name, track, join_date, pay }) {
   email = normEmail(email);
   if (!validEmail(email)) fail(400, 'Enter a valid email address.');
   if (!TRACKS[track]) fail(400, `Choose an area: ${TRACK_KEYS.join(', ')}.`);
   pay = pay ? readPay(pay) : null;
-  if (join_date && !validDate(join_date)) fail(400, 'The joining date is not a valid date.');
-  if (end_date && !validDate(end_date)) fail(400, 'The end date is not a valid date.');
-  checkWeek(join_date, end_date);
+  // Monday to Friday, in the student's own time zone. With no date given: the next Monday (today if it is one).
+  const tz = tzOf({ pay });
+  if (join_date) checkStart(join_date, tz);
+  join_date = join_date || nextMonday(tz);
+  const end_date = endOf(join_date);
   let student = await getStudent(await studentForEmail(email));
   if (student && student.status === 'active') fail(409, `${email} already has an active student account. Open it to resend a link or change the area.`);
   const at = nowIso();
   if (!student) {
     student = {
       id: newId(), email, name: text(name, 80), track, status: 'invited', invited_at: at, updated_at: at,
-      join_date: join_date || '', end_date: end_date || '', start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes,
+      join_date, end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes,
       intentions: {}, epoch: store.randomToken(9), ...(pay && { pay }),
     };
     try { await kv.put({ pk: 'STUDENT_EMAIL', sk: store.sha256(email), id: student.id }, { ifNotExists: true }); }
@@ -153,20 +159,50 @@ export async function inviteStudent(req, { email, name, track, join_date, end_da
     // The first week's plan for their area, copied in so the admin can change it per student.
     for (const t of WEEK_ONE[track]) await putTask(student.id, { ...t, source: 'plan' });
   } else {
-    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, ...(join_date && { join_date }), ...(end_date && { end_date }), ...(pay && { pay }) });
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, join_date, end_date, ...(pay && { pay }) });
   }
-  return { student, ...(await newInviteLink(req, student)) };
+  // The welcome email waits for 9:55 on the first Monday, in the student's time. Until then they get
+  // a short "your account is ready" email saying when it comes. Past that moment it goes at once.
+  const due = inviteDueAt(student);
+  if (due <= Date.now()) return { student, ...(await newInviteLink(req, student)) };
+  const out = await newInviteLink(req, student, { send: false });
+  const notice = await sendStudentScheduled({ to: student.email, name: student.name, track: TRACKS[student.track]?.name, start: dayLabel(join_date), end: dayLabel(end_date), at: '9:55 am', zone: zoneLabel(student), site: config.publicUrl || baseUrl(req) });
+  student = await updateStudent(student.id, { delivery: { sent: false, scheduled_for: new Date(due).toISOString(), notice_sent: notice.sent === true, ...(notice.reason && { reason: String(notice.reason).slice(0, 300) }), at: nowIso() } });
+  return { student, ...out, scheduled_for: new Date(due).toISOString() };
 }
-export async function newInviteLink(req, student) {
-  const token = store.randomToken(24), expires = Date.now() + INVITE_DAYS * 864e5;
+/* When the welcome email goes: 9:55 on the first day, in the student's own time. */
+export const inviteDueAt = s => s.join_date ? localMs(s.join_date, INVITE_SEND_AT, tzOf(s)) : 0;
+export const zoneLabel = s => `${PAY_COUNTRIES[s?.pay?.country]?.name || 'India'} time`;
+/* Create the single-use link, and email it now (send) or keep it for the 9:55 email. */
+export async function newInviteLink(req, student, { send = true } = {}) {
+  const token = store.randomToken(24), expires = Math.max(Date.now(), inviteDueAt(student)) + INVITE_DAYS * 864e5;
   // Only the newest link works: the student row names its hash.
   const hash = store.sha256(token);
   await kv.put({ pk: 'STUDENT_LINK', sk: hash, id: student.id, expires_at: new Date(expires).toISOString(), ttl: Math.ceil(expires / 1000) + 86400 });
   await updateStudent(student.id, { link_hash: hash, link_expires_at: new Date(expires).toISOString() });
-  const link = `${studentsUrl(req)}?invite=${encodeURIComponent(token)}`;
-  const email = await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site: config.publicUrl || baseUrl(req) });
-  await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } });
+  const link = `${studentsUrl(req)}?invite=${encodeURIComponent(token)}`, site = config.publicUrl || baseUrl(req);
+  if (!send) {
+    // Kept on the row only until the 9:55 email goes (sendDueStudentMail); a new link replaces it.
+    await updateStudent(student.id, { invite_pending: { link, site }, invite_claim: 0 });
+    return { link, email: { sent: false, scheduled: true }, expires_at: new Date(expires).toISOString() };
+  }
+  const email = await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site, firstDay: dayLabel(student.join_date || localDate()) });
+  await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
   return { link, email, expires_at: new Date(expires).toISOString() };
+}
+/* Every few minutes (the students app's timer, server/lambda.js): send the welcome emails that are
+   due. invite_claim stops two runs sending the same email. */
+export async function sendDueStudentMail(now = Date.now()) {
+  let sent = 0;
+  for (const s of await listStudents()) {
+    if (s.status !== 'invited' || !s.invite_pending?.link || inviteDueAt(s) > now) continue;
+    try { await kv.update('STUDENT', s.id, { set: { invite_claim: 1 } }, [{ attr: 'invite_claim', missingOrLte: 0 }]); }
+    catch (e) { if (e instanceof ConditionFailed) continue; throw e; }
+    const r = await sendStudentInvite({ to: s.email, name: s.name, link: s.invite_pending.link, expiresAt: Date.parse(s.link_expires_at), track: TRACKS[s.track]?.name, site: s.invite_pending.site, firstDay: dayLabel(s.join_date) });
+    await updateStudent(s.id, { delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
+    sent++;
+  }
+  return { sent };
 }
 /* Delete a student and everything stored for them. First the row gets a new session epoch and
    loses its invite link, so open portal sessions and unused invite links stop working at once even
@@ -210,7 +246,7 @@ export function dayHours(d) {
   const lo = d.lunch_out ? Date.parse(d.lunch_out) : 0, li = d.lunch_out ? Date.parse(d.lunch_in || end) : 0;
   let ms = 0;
   for (const [a, b] of d.blocks) {
-    const from = localMs(d.date, a), to = localMs(d.date, b);
+    const from = localMs(d.date, a, d.tz || TIME_ZONE), to = localMs(d.date, b, d.tz || TIME_ZONE);
     ms += overlap(inAt, outAt, from, to) - (d.lunch_out ? overlap(Math.max(lo, inAt), Math.min(li, outAt), from, to) : 0);
   }
   return { worked_minutes: Math.max(0, Math.round(ms / 60e3)), lunch_minutes: lunch };
@@ -224,10 +260,10 @@ const CLOCK = {
 export async function clock(id, action, s = {}) {
   const c = CLOCK[action];
   if (!c) fail(400, 'Unknown clock action.');
-  const day = await getDay(id, localDate());
+  const tz = tzOf(s), day = await getDay(id, localDate(new Date(), tz));
   if (!c.need(day)) fail(409, c.no);
   // Clocking in keeps the day's paid blocks with the day, so later changes to the hours don't rewrite it.
-  return saveDay(id, day, { [c.field]: nowIso(), ...(action === 'in' && { blocks: workBlocks(s.start_time || DAY.start, s.end_time || DAY.end) }) });
+  return saveDay(id, day, { [c.field]: nowIso(), ...(action === 'in' && { blocks: workBlocks(DAY.start, DAY.end), tz }) });
 }
 
 /* ---------- tasks ---------- */
@@ -254,7 +290,7 @@ export const deleteTask = (id, tid) => kv.del(`ST#${id}`, `TASK#${tid}`);
 /* Rodo gives the next task: once every task planned up to today is ticked, the first task from the
    area's NEXT_TASKS list the student has not had yet goes on today. No AI call, so no AI cost. */
 export async function nextTask(s) {
-  const pday = Math.max(1, programmeDay(s.join_date)), tasks = await listTasks(s.id);
+  const pday = Math.max(1, programmeDay(s.join_date, localDate(new Date(), tzOf(s)))), tasks = await listTasks(s.id);
   const open = tasks.filter(t => t.day <= pday && !t.done_at);
   if (open.length) fail(409, `Finish today’s tasks first. Still open: ${open.map(t => `“${t.title}”`).slice(0, 3).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}.`);
   const had = new Set(tasks.map(t => t.plan_key).filter(Boolean));
@@ -274,7 +310,7 @@ const ownerSite = req => (config.publicUrl || baseUrl(req)).replace(/\/$/, '');
 export async function makeTestBusiness(req, s, name) {
   name = text(name, 100).replace(/^\s*test\s*[–—-]\s*/i, '');
   if (!name) fail(400, 'Type the business name first.');
-  const today = localDate(), mine = await listBusinesses(s.id);
+  const today = localDate(new Date(), tzOf(s)), mine = await listBusinesses(s.id);
   if (mine.filter(b => b.date === today).length >= BIZ_PER_DAY) fail(429, `You have made ${BIZ_PER_DAY} test businesses today. Keep testing the ones you have; you can make more tomorrow.`);
   const business = `TEST – ${name}`;
   const inv = await store.createInvite({
@@ -307,7 +343,7 @@ export function readLogFields(track, b, { partial = false, def = TRACKS[track].l
 }
 export async function addLog(s, b) {
   const kind = TRACKS[s.track].log.kind, at = nowIso();
-  const entry = { id: `${Date.now().toString(36).padStart(9, '0')}${crypto.randomBytes(3).toString('hex')}`, kind, track: s.track, fields: readLogFields(s.track, b), status: 'new', created_at: at, updated_at: at, date: localDate() };
+  const entry = { id: `${Date.now().toString(36).padStart(9, '0')}${crypto.randomBytes(3).toString('hex')}`, kind, track: s.track, fields: readLogFields(s.track, b), status: 'new', created_at: at, updated_at: at, date: localDate(new Date(), tzOf(s)) };
   await kv.put({ pk: `ST#${s.id}`, sk: `LOG#${entry.id}`, ...entry });
   return entry;
 }
@@ -333,7 +369,7 @@ async function inEnglish(s, fields) {
 export async function addSuggestion(s, b) {
   const at = nowIso(), fields = readLogFields(s.track, b, { def: SUGGESTIONS });
   const spoken = ['ml', 'en'].includes(b.spoken) ? b.spoken : null, english = await inEnglish(s, fields);
-  const entry = { id: entryId(), kind: SUGGESTIONS.kind, track: s.track, fields, ...(spoken && { spoken }), ...(english && { english }), status: 'new', created_at: at, updated_at: at, date: localDate() };
+  const entry = { id: entryId(), kind: SUGGESTIONS.kind, track: s.track, fields, ...(spoken && { spoken }), ...(english && { english }), status: 'new', created_at: at, updated_at: at, date: localDate(new Date(), tzOf(s)) };
   await kv.put({ pk: `ST#${s.id}`, sk: `SUG#${entry.id}`, ...entry });
   return entry;
 }
@@ -461,7 +497,7 @@ function mockChat(mode, s, messages, first) {
 const summaryText = (mode, sum) => sum ? Object.entries(MODES[mode].fields).map(([k, l]) => `- ${l}: ${sum[k] || '—'}`).join('\n') : '';
 
 export function openChat(mode, s) {
-  const first = programmeDay(s.join_date) <= 1;
+  const first = programmeDay(s.join_date, localDate(new Date(), tzOf(s))) <= 1;
   const hi = `Hi ${(s.name || '').split(' ')[0] || 'there'}!`;
   const opener = mode === 'standup' ? `${hi} Standup time. ${first ? MODES.standup.firstDayAsk : MODES.standup.ask[0]}` : `${hi} ${MODES.eod.ask[0]}`;
   return { status: 'open', messages: [{ role: 'assistant', content: opener, at: nowIso() }], summary: null, started_at: nowIso() };
@@ -471,7 +507,7 @@ export async function chatTurn(s, mode, message) {
   if (!MODES[mode]) fail(400, 'Unknown chat.');
   message = text(message, MSG_CHARS);
   if (!message) fail(400, 'Write a message first.');
-  const date = localDate(), day = await getDay(s.id, date);
+  const date = localDate(new Date(), tzOf(s)), day = await getDay(s.id, date);
   const chat = day[mode] || openChat(mode, s);
   if (chat.submitted_at) fail(409, `Today’s ${MODES[mode].label} is already sent.`);
   if (chat.messages.filter(x => x.role === 'user').length >= CHAT_TURNS) fail(409, 'This chat is long enough. Fill in the note below and send it.', { manual: true });
@@ -501,32 +537,32 @@ export async function chatTurn(s, mode, message) {
 /* The student checks (and may edit) the note, then sends it. Works with or without the chat. */
 export async function submitChat(s, mode, summary = {}) {
   if (!MODES[mode]) fail(400, 'Unknown note.');
-  const date = localDate(), day = await getDay(s.id, date);
+  const date = localDate(new Date(), tzOf(s)), day = await getDay(s.id, date);
   const chat = day[mode] || { status: 'open', messages: [], started_at: nowIso() };
   if (chat.submitted_at) fail(409, `Today’s ${MODES[mode].label} is already sent.`);
   const fields = Object.fromEntries(Object.keys(MODES[mode].fields).map(k => [k, text(summary[k], 1500)]));
   const need = mode === 'standup' ? ['today'] : ['did', 'learned'];
   for (const k of need) if (!fields[k]) fail(400, `Fill in “${MODES[mode].fields[k]}”.`);
-  const late = mode === 'eod' && localTime() > DAY.eodDue;
+  const late = mode === 'eod' && localTime(new Date(), tzOf(s)) > DAY.eodDue;
   const saved = await saveDay(s.id, day, { [mode]: { ...chat, status: 'submitted', summary: fields, submitted_at: nowIso(), ...(mode === 'eod' && { late }) } });
   return saved[mode];
 }
 
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
-  const date = localDate();
+  const tz = tzOf(s), date = localDate(new Date(), tz);
   const [today, days, tasks, logs, progress, media, checks, businesses, suggestions] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id), listSuggestions(s.id)]);
   const pday = programmeDay(s.join_date, date);
   // A one-week programme (Sunday to Friday is 6 working days) is a single week on the Week plan.
   const totalDays = s.end_date ? programmeDay(s.join_date, s.end_date) : 0, oneWeek = totalDays > 0 && totalDays <= DAY.maxDays;
   return {
     student: publicStudent(s), track: TRACKS[s.track], tracks: Object.fromEntries(TRACK_KEYS.map(k => [k, { key: k, label: TRACKS[k].label, name: TRACKS[k].name }])),
-    rhythm: DAY, time_zone: TIME_ZONE, now: { date, time: localTime(), workday: works(date, s.join_date) },
+    rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: works(date, s.join_date) },
     programme: { day: pday, total_days: totalDays, week: !pday ? 0 : oneWeek ? 1 : Math.ceil(pday / 5), started: !!s.join_date && date >= s.join_date, ended: !!s.end_date && date > s.end_date,
       dates: Object.fromEntries([...new Set(tasks.map(t => t.day))].map(n => [n, dateOfDay(s.join_date, n)])) },
     today: { ...today, ...dayHours(today) }, days: days.map(d => ({ date: d.date, clock_in: d.clock_in, clock_out: d.clock_out, lunch_out: d.lunch_out, lunch_in: d.lunch_in, ...dayHours(d), standup: !!d.standup?.submitted_at, eod: !!d.eod?.submitted_at, eod_late: !!d.eod?.late })),
     openers: { standup: openChat('standup', s).messages[0].content, eod: openChat('eod', s).messages[0].content },
-    tasks, logs, suggestions, suggest: SUGGESTIONS, videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
+    tasks, logs, suggestions, suggest: SUGGESTIONS, terms: termsFor(), videos: videosFor(s.track).map((v, i, list) => ({ ...v, progress: progress[v.id] || null, check: checks[v.id] || null, check_opener: checkOpener(s, v), locked: videoLocked(i, checks, list) })), next_tasks_left: (NEXT_TASKS[s.track] || []).filter(t => !tasks.some(x => x.plan_key === t.key)).length, readings: readingList(), businesses, business_limit: BIZ_PER_DAY, media, modes: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.fields])),
   };
 }
 
@@ -549,19 +585,23 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
     if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
-    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, today: localDate(), max_days: DAY.maxDays };
+    return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, zone: zoneLabel(s), terms: termsFor() };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const b = req.body || {}, s = await inviteFor(b.token);
     if (!s) fail(404, 'This invite link has expired or was already used. Ask the BaseLattice team for a new one.');
     const p = readProfile(b, { required: true });
+    // The dates and hours are the ones the admin set (locked). An invite from before 20 Dec 2026 without dates gets the next Monday.
+    if (!s.join_date) Object.assign(p, { join_date: nextMonday(tzOf(s)), end_date: endOf(nextMonday(tzOf(s))) });
+    Object.assign(p, { start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes });
     const password = String(b.password || '');
     if (password.length < 10 || password.length > 200) fail(400, 'Choose a password of at least 10 characters.');
+    if (b.accept_terms !== true) fail(400, 'Read the internship terms and tick the box to accept them.');
     try { await kv.del('STUDENT_LINK', store.sha256(String(b.token)), [{ exists: true }]); }
     catch (e) { if (e instanceof ConditionFailed) fail(404, 'This invite link was already used.'); throw e; }
     const epoch = store.randomToken(9);
-    const saved = await updateStudent(s.id, { ...p, pass: await hashPassword(password), epoch, status: 'active', setup_at: nowIso() }, ['link_hash', 'link_expires_at']);
+    const saved = await updateStudent(s.id, { ...p, pass: await hashPassword(password), epoch, status: 'active', setup_at: nowIso(), terms_accepted_at: nowIso(), terms_version: TERMS_VERSION }, ['link_hash', 'link_expires_at']);
     setSession(res, saved);
     // Welcome on board: the offer letter with their pay, from their own dates and hours.
     await issueOffer(req, saved, { updateStudent }).catch(e => console.error('student offer', e.message));
@@ -584,6 +624,12 @@ export function installStudentRoutes({ app }) {
   }));
 
   app.get('/api/student/me', needStudent, send(async req => ({ ...(await studentOverview(req.student)), documents: studentDocuments(req, req.student) })));
+  // Students set up before the terms existed (20 Dec 2026) read and accept them once in the portal.
+  app.post('/api/student/terms', needStudent, send(async req => {
+    if (req.body?.accept !== true) fail(400, 'Tick the box to accept the internship terms.');
+    const s = req.student.terms_accepted_at ? req.student : await updateStudent(req.student.id, { terms_accepted_at: nowIso(), terms_version: TERMS_VERSION });
+    return { student: publicStudent(s) };
+  }));
   app.post('/api/student/profile', needStudent, send(async req => {
     const b = req.body || {}, set = readProfile(b, { required: false, current: req.student });
     if ('week' in b) {
@@ -598,12 +644,12 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/chat/submit', needStudent, send(async req => {
     const mode = String(req.body?.mode || ''), chat = await submitChat(req.student, mode, req.body?.summary || {});
     // End of day: a short thank-you email with the day's hours (never holds up the note).
-    if (mode === 'eod') { const day = await getDay(req.student.id, localDate()); await sendDayThanks(req, req.student, day, chat, dayHours(day).worked_minutes); }
+    if (mode === 'eod') { const day = await getDay(req.student.id, localDate(new Date(), tzOf(req.student))); await sendDayThanks(req, req.student, day, chat, dayHours(day).worked_minutes); }
     return { chat };
   }));
 
   app.post('/api/student/tasks', needStudent, send(async req => {
-    const pday = Math.max(1, programmeDay(req.student.join_date));
+    const pday = Math.max(1, programmeDay(req.student.join_date, localDate(new Date(), tzOf(req.student))));
     return { task: await putTask(req.student.id, { title: req.body?.title, detail: req.body?.detail, day: req.body?.day || pday, source: 'self' }) };
   }));
   app.post('/api/student/tasks/next', needStudent, send(async req => ({ task: await nextTask(req.student) })));
@@ -660,7 +706,7 @@ export function installStudentRoutes({ app }) {
 
 /* The student's documents, as private links (shown in the portal's Profile page). */
 export const studentDocuments = (req, s) => [
-  { kind: 'offer', label: 'Offer letter', link: docLink(req, s.id, 'offer') },
+  { kind: 'offer', label: 'Internship letter', link: docLink(req, s.id, 'offer') },
   ...(s.completion ? [{ kind: 'certificate', label: 'Experience certificate', link: docLink(req, s.id, 'certificate') }, { kind: 'report', label: 'Contribution report', link: docLink(req, s.id, 'report') }] : []),
 ];
 
@@ -678,24 +724,14 @@ export function readPay(b) {
 }
 
 /* Joining date, end date and daily hours, from the setup form, the portal or the admin. */
-export function readProfile(b, { required, current = {} }) {
+/* Name (the student or the admin), and the start Monday (the admin only: dates=true). The dates
+   are Monday to Friday and the hours 10:00–17:00, locked: a student cannot change them. */
+export function readProfile(b, { required, current = {}, dates = false }) {
   const set = {};
   if ('name' in b) { set.name = text(b.name, 80); if (required && !set.name) fail(400, 'Enter your name.'); }
-  for (const k of ['join_date', 'end_date']) {
-    if (!(k in b) && !required) continue;
-    if (!validDate(String(b[k] || ''))) fail(400, k === 'join_date' ? 'Enter a valid joining date.' : 'Enter a valid end date.');
-    set[k] = b[k];
+  if (dates && 'join_date' in b && b.join_date !== current.join_date) {
+    checkStart(b.join_date, tzOf(current));
+    Object.assign(set, { join_date: b.join_date, end_date: endOf(b.join_date), start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes });
   }
-  for (const k of ['start_time', 'end_time']) {
-    if (!(k in b) && !required) continue;
-    if (!TIME.test(String(b[k] || ''))) fail(400, k === 'start_time' ? 'Enter a starting time (for example 10:00).' : 'Enter a finishing time (for example 17:00).');
-    set[k] = b[k];
-  }
-  const join = set.join_date ?? current.join_date, end = set.end_date ?? current.end_date;
-  const start = set.start_time ?? current.start_time, finish = set.end_time ?? current.end_time;
-  if (join && end && end < join) fail(400, 'The end date must be on or after the joining date.');
-  // One week at most; checked when a date changes, so an older, longer programme can still save its name or hours.
-  if (['join_date', 'end_date'].some(k => k in set && set[k] !== current[k])) checkWeek(join, end);
-  if (start && finish && finish <= start) fail(400, 'The finishing time must be after the starting time.');
   return set;
 }

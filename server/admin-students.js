@@ -51,8 +51,9 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.post('/api/admin/students/invite', needAdmin, send(async req => {
     const b = req.body || {};
-    const { student, link, email, expires_at } = await inviteStudent(req, { email: b.email, name: b.name, track: b.track, join_date: b.join_date, end_date: b.end_date, pay: hasPay(b) ? b : null });
-    return { student: publicStudent(student), link, email, expires_at };
+    // The admin picks the Monday; the dates run to Friday and the welcome email waits for 9:55 am that Monday.
+    const { student, link, email, expires_at, scheduled_for } = await inviteStudent(req, { email: b.email, name: b.name, track: b.track, join_date: b.join_date, pay: hasPay(b) ? b : null });
+    return { student: publicStudent(student), link, email, expires_at, scheduled_for: scheduled_for || null };
   }));
 
   app.get('/api/admin/students/:id', needAdmin, send(async req => {
@@ -75,7 +76,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   // Area, name, dates and hours, a private note, or end / restore access.
   app.post('/api/admin/students/:id', needAdmin, send(async req => {
     const s = await student(req), b = req.body || {};
-    const set = readProfile(b, { required: false, current: s });
+    const set = readProfile(b, { required: false, current: s, dates: true });
     if ('track' in b) { if (!TRACKS[b.track]) fail(400, 'Unknown area.'); set.track = b.track; }
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 3000);
     // Country and hourly rate (both, or both null to go back to the area's rupee rate). The offer changes when it is sent again.

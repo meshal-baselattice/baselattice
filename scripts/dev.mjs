@@ -58,8 +58,13 @@ const sam = await students.inviteStudent(fakeReq, { email: 'sam@example.com', na
 const samToken = new URL(sam.link).searchParams.get('invite');
 const noor = await students.inviteStudent(fakeReq, { email: 'noor@example.com', name: 'Noor', track: 'content' });
 
+// Welcome emails due at 9:55 on a first Monday (production runs this every 5 minutes).
+setInterval(() => students.sendDueStudentMail().catch(e => console.error('student mail', e.message)), 60e3);
+
 const server = app.listen(port, async () => {
-  const setup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: samToken, name: 'Sam Student', join_date: students.localDate(), end_date: new Date(Date.parse(`${students.localDate()}T12:00:00Z`) + ((5 - new Date(`${students.localDate()}T12:00:00Z`).getUTCDay() + 7) % 7) * 864e5).toISOString().slice(0, 10), start_time: '10:00', end_time: '17:00', password: STUDENT_PASSWORD }) });
+  const setup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: samToken, name: 'Sam Student', password: STUDENT_PASSWORD, accept_terms: true }) });
+  // The sample student's week runs from today (in their time), so every page has something to show.
+  { const today = students.localDate(new Date(), students.tzOf(sam.student)); const friday = new Date(Date.parse(`${today}T12:00:00Z`) + ((5 - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7) * 864e5).toISOString().slice(0, 10); await students.updateStudent(sam.student.id, { join_date: today, end_date: friday }); }
   if (!setup.ok) console.error('Sample student setup failed:', await setup.text());
   // The owner checks every assumption before confirming; the sample owner says each one is right.
   const checks = Object.fromEntries(SAMPLE_PLAN.assumptions.map((_, i) => [i, 'right']));

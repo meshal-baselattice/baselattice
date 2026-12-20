@@ -405,19 +405,19 @@ export function notifyAdminOfIncident(r, base = SITE()) {
 /* Students programme: the invitation to the students portal (students.baselattice.com). The link
    is single-use and opens the portal (on a phone or a computer), where the student fills in their dates and
    hours and chooses a password. */
-export function renderStudentInvite({ name, link, expiresAt, track, site = SITE() }) {
+export function renderStudentInvite({ name, link, expiresAt, track, firstDay, site = SITE() }) {
   const first = firstName(name);
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const until = expiryLabel(expiresAt);
-  const title = first ? `Congratulations, ${first}!` : 'Congratulations!';
-  const welcome = 'We’re excited to welcome you to the BaseLattice student internship programme.';
+  const title = first ? `Welcome on board, ${first}!` : 'Welcome on board!';
+  const welcome = `Today is your first day in the BaseLattice student internship programme${firstDay ? ` (${firstDay})` : ''}. Your day starts at 10:00 am.`;
   const area = track ? ` You’ll start in ${track}.` : '';
   const day = 'Each day you’ll do a short standup with Rodo, our AI teammate, work through your week’s tasks and send a short end-of-day note by 4:30 pm.';
-  const steps = ['Open the link on your phone or computer.', 'Check your dates (one week at most) and daily hours (10:00 to 17:00), and choose a password.', 'Watch the onboarding videos, then start your first standup with Rodo.'];
+  const steps = ['Open the link on your phone or computer.', 'Check your dates (Monday to Friday) and hours (10:00 am to 5:00 pm), read the internship terms and choose a password.', 'Clock in, watch the onboarding videos, then start your first standup with Rodo.'];
   const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
   const text = `${hi}
 
-Congratulations! ${welcome}${area}
+${welcome}${area}
 
 ${day}
 
@@ -430,7 +430,7 @@ ${linkNote} Keep it private.
 We’re glad to have you with us.
 
 The BaseLattice team${textFooter(site)}`;
-  const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: 'Welcome to the BaseLattice student internship programme. Here’s how to get started.', body: `
+  const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: 'Today is your first day. Here’s how to get started.', body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">${esc(welcome)}${esc(area)}</p>
 <p class="tx" style="${P}">${esc(day).replace('Rodo', rodo)}</p>
@@ -440,9 +440,44 @@ ${btn(link, 'Open the students portal', '8px 0 18px')}
 <p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(linkNote)} Keep it private.</p>
 <p class="tx" style="${P}">We’re glad to have you with us.</p>
 ${signoff}` });
-  return { subject: first ? `Congratulations, ${first}: welcome to the BaseLattice internship programme` : 'Congratulations: welcome to the BaseLattice internship programme', text, html };
+  return { subject: first ? `Welcome on board, ${first}: your first day at BaseLattice` : 'Welcome on board: your first day at BaseLattice', text, html };
 }
 export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStudentInvite(rest) });
+
+/* Sent when the admin creates the student: the account is ready, and the welcome email (with the
+   portal link) comes at 9:55 am on the first Monday, in their own time. */
+export function renderStudentScheduled({ name, track, start, end, at = '9:55 am', zone = 'India time', site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const title = first ? `Your account is ready, ${first}` : 'Your account is ready';
+  const intro = `We’ve created your account for the BaseLattice student internship programme${track ? `, in ${track}` : ''}.`;
+  const when = `On ${start}, at ${at} (${zone}), you’ll get your welcome email with the link to the students portal.`;
+  const list = [['Starts', start], ['Ends', end], ['Days', 'Monday to Friday'], ['Hours', '10:00 am to 5:00 pm, lunch 1:00 to 2:00 pm'], ['Welcome email', `${start}, ${at}`]];
+  const calm = 'There is nothing to do before then. Look out for the email a few minutes before your first day starts.';
+  const text = `${hi}
+
+${intro}
+
+${when}
+
+${list.map(([k, v]) => `${k}: ${v}`).join('\n')}
+
+${calm}
+
+See you on ${start.split(' ')[0]}!
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: `Your welcome email comes on ${start} at ${at}.`, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+<p class="tx" style="${P}">${strong(when)}</p>
+${box(`${label('Your internship')}${rows(list)}`)}
+<p class="tx" style="${P}">${esc(calm)}</p>
+<p class="tx" style="${P}">See you on ${esc(start.split(' ')[0])}!</p>
+${signoff}` });
+  return { subject: `Your BaseLattice internship starts on ${start}`, text, html };
+}
+export const sendStudentScheduled = ({ to, ...rest }) => send({ to, ...renderStudentScheduled(rest) });
 
 /* ---------- students programme: welcome on board, end-of-day thanks, completion ---------- */
 const fmtDay = (d, opts = { day: 'numeric', month: 'long', year: 'numeric' }) => d ? new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
@@ -457,26 +492,26 @@ export function renderStudentWelcome({ name, offer: o, link, portal, site = SITE
   const first = firstName(name);
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const title = first ? `Welcome on board, ${first}!` : 'Welcome on board!';
-  const intro = `Your account is set up, and we’re happy to confirm your place in the BaseLattice student internship programme as an ${o.role}.`;
+  const intro = `Your account is set up, and your place in the BaseLattice student internship programme as a ${o.role} is confirmed. This is an internship for learning, not a job. BaseLattice is not yet a registered company: your internship letter is given, and your stipend paid, by ${o.issuer || 'its founder'} personally.`;
   const lunch = o.lunch_minutes ? `, less ${o.lunch_minutes} min lunch` : '';
   const list = [
     ['Role', o.role], ['Area', o.track],
-    ['Dates', `${fmtDay(o.join_date)} to ${fmtDay(o.end_date)}`], ['Working days', `${o.working_days} (Monday to Friday)`],
+    ['Dates', `${fmtDay(o.join_date)} to ${fmtDay(o.end_date)}`], ['Working days', `${o.working_days} (${[0, 6].includes(new Date(`${o.join_date}T12:00:00Z`).getUTCDay()) ? 'your joining day, then Monday to Friday' : 'Monday to Friday'})`],
     ['Daily hours', `${o.start_time} to ${o.end_time}${lunch}: ${hoursLabel(o.daily_hours)}`],
-    ['Rate', `${o.money.day_rate} for an ${o.full_day_hours}-hour day (${o.money.hourly_rate} an hour)`],
-    ['Your daily pay', o.money.daily_pay], ['Estimated total', o.money.estimated_total, true],
+    ['Stipend rate', `${o.money.hourly_rate} an hour`],
+    ['Stipend for a full day', o.money.daily_pay], ['Estimated stipend', o.money.estimated_total, true],
   ];
-  const note = 'Your stipend follows the hours you clock in the portal. The estimate assumes every working day at your set hours.';
+  const note = 'The stipend is paid only for the hours you clock in the portal; the estimate is not a fixed amount. The internship terms you accepted are in your internship letter.';
   const text = `${hi}
 
 ${intro}
 
-Your offer
+Your internship
 ${list.map(([k, v]) => `${k}: ${v}`).join('\n')}
 
 ${note}
 
-Your offer letter: ${link}
+Your internship letter: ${link}
 The students portal: ${portal}
 
 Each day: clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 pm and clock out.
@@ -484,16 +519,16 @@ Each day: clock in, do a short standup with Rodo, take your lunch, send your end
 We’re glad to have you with us.
 
 The BaseLattice team${textFooter(site)}`;
-  const html = wrap({ site, title, eyebrow: 'Your offer', preheader: `You’re in: ${o.role}, ${o.working_days} working days, ${o.money.estimated_total} estimated.`, body: `
+  const html = wrap({ site, title, eyebrow: 'Your internship', preheader: `You’re in: ${o.role}, ${o.working_days} working days.`, body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">${esc(intro)}</p>
-${box(`${label('Your offer')}${rows(list)}`)}
+${box(`${label('Your internship')}${rows(list)}`)}
 <p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(note)}</p>
-${btn(link, 'View your offer letter', '4px 0 14px')}
-<p class="tx" style="${P}">You can open your offer letter, print it or save it as a PDF at any time. Your daily work happens in the <a href="${esc(portal)}" class="lnk" style="color:${ACCENT}">students portal</a>: clock in, a short standup with ${rodo}, lunch, your end-of-day note by 4:30 pm, then clock out.</p>
+${btn(link, 'View your internship letter', '4px 0 14px')}
+<p class="tx" style="${P}">You can open your internship letter, print it or save it as a PDF at any time. Your daily work happens in the <a href="${esc(portal)}" class="lnk" style="color:${ACCENT}">students portal</a>: clock in, a short standup with ${rodo}, lunch, your end-of-day note by 4:30 pm, then clock out.</p>
 <p class="tx" style="${P}">We’re glad to have you with us.</p>
 ${signoff}` });
-  return { subject: first ? `Welcome on board, ${first}: your BaseLattice offer` : 'Welcome on board: your BaseLattice offer', text, html };
+  return { subject: first ? `Welcome on board, ${first}: your BaseLattice internship` : 'Welcome on board: your BaseLattice internship', text, html };
 }
 export const sendStudentWelcome = ({ to, ...rest }) => send({ to, ...renderStudentWelcome(rest) });
 
