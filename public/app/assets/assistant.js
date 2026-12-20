@@ -33,7 +33,9 @@
   let checkupAsked = false;
   let focusScope = null;
   const pending = () => st.sending || st.pendingAction || st.pendingAttention || st.reviewing || st.requestingCredits || st.reading;
-  let file = null;          // { name, kind: 'table'|'image', text?, mediaType?, data?, label }
+  let file = null;          // { name, kind: 'table'|'image', text?, mediaType?, data?, url?, label }
+  // Pictures sent while this page is open, by message key: the server keeps only the picture's name.
+  const seen = new Map();
   let dictating = false, talk = null;
   // Rodo lives in the main area on the Rodo page ("docked"). The pop-up panel is only used for alerts.
   let dockEl = null;
@@ -364,7 +366,7 @@
     if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
-        ${file ? `<div class="rz-file">${ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${file.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}` : ''}
+        ${file ? `<div class="rz-file">${file.url ? `<img class="rz-thumb" src="${esc(file.url)}" alt="">` : ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${file.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}` : ''}
         <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="${big ? 2 : 1}" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask a question, or tell ${NAME} what to add…`}" ${off ? 'disabled' : ''}></textarea>
         <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-label="Attach a file for Rodo to review" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
@@ -548,7 +550,7 @@
   function msgHtml(m, mi) {
     const deck = m.role !== 'user' && isDeck(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : (m.actions || []);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
-    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
+    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
       ${m.role !== 'user' ? (m.drafts || []).map((d, di) => draftHtml(d, mi, di)).join('') : ''}
@@ -612,7 +614,8 @@
     startThread();
     st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = ''; st.slow = false;
     clearTimeout(slowTimer); slowTimer = setTimeout(() => { if (epoch === sessionEpoch && st.sending && !st.slow) { st.slow = true; paint(); } }, 4000);
-    st.messages = [...(st.messages || []), { role: 'user', content: attached ? `Attached: ${attached.name}\n${text}` : text, actions: [] }];
+    const sent = attached ? `Attached: ${attached.name}\n${text}` : text, before = new Set((st.messages || []).map(m => m.key));
+    st.messages = [...(st.messages || []), { role: 'user', content: sent, actions: [], ...(attached?.url && { pic: attached.url }) }];
     file = null;
     paint(); toLatest();
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
@@ -623,6 +626,7 @@
       if (epoch !== sessionEpoch) return;
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
+      if (attached?.url) { const mine = [...r.messages].reverse().find(m => m.role === 'user' && m.content === sent && m.key && !before.has(m.key)); if (mine) seen.set(mine.key, attached.url); }
       st.messages = r.messages; st.credits = r.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied. Review the response and any suggested changes below.'; notifyAttention();
       const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
@@ -710,7 +714,7 @@
     if (f.size > 15e6) throw new Error('That file is too large. Attach one under 15 MB.');
     const name = f.name.slice(0, 120);
     try {
-      if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) return { name, kind: 'image', mediaType: 'image/jpeg', data: await shrinkPicture(f), label: 'Picture' };
+      if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) { const data = await shrinkPicture(f); return { name, kind: 'image', mediaType: 'image/jpeg', data, url: `data:image/jpeg;base64,${data}`, label: 'Picture' }; }
       if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); return { name, kind: 'table', text: table.text, cut: table.cut, label: `Excel · ${table.cut ? 'Limited extract' : `${table.rows} rows`}` }; }
       if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const cut = text.length > 40000; return { name, kind: 'table', text: text.slice(0, 40000), cut, label: cut ? 'Spreadsheet · Limited extract' : `Spreadsheet · ${text.split(/\r?\n/).filter(Boolean).length} rows` }; }
       if (pdf && (/\.pdf$/i.test(name) || f.type === 'application/pdf')) {
@@ -917,6 +921,19 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sideEl()?.hidden && sideEl()?.contains(e.target)) { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-ai-text') { st.draft = e.target.value; grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(st.draft.trim() || file)); } });
+  // A picture can also be pasted into the message box, or a file dropped on the form, as on the admin's Rodo.
+  const canAttach = () => !pending() && st.messages !== null && st.enabled && !(st.credits?.left <= 0);
+  document.addEventListener('paste', e => {
+    if (e.target.id !== 'ws-ai-text' || !canAttach()) return;
+    const f = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type));
+    if (f) { e.preventDefault(); attachFile(f); }
+  });
+  document.addEventListener('dragover', e => { if (e.target.closest?.('[data-ai-form]') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!e.target.closest?.('[data-ai-form]')) return;
+    const f = e.dataTransfer?.files?.[0]; if (!f) return;
+    e.preventDefault(); if (canAttach()) attachFile(f);
+  });
   document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
   document.addEventListener('keydown', e => {
     if (e.target.id !== 'ws-ai-text' || e.key !== 'Enter' || e.isComposing) return;
@@ -926,6 +943,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAlerts(); });
 
   // A new sign-in (another business) must not show the previous thread.
-  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
+  function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   window.BLAssistant = { readAttachment, attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();
