@@ -10,8 +10,9 @@ export const APPS = {
     assets: 'assets', home: '/', versionKey: 'deployed/website.json', invalidate: ['/*'],
   },
   pilot: {
-    pages: ['onboard.html', 'pilot.html'], assets: 'app/assets', home: '/onboard', versionKey: 'deployed/pilot.json',
-    invalidate: ['/onboard*', '/pilot*', '/app/*', '/deployed/pilot.json'],
+    // team.html: the teammate page (/team), the web version of the iPhone app's teammate home.
+    pages: ['onboard.html', 'pilot.html', 'team.html'], assets: 'app/assets', home: '/onboard', versionKey: 'deployed/pilot.json',
+    invalidate: ['/onboard*', '/pilot*', '/team*', '/app/*', '/deployed/pilot.json'],
   },
   admin: {
     pages: ['admin.html'], assets: 'admin/assets', home: '/admin', versionKey: 'deployed/admin.json',
