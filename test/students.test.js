@@ -446,8 +446,10 @@ test('students: "Get my onboarding link" makes a one-use owner sign-up, named TE
   assert.equal(me.businesses.length, 1);
   assert.equal(me.businesses[0].started, false);
   await s('/api/student/businesses', { name: 'Two' });
-  await s('/api/student/businesses', { name: 'Three' });
-  assert.equal((await s('/api/student/businesses', { name: 'Four' })).status, 429, 'at most 3 a day');
+  const third = await s('/api/student/businesses', { name: 'Three' });
+  assert.equal(third.status, 429, 'at most 2 a day');
+  assert.match(third.body.error, /2 test businesses today/);
+  assert.equal((await s('/api/student/me')).body.business_limit, 2);
   assert.equal((await client(MAC, '198.51.100.62')('/api/student/businesses', { name: 'X' })).status, 401, 'signed-in students only');
 });
 
