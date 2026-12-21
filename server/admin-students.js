@@ -14,7 +14,7 @@ import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PA
 import { videosFor } from './students-videos.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
-  tzOf, viewLink, NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
+  tzOf, viewLink, NOTICE_HOURS, addNotice, emailNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion, listPayments, stipendFor, publicPayment, addPayment, cancelPayment,
 } from './students.js';
 import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink } from './students-docs.js';
@@ -204,7 +204,11 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     const active = students.filter(s => s.status === 'active');
     return { notices: notices.slice(0, 30).map(n => ({ ...n, live: !n.ended_at && Date.parse(n.expires_at) > Date.now(), of: n.to === 'all' ? active.length : 1 })), hours: Object.keys(NOTICE_HOURS), students: active.map(s => ({ id: s.id, name: s.name || s.email })) };
   }));
-  app.post('/api/admin/student-notices', needAdmin, send(async req => ({ notice: await addNotice(req.body || {}) })));
+  // "email": true sends it by email too (admin → Message students, "Also email it").
+  app.post('/api/admin/student-notices', needAdmin, send(async req => {
+    const notice = await addNotice(req.body || {});
+    return req.body?.email === true ? { notice, email: await emailNotice(notice, req) } : { notice };
+  }));
   app.post('/api/admin/student-notices/:nid/end', needAdmin, send(async req => ({ notice: await endNotice(req.params.nid) })));
   app.post('/api/admin/students/:id/logs/:lid', needAdmin, send(async req => {
     const s = await student(req), l = await getLog(s.id, req.params.lid);

@@ -35,7 +35,7 @@ import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
-import { sendStudentInvite, sendStudentScheduled, sendStudentReset } from './mail.js';
+import { sendStudentInvite, sendStudentScheduled, sendStudentReset, sendStudentMessage } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { ISSUER, ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
 import { videosFor } from './students-videos.js';
@@ -871,6 +871,19 @@ export async function addNotice(b) {
   const now = Date.now(), n = { id: noticeId(), title, body, to: student ? student.id : 'all', to_name: student ? (student.name || student.email) : null, seen: 0, created_at: new Date(now).toISOString(), expires_at: new Date(now + hours * 3600e3).toISOString() };
   await kv.put({ pk: 'STUDENT_NOTICE', sk: n.id, ...n, ttl: Math.ceil((now + 30 * 864e5) / 1000) });
   return n;
+}
+/* "Also email it": the message, by email too, to each student it is for (every active one, or one).
+   The notice keeps how many it reached (emailed). */
+export async function emailNotice(n, req) {
+  const list = n.to === 'all' ? (await listStudents()).filter(s => s.status === 'active') : [await getStudent(n.to)].filter(Boolean);
+  const link = studentsUrl(req), site = config.publicUrl || baseUrl(req);
+  let sent = 0, reason = null; const failed = [];
+  for (const s of list) {
+    const r = s.email ? await sendStudentMessage({ to: s.email, name: s.name, title: n.title, body: n.body, link, site }) : { sent: false, reason: 'No email address.' };
+    if (r.sent) sent++; else { failed.push(s.name || s.email || 'A student'); reason ||= r.reason; }
+  }
+  await kv.update('STUDENT_NOTICE', n.id, { set: { emailed: sent } }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
+  return { sent, failed, reason };
 }
 export const listNotices = async () => (await kv.query('STUDENT_NOTICE', { desc: true, consistent: true })).map(strip);
 const liveNotice = (n, now = Date.now()) => !n.ended_at && Date.parse(n.expires_at) > now;
