@@ -39,6 +39,8 @@
   }
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
+  /* Switched on and waiting only for its data choice (start fresh or import): a new, empty module. */
+  const startsEmpty = m => m?.status === 'ACTIVE' && m.gate?.length === 1 && m.data?.status === 'needed';
   /* A preview shows only its sample records; a live module only real ones. */
   const records = (app, entity) => { const sb = PREVIEW.includes(modOf(app)?.status); return (V?.records || []).filter(r => r.app === app && r.entity === entity && !!r.sandbox === sb && !r.locked); };
   const byId = id => (V?.records || []).find(r => r.id === id);
@@ -92,7 +94,9 @@
   const setupNeeded = m => (m.spec.needs || []).some(n => n.essential && V.registry?.capabilities.find(c => c.id === n.capability)?.availability === 'setup');
   function state(m) {
     switch (m.status) {
-      case 'ACTIVE': if (m.gate?.length) return { word: 'Data setup needed', tone: 'warn', line: m.gate[0], action: 'Set up its data', href: '#delivery?tab=data' };
+      // New and empty (only its data choice open): adding the first record starts it fresh, as in the iPhone app.
+      case 'ACTIVE': if (startsEmpty(m)) return { word: 'New', tone: 'ok', line: m.purpose, action: 'Open module', href: `#made?m=${m.key}` };
+        if (m.gate?.length) return { word: 'Data setup needed', tone: 'warn', line: m.gate[0], action: 'Set up its data', href: '#delivery?tab=data' };
         return { word: 'Ready', tone: 'ok', line: m.purpose, action: 'Open module', href: `#made?m=${m.key}` };
       case 'TESTING': return { word: 'Testing', tone: 'testing', line: 'You are trying it with sample records. Approve it when it works for you.', action: 'Continue testing', href: `#made?d=${m.key}` };
       case 'TEST_MODE': case 'AWAITING_CUSTOMER': return { word: 'Test mode', tone: 'test', line: 'Try it with sample records first. Nothing here touches your real records.', action: 'Explore test mode', href: `#made?d=${m.key}` };
@@ -207,7 +211,7 @@
     const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => {
       const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
       const lists = m.spec.entities.map(e => e.plural).join(' · ');
-      if (m.gate?.length) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
+      if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
       return `<a class="mf-tile" href="#made?m=${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
     }).join('');
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
@@ -273,7 +277,8 @@
   function runPanel(m) {
     const r = m.run;
     if (!r) return '';
-    const live = m.status === 'ACTIVE' && !m.gate?.length;
+    // A new module that only waits for its data choice can run: Run now starts it fresh first, as in the iPhone app.
+    const live = m.status === 'ACTIVE' && (!m.gate?.length || startsEmpty(m));
     const head = `<div class="mf-card-h"><h3>Daily Rodo run</h3><span class="mf-state ${r.granted && r.on ? 'ok' : 'muted'}">${r.granted ? (r.on ? 'On' : 'Off') : r.requested ? 'With the team' : 'Not on yet'}</span></div>`;
     const about = `<p class="ws-small">${esc(r.what)}. Every day Rodo adds new records for you to check. Nothing is posted or sent: you decide what happens with them.</p>`;
     if (!r.granted) {
@@ -313,7 +318,7 @@
       ${!f.active && !f.requested ? `<button type="button" class="ws-btn small" data-mf-feature="${esc(f.capability)}" ${busy ? 'disabled' : ''}>Ask the team</button>` : ''}</li>`).join('');
     const btn = (what, label, primary) => `<button type="button" class="ws-btn${primary ? ' primary' : ''}" data-mf-act="${what}" ${busy ? 'disabled' : ''}>${busy === `${what}:${m.key}` ? 'One moment…' : esc(label)}</button>`;
     const acts = {
-      ACTIVE: [m.gate?.length ? '<a class="ws-btn primary" href="#delivery?tab=data">Set up its data</a>' : `<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), btn('disable', 'Switch off')],
+      ACTIVE: [m.gate?.length && !startsEmpty(m) ? '<a class="ws-btn primary" href="#delivery?tab=data">Set up its data</a>' : `<a class="ws-btn primary" href="#made?m=${esc(m.key)}">Open module</a>`, m.previous && btn('rollback', `Go back to version ${m.previous.version}`), btn('disable', 'Switch off')],
       TEST_MODE: [btn('sample', 'Try it with sample records', true), `<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`],
       TESTING: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
       AWAITING_CUSTOMER: [`<a class="ws-btn" href="#made?m=${esc(m.key)}">Open the preview</a>`, btn('approve', 'Approve and switch on', true)],
@@ -450,15 +455,18 @@
     const counts = e.period ? (() => { const all = records(m.key, e.key).map(r => status(r, e)?.[0] || ''); return `<div class="ws-tiles">${[e.period.active, e.period.soon, e.period.ended].map(w => `<div class="ws-tile"><span>${esc(w)}</span><strong>${all.filter(s => s.startsWith(w)).length}</strong></div>`).join('')}</div>`; })() : '';
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const rows = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    const sum = modOf(m.key), preview = PREVIEW.includes(sum?.status);
-    const gated = !preview && sum?.gate?.length ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
+    const sum = modOf(m.key), preview = PREVIEW.includes(sum?.status), fresh = startsEmpty(sum);
+    // A new module (only its data choice open) has no "Not ready" note: adding the first record starts it fresh.
+    // Other modules waiting for their data setup hide Add, as the server refuses their records until then.
+    const canAdd = preview || !sum?.gate?.length || fresh;
+    const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     return `<div class="mf">${banner}${tabs}${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : ''}${counts}
       ${editing ? form(m, e) : ''}
       ${tilesView(m, e)}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing || !canAdd ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
         <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key], r))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
-        : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button></div></div>`}
+        : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p>${canAdd ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button></div>` : ''}${fresh ? `<p><a class="ws-link" href="#delivery?tab=data">Import from a file</a></p>${errorRow()}` : ''}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
       <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
   }
@@ -539,11 +547,26 @@
       let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* the server keeps its own */ }
       post(runForm.dataset.key, 'run', { on: f.on.checked, brief: f.brief.value, entity: f.entity.value, count: Number(f.count.value), hour: Number(f.hour.value), daily_usd: Number(f.daily_usd.value), web: f.web.checked, ...(tz && { tz }) }).then(() => { if (!err) A.toast('Saved.'); });
     });
-    on('[data-mf-run-now]', () => { const k = runForm?.dataset.key; if (k) post(k, 'run/now').then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } }); });
+    on('[data-mf-run-now]', () => {
+      const k = runForm?.dataset.key, m = modOf(k);
+      if (!m) return;
+      act(`run/now:${k}`, async () => {
+        // Start fresh (an empty list) first, then the run. The module takes the server's new data state at once,
+        // so a run that fails after it is not set up twice, and Delivery & data reads it again when next opened.
+        if (startsEmpty(m)) { Object.assign(m, await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' })); window.BLDelivery?.reset(); }
+        V = await A.call(`/api/ws/made/m/${encodeURIComponent(k)}/run/now`, {});
+      }).then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } });
+    });
     if (V?.modules.some(m => m.run?.job) && !runPoll) watchRun();
     on('[data-mf-retire]', e => { confirmRetire = e.currentTarget.dataset.mfRetire; A.draw(); });
     on('[data-mf=keep]', () => { confirmRetire = ''; A.draw(); });
-    on('[data-mf=new]', () => { editing = 'new'; err = ''; A.draw(); main.querySelector('#mf-form input, #mf-form select, #mf-form textarea')?.focus(); });
+    on('[data-mf=new]', () => {
+      const open = () => { editing = 'new'; err = ''; A.draw(); main.querySelector('#mf-form input, #mf-form select, #mf-form textarea')?.focus(); };
+      const k = query().get('m');
+      if (!startsEmpty(modOf(k))) return open();
+      // A new module starts with an empty list first (the server's "start fresh"), as in the iPhone app; then the form opens.
+      act(`data:${k}`, async () => { await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' }); V = await A.call('/api/ws/made'); window.BLDelivery?.reset(); }).then(() => { if (!err) open(); });
+    });
     on('[data-mf=cancel]', () => { editing = null; err = ''; A.draw(); });
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
