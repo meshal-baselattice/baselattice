@@ -100,6 +100,9 @@ test('test-mode Rodo suggests a record of a ready-made list, so its Switch on no
   assert.equal(card.actions.length, 1);
   assert.equal(card.actions[0].type, 'product');
   assert.equal(card.actions[0].fields.name, 'Vanilla cake');
+  const deal = (await p('/api/assistant', { text: 'add a contract: Supply deal with Al Noor Perfumes' })).body.messages.at(-1);
+  assert.equal(deal.actions.length, 1, 'a contract has its title and party, so it is not dropped');
+  assert.deepEqual([deal.actions[0].type, deal.actions[0].fields.title, deal.actions[0].fields.party], ['contract', 'Supply deal with Al Noor Perfumes', 'Al Noor Perfumes']);
 });
 
 test('suggestions are validated against the workspace; bad ones are dropped', () => {

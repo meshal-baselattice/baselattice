@@ -377,7 +377,12 @@ async function mockReply(text, records, file, executeTool) {
   // "add a product: Vanilla cake" (also customer, supplier, contract) suggests a record of a ready-made list,
   // so the chat's "Switch on" note can be checked on the test site and locally.
   const rec = !file && t.match(/^add an? (product|customer|supplier|contract):\s*(.+)$/i);
-  if (rec) return { message: `(Test mode) Shall I add ${rec[2].slice(0, 80)}?`, choices: [], actions: [{ op: 'add', type: rec[1].toLowerCase(), id: '', summary: `${rec[1][0].toUpperCase()}${rec[1].slice(1).toLowerCase()}: ${rec[2].slice(0, 80)}`, fields_json: JSON.stringify({ name: rec[2].slice(0, 200) }) }] };
+  if (rec) {
+    const kind = rec[1].toLowerCase(), words = rec[2].trim();
+    // A contract has a title and a party ("Supply deal with Al Noor" is with Al Noor); the others have a name.
+    const fields = kind === 'contract' ? { title: words.slice(0, 200), party: (words.match(/\bwith\s+(.+)$/i)?.[1] || words).slice(0, 160) } : { name: words.slice(0, 200) };
+    return { message: `(Test mode) Shall I add ${words.slice(0, 80)}?`, choices: [], actions: [{ op: 'add', type: kind, id: '', summary: `${kind[0].toUpperCase()}${kind.slice(1)}: ${words.slice(0, 80)}`, fields_json: JSON.stringify(fields) }] };
+  }
   const ORDERISH = /\b(qty|quantity)\b/i;
   if (file?.kind === 'table' && ORDERISH.test(file.text.split(/\r?\n/).slice(0, 5).join(' '))) {
     const lines = file.text.split(/\r?\n/).slice(1).filter(l => l.trim()).length;

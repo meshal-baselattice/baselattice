@@ -17,6 +17,7 @@ import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
 import { installJourneyRoutes, journeyOf, newJourney, notifyChangeRequest } from './journey.js';
 import { installMadeRoutes } from './made.js';
+import { installManifestRoutes } from './manifest.js';
 import { staffEditable } from './staff.js';
 const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
 
@@ -293,6 +294,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE });
   installJourneyRoutes({ app, wrap, needPilot, limited });
   installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES });
+  installManifestRoutes({ app, wrap, needPilot, TYPES, MODULES });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);
     // Workspaces set up before modules existed get their choice once, on first open.
