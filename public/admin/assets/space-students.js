@@ -72,11 +72,8 @@
         <form id="st-edit"><div class="adm-grid">
           <div class="field"><label for="st-e-name">Name</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
           <div class="field"><label for="st-e-track">Area</label><select id="st-e-track">${trackOpts(c, s.track)}</select></div>
-          <div class="field"><label for="st-e-join">Joining date</label><input id="st-e-join" type="date" value="${c.esc(s.join_date || '')}"></div>
-          <div class="field"><label for="st-e-end">End date</label><input id="st-e-end" type="date" value="${c.esc(s.end_date || '')}"></div>
-          <div class="field"><label for="st-e-start">Starting time</label><input id="st-e-start" type="time" value="${c.esc(s.start_time || '')}"></div>
-          <div class="field"><label for="st-e-finish">Finishing time</label><input id="st-e-finish" type="time" value="${c.esc(s.end_time || '')}"></div></div>
-          <p class="sub" style="margin:-4px 0 12px">One week at most. Hours count 10:00–13:00 and 14:00–17:00 (3 + 3 hours).</p>
+          <div class="field"><label for="st-e-join">First day (a Monday)</label><input id="st-e-join" type="date" value="${c.esc(s.join_date || '')}"></div></div>
+          <p class="sub" style="margin:-4px 0 12px">${s.join_date ? `Runs ${c.esc(dateOf(s.join_date))} to ${c.esc(dateOf(s.end_date))}, ${c.esc(s.start_time || '10:00')} to ${c.esc(s.end_time || '17:00')} their time. ` : ''}The end date and hours follow from the first day: the week runs Monday to Friday, 10:00 to 17:00, with an hour for lunch at 1.</p>
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
           <button class="btn sm" type="submit">Save</button></form></details>
       <details class="adm-detail"><summary>Access</summary><p class="adm-actions">
@@ -215,7 +212,7 @@
     document.getElementById('st-edit').addEventListener('submit', e => {
       e.preventDefault();
       const v = k => document.getElementById(`st-e-${k}`).value;
-      const body = { name: v('name'), track: v('track'), admin_note: v('note'), ...(v('join') && { join_date: v('join') }), ...(v('end') && { end_date: v('end') }), ...(v('start') && { start_time: v('start') }), ...(v('finish') && { end_time: v('finish') }) };
+      const body = { name: v('name'), track: v('track'), admin_note: v('note'), ...(v('join') && { join_date: v('join') }) };
       c.action(`st-edit-${id}`, e.target, async () => { await c.api(url, body); await again(); }, 'Saved.');
     });
     document.getElementById('st-task-add').addEventListener('submit', e => {
