@@ -49,9 +49,10 @@ async function liveStudents() {
   return { at: new Date(now).toISOString(), students: students.sort((a, b) => (b.online - a.online) || (b.seen_at || '').localeCompare(a.seen_at || '')) };
 }
 
-/* One line per student for the list: where they are today. */
+/* One line per student for the list: where they are today, on the student's own clock (India time unless
+   their pay country says otherwise), the same day their standup and end-of-day note are filed under. */
 async function summary(s) {
-  const date = localDate();
+  const date = localDate(new Date(), tzOf(s));
   const [today, tasks, logs, videos, stipend] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id), stipendFor(s)]);
   const pday = programmeDay(s.join_date, date);
   const due = tasks.filter(t => t.day <= pday);
@@ -184,7 +185,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.post('/api/admin/students/:id/tasks', needAdmin, send(async req => {
     const s = await student(req), b = req.body || {};
-    return { task: await putTask(s.id, { title: b.title, detail: b.detail, day: b.day || Math.max(1, programmeDay(s.join_date)), source: 'admin' }) };
+    return { task: await putTask(s.id, { title: b.title, detail: b.detail, day: b.day || Math.max(1, programmeDay(s.join_date, localDate(new Date(), tzOf(s)))), source: 'admin' }) };
   }));
   app.post('/api/admin/students/:id/tasks/:tid', needAdmin, send(async req => {
     const s = await student(req);
