@@ -11,7 +11,7 @@ import { wrap } from './http.js';
 import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES } from './students-plan.js';
 import { VIDEOS } from './students-videos.js';
 import {
-  fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
+  fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, tzOf, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   NOTICE_HOURS, addNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
   listSuggestions, getSuggestion, editSuggestion,
 } from './students.js';
@@ -19,9 +19,10 @@ import { issueOffer, completeInternship, offerFor, moneyLabels, money, docLink }
 
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
-/* One line per student for the list: where they are today. */
+/* One line per student for the list: where they are today, on the student's own clock (India time unless
+   their pay country says otherwise), the same day their standup and end-of-day note are filed under. */
 async function summary(s) {
-  const date = localDate();
+  const date = localDate(new Date(), tzOf(s));
   const [today, tasks, logs, videos] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id)]);
   const pday = programmeDay(s.join_date, date);
   const due = tasks.filter(t => t.day <= pday);
@@ -135,7 +136,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
 
   app.post('/api/admin/students/:id/tasks', needAdmin, send(async req => {
     const s = await student(req), b = req.body || {};
-    return { task: await putTask(s.id, { title: b.title, detail: b.detail, day: b.day || Math.max(1, programmeDay(s.join_date)), source: 'admin' }) };
+    return { task: await putTask(s.id, { title: b.title, detail: b.detail, day: b.day || Math.max(1, programmeDay(s.join_date, localDate(new Date(), tzOf(s)))), source: 'admin' }) };
   }));
   app.post('/api/admin/students/:id/tasks/:tid', needAdmin, send(async req => {
     const s = await student(req);
