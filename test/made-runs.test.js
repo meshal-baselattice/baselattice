@@ -169,3 +169,19 @@ test('what Rodo returns is cleaned before the usual checks: choices by name, bad
   assert.deepEqual(props.platform.enum, ['Instagram', 'YouTube']);
   assert.deepEqual(schema.properties.records.items.required.sort(), Object.keys(props).sort());
 });
+
+test('a daily run never adds a lead that is already in the list (SPEC 10a)', async () => {
+  const { sameAs } = await import('../server/made-runs.js');
+  const entity = { title: 'name', fields: [{ key: 'name', type: 'text' }, { key: 'phone', type: 'phone' }, { key: 'email', type: 'email' }, { key: 'note', type: 'text' }] };
+  const seen = sameAs(entity, [{ values: { name: 'Musk Corner', phone: '+971 50 123 4567', email: 'Hi@Musk.ae' } }, { values: { name: 'Not interested Co', note: 'x' } }]);
+  assert.equal(seen({ name: 'musk  corner' }), true, 'same name, any case or spacing');
+  assert.equal(seen({ name: 'Other', phone: '00971501234567' }), true, 'same phone, written another way');
+  assert.equal(seen({ name: 'Other 2', email: 'hi@musk.ae' }), true, 'same email');
+  assert.equal(seen({ name: 'Not Interested Co' }), true, 'someone marked not interested is never added again');
+  assert.equal(seen({ name: 'Scent House', phone: '123' }), false, 'a new business');
+  assert.equal(seen({ name: 'Scent House' }), true, 'and not twice in one run');
+  assert.equal(seen({ note: 'Sample note 1' }), false, 'other text fields do not count');
+  // A list that is not of people can repeat a title on purpose.
+  const brief = sameAs({ title: 'title', fields: [{ key: 'title', type: 'text' }, { key: 'body', type: 'longtext' }] }, [{ values: { title: 'Morning brief' } }]);
+  assert.equal(brief({ title: 'Morning brief', body: 'Today' }), false, 'a daily brief keeps its usual title');
+});

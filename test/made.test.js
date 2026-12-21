@@ -649,3 +649,70 @@ test('stock moves by rules: a purchase order received adds it, a sale holds it b
   const other = { type: 'made', id: 'z', app: 'inventory', entity: 'warehouse', values: {} };
   assert.equal(withBooks([other], [inv.spec], [])[0].books, undefined);
 });
+
+test('reaching leads (SPEC 5c): contact buttons are checked, and a lead that buys is handed over once', async () => {
+  const { designSpec, cleanContact } = await import('../server/made.js');
+  const fields = [{ key: 'name', type: 'text' }, { key: 'phone', type: 'phone' }, { key: 'email', type: 'email' }, { key: 'note', type: 'text' }];
+  assert.deepEqual(cleanContact(JSON.stringify([
+    { kind: 'whatsapp', to: 'phone', text: 'Hi {{name}}' }, { kind: 'call', to: 'phone', text: 'ignored' }, { kind: 'email', to: 'email', subject: 'Hello', text: 'Hi' },
+    { kind: 'whatsapp', to: 'phone' }, { kind: 'fax', to: 'phone' }]), fields),
+  [{ kind: 'whatsapp', to: 'phone', text: 'Hi {{name}}' }, { kind: 'call', to: 'phone' }, { kind: 'email', to: 'email', subject: 'Hello', text: 'Hi' }], 'one of each kind, known kinds only');
+  assert.deepEqual(cleanContact([{ kind: 'call', to: 'email' }, { kind: 'email', to: 'note' }, { kind: 'whatsapp', to: 'nope' }], fields), [], 'a button needs a phone or email field of the list');
+  assert.deepEqual(cleanContact('not json', fields), []);
+
+  // copy_to: the state, the target and the pairs are all checked.
+  const lead = (copy_to, contact = '[]') => ({ key: 'lead', base: 'party', role: 'customer', name: 'Lead', plural: 'Leads', title: 'name', contact, copy_to, fields: JSON.stringify([
+    { key: 'name', label: 'Business', type: 'text', required: true }, { key: 'stage', label: 'Stage', type: 'select', options: ['Found', 'Active customer'] },
+    { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'won', label: 'Won', type: 'yesno' }, { key: 'budget', label: 'Budget', type: 'money' }]) });
+  const customers = { key: 'customer', base: 'party', role: 'customer', name: 'Customer', plural: 'Customers', title: 'name', fields: [
+    { key: 'name', label: 'Name', type: 'text', required: true }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'notes', label: 'Notes', type: 'text' }, { key: 'spend', label: 'Spend', type: 'number' }] };
+  const design = (copy_to, contact) => designSpec({ intro: '', cannot: [], modules: [{ key: 'finder', name: 'Finder', purpose: '', icon: 'people', why: '', needs: [], level_hint: 1, entities: [lead(copy_to, contact), customers] }] }).modules[0].entities[0];
+  const good = { when: { field: 'stage', value: 'Active customer' }, to: 'customer', fields: [{ to: 'name', from: 'name' }, { to: 'phone', from: 'phone' }, { to: 'notes', from: 'stage' }, { to: 'spend', from: 'budget' }, { to: 'nope', from: 'name' }] };
+  assert.deepEqual(design(JSON.stringify(good)).copy_to, { when: { field: 'stage', value: 'Active customer' }, to: 'finder.customer', fields: [{ to: 'name', from: 'name' }, { to: 'phone', from: 'phone' }, { to: 'notes', from: 'stage' }] }, 'a money value never lands in a number field; unknown fields are left out');
+  assert.equal(design({ ...good, when: { field: 'won', value: 'yes' } }).copy_to.when.value, 'yes', 'or yes on a yes/no field');
+  assert.equal(design({ ...good, when: { field: 'stage', value: 'Signed' } }).copy_to, undefined, 'a state that is not an option');
+  assert.equal(design({ ...good, to: 'lead' }).copy_to, undefined, 'never into the same list');
+  assert.equal(design({ ...good, to: 'elsewhere.client' }).copy_to, undefined, 'a target that does not exist');
+  assert.equal(design({ ...good, fields: [{ to: 'spend', from: 'budget' }] }).copy_to, undefined, 'nothing that fits: no copy');
+  assert.equal(design('').copy_to, undefined);
+  assert.equal(design(JSON.stringify(good), JSON.stringify([{ kind: 'call', to: 'phone' }])).contact[0].kind, 'call');
+  // Into a list of another module that already exists.
+  const clients = { key: 'clients', name: 'Clients', entities: [{ key: 'client', name: 'Client', plural: 'Clients', fields: [{ key: 'name', label: 'Name', type: 'text', required: true }] }] };
+  const across = designSpec({ intro: '', cannot: [], modules: [{ key: 'finder', name: 'Finder', purpose: '', icon: 'people', why: '', needs: [], level_hint: 1, entities: [lead({ ...good, to: 'clients.client' })] }] }, [clients]);
+  assert.deepEqual(across.modules[0].entities[0].copy_to.fields, [{ to: 'name', from: 'name' }]);
+
+  // End to end (offline Rodo): "find customers" designs a Customer finder; a lead that buys lands in Customers once.
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  const v = ok(await p('/api/ws/made/design', { change: 'Find new customers for me and help me reach them' }));
+  const finder = v.modules.find(x => x.key === 'customer_finder');
+  assert.ok(finder, JSON.stringify(v.modules.map(x => x.key)));
+  assert.deepEqual(finder.spec.entities[0].contact.map(c => c.kind), ['whatsapp', 'call', 'email']);
+  assert.equal(finder.spec.entities[0].copy_to.to, 'customer_finder.customer');
+  assert.ok(v.cannot.some(c => /calling by himself/.test(c.need)), 'sending and calling by himself are not built');
+  ok(await p('/api/ws/data/setup/customer_finder', { mode: 'fresh' }));
+  const add = async values => ok(await p('/api/ws/made/r', { app: 'customer_finder', entity: 'lead', values }));
+  const found = await add({ name: 'Musk Corner Boutique', stage: 'Found', phone: '+971 50 123 4567', message: 'Hello from Amroud' });
+  assert.equal(found.note, undefined, 'not handed over before it buys');
+  assert.equal(found.record.copied, undefined);
+  const won = ok(await p(`/api/ws/made/r/${found.record.id}`, { values: { stage: 'Active customer' }, revision: found.record.revision }));
+  assert.equal(won.note, 'Added to Customers.');
+  assert.equal(won.record.copied.to, 'customer_finder.customer');
+  assert.equal(won.copy.id, won.record.copied.id, 'the save answers with the new record');
+  assert.equal(won.copy.values.name, 'Musk Corner Boutique');
+  let made = ok(await p('/api/ws/made'));
+  const copies = () => made.records.filter(r => r.app === 'customer_finder' && r.entity === 'customer');
+  assert.equal(copies().length, 1);
+  assert.deepEqual([copies()[0].values.name, copies()[0].values.phone], ['Musk Corner Boutique', '+971 50 123 4567']);
+  assert.deepEqual(copies()[0].from, { app: 'customer_finder', entity: 'lead', id: found.record.id });
+  // Back and forth never makes a second copy.
+  const back = ok(await p(`/api/ws/made/r/${found.record.id}`, { values: { stage: 'Found' }, revision: won.record.revision }));
+  const again = ok(await p(`/api/ws/made/r/${found.record.id}`, { values: { stage: 'Active customer' }, revision: back.record.revision }));
+  assert.equal(again.note, undefined);
+  assert.equal(again.copy, undefined);
+  made = ok(await p('/api/ws/made'));
+  assert.equal(copies().length, 1, 'once only');
+  // Added straight in that state: copied on the first save.
+  const direct = await add({ name: 'Scent House', stage: 'Active customer' });
+  assert.equal(direct.note, 'Added to Customers.');
+});

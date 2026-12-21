@@ -386,9 +386,36 @@
       <div class="ws-tiles"><div class="ws-tile"><span>On hand</span><strong>${n(b.on_hand)}</strong></div><div class="ws-tile"><span>Reserved</span><strong>${n(b.reserved)}</strong></div><div class="ws-tile"><span>Available</span><strong>${n(b.available)}</strong></div></div>
       ${places}<h4>Recent movements</h4>${moves}</section>`;
   }
+  /* Reaching a person (SPEC 5c): the phone's or computer's own apps send or call, and the owner taps Send. */
+  const CONTACT = { whatsapp: 'WhatsApp', call: 'Call', email: 'Email' };
+  const message = (template, rec, e) => String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => fieldText(p, rec, e)).trim();
+  function contactRow(rec, e) {
+    let written = false;
+    const links = (Array.isArray(e.contact) ? e.contact : []).slice(0, 3).map(c => {
+      const to = String(rec.values?.[c.to] ?? '').trim();
+      if (!CONTACT[c.kind] || !to) return '';
+      const text = c.kind === 'call' ? '' : message(c.text, rec, e);
+      let href;
+      if (c.kind === 'whatsapp') {
+        // With a country code the person's chat opens; without one WhatsApp asks which chat.
+        const n = to.replace(/[^\d+]/g, ''), digits = /^(\+|00)/.test(n) ? n.replace(/^(\+|00)/, '').replace(/\D/g, '') : '';
+        href = `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+      } else if (c.kind === 'call') { if (!/\d/.test(to)) return ''; href = `tel:${to.replace(/[^\d+]/g, '')}`; }
+      else {
+        const subject = message(c.subject, rec, e), parts = [subject && `subject=${encodeURIComponent(subject)}`, text && `body=${encodeURIComponent(text)}`].filter(Boolean);
+        href = `mailto:${encodeURIComponent(to).replace(/%40/g, '@')}${parts.length ? `?${parts.join('&')}` : ''}`;
+      }
+      if (text) written = true;
+      return `<a class="ws-btn ghost" href="${esc(href)}"${c.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''} data-mf-contact="${c.kind}">${CONTACT[c.kind]}</a>`;
+    }).filter(Boolean);
+    const copied = rec.copied && findEntity(rec.copied.to);
+    const handed = rec.copied ? `<p class="mf-small">Added to ${copied ? `<a class="ws-link" href="#made?m=${esc(rec.copied.to.split('.')[0])}&e=${esc(rec.copied.to.split('.')[1])}&r=${esc(rec.copied.id)}">${esc(copied.plural)}</a>` : 'the other list'}${rec.copied.at ? ` on ${esc(A.date(String(rec.copied.at).slice(0, 10)))}` : ''}.</p>` : '';
+    return (links.length ? `<div class="mf-acts mf-contact" role="group" aria-label="Reach ${esc(titleOf(rec, e))}">${links.join('')}</div>${written ? '<p class="mf-small">The message is written for you. Nothing is sent until you tap Send.</p>' : ''}` : '') + handed;
+  }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
     return `<form class="mf-form" id="mf-form"><h3>${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>
+      ${rec && !rec.locked ? contactRow(rec, e) : ''}
       <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key])).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
       ${errorRow()}
@@ -437,16 +464,17 @@
   }
 
   /* ---------- a document: the template filled in, with the logo; the browser saves it as PDF ---------- */
+  /* One {{path}} of a template as text: a field, a field of a linked record, the business or today. */
+  function fieldText(path, rec, e) {
+    if (path === 'business') return (A.profile() || {}).companyName || '';
+    if (path === 'today') return A.date(today(), true);
+    const [a, b] = path.split('.'), f = e.fields.find(x => x.key === a);
+    if (!f) return '';
+    if (b && f.type === 'ref') { const linked = byId(rec.values?.[a]), le = findEntity(f.ref), lf = le?.fields.find(x => x.key === b); return linked && lf ? show(lf, linked.values?.[b], linked) : ''; }
+    return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a], rec);
+  }
   function fill(template, rec, e) {
-    const prof = A.profile() || {};
-    const value = path => {
-      if (path === 'business') return prof.companyName || '';
-      if (path === 'today') return A.date(today(), true);
-      const [a, b] = path.split('.'), f = e.fields.find(x => x.key === a);
-      if (!f) return '';
-      if (b && f.type === 'ref') { const linked = byId(rec.values?.[a]), le = findEntity(f.ref), lf = le?.fields.find(x => x.key === b); return linked && lf ? show(lf, linked.values?.[b], linked) : ''; }
-      return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a], rec);
-    };
+    const value = path => fieldText(path, rec, e);
     const sub = line => esc(line).replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => esc(value(p)) || '<span class="mf-blank">________</span>');
     const table = key => {
       const f = e.fields.find(x => x.key === key && x.type === 'lines');
@@ -616,7 +644,7 @@
       const rec = editing === 'new' ? null : byId(editing);
       act('save', async () => {
         const out = rec ? await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision }) : await A.call('/api/ws/made/r', { app: m.key, entity: en.key, values });
-        upsert(out.record); editing = null; A.toast('Saved.');
+        upsert(out.record); if (out.copy) upsert(out.copy); editing = null; A.toast(out.note ? `Saved. ${out.note}` : 'Saved.');
       });
     });
   }
