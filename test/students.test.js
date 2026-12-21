@@ -802,6 +802,10 @@ test('admin: Live now shows what each student is doing, from the portal\'s check
   assert.equal(me.online, true);
   assert.match(me.doing, /^Watching “2\. Meet Rodo” at 1:20 of 3:11$/);
   assert.equal(me.videos.total, 13);
+  // On Start here, the first page of the portal.
+  await s('/api/student/pulse', { page: 'start' });
+  me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.doing, 'On Start here');
   // On the bug page; then a bug shows in the latest actions.
   await s('/api/student/pulse', { page: 'log' });
   await s('/api/student/logs', { title: 'Save does nothing', steps: '1. Press Save', actual: 'Nothing', severity: 'high' });
