@@ -882,7 +882,7 @@ export async function endNotice(nid) {
 /* What the student is doing now (20 Dec 2026), for the admin's "Live now": each check-in (POST
    /api/student/pulse) says which page is open and, with a video open, which one, where and whether it
    plays. Kept on the student's row as now {page, video, t, playing, at}; nothing else is recorded. */
-const PAGES = ['today', 'ask', 'week', 'onboarding', 'reading', 'log', 'suggestions', 'history', 'profile'];
+const PAGES = ['start', 'today', 'ask', 'week', 'onboarding', 'reading', 'log', 'suggestions', 'history', 'profile'];
 export async function noteActivity(s, b = {}) {
   const page = PAGES.includes(b.page) ? b.page : null;
   const v = b.video && videosFor(s.track).find(x => x.id === b.video.id);

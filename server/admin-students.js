@@ -23,7 +23,7 @@ const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u00
 
 /* Live now: online = a check-in in the last 2 minutes (the portal checks in every minute, every 20
    seconds while a video plays). Latest actions come from the student's own rows. */
-const PAGE_NAMES = { today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile' };
+const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile' };
 async function liveStudents() {
   const now = Date.now(), list = (await listStudents()).filter(s => s.status === 'active');
   const students = await Promise.all(list.map(async s => {
