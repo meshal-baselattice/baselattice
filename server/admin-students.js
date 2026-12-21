@@ -68,6 +68,57 @@ async function summary(s) {
   };
 }
 
+/* ---------- for the admin's Rodo (admin-rodo.js, 21 Dec 2026) ----------
+   Rodo reads the students programme from the same facts the Students page shows. Students are interns,
+   not clients. Times are on each student's own clock (time_zone); emails are never sent to the AI. */
+const clockAt = (iso, tz) => (iso ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : null);
+const dayAt = (iso, tz) => (iso ? new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : null);
+/* A student by id, email or name (the whole name, the first name or part of it); active students first. */
+export function findStudentIn(list, q) {
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return null;
+  const all = [...list].sort((a, b) => (b.status === 'active') - (a.status === 'active')), name = x => String(x.name || '').toLowerCase();
+  return all.find(x => x.id === s || String(x.email || '').toLowerCase() === s) || all.find(x => name(x) === s)
+    || all.find(x => name(x).split(/\s+/)[0] === s.split(/\s+/)[0]) || all.find(x => name(x).includes(s)) || null;
+}
+export const findStudent = async q => findStudentIn(await listStudents(), q);
+async function rodoLine(s, live) {
+  const line = { id: s.id, name: s.name || 'No name yet', area: TRACKS[s.track]?.label, status: s.status, first_day: s.join_date || null, last_day: s.end_date || null };
+  if (s.status !== 'active') return line;
+  const r = await summary(s), tz = tzOf(s), l = live.get(s.id), t = r.today;
+  return {
+    ...line, time_zone: tz, programme_day: r.programme_day,
+    today: { clocked_in: clockAt(t.clock_in, tz), clocked_out: clockAt(t.clock_out, tz), on_lunch: t.on_lunch, standup_sent: t.standup, end_of_day_note_sent: t.eod, blockers: t.blockers || null },
+    tasks_done: r.tasks_done, tasks_due: r.tasks_due, videos_watched: r.videos_done, videos_total: r.videos_total,
+    log_label: TRACKS[s.track]?.log.label, log_entries: r.logs_total, log_new: r.logs_new,
+    online_now: !!l?.online, doing: l?.doing || null, last_seen: dayAt(l?.seen_at || s.last_seen_at, tz),
+    latest: (l?.recent || []).map(x => ({ at: dayAt(x.at, tz), what: x.text })),
+  };
+}
+const liveMap = async () => new Map((await liveStudents()).students.map(x => [x.id, x]));
+/* Every student, one line each. */
+export async function studentsForRodo() {
+  const [list, live] = await Promise.all([listStudents(), liveMap()]);
+  return Promise.all(list.map(s => rodoLine(s, live)));
+}
+/* One student in detail: today's standup and end-of-day note, today's tasks, the videos with Rodo's
+   check-ins, and their log (bugs, reels or notes) with the team's answers. */
+export async function studentForRodo(q) {
+  const s = await findStudent(q);
+  if (!s) return null;
+  const line = await rodoLine(s, await liveMap());
+  if (s.status !== 'active') return line;
+  const tz = tzOf(s), date = localDate(new Date(), tz), pday = programmeDay(s.join_date, date), L = TRACKS[s.track].log;
+  const [day, tasks, logs, progress, checks] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id)]);
+  const chat = c => (c ? { state: c.submitted_at ? `sent at ${clockAt(c.submitted_at, tz)}` : c.status === 'ready' ? 'written with Rodo, not sent yet' : 'started, not finished', ...(c.summary && { summary: c.summary }) } : 'not started');
+  return {
+    ...line, standup: chat(day.standup), end_of_day_note: chat(day.eod),
+    today_tasks: tasks.filter(t => t.day === pday).map(t => ({ title: t.title, done: !!t.done_at })),
+    videos: videosFor(s.track).map(v => ({ title: v.title, watched: !!progress[v.id]?.done_at, rodo_check: checks[v.id]?.done_at ? checks[v.id].verdict || 'done' : null })),
+    log: logs.slice(0, 20).map(e => ({ title: e.fields?.[L.fields[0].key] || '', severity: e.fields?.severity || null, status: L.statuses?.[e.status] || e.status, reported: e.date, team_note: e.admin_note ? String(e.admin_note).slice(0, 240) : null })),
+  };
+}
+
 export function installStudentAdminRoutes({ app, needAdmin }) {
   const send = fn => wrap(async (req, res) => {
     try { res.json(await fn(req, res)); }
