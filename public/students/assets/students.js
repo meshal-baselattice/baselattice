@@ -291,6 +291,8 @@
     const [p, v] = await Promise.all([api('/api/student/pulse', activity()).catch(e => { if (e.status === 401) showLogin('Your session ended. Sign in again.'); return null; }), version()]);
     if (v && shipped && v !== shipped) newVersion = true;
     if (newVersion) { if (busyTyping()) offerRefresh(); else return location.reload(); }
+    // Today's worked time, fresh from the server: the Today page redraws it within the minute.
+    if (p?.today && D.today?.date === p.today.date && !D.today.clock_out) Object.assign(D.today, { worked_minutes: p.today.worked_minutes, lunch_minutes: p.today.lunch_minutes });
     const n = p?.notices?.[0];
     // A message waits while a video plays or another pop-up is open; it shows at the next check.
     if (n && $('overlay').hidden && !D.viewing) showNotice(n);

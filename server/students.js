@@ -891,11 +891,15 @@ export async function noteActivity(s, b = {}) {
   return now;
 }
 /* The live messages for one student that they have not seen yet. */
+/* Each check-in also carries today's worked time while the student is clocked in, so the Today
+   page's Worked box keeps up without reloading everything (it froze at the last load before). */
 export async function pulseFor(s) {
-  const live = (await listNotices()).filter(n => liveNotice(n) && (n.to === 'all' || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
-  if (!live.length) return { notices: [] };
+  const [all, day] = await Promise.all([listNotices(), getDay(s.id, localDate(new Date(), tzOf(s)))]);
+  const today = day?.clock_in && !day.clock_out ? { date: day.date, ...dayHours(day) } : undefined;
+  const live = all.filter(n => liveNotice(n) && (n.to === 'all' || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
+  if (!live.length) return { notices: [], today };
   const seen = new Set((await kv.query(`ST#${s.id}`, { begins: 'NOTICE#' })).map(r => r.sk.slice(7)));
-  return { notices: live.filter(n => !seen.has(n.id)).map(({ id, title, body, created_at }) => ({ id, title, body, created_at })) };
+  return { notices: live.filter(n => !seen.has(n.id)).map(({ id, title, body, created_at }) => ({ id, title, body, created_at })), today };
 }
 export async function seeNotice(s, nid) {
   if (!/^[a-z0-9]{8,40}$/.test(String(nid))) fail(404, 'Message not found.');

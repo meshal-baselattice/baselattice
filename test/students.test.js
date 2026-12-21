@@ -85,6 +85,10 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/clock', { action: 'lunch_in' })).status, 409);
   assert.equal((await s('/api/student/clock', { action: 'in' })).status, 200);
   assert.equal((await s('/api/student/clock', { action: 'in' })).status, 409, 'once a day');
+  // While clocked in, each check-in brings today's worked time, so the Worked box keeps up.
+  const beat = (await s('/api/student/pulse', { page: 'today' })).body.today;
+  assert.equal(typeof beat?.worked_minutes, 'number');
+  assert.equal(typeof beat?.lunch_minutes, 'number');
   assert.equal((await s('/api/student/clock', { action: 'lunch_out' })).status, 200);
   assert.equal((await s('/api/student/clock', { action: 'out' })).status, 409, 'end lunch first');
   assert.equal((await s('/api/student/clock', { action: 'lunch_in' })).status, 200);
@@ -103,6 +107,7 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   const eod = (await s('/api/student/chat/submit', { mode: 'eod', summary: { did: 'Tested start', learned: 'How invites work', blockers: 'None', tomorrow: 'Interview' } })).body.chat;
   assert.equal(typeof eod.late, 'boolean');
   assert.equal((await s('/api/student/clock', { action: 'out' })).status, 200);
+  assert.equal((await s('/api/student/pulse', { page: 'today' })).body.today, undefined, 'clocked out: nothing left to keep up');
 
   // Tasks: tick an assigned one; add, edit and remove one's own; cannot remove an assigned one.
   const assigned = me.tasks[0];
