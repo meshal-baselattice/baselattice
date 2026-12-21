@@ -4,7 +4,7 @@
    The only AI here is one small call at setup that picks which optional modules suit the business
    (rules are used when AI is off or fails). The optional assistant (assistant.js) is capped by credits. */
 import * as store from './store.js';
-import { PilotError } from './pilot.js';
+import { PilotError, threeMonthsAfter } from './pilot.js';
 import { notifyAdminOfImport } from './mail.js';
 import { assistantCall, aiEnabled } from './ai.js';
 import { businessMemory } from './business-memory.js';
@@ -225,6 +225,30 @@ export function seedFromPilot(pilot, existing = []) {
     out.push(rec('risk', { title, watch_for: (s.watch_for || '').slice(0, 600) || null, act_when: (s.act_when || '').slice(0, 300) || null, owner: (p.owner_role || '').slice(0, 120) || null, likelihood: 'medium', impact: 'high', status: 'watching', last_seen: null, next_step: (p.next_move || '').slice(0, 600) || null, notes: null, source: 'plan' }, old?.id || `plan-risk-${s.id || store.sha256(title).slice(0, 16)}`));
   }
   return out;
+}
+
+/* A workspace opened straight from the interview (open-workspace.js; the owner's rule of 21 Dec 2026): set up
+   with no form and nothing to approve. Its name comes from the plan, the currency from what the owner said
+   (AED when nothing was said), and only Team and Tasks are built in (coreOnly: no ready-made lists, no
+   Money); everything else is a module Rodo makes. It is live from today, so the free period starts now. */
+export async function setUpWorkspace(pilot) {
+  const existing = await store.wsProfile(pilot.id);
+  if (existing?.setupDone) return existing;
+  let planText = '';
+  try { planText = (await store.sessionData(pilot.id)).frameworks.map(f => f.json).join(' '); } catch { /* the pilot alone */ }
+  const counts = CURRENCIES.map(c => [c, (planText.match(new RegExp(`\\b${c}\\b`, 'g')) || []).length]).sort((a, b) => b[1] - a[1]);
+  const day = stamp().slice(0, 10);
+  const profile = {
+    theme: 'light', accent: 'mono', currency: counts[0][1] ? counts[0][0] : 'AED', teamSize: suggestedTeamSize(pilot), logo: null, aiCheckupEnabled: false,
+    ...(existing || {}), companyName: existing?.companyName || String(pilot.businessName || '').trim().slice(0, 120), setupDone: true, coreOnly: true, modules: [],
+    journey: { stage: 'live', pilotSince: day, activatedAt: day, freeUntil: threeMonthsAfter(day), direct: true },
+  };
+  const records = await store.wsList(pilot.id);
+  // Team and Tasks only: the plan's roles become the team and its first steps become tasks.
+  for (const r of seedFromPilot(pilot, records).filter(r => r.type === 'member' || r.type === 'task')) await store.wsPutIfMissing(pilot.id, r);
+  await write(store.migratePilotTasks(pilot.id));
+  await store.wsSaveProfile(pilot.id, profile);
+  return store.wsProfile(pilot.id);
 }
 
 /* Which optional modules suit this business. One small AI call reads the confirmed plan; plain keyword

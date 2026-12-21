@@ -19,6 +19,8 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'test-admin-password', SESSION_SECRET: 'x'.repeat(40), PUBLIC_URL: 'http://localhost',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -119,7 +121,6 @@ test('full onboarding: request, invite, interview, plan, revise, confirm, export
   assert.equal(res.location, '/onboard');
   assert.equal((await other('/api/session')).body.framework.version, 2);
 
-  assert.equal((await owner('/api/session/confirm', {})).status, 409, 'assumptions require review');
   await owner('/api/session/review', { version: s.framework.version, checks: Object.fromEntries(s.framework.data.assumptions.map((_, index) => [index, 'right'])) });
   s = (await owner('/api/session/confirm', {})).body;
   assert.equal(s.status, 'confirmed');

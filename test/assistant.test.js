@@ -9,6 +9,8 @@ Object.assign(process.env, {
   ASSISTANT_CREDITS: '3',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const { ruleAlerts, cleanActions, welcomeText, speechLang } = await import('../server/assistant.js');
 const server = app.listen(0);

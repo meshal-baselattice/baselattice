@@ -10,6 +10,8 @@ Object.assign(process.env, {
   PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;

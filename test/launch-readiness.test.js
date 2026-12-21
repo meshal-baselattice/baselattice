@@ -7,6 +7,8 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'readiness-test-password', SESSION_SECRET: 'r'.repeat(40), PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -21,17 +23,15 @@ function client(cookies = {}) {
   };
 }
 
-test('assumption review is saved, version-specific and required before confirmation', async () => {
+test('assumption review is saved and version-specific (it no longer holds the workspace back)', async () => {
   const invitation = await store.createInvite({ label: 'QA Review', max_sessions: 1 });
   const token = store.randomToken(), session = await store.createSession(token, invitation.code);
   const plan = { business_name: 'QA Review', assumptions: ['The owner agrees the baseline.', 'Scope changes require approval.'], first_workflow: { name: 'Agree changes', steps: ['Owner approves the change.'] }, roles: [], signals: [], measures: [], playbooks: [] };
   await store.addFramework(session.id, 1, JSON.stringify(plan));
   await store.updateSession(session.id, { status: 'framework' });
   const owner = client({ bl_s: token });
-  assert.equal((await owner('/api/session/confirm', {})).status, 409);
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'right', 1: 'change' } })).status, 200);
   assert.deepEqual((await owner('/api/session')).body.review.checks, { 0: 'right', 1: 'change' });
-  assert.equal((await owner('/api/session/confirm', {})).status, 409, 'known corrections cannot be bypassed');
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 4: 'right' } })).status, 400);
   assert.equal((await owner('/api/session/review', { version: 1, checks: { 0: 'anything' } })).status, 400);
   await store.addFramework(session.id, 2, JSON.stringify(plan));

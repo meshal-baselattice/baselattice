@@ -66,6 +66,15 @@ Rules for shared code:
 
 Never push a branch named `main`: GitHub deploys `main` to the live site automatically.
 
+## Strict rule: interview, then workspace (21 Dec 2026)
+
+When the onboarding interview is done, the workspace opens straight away (`server/open-workspace.js`),
+on the web and in the iPhone app: no plan review or approval, no setup form, no second requirements
+interview, no requirement checks and no module approval. New workspaces (`profile.coreOnly`) have
+only Team and Tasks built in (no Money, no ready-made lists); Rodo makes every other module from the
+interview at once and switches it on, and more when the owner asks. Older workspaces keep what they
+had. Never add an approval or a second interview back.
+
 ## Modules are data, not code
 
 Optional modules are different for every client and are agreed in conversation with Rodo. They are

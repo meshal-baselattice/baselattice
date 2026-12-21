@@ -807,9 +807,11 @@ async function migrate(pilotId) {
 /* Put one designed module in place: new, a new version of a module that is not live, or an update of a live one. */
 /* Two modules with the same name would confuse the owner and the navigation. */
 const clashOf = (records, spec) => { const other = modulesOf(records).find(r => r.key !== spec.key && r.status !== 'RETIRED' && r.spec.name.toLowerCase() === spec.name.toLowerCase()); return other ? `Another module is already called ${other.spec.name}.` : null; };
-async function place(pilotId, records, spec, design) {
+async function place(pilotId, records, spec, design, { direct = false } = {}) {
   const decision = decide(spec, { smoke: smokeTest(spec, design), conflict: clashOf(records, spec) });
-  const status = statusOfLevel[decision.level];
+  // A workspace opened straight from the interview (profile.coreOnly) has no preview to approve: what
+  // passes the checks switches on at once. What the platform cannot run alone still waits for the team.
+  const status = direct && decision.level === 'test' ? 'READY' : statusOfLevel[decision.level];
   const rec = moduleRec(records, spec.key);
   const note = decision.reasons.slice(0, 3).join(' ');
   if (!rec || rec.status === 'RETIRED') {
@@ -911,10 +913,13 @@ export async function runMadeDesign(pilotId, jobId) {
     const records = await store.wsList(pilotId);
     const agreed = records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting);
     const change = job.change || '';
+    const direct = profile?.coreOnly === true;
     const current = modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => r.spec);
     const content = [
       `Business: ${profile?.companyName || pilot?.businessName || ''}`,
       profile?.interview?.context && `What you know:\n${clip(profile.interview.context, 4000)}`,
+      job.onboarding && await onboardingContext(pilotId),
+      direct && 'Team (people and their roles) and Tasks are built into the workspace already: never make a module for them. Everything else the business keeps (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts and so on) is yours to make as modules.',
       agreed.length && `${change ? 'Agreed earlier (context only: do not build these now unless the request below needs them)' : 'Agreed requirements'}:\n${agreed.slice(0, 80).map(r => `- [${r.kind}] ${r.title}: ${clip(r.details, 300)}`).join('\n')}`,
       current.length && `The modules they have now (keep keys stable; return only modules that are new or changed):\n${JSON.stringify(current).slice(0, 20000)}`,
       change && `The owner asks for this: ${change}\nBuild only what this request needs: one module, unless it truly cannot work without a second. Fill sensible defaults for anything not said.`,
@@ -930,7 +935,12 @@ export async function runMadeDesign(pilotId, jobId) {
     if (!design.modules.length) return finish({ status: 'failed', error: 'Rodo could not design usable modules. Please try again.' });
     let fresh = records;
     const placed = [];
-    for (const spec of design.modules) { placed.push((await place(pilotId, fresh, spec, { modules: [...current.filter(c => !design.modules.some(d => d.key === c.key)), ...design.modules] })).key); fresh = await store.wsList(pilotId); }
+    for (const spec of design.modules) { placed.push((await place(pilotId, fresh, spec, { modules: [...current.filter(c => !design.modules.some(d => d.key === c.key)), ...design.modules] }, { direct })).key); fresh = await store.wsList(pilotId); }
+    // Nothing waits on the owner: what only the team can switch on goes to the team by itself.
+    if (direct) for (const rec of modulesOf(fresh).filter(r => placed.includes(r.key) && r.status === 'REVIEW_REQUIRED')) {
+      try { const request = await requestReview(pilot, rec); await save(pilotId, rec, { request: { id: request.id, at: request.created_at }, ...move(rec, 'AWAITING_INTERNAL_REVIEW', 'Sent to the team by itself: it needs something the platform cannot run alone yet.', 'policy') }); }
+      catch (err) { console.error('module review request failed', err?.message); }
+    }
     // Built-in business modules give way to Rodo's; one that already holds records stays on.
     const known = Object.keys(MODULE_TYPES_SEEN).length > 0; // never switch built-ins off without knowing their record types
     const builtIn = known ? (profile?.modules || []).filter(k => (MODULE_TYPES_SEEN[k] || []).some(t => fresh.some(r => r.type === t && !r.deleting))) : profile?.modules;
@@ -949,6 +959,10 @@ export async function runMadeDesign(pilotId, jobId) {
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
       return tell(pilotId, { title: 'Your module is updated', text: [`Done. ${said.join(' ')}`, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
     }
+    if (job.onboarding) {
+      const on = after.filter(r => r.status === 'ACTIVE').map(r => r.spec.name), team = after.filter(r => r.status !== 'ACTIVE').map(r => r.spec.name);
+      return tell(pilotId, { title: 'Your modules are ready', text: [on.length ? `From what you told me, I’ve made ${on.length === 1 ? 'a module' : `${on.length} modules`} and switched ${on.length === 1 ? 'it' : 'them'} on: ${on.join(', ')}.` : 'I’ve looked at what you told me.', team.length && `${team.join(', ')} ${team.length === 1 ? 'needs' : 'need'} something I can’t run alone yet, so the team has ${team.length === 1 ? 'it' : 'them'}.`, 'Ask me any time for something new and I’ll make it.'].filter(Boolean).join(' '), link: '#made' });
+    }
     const n = s => after.filter(r => s.includes(r.status)).length;
     const parts = [n(['ACTIVE']) && `${n(['ACTIVE'])} ready`, n(PREVIEW) && `${n(PREVIEW)} to test first`, n(PROPOSED) && `${n(PROPOSED)} for the team to review`].filter(Boolean);
     await tell(pilotId, { title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
@@ -956,6 +970,47 @@ export async function runMadeDesign(pilotId, jobId) {
     console.error('made design job failed', err?.message);
     await finish({ status: 'failed', error: 'Rodo could not finish the design. Please try again.' });
   }
+}
+
+/* Starts Rodo's design in the background: a live design takes longer than the API's 29 seconds. On AWS the
+   worker function runs it; locally and in tests it runs here. Used by the design route and when a workspace
+   opens straight from the interview (open-workspace.js). */
+export async function startDesign(pilotId, { change = '', onboarding = false } = {}) {
+  const job = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, status: 'running', change: clip(change, 600), ...(onboarding && { onboarding: true }), started_at: new Date().toISOString() };
+  await store.wsSaveProfile(pilotId, { madeJob: job });
+  if (config.workerFunction) {
+    try {
+      const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda');
+      await new LambdaClient({}).send(new InvokeCommand({ FunctionName: config.workerFunction, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'made-design', sessionId: pilotId, jobId: job.id })) }));
+    } catch (err) {
+      console.error('made design enqueue failed', err?.message);
+      await store.wsSaveProfile(pilotId, { madeJob: { ...job, status: 'failed', error: 'Rodo could not start designing. Please try again.', finished_at: new Date().toISOString() } });
+    }
+  } else await runMadeDesign(pilotId, job.id);
+  return job;
+}
+
+/* What the owner already told Rodo in the onboarding interview, and the plan written from it: enough to design
+   the first modules without asking again. */
+async function onboardingContext(pilotId) {
+  try {
+    const [s, data] = await Promise.all([store.getSession(pilotId), store.sessionData(pilotId)]);
+    const fw = data.frameworks.filter(f => f.confirmed_at).at(-1) || data.frameworks.at(-1);
+    const plan = fw ? JSON.parse(fw.json) : {};
+    let notes = [];
+    try { notes = JSON.parse(s?.notes_json || '[]'); } catch { /* none */ }
+    const said = data.messages.filter(m => m.role === 'user').map(m => clip(m.content, 400)).filter(Boolean).slice(-40);
+    return [
+      'From the onboarding interview (the owner already said all of this; design the modules their business needs from it now, and fill sensible defaults for anything not said):',
+      plan.one_line && `About the business: ${clip(plan.one_line, 400)}`,
+      plan.how_it_makes_money && `How it makes money: ${clip(plan.how_it_makes_money, 600)}`,
+      (plan.stages || []).length && `How work flows:\n${plan.stages.slice(0, 10).map(st => `- ${clip(st.name, 80)}: ${clip(st.what_happens, 300)}`).join('\n')}`,
+      plan.first_workflow?.name && `First workflow: ${clip(plan.first_workflow.name, 200)}: ${(plan.first_workflow.steps || []).slice(0, 12).map(x => clip(x, 200)).join(' / ')}`,
+      (plan.measures || []).length && `What they measure: ${plan.measures.slice(0, 10).map(m => clip(m.name, 100)).join(', ')}`,
+      notes.length && `Notes from the interview:\n${notes.slice(0, 60).map(n => `- ${clip(n.text, 240)}`).join('\n')}`,
+      said.length && `The owner's own words:\n${said.map(t => `- ${t}`).join('\n')}`,
+    ].filter(Boolean).join('\n').slice(0, 12000);
+  } catch (err) { console.error('onboarding context failed', err?.message); return ''; }
 }
 
 export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES = {} }) {
@@ -972,21 +1027,14 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     await migrate(req.pilot.id);
     const [profile, records] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id)]);
     if (running(profile?.madeJob)) return res.json(await view(req.pilot.id));
+    const change = clip(req.body?.change, 600);
     // Step 3 of 3: business onboarding, then the feature interview, then modules. No agreed notes, no design.
     // One module at a time: the owner's own request is enough to design from, with no interview first.
-    if (!clip(req.body?.change, 600) && !records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting)) fail(409, 'Tell Rodo what you need first. Then he designs it.');
+    // A workspace opened straight from the interview designs from that interview (nothing is asked twice).
+    const onboarding = !change && profile?.coreOnly === true;
+    if (!change && !onboarding && !records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting)) fail(409, 'Tell Rodo what you need first. Then he designs it.');
     if (await limited(req, `made-design:${req.pilot.id}`, 6, 3600e3) || await limited(req, `made-design-day:${req.pilot.id}`, 20, 864e5)) fail(429, 'Rodo has designed a few times already. Please wait a little.');
-    const job = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, status: 'running', change: clip(req.body?.change, 600), started_at: new Date().toISOString() };
-    await store.wsSaveProfile(req.pilot.id, { madeJob: job });
-    if (config.workerFunction) {
-      try {
-        const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda');
-        await new LambdaClient({}).send(new InvokeCommand({ FunctionName: config.workerFunction, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'made-design', sessionId: req.pilot.id, jobId: job.id })) }));
-      } catch (err) {
-        console.error('made design enqueue failed', err?.message);
-        await store.wsSaveProfile(req.pilot.id, { madeJob: { ...job, status: 'failed', error: 'Rodo could not start designing. Please try again.', finished_at: new Date().toISOString() } });
-      }
-    } else await runMadeDesign(req.pilot.id, job.id); // local and tests: no worker, so it runs here
+    await startDesign(req.pilot.id, { change, onboarding });
     res.json(await view(req.pilot.id));
   }));
 
