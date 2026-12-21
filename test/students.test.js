@@ -334,6 +334,12 @@ test('students: offer letter on setup, end-of-day thanks, completion with certif
 
 test('students: the new emails render in the white design', async () => {
   const m = await import('../server/mail.js');
+  // A team message by email: first name, the text in paragraphs (escaped), and the portal button.
+  const tm = m.renderStudentMessage({ name: 'lina khan', title: 'Your <3> videos', body: 'First line.\nSecond line.\n\nNext part.', link: 'https://s/students' });
+  assert.equal(tm.subject, 'Your <3> videos');
+  assert.match(tm.text, /^Hi Lina,\n\nYour <3> videos\n\nFirst line\.\nSecond line\.\n\nNext part\.\n\nOpen the students portal: https:\/\/s\/students/);
+  assert.match(tm.html, /First line\.<br>Second line\.<\/p>/);
+  assert.ok(tm.html.includes('Your &lt;3&gt; videos') && !tm.html.includes('<3>'));
   const offer = { role: 'Software Engineer Intern', track: 'Tech', join_date: '2027-01-04', end_date: '2027-01-15', working_days: 10, start_time: '09:00', end_time: '17:30', lunch_minutes: 60, daily_hours: 7.5, full_day_hours: 8, money: { day_rate: '₹2,000', hourly_rate: '₹250', daily_pay: '₹1,875', estimated_total: '₹18,750' } };
   const w = m.renderStudentWelcome({ name: 'lina', offer, link: 'https://s/?doc=x', portal: 'https://s' });
   assert.match(w.subject, /Welcome on board, Lina/);
@@ -728,6 +734,12 @@ test('students: a message from the team reaches every open portal without a refr
   assert.equal(all.to, 'all');
   assert.ok(Date.parse(all.expires_at) - Date.parse(all.created_at) === 3600e3, 'live for an hour');
   const only = (await a('/api/admin/student-notices', { title: 'Lina, a quick call?', to: one.id })).body.notice;
+  // "Also email it": email is off in tests, so it says who was not emailed, and why; the pop-up still goes.
+  const mailed = (await a('/api/admin/student-notices', { title: 'Videos updated', body: 'Please watch.', to: two.id, email: true })).body;
+  assert.deepEqual(mailed.email, { sent: 0, failed: ['Tariq'], reason: 'Email is not set up.' });
+  assert.ok((await two.s('/api/student/pulse')).body.notices.some(n => n.id === mailed.notice.id));
+  assert.equal((await a('/api/admin/student-notices', { title: 'No email', to: two.id })).body.email, undefined, 'only when asked');
+  await a(`/api/admin/student-notices/${mailed.notice.id}/end`, {});
   // Each portal's next check gets what is new for that student.
   const p1 = (await one.s('/api/student/pulse')).body.notices.map(n => n.title);
   assert.ok(p1.includes('Oh oh, please wait') && p1.includes('Lina, a quick call?'));

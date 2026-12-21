@@ -377,7 +377,7 @@
     if (N.error) return `<p class="msg err">Could not load messages: ${c.esc(N.error)}</p>`;
     if (!N.data) return '';
     const D = N.data, live = D.notices.filter(n => n.live), past = D.notices.filter(n => !n.live).slice(0, 5);
-    const row = n => `<li><div><b>${c.esc(n.title)}</b>${n.body ? `<br><span class="sub">${c.esc(n.body)}</span>` : ''}<br><span class="sub">${n.to === 'all' ? 'Everyone' : c.esc(n.to_name || 'One student')} · seen by ${c.int(n.seen || 0)} of ${c.int(n.of)} · ${n.live ? `until ${c.esc(c.when(n.expires_at))}` : n.ended_at ? 'stopped' : 'ended'}</span></div>
+    const row = n => `<li><div><b>${c.esc(n.title)}</b>${n.body ? `<br><span class="sub">${c.esc(n.body)}</span>` : ''}<br><span class="sub">${n.to === 'all' ? 'Everyone' : c.esc(n.to_name || 'One student')}${n.emailed ? ` · emailed to ${c.int(n.emailed)}` : ''} · seen by ${c.int(n.seen || 0)} of ${c.int(n.of)} · ${n.live ? `until ${c.esc(c.when(n.expires_at))}` : n.ended_at ? 'stopped' : 'ended'}</span></div>
       ${n.live ? `<button class="btn sm ghost" type="button" data-nt-end="${c.esc(n.id)}">Stop showing</button>` : ''}</li>`;
     return `<section class="cl-box nt-box"><h2 class="nt-h">Message students</h2>
       <p class="sub">It pops up on their portal within a minute, without a refresh, and shows once. For example: “Oh oh, please wait. Could you please check your WhatsApp?”</p>
@@ -386,6 +386,7 @@
         <div class="field"><label for="nt-hours">Show it</label><select id="nt-hours">${D.hours.map(h => `<option value="${h}"${h === '4h' ? ' selected' : ''}>${HOURS[h] || h}</option>`).join('')}</select></div></div>
         <div class="field"><label for="nt-title">Title</label><input id="nt-title" maxlength="80" required placeholder="Oh oh, please wait"></div>
         <div class="field"><label for="nt-body">Message <span class="sub">(optional)</span></label><textarea id="nt-body" rows="2" maxlength="600" placeholder="Could you please check your WhatsApp?"></textarea></div>
+        <label class="adm-check"><input type="checkbox" id="nt-email"> Also email it, for students who are not in the portal now</label>
         <button class="btn sm" type="submit">Send now</button></form>
       ${live.length ? `<p class="pil-sh">Showing now</p><ul class="nt-list">${live.map(row).join('')}</ul>` : ''}
       ${past.length ? `<details class="adm-detail"><summary>Earlier messages</summary><ul class="nt-list">${past.map(row).join('')}</ul></details>` : ''}</section>`;
@@ -395,7 +396,11 @@
     document.getElementById('nt-form')?.addEventListener('submit', e => {
       e.preventDefault();
       const v = id => document.getElementById(id).value;
-      c.action('nt-send', e.target, async () => { await c.api('/api/admin/student-notices', { to: v('nt-to'), hours: v('nt-hours'), title: v('nt-title'), body: v('nt-body') }); await loadNotices(c); }, 'Sent. Open portals show it within a minute.');
+      const email = document.getElementById('nt-email').checked;
+      c.action('nt-send', e.target, async () => { const r = await c.api('/api/admin/student-notices', { to: v('nt-to'), hours: v('nt-hours'), title: v('nt-title'), body: v('nt-body'), email }); await loadNotices(c); return r; },
+        r => { const m = r?.email; if (!m) return 'Sent. Open portals show it within a minute.';
+          const miss = m.failed.length ? ` Not emailed: ${m.failed.join(', ')}${m.reason ? ` (${m.reason})` : ''}.` : '';
+          return `Sent. Open portals show it within a minute, and it was emailed to ${m.sent} student${m.sent === 1 ? '' : 's'}.${miss}`; });
     });
     document.querySelectorAll('[data-nt-end]').forEach(b => b.addEventListener('click', () => c.action(`nt-end-${b.dataset.ntEnd}`, b, async () => { await c.api(`/api/admin/student-notices/${encodeURIComponent(b.dataset.ntEnd)}/end`, {}); await loadNotices(c); }, 'Stopped.')));
   }
