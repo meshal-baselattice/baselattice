@@ -265,3 +265,42 @@ test('A pasted picture is read with its message; only its name is kept in the ch
   assert.equal(JSON.stringify(saved).includes(png), false);
   assert.equal((await a('/api/admin/rodo/chat', { text: 'x', picture: { mediaType: 'text/html', data: png } })).status, 400);
 });
+
+test('Rodo sees the students programme and can message the students, after Allow', async () => {
+  const a = client();
+  await adminLogin(a);
+  const inv = (await a('/api/admin/students/invite', { email: 'rodo-student@example.com', name: 'Hana Rafeeq', track: 'qa' })).body;
+  const st = client();
+  assert.equal((await st('/api/student/setup', { token: new URL(inv.link).searchParams.get('invite'), name: 'Hana Rafeeq', password: 'a-long-password', accept_terms: true })).status, 200);
+  // Rodo reads them: every student in one line, and one of them in detail. Students are not clients.
+  const who = (await a('/api/admin/rodo/chat', { text: 'how are the students doing?' })).body.messages.at(-1);
+  assert.match(who.text, /1 active student: Hana Rafeeq \(QA, day /);
+  const one = (await a('/api/admin/rodo/chat', { text: 'how is hana doing today?' })).body.messages.at(-1);
+  assert.match(one.text, /Hana Rafeeq \(QA\): standup not started; 0 of 13 videos watched/);
+  // A message to all of them: an Allow card with the same request as Send on the Students page.
+  const reply = (await a('/api/admin/rodo/chat', { text: 'send a message to all students asking how it is going' })).body.messages.at(-1);
+  const p = reply.actions[0];
+  assert.equal(p.kind, 'message_students');
+  assert.equal(p.title, 'Message all students (1)');
+  assert.deepEqual(p.request, { method: 'POST', url: '/api/admin/student-notices', body: { to: 'all', title: 'How is it going?', body: 'Hi! How is your internship going so far? Tell us in your end-of-day note today: what is going well, and what is hard.', hours: '1d' } });
+  assert.match(p.summary, /^Every active student sees “How is it going\?”: Hi! .* It pops up in the portal within a minute and stays up for 1 day\.$/);
+  assert.deepEqual((await st('/api/student/pulse', {})).body.notices, [], 'nothing is sent before Allow');
+  assert.equal((await a(p.request.url, p.request.body, p.request.method)).status, 200);
+  assert.equal((await a(`/api/admin/rodo/actions/${p.id}`, { status: 'done' })).body.action.status, 'done');
+  assert.deepEqual((await st('/api/student/pulse', {})).body.notices.map(n => n.title), ['How is it going?'], 'the student sees it in the portal');
+});
+
+test('a message to students needs a title, the text, and all students or one active student', async () => {
+  const { buildProposal } = await import('../server/admin-rodo.js');
+  const students = [{ id: 'st1', name: 'Hana Rafeeq', status: 'active' }, { id: 'st2', name: 'Old Intern', status: 'ended' }];
+  const reader = { students: async () => students, findStudent: async q => students.find(s => s.id === q || s.name.toLowerCase().startsWith(String(q).toLowerCase())) || null };
+  const p = (target, title, note, amount = 0) => buildProposal({ kind: 'message_students', target, amount, note, title }, reader);
+  assert.deepEqual((await p('hana', 'Please send your standup', 'It is ready on the Today page.', 4)).request.body, { to: 'st1', title: 'Please send your standup', body: 'It is ready on the Today page.', hours: '4h' });
+  assert.equal((await p('st1', 'Hi', 'Hello')).title, 'Message Hana Rafeeq');
+  assert.match((await p('st1', 'Hi', 'Hello')).summary, /^Hana Rafeeq sees “Hi”: Hello\. It pops up/);
+  assert.deepEqual((await p('All', 'Hi', 'Line one\r\n\n\n\nLine two', 72)).request.body, { to: 'all', title: 'Hi', body: 'Line one \n\nLine two', hours: '3d' });
+  assert.equal(await p('old', 'Hi', 'Hello'), null, 'an ended student does not see messages');
+  assert.equal(await p('nobody', 'Hi', 'Hello'), null);
+  assert.equal(await p('all', '', 'Hello'), null, 'a title is needed');
+  assert.equal(await p('all', 'Hi', '   '), null, 'and the text');
+});
