@@ -9,6 +9,8 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'start-test-admin-pass', SESSION_SECRET: 's'.repeat(40), PUBLIC_URL: 'http://localhost',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const { renderSignInCode } = await import('../server/mail.js');
 const server = app.listen(0);

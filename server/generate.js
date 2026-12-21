@@ -20,8 +20,14 @@ export async function runGeneration(id) {
     if (prev && feedback) await store.updateFramework(id, prev.version, { feedback });
     await store.addFramework(id, frameworks.length + 1, JSON.stringify(data));
     await store.updateSession(id, { status: 'framework', business_name: clean(data.business_name, 120) || s.business_name || null }, [], DONE);
-    // First draft: email the owner if they set a sign-in while waiting (never blocks the plan).
-    if (!prev) await planReadyEmail(s, id, clean(data.business_name, 120) || s.business_name).catch(e => console.error('plan-ready email failed', e.message));
+    // Interview done → workspace: the plan counts as agreed and the workspace opens at once, with no review
+    // or approval (open-workspace.js). Loaded here, not at the top, so generate.js stays free of import loops.
+    // If it fails, the page opens it when it next loads (POST /api/session/confirm).
+    let opened = null;
+    try { const open = await import('./open-workspace.js'); if (open.straight.on) opened = await open.openWorkspace(id); }
+    catch (e) { console.error('opening the workspace failed', e?.message); }
+    // First draft with no workspace yet: email the owner if they set a sign-in while waiting (never blocks the plan).
+    if (!prev && !opened) await planReadyEmail(s, id, clean(data.business_name, 120) || s.business_name).catch(e => console.error('plan-ready email failed', e.message));
   } catch (err) {
     console.error('plan drafting failed', err);
     await store.updateSession(id, { status: s.gen_prev_status || 'interview', gen_error: ownerError(err)[1] }, [], DONE);

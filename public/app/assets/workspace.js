@@ -109,7 +109,11 @@
     ['Operations', [['projects', 'Projects', 'project'], ['tasks', 'Tasks', 'task'], ['reminders', 'Reminders', 'reminder'], ['team', 'People & roles', 'member']]],
   ];
   const PAGE_MODULE = { products: 'catalog', categories: 'catalog', wholesale: 'wholesale', consignment: 'wholesale', customers: 'sales', 'sales-orders': 'sales', 'money-in': 'sales', receipts: 'sales', suppliers: 'purchasing', 'purchase-orders': 'purchasing', 'money-out': 'purchasing', contracts: 'contracts' };
-  const builtInOn = k => !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
+  /* A workspace opened straight from the interview (profile.coreOnly, 21 Dec 2026) has only Team and Tasks built
+     in: no ready-made lists, no money screens and no setup journey. Everything else is a module Rodo makes. */
+  const coreOnly = () => S?.profile?.coreOnly === true;
+  const CORE_HIDDEN = new Set(['projects', 'reminders', 'risks', 'money-in', 'money-out', 'receipts', 'pnl', 'expenses', 'reports', 'dashboard', 'customers', 'sales-orders', 'suppliers', 'purchase-orders', 'products', 'categories', 'wholesale', 'consignment', 'contracts', 'setup', 'delivery', 'interview']);
+  const builtInOn = k => coreOnly() ? !CORE_HIDDEN.has(k) : !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
      way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
   const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -136,7 +140,7 @@
   const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => !n[3] || on.has(n[3])); };
+  const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => coreOnly() ? !CORE_HIDDEN.has(n[0]) : !n[3] || on.has(n[3])); };
   const iconOf = key => key === 'account' ? 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0' : key === 'setup' ? 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11' : key === 'reports' ? 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2' : key === 'expenses' ? 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M7 4h10' : key === 'consignment' ? 'M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3' : key === 'categories' ? 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z' : ([...SIDE, ...NAV_ALL].find(n => n[0] === key) || [0, 0, MORE_ICON])[2];
 
   let ctx, root, S, route = 'now', busy = false, searchQ = '';
@@ -215,7 +219,8 @@
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
     if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status, body: data });
     if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
-    if (data.records && S && path !== '/api/ws') { S.records = data.records; memoryState.items = null; }
+    // Made-module answers carry only Rodo's module records: they must not replace the workspace's (Tasks showed 0).
+    if (data.records && S && path !== '/api/ws' && !path.startsWith('/api/ws/made')) { S.records = data.records; memoryState.items = null; }
     return data;
   }
   const all = type => S.records.filter(r => r.type === type);
@@ -306,7 +311,7 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'now' || k === 'modules' || (k === 'dashboard' && staffMay('dashboard'))).map(x => x[0] === 'now' ? ['now', 'Home', x[2]] : x) : SIDE).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span>${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav>
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'now' || k === 'modules' || (k === 'dashboard' && staffMay('dashboard'))).map(x => x[0] === 'now' ? ['now', 'Home', x[2]] : x) : SIDE.filter(([k]) => builtInOn(k))).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span>${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav>
         <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
       </aside>
       <div class="ws-body">
@@ -320,7 +325,7 @@
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['now', 'Home'], ['modules', 'Modules'], ['account', 'Account']] : TABS).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['now', 'Home'], ['modules', 'Modules'], ['account', 'Account']] : TABS.filter(([k]) => builtInOn(k))).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
@@ -482,7 +487,7 @@
       ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Open</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">See details</button>'}</div><p class="ws-small">${[a.ai ? 'Suggested by Rodo (AI)' + (a.reviewedAt ? ' · checked ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Planned, not done yet' : '', a.record ? `Updated ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''].filter(Boolean).join(' · ')}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'See the full list below.' : 'Nothing needs you right now.'}</p>`}
       <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">See ${total <= items.length ? 'all ' + total : 'more'}</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Show fewer</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `See all ${total}` : 'Open Rodo’s checks'}</button></div></section></div>
       <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Needs your OK</p><h3>${pending} suggestion${pending === 1 ? '' : 's'} from Rodo</h3><p class="ws-muted">Nothing has changed yet. Look them over before anything is saved.</p><a class="ws-btn" href="#rodo">Review suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Notes</p><h3>Your business memory</h3><p class="ws-muted">Jot things down in your own words. A note never changes a task or payment on its own.</p><a class="ws-btn" href="#memory">Find notes</a></section>
-      <section class="ws-card"><p class="ws-eyebrow">More</p><div class="ws-context-links"><a href="#workspace">All records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your plan <span aria-hidden="true">→</span></a><a href="#pnl">Money in and out <span aria-hidden="true">→</span></a><a href="#settings">Settings and your data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
+      <section class="ws-card"><p class="ws-eyebrow">More</p><div class="ws-context-links"><a href="#workspace">All records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your plan <span aria-hidden="true">→</span></a>${coreOnly() ? '' : '<a href="#pnl">Money in and out <span aria-hidden="true">→</span></a>'}<a href="#settings">Settings and your data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
   };
   after.now = () => {};
 
@@ -1273,12 +1278,12 @@
     const q = (ui.listQ.modules || '').toLowerCase();
     const count = t => t ? all(t).length : null;
     // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
-    // The owner sees every built-in screen: the ones not set up are greyed out, and Rodo asks about them (made.js).
-    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && (builtInOn(k) || (!staff() && window.BLMade)) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
-    const offTile = ([k, l]) => { const m = PAGE_MODULE[k]; if (SWITCH_LABEL[m]) return `<button type="button" class="ws-mod-tile mf-off" data-act="switch-on" data-m="${esc(m)}" aria-label="${esc(l)}: not on yet. Switch on ${esc(SWITCH_LABEL[m])}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Ready to use</small><span class="mf-off-tag">Switch on</span></span></button>`; const asked = BLMade.asked(madeApi(), k); return `<a class="ws-mod-tile mf-off" href="#made?ask=${encodeURIComponent(k)}&l=${encodeURIComponent(l)}" aria-label="${esc(l)}: not set up. ${asked ? 'Requested' : 'Ask for it'}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Not set up</small><span class="mf-off-tag">${asked ? 'Requested ✓' : 'Request'}</span></span></a>`; };
-    return journeyBanner() + lede('Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (!staff() && window.BLMade ? BLMade.launcher(madeApi()) : '') +
+    // Only the screens that are on (21 Dec 2026): greyed "Switch on" and "Request" tiles made Modules hard to read.
+    // Anything else, the owner asks Rodo for and he makes it as a module.
+    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    return journeyBanner() + lede(coreOnly() ? 'Team and Tasks are here from the start. Everything else is a module Rodo makes: ask him for anything.' : 'Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (!staff() && window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
-      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { if (!builtInOn(k)) return offTile([k, l]); const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
+      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
   PAGES.categories = () => {
     const prods = all('product');

@@ -8,7 +8,7 @@ let editing = null;      // section id being edited
 let sending = false;
 let generating = false;
 let answerDraft = '';
-let earlyAsk = false;     // owner tapped "Create my plan now" before Rodo had the full picture
+let earlyAsk = false;     // owner tapped "Create my workspace now" before Rodo had the full picture
 let uncertainAnswer = null, checkingAnswer = false, answerNotice = '';
 let dialogTrigger = null;
 let pilotLinkBusy = false;
@@ -36,7 +36,7 @@ async function api(url, body) {
   return j;
 }
 
-const STEPS = ['Access', 'Privacy', 'Your business', 'Your plan'];
+const STEPS = ['Access', 'Privacy', 'Your business', 'Your workspace'];
 function stepper(now) {
   $('stepper').innerHTML = STEPS.map((t, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${t}</li>`).join('');
   $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
@@ -57,8 +57,9 @@ function render() {
   if (S.status === 'consent') return renderConsent();
   if (S.status === 'generating') return renderGenerating();
   if ((S.status === 'framework' || S.status === 'confirmed') && needsDetails()) return renderDetailsStep();
-  // The interview shows whenever it is open, also after "Go back and add more detail" with a draft plan (as in the app).
-  if (S.status === 'interview') renderInterview(); else renderFramework();
+  // Interview done → workspace (21 Dec 2026): no plan to review or approve; the workspace opens by itself.
+  if (S.status === 'framework' || S.status === 'confirmed') return fullPlan ? renderFramework() : renderOpening();
+  renderInterview();
   if (S.generationError && S.generationError !== shownGenError) { shownGenError = S.generationError; showErr(S.generationError); }
 }
 
@@ -170,7 +171,7 @@ function detailsHtml() {
       <p class="od-links"><button class="linkbtn" id="od-resend" type="button">Send a new code</button><button class="linkbtn" id="od-change" type="button">Change email</button></p>
     </form>`;
   return `<form class="gw-login od-box" id="od-box" novalidate>
-      <p class="gw-login-t"><b>Where should I send your plan?</b> Your email is also how you sign in.</p>
+      <p class="gw-login-t"><b>Where should I send your sign-in?</b> Your email is how you sign in.</p>
       <label class="vh" for="od-email">Email</label>
       <input id="od-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" value="${esc(details.email)}" required>
       <label class="vh" for="od-name">Your name</label>
@@ -218,13 +219,13 @@ function bindDetails() {
     } catch (error) { err(error.message); num.value = ''; details.code = ''; num.focus(); $('od-go').disabled = false; $('od-go').textContent = 'Confirm my email'; }
   });
 }
-// The plan finished before the email was confirmed: the details first, then the plan.
+// The plan finished before the email was confirmed: the details first, then the workspace.
 function renderDetailsStep() {
   stepper(3);
   view.innerHTML = `<div class="narrow card ob-start ob-details">
     <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
-    <h2>Your plan is ready</h2>
-    <p class="sub">Before I show it, tell me where to send it, so you can come back to it any time.</p>
+    <h2>Your workspace is ready</h2>
+    <p class="sub">Before I open it, tell me your email: it is how you sign in, from any device.</p>
     ${detailsHtml()}</div>`;
   bindDetails();
 }
@@ -259,12 +260,12 @@ function renderGenerating() {
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
   // Rodo's last message stays in the chat; the wait itself is a bottom sheet: Rodo with one thin arc turning around him.
   view.innerHTML = `<div class="deck dk-chat iv">
-    ${deckHead('writing your plan…')}
-    <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m writing your plan now.'}</p></div></div>
+    ${deckHead(redraft ? 'writing your plan…' : 'setting up your workspace…')}
+    <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m setting up your workspace now.'}</p></div></div>
     <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
-        <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Writing your plan'}</h2>
+        <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Setting up your workspace'}</h2>
         <p class="gw-sub" id="gen-status" role="status" aria-live="polite">${genWaitText()}</p>
         <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
         <p class="msg" id="gen-connection" hidden></p>
@@ -284,6 +285,51 @@ function renderGenerating() {
   clearInterval(genTick); genTick = setInterval(() => { const el = $('gen-elapsed'); if (el) el.textContent = generationWaitTime(); else clearInterval(genTick); }, 1000);
 }
 let genTick = 0;
+
+/* Interview done → workspace (the owner's rule, 21 Dec 2026). Once the plan is written the server opens the
+   workspace by itself: no plan to review, nothing to approve, no setup form. This screen waits for it (or opens
+   it, for a plan written before), gets a one-use sign-in link and goes straight in. */
+let openingBusy = false;
+function renderOpening() {
+  stepper(3);
+  document.body.classList.add('deck-mode');
+  view.innerHTML = `<div class="deck dk-chat iv">
+    ${deckHead('setting up your workspace…')}
+    <div class="dk-thread"><div class="say ai tail"><p>Thanks, that’s everything I need. I’m setting up your workspace and making your modules from what you told me.</p></div></div>
+    <section class="dk-sheet dk-in gw-sheet" aria-labelledby="open-h">
+      <div class="dk-sheet-in">
+        <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
+        <h2 class="gw-title" id="open-h">Opening your workspace</h2>
+        <p class="gw-sub" id="open-status" role="status" aria-live="polite">A few seconds.</p>
+        <div class="msg err" id="open-error" role="alert" hidden></div>
+      </div>
+      <div class="gw-acts"><button class="linkbtn" id="open-retry" type="button" hidden>Try again</button></div>
+    </section></div>`;
+  bindDeckHead();
+  $('open-retry').addEventListener('click', openWorkspace);
+  openWorkspace();
+}
+async function openWorkspace() {
+  if (openingBusy) return;
+  openingBusy = true;
+  const fail = message => { const e = $('open-error'); if (e) { e.textContent = message; e.hidden = false; } $('open-retry')?.removeAttribute('hidden'); };
+  $('open-error')?.setAttribute('hidden', ''); $('open-retry')?.setAttribute('hidden', '');
+  try {
+    // The server opens it a moment after the plan is written; open it here only if that has not happened.
+    for (let i = 0; i < 5 && !S.framework?.confirmed; i++) {
+      await new Promise(r => setTimeout(r, i ? 2000 : 800));
+      S = { ...S, ...(await api('/api/session')) };
+    }
+    if (!S.framework?.confirmed) S = { ...S, ...(await api('/api/session/confirm', {})) };
+    S = { ...S, ...(await api('/api/session/pilot-link', { quiet: true })) };
+    const token = S.access?.url ? new URL(S.access.url).searchParams.get('token') : '';
+    if (!token) throw new Error('We could not get your sign-in link. Please try again.');
+    // The owner is here already, so the link is used here (no "Open my workspace" tap), then straight in.
+    await api('/api/pilot/access/redeem', { token });
+    location.assign('/pilot');
+  } catch (err) { fail(err.message); }
+  finally { openingBusy = false; }
+}
 
 /* ---------- step 2: privacy ---------- */
 function renderConsent() {
@@ -489,15 +535,15 @@ function renderInterview() {
       </div>`
     : `<div class="iv-ready is-early">
         <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
-        <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my plan now</button>
+        <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my workspace now</button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
       <p class="iv-ready-t">Add what was missing, then update your plan. ${Voice.NAME} keeps your draft until then.</p>
       <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">✏️</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : `<p class="msg">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</p>`)
     : early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
-      <p class="iv-ready-t">${finished ? 'All set. Your plan is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
-      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my plan</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <p class="iv-ready-t">${finished ? 'All set. Your workspace is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
@@ -531,7 +577,7 @@ function renderInterview() {
         <div id="err" class="msg err" role="alert" hidden></div>
         <form class="composer" id="composer">
           <label for="answer" class="vh">Your answer</label>
-          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your plan from your saved answers.' : 'Leave out names of customers or staff.'}</span>
+          <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your workspace from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
@@ -723,9 +769,9 @@ function startTalk() {
     role: 'assistant', title: Voice.NAME,
     intro: lastAi,
     send: async text => {
-      if (S.canGenerate && WANTS_PLAN.test(text)) return S.framework ? { text: 'Great. Tap Update my plan and I’ll add this to your draft.', note: 'Your answers are saved.', button: 'Update my plan' } : { text: 'Great. Tap Create my plan and I’ll put it together.', note: 'Your answers are saved.', button: 'Create my plan' };
+      if (S.canGenerate && WANTS_PLAN.test(text)) return S.framework ? { text: 'Great. Tap Update my plan and I’ll add this to your draft.', note: 'Your answers are saved.', button: 'Update my plan' } : { text: 'Great. Tap Create my workspace and I’ll set it up.', note: 'Your answers are saved.', button: 'Create my workspace' };
       await send(false, text);
-      if (S.turnsLeft === 0 || S.ready) return { text: lastAi(), note: 'Your plan is ready to create.', button: 'Create my plan' };
+      if (S.turnsLeft === 0 || S.ready) return { text: lastAi(), note: 'Your workspace is ready to create.', button: 'Create my workspace' };
       return lastAi();
     },
     onClose: ({ draft, toType }) => { if (draft) answerDraft = draft; renderInterview(); if (toType && S.canGenerate) generate(); else $('answer')?.focus(); },

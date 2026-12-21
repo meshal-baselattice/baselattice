@@ -9,7 +9,7 @@ import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.j
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
-import { ensurePilot, issuePilotAccess, pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
+import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
@@ -589,18 +589,17 @@ export function installOnboardingRoutes({ app }) {
     res.json({ review: { version: fw.version, checks } });
   }));
 
+  /* Opens the workspace. Since 21 Dec 2026 the workspace opens by itself when the plan is written (generate.js);
+     the page calls this only when that step did not finish, or for a plan written before. Nothing needs
+     ticking or approving first: the interview is the agreement (open-workspace.js). */
   app.post('/api/session/confirm', needSession, wrap(async (req, res) => {
     const { frameworks } = await store.sessionData(req.s.id);
-    const fw = frameworks.at(-1);
-    if (!fw || req.s.status === 'generating') return res.status(409).json({ error: 'There is no draft ready to approve yet.' });
-    const assumptions = JSON.parse(fw.json).assumptions || [];
-    if (!fw.confirmed_at && assumptions.some((_, index) => fw.review_checks?.[index] !== 'right')) return res.status(409).json({ error: 'Check every assumption and resolve any corrections before approving your plan.' });
-    const confirmedAt = fw.confirmed_at || new Date().toISOString();
-    if (!fw.confirmed_at && !(await store.confirmFrameworkReview(req.s.id, fw, confirmedAt))) return res.status(409).json({ error: 'The plan or its assumptions changed in another window. Reload and review the latest draft before approving.' });
-    const { pilot, created } = await ensurePilot(req.s, { ...fw, confirmed_at: confirmedAt });
+    if (!frameworks.at(-1) || req.s.status === 'generating') return res.status(409).json({ error: 'Your workspace is still being prepared. Please wait a moment.' });
+    const opened = await (await import('./open-workspace.js')).openWorkspace(req.s.id, { site: baseUrl(req) });
+    if (!opened) return res.status(409).json({ error: 'Your plan changed in another window. Please reload.' });
     const response = await stateOf(req.s.id);
-    response.pilot = pilotView(pilot);
-    if (created) response.access = await issuePilotAccess(req.s, pilot, baseUrl(req));
+    response.pilot = pilotView(opened.pilot);
+    if (opened.access) response.access = opened.access;
     res.json(response);
   }));
 

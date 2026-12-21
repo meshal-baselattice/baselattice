@@ -103,7 +103,8 @@ function fieldsFor(TYPES, type, wholesaleOn) {
 export function buildManifest(profile, { TYPES, MODULES }) {
   const on = new Set(Array.isArray(profile?.modules) ? profile.modules : []);
   const wholesaleOn = on.has('wholesale');
-  const modules = READY.filter(m => MODULES[m.id]).map(m => ({ id: m.id, title: m.title, about: MODULES[m.id], icon: m.icon, types: m.types, actions: m.actions || [], on: on.has(m.id), switch: m.switch }));
+  // A workspace opened straight from the interview has no ready-made lists: Rodo makes modules instead.
+  const modules = READY.filter(m => MODULES[m.id] && profile?.coreOnly !== true).map(m => ({ id: m.id, title: m.title, about: MODULES[m.id], icon: m.icon, types: m.types, actions: m.actions || [], on: on.has(m.id), switch: m.switch }));
   const types = {};
   for (const m of modules) for (const t of m.types) {
     const w = TYPE_WORDS[t];

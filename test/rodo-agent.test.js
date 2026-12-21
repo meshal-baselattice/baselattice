@@ -9,6 +9,8 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'rodo-agent-test-admin-password', SESSION_SECRET: 'r'.repeat(40), PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '', ASSISTANT_CREDITS: '100',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const agent = await import('../server/rodo-agent.js');
 const assistant = await import('../server/assistant.js');

@@ -8,6 +8,8 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: 'onboarding-synthetic-test', SESSION_SECRET: 'onboarding-synthetic-secret-'.repeat(2), PUBLIC_URL: 'http://localhost',
 });
 const { app } = await import('../server/app.js');
+// A workspace made before 21 Dec 2026 (plan review, setup form, requirements interview); open-workspace.test.js covers the new way.
+(await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const { sessionState } = await import('../server/onboarding.js');
 const { firstQuestion } = await import('../server/prompts.js');
@@ -82,14 +84,14 @@ test('three substantive answers with sufficient context can request a first draf
   assert.ok(Number.isFinite(Date.parse(result.body.generation.startedAt)));
 });
 
-test('plan approval still requires every assumption to be reviewed', async () => {
+test('the workspace opens with no assumption to tick: the interview is the agreement (21 Dec 2026)', async () => {
   const { session, call } = await owner('approval-guard');
   await store.addFramework(session.id, 1, JSON.stringify({ assumptions: ['The owner approves scope changes.'] }));
   await store.updateSession(session.id, { status: 'framework' });
   const result = await call('/api/session/confirm', {});
-  assert.equal(result.status, 409);
-  assert.match(result.body.error, /Check every assumption/);
-  assert.equal((await call('/api/session')).body.framework.confirmed, false);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, 'confirmed');
+  assert.equal((await call('/api/session')).body.framework.confirmed, true);
 });
 
 test('onboarding export includes only this business memory and deletion removes it', async () => {

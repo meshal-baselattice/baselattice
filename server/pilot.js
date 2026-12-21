@@ -60,7 +60,8 @@ export async function ensurePilot(owner, approvedFramework) {
   if (!framework?.confirmed_at) fail(409, 'Confirm your plan before opening a pilot.');
   const plan = JSON.parse(framework.json);
   const steps = (plan.first_workflow?.steps || []).filter(step => typeof step === 'string' && step.trim()).slice(0, 12);
-  if (!steps.length) fail(409, 'Your confirmed plan needs a first workflow before a pilot can be prepared.');
+  // A plan with no first steps still opens a workspace (with no tasks yet): the interview is enough.
+  plan.first_workflow ||= { name: '', why_first: '' };
   const contact = await registeredContact(owner);
   const timestamp = new Date(Date.now()).toISOString();
   const pilot = {
@@ -81,7 +82,7 @@ export async function ensurePilot(owner, approvedFramework) {
   return result;
 }
 
-export async function issuePilotAccess(owner, pilot, site, ms = PILOT_LINK_MS) {
+export async function issuePilotAccess(owner, pilot, site, ms = PILOT_LINK_MS, { quiet = false } = {}) {
   const secret = store.randomToken(32);
   const token = `${owner.id}.${secret}`;
   const expiresAt = Date.now() + ms;
@@ -89,7 +90,9 @@ export async function issuePilotAccess(owner, pilot, site, ms = PILOT_LINK_MS) {
   const url = `${site}/pilot?token=${encodeURIComponent(token)}`;
   const contact = await registeredContact(owner);
   let email = { sent: false, reason: 'No email address is registered for this onboarding.' };
-  if (contact.email) {
+  // quiet: the page is opening the workspace there and then, so no email is needed.
+  if (quiet) email = { sent: false, reason: 'Opened on this device.' };
+  else if (contact.email) {
     try { email = await sendPilotAccess({ to: contact.email, name: contact.name, business: pilot.businessName, link: url, expiresAt: new Date(expiresAt).toISOString(), site }); }
     catch { email = { sent: false, reason: 'Email could not be sent. You can still open your pilot here.' }; }
     email.to = contact.email;
@@ -239,7 +242,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
   app.post('/api/session/pilot-link', needSession, wrap(async (req, res) => {
     if (await limited(req, `pilot-link:${req.s.id}`, 5, 600e3)) fail(429, 'Too many access links requested. Please wait a few minutes.');
     const { pilot } = await ensurePilot(req.s);
-    res.json({ pilot: pilotView(pilot), access: await issuePilotAccess(req.s, pilot, baseUrl(req)) });
+    res.json({ pilot: pilotView(pilot), access: await issuePilotAccess(req.s, pilot, baseUrl(req), undefined, { quiet: req.body?.quiet === true }) });
   }));
   app.post('/api/pilot/access/redeem', wrap(async (req, res) => {
     if (await limited(req, 'pilot-code', 20, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
