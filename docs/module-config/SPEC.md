@@ -313,6 +313,31 @@ Rodo's answers and actions follow them too.
 - Generic record writes keep using the existing `/api/ws` record routes; the server validates them
   against the merged schema.
 
+### 9a. Built so far: the ready-made lists (21 Dec 2026)
+
+`GET /api/ws/manifest` is built in BaseLattice-pilot (`server/manifest.js`), without config storage:
+it describes the ready-made lists (Products, Orders & Customers, Suppliers & Purchases, Contracts,
+Wholesale) from today's `TYPES` and modules, with the web's words. The iPhone app draws them from it.
+
+- **Owner only for now.** Staff get 403 until access per role is built (step 6 in section 13).
+  Before setup it answers 409. `configVersion` is 0 while no config is stored.
+- **Modules** also carry `about`, `on` (switched on in this workspace) and `switch`: `on` means one
+  tap switches it on (`POST /api/ws/profile` with the module added); `request` means Rodo asks a
+  couple of questions and notes it for the team (`POST /api/ws/made/ask`). Wholesale is `request`.
+- **Types** also carry `add`, `intro` and `empty` (the button, the line under the title and the empty
+  state) and `currency`, the currency of their money fields (purchase types use the purchase currency).
+- **Fields:** `enum` carries `labels` (value to words) and `default`; `text` may carry `multiline`,
+  and `suggest: ["customer"]`, which offers names from those lists while typing (the value stays free
+  text); `help` is the line under the field. Wholesale's customer and product fields appear only when
+  Wholesale is on.
+- **Views:** `subtitle` may be a list of keys (shown joined); `sort` names a key, with a leading `-`
+  for newest first; `badge` names an enum field.
+- **Actions** carry `label` and `endpoint` only, no `form` yet: renderers show them as "on the web
+  for now".
+- These are additions old renderers fall back from, so `manifestVersion` stays 1. The web still
+  keeps its own copy of these words (`public/app/assets/workspace.js`): change both together until
+  the web reads the manifest.
+
 ## 10. Actions
 
 An action is server code registered in the catalogue (for example the wholesale receive, quote,
