@@ -39,6 +39,8 @@
   }
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
+  /* Switched on and waiting only for its data choice (start fresh or import): a new, empty module. */
+  const startsEmpty = m => m?.status === 'ACTIVE' && m.gate?.length === 1 && m.data?.status === 'needed';
   /* A preview shows only its sample records; a live module only real ones. */
   const records = (app, entity) => { const sb = PREVIEW.includes(modOf(app)?.status); return (V?.records || []).filter(r => r.app === app && r.entity === entity && !!r.sandbox === sb && !r.locked); };
   const byId = id => (V?.records || []).find(r => r.id === id);
@@ -273,7 +275,8 @@
   function runPanel(m) {
     const r = m.run;
     if (!r) return '';
-    const live = m.status === 'ACTIVE' && !m.gate?.length;
+    // A new module that only waits for its data choice can run: Run now starts it fresh first, as in the iPhone app.
+    const live = m.status === 'ACTIVE' && (!m.gate?.length || startsEmpty(m));
     const head = `<div class="mf-card-h"><h3>Daily Rodo run</h3><span class="mf-state ${r.granted && r.on ? 'ok' : 'muted'}">${r.granted ? (r.on ? 'On' : 'Off') : r.requested ? 'With the team' : 'Not on yet'}</span></div>`;
     const about = `<p class="ws-small">${esc(r.what)}. Every day Rodo adds new records for you to check. Nothing is posted or sent: you decide what happens with them.</p>`;
     if (!r.granted) {
@@ -539,7 +542,16 @@
       let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* the server keeps its own */ }
       post(runForm.dataset.key, 'run', { on: f.on.checked, brief: f.brief.value, entity: f.entity.value, count: Number(f.count.value), hour: Number(f.hour.value), daily_usd: Number(f.daily_usd.value), web: f.web.checked, ...(tz && { tz }) }).then(() => { if (!err) A.toast('Saved.'); });
     });
-    on('[data-mf-run-now]', () => { const k = runForm?.dataset.key; if (k) post(k, 'run/now').then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } }); });
+    on('[data-mf-run-now]', () => {
+      const k = runForm?.dataset.key, m = modOf(k);
+      if (!m) return;
+      act(`run/now:${k}`, async () => {
+        // Start fresh (an empty list) first, then the run. The module takes the server's new data state at once,
+        // so a run that fails after it is not set up twice, and Delivery & data reads it again when next opened.
+        if (startsEmpty(m)) { Object.assign(m, await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' })); window.BLDelivery?.reset(); }
+        V = await A.call(`/api/ws/made/m/${encodeURIComponent(k)}/run/now`, {});
+      }).then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } });
+    });
     if (V?.modules.some(m => m.run?.job) && !runPoll) watchRun();
     on('[data-mf-retire]', e => { confirmRetire = e.currentTarget.dataset.mfRetire; A.draw(); });
     on('[data-mf=keep]', () => { confirmRetire = ''; A.draw(); });
