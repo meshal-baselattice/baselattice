@@ -11,8 +11,10 @@ const SECRETS = { anthropic_api_key: 'ANTHROPIC_API_KEY', admin_password: 'ADMIN
 async function loadSecrets() {
   if (process.env.SKIP_SSM === '1') return; // local tests of the bundle pass secrets as variables
   const prefix = process.env.SECRETS_PREFIX || '/baselattice';
-  // The Anthropic Admin API key reads the organization's bill: only the admin app gets it.
-  const wanted = { ...SECRETS, ...(['admin', undefined, ''].includes(process.env.APP_NAME) && { anthropic_admin_key: 'ANTHROPIC_ADMIN_KEY' }) };
+  // The Anthropic Admin API key reads the organization's bill, and Apple's push key sends BL Admin's
+  // alerts (server/admin-push.js): only the admin app gets them.
+  const wanted = { ...SECRETS, ...(['admin', undefined, ''].includes(process.env.APP_NAME) && {
+    anthropic_admin_key: 'ANTHROPIC_ADMIN_KEY', apns_key: 'APNS_KEY', apns_key_id: 'APNS_KEY_ID', apns_team_id: 'APNS_TEAM_ID' }) };
   const names = Object.keys(wanted).map(k => `${prefix}/${k}`);
   const r = await new SSMClient({}).send(new GetParametersCommand({ Names: names, WithDecryption: true }));
   for (const p of r.Parameters || []) process.env[wanted[p.Name.slice(prefix.length + 1)]] = p.Value;
@@ -45,11 +47,12 @@ export async function api(event, context) {
   if (one) { res.cookies = [...(res.cookies || []), one]; delete res.headers['set-cookie']; }
   return res;
 }
-/* Students app only: every 5 minutes, send the welcome emails that are due (9:55 am on a
-   student's first Monday, in their own time). */
+/* Every 5 minutes. Students app: send the welcome emails that are due (9:55 am on a student's first
+   Monday, in their own time). Admin app: send new Home feed cards to BL Admin as push alerts. */
 export const timer = async event => {
   await boot();
   if (event?.kind === 'students-mail') { const { sendDueStudentMail } = await import('./students.js'); return sendDueStudentMail(); }
+  if (event?.kind === 'admin-push') { const { sendDuePush } = await import('./admin-push.js'); return sendDuePush(); }
   return null;
 };
 export const worker = async (event, context) => {
