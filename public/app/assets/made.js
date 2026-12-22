@@ -48,15 +48,21 @@
   const records = (app, entity) => { const sb = PREVIEW.includes(modOf(app)?.status); return (V?.records || []).filter(r => r.app === app && r.entity === entity && !!r.sandbox === sb && !r.locked); };
   const byId = id => (V?.records || []).find(r => r.id === id);
   const findEntity = ref => { const [m, e] = String(ref).split('.'); return modOf(m)?.spec.entities.find(x => x.key === e) || null; };
-  const titleOf = (rec, entity) => { const v = rec?.values?.[entity?.title]; return v == null || v === '' ? '(no name)' : String(v); };
+  // A record named by a date or a figure reads as one (29 Dec 2026, not 2026-12-29).
+  const titleOf = (rec, entity) => { const v = rec?.values?.[entity?.title]; if (v == null || v === '') return '(no name)'; const f = entity?.fields?.find(x => x.key === entity.title); return f?.type === 'date' ? A.date(v, true) : ['money', 'number'].includes(f?.type) ? show(f, v, rec) : String(v); };
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
+  const NEW_REF = '__new__'; // the "+ New …" choice in a link field
+  let dirtyFor = null; // the record whose form has typed work not saved yet
 
   /* A money field's currency: fixed by its label (currency_code), or the record's own currency choice (currency_field). */
   const curOf = (f, rec) => f.currency_code || (f.currency_field && /^[A-Z]{3}$/.test(rec?.values?.[f.currency_field] || '') ? rec.values[f.currency_field] : undefined);
+  // A worked-out figure in a row is as wide as its value, so AED 1,100.00 is never cut.
+  const calcWidth = t => `${Math.max(5, String(t).length + 1)}ch`;
   function show(f, v, rec) {
     if (v == null || v === '') return '';
     if (f.type === 'money') return A.money(v, curOf(f, rec));
-    if (f.type === 'number') return Number(v).toLocaleString('en-GB');
+    // A small amount keeps its digits (0.0003 kg per person, not 0).
+    if (f.type === 'number') { const n = Number(v); return n !== 0 && Math.abs(n) < 1 ? n.toLocaleString('en-GB', { maximumSignificantDigits: 4 }) : n.toLocaleString('en-GB'); }
     if (f.type === 'date') return A.date(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
     if (f.type === 'image') return 'Photo';
@@ -481,7 +487,7 @@
       const cols = f.columns || [], rows = Array.isArray(v) && v.length ? v : [{}];
       const cellOf = (c, row, i) => {
         const cv = row?.[c.key], name = `data-line="${esc(f.key)}" data-row="${i}" data-col="${esc(c.key)}"`;
-        if (c.formula) return `<input type="text" readonly tabindex="-1" data-calc="${esc(c.key)}" value="${esc(cv == null ? '' : show(c, cv, null))}" aria-label="${esc(c.label)}">`;
+        if (c.formula) { const t = cv == null ? '' : show(c, cv, null); return `<input type="text" readonly tabindex="-1" data-calc="${esc(c.key)}" value="${esc(t)}" style="min-width:${calcWidth(t)}" aria-label="${esc(c.label)}">`; }
         if (c.type === 'ref') { const t = findEntity(c.ref), [m, e] = c.ref.split('.'); return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === cv ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
         if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
         const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
@@ -489,10 +495,10 @@
       };
       // A new record that started with every item of a list (rows_from) says so once.
       const from = f.rows_from && editing === 'new' && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
-      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
+      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
     }
     else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
-    else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
+    else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(t.name.toLowerCase())}…</option>` : ''}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
     return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
@@ -559,8 +565,9 @@
       const f = e.fields.find(x => x.key === t.field);
       // A sum never adds different currencies together: one total per currency.
       const sums = new Map();
-      for (const r of rows) { const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + (Number(r.values?.[t.field]) || 0)); }
-      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || '0') : rows.length.toLocaleString('en-GB');
+      // An empty value is not known yet: it adds nothing, and when no record has one the tile says so (—), never 0.
+      for (const r of rows) { const raw = r.values?.[t.field]; if (raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) continue; const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + Number(raw)); }
+      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : '0')) : rows.length.toLocaleString('en-GB');
       return `<div class="ws-tile"><span>${esc(t.label)}</span><strong>${esc(value)}</strong></div>`; }).join('')}</div>`;
   }
   /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
@@ -903,7 +910,7 @@
       // A new module starts with an empty list first (the server's "start fresh"), as in the iPhone app; then the form opens.
       act(`data:${k}`, async () => { await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' }); V = await A.call('/api/ws/made'); window.BLDelivery?.reset(); }).then(() => { if (!err) open(); });
     });
-    on('[data-mf=cancel]', () => { closeSheet(); err = ''; A.draw(); });
+    on('[data-mf=cancel]', () => { if (dirtyFor && dirtyFor === editing && !confirm('Discard your unsaved changes?')) return; dirtyFor = null; closeSheet(); err = ''; A.draw(); });
     // Import a file into this list (made.js "import a file into a list").
     on('[data-mf=import]', () => { const p = query(); imp = { app: p.get('m'), entity: p.get('e') || modOf(p.get('m'))?.spec?.entities?.[0]?.key, step: 'pick' }; editing = null; A.draw(); main.querySelector('#mf-imp')?.scrollIntoView({ block: 'nearest' }); });
     wireImp(main);
@@ -1038,6 +1045,40 @@
     });
     const formOf = () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); return en ? { m, en } : null; };
     if (formEl && formOf()) figures(formEl, formOf().m, formOf().en);
+    formEl?.addEventListener('input', () => { dirtyFor = editing; });
+    /* A linked record that does not exist yet (the order's customer) is added right here, from its name, without
+       leaving the form: what the owner typed stays. Any list Rodo makes works the same way. */
+    formEl?.addEventListener('focusin', ev => { if (ev.target instanceof HTMLSelectElement && ev.target.value !== NEW_REF) ev.target.dataset.was = ev.target.value; });
+    formEl?.addEventListener('change', ev => {
+      const sel = ev.target;
+      if (!(sel instanceof HTMLSelectElement) || sel.value !== NEW_REF) return;
+      const { en } = formOf() || {}, f = en?.fields.find(x => x.key === sel.name && x.type === 'ref'), t = f && findEntity(f.ref);
+      sel.value = sel.dataset.was || '';
+      if (!t) return;
+      const box = sel.closest('.mf-field');
+      box.querySelector('.mf-quick')?.remove();
+      const label = t.fields.find(x => x.key === t.title)?.label || 'Name';
+      box.insertAdjacentHTML('beforeend', `<div class="mf-quick" role="group" aria-label="New ${esc(t.name.toLowerCase())}"><input type="text" maxlength="200" placeholder="${esc(`New ${t.name.toLowerCase()}: ${label.toLowerCase()}`)}" aria-label="${esc(`New ${t.name.toLowerCase()}: ${label}`)}"><button type="button" class="ws-btn" data-mf-quick-add>Add</button><button type="button" class="ws-btn ghost" data-mf-quick-cancel>Cancel</button></div>`);
+      const q = box.querySelector('.mf-quick'), input = q.querySelector('input');
+      input.focus();
+      const add = async () => {
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        const [app, entity] = f.ref.split('.');
+        q.querySelector('[data-mf-quick-add]').disabled = true;
+        try {
+          const out = await A.call('/api/ws/made/r', { app, entity, values: { [t.title]: name } });
+          upsert(out.record);
+          sel.querySelector(`option[value="${NEW_REF}"]`).insertAdjacentHTML('beforebegin', `<option value="${esc(out.record.id)}">${esc(titleOf(out.record, t))}</option>`);
+          sel.value = out.record.id; sel.dataset.was = out.record.id; dirtyFor = editing;
+          q.remove(); sel.focus();
+          A.toast(`${t.name} added.`);
+        } catch (x) { q.querySelector('[data-mf-quick-add]').disabled = false; A.toast(x?.message || `That ${t.name.toLowerCase()} could not be added. Please try again.`); }
+      };
+      q.querySelector('[data-mf-quick-add]').addEventListener('click', add);
+      q.querySelector('[data-mf-quick-cancel]').addEventListener('click', () => { q.remove(); sel.focus(); });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } if (e.key === 'Escape') { e.preventDefault(); q.remove(); sel.focus(); } });
+    });
     formEl?.addEventListener('submit', ev => {
       ev.preventDefault();
       const { m, en } = formOf() || {};
@@ -1047,6 +1088,7 @@
       act('save', async () => {
         const out = rec ? await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision }) : await A.call('/api/ws/made/r', { app: m.key, entity: en.key, values });
         upsert(out.record); if (out.copy) upsert(out.copy);
+        dirtyFor = null;
         if (openAs(en) === 'page') {
           const p2 = query();
           if (!rec) { p2.set('r', out.record.id); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p2}`); }
@@ -1139,14 +1181,41 @@
       else if (b.type === 'sign') { room(130); y += 60; x.fillStyle = INK; x.fillRect(M, y + 30, 520, 2); x.font = font(24); x.fillStyle = MUTE; x.fillText(fit(b.label, 520), M, y + 66); y += 96; }
       else if (b.type === 'total') { room(100); y += 20; x.fillStyle = '#e4e4e8'; x.fillRect(W - M - 700, y, 700, 2); y += 24; x.font = font(42, 700); const vw = Math.min(x.measureText(b.value).width, 560); x.textAlign = 'right'; x.fillStyle = accent; x.fillText(fit(b.value, 560), W - M, y + 44); x.font = font(26, 500); x.fillStyle = MUTE; x.fillText(fit(b.label, 360), W - M - vw - 28, y + 42); x.textAlign = 'left'; y += 74; }
       else if (b.type === 'table') {
-        const total = W - 2 * M, weight = b.cols.map(c => (c.num ? 1 : 2.2)), sum = weight.reduce((a, v) => a + v, 0) || 1, cw = weight.map(v => (v / sum) * total);
-        const head = () => { x.font = font(22, 650); x.fillStyle = MUTE; let cx = M; b.cols.forEach((c, i) => { cellAt(c.label, cx, cw[i], c.num, y + 28); cx += cw[i]; }); y += 44; x.fillStyle = '#d6d6dc'; x.fillRect(M, y, total, 2); y += 4; };
+        // Column widths from what each column holds, so an amount is never cut: figures get their full width,
+        // item names share the rest, headers wrap to two lines, and a wide table uses a smaller type.
+        const total = W - 2 * M, words = t => String(t).split(/\s+/);
+        const plan = size => {
+          const hs = Math.max(16, size - 4);
+          x.font = font(hs, 650);
+          const head = b.cols.map(c => Math.max(...words(c.label).map(w => x.measureText(w).width)) + 24), headAll = b.cols.map(c => x.measureText(c.label).width / 2 + 24);
+          x.font = font(size);
+          const cell = b.cols.map((c, i) => Math.max(0, ...b.rows.map(r => x.measureText(String(r[i] ?? '')).width)) + 24);
+          const need = b.cols.map((c, i) => Math.max(head[i], c.num ? cell[i] : Math.min(cell[i], 200)));
+          const sumNeed = need.reduce((a, v) => a + v, 0);
+          if (sumNeed > total) return null;
+          const cw = [...need], want = b.cols.map((c, i) => Math.max(need[i], headAll[i], cell[i]) - need[i]), wantAll = want.reduce((a, v) => a + v, 0);
+          let spare = total - sumNeed;
+          if (wantAll > 0) { const k = Math.min(1, spare / wantAll); want.forEach((v, i) => { cw[i] += v * k; }); spare -= Math.min(spare, wantAll); }
+          const to = b.cols.some(c => !c.num) ? b.cols.map((c, i) => (c.num ? -1 : i)).filter(i => i >= 0) : b.cols.map((c, i) => i);
+          to.forEach(i => { cw[i] += spare / to.length; });
+          return { size, hs, cw };
+        };
+        let p = null;
+        for (const size of [26, 24, 22, 20, 18]) { p = plan(size); if (p) break; }
+        if (!p) { const weight = b.cols.map(c => (c.num ? 1 : 2.2)), sum = weight.reduce((a, v) => a + v, 0) || 1; p = { size: 18, hs: 16, cw: weight.map(v => (v / sum) * total) }; }
+        const { size, hs, cw } = p, rowH = Math.round(size * 2.2), lh = hs + 8;
+        const head = () => {
+          x.font = font(hs, 650); x.fillStyle = MUTE;
+          const lines = b.cols.map((c, i) => { const l = wrap(c.label, cw[i] - 24); return l.length > 2 ? [l[0], fit(l.slice(1).join(' '), cw[i] - 24)] : l; });
+          let cx = M; b.cols.forEach((c, i) => { lines[i].forEach((l, j) => cellAt(l, cx, cw[i], c.num, y + hs + 8 + j * lh)); cx += cw[i]; });
+          y += hs + 20 + (Math.max(...lines.map(l => l.length)) - 1) * lh; x.fillStyle = '#d6d6dc'; x.fillRect(M, y, total, 2); y += 4;
+        };
         room(110); head();
         for (const row of b.rows) {
-          if (y + 58 > H - M - 30) { newPage(); head(); }
-          x.font = font(26); x.fillStyle = INK; let cx = M;
-          row.forEach((v, i) => { cellAt(v, cx, cw[i], b.cols[i]?.num, y + 38); cx += cw[i]; });
-          y += 58; x.fillStyle = '#ededf0'; x.fillRect(M, y - 1, total, 1);
+          if (y + rowH > H - M - 30) { newPage(); head(); }
+          x.font = font(size); x.fillStyle = INK; let cx = M;
+          row.forEach((v, i) => { cellAt(v, cx, cw[i], b.cols[i]?.num, y + Math.round(rowH * 0.66)); cx += cw[i]; });
+          y += rowH; x.fillStyle = '#ededf0'; x.fillRect(M, y - 1, total, 1);
         }
         y += 26;
       }
@@ -1183,7 +1252,9 @@
     if (hit && hit.rev === revOf(rec)) return hit.file;
     const e = entityOfRec(rec);
     if (!e) throw new Error('This record’s list is not on.');
-    const name = String(titleOf(rec, e) || e.name).replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'document';
+    // The file says what it is: the document's name and the record (Shopping list 29 Dec 2026.pdf).
+    const kind = e.document?.name || e.name, title = String(titleOf(rec, e) || '');
+    const name = (title && !title.toLowerCase().includes(String(kind).toLowerCase()) ? `${kind} ${title}` : title || kind).replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'document';
     const file = new File([await pdfOf(await drawPages(rec, e))], `${name}.pdf`, { type: 'application/pdf' });
     ready.set(rec.id, { rev: revOf(rec), file });
     return file;
@@ -1263,7 +1334,7 @@
         (trs[f.key] || []).forEach((tr, i) => {
           const row = out[f.key][i] || {};
           for (const c of f.columns || []) {
-            if (c.formula) { const el = tr.querySelector(`[data-calc="${CSS.escape(c.key)}"]`); if (el) el.value = row[c.key] == null ? '' : show(c, row[c.key], null); }
+            if (c.formula) { const el = tr.querySelector(`[data-calc="${CSS.escape(c.key)}"]`); if (el) { el.value = row[c.key] == null ? '' : show(c, row[c.key], null); el.style.minWidth = calcWidth(el.value); } }
             else if (c.fill_from) hint(tr.querySelector(`[data-col="${CSS.escape(c.key)}"]`), c, row[c.key]);
           }
         });
@@ -1302,5 +1373,5 @@
     else run();
   }
 
-  window.BLMade = { page, after, launcher, title, asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

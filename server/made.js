@@ -309,8 +309,12 @@ const businessOf = profile => profile?.companyName || '';
 /* Filled and worked-out fields (SPEC 5, options fill_from and formula). fill_from copies a value from the
    chosen linked record when the owner leaves the field empty (the price of the product picked). formula is
    worked out by the server on every save from the list's own number and money fields, with + - * / and
-   brackets ("pairs * price_per_pair - discount"); an empty value counts as 0, and when every value it uses
-   is empty it stays empty. Never eval: a small parser that knows only these. Pure. */
+   brackets ("pairs * price_per_pair - discount"). An empty value is not known yet, so it is never shown as 0
+   (22 Dec 2026): a product or quotient with an empty value is empty (rate paid not typed: no real cost yet);
+   in a sum an empty value adds nothing (no discount); a difference whose left side is empty is empty (no
+   real cost yet: no gap), an empty right side takes nothing away; sum() adds the rows that have a value and
+   is empty when none has. When every value it uses is empty it stays empty. Never eval: a small parser that
+   knows only these. Pure. */
 const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?|[-+*/()])/y;
 function tokens(text) {
   const out = []; FORMULA_TOKEN.lastIndex = 0;
@@ -329,7 +333,7 @@ function evaluate(text, get) {
   const factor = () => {
     const x = t[i++];
     if (x === undefined) throw 0;
-    if (x === '-') return -factor();
+    if (x === '-') { const v = factor(); return v === null ? null : -v; }
     if (x === '(') { const v = expr(); if (t[i++] !== ')') throw 0; return v; }
     if (/^\d/.test(x)) return Number(x);
     // sum(items.amount): a lines field's column added up over its rows.
@@ -338,9 +342,9 @@ function evaluate(text, get) {
     if (/^[a-z]/.test(x)) return get(x);
     throw 0;
   };
-  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') { const op = t[i++], r = factor(); if (op === '/' && r === 0) throw 0; v = op === '*' ? v * r : v / r; } return v; };
-  const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], r = term(); v = op === '+' ? v + r : v - r; } return v; };
-  try { const v = expr(); return i === t.length && Number.isFinite(v) ? v : null; } catch { return null; }
+  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') { const op = t[i++], r = factor(); if (op === '/' && r === 0) throw 0; v = v === null || r === null ? null : op === '*' ? v * r : v / r; } return v; };
+  const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], r = term(); v = op === '+' ? (v === null && r === null ? null : (v ?? 0) + (r ?? 0)) : v === null ? null : v - (r ?? 0); } return v; };
+  try { const v = expr(); return i === t.length && (v === null || Number.isFinite(v)) ? v : null; } catch { return null; }
 }
 /* The names a formula uses: plain fields, and "sum:<lines>.<column>" for each sum(). */
 function formulaNames(text) {
@@ -389,11 +393,12 @@ export function deriveValues(entity, values, records, parent = null) {
     out[f.key] = out[f.key].slice(0, MAX_LINES).map(row => (row && typeof row === 'object' && !Array.isArray(row) ? deriveValues({ fields: f.columns || [] }, row, records, out) : row));
   }
   const val = k => (parent && !entity.fields.some(x => x.key === k) ? parent[k] : out[k]);
-  const sumOf = name => { const [a, b] = name.slice(4).split('.'); return (Array.isArray(out[a]) ? out[a] : []).reduce((t, r) => t + (Number(r?.[b]) || 0), 0); };
+  const num = x => (empty(x) || !Number.isFinite(Number(x)) ? null : Number(x));
+  const sumOf = name => { const [a, b] = name.slice(4).split('.'); const vals = (Array.isArray(out[a]) ? out[a] : []).map(r => num(r?.[b])).filter(x => x !== null); return vals.length ? vals.reduce((t, x) => t + x, 0) : null; };
   const has = name => (name.startsWith('sum:') ? (Array.isArray(out[name.slice(4).split('.')[0]]) && out[name.slice(4).split('.')[0]].length > 0) : !empty(val(name)));
   for (const f of entity.fields.filter(x => x.formula)) {
     if (!formulaNames(f.formula).some(has)) { out[f.key] = null; continue; }
-    const v = evaluate(f.formula, k => (k.startsWith('sum:') ? sumOf(k) : Number(val(k)) || 0));
+    const v = evaluate(f.formula, k => (k.startsWith('sum:') ? sumOf(k) : num(val(k))));
     out[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
   }
   return out;
@@ -527,6 +532,8 @@ Building blocks:
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
+- When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
+- Planned against real (quoted against real cost, budget against spent, ordered against received): on lines, give each row its own difference column (real minus planned) and add that column up with sum(), instead of taking one total from the other. A row not filled in yet then counts as nothing, never as a saving or a loss.
 - Finding and reaching customers (leads, prospects, outreach): a list of leads with a stage choice whose first option is where a new lead starts (Found) and one for those who decline (Not interested), the business name, phone (help: with the country code), email, website, why they may buy and a drafted first message (long text); contact buttons for WhatsApp, call and email that use that message; copy_to into the customers list when the stage reaches the customer stage; need ai_recurring (essential false) so Rodo finds new leads every morning. Rodo never sends a message or calls by himself: say so in "cannot".
 - KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field for a photo of the document, a file field for the PDF or scan).
 - needs: everything the module would need BEYOND records and the period / due / document blocks, as capability ids from this list: ${registryForPrompt()}; use "other" with a clear "what" when nothing fits. essential true when the module is useless without it, false for an extra feature (for example a post planner works without automatic publishing, so publishing is essential false). Still design modules whose needs are not available yet: they are held for review, never switched on by themselves.
@@ -1022,14 +1029,17 @@ export async function runMadeDesign(pilotId, jobId) {
     const records = await store.wsList(pilotId);
     const agreed = records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting);
     const change = job.change || '';
+    const card = justAgreed(agreed, change);
     const direct = profile?.coreOnly === true;
     const current = modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => r.spec);
+    const earlier = agreed.filter(r => r !== card);
     const content = [
       `Business: ${profile?.companyName || pilot?.businessName || ''}`,
       profile?.interview?.context && `What you know:\n${clip(profile.interview.context, 4000)}`,
       job.onboarding && await onboardingContext(pilotId),
       direct && 'Team (people and their roles) and Tasks are built into the workspace already: never make a module for them. Everything else the business keeps (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts and so on) is yours to make as modules.',
-      agreed.length && `${change ? 'Agreed earlier (context only: do not build these now unless the request below needs them)' : 'Agreed requirements'}:\n${agreed.slice(0, 80).map(r => `- [${r.kind}] ${r.title}: ${clip(r.details, 300)}`).join('\n')}`,
+      earlier.length && `${change ? 'Agreed earlier (context only: do not build these now unless the request below needs them)' : 'Agreed requirements'}:\n${earlier.slice(0, 80).map(r => `- [${r.kind}] ${r.title}: ${clip(r.details, 300)}`).join('\n')}`,
+      card && `The card the owner just agreed (build exactly this):\n${clip(card.title, 200)}: ${clip(card.details, 1500)}`,
       current.length && `The modules they have now (keep keys stable; return only modules that are new or changed):\n${JSON.stringify(current).slice(0, 20000)}`,
       change && `The owner asks for this: ${change}\nBuild only what this request needs: one module, unless it truly cannot work without a second. Fill sensible defaults for anything not said.`,
     ].filter(Boolean).join('\n\n');
@@ -1081,6 +1091,21 @@ export async function runMadeDesign(pilotId, jobId) {
   }
 }
 
+/* "Build what I just agreed: <card>" comes from the owner's Add on Rodo's module card in chat (web and iPhone send
+   only the card's short summary). The card's own details are what to build, not background: the newest agreed
+   note that the summary names, else the one agreed in the last 10 minutes. Customer test, 22 Dec 2026: with only
+   the summary, a card for "a list of all items bought" was designed as a menu with market rates. */
+const JUST_AGREED = /^Build what I just agreed:\s*/i;
+const cardWords = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim()
+  .replace(/^(?:please )?(?:make|create|build|add|set up)(?: me)?(?: an?| the)? /, '').replace(/ (?:module|list|tracker)s?$/, '').trim();
+export function justAgreed(agreed, change, now = Date.now()) {
+  if (!JUST_AGREED.test(String(change || ''))) return null;
+  const said = cardWords(String(change).replace(JUST_AGREED, ''));
+  const newest = [...agreed].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return newest.find(r => { const t = cardWords(r.title); return t && said && (said.includes(t) || t.includes(said)); })
+    || newest.find(r => now - Date.parse(r.created_at || 0) < 10 * 60e3) || null;
+}
+
 /* Starts Rodo's design in the background: a live design takes longer than the API's 29 seconds. On AWS the
    worker function runs it; locally and in tests it runs here. Used by the design route and when a workspace
    opens straight from the interview (open-workspace.js). */
@@ -1121,6 +1146,88 @@ async function onboardingContext(pilotId) {
     ].filter(Boolean).join('\n').slice(0, 12000);
   } catch (err) { console.error('onboarding context failed', err?.message); return ''; }
 }
+
+/* A new record's values as they are saved: rows started from their list, the next number, copies and figures,
+   then checked against the list's fields. Shared by the form (POST /api/ws/made/r) and Rodo's chat suggestions. */
+export function madeValues(entity, appKey, entKey, raw, records, profile, { sandbox = false } = {}) {
+  const body = startRows(entity, { ...(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) }, records, { sandbox });
+  const numbered = numberField(entity);
+  if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(profile));
+  return deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records) }), records);
+}
+
+/* Records Rodo suggests from chat (22 Dec 2026): "new order from Aisha, 150 people" becomes a record of the
+   owner's own Orders list, saved only when the owner taps Add. Rodo writes values by field key; a link takes the
+   linked record's name: an existing one is used, a new name is added to its list on Add (the customer Aisha). */
+const CHAT_KINDS = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref'];
+export function madeAddText(records) {
+  const live = liveSpecs(records);
+  const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => CHAT_KINDS.includes(f.type) && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
+  if (!rows.length) return '';
+  return `Lists made for this business that you can add records to (list: field keys):\n${rows.join('\n')}\nWhen the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as above, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A link field takes the linked record's name; a name not in its list yet is added to it when the owner taps Add, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. Never say you cannot add records to these lists.`.slice(0, 3500);
+}
+export function madeProposal(records, a, profile = {}) {
+  const live = liveSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
+  const entity = entityOf(live, appKey, entKey);
+  if (!entity || a.op !== 'add') return null;
+  let raw;
+  try { raw = JSON.parse(a.fields_json || '{}'); } catch { return null; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const values = {}, newRefs = {};
+  for (const f of entity.fields.filter(x => CHAT_KINDS.includes(x.type) && !x.formula && !x.book)) {
+    const v = raw[f.key];
+    if (v === undefined || v === null || v === '') continue;
+    if (f.type !== 'ref') { values[f.key] = v; continue; }
+    const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re), name = clip(String(v), 200).trim();
+    const list = records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && !r.locked);
+    const hit = list.find(r => r.id === name) || list.find(r => String(r.values?.[target?.title] ?? '').trim().toLowerCase() === name.toLowerCase());
+    if (hit) values[f.key] = hit.id; else if (target && name) newRefs[f.key] = name;
+  }
+  // Checked as it will be saved; a link still to be added is left out of the check and filled in on Add.
+  const loose = { ...entity, fields: entity.fields.map(f => (Object.hasOwn(newRefs, f.key) ? { ...f, required: false } : f)) };
+  let checked;
+  try { checked = madeValues(loose, appKey, entKey, values, records, profile); } catch { return null; }
+  const typed = entity.fields.filter(f => CHAT_KINDS.includes(f.type) && !f.book && (Object.hasOwn(newRefs, f.key) || (checked[f.key] !== null && checked[f.key] !== undefined && checked[f.key] !== '')));
+  if (!typed.length) return null;
+  const cur = profile?.currency || 'AED', money = n => `${cur} ${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const text = f => {
+    if (Object.hasOwn(newRefs, f.key)) return `${newRefs[f.key]} (new)`;
+    const v = checked[f.key];
+    if (f.type === 'ref') { const r = records.find(x => x.id === v), t = r && entityOf(live, r.app, r.entity); return String((t && r.values?.[t.title]) ?? ''); }
+    if (f.type === 'money') return money(v);
+    if (f.type === 'yesno') return v ? 'Yes' : 'No';
+    return String(v);
+  };
+  const display = Object.fromEntries(typed.map(f => [f.label, text(f)]));
+  const title = display[entity.fields.find(f => f.key === entity.title)?.label] || '';
+  return { op: 'add', type: 'made', list: `${appKey}.${entKey}`, label: `New ${entity.name.toLowerCase()}`, values, ...(Object.keys(newRefs).length && { newRefs }),
+    summary: clip(`${entity.add || `Add ${entity.name.toLowerCase()}`}${title ? `: ${title}` : ''}`, 200), fields: display, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), state: 'new' };
+}
+/* On Add: the new linked names first (each once), then the record's values exactly as a saved form makes them. */
+export async function madeFromProposal(pilotId, suggestion, seed = '') {
+  const records = await store.wsList(pilotId);
+  const live = liveSpecs(records), [appKey, entKey] = String(suggestion.list || '').split('.');
+  const entity = entityOf(live, appKey, entKey);
+  if (!entity) fail(409, 'That list is not on any more. Ask Rodo again.');
+  if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
+  const values = { ...(suggestion.values || {}) };
+  for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
+    const f = entity.fields.find(x => x.key === key && x.type === 'ref');
+    if (!f) continue;
+    const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re);
+    if (!target) continue;
+    const fresh = await store.wsList(pilotId);
+    const hit = fresh.find(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && String(r.values?.[target.title] ?? '').trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (hit) { values[key] = hit.id; continue; }
+    // One id per suggestion and field, so two taps at once still add the new name only once.
+    const rid = seed ? `ai-${store.sha256(`${seed}:${key}`).slice(0, 24)}` : undefined;
+    try { values[key] = (await store.wsCreate(pilotId, { type: 'made', ...(rid && { id: rid }), app: ra, entity: re, base: target.base, role: target.role, values: madeValues(target, ra, re, { [target.title]: name }, fresh, await store.wsProfile(pilotId)) })).id; }
+    catch (e) { if (!rid || !(e instanceof store.WorkspaceConflict)) throw e; values[key] = rid; }
+  }
+  const after = await store.wsList(pilotId);
+  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId)) } };
+}
+export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
 export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES = {} }) {
   MODULE_TYPES_SEEN = MODULE_TYPES;
@@ -1304,10 +1411,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const entity = live || preview;
     if (!entity) fail(404, 'That module is not on.');
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !!r.sandbox === !!preview && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
-    const body = startRows(entity, { ...(req.body?.values || {}) }, records, { sandbox: !!preview });
-    const numbered = numberField(entity);
-    if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
-    const values = deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records) }), records);
+    const values = madeValues(entity, appKey, entKey, req.body?.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview });
     const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }) });
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
     res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
