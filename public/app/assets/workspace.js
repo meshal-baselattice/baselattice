@@ -319,8 +319,7 @@
           <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
           <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="Search tasks, customers, bills…" autocomplete="off"></label>
-          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : `<button type="button" class="ws-btn ws-update" data-act="capture" aria-label="Share a business update">${icon('M12 5v14M5 12h14', 18)}<span>Update</span></button>
-          <a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
+          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : `<a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
           <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>`}
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
@@ -337,6 +336,8 @@
       profile: () => S.profile, records: () => S.records, switchOn: m => switchOn(m, 'rodo'), switchLabel: SWITCH_LABEL,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
+    // Rodo's chat draws the modules he makes and the imports it runs, so made.js can work before Modules opens.
+    if (!staff()) window.BLMade?.use?.(madeApi());
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
   const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
@@ -434,6 +435,8 @@
     return out.sort((a, b) => a.priority - b.priority || String(a.record.due || a.record.at || '').localeCompare(String(b.record.due || b.record.at || '')));
   }
   const recordTitle = r => r.title || r.name || r.text || r.customer || r.supplier || r.party || r.category || 'Saved record';
+  // The watch's task headings that do not name the task (server/rodo-watch.js); Now names it after these words.
+  const GENERIC_TITLE = { 'Set a due date for this task': 'Set a due date for', 'Agree who owns this task': 'Agree who owns', 'Agree an owner and due date': 'Agree an owner and due date for' };
   const recordHref = r => r.type === 'fact' ? `#facts?fact=${encodeURIComponent(r.id)}` : r.type === 'decision' ? `#decisions?id=${encodeURIComponent(r.id)}` : `#${Object.entries(RECORD_ROUTE_TYPES).find(([, type]) => type === r.type)?.[0] || 'workspace'}?record=${encodeURIComponent(r.id)}`;
   function coverageText() {
     const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
@@ -471,23 +474,39 @@
       : 'Right now only this browser can open your workspace. Save an email and password, or add a passkey, so you can sign in from any phone or computer.';
     return `<aside class="ws-context-notice ws-access-notice"><strong>Keep your way back in</strong><p>${esc(why)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-act="password">Save a password</button><a class="ws-btn ghost" href="#settings">Add a passkey</a></div></aside>`;
   }
+  /* Now, kept simple (22 Dec 2026): a greeting, today's question, a short list of what needs the owner (one
+     heading each, opens the record), quiet links to the rest, and the bar to tell Rodo something, pinned to the
+     bottom of the screen like a chat box (it comes last, so it is also last for the keyboard). */
   PAGES.now = () => {
     if (staff()) return PAGES.staffHome();
     const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
     const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
+    const toConfirm = window.BLFacts?.count?.(decisionApi()) || 0;
     const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
-    return journeyBanner() + `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)}</p><h2>${total ? 'Here is what needs you.' : 'What is new in your business?'}</h2><p class="ws-lede">${total ? 'Rodo looked through what you saved. You decide what to do.' : 'Tell Rodo what happened, or ask a question.'}</p></section>
-      ${returnText ? `<aside class="ws-context-notice"><strong>Welcome back</strong><p>${esc(returnText)}</p><button type="button" class="ws-btn" data-act="capture">Share what changed</button></aside>` : ''}
+    const h = new Date().getHours(), hello = h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
+    const chev = icon('m9 6 6 6-6 6', 16);
+    /* One heading per item, no explanation under it (22 Dec 2026). A heading that only says "this task" names
+       the task instead, so three "Set a due date" items can be told apart. */
+    const head = a => {
+      const name = a.record ? String(recordTitle(a.record)).trim().replace(/[.!]+$/, '') : '';
+      if (!a.title) return name && a.label ? `${a.label}: ${name}` : name || a.label || '';
+      return GENERIC_TITLE[a.title] && name ? `${GENERIC_TITLE[a.title]} “${name}”` : a.title;
+    };
+    const row = a => `<li><a class="nw-row" href="${a.href || (a.record ? recordHref(a.record) : '#now')}"${!a.href && !a.record ? ' data-ai="alerts"' : ''}${a.detail ? ` title="${esc(a.detail)}"` : ''}><span class="nw-dot${a.priority === 0 ? ' bad' : ''}" aria-hidden="true"></span><span class="nw-txt"><strong>${esc(head(a))}</strong></span>${chev}</a></li>`;
+    const links = [['#decisions', 'Decisions & Plan B'], ['#facts', toConfirm ? `To confirm · ${toConfirm}` : 'Facts & sources'], ['#plan', 'Your plan'], ['#workspace', 'All records'], ...(coreOnly() ? [] : [['#pnl', 'Money in and out']])];
+    return journeyBanner() + `<div class="nw">
+      <header class="nw-hi"><p class="nw-co">${esc(S.profile.companyName)}</p><h2>${hello}</h2><p class="nw-sub">${total ? `${total} thing${total === 1 ? '' : 's'} need${total === 1 ? 's' : ''} you. You decide what to do.` : 'Nothing needs you right now.'}</p></header>
+      ${returnText ? `<aside class="nw-note"><p><strong>Welcome back.</strong> ${esc(returnText)}</p></aside>` : ''}
       ${accessNotice()}
-      <div class="ws-now-actions"><button type="button" class="ws-btn primary" data-act="capture">${icon('M12 5v14M5 12h14', 18)}Share an update</button><a class="ws-btn ghost" href="#rodo">Ask Rodo</a></div>
-      <p class="ws-coverage">${esc(coverageText())}</p>
+      ${pending ? `<a class="nw-note nw-ok" href="#rodo"><p><strong>${pending} suggestion${pending === 1 ? '' : 's'} from Rodo</strong> need your OK. Nothing has changed yet.</p>${chev}</a>` : ''}
       ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
-      <div class="ws-now-layout"><div class="ws-now-primary"><section class="ws-card ws-brief"><div class="ws-card-head"><h3>${ui.fullQueue ? 'Everything to check' : 'Worth a look'}</h3>${chip(`${shown.length} of ${total}`)}</div>
-      <p class="ws-small">Most urgent first. Based only on what you saved here.</p>
-      ${shown.length ? `<ol class="ws-brief-list">${shown.map(a => `<li><article><p class="ws-eyebrow">${esc(a.label)}</p><h4>${esc(a.title || recordTitle(a.record))}</h4><p>${esc(a.detail)}</p><div class="ws-row">${a.href || a.record ? `<a href="${a.href || recordHref(a.record)}" class="ws-btn small">Open</a>` : ''}${a.record ? `<button type="button" class="ws-btn small ghost" data-act="decision" data-record="${esc(a.record.id)}">Compare next steps</button>` : '<button type="button" class="ws-btn small ghost" data-ai="alerts">See details</button>'}</div><p class="ws-small">${[a.ai ? 'Suggested by Rodo (AI)' + (a.reviewedAt ? ' · checked ' + esc(fmtStamp(a.reviewedAt)) : '') : a.record?.source === 'plan' ? 'Planned, not done yet' : '', a.record ? `Updated ${esc(fmtStamp(a.record.updated_at || a.record.created_at))}` : ''].filter(Boolean).join(' · ')}</p></article></li>`).join('')}</ol>` : `<p class="ws-muted">${total ? 'See the full list below.' : 'Nothing needs you right now.'}</p>`}
-      <div class="ws-row">${total > 3 && !ui.fullQueue ? `<a class="ws-btn" href="#now?all=1">See ${total <= items.length ? 'all ' + total : 'more'}</a>` : ui.fullQueue ? '<a class="ws-btn ghost" href="#now">Show fewer</a>' : ''}<button type="button" class="ws-btn ghost" data-ai="alerts">${items.shared && total > items.length ? `See all ${total}` : 'Open Rodo’s checks'}</button></div></section></div>
-      <aside class="ws-now-secondary">${window.BLDecisions ? BLDecisions.today(decisionApi()) : ''}${window.BLFacts ? BLFacts.today(decisionApi()) : ''}${pending ? `<section class="ws-card"><p class="ws-eyebrow">Needs your OK</p><h3>${pending} suggestion${pending === 1 ? '' : 's'} from Rodo</h3><p class="ws-muted">Nothing has changed yet. Look them over before anything is saved.</p><a class="ws-btn" href="#rodo">Review suggestions</a></section>` : ''}<section class="ws-card"><p class="ws-eyebrow">Notes</p><h3>Your business memory</h3><p class="ws-muted">Jot things down in your own words. A note never changes a task or payment on its own.</p><a class="ws-btn" href="#memory">Find notes</a></section>
-      <section class="ws-card"><p class="ws-eyebrow">More</p><div class="ws-context-links"><a href="#workspace">All records <span aria-hidden="true">→</span></a><a href="#decisions">Decisions &amp; Plan B <span aria-hidden="true">→</span></a><a href="#facts">Facts &amp; sources <span aria-hidden="true">→</span></a><a href="#plan">Your plan <span aria-hidden="true">→</span></a>${coreOnly() ? '' : '<a href="#pnl">Money in and out <span aria-hidden="true">→</span></a>'}<a href="#settings">Settings and your data <span aria-hidden="true">→</span></a></div></section></aside></div>`;
+      <section class="nw-sec"><div class="nw-head"><h3>${ui.fullQueue ? 'Everything to check' : 'Needs you'}</h3>${total > 3 && !ui.fullQueue ? `<a href="#now?all=1">See all ${total}</a>` : ui.fullQueue ? '<a href="#now">Show fewer</a>' : ''}</div>
+        ${shown.length ? `<ol class="nw-list">${shown.map(row).join('')}</ol>` : '<p class="nw-empty">All clear. Share an update when something changes.</p>'}
+      </section>
+      <nav class="nw-links" aria-label="More">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav>
+      <p class="nw-foot">${esc(coverageText())}</p>
+      ${staff() ? `<div class="nw-dock"><button type="button" class="nw-ask" data-act="capture"><span class="nw-ask-ic" aria-hidden="true">${icon('M12 5v14M5 12h14', 18)}</span><span class="nw-ask-t">Tell Rodo what changed…</span><span class="nw-ask-go" aria-hidden="true">${icon('M5 12h14M13 6l6 6-6 6', 18)}</span></button></div>` : ''}
+    </div>`;
   };
   after.now = () => {};
 
@@ -1265,7 +1284,7 @@
   /* Your system: Rodo's requirements interview (requirements.js). */
   const interviewApi = () => ({ call, draw, upsert, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), readFile: f => window.BLAssistant.readAttachment(f, { pdf: true }), refreshJourney: async () => { S.journey = await call('/api/ws/journey'); } });
   // Modules Rodo designed for this business (made.js): drawn from his design, with its own wording.
-  const madeApi = () => ({ call, draw, upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
+  const madeApi = () => ({ call, draw, owner: () => !staff(), upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
   PAGES.made = () => { const html = window.BLMade ? BLMade.page(madeApi()) : lede('This page could not load. Reload the page.'); const t = root.querySelector('#ws-title'); if (t && window.BLMade) t.textContent = BLMade.title(); return html; };
   after.made = main => window.BLMade?.after(main, madeApi());
   const deliveryApi = () => ({ call, draw, avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), profile: () => S.profile, toast: m => ctx.toast(m), money: v => money(v), readFile: f => window.BLAssistant.readAttachment(f, { pdf: false }) });
@@ -1766,6 +1785,17 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     if ('logo' in d) d.logo = d.logo || null;
     return d;
   }
+
+  /* Liquid glass (22 Dec 2026): the light on a glass control follows the mouse; app-brand.css reads --lg-x and --lg-y. */
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const b = e.target.closest?.('.ws .ws-btn.primary, .ws .ws-update, .ws .ws-new, .ws .nw-ask, .ws .rz-go, .ws .mf-go, .ws .ws-account, .ws .ws-bell');
+    const el = b?.matches('.nw-ask') ? b.querySelector('.nw-ask-go') : b;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--lg-x', `${Math.round((e.clientX - r.left) / r.width * 100)}%`);
+    el.style.setProperty('--lg-y', `${Math.round((e.clientY - r.top) / r.height * 100)}%`);
+  }, { passive: true });
 
   /* ---------- start ---------- */
   let wired = false;

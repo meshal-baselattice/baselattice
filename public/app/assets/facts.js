@@ -229,6 +229,8 @@
       }
     },
     /* Today: the first fact to confirm, so the check takes seconds. */
+    /* How many facts wait to be checked (the Now page shows it as a link). */
+    count(api) { A = api; return inbox().length; },
     today(api) {
       A = api;
       const box = inbox();

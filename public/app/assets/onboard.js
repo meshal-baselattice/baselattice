@@ -453,6 +453,13 @@ const ENTRY = {
   story: { q: 'Tell me about your business.', sub: 'What do you do, and who is it for? A sentence or two is plenty.', starter: '', tip: '', switch: '' },
   change: { q: 'What has changed or needs a decision in your business right now?', sub: 'A rough detail is enough. “I don’t know yet” is a useful answer too.', starter: 'What changed: ', tip: 'What happened, how much is at stake, and when you need to decide.', switch: 'Start with the story of my business instead' },
 };
+/* The welcome's question. When Rodo already knew what the business does (the team noted it on the invite, or
+   the owner's request said so), his opening question is his own, not the usual "what do you do": show that. */
+function entry() {
+  if (entryMode !== 'story') return ENTRY[entryMode];
+  const asked = (S.messages[0]?.content || '').match(/^Hi[^.]*?, I(?:’|')m Rodo\.\s*([\s\S]+)$/)?.[1]?.trim() || '';
+  return asked && !/what do you do, and who is it for\?/i.test(asked) ? { ...ENTRY.story, q: asked, sub: 'A sentence or two is plenty.', own: true } : ENTRY.story;
+}
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
 const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -468,7 +475,7 @@ function notesHtml() {
   const groups = NOTE_GROUPS.map(([g, label]) => {
     const list = notes.filter(n => n.group === g);
     if (!list.length) return '';
-    return `<section class="ng"><h3>${label}</h3><ul>${list.map(n => `<li class="note k-${n.kind}${n.turn === freshTurn && !freshSeen ? ' fresh' : ''}">${noteEditing === n.id
+    return `<section class="ng"><h3>${label}</h3><ul>${list.map(n => `<li class="note k-${n.kind}${n.turn === freshTurn ? ' fresh' : ''}">${noteEditing === n.id
       ? `<form data-note-save="${esc(n.id)}"><label class="vh" for="ned">Correct this note</label><textarea id="ned" maxlength="240">${esc(n.text)}</textarea><p class="msg err" data-note-error role="alert" hidden></p><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn sm ghost" type="button" data-note-cancel>Cancel</button><button class="btn sm ghost" type="button" data-note-remove="${esc(n.id)}">Remove</button></div></form>`
       : `<span class="tag">${NOTE_KIND[n.kind] || ''}${n.edited ? ' · corrected by you' : ''}</span><p>${esc(n.text)}</p><div class="note-acts">${S.messages[n.source]?.role === 'user' ? `<button type="button" data-src="${n.source}">See where</button>` : ''}<button type="button" data-note-edit="${esc(n.id)}" ${sending ? 'disabled' : ''}>Correct</button></div>`}</li>`).join('')}</ul></section>`;
   }).join('');
@@ -535,23 +542,23 @@ function renderInterview() {
       </div>`
     : `<div class="iv-ready is-early">
         <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
-        <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my workspace now</button>
+        <button class="iv-create iv-magic" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
       <p class="iv-ready-t">Add what was missing, then update your plan. ${Voice.NAME} keeps your draft until then.</p>
-      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">✏️</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : `<p class="msg">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</p>`)
     : early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
       <p class="iv-ready-t">${finished ? 'All set. Your workspace is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
-      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
   const hello = `<div class="iv-hello">
       ${WELCOME_RODO}
       <p class="iv-hi">Hi${name ? ` ${esc(name)}` : ''}, I’m ${Voice.NAME}.</p>
-      <h1 class="iv-q">${ENTRY[entryMode].q}</h1>
-      <p class="iv-sub">${ENTRY[entryMode].sub}</p>
+      <h1 class="iv-q${entry().own ? ' iv-q-own' : ''}">${esc(entry().q)}</h1>
+      <p class="iv-sub">${esc(entry().sub)}</p>
     </div>`;
   const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : 'Message Rodo';
   // Quick replies sit above the message box, like suggestion chips. Hidden once the plan is ready.
@@ -579,6 +586,8 @@ function renderInterview() {
           <label for="answer" class="vh">Your answer</label>
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your workspace from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
+            <button class="rz-btn rz-plus" id="attach" type="button" aria-label="Add a file: text or CSV" ${canType ? '' : 'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <input type="file" id="attach-file" accept=".txt,.csv,.tsv,.md,text/plain,text/csv" hidden>
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
             ${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
@@ -586,7 +595,7 @@ function renderInterview() {
             <span class="rec-lock" id="rec-lock" aria-hidden="true">${LOCK_OPEN}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span>` : ''}
           </div>
           ${canVoice && !answered ? `<p class="rz-note">Hold the mic to talk. Your phone’s speech service (Apple or Google) turns it into text; only the text is sent.</p>` : ''}
-          ${helpOpen && welcome ? `<p class="iv-tip">${ENTRY[entryMode].tip}</p>` : ''}
+          ${helpOpen && welcome ? `<p class="iv-tip">${entry().tip}</p>` : ''}
         </form>
       </div>
     </section>
@@ -626,6 +635,16 @@ function bindInterview() {
   $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
   $('check-answer')?.addEventListener('click', checkSavedAnswer);
+  // + : a text or CSV file. Its words go into the message box (as on the iPhone), to read and send as the answer.
+  $('attach')?.addEventListener('click', () => $('attach-file').click());
+  $('attach-file')?.addEventListener('change', async e => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 200000) { showErr('That file is too large. Copy the part that matters into the message instead.'); return; }
+    const text = (await f.text()).trim().slice(0, 3000 - answerDraft.length - 2);
+    const a = $('answer'); a.value = answerDraft.trim() ? `${answerDraft.trim()}\n\n${text}` : text;
+    a.dispatchEvent(new Event('input')); a.focus();
+  });
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
   // Past one line the text takes the full width and the buttons move to a row underneath (like ChatGPT).
   const rz = answer.closest('.rz');
@@ -661,14 +680,14 @@ function bindInterview() {
   $('map-close').addEventListener('click', () => { notesClosedByOwner = true; mapPanel = false; releaseMapFocus(); syncMapFocus(false); renderInterview(); });
   $('help-start')?.addEventListener('click', () => {
     helpOpen = true;
-    if (!answerDraft.trim()) answerDraft = ENTRY[entryMode].starter;
+    if (!answerDraft.trim()) answerDraft = entry().starter;
     renderInterview();
     const a = $('answer'); a.focus(); a.setSelectionRange(a.value.length, a.value.length);
   });
   $('entry-switch')?.addEventListener('click', () => {
-    const starter = ENTRY[entryMode].starter;
+    const starter = entry().starter;
     entryMode = entryMode === 'story' ? 'change' : 'story';
-    if (answerDraft === starter) answerDraft = helpOpen ? ENTRY[entryMode].starter : '';
+    if (answerDraft === starter) answerDraft = helpOpen ? entry().starter : '';
     renderInterview();
     $('answer')?.focus();
   });

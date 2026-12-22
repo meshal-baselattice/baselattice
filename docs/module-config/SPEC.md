@@ -106,7 +106,7 @@ from it.
 | `email`, `phone` | string | | text today; new as kinds so renderers use the right keyboard and link |
 | `image` | file id (an uploaded image) | `maxCount` (1–5) | yes in made modules, one photo (`img-…` id; `POST /api/ws/made/image`, `GET /api/ws/made/image/:id`), 19 Dec 2026; `maxCount` later |
 | `file` | `{ id, name, size, type }` (`doc-…` id) | | yes in made modules, 19 Dec 2026: any kind of file up to 3 MB, kept in 300 KB parts (`POST /api/ws/made/file` with the bytes and an `X-File-Name` header, `GET /api/ws/made/file/:id`; PDFs and photos open in place, anything else downloads) |
-| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns); at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table |
+| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns and the record's own typed number and money fields); `rows_from`: a `ref` column whose list fills a new record's rows; at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table; `rows_from` and row formulas on record fields 22 Dec 2026 |
 
 Every field also has `key`, `label`, `required` (default false) and optional `help` (≤ 140
 characters).
@@ -117,8 +117,22 @@ chosen linked record on save (the product's price into an invoice); the owner ca
 `number` or `money` field may have `formula`: the server works it out on every save from the same
 list's other number and money fields with `+ - * /` and brackets (`pairs * price - discount`); empty
 values count as 0, and it stays empty when every value it uses is empty. Formulas are parsed, never
-evaluated as code, and may not use other formula fields. `POST /api/ws/made/compute` returns what a
-save would fill in and work out, so forms can show it before saving; renderers never compute it.
+evaluated as code, and may use another formula field only when it comes earlier in the list (a row's
+quantity, then its cost), so they never go round in a circle. `POST /api/ws/made/compute` returns what a
+save would fill in and work out, so forms can show it as the owner types; renderers never compute it.
+
+**The same items on every record (22 Dec 2026, made modules).** A row formula of a `lines` field may
+also use the record's own `number` and `money` fields that are typed, not worked out: a shopping list
+holds the people to serve once, and each row works out `per_person * people`. A row's own column wins
+over a record field of the same key. A `lines` field may have `rows_from: "<ref column>"`: a new record
+with no rows starts with one row for each record of the list that column links to (in that list's
+order, not deleted, live records only for live modules), and each row then fills from it. Every
+ingredient is on a new shopping list, every step on a checklist, every product on a stock count; the
+owner types only what changes and removes what they do not need. The server applies it when a record
+is added with no rows (so an older app gets the rows on save), and `POST /api/ws/made/compute` with
+`fresh: true` returns those rows worked out, with the number a numbered field will be given, so a new
+form can show them at once. A renderer that does not know `rows_from` keeps working: it shows one
+empty row as before.
 
 **Required fields and old records.** `required` applies when a record is added or edited. Records
 saved before a field became required stay valid. The manifest reports how many are missing it, and
@@ -214,6 +228,63 @@ Nothing here sends or calls by itself: the phone's own apps do it, and the owner
   - never re-adds someone already in the list (10a).
   - Sending or calling by Rodo himself is not built: it needs WhatsApp's paid business service or a
     phone-call service (13a), and laws on calling hours, consent and do-not-call lists.
+
+## 5d. A record's story (22 Dec 2026, made modules)
+
+A record is more than its fields. A client, a product or a member of a gold-loan scheme has a story: what
+links to it, what was said about it in Rodo's chat, the notes and links the owner keeps on it (an Instagram
+post about a product, a WhatsApp message from a client), and when it was added, imported or changed. Every
+record in a module Rodo made has one. The server works it out; Rodo does not design it, and no module needs
+anything new to have it.
+
+```
+GET  /api/ws/made/r/:id/story              → { story: { id, title, items: [...] } }
+POST /api/ws/made/r/:id/note  { text }     → { record }
+POST /api/ws/made/r/:id/note/:nid/delete   → { record }
+```
+
+- **Items**, newest first, at most 80. Each has `kind` and `at` (ISO time, may be null):
+  - `link`: another record that points to this one: a `ref` field, a `ref` column of a `lines`
+    field, or a copy (5c) made from it or that it was made from. `title`, `list` (the other list's
+    name), `field` (the field's label, or `Made from` / `Copied to`), `open: { app, entity, id }`.
+    Preview and read-only records never link to real ones.
+  - `chat`: a message in Rodo's chat that used the record (one of the reply's sources) or names its
+    title as a whole word (titles of 3 or more characters). `who` (`You` or `Rodo`), `text` (an
+    excerpt of at most 220 characters). The latest 20 such messages.
+  - `note`: a note the owner added. `id`, `text` (up to 2,000 characters; links stay as typed).
+  - `event`: `text` is `Added`, `Imported from <file>`, `Updated from <file>` (an import that was not
+    undone) or `Changed` (the fields were last saved then).
+- **Notes** are kept on the record as `story_notes: [{ id, at, text }]` (at most 100), so they come
+  with the record wherever it goes (the record lists, an export). Adding or removing one changes the
+  record's `revision`, not its fields; a record saved later keeps them. Read-only preview records take
+  no notes. Saving fields also stores `values_at`, the time of that change.
+- **Rodo** reads a record's latest five notes with its fields (`get_module_records`, which also
+  searches them), and the records a reply was built on are its sources, so the chat shows in their
+  stories.
+- **Renderers** show the story under a saved record's form: a box to add a note or paste a link,
+  then the items. A `link` opens that record; a `chat` opens Rodo's chat; a link in a note opens in
+  the browser, and a known site may be named ("Instagram post"). "Ask Rodo about <title>" starts a
+  chat message about the record. An item with a `kind` the renderer does not know is left out; the
+  rest still show.
+- Later, with the same shape: photos and files on a note, a `task` item for tasks about the record,
+  and Rodo writing a short summary of the story on request.
+
+## 5e. How a record opens, and sharing it (22 Dec 2026, made modules)
+
+- **`open`** on a list (an entity of a made module): `page` or `sheet`, chosen by Rodo. `page` opens a
+  record as a full page with room to work: a way back to the list, the title, the form, the action bar
+  kept in view with the total that adds the rows up, then the story. `sheet` opens it in a panel beside
+  the list (from the bottom on a phone). Rodo picks `page` for records with rows or more than about 8
+  fields (orders, invoices, shopping lists, recipes) and `sheet` for short ones (a contact, a payment).
+  Without it, or with a value the renderer does not know, the renderer decides the same way. A full
+  page follows the address (`#made?m=<module>&e=<list>&r=new` or `&r=<id>`), so Back returns to the
+  list; after a save the record stays open. The iPhone may present both as its own sheets.
+- **Share**: every saved record of every list can be shared as a PDF from a button beside its title.
+  The renderer draws it from the record as the server returned it (nothing is worked out): with the
+  list's `document` template when there is one, else the record's details, each `lines` field as a
+  table, and the totals that add rows up, under the business's logo or name, the list's name and the
+  date. A phone hands the file to its share sheet (WhatsApp, Mail…); a computer downloads it. Changes
+  not saved yet are saved first. Nothing is sent by itself.
 
 ## 6. Views and report blocks (closed list)
 

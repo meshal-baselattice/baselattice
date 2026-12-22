@@ -164,10 +164,254 @@
 .mf-lines { display: grid; gap: 8px; overflow-x: auto; }
 .mf-lines table { border-collapse: collapse; width: 100%; min-width: 420px; }
 .mf-lines th { text-align: left; font-size: 12px; font-weight: 600; padding: 4px 6px; }
-.mf-lines td { padding: 4px 6px; vertical-align: middle; }
+.mf-lines td { padding: 4px 6px; vertical-align: middle; border: 0; }
 .mf-lines td input, .mf-lines td select { width: 100%; min-width: 70px; }
 .mf-lines [data-mf-line-add] { justify-self: start; }
 .mf-doc-lines { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-family: system-ui, sans-serif; font-size: 13px; }
 .mf-doc-lines th { text-align: left; border-bottom: 1px solid #bbb; padding: 6px 8px; font-weight: 600; }
 .mf-doc-lines td { border-bottom: 1px solid #eee; padding: 6px 8px; }
 .mf-doc-lines .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Made by Rodo (AI): a thin magic border, a "New" label until the owner opens it, and the purpose typing
+   in word by word the first time (as on the iPhone). Still with Reduce Motion on. */
+.mf-tile.mf-ai { border: 1px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(122,15,46,.35), rgba(176,48,90,.3), rgba(109,74,232,.4)) border-box; }
+.mf-tile.mf-ai:hover, .mf-tile.mf-ai:focus-visible { background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, #7a0f2e, #b0305a, #6d4ae8) border-box; }
+.mf-tile-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mf-tile-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-new .mf-tile-top strong { background: linear-gradient(90deg, #b0305a, #8b3fd0 55%, #6d4ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mf-new-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #6d4ae8; background: rgba(109,74,232,.09); }
+.mf-new-tag i { width: 10px; height: 10px; background: linear-gradient(90deg, #b0305a, #6d4ae8); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; animation: mf-twinkle 2.4s ease-in-out infinite; }
+.mf-w { opacity: 0; filter: blur(3px); animation: mf-word .45s ease-out forwards; }
+@keyframes mf-word { to { opacity: 1; filter: none; } }
+@keyframes mf-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .mf-w { opacity: 1; filter: none; animation: none; } .mf-new-tag i { animation: none; } }
+
+/* Made for you, minimal (22 Dec 2026). */
+.mf-min { display: grid; gap: 20px; max-width: 760px; }
+.mf-min .mf-intro { display: grid; gap: 4px; }
+.mf-min .mf-intro h2 { margin: 0; font-size: clamp(26px, 3.4vw, 32px); font-weight: 600; letter-spacing: -.02em; }
+.mf-min .mf-sub { margin: 0; max-width: 62ch; font-size: 16px; line-height: 1.5; color: var(--mute); }
+.mf-min .mf-card { border: 1px solid transparent; border-radius: 18px; box-shadow: none; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(176,48,90,.3), rgba(109,74,232,.38)) border-box; }
+.mf-min .mf-card .mf-wide { min-height: 40px; background: transparent; border: 1px solid var(--line2); color: var(--ink); box-shadow: none; }
+.mf-min .mf-card .mf-wide:hover { background: var(--panel2); }
+.mf-min .mf-state { font-size: 12px; font-weight: 600; color: var(--mute); }
+.mf-min .mf-change { display: grid; gap: 6px; }
+.mf-min .mf-bar { display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 16px; border: 1px solid var(--line2); border-radius: 26px; background: var(--panel); box-shadow: 0 4px 18px -10px rgba(0,0,0,.2); }
+.mf-min .mf-bar:focus-within { border-color: var(--mute); }
+.mf-min .mf-bar textarea { flex: 1; min-height: 42px; max-height: 160px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 22px; resize: none; box-shadow: none; outline: 0; }
+.mf-min .mf-go { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--ink); color: var(--bg); cursor: pointer; }
+.mf-min .mf-go:disabled { opacity: .4; cursor: default; }
+.mf-min .mf-small { margin: 0; font-size: 12.5px; color: var(--faint); }
+.mf-min .mf-change .mf-small { margin-left: 16px; }
+.mf-min .mf-cannot { padding: 0; border: 0; background: none; }
+.mf-min .mf-cannot summary { cursor: pointer; font-size: 14px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.mf-min .mf-cannot[open] summary { margin-bottom: 8px; }
+
+/* Import a file into a list (22 Dec 2026): a plain card with the iPhone's import steps.
+   Choose a file, see the rows, import them, undo if needed. */
+.mf-imp{display:grid;gap:12px;margin:0 0 16px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.mf-imp-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mf-imp-h h3{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.mf-imp .mf-sub{margin:0;color:var(--mute);line-height:1.5}
+.mf-imp-said{margin:0;color:var(--ink);line-height:1.5}
+.mf-imp-count{margin:0;color:var(--mute)}
+.mf-imp-count b{color:var(--ink);font-weight:600}
+.mf-imp-pick{display:flex;align-items:center;justify-content:center;min-height:92px;border:1.5px dashed var(--line2);border-radius:14px;cursor:pointer;color:var(--ink);font-weight:600}
+.mf-imp-pick:hover{background:var(--panel2)}
+.mf-imp-pick.busy{cursor:progress;color:var(--mute)}
+.mf-imp-pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.mf-imp .ws-table-wrap{margin:0}
+.mf-imp-more summary{cursor:pointer;color:var(--mute);font-size:14px}
+.mf-imp-more summary:hover{color:var(--ink)}
+.mf-imp-map{display:grid;gap:8px;margin-top:10px}
+.mf-imp-map label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+.mf-imp-map small{color:var(--mute);font-weight:400}
+.mf-imp-map select{min-height:38px;width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
+.mf-imp-prob{display:grid;gap:4px;margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:14px}
+.mf-imp .ws-row{margin:0}
+.ws-ai-import{margin-top:10px}
+/* On a phone each row is a name, a short line under it, and its state. */
+.mf-imp-rows .mf-imp-m{display:none}
+@media (max-width:600px){
+  .mf-imp-rows thead{display:none}
+  .mf-imp-rows,.mf-imp-rows tbody{display:block}
+  .mf-imp-rows tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:11px 14px;border-bottom:1px solid var(--line)}
+  .mf-imp-rows tr:last-child{border-bottom:0}
+  .mf-imp-rows td{display:none;padding:0;border:0}
+  .mf-imp-rows td:first-child{display:block;grid-column:1;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mf-imp-rows td.mf-imp-m{display:block;grid-column:1;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mf-imp-rows td:last-child{display:block;grid-column:2;grid-row:1 / span 2;align-self:center}
+  .mf-imp-map label{grid-template-columns:1fr}
+}
+
+/* Rows that read as tappable (22 Dec 2026): a quiet chevron that moves on hover; on phones each row is a
+   name with a short line under it. */
+.mf-rows .mf-meta { display: none; }
+.mf-rows .mf-chev { width: 36px; padding-left: 0; text-align: right; color: var(--faint); }
+.mf-rows .mf-chev svg { display: inline-block; vertical-align: middle; transition: transform .2s ease; }
+.mf-rows tbody tr:hover .mf-chev, .mf-rows tbody tr:focus-visible .mf-chev { color: var(--ink); }
+.mf-rows tbody tr:hover .mf-chev svg { transform: translateX(3px); }
+.mf-rows tbody td:first-child { font-weight: 550; color: var(--ink); }
+.mf-rows tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 600px) {
+  .mf-rows { min-width: 0; }
+  .mf-rows thead { display: none; }
+  .mf-rows, .mf-rows tbody { display: block; }
+  .mf-rows tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name st go" "meta st go"; column-gap: 10px; row-gap: 2px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .mf-rows tbody tr:last-child { border-bottom: 0; }
+  .mf-rows td { display: none; padding: 0; border: 0; }
+  .mf-rows td:first-child { display: block; grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mf-rows td.mf-meta { display: block; grid-area: meta; overflow: hidden; font-size: 13px; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
+  .mf-rows td.mf-st { display: block; grid-area: st; }
+  .mf-rows td.mf-chev { display: block; grid-area: go; width: auto; }
+}
+/* A record opens in a panel over its list (22 Dec 2026): on the right on a computer, from the bottom on a phone. */
+.mf-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(17,17,19,.32); animation: mf-fade .2s ease both; }
+.mf-sheet { position: fixed; z-index: 81; top: 12px; right: 12px; bottom: 12px; width: min(520px, calc(100vw - 24px)); overflow-y: auto; overscroll-behavior: contain; padding: 22px 22px 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); box-shadow: 0 30px 80px -24px rgba(0,0,0,.4); animation: mf-in .3s cubic-bezier(.2,.8,.2,1) both; }
+.mf-sheet .mf-form { padding: 0; border: 0; border-radius: 0; background: none; }
+.mf-sheet .mf-form h3 { margin: 2px 48px 4px 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.mf-sheet-x { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--ink); cursor: pointer; }
+.mf-sheet-x:hover { background: var(--line); }
+/* In the sheet the ✕ already closes without saving, so Save is the one button there. */
+.mf-sheet .mf-acts .ws-btn.ghost[data-mf="cancel"] { display: none; }
+.mf-sheet .mf-acts .ws-btn.primary { min-width: 128px; }
+@keyframes mf-in { from { opacity: 0; transform: translateX(28px); } }
+@keyframes mf-up { from { opacity: .6; transform: translateY(40px); } }
+@keyframes mf-fade { from { opacity: 0; } }
+@media (max-width: 600px) {
+  .mf-sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 92dvh; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; animation-name: mf-up; }
+}
+@media (prefers-reduced-motion: reduce) { .mf-sheet, .mf-scrim { animation: none; } }
+
+/* A record's story (SPEC 5d): under the form in the record panel, newest first. Quiet: hairlines, small icons, no colour. */
+.mf-story { display: grid; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.mf-story-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.mf-story-head h4 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+.ws .mf-story-ask, .ws .mf-story-ask:hover { min-height: 36px; padding: 0 14px 0 12px; font-size: 13.5px; gap: 6px; }
+.ws .mf-story-ask .mg-ico { flex-basis: 14px; width: 14px; height: 14px; }
+.mf-note { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 14px; border: 1px solid var(--line2); border-radius: 999px; background: var(--bg); }
+.mf-note:focus-within { border-color: var(--mute); }
+.ws .mf-note input { flex: 1; min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; outline: none; box-shadow: none; }
+.ws .mf-note .ws-btn { min-height: 36px; border-radius: 999px; }
+.mf-story-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.mf-si { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
+.mf-si + .mf-si { border-top: 1px solid var(--line); }
+.mf-si-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--panel2); color: var(--mute); }
+.mf-si-b { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--ink); text-decoration: none; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.mf-si-b small { font-size: 12px; color: var(--faint); }
+a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.mf-si.k-chat .mf-si-b > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--mute); }
+.mf-si.k-chat .mf-si-b > span b { color: var(--ink); font-weight: 600; }
+.mf-si.k-event .mf-si-b > span { color: var(--mute); }
+.mf-si-link { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.mf-si-x { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; opacity: .7; }
+.mf-si-x:hover, .mf-si-x:focus-visible { background: var(--panel2); color: var(--ink); opacity: 1; }
+.mf-si-x svg { width: 14px; height: 14px; }
+.mf-story-empty { margin: 0; }
+.mf-sheet:focus { outline: none; }
+
+/* Rodo paints a module in while he makes it (22 Dec 2026): on Modules and in the chat under the request.
+   The edge turns, a light passes over, and the lines fill as he works; then it becomes the module itself. */
+@property --mf-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.mf-tile.mf-paint { position: relative; overflow: hidden; border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--mf-a), #7a0f2e, #b0305a, #6d4ae8, #b0305a, #7a0f2e) border-box; animation: mf-spin 3.2s linear infinite; }
+@keyframes mf-spin { to { --mf-a: 360deg; } }
+.mf-tile.mf-paint::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-100%); animation: mf-sheen 2.6s ease-in-out infinite; pointer-events: none; }
+@keyframes mf-sheen { to { transform: translateX(100%); } }
+.mf-tile .mf-paint-ic { color: #fff; background: conic-gradient(from 210deg, #7a0f2e, #b0305a, #6d4ae8, #7a0f2e); animation: mf-breathe 2.2s ease-in-out infinite; }
+@keyframes mf-breathe { 50% { transform: scale(1.07); } }
+.mf-paint .mf-tile-top strong { background: linear-gradient(90deg, #b0305a, #8b3fd0 55%, #6d4ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mf-paint-lines { display: grid; gap: 7px; margin: 6px 0 2px; }
+.mf-paint-lines i { position: relative; display: block; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.mf-paint-lines i::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--p, 8%); border-radius: inherit; background: linear-gradient(90deg, #7a0f2e, #b0305a 50%, #6d4ae8); transition: width .9s ease; }
+.mf-paint-lines i:nth-child(2) { width: 72%; }
+.mf-paint-lines i:nth-child(2)::before { width: calc(var(--p, 8%) * .85); }
+.mf-tile-txt small.mf-paint-step { color: var(--mute); }
+/* Create a module: the last tile; it puts "Make a module for …" in the message bar. */
+.mf-tile.mf-create { font: inherit; text-align: left; cursor: pointer; border: 1.5px dashed var(--line2); background: transparent; }
+.mf-tile.mf-create:hover, .mf-tile.mf-create:focus-visible { border-style: solid; border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; }
+.mf-tile .mf-create-ic { color: #fff; background: linear-gradient(135deg, #7a0f2e, #b0305a 50%, #6d4ae8); }
+/* In Rodo's chat: one tile under the request, and the import under the message that offered it. */
+.mf-chat-tiles { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-top: 10px; }
+.mf-paint-fail { margin-top: 8px; display: grid; gap: 8px; justify-items: start; }
+.ws-ai-paint:empty, .ws-ai-imp:empty { display: none; }
+.ws-ai-imp .mf-imp { margin-top: 10px; }
+.ws-ai-act .ws-ai-req-d { margin: 6px 0 0; color: var(--mute); font-size: 14px; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .mf-tile.mf-paint, .mf-tile.mf-paint::after, .mf-tile .mf-paint-ic { animation: none; } .mf-paint-lines i::before { transition: none; } }
+
+/* Lines worked out as the owner types (22 Dec 2026): a copied value is a readable hint in its box until the owner
+   types their own; a worked-out cell reads as a figure, not an empty box. */
+.ws .mf-field .mf-lines td input::placeholder { color: var(--mute); opacity: 1; }
+.ws .mf-field .mf-lines td input[data-calc] { background: transparent; border-color: transparent; box-shadow: none; padding-left: 2px; padding-right: 2px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); cursor: default; }
+.mf-lines-from { margin: 0; }
+/* A form with rows gets room for them on a computer; on a phone each row is a small card, nothing scrolls sideways. */
+.mf-sheet:has(.mf-lines) { width: min(880px, calc(100vw - 24px)); }
+.mf-fields > .mf-field-lines { grid-column: 1 / -1; }
+.mf-lines td:first-child { min-width: 150px; }
+@media (max-width: 600px) {
+  .mf-sheet:has(.mf-lines) { width: auto; }
+  .mf-lines { overflow: visible; }
+  .mf-lines table, .mf-lines tbody { display: block; width: 100%; min-width: 0; }
+  .mf-lines thead { display: none; }
+  .mf-lines tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .mf-lines td { display: block; min-width: 0; padding: 0; }
+  .mf-lines td:first-child { grid-column: 1 / -1; min-width: 0; padding-right: 52px; }
+  .mf-lines td[data-label]::before { content: attr(data-label); display: block; margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--mute); }
+  .mf-lines td:last-child { position: absolute; top: 35px; right: 0; width: auto; }
+  .mf-lines td input, .mf-lines td select { min-width: 0; }
+}
+
+/* Modern and minimal forms (22 Dec 2026): soft boxes without borders until used, no "(optional)" notes, a figure
+   the server works out reads as a figure, an empty date says what to do. */
+.ws .mf-field input:not([type=checkbox]):not([type=radio]), .ws .mf-field select, .ws .mf-field textarea { min-height: 46px; border-radius: 12px; border: 1px solid transparent; background: var(--panel2); transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.ws .mf-field input:not([readonly]):not([type=checkbox]):hover, .ws .mf-field select:hover, .ws .mf-field textarea:hover { border-color: var(--line2); }
+.ws .mf-field input:not([readonly]):focus, .ws .mf-field select:focus, .ws .mf-field textarea:focus { border-color: var(--ink); background: var(--panel); box-shadow: 0 0 0 4px var(--line); }
+.mf-field label { font-size: 13px; font-weight: 600; color: var(--mute); }
+.ws .mf-field.mf-figure input[readonly]:not([type=checkbox]) { min-height: 0; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; font-size: 22px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; cursor: default; }
+.ws .mf-field.mf-figure input[readonly]::placeholder { font-size: 15px; font-weight: 400; color: var(--faint); }
+.mf-date { position: relative; display: block; }
+.mf-date[data-empty]::before { content: attr(data-ph); position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; font-size: 16px; }
+.ws .mf-date[data-empty] input:not(:focus) { color: transparent; }
+.ws .mf-date[data-empty] input:not(:focus)::-webkit-datetime-edit { color: transparent; }
+/* Rows: a soft box is a value to type, a bold one the server worked out. */
+.ws .mf-field .mf-lines td input:not([data-calc]), .ws .mf-field .mf-lines td select { min-height: 40px; padding: 8px 10px; font-size: 15px; }
+.mf-lines th { color: var(--mute); }
+.mf-lines tbody tr + tr td { border-top: 1px solid var(--line); }
+@media (max-width: 600px) { .mf-lines tbody tr + tr td { border-top: 0; } }
+
+.mf-line-add { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; }
+.mf-line-add span { font-size: 18px; line-height: 1; }
+.mf-line-add:hover { background: var(--panel2); color: var(--ink); }
+.mf-line-del { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; }
+.mf-line-del:hover { background: var(--panel2); color: var(--ink); }
+.mf-lines td:last-child { width: 40px; }
+
+/* A record on a full page (open "page"): the way back, a large title, the form with room, and Save kept in reach. */
+.mf-recpage { max-width: 980px; }
+.mf-back { display: inline-flex; align-items: center; gap: 2px; margin: 0 0 10px -6px; padding: 6px 10px 6px 4px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
+.mf-back:hover { background: var(--panel2); color: var(--ink); }
+.mf-recpage .mf-form { padding: 28px 28px 0; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); gap: 18px; }
+.mf-recpage .mf-form h3 { margin: 0 0 4px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+.mf-recpage .mf-acts { position: sticky; bottom: 0; z-index: 2; margin: 0 -28px; padding: 14px 28px 18px; border-top: 1px solid var(--line); border-radius: 0 0 24px 24px; background: var(--panel); }
+.mf-recpage .mf-acts .ws-btn.primary { min-width: 140px; }
+.mf-recpage .mf-del { margin-left: 4px; }
+.mf-acts-sum { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.mf-acts-sum span { font-size: 12px; font-weight: 600; color: var(--mute); }
+.mf-acts-sum strong { font-size: 20px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.mf-recpage .mf-story { margin-top: 28px; }
+@media (max-width: 899px) { .mf-recpage .mf-acts { bottom: calc(64px + env(safe-area-inset-bottom)); border-radius: 0; box-shadow: 0 calc(64px + env(safe-area-inset-bottom)) 0 0 var(--bg); } }
+@media (max-width: 600px) {
+  .mf-recpage .mf-form { padding: 20px 16px 0; border-radius: 20px; }
+  .mf-recpage .mf-form h3 { font-size: 24px; }
+  .mf-recpage .mf-acts { margin: 0 -16px; padding: 12px 16px; }
+  .mf-recpage .mf-acts .ws-btn.ghost[data-mf="cancel"] { display: none; }
+  .mf-recpage .mf-acts .ws-btn.primary { min-width: 120px; }
+}
+
+/* A record's title and its Share button (22 Dec 2026): every saved record can go out as a PDF. */
+.mf-form-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mf-form-head h3 { min-width: 0; overflow-wrap: anywhere; }
+.mf-sheet .mf-form-head { padding-right: 44px; }
+.mf-sheet .mf-form-head h3 { margin-right: 0; }
+.mf-share { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 13px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mf-share[aria-busy] { opacity: .6; pointer-events: none; }
+.mf-recpage .mf-share { margin-top: 6px; }

@@ -300,6 +300,8 @@ export function installAdminRoutes({ app }) {
       max_sessions: Math.min(20, Math.max(1, Number(b.max_sessions) || 1)),
       expires_at: new Date(Date.now() + days * 864e5).toISOString(), request_id: requestId,
       email: to || null, theme,
+      // Rodo greets them by name and starts the interview from what they do (onboarding.js), instead of asking it.
+      ...(name && { name }), ...(clean(b.about, 200) && { about: clean(b.about, 200) }),
     };
     const result = r ? await store.inviteRequest(requestId, details) : { invite: await store.createInvite(details), created: true };
     if (!result.invite) return res.status(409).json({ error: 'That request has changed. Refresh the requests list before inviting.' });

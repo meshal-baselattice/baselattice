@@ -962,6 +962,7 @@ function newClientSheet(trigger) {
       <div class="inv-head"><h2 id="dialog-title">New client</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
       <p class="nc-sub">Rodo will interview them and write their plan.</p>
       <label class="nc-f"><span>Business name</span><input id="nc-label" required maxlength="120" placeholder="For example, Sara Bakes" autocomplete="off"></label>
+      <label class="nc-f"><span>What they do</span><input id="nc-about" maxlength="200" placeholder="Optional: Rodo starts the interview from it" autocomplete="off"></label>
       <label class="nc-f"><span>Their first name</span><input id="nc-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
       <label class="nc-f"><span>Their email</span><input id="nc-email" type="email" maxlength="200" placeholder="Optional: we email the link for you" autocomplete="off"></label>
       <details class="nc-more"><summary>More options</summary>
@@ -974,7 +975,7 @@ function newClientSheet(trigger) {
   $('nc-label').focus();
   $('nc-form').addEventListener('submit', e => {
     e.preventDefault();
-    const body = { label: $('nc-label').value.trim(), name: $('nc-name').value.trim(), email: $('nc-email').value.trim(), theme: $('nc-theme').value, budget_usd: $('nc-budget').value, expires_days: $('nc-days').value };
+    const body = { label: $('nc-label').value.trim(), about: $('nc-about').value.trim(), name: $('nc-name').value.trim(), email: $('nc-email').value.trim(), theme: $('nc-theme').value, budget_usd: $('nc-budget').value, expires_days: $('nc-days').value };
     const go = e.currentTarget.querySelector('.nc-go');
     go.textContent = 'Creating…';
     action('new-client', () => $('nc-form'), () => createInvite(body), inviteResult, 'Creating invite…')

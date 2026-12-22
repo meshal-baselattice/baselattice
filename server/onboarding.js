@@ -8,7 +8,7 @@ import { sessionIdFor, randomToken } from './store.js';
 import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
-import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
 import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
@@ -277,6 +277,23 @@ function planChanges(a, b, fromVersion) {
   return { from: fromVersion, parts: PLAN_PARTS.filter(([k]) => !same(k)).map(([, label]) => label), newGuesses: (b?.assumptions || []).filter(x => !before.has(x)), dropped: (a?.assumptions || []).filter(x => !(b?.assumptions || []).includes(x)).length };
 }
 
+/* The first question when Rodo already knows what the business does: the AI writes it, in a few seconds at
+   most; otherwise (or when it cannot) Rodo asks about the customers. Always "Hi …, I'm Rodo." first. */
+const OPENER_MS = 8000;
+async function openerFor(s, { name, business, about }) {
+  let timer;
+  try {
+    const out = await Promise.race([
+      assistantCall({ pilotId: s.id, purpose: 'interview_opener', system: OPENER_SYSTEM, schema: OPENER_SCHEMA,
+        messages: [{ role: 'user', content: `Business name: ${clean(business, 120) || '(not given)'}\nWhat Rodo was told about the business:\n${about}` }],
+        mock: () => ({ question: knownQuestion(business) }) }),
+      new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('The opening question took too long.')), OPENER_MS); }),
+    ]);
+    return openerText({ name, business }, out?.question);
+  } catch (err) { console.error('Interview opener failed:', err?.message || err); return openerText({ name, business }); }
+  finally { clearTimeout(timer); }
+}
+
 export function installOnboardingRoutes({ app }) {
   installRodoThemeRoutes({ app });
   /* Look at an invitation without using it, so the start page can greet the owner or explain a problem.
@@ -299,8 +316,10 @@ export function installOnboardingRoutes({ app }) {
     if (inviteState(inv) !== 'ok') return bad();
     if (!(await store.useInvite(code))) return bad('used');
     const token = randomToken();
-    // An invite made from an access request carries the business name the owner gave us.
-    const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120) : '';
+    // An invite made from an access request carries the business name the owner gave us; one the team made
+    // (New client) is named after the business ("TEST – " marks a student's practice business).
+    const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120)
+      : clean(String(inv.label || '').replace(/^TEST\s*[–-]\s*/, ''), 120).replace(/^Invite$/, '');
     await store.createSession(token, code, known || null);
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
     res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
@@ -472,11 +491,17 @@ export function installOnboardingRoutes({ app }) {
   app.post('/api/session/consent', needSession, wrap(async (req, res) => {
     if (req.body?.agree !== true) return res.status(400).json({ error: 'Please agree to continue.' });
     if (req.s.status === 'consent') {
-      const moved = await store.updateSession(req.s.id, { status: 'interview', consent_at: new Date().toISOString() }, [{ attr: 'status', ne: 'interview' }]);
+      // What Rodo knows before his first question: the owner's name and business, and what the business does
+      // (the team's note on the invite, or the sector and note of the owner's access request). He keeps it in
+      // mind for the whole interview (session.about), and does not ask what the business does.
+      const inv = req.s.invite_code ? await store.getInvite(req.s.invite_code).catch(() => null) : null;
+      const r = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
+      const sector = /^other$/i.test(String(r?.sector || '').trim()) ? '' : r?.sector;
+      const about = clean([inv?.about, sector && `Sector: ${sector}`, r?.note && `In the owner's words: ${r.note}`].filter(Boolean).join('\n'), 1200);
+      const moved = await store.updateSession(req.s.id, { status: 'interview', consent_at: new Date().toISOString(), ...(about && { about }) }, [{ attr: 'status', ne: 'interview' }]);
       if (moved) {
-        const inv = req.s.invite_code ? await store.getInvite(req.s.invite_code).catch(() => null) : null;
-        const r = inv?.request_id ? await store.getRequest(inv.request_id).catch(() => null) : null;
-        const opener = firstQuestion({ name: r?.name || inv?.name, sector: r?.sector, business: r?.business || req.s.business_name || '' });
+        const who = { name: r?.name || inv?.name, business: r?.business || req.s.business_name || '' };
+        const opener = about ? await openerFor(req.s, { ...who, about }) : firstQuestion(who);
         await store.addMessage(req.s.id, 'assistant', opener || FIRST_QUESTION, 'offer');
       }
     }
