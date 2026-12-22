@@ -106,7 +106,7 @@ from it.
 | `email`, `phone` | string | | text today; new as kinds so renderers use the right keyboard and link |
 | `image` | file id (an uploaded image) | `maxCount` (1–5) | yes in made modules, one photo (`img-…` id; `POST /api/ws/made/image`, `GET /api/ws/made/image/:id`), 19 Dec 2026; `maxCount` later |
 | `file` | `{ id, name, size, type }` (`doc-…` id) | | yes in made modules, 19 Dec 2026: any kind of file up to 3 MB, kept in 300 KB parts (`POST /api/ws/made/file` with the bytes and an `X-File-Name` header, `GET /api/ws/made/file/:id`; PDFs and photos open in place, anything else downloads) |
-| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns); at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table |
+| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns and the record's own typed number and money fields); `rows_from`: a `ref` column whose list fills a new record's rows; at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table; `rows_from` and row formulas on record fields 22 Dec 2026 |
 
 Every field also has `key`, `label`, `required` (default false) and optional `help` (≤ 140
 characters).
@@ -117,8 +117,22 @@ chosen linked record on save (the product's price into an invoice); the owner ca
 `number` or `money` field may have `formula`: the server works it out on every save from the same
 list's other number and money fields with `+ - * /` and brackets (`pairs * price - discount`); empty
 values count as 0, and it stays empty when every value it uses is empty. Formulas are parsed, never
-evaluated as code, and may not use other formula fields. `POST /api/ws/made/compute` returns what a
-save would fill in and work out, so forms can show it before saving; renderers never compute it.
+evaluated as code, and may use another formula field only when it comes earlier in the list (a row's
+quantity, then its cost), so they never go round in a circle. `POST /api/ws/made/compute` returns what a
+save would fill in and work out, so forms can show it as the owner types; renderers never compute it.
+
+**The same items on every record (22 Dec 2026, made modules).** A row formula of a `lines` field may
+also use the record's own `number` and `money` fields that are typed, not worked out: a shopping list
+holds the people to serve once, and each row works out `per_person * people`. A row's own column wins
+over a record field of the same key. A `lines` field may have `rows_from: "<ref column>"`: a new record
+with no rows starts with one row for each record of the list that column links to (in that list's
+order, not deleted, live records only for live modules), and each row then fills from it. Every
+ingredient is on a new shopping list, every step on a checklist, every product on a stock count; the
+owner types only what changes and removes what they do not need. The server applies it when a record
+is added with no rows (so an older app gets the rows on save), and `POST /api/ws/made/compute` with
+`fresh: true` returns those rows worked out, with the number a numbered field will be given, so a new
+form can show them at once. A renderer that does not know `rows_from` keeps working: it shows one
+empty row as before.
 
 **Required fields and old records.** `required` applies when a record is added or edited. Records
 saved before a field became required stay valid. The manifest reports how many are missing it, and
@@ -254,6 +268,23 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   rest still show.
 - Later, with the same shape: photos and files on a note, a `task` item for tasks about the record,
   and Rodo writing a short summary of the story on request.
+
+## 5e. How a record opens, and sharing it (22 Dec 2026, made modules)
+
+- **`open`** on a list (an entity of a made module): `page` or `sheet`, chosen by Rodo. `page` opens a
+  record as a full page with room to work: a way back to the list, the title, the form, the action bar
+  kept in view with the total that adds the rows up, then the story. `sheet` opens it in a panel beside
+  the list (from the bottom on a phone). Rodo picks `page` for records with rows or more than about 8
+  fields (orders, invoices, shopping lists, recipes) and `sheet` for short ones (a contact, a payment).
+  Without it, or with a value the renderer does not know, the renderer decides the same way. A full
+  page follows the address (`#made?m=<module>&e=<list>&r=new` or `&r=<id>`), so Back returns to the
+  list; after a save the record stays open. The iPhone may present both as its own sheets.
+- **Share**: every saved record of every list can be shared as a PDF from a button beside its title.
+  The renderer draws it from the record as the server returned it (nothing is worked out): with the
+  list's `document` template when there is one, else the record's details, each `lines` field as a
+  table, and the totals that add rows up, under the business's logo or name, the list's name and the
+  date. A phone hands the file to its share sheet (WhatsApp, Mail…); a computer downloads it. Changes
+  not saved yet are saved first. Nothing is sent by itself.
 
 ## 6. Views and report blocks (closed list)
 
