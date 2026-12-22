@@ -136,7 +136,7 @@ export function interviewTurn(session, history, map) {
   const messages = [
     ...history.map(m => ({ role: m.role, content: m.content })),
     // Mid-conversation system message: current map state, appended last so the cached prefix stays intact.
-    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
+    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.about ? `What Rodo was told about the business before the interview (build on it; never ask what the business does): ${session.about}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
   ];
   return callClaude({ session, purpose: 'interview', system: INTERVIEW_SYSTEM, schema: INTERVIEW_SCHEMA, messages, mock: () => mockInterview(history, map) });
 }

@@ -375,6 +375,13 @@ async function mockReply(text, records, file, executeTool) {
     const reqs = [['module', 'Consignment stock at each shop', 'Sent, sold, returned and damaged per shop; balance worked out, never typed.'], ['workflow', 'Month-end settlement from the sales report', 'Sold quantity becomes an invoice; returns go back to stock or damaged.'], ['report', 'Stock value at shops, by shop and brand', ''], ['question', 'Which hypermarket has not sent its report?', ''], ['file', 'Supplier price list in AED', 'Bills stay in AED; stock cost is turned into QAR when goods arrive.'], ['access', 'Drivers see shops and stock, not cost or profit', '']];
     return { message: `(Test mode) I've drafted ${reqs.length} requirements. Let's check them one at a time.`, actions: reqs.map(([kind, title, details]) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind, title, details }) })) };
   }
+  // Test mode: one module request ("I need a module for my shopping list"), so Add → Rodo makes it, with the tile
+  // painting in, can be tried without live AI.
+  const want = !file && t.match(/\b(?:make|create|build|need|want)\b[^.?!]*?\bmodule\b(?:\s+(?:for|to|that|of|with))?\s*([^.?!]*)/i);
+  if (want) {
+    const what = (want[1] || 'my list').replace(/^(?:my|a|an|the)\s+/i, '').trim().slice(0, 60) || 'my list';
+    return { message: `(Test mode) I'll make a ${what} module. Tap Add and I'll make it now. It's ready in Modules in about a minute.`, actions: [{ op: 'add', type: 'requirement', id: '', summary: `Make ${what} module`, fields_json: JSON.stringify({ kind: 'module', title: `Make ${what}`, details: `Keeps ${what}, with the fields it needs. You can change them later.` }) }] };
+  }
   // "add a product: Vanilla cake" (also customer, supplier, contract) suggests a record of a ready-made list,
   // so the chat's "Switch on" note can be checked on the test site and locally.
   const rec = !file && t.match(/^add an? (product|customer|supplier|contract):\s*(.+)$/i);

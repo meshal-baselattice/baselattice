@@ -35,8 +35,11 @@
   const jobFailed = () => V?.job?.status === 'failed' && Date.now() - Date.parse(V.job.started_at) < 15 * 60e3 ? V.job.error : '';
   function follow() {
     const j = V?.job;
-    if (j?.status === 'running') { designStart = Date.parse(j.started_at) || designStart; designAsk = j.change || ''; if (!poll) poll = setTimeout(() => { poll = null; if (/^#(made|modules)/.test(location.hash)) load(); }, 3000); }
+    if (j?.status === 'running') { designStart = Date.parse(j.started_at) || designStart; designAsk = j.change || ''; if (!poll) poll = setTimeout(() => { poll = null; if (/^#(made|modules|rodo)\b/.test(location.hash)) load({ quiet: true }); }, 3000); }
   }
+  /* While Rodo works, the page only redraws when something changed, so the tile he is painting keeps moving. */
+  const sig = () => JSON.stringify([V?.job?.id, V?.job?.status, (V?.modules || []).map(m => `${m.key}:${m.status}:${m.version}`), (V?.records || []).length]);
+  const inChat = () => /^#rodo\b/.test(location.hash);
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
   /* Switched on and waiting only for its data choice (start fresh or import): a new, empty module. */
@@ -76,10 +79,16 @@
   }
   const chip = s => s ? `<span class="ws-chip ${s[1]}">${esc(s[0])}</span>` : '';
 
-  async function load() {
+  async function load({ quiet = false } = {}) {
     loading = true;
+    const was = quiet ? sig() : '';
     try { V = await A.call('/api/ws/made'); err = ''; follow(); } catch (x) { if (!x.quiet) err = x.message; }
-    finally { loading = false; A.draw(); }
+    finally {
+      loading = false;
+      // In Rodo's chat only the module cards change, never the chat itself, so the owner's typing is not interrupted.
+      if (inChat()) fillChat(document);
+      else if (!quiet || sig() !== was) A.draw();
+    }
   }
   async function act(kind, fn) {
     if (busy) return;
@@ -225,22 +234,100 @@
       el.querySelectorAll('.mf-w').forEach((w, i) => { w.style.animationDelay = `${0.25 + k * 0.35 + i * 0.055}s`; });
     });
   }
-  document.addEventListener('click', e => { const t = e.target.closest?.('[data-mf-open]'); if (t) store('bl-mf-opened', [...openedSeen(), t.dataset.mfOpen]); });
+  document.addEventListener('click', e => {
+    const t = e.target.closest?.('[data-mf-open]'); if (t) store('bl-mf-opened', [...openedSeen(), t.dataset.mfOpen]);
+    // Create a module: the owner says what it should keep in the message bar, and Rodo makes it from the chat.
+    if (e.target.closest?.('[data-mf-create]')) window.BLAssistant?.bar?.('Make a module for ');
+    const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
+  });
+  function tileOf(m) {
+    const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
+    const lists = m.spec.entities.map(e => e.plural).join(' · ');
+    if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
+    const fresh = isNew(m), typed = !typedSeen().includes(m.key);
+    return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span><span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
+  }
+
+  /* ---------- Rodo paints a module in while he makes it (22 Dec 2026) ----------
+     On Modules and in Rodo's chat, under the request the owner added: the tile appears at once with the name
+     they asked for, its lines fill in as he works, and it becomes the real module when he is done. */
+  const BUILD = 'Build what I just agreed: ';
+  const buildText = summary => `${BUILD}${String(summary || '').replace(/\s+/g, ' ').trim()}`.slice(0, 600);
+  const sameAsk = (a, b) => String(a || '').replace(/\s+/g, ' ').trim().slice(0, 590) === String(b || '').replace(/\s+/g, ' ').trim().slice(0, 590);
+  let building = '', buildErr = null, paintTicker = null;
+  function askedFor(change) {
+    const t = String(change || '').replace(/^Build what I just agreed:\s*/i, '').replace(/\s+/g, ' ').trim();
+    const changing = /^change\b/i.test(t);
+    let name = changing ? t.replace(/^change\s+/i, '').split(':')[0] : t.replace(/^(?:please\s+)?(?:make|create|build|add|set up)\s+(?:me\s+)?(?:an?\s+|the\s+)?/i, '').replace(/\s+(?:module|list|tracker)s?$/i, '');
+    name = name.replace(/[.!]+$/, '').trim();
+    if (name.length > 60) name = `${name.slice(0, 57).trim()}…`;
+    return { name: name ? name[0].toUpperCase() + name.slice(1) : 'Your module', changing };
+  }
+  const PAINT = [[0, 'Reading what you asked for'], [4, 'Choosing the lists and fields'], [10, 'Checking what the platform can do'], [18, 'Writing it in your words'], [30, 'Last checks before it switches on']];
+  const paintAt = () => {
+    const sec = Math.max(0, (Date.now() - (designStart || Date.parse(V?.job?.started_at) || Date.now())) / 1000);
+    return { pct: `${Math.min(95, 8 + 87 * (1 - Math.exp(-sec / 22))).toFixed(1)}%`, step: `${PAINT.filter(([at]) => sec >= at).at(-1)[1]}…` };
+  };
+  function paintTile(change) {
+    const many = !change, { name, changing } = many ? { name: 'Your modules', changing: false } : askedFor(change), { pct, step } = paintAt();
+    if (!paintTicker) setTimeout(() => { if (!paintTicker) paintTicker = setInterval(tickPaint, 900); }, 0);
+    return `<a class="mf-tile mf-paint" href="#made" data-mf-paint-tile style="--p:${pct}" aria-label="Rodo is ${changing ? 'changing' : 'making'} ${esc(name)}. Open Made for you to follow along.">
+      <span class="ws-mod-ic mf-paint-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z"/></svg></span>
+      <span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(name)}</strong><span class="mf-new-tag mf-paint-tag"><i aria-hidden="true"></i>${changing ? 'Changing' : 'Making'}</span></span>
+      <span class="mf-paint-lines" aria-hidden="true"><i></i><i></i></span><small class="mf-paint-step">${esc(step)}</small></span></a>`;
+  }
+  /* Moves every painting tile on the screen without redrawing it, so the animation never jumps. */
+  function tickPaint() {
+    const tiles = document.querySelectorAll('[data-mf-paint-tile]');
+    if (!tiles.length || !(designing() || building)) { clearInterval(paintTicker); paintTicker = null; return; }
+    const { pct, step } = paintAt();
+    tiles.forEach(t => { t.style.setProperty('--p', pct); const s = t.querySelector('.mf-paint-step'); if (s && s.textContent !== step) s.textContent = step; });
+  }
+  /* From Rodo's chat: the owner tapped Add on a module request, so Rodo starts making it straight away (as on the iPhone). */
+  async function build(summary) {
+    if (!A || !summary || building) return;
+    building = buildText(summary); buildErr = null; designStart = Date.now(); designAsk = building;
+    fillChat(document);
+    try { V = await A.call('/api/ws/made/design', { change: building }); err = ''; follow(); }
+    catch (x) { buildErr = { ask: building, why: x.quiet ? '' : x.message }; }
+    finally { building = ''; if (inChat()) fillChat(document); else A.draw(); }
+  }
+  /* The card under the request in the chat: painting while Rodo works, then the module itself. */
+  function chatCard(summary) {
+    const ask = buildText(summary), j = V?.job;
+    if (sameAsk(building, ask)) return ['making', paintTile(ask)];
+    if (buildErr && sameAsk(buildErr.ask, ask)) return ['error', `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(buildErr.why || 'Rodo could not start just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
+    if (!j || !sameAsk(j.change, ask)) return ['', ''];
+    if (j.status === 'running') return [`running:${j.id}`, paintTile(ask)];
+    if (j.status === 'failed') return [`failed:${j.id}`, `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(j.error || 'Rodo could not make it just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
+    const made = (j.placed || []).map(modOf).filter(Boolean);
+    return [`done:${j.id}:${made.map(m => m.status).join(',')}`, made.map(m => m.status === 'ACTIVE' ? tileOf(m) : `<a class="mf-tile" href="#made?d=${esc(m.key)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(state(m).line)}</span><small>${esc(state(m).word)}</small></span></a>`).join('')];
+  }
+  /* Fills the module cards and the import that Rodo's chat leaves room for. Only a card whose state changed is
+     redrawn, so a painting tile keeps moving while the chat checks back. */
+  function fillChat(root = document) {
+    if (!A) return;
+    if (!V) { if (!loading) load({ quiet: true }); return; }
+    root.querySelectorAll('[data-mf-card]').forEach(slot => {
+      const [state, html] = chatCard(slot.dataset.mfCard);
+      if (slot.dataset.state === state && slot.childElementCount === (html ? slot.childElementCount : 0)) return;
+      slot.dataset.state = state; slot.innerHTML = html ? `<div class="mf-tiles mf-chat-tiles">${html}</div>` : '';
+      if (state.startsWith('done')) setTimeout(typeIn, 0);
+    });
+    const s = root.querySelector('[data-mf-imp-slot]'); if (s) fillImp(s);
+  }
+
   function launcher(api) {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
-    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => {
-      const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
-      const lists = m.spec.entities.map(e => e.plural).join(' · ');
-      if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
-      const fresh = isNew(m), typed = !typedSeen().includes(m.key);
-      return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span><span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
-    }).join('');
+    const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
+    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(tileOf).join('');
+    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong><span class="mf-tile-p">Tell Rodo what to keep or track. He makes it in about a minute.</span></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
-    if (!on && !note) return '';
+    if (!on && !note && !making && !create) return '';
     setTimeout(typeIn, 0);
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">Made for you</p><a class="ws-link" href="#made">Manage modules</a></div>${note}${on ? `<div class="mf-tiles">${on}</div>` : ''}</section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">Made for you</p><a class="ws-link" href="#made">Manage modules</a></div>${note}<div class="mf-tiles">${making}${on}${create}</div></section>`;
   }
 
   /* ---------- #made: the cards ---------- */
@@ -297,7 +384,7 @@
   function watchRun() {
     clearTimeout(runPoll); runPoll = null;
     if (!V?.modules.some(m => m.run?.job)) return;
-    runPoll = setTimeout(async () => { try { V = await A.call('/api/ws/made'); } catch { /* the next draw shows the error */ } A.draw(); watchRun(); }, 5000);
+    runPoll = setTimeout(async () => { try { V = await A.call('/api/ws/made'); } catch { /* the next draw shows the error */ } if (inChat()) fillChat(document); else A.draw(); watchRun(); }, 5000);
   }
   function runPanel(m) {
     const r = m.run;
@@ -385,7 +472,7 @@
     const help = f.help ? `<small id="${id}-h">${esc(f.help)}</small>` : '';
     const desc = f.help ? ` aria-describedby="${id}-h"` : '';
     let el;
-    if (f.formula || f.book) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book ? 'Worked out from the records' : 'Worked out when you save'}"${desc}>`;
+    if (f.formula || f.book) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     else if (f.type === 'yesno') return `<label class="mf-check"><input type="checkbox" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><span>${esc(f.label)}</span>${help}</label>`;
@@ -394,18 +481,21 @@
       const cols = f.columns || [], rows = Array.isArray(v) && v.length ? v : [{}];
       const cellOf = (c, row, i) => {
         const cv = row?.[c.key], name = `data-line="${esc(f.key)}" data-row="${i}" data-col="${esc(c.key)}"`;
-        if (c.formula) return `<input type="text" readonly value="${esc(cv == null ? '' : show(c, cv, null))}" placeholder="On save" aria-label="${esc(c.label)}">`;
+        if (c.formula) return `<input type="text" readonly tabindex="-1" data-calc="${esc(c.key)}" value="${esc(cv == null ? '' : show(c, cv, null))}" aria-label="${esc(c.label)}">`;
         if (c.type === 'ref') { const t = findEntity(c.ref), [m, e] = c.ref.split('.'); return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === cv ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
         if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
         const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
         return `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
       };
-      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}"><table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td>${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="ws-btn ghost" data-mf-line-del="${i}" aria-label="Remove row">×</button></td></tr>`).join('')}</tbody></table><button type="button" class="ws-btn ghost" data-mf-line-add>Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
+      // A new record that started with every item of a list (rows_from) says so once.
+      const from = f.rows_from && editing === 'new' && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
+      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
     }
     else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
-    return `<div class="mf-field"><label for="${id}">${esc(f.label)}${f.required ? '' : ' <span class="ws-small">(optional)</span>'}</label>${el}${help}</div>`;
+    if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
+    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
   }
   /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
   function bookView(b) {
@@ -444,14 +534,21 @@
   }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
-    return `<form class="mf-form" id="mf-form"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>
+    // On a full page the figure that adds the rows up (a total) stays in view beside Save.
+    const sumF = openAs(e) === 'page' ? e.fields.find(f => f.formula && /sum\(/.test(f.formula)) : null;
+    return `<form class="mf-form" id="mf-form"><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
       ${rec && !rec.locked ? contactRow(rec, e) : ''}
       <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key])).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
       ${errOnly()}
       <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
-        ${rec && e.document ? `<a class="ws-btn ghost" href="#made?m=${esc(m.key)}&e=${esc(e.key)}&doc=${esc(rec.id)}">${esc(e.document.name)} as PDF</a>` : ''}
-        ${rec ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></form>`;
+        ${rec ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
+        ${sumF ? `<div class="mf-acts-sum" aria-live="polite"><span>${esc(sumF.label)}</span><strong data-mf-sum="${esc(sumF.key)}">${esc(show(sumF, rec?.values?.[sumF.key], rec) || '–')}</strong></div>` : ''}</div></form>`;
+  }
+  function recordPage(m, e) {
+    const rec = editing === 'new' ? null : byId(editing);
+    return `<div class="mf mf-recpage"><button type="button" class="mf-back" data-mf="cancel">${BACK}<span>${esc(e.plural)}</span></button>
+      ${form(m, e)}${rec ? storyView(rec, e) : ''}</div>`;
   }
   function tilesView(m, e) {
     if (!e.tiles?.length) return '';
@@ -485,6 +582,13 @@
      was added, imported or changed. The server works it out; the panel loads it when the record opens and puts
      it in place, so a form being filled in is never redrawn. */
   let story = null, sheetFor = null; // story: { id, items, loading, err }; sheetFor: the record whose panel has had the focus
+  /* How a record opens (SPEC 5, the list's option open, 22 Dec 2026): Rodo's choice. Without one, a record with item
+     rows or many fields gets a full page with room to work, a short one a panel beside its list. A full page follows
+     the address (&r=new or &r=<id>), so Back returns to the list. */
+  const openAs = e => (e?.open === 'page' || e?.open === 'sheet' ? e.open : (e?.fields || []).some(f => f.type === 'lines') || (e?.fields || []).length > 8 ? 'page' : 'sheet');
+  let pagePushed = false, leaving = '', focusForm = false;
+  const BACK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+  const toRecord = id => { const p = query(); p.set('r', id); pagePushed = true; focusForm = id === 'new'; location.hash = `${location.hash.split('?')[0]}?${p}`; };
   const STORY_IC = { link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z', note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', event: 'M12 8v4l2.5 1.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' };
   const storyIc = k => `<span class="mf-si-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${STORY_IC[k] || STORY_IC.event}"/></svg></span>`;
   const storyWhen = (at, time) => { const d = new Date(at); return at && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', time ? { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(d) : ''; };
@@ -524,7 +628,9 @@
   const closeSheet = () => {
     editing = null; story = null;
     const p = query();
-    if (p.has('r')) { p.delete('r'); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p}`); }
+    if (!p.has('r')) return;
+    if (pagePushed && document.querySelector('.mf-recpage')) { pagePushed = false; leaving = location.hash; history.back(); return; }
+    p.delete('r'); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p}`);
   };
   // A note changes only the record's notes and revision; what the list worked out for it (its books) stays.
   const keepNotes = rec => { const had = byId(rec.id); upsert(had ? { ...had, story_notes: rec.story_notes, revision: rec.revision, updated_at: rec.updated_at } : rec); };
@@ -546,7 +652,7 @@
     if (imp.step === 'done') {
       const n = imp.done?.import?.counts?.saved ?? 0;
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}<p class="mf-imp-said"><b>${n} ${n === 1 ? esc(one) : esc(plural)} imported.</b>${imp.done?.say ? ` ${esc(imp.done.say)}` : ''}</p>${bad}
-        <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="close">Done</button><button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
+        <div class="ws-row">${imp.chat ? `<a class="ws-btn primary" href="#made?m=${esc(m.key)}&e=${esc(e.key)}" data-mf-imp="open">Open ${esc(plural)}</a>` : '<button type="button" class="ws-btn primary" data-mf-imp="close">Done</button>'}<button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
     }
     if (imp.step === 'preview' && imp.preview) {
       const p = imp.preview, c = p.counts || {}, go = (c.new || 0) + (c.update || 0);
@@ -585,7 +691,7 @@
   }
   async function importRead(src) {
     const it = imp; if (!it || !A) return;
-    it.busy = true; it.error = ''; A.draw();
+    it.busy = true; it.error = ''; drawImp();
     try {
       const f = src instanceof Blob ? await importSource(src) : src;
       const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.name, kind: 'table', text: f.text })
@@ -594,18 +700,18 @@
       const p = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId });
       if (p.say && !p.counts) it.error = p.say; else { it.preview = p; it.step = 'preview'; }
     } catch (x) { if (!x.quiet) it.error = x.message || 'That file could not be read.'; }
-    it.busy = false; if (imp === it) A.draw();
+    it.busy = false; if (imp === it) drawImp();
   }
   async function importRemap(mapping) {
     const it = imp; if (!it?.fileId) return;
-    it.busy = true; A.draw();
+    it.busy = true; drawImp();
     try { it.preview = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId, mapping }); }
     catch (x) { if (!x.quiet) it.error = x.message; }
-    it.busy = false; if (imp === it) A.draw();
+    it.busy = false; if (imp === it) drawImp();
   }
   async function importRun() {
     const it = imp, p = it?.preview; if (!p) return;
-    it.busy = true; it.error = ''; A.draw();
+    it.busy = true; it.error = ''; drawImp();
     try {
       const sum = modOf(it.app);
       if (sum?.gate?.length && (sum.data?.status ?? 'needed') === 'needed') await A.call(`/api/ws/data/setup/${encodeURIComponent(it.app)}`, { mode: 'import' });
@@ -615,17 +721,46 @@
       it.done = done; it.step = 'done';
       V = await A.call('/api/ws/made'); window.BLDelivery?.reset();
     } catch (x) { if (!x.quiet) it.error = x.message; }
-    it.busy = false; if (imp === it) A.draw();
+    it.busy = false; if (imp === it) drawImp();
   }
   async function importUndo() {
     const it = imp, id = it?.done?.import?.id; if (!id) return;
-    it.busy = true; A.draw();
+    it.busy = true; drawImp();
     try {
       const r = await A.call(`/api/ws/data/import/${encodeURIComponent(id)}/undo`, {});
       V = await A.call('/api/ws/made'); window.BLDelivery?.reset();
       imp = null; A.toast(r.manual?.length ? `Import undone, except ${r.manual.length} record${r.manual.length === 1 ? '' : 's'} changed since.` : 'Import undone.');
     } catch (x) { if (!x.quiet) it.error = x.message; }
-    if (imp === it) it.busy = false; A.draw();
+    if (imp === it) it.busy = false; drawImp();
+  }
+  /* The import draws on its module page, or in Rodo's chat under the message that offered it (22 Dec 2026:
+     "I prefer to do all this through chat"). The chat repaints its own messages and leaves a slot for it. */
+  const drawImp = () => (inChat() ? fillChat(document) : A.draw());
+  function chatImport(app, entity, file, key) {
+    imp = { app, entity, step: 'pick', chat: key || 'chat', ...(file && { pending: file }) };
+  }
+  const chatImportKey = () => (imp?.chat && inChat() ? imp.chat : '');
+  function fillImp(slot) {
+    const m = modOf(imp?.app), e = m?.spec.entities.find(x => x.key === imp?.entity);
+    // Closed or undone: the chat draws its message again, with its Import button.
+    if (!imp?.chat) { slot.innerHTML = ''; window.BLAssistant?.repaint?.(); return; }
+    if (!usable(m) || !e) { slot.innerHTML = '<p class="mf-err" role="alert">That list is not available just now. Open Modules to import into it.</p>'; return; }
+    slot.innerHTML = importView(m.spec, e).replace('id="mf-imp"', 'id="mf-imp-chat"');
+    wireImp(slot);
+    if (imp.pending) { const f = imp.pending; delete imp.pending; importRead(f); }
+  }
+  function wireImp(root) {
+    root.querySelectorAll('[data-mf-imp]').forEach(b => b.addEventListener('click', () => {
+      const what = b.dataset.mfImp;
+      if (what === 'close' || what === 'open') { imp = null; if (what === 'close') drawImp(); }
+      else if (what === 'run') importRun(); else if (what === 'undo') importUndo();
+    }));
+    root.querySelector('#mf-imp-file')?.addEventListener('change', ev => { const f = ev.target.files?.[0]; if (f) importRead(f); });
+    root.querySelectorAll('[data-mf-map]').forEach(sel => sel.addEventListener('change', () => {
+      const mapping = {};
+      root.querySelectorAll('[data-mf-map]').forEach(x => { if (x.value !== '') mapping[x.dataset.mfMap] = Number(x.value); });
+      importRemap(mapping);
+    }));
   }
   /* From Rodo's chat: the owner sent a list that one of their modules keeps. Opens the import with that file. */
   function importFile(app, entity, file) {
@@ -713,7 +848,14 @@
     const e = m.entities.find(x => x.key === p.get('e')) || m.entities[0];
     const doc = p.get('doc') && byId(p.get('doc'));
     if (doc && e.document && doc.entity === e.key) return docView(m, e, doc);
-    const open = p.get('r');
+    if (leaving && location.hash !== leaving) leaving = '';
+    const open = leaving ? null : p.get('r');
+    if (openAs(e) === 'page') {
+      const want = open === 'new' || (open && byId(open)) ? open : null;
+      if (!busy) editing = want;
+      if (editing) return recordPage(m, e);
+      return modulePage(m, e);
+    }
     if (open && byId(open) && editing !== open && !busy) editing = open;
     return modulePage(m, e);
   }
@@ -750,7 +892,12 @@
     on('[data-mf-retire]', e => { confirmRetire = e.currentTarget.dataset.mfRetire; A.draw(); });
     on('[data-mf=keep]', () => { confirmRetire = ''; A.draw(); });
     on('[data-mf=new]', () => {
-      const open = () => { editing = 'new'; err = ''; A.draw(); main.querySelector('#mf-form input, #mf-form select, #mf-form textarea')?.focus(); };
+      const open = () => {
+        err = '';
+        const en = modOf(query().get('m'))?.spec?.entities?.find(x => x.key === query().get('e')) || modOf(query().get('m'))?.spec?.entities?.[0];
+        if (openAs(en) === 'page') return toRecord('new');
+        editing = 'new'; A.draw(); focusFirst(main);
+      };
       const k = query().get('m');
       if (!startsEmpty(modOf(k))) return open();
       // A new module starts with an empty list first (the server's "start fresh"), as in the iPhone app; then the form opens.
@@ -759,17 +906,29 @@
     on('[data-mf=cancel]', () => { closeSheet(); err = ''; A.draw(); });
     // Import a file into this list (made.js "import a file into a list").
     on('[data-mf=import]', () => { const p = query(); imp = { app: p.get('m'), entity: p.get('e') || modOf(p.get('m'))?.spec?.entities?.[0]?.key, step: 'pick' }; editing = null; A.draw(); main.querySelector('#mf-imp')?.scrollIntoView({ block: 'nearest' }); });
-    on('[data-mf-imp]', e => { const what = e.currentTarget.dataset.mfImp; if (what === 'close') { imp = null; A.draw(); } else if (what === 'run') importRun(); else if (what === 'undo') importUndo(); });
-    main.querySelector('#mf-imp-file')?.addEventListener('change', ev => { const f = ev.target.files?.[0]; if (f) importRead(f); });
-    main.querySelectorAll('[data-mf-map]').forEach(sel => sel.addEventListener('change', () => {
-      const mapping = {};
-      main.querySelectorAll('[data-mf-map]').forEach(x => { if (x.value !== '') mapping[x.dataset.mfMap] = Number(x.value); });
-      importRemap(mapping);
-    }));
+    wireImp(main);
     if (imp?.pending && imp.app === query().get('m')) { const f = imp.pending; delete imp.pending; importRead(f); }
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
-    on('[data-mf-edit]', e => { editing = e.currentTarget.dataset.mfEdit; err = ''; A.draw(); main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea')?.focus({ preventScroll: true }); });
+    on('[data-mf-edit]', e => {
+      const id = e.currentTarget.dataset.mfEdit, en = entityOfRec(byId(id));
+      err = '';
+      if (openAs(en) === 'page') return toRecord(id);
+      editing = id; A.draw(); main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea')?.focus({ preventScroll: true });
+    });
+    on('[data-mf-share]', ev => {
+      const id = ev.currentTarget.dataset.mfShare, f = main.querySelector('#mf-form');
+      if (f?.dataset.dirty) { shareAfter = id; f.requestSubmit(); return; }
+      shareRecord(id, ev.currentTarget);
+    });
+    main.querySelector('#mf-form')?.addEventListener('input', ev => { if (!ev.target.closest?.('[data-calc]')) ev.currentTarget.dataset.dirty = '1'; });
+    // The PDF of an open record is made while the owner looks at it, so a tap on Share sends it at once (a phone
+    // allows sharing only straight after the tap).
+    { const open = editing && editing !== 'new' && byId(editing); if (open && main.querySelector('[data-mf-share]')) { const make = () => pdfFile(open).catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(make, { timeout: 1500 }); else setTimeout(make, 400); } }
+    // A new record's page puts the cursor where the owner starts (on a computer; a phone keeps its keyboard down).
+    if (focusForm && main.querySelector('.mf-recpage')) { focusForm = false; if (matchMedia('(pointer: fine)').matches) focusFirst(main); }
+    // An empty date shows "Choose a day" rather than the browser's dd/mm/yyyy.
+    main.querySelector('#mf-form')?.addEventListener('input', ev => { const d = ev.target.closest?.('.mf-date'); if (d) d.toggleAttribute('data-empty', !ev.target.value); });
     main.querySelector('.mf-sheet')?.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeSheet(); err = ''; A.draw(); } });
     // A record opened by a link (a chat source, a story) takes the focus too, so Escape closes it.
     const sheet = main.querySelector('.mf-sheet');
@@ -836,11 +995,13 @@
       if (add) {
         if (body.rows.length >= 100) return A.toast('One record holds up to 100 rows.');
         const row = body.rows[body.rows.length - 1].cloneNode(true), i = body.rows.length;
-        row.querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.dataset.row) x.dataset.row = i; });
+        row.querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.placeholder) x.placeholder = ''; if (x.dataset.row) x.dataset.row = i; });
         row.querySelector('[data-mf-line-del]').dataset.mfLineDel = i;
         body.appendChild(row);
+        row.querySelector('select, input:not([readonly])')?.focus();
       } else if (body.rows.length > 1) del.closest('tr').remove();
-      else del.closest('tr').querySelectorAll('input, select').forEach(x => { x.value = ''; });
+      else del.closest('tr').querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.placeholder) x.placeholder = ''; });
+      if (del) formEl.dispatchEvent(new Event('input', { bubbles: true }));
     });
     // A document goes up as it is (any kind, up to 3 MB); the field keeps its id and name.
     formEl?.addEventListener('change', async ev => {
@@ -875,37 +1036,271 @@
         box.insertAdjacentHTML('afterbegin', `<img src="/api/ws/made/image/${esc(id)}" alt="">`);
       } catch (e) { A.toast(e?.message || 'That photo could not be added. Please try another.'); input.value = ''; }
     });
+    const formOf = () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); return en ? { m, en } : null; };
+    if (formEl && formOf()) figures(formEl, formOf().m, formOf().en);
     formEl?.addEventListener('submit', ev => {
       ev.preventDefault();
-      const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]);
+      const { m, en } = formOf() || {};
       if (!en) return;
-      const values = {};
-      for (const f of en.fields) {
-        const el = formEl.elements[f.key];
-        if (!el) continue;
-        if (f.type === 'file') { try { values[f.key] = el.value ? JSON.parse(el.value) : null; } catch { values[f.key] = null; } continue; }
-        if (f.type === 'lines') {
-          // The rows as typed; worked-out columns are left to the server.
-          const box = formEl.querySelector(`[data-mf-lines="${CSS.escape(f.key)}"]`), rows = [];
-          box?.querySelectorAll('tbody tr').forEach((tr, i) => {
-            const row = {};
-            tr.querySelectorAll('[data-col]').forEach(inp => { const c = f.columns.find(x => x.key === inp.dataset.col); if (!c || inp.value === '') return; row[c.key] = ['number', 'money'].includes(c.type) ? Number(inp.value) : inp.value; });
-            if (Object.keys(row).length) rows.push(row);
-            void i;
-          });
-          values[f.key] = rows;
-          continue;
-        }
-        values[f.key] = f.type === 'yesno' ? el.checked : f.type === 'number' || f.type === 'money' ? (el.value === '' ? null : Number(el.value)) : el.value.trim() || null;
-      }
+      const { values } = formValues(formEl, en);
       const rec = editing === 'new' ? null : byId(editing);
       act('save', async () => {
         const out = rec ? await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision }) : await A.call('/api/ws/made/r', { app: m.key, entity: en.key, values });
-        upsert(out.record); if (out.copy) upsert(out.copy); closeSheet(); A.toast(out.note ? `Saved. ${out.note}` : 'Saved.');
+        upsert(out.record); if (out.copy) upsert(out.copy);
+        if (openAs(en) === 'page') {
+          const p2 = query();
+          if (!rec) { p2.set('r', out.record.id); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p2}`); }
+          editing = out.record.id;
+        } else closeSheet();
+        A.toast(out.note ? `Saved. ${out.note}` : 'Saved.');
+        if (shareAfter === out.record.id || (shareAfter === 'new' && !rec)) { shareAfter = ''; setTimeout(() => shareRecord(out.record.id), 0); }
       });
     });
   }
   const setChange = v => { change = v; };
 
-  window.BLMade = { page, after, launcher, title, asked, importFile, reset: () => { imp = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  /* ---------- Share a record as a PDF (22 Dec 2026) ----------
+     Every saved record of every list: a pick list, a sales or purchase order, a transfer, an invoice. The pages are
+     drawn here from Rodo's document template when the list has one, else from the record's own fields, rows and
+     totals, with the business's logo. A phone shares the file (WhatsApp, Mail…); a computer downloads it. */
+  const SHARE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  let shareAfter = '';
+  function docBlocks(rec, e) {
+    const cellText = (c, row) => { const v = row?.[c.key]; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
+    const tableOf = f => ({ type: 'table', cols: (f.columns || []).map(c => ({ label: c.label, num: ['number', 'money'].includes(c.type) })),
+      rows: (Array.isArray(rec.values?.[f.key]) ? rec.values[f.key] : []).map(row => (f.columns || []).map(c => cellText(c, row))) });
+    const out = [], tpl = e.document?.template;
+    if (tpl) {
+      const PH = /\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, put = t => t.replace(PH, (_, p) => fieldText(p, rec, e));
+      for (const block of tpl.split(/\n{2,}/)) {
+        const t = block.trim();
+        if (!t) continue;
+        const only = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/.exec(t), lf = only && e.fields.find(x => x.key === only[1] && x.type === 'lines');
+        if (lf) { out.push(tableOf(lf)); continue; }
+        if (t.startsWith('# ')) { out.push({ type: 'title', text: put(t.slice(2)) }); continue; }
+        if (t.startsWith('## ')) { out.push({ type: 'heading', text: put(t.slice(3)) }); continue; }
+        for (const line of t.split('\n')) {
+          const holes = [...line.matchAll(PH)], text = put(line).trim();
+          // A detail whose fields are all empty is left out, as on the printed page.
+          if (!text || (holes.length && holes.every(h => !fieldText(h[1], rec, e)))) continue;
+          const kv = /^([^:]{1,40}):\s*(.*)$/.exec(text);
+          if (kv && /^_+$/.test(kv[2].trim())) out.push({ type: 'sign', label: kv[1] });
+          else if (kv && /^total\b/i.test(kv[1])) out.push({ type: 'total', label: kv[1], value: kv[2] });
+          else if (kv && holes.length) out.push({ type: 'kv', label: kv[1], value: kv[2] });
+          else out.push({ type: 'text', text });
+        }
+      }
+      if (!out.some(b => b.type === 'title')) out.unshift({ type: 'title', text: titleOf(rec, e) });
+      return out;
+    }
+    // No template: the record as it is. Its details, each list of rows as a table, then the totals.
+    out.push({ type: 'title', text: titleOf(rec, e) });
+    const sums = e.fields.filter(f => f.formula && /sum\(/.test(f.formula));
+    for (const f of e.fields) {
+      if (f.key === e.title || sums.includes(f) || ['image', 'file'].includes(f.type)) continue;
+      if (f.type === 'lines') { const t = tableOf(f); if (t.rows.length) out.push({ type: 'heading', text: f.label }, t); continue; }
+      const v = rec.values?.[f.key];
+      if (v == null || v === '') continue;
+      out.push({ type: 'kv', label: f.label, value: f.type === 'date' ? A.date(v, true) : show(f, v, rec) });
+    }
+    for (const f of sums) { const v = rec.values?.[f.key]; if (v != null && v !== '') out.push({ type: 'total', label: f.label, value: show(f, v, rec) }); }
+    return out;
+  }
+  /* A4 pages drawn on canvases (180 dots an inch): the business and the document's name on top of each page. */
+  async function drawPages(rec, e) {
+    const W = 1488, H = 2105, M = 120, prof = A.profile() || {}, INK = '#111113', MUTE = '#6b6b72';
+    const accent = /^#[0-9a-f]{6}$/i.test(e.document?.color || '') ? e.document.color : INK;
+    const family = getComputedStyle(document.querySelector('.ws') || document.body).fontFamily || 'system-ui, sans-serif';
+    try { await document.fonts?.ready; } catch { /* the system font is fine */ }
+    let logo = null;
+    if (/^data:image\/(png|jpeg|webp);base64,/.test(prof.logo || '')) { try { logo = new Image(); logo.src = prof.logo; await logo.decode(); } catch { logo = null; } }
+    const pages = [], font = (px, w = 400) => `${w} ${px}px ${family}`;
+    let x, y;
+    const newPage = () => {
+      const c = document.createElement('canvas'); c.width = W; c.height = H; pages.push(c);
+      x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textAlign = 'left';
+      y = M;
+      if (logo) { const k = Math.min(340 / logo.naturalWidth, 76 / logo.naturalHeight); x.drawImage(logo, M, y, logo.naturalWidth * k, logo.naturalHeight * k); }
+      else { x.font = font(34, 650); x.fillStyle = INK; x.fillText(fit(prof.companyName || '', 700), M, y + 46); }
+      x.textAlign = 'right'; x.font = font(24, 600); x.fillStyle = MUTE; x.fillText(fit(e.document?.name || e.name, 560), W - M, y + 30);
+      x.font = font(22); x.fillText(A.date(today(), true), W - M, y + 64); x.textAlign = 'left';
+      y += 100; x.fillStyle = '#e4e4e8'; x.fillRect(M, y, W - 2 * M, 2); y += 60;
+    };
+    const fit = (text, w) => { let t = String(text ?? ''); if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(`${t}…`).width > w) t = t.slice(0, -1); return `${t}…`; };
+    const wrap = (text, w) => { const lines = []; let cur = ''; for (const wd of String(text ?? '').split(/\s+/).filter(Boolean)) { const next = cur ? `${cur} ${wd}` : wd; if (!cur || x.measureText(next).width <= w) cur = next; else { lines.push(cur); cur = wd; } } if (cur) lines.push(cur); return (lines.length ? lines : ['']).map(l => fit(l, w)); };
+    const room = h => { if (y + h > H - M - 30) newPage(); };
+    const cellAt = (t, cx, w, num, base) => { if (num) { x.textAlign = 'right'; x.fillText(fit(t, w - 24), cx + w - 12, base); x.textAlign = 'left'; } else x.fillText(fit(t, w - 24), cx + 12, base); };
+    newPage();
+    for (const b of docBlocks(rec, e)) {
+      if (b.type === 'title') { x.font = font(60, 700); const ls = wrap(b.text, W - 2 * M); room(ls.length * 74 + 30); x.fillStyle = accent; for (const l of ls) { y += 62; x.fillText(l, M, y); y += 12; } y += 34; }
+      else if (b.type === 'heading') { x.font = font(30, 650); room(100); y += 24; x.fillStyle = accent; x.fillText(fit(b.text, W - 2 * M), M, y + 30); y += 58; }
+      else if (b.type === 'kv') { x.font = font(28); const ls = wrap(b.value, W - 2 * M - 400); room(ls.length * 40 + 18); x.font = font(25, 500); x.fillStyle = MUTE; x.fillText(fit(b.label, 370), M, y + 30); x.font = font(28); x.fillStyle = INK; ls.forEach((l, i) => x.fillText(l, M + 400, y + 30 + i * 40)); y += ls.length * 40 + 18; }
+      else if (b.type === 'text') { x.font = font(28); x.fillStyle = INK; for (const l of wrap(b.text, W - 2 * M)) { room(40); x.fillText(l, M, y + 30); y += 40; } y += 16; }
+      else if (b.type === 'sign') { room(130); y += 60; x.fillStyle = INK; x.fillRect(M, y + 30, 520, 2); x.font = font(24); x.fillStyle = MUTE; x.fillText(fit(b.label, 520), M, y + 66); y += 96; }
+      else if (b.type === 'total') { room(100); y += 20; x.fillStyle = '#e4e4e8'; x.fillRect(W - M - 700, y, 700, 2); y += 24; x.font = font(42, 700); const vw = Math.min(x.measureText(b.value).width, 560); x.textAlign = 'right'; x.fillStyle = accent; x.fillText(fit(b.value, 560), W - M, y + 44); x.font = font(26, 500); x.fillStyle = MUTE; x.fillText(fit(b.label, 360), W - M - vw - 28, y + 42); x.textAlign = 'left'; y += 74; }
+      else if (b.type === 'table') {
+        const total = W - 2 * M, weight = b.cols.map(c => (c.num ? 1 : 2.2)), sum = weight.reduce((a, v) => a + v, 0) || 1, cw = weight.map(v => (v / sum) * total);
+        const head = () => { x.font = font(22, 650); x.fillStyle = MUTE; let cx = M; b.cols.forEach((c, i) => { cellAt(c.label, cx, cw[i], c.num, y + 28); cx += cw[i]; }); y += 44; x.fillStyle = '#d6d6dc'; x.fillRect(M, y, total, 2); y += 4; };
+        room(110); head();
+        for (const row of b.rows) {
+          if (y + 58 > H - M - 30) { newPage(); head(); }
+          x.font = font(26); x.fillStyle = INK; let cx = M;
+          row.forEach((v, i) => { cellAt(v, cx, cw[i], b.cols[i]?.num, y + 38); cx += cw[i]; });
+          y += 58; x.fillStyle = '#ededf0'; x.fillRect(M, y - 1, total, 1);
+        }
+        y += 26;
+      }
+    }
+    if (pages.length > 1) pages.forEach((c, i) => { const g = c.getContext('2d'); g.font = font(20); g.fillStyle = '#9a9aa1'; g.textAlign = 'right'; g.fillText(`Page ${i + 1} of ${pages.length}`, W - M, H - M / 2); });
+    return pages;
+  }
+  /* A PDF of JPEG pages, written by hand: no library, works in every browser. */
+  async function pdfOf(pages) {
+    const jpgs = await Promise.all(pages.map(c => new Promise((ok, bad) => c.toBlob(b => (b ? b.arrayBuffer().then(a => ok(new Uint8Array(a)), bad) : bad(new Error('The PDF could not be made.'))), 'image/jpeg', 0.9))));
+    const enc = new TextEncoder(), parts = [], at = [], PW = 595.28, PH = 841.89;
+    let len = 0;
+    const push = v => { const b = typeof v === 'string' ? enc.encode(v) : v; parts.push(b); len += b.length; };
+    const obj = (id, write) => { at[id] = len; push(`${id} 0 obj\n`); write(); push('\nendobj\n'); };
+    push('%PDF-1.4\n');
+    obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => push(`<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${pages.length} >>`));
+    pages.forEach((c, i) => {
+      const pg = 3 + i * 3, im = pg + 1, ct = pg + 2, draw = `q ${PW} 0 0 ${PH} 0 0 cm /Im${i} Do Q`;
+      obj(pg, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im${i} ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
+      obj(im, () => { push(`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgs[i].length} >>\nstream\n`); push(jpgs[i]); push('\nendstream'); });
+      obj(ct, () => push(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
+    });
+    const size = 3 + pages.length * 3, xref = len;
+    push(`xref\n0 ${size}\n0000000000 65535 f \n`);
+    for (let id = 1; id < size; id++) push(`${String(at[id]).padStart(10, '0')} 00000 n \n`);
+    push(`trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  const ready = new Map(); // record id → { rev, file }: the PDF made while the record was open
+  const revOf = rec => `${rec.revision ?? ''}:${rec.updated_at ?? ''}`;
+  async function pdfFile(rec) {
+    const hit = ready.get(rec.id);
+    if (hit && hit.rev === revOf(rec)) return hit.file;
+    const e = entityOfRec(rec);
+    if (!e) throw new Error('This record’s list is not on.');
+    const name = String(titleOf(rec, e) || e.name).replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'document';
+    const file = new File([await pdfOf(await drawPages(rec, e))], `${name}.pdf`, { type: 'application/pdf' });
+    ready.set(rec.id, { rev: revOf(rec), file });
+    return file;
+  }
+  async function shareRecord(id, btn) {
+    const rec = byId(id);
+    if (!rec) return;
+    const had = ready.get(id)?.rev === revOf(rec);
+    btn?.setAttribute('aria-busy', 'true');
+    try {
+      const file = await pdfFile(rec);
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, '') }); }
+        catch (x) {
+          if (x?.name === 'AbortError') return;
+          // The phone wants the share straight after a tap: the PDF is ready now, so the next tap sends it.
+          if (x?.name === 'NotAllowedError' && !had) { A.toast('Your PDF is ready. Tap Share again.'); return; }
+          throw x;
+        }
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      A.toast(`${file.name} is in your downloads.`);
+    } catch (x) { A.toast(x?.message || 'The PDF could not be made. Please try again.'); }
+    finally { btn?.removeAttribute('aria-busy'); }
+  }
+  /* The first box to fill: a required one still empty, else the first one. */
+  const focusFirst = root => { const all = [...root.querySelectorAll('#mf-form input:not([type=hidden]):not([readonly]):not([type=file]), #mf-form select, #mf-form textarea')]; (all.find(x => x.required && !x.value) || all[0])?.focus({ preventScroll: true }); };
+
+  /* The form as values to send, and for each lines field the table rows those values came from (empty rows are
+     left out). Worked-out columns are never sent: the server works them out. */
+  function formValues(formEl, en) {
+    const values = {}, trs = {};
+    for (const f of en.fields) {
+      const el = formEl.elements[f.key];
+      if (!el) continue;
+      if (f.type === 'file') { try { values[f.key] = el.value ? JSON.parse(el.value) : null; } catch { values[f.key] = null; } continue; }
+      if (f.type === 'lines') {
+        const box = formEl.querySelector(`[data-mf-lines="${CSS.escape(f.key)}"]`), rows = [];
+        trs[f.key] = [];
+        box?.querySelectorAll('tbody tr').forEach(tr => {
+          const row = {};
+          tr.querySelectorAll('[data-col]').forEach(inp => { const c = f.columns.find(x => x.key === inp.dataset.col); if (!c || inp.value === '') return; row[c.key] = ['number', 'money'].includes(c.type) ? Number(inp.value) : inp.value; });
+          if (Object.keys(row).length) { rows.push(row); trs[f.key].push(tr); }
+        });
+        values[f.key] = rows;
+        continue;
+      }
+      values[f.key] = f.type === 'yesno' ? el.checked : f.type === 'number' || f.type === 'money' ? (el.value === '' ? null : Number(el.value)) : el.value.trim() || null;
+    }
+    return { values, trs };
+  }
+  /* Figures as the owner types (SPEC 5, POST /api/ws/made/compute): the server works out every formula and copied
+     value, and the form only shows them; a copied value is a hint in its box until the owner types their own.
+     A new record whose lines start from a list (rows_from) asks once for those rows: every ingredient on a new
+     shopping list. */
+  function figures(formEl, m, en) {
+    const lines = en.fields.filter(f => f.type === 'lines');
+    const calc = en.fields.some(f => f.fill_from || f.formula) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula));
+    const isNew = editing === 'new';
+    if (!calc && !isNew) return;
+    let timer = null, seq = 0;
+    const hint = (el, f, v) => { if (el && el.tagName === 'INPUT' && !['date', 'checkbox', 'hidden', 'file'].includes(el.type)) el.placeholder = v == null || v === '' ? '' : show(f, v, null); };
+    const paintOut = (out, trs) => {
+      for (const f of en.fields) {
+        if (!Object.hasOwn(out, f.key)) continue;
+        if (f.formula) {
+          const el = formEl.querySelector(`#mf-f-${CSS.escape(f.key)}`), sum = formEl.querySelector(`[data-mf-sum="${CSS.escape(f.key)}"]`), text = out[f.key] == null ? '' : show(f, out[f.key], null);
+          if (el) el.value = text;
+          if (sum) sum.textContent = text || '–';
+          continue;
+        }
+        if (f.type !== 'lines') { hint(formEl.elements[f.key], f, out[f.key]); continue; }
+        if (!Array.isArray(out[f.key])) continue;
+        (trs[f.key] || []).forEach((tr, i) => {
+          const row = out[f.key][i] || {};
+          for (const c of f.columns || []) {
+            if (c.formula) { const el = tr.querySelector(`[data-calc="${CSS.escape(c.key)}"]`); if (el) el.value = row[c.key] == null ? '' : show(c, row[c.key], null); }
+            else if (c.fill_from) hint(tr.querySelector(`[data-col="${CSS.escape(c.key)}"]`), c, row[c.key]);
+          }
+        });
+        // Rows the owner emptied show nothing worked out.
+        formEl.querySelectorAll(`[data-mf-lines="${CSS.escape(f.key)}"] tbody tr`).forEach(tr => {
+          if ((trs[f.key] || []).includes(tr)) return;
+          tr.querySelectorAll('[data-calc]').forEach(el => { el.value = ''; });
+          tr.querySelectorAll('[data-col]').forEach(el => { if (el.placeholder) el.placeholder = ''; });
+        });
+      }
+    };
+    const run = async (fresh = false) => {
+      const n = ++seq, { values, trs } = formValues(formEl, en);
+      let out;
+      try { out = (await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(fresh && { fresh: true }) }))?.values || {}; } catch { return; }
+      if (n !== seq || !formEl.isConnected) return;
+      if (fresh) {
+        // Only into a table the owner has not started on.
+        for (const f of lines.filter(x => x.rows_from && Array.isArray(out[x.key]) && out[x.key].length)) {
+          const box = formEl.querySelector(`[data-mf-lines="${CSS.escape(f.key)}"]`);
+          if (!box || box.querySelectorAll('tbody tr').length !== 1 || [...box.querySelectorAll('[data-col]')].some(x => x.value !== '')) continue;
+          const tmp = document.createElement('div');
+          tmp.innerHTML = input(f, out[f.key].map(r => ({ [f.rows_from]: r[f.rows_from] })));
+          const fresh = tmp.querySelector('.mf-lines');
+          if (!fresh) continue;
+          box.replaceWith(fresh);
+          trs[f.key] = [...fresh.querySelectorAll('tbody tr')];
+        }
+      }
+      paintOut(out, trs);
+    };
+    const later = ev => { if (ev.target?.closest?.('[data-calc]')) return; clearTimeout(timer); timer = setTimeout(() => run(), 300); };
+    if (calc) { formEl.addEventListener('input', later); formEl.addEventListener('change', later); }
+    // A new form asks once for its starting rows and its number; a saved one shows its figures as they are.
+    if (isNew) run(true);
+    else run();
+  }
+
+  window.BLMade = { page, after, launcher, title, asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();
