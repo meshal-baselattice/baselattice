@@ -374,6 +374,10 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .ws .mf-date[data-empty] input:not(:focus)::-webkit-datetime-edit { color: transparent; }
 /* Rows: a soft box is a value to type, a bold one the server worked out. */
 .ws .mf-field .mf-lines td input:not([data-calc]), .ws .mf-field .mf-lines td select { min-height: 40px; padding: 8px 10px; font-size: 15px; }
+/* Each row's cells are wide enough for what they hold: an amount (AED 1,100.00) and an item's full name are never cut. */
+.ws .mf-field .mf-lines td[data-type="money"] input:not([data-calc]) { min-width: calc(9ch + 20px); }
+.ws .mf-field .mf-lines td[data-type="number"] input:not([data-calc]) { min-width: calc(6ch + 22px); }
+.ws .mf-field .mf-lines td[data-type="ref"] select { min-width: calc(17ch + 28px); }
 .mf-lines th { color: var(--mute); }
 .mf-lines tbody tr + tr td { border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .mf-lines tbody tr + tr td { border-top: 0; } }
@@ -387,6 +391,8 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 
 /* A record on a full page (open "page"): the way back, a large title, the form with room, and Save kept in reach. */
 .mf-recpage { max-width: 980px; }
+/* A record with item rows (a shopping list, an invoice) uses the full width, so every column has room. */
+.mf-recpage:has(.mf-lines) { max-width: none; }
 .mf-back { display: inline-flex; align-items: center; gap: 2px; margin: 0 0 10px -6px; padding: 6px 10px 6px 4px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
 .mf-back:hover { background: var(--panel2); color: var(--ink); }
 .mf-recpage .mf-form { padding: 28px 28px 0; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); gap: 18px; }
@@ -415,3 +421,8 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-share { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 13px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .mf-share[aria-busy] { opacity: .6; pointer-events: none; }
 .mf-recpage .mf-share { margin-top: 6px; }
+
+/* "+ New customer…" in a link field: the new one is named right under it, the form stays as typed. */
+.ws .mf-quick { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.ws .mf-quick input { flex: 1; min-width: 0; }
+@media (max-width: 600px) { .ws .mf-quick { flex-wrap: wrap; } .ws .mf-quick input { flex-basis: 100%; } }

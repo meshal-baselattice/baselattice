@@ -53,7 +53,12 @@
   ];
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
-  const guessKind = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
+  // A new workspace (profile.coreOnly) has no money or project screens: no chips or cards about them.
+  const coreOnly = () => api?.profile?.()?.coreOnly === true;
+  const MONEY_KINDS = ['pnl', 'cash', 'projects'];
+  const chipsFor = () => (coreOnly() ? CHIPS.filter(c => !MONEY_KINDS.includes(c[0])) : CHIPS);
+  const guessKind = q => { const k = guessAny(q); return coreOnly() && MONEY_KINDS.includes(k) ? '' : k; };
+  const guessAny = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
   const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more|made)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
@@ -432,7 +437,7 @@
       <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
-      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : CHIPS).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
       ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <span class="rd-grow"></span>
@@ -443,6 +448,7 @@
   const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
   function proposalValue(value, key, action) {
     if (value === null || value === undefined || value === '') return 'Not set';
+    if (action.type === 'made') return String(value); // already in the owner's words (labels and values) from the server
     if (['project', 'assigneeId'].includes(key)) {
       const record = api?.records?.().find(r => r.id === value);
       if (record) return record.name || record.title || String(value);
@@ -590,7 +596,7 @@
       ${deck ? deckHtml(m) : ''}
       ${switchHtml(m, mi)}
       ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
         ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
@@ -621,7 +627,19 @@
     return st.thread ? threadView() : homeView();
   }
   // The page scrolls, not the thread: bring the newest message into view.
-  function toLatest() { if (!docked()) return; const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1]; const el = last || dockEl, top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16; window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  function toLatest() {
+    if (!docked()) return;
+    const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1];
+    const el = last || dockEl;
+    let top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16;
+    // Something to tap at the end of the answer (Add, Import, Skip) comes up above the message box, so it is never
+    // hidden behind it on a phone, even when the question then scrolls out of view.
+    const acts = last ? [...dockEl.querySelectorAll('.ws-ai-thread button, .ws-ai-thread a.ws-btn')].filter(b => last.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && b.offsetParent) : [];
+    const act = acts[acts.length - 1];
+    // The message box sticks to the bottom of the screen: where it will be once scrolled, not where it is now.
+    if (act) { const foot = dockEl.querySelector('.ws-ai-foot'), limit = (foot ? window.innerHeight - (parseFloat(getComputedStyle(foot).bottom) || 0) - foot.offsetHeight : window.innerHeight) - 16; top = Math.max(top, act.getBoundingClientRect().bottom + window.scrollY - limit); }
+    window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; } }
   function quick(kind) {
     const card = window.BLWorkspace?.insight?.(kind); if (!card) return;
@@ -862,7 +880,9 @@
     try {
       const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
       if (apply) {
-        if (result.record) api.saved(result.record);
+        // A record of a list made for this business: the module screens read their own data, so they load it again.
+        if (a.type === 'made') { window.BLMade?.refresh?.(); api.toast('Saved.'); }
+        else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
@@ -1002,7 +1022,8 @@
     toRodo();
   });
   document.addEventListener('keydown', e => {
-    if (e.target.id === 'ws-bar-text' && e.key === 'Enter' && !e.isComposing && !e.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); e.target.closest('form')?.requestSubmit(); return; }
+    // The chat bar's key says "send" on a phone keyboard too (enterkeyhint), so it sends there as well.
+    if (e.target.id === 'ws-bar-text' && e.key === 'Enter' && !e.isComposing && !e.shiftKey) { e.preventDefault(); e.target.closest('form')?.requestSubmit(); return; }
     if (e.target.id !== 'ws-ai-text' || e.key !== 'Enter' || e.isComposing) return;
     if (matchMedia('(hover: hover) and (pointer: fine)').matches && !e.shiftKey) { e.preventDefault(); send(e.target.value.trim()); }
   });
