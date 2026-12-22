@@ -33,7 +33,9 @@ async function registeredContact(owner) {
   // No invitation code: DynamoDB refuses a lookup with an empty key, so never ask.
   const invitation = owner.invite_code ? await store.getInvite(owner.invite_code) : null;
   const request = invitation?.request_id ? await store.getRequest(invitation.request_id) : null;
-  const login = !invitation ? await store.getPilotLogin(owner.id).catch(() => null) : null;
+  // The email the owner confirmed with a code, also when an invitation exists but holds no email (a
+  // student's test business): without it a requested sign-in link went nowhere.
+  const login = await store.getPilotLogin(owner.id).catch(() => null);
   const confirmed = login?.emailVerifiedAt ? login.email : '';
   const email = clip(request?.email || invitation?.email || confirmed, 200);
   return { email: emailPattern.test(email) ? email : '', name: clip(request?.name || invitation?.name || owner.owner_name, 120) };
@@ -306,7 +308,7 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     if (!ok || login.email !== email || !(await store.getSession(id)) || !(await store.getPilot(id))) return wrong();
     res.json({ ok: true, sessionExpiresAt: await signInToPilot(req, res, id) });
   }));
-  const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail });
+  const detailsFor = (req, login) => ({ ...loginView(login, baseUrl(req)), email: login.email || req.pilot.ownerEmail || null, emailLocked: !!req.pilot.ownerEmail, emailVerified: !!login.emailVerifiedAt });
   app.get('/api/pilot/login-details', needPilot, wrap(async (req, res) => {
     res.json({ login: detailsFor(req, await ensurePilotLogin(req.pilot)) });
   }));
