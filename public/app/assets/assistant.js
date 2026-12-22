@@ -33,6 +33,7 @@
   let checkupAsked = false;
   let focusScope = null;
   const pending = () => st.sending || st.pendingAction || st.pendingAttention || st.reviewing || st.requestingCredits || st.reading;
+  let lastFile = null;      // the last file sent to Rodo, whole, so "Import into …" can put it into a module as it is
   let file = null;          // { name, kind: 'table'|'image', text?, mediaType?, data?, url?, label }
   // Pictures sent while this page is open, by message key: the server keeps only the picture's name.
   const seen = new Map();
@@ -53,7 +54,7 @@
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   // Questions that one of the record cards can answer, so typed questions get real figures too.
   const guessKind = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
-  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
+  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more|made)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
   const partialAttention = () => Number(st.attention?.counts?.total ?? st.attention?.total ?? 0) > (st.attention?.alerts || []).length;
@@ -240,6 +241,8 @@
     if (el && el.id !== 'ws-rodoside-body' && !sideEl()?.hidden) closeSide();
     dockEl = el;
     paint();
+    // A record's "Ask Rodo about …" left a draft: the box shows it, ready to finish and send.
+    if (st.focusDraft && docked()) { st.focusDraft = false; requestAnimationFrame(() => { const ta = host()?.querySelector('#ws-ai-text'); if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }); }
     loadChat().then(() => { if (st.talkOnDock && docked()) { st.talkOnDock = false; startTalk(); } });
   }
   async function open(which) {
@@ -361,14 +364,38 @@
   const nice = t => String(t || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(+y, +mo - 1, +d)));
   const creditLine = () => (st.credits ? `${st.credits.left} of ${st.credits.granted} AI credits left` : '');
 
+  /* The attached file, inside the message box as a tile (as ChatGPT shows it, 22 Dec 2026). */
+  const rowsOf = (text, rows, cols, width) => String(text || '').split(/\r?\n/).filter(l => l.trim()).slice(0, rows)
+    .map(l => (l.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || []).slice(0, cols).map(x => x.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').trim().slice(0, width)));
+  const sheetHtml = rows => rows.length ? `<table>${rows.map((r, i) => `<tr>${r.map(x => i ? `<td>${esc(x)}</td>` : `<th>${esc(x)}</th>`).join('')}</tr>`).join('')}</table>` : '';
+  const miniSheet = text => sheetHtml(rowsOf(text, 5, 3, 16));
+  const kindWord = n => /\.(csv|tsv|xlsx)$/i.test(n) ? 'Spreadsheet' : /\.(png|jpe?g|webp|gif|heic)$/i.test(n) ? 'Picture' : /\.pdf$/i.test(n) ? 'PDF' : 'Document';
+  const sentFiles = new Map(); // name → the file as sent from this tab, so its card opens a preview (the server keeps only its name)
+  function viewFile(name) {
+    const f = sentFiles.get(name), box = api?.app;
+    if (!f || !box) return;
+    box.querySelector('dialog.ws-ai-preview')?.remove();
+    const rows = f.text ? rowsOf(f.text, 41, 8, 40) : [], more = f.text ? String(f.text).split(/\r?\n/).filter(l => l.trim()).length - rows.length : 0;
+    box.insertAdjacentHTML('beforeend', `<dialog class="ws-ai-preview" aria-label="${esc(f.name)}"><header><span class="ws-ai-att-ic k-${kindWord(f.name).toLowerCase()}">${ICON_FILE}</span><span class="ws-ai-att-t"><b>${esc(f.name)}</b><small>${esc(f.label || kindWord(f.name))}</small></span><form method="dialog"><button class="ws-btn ghost small">Close</button></form></header>
+      <div class="ws-ai-preview-b">${f.url ? `<img src="${esc(f.url)}" alt="">` : `<div class="ws-table-wrap">${sheetHtml(rows).replace('<table>', '<table class="ws-table">')}</div>${more > 0 ? `<p class="ws-small">${more} more row${more === 1 ? '' : 's'} not shown.</p>` : ''}`}</div></dialog>`);
+    const d = box.querySelector('dialog.ws-ai-preview');
+    d.addEventListener('close', () => d.remove());
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    d.showModal();
+  }
+  function fileTile(f, c) {
+    return `<div class="rz-files"><div class="rz-file" role="group" aria-label="Attached file: ${esc(f.name)}"><div class="rz-prev" aria-hidden="true">${f.url ? `<img src="${esc(f.url)}" alt="">` : miniSheet(f.text)}</div>
+      <div class="rz-cap">${ICON_FILE}<span><b>${esc(f.name)}</b><small>${esc(String(f.label || '').replace(/^Spreadsheet · /, ''))} · ${c?.fileCost || 5} credits</small></span></div>
+      <button type="button" class="rz-x" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div></div>`;
+  }
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
     if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
-        ${file ? `<div class="rz-file">${file.url ? `<img class="rz-thumb" src="${esc(file.url)}" alt="">` : ICON_FILE}<b>${esc(file.name)}</b><small>${esc(file.label)} · ${c?.fileCost || 5} credits</small><button type="button" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${file.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}` : ''}
-        <div class="rz"><label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="${big ? 2 : 1}" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask a question, or tell ${NAME} what to add…`}" ${off ? 'disabled' : ''}></textarea>
-        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-label="Attach a file for Rodo to review" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><span class="sp"></span>
+        ${file?.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}
+        <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask a question, or tell ${NAME} what to add…`}" ${off ? 'disabled' : ''}></textarea>
+        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1"><div class="rz-menu" id="ws-ai-menu" role="menu" hidden><button type="button" role="menuitem" data-ai="pick-file">${ICON_FILE}<span><b>Add photos &amp; files</b><small>CSV, Excel, text or a picture</small></span></button>${matchMedia('(pointer: coarse)').matches ? `<button type="button" role="menuitem" data-ai="pick-cam"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span><b>Take a photo</b><small>Of a receipt, a page or a shelf</small></span></button>` : ''}</div><span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
         <button type="submit" class="rz-btn rz-go" aria-label="Send" ${off ? 'disabled' : ''}>${R ? R.ICONS.SEND : ICON.send}</button></div></div>
@@ -548,11 +575,18 @@
         ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</div></section>`;
   }
   function msgHtml(m, mi) {
+    if (m.role === 'user' && /^Attached: /.test(m.content)) {
+      const name = m.content.split('\n')[0].slice(10), text = m.content.split('\n').slice(1).join('\n').trim(), pic = m.pic || seen.get(m.key), can = sentFiles.has(name);
+      const inner = pic ? `<img class="ws-ai-pic" src="${esc(pic)}" alt="${esc(name)}">` : `<span class="ws-ai-att-ic k-${kindWord(name).toLowerCase()}">${ICON_FILE}</span><span class="ws-ai-att-t"><b>${esc(name)}</b><small>${kindWord(name)}</small></span>`;
+      const card = can ? `<button type="button" class="ws-ai-att${pic ? ' is-pic' : ''}" data-ai="file-view" data-name="${esc(name)}" aria-label="Open ${esc(name)}">${inner}</button>` : `<div class="ws-ai-att${pic ? ' is-pic' : ''}">${inner}</div>`;
+      return `<div class="ws-ai-me-file"><span class="vh">You attached:</span>${card}</div>${text ? `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(text).replace(/\n/g, '<br>')}</div>` : ''}`;
+    }
     const deck = m.role !== 'user' && isDeck(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : (m.actions || []);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
+      ${m.role !== 'user' && m.importTo ? `<div class="ws-ai-import"><button type="button" class="ws-magic" data-ai="import" data-app="${esc(m.importTo.app)}" data-entity="${esc(m.importTo.entity)}"><span class="mg-ico" aria-hidden="true"></span>Import into ${esc(m.importTo.name || m.importTo.plural || 'the module')}</button></div>` : ''}
       ${m.role !== 'user' ? (m.drafts || []).map((d, di) => draftHtml(d, mi, di)).join('') : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
@@ -575,13 +609,14 @@
       if (i < msgs.length && (st.showAll || i >= st.from)) body += msgHtml(msgs[i], i);
     }
     return `<div class="rd-chat">
+      <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button>${(st.messages || []).length && !pending() ? '<button type="button" class="ws-link" data-ai="clear-chat">Clear chat</button>' : ''}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
         ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
-      <div class="ws-ai-foot">${composer(false)}<p class="ws-ai-note">Quick summaries use no AI credits. Messages use 1 AI credit. Conversations are saved. Review suggestions before choosing Add or Save change. <a href="/privacy">Privacy</a></p></div>
+      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">A message uses 1 AI credit. Check suggestions before you save them. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
   function dockView() {
@@ -616,6 +651,8 @@
     clearTimeout(slowTimer); slowTimer = setTimeout(() => { if (epoch === sessionEpoch && st.sending && !st.slow) { st.slow = true; paint(); } }, 4000);
     const sent = attached ? `Attached: ${attached.name}\n${text}` : text, before = new Set((st.messages || []).map(m => m.key));
     st.messages = [...(st.messages || []), { role: 'user', content: sent, actions: [], ...(attached?.url && { pic: attached.url }) }];
+    lastFile = attached ? attached.blob || attached : lastFile;
+    if (attached) sentFiles.set(attached.name, attached);
     file = null;
     paint(); toLatest();
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
@@ -730,7 +767,7 @@
   async function attachFile(f) {
     if (!f) return;
     st.reading = true; paint();
-    try { file = await readAttachment(f); window.blLog?.('assistant_attach', { l: file.kind }); }
+    try { file = await readAttachment(f); file.blob = f; window.blLog?.('assistant_attach', { l: file.kind }); }
     catch (e) { api.toast(e.message); }
     finally { st.reading = false; paint(); host()?.querySelector('#ws-ai-text')?.focus(); }
   }
@@ -847,6 +884,7 @@
 
   async function onClick(e) {
     const t = e.target.closest('[data-ai]');
+    if (!e.target.closest('#ws-ai-menu, [data-ai="attach"]')) host()?.querySelector('#ws-ai-menu')?.setAttribute('hidden', '');
     if (!t) { if (e.target.classList?.contains('ws-ai-panel')) close(); return; }
     const k = t.dataset.ai;
     if (k === 'open') open('chat');
@@ -884,8 +922,13 @@
     else if (k === 'go') close();
     else if (k === 'talk') { if (docked() && st.messages) startTalk(); else { st.talkOnDock = true; open('chat'); } }
     else if (k === 'dictate') toggleDictation();
-    else if (k === 'attach') host()?.querySelector('#ws-ai-file')?.click();
+    // + opens a small menu (like a chat app's): add a file or picture, or take a photo on a phone.
+    else if (k === 'attach') { const m = host()?.querySelector('#ws-ai-menu'); if (m) { m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button')?.focus(); } }
+    else if (k === 'pick-file' || k === 'pick-cam') { host()?.querySelector('#ws-ai-menu')?.setAttribute('hidden', ''); host()?.querySelector(k === 'pick-cam' ? '#ws-ai-cam' : '#ws-ai-file')?.click(); }
     else if (k === 'unattach') { file = null; paint(); }
+    else if (k === 'file-view') viewFile(t.dataset.name);
+    // Rodo saw a list one of the owner's modules keeps: open that list's import with the file, as on the iPhone.
+    else if (k === 'import') { if (!window.BLMade) return; if (!docked()) close(); window.BLMade.importFile(t.dataset.app, t.dataset.entity, lastFile); }
     else if (k === 'speak') {
       const i = +t.dataset.i, m = st.messages?.[i];
       if (!m || !R) return;
@@ -934,7 +977,7 @@
     const f = e.dataTransfer?.files?.[0]; if (!f) return;
     e.preventDefault(); if (canAttach()) attachFile(f);
   });
-  document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
+  document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file' || e.target.id === 'ws-ai-cam') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
   document.addEventListener('keydown', e => {
     if (e.target.id !== 'ws-ai-text' || e.key !== 'Enter' || e.isComposing) return;
     if (matchMedia('(hover: hover) and (pointer: fine)').matches && !e.shiftKey) { e.preventDefault(); send(e.target.value.trim()); }
@@ -944,5 +987,7 @@
 
   // A new sign-in (another business) must not show the previous thread.
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
-  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
+  const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
+  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, draft, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

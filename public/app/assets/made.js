@@ -88,6 +88,7 @@
     finally { busy = ''; A.draw(); }
   }
   const errorRow = () => (err || jobFailed()) ? `<p class="mf-err" role="alert">${esc(err || jobFailed())}</p>` : '';
+  const errOnly = () => err ? `<p class="mf-err" role="alert">${esc(err)}</p>` : '';
   const post = (key, what, body = {}) => act(`${what}:${key}`, async () => { V = await A.call(`/api/ws/made/m/${encodeURIComponent(key)}/${what}`, body); });
 
   /* ---------- the state of a module, in the owner's words ---------- */
@@ -205,6 +206,26 @@
   const asked = (api, key) => { A = api; if (!V && !loading) load(); return V?.asked?.[key] || null; };
 
   /* ---------- the Modules page: what is made for you ---------- */
+  /* Rodo made these, so they carry his magic: a "New" label until the owner opens one (or for a week),
+     and the purpose types itself in the first time it is shown. Still with Reduce Motion on. */
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(v.slice(-100))); } catch { return []; } };
+  const typedSeen = () => store('bl-mf-typed') || [];
+  const openedSeen = () => store('bl-mf-opened') || [];
+  const madeAt = m => [...(m.history || [])].reverse().find(h => h.to === 'ACTIVE')?.at;
+  const isNew = m => { const at = Date.parse(madeAt(m) || ''); return !openedSeen().includes(m.key) && (!at || Date.now() - at < 7 * 864e5); };
+  function typeIn() {
+    const els = [...document.querySelectorAll('[data-mf-type]')];
+    if (!els.length) return;
+    store('bl-mf-typed', [...typedSeen(), ...els.map(el => el.dataset.mfType)]);
+    els.forEach((el, k) => {
+      const words = el.textContent.split(' ');
+      el.removeAttribute('data-mf-type'); el.setAttribute('aria-label', el.textContent);
+      el.innerHTML = words.map(w => `<span class="mf-w">${esc(w)}</span>`).join(' ');
+      el.querySelectorAll('.mf-w').forEach((w, i) => { w.style.animationDelay = `${0.25 + k * 0.35 + i * 0.055}s`; });
+    });
+  }
+  document.addEventListener('click', e => { const t = e.target.closest?.('[data-mf-open]'); if (t) store('bl-mf-opened', [...openedSeen(), t.dataset.mfOpen]); });
   function launcher(api) {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
@@ -212,11 +233,13 @@
       const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
       const lists = m.spec.entities.map(e => e.plural).join(' · ');
       if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
-      return `<a class="mf-tile" href="#made?m=${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
+      const fresh = isNew(m), typed = !typedSeen().includes(m.key);
+      return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span><span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
     }).join('');
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (!on && !note) return '';
+    setTimeout(typeIn, 0);
     return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">Made for you</p><a class="ws-link" href="#made">Manage modules</a></div>${note}${on ? `<div class="mf-tiles">${on}</div>` : ''}</section>`;
   }
 
@@ -235,16 +258,18 @@
     const mods = newestFirst(V.modules), cannot = V.cannot || [];
     if (!mods.length && !V.steps?.agreed && !designing()) return lockedView();
     const said = mods.length ? [V.intro, summaryLine()].filter(Boolean).join(' ') : 'I’m ready to design your modules from what we agreed in the interview.';
-    return `<div class="mf">
-      <div class="mf-intro">${A.avatar(40)}<div><h2>${mods.length ? 'Your workspace is taking shape' : 'Made for you'}</h2><p class="mf-bub">${esc(said)}</p></div></div>
+    // Kept minimal (22 Dec 2026): a title and one short line, the cards, one "Tell Rodo" bar, and what
+    // Rodo cannot build folded away.
+    return `<div class="mf mf-min">
+      <header class="mf-intro"><p class="mf-sub">${esc(mods.length ? summaryLine() || 'Modules Rodo made for your business.' : said)}</p></header>
       ${designing() ? loaderView() : ''}
       ${mods.length ? `<div class="mf-cards">${mods.map(card).join('')}</div>` : ''}
       ${errorRow()}
-      <form class="mf-change" id="mf-change"><label for="mf-text">${mods.length ? 'Need something else? Tell Rodo' : 'Anything Rodo should know first?'}</label>
-        <textarea id="mf-text" rows="2" maxlength="600" placeholder="For example: add a KYC check to clients, or plan my Instagram posts">${esc(change)}</textarea>
-        <button class="ws-btn${mods.length ? '' : ' primary'}" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : mods.length ? 'Ask Rodo' : 'Design my modules'}</button>
-        <p class="mf-small">Rodo checks what the platform can already do. What it can, he builds now; anything new waits for a preview or the team’s review. Nothing is bought or switched on behind your back.</p></form>
-      ${cannot.length ? `<section class="mf-cannot"><h3>Not software</h3><p class="ws-small">Rodo’s modules cannot do these. Ask the team if you need them.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></section>` : ''}
+      <form class="mf-change" id="mf-change"><label for="mf-text" class="vh">${mods.length ? 'Need something else? Tell Rodo' : 'Anything Rodo should know first?'}</label>
+        <div class="mf-bar"><textarea id="mf-text" rows="1" maxlength="600" placeholder="${mods.length ? 'Need something else? Tell Rodo…' : 'Anything Rodo should know first?'}">${esc(change)}</textarea>
+        <button class="mf-go" type="submit" aria-label="${designing() ? 'Rodo is working it out' : mods.length ? 'Ask Rodo' : 'Design my modules'}" ${busy || designing() ? 'disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+        <p class="mf-small">${designing() ? 'Rodo is working it out…' : 'Rodo builds what he can right away. Nothing is bought or switched on without you.'}</p></form>
+      ${cannot.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : ''}
     </div>`;
   }
 
@@ -419,11 +444,11 @@
   }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
-    return `<form class="mf-form" id="mf-form"><h3>${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>
+    return `<form class="mf-form" id="mf-form"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>
       ${rec && !rec.locked ? contactRow(rec, e) : ''}
       <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key])).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
-      ${errorRow()}
+      ${errOnly()}
       <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
         ${rec && e.document ? `<a class="ws-btn ghost" href="#made?m=${esc(m.key)}&e=${esc(e.key)}&doc=${esc(rec.id)}">${esc(e.document.name)} as PDF</a>` : ''}
         ${rec ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></form>`;
@@ -448,6 +473,167 @@
     const url = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `${e.plural.replace(/[^\w -]+/g, '').trim() || 'records'} ${today()}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  /* ---------- import a file into a list ----------
+     Bulk upload for any module Rodo made (22 Dec 2026): a spreadsheet (CSV or Excel), a PDF or a photo of
+     the owner's book. The server matches the columns (Rodo when the headings are unclear), the owner sees
+     the rows before anything is saved, imports every valid row at once, and can undo it. The same steps
+     as the iPhone app's ImportSheet, on the server's /api/ws/data endpoints. */
+  const CHEVRON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+  const CLOSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  /* SPEC 5d (22 Dec 2026): a record tells its story under its form. Everything that touches it, newest first:
+     records that link to it, Rodo chats that used or named it, the notes and links the owner adds, and when it
+     was added, imported or changed. The server works it out; the panel loads it when the record opens and puts
+     it in place, so a form being filled in is never redrawn. */
+  let story = null, sheetFor = null; // story: { id, items, loading, err }; sheetFor: the record whose panel has had the focus
+  const STORY_IC = { link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z', note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', event: 'M12 8v4l2.5 1.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' };
+  const storyIc = k => `<span class="mf-si-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${STORY_IC[k] || STORY_IC.event}"/></svg></span>`;
+  const storyWhen = (at, time) => { const d = new Date(at); return at && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', time ? { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(d) : ''; };
+  // Links in a note open in a new tab; a post on a known site says which (an Instagram post, a TikTok video).
+  const SITES = [[/instagram\.com\/(?:p|reel|reels|tv)\//i, 'Instagram post'], [/instagram\.com/i, 'Instagram'], [/tiktok\.com/i, 'TikTok'], [/youtube\.com|youtu\.be/i, 'YouTube'], [/facebook\.com|fb\.watch/i, 'Facebook'], [/(?:^|\/\/)(?:www\.)?(?:x|twitter)\.com/i, 'X post'], [/linkedin\.com/i, 'LinkedIn'], [/wa\.me|whatsapp\.com/i, 'WhatsApp']];
+  const linkify = text => String(text ?? '').split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    const [, url, tail] = part.match(/^(.*?)([.,;:!?)\]]*)$/);
+    const site = SITES.find(([re]) => re.test(url))?.[1];
+    return `<a class="mf-si-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(site || url.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '').slice(0, 48))}</a>${esc(tail)}`;
+  }).join('');
+  function storyItem(it) {
+    const when = storyWhen(it.at, it.kind === 'chat' || it.kind === 'note');
+    if (it.kind === 'link' && it.open) return `<li class="mf-si k-link">${storyIc('link')}<a class="mf-si-b" href="#made?m=${encodeURIComponent(it.open.app)}&e=${encodeURIComponent(it.open.entity)}&r=${encodeURIComponent(it.open.id)}"><b>${esc(it.title)}</b><small>${esc(it.list)}${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
+    if (it.kind === 'chat') return `<li class="mf-si k-chat">${storyIc('chat')}<a class="mf-si-b" href="#rodo"><span><b>${esc(it.who)}:</b> ${esc(it.text)}</span><small>Rodo chat${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
+    if (it.kind === 'note') return `<li class="mf-si k-note">${storyIc('note')}<div class="mf-si-b"><span class="mf-si-t">${linkify(it.text)}</span><small>Note${when ? ` · ${esc(when)}` : ''}</small></div><button type="button" class="mf-si-x" data-mf-note-del="${esc(it.id)}" aria-label="Remove this note">${CLOSE}</button></li>`;
+    if (it.kind === 'event') return `<li class="mf-si k-event">${storyIc('event')}<div class="mf-si-b"><span>${esc(it.text)}</span>${when ? `<small>${esc(when)}</small>` : ''}</div></li>`;
+    return ''; // a kind this page does not know yet is left out (SPEC 5d)
+  }
+  function storyList(rec, e) {
+    const s = story?.id === rec.id ? story : null;
+    if (!s?.items) return s?.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : '<p class="mf-small mf-story-empty">Loading the story…</p>';
+    return `${s.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : ''}${s.items.length ? `<ol class="mf-story-list">${s.items.map(storyItem).join('')}</ol>` : ''}
+      ${s.items.length <= 1 ? `<p class="mf-small mf-story-empty">Notes, links and Rodo chats about ${esc(titleOf(rec, e))} will show here, with every record that links to it.</p>` : ''}`;
+  }
+  function storyView(rec, e) {
+    const name = titleOf(rec, e);
+    return `<section class="mf-story" aria-labelledby="mf-story-h">
+      <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask Rodo about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
+      ${rec.locked ? '' : `<form class="mf-note" id="mf-note"><label class="vh" for="mf-note-t">Add a note or a link about ${esc(name)}</label><input id="mf-note-t" name="text" maxlength="2000" autocomplete="off" placeholder="Add a note or paste a link…"><button class="ws-btn small" type="submit">Add</button></form>`}
+      <div id="mf-story-box" aria-live="polite">${storyList(rec, e)}</div>
+    </section>`;
+  }
+  const entityOfRec = rec => modOf(rec?.app)?.spec?.entities?.find(x => x.key === rec.entity) || null;
+  /* Closing the record panel also takes its &r= out of the address (a link from a chat or a story opens a record that
+     way); otherwise the next draw would open it again. */
+  const closeSheet = () => {
+    editing = null; story = null;
+    const p = query();
+    if (p.has('r')) { p.delete('r'); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p}`); }
+  };
+  // A note changes only the record's notes and revision; what the list worked out for it (its books) stays.
+  const keepNotes = rec => { const had = byId(rec.id); upsert(had ? { ...had, story_notes: rec.story_notes, revision: rec.revision, updated_at: rec.updated_at } : rec); };
+  const putStory = id => { const box = document.getElementById('mf-story-box'), rec = byId(id); if (box && rec && editing === id) box.innerHTML = storyList(rec, entityOfRec(rec)); };
+  async function loadStory(id) {
+    story = { id, items: story?.id === id ? story.items : null, loading: true, err: '' };
+    try { const out = await A.call(`/api/ws/made/r/${encodeURIComponent(id)}/story`); if (story?.id === id) story = { id, items: out.story?.items || [], loading: false, err: '' }; }
+    catch (x) { if (story?.id === id) story = { ...story, loading: false, err: x.quiet ? '' : x.message || 'The story could not load.' }; }
+    putStory(id);
+  }
+
+  let imp = null; // { app, entity, step: 'pick'|'preview'|'done', busy, error, fileId, said, preview, done, pending }
+  const STATUS_WORD = { new: ['New', 'ok'], update: ['Update', 'warn'], same: ['Already here', ''], invalid: ['Problem', 'bad'], duplicate: ['Repeated', ''] };
+  function importView(m, e) {
+    if (!imp || imp.app !== m.key || imp.entity !== e.key) return '';
+    const plural = e.plural.toLowerCase(), one = (e.name || e.plural).toLowerCase();
+    const head = `<div class="mf-imp-h"><h3>Import ${esc(plural)}</h3><button type="button" class="ws-link" data-mf-imp="close">${imp.step === 'done' ? 'Close' : 'Cancel'}</button></div>`;
+    const bad = imp.error ? `<p class="mf-err" role="alert">${esc(imp.error)}</p>` : '';
+    if (imp.step === 'done') {
+      const n = imp.done?.import?.counts?.saved ?? 0;
+      return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}<p class="mf-imp-said"><b>${n} ${n === 1 ? esc(one) : esc(plural)} imported.</b>${imp.done?.say ? ` ${esc(imp.done.say)}` : ''}</p>${bad}
+        <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="close">Done</button><button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
+    }
+    if (imp.step === 'preview' && imp.preview) {
+      const p = imp.preview, c = p.counts || {}, go = (c.new || 0) + (c.update || 0);
+      const fields = p.entity?.fields?.length ? p.entity.fields : e.fields;
+      const cols = fields.slice(0, 4);
+      const parts = [c.new && `${c.new} new`, c.update && `${c.update} to update`, c.same && `${c.same} already here`, c.duplicate && `${c.duplicate} repeated`, c.invalid && `${c.invalid} with a problem`].filter(Boolean);
+      const pick = f => `<select data-mf-map="${esc(f.key)}" aria-label="Column for ${esc(f.label)}"><option value="">Not imported</option>${(p.header || []).map((h, i) => `<option value="${i}" ${p.mapping?.[f.key] === i ? 'selected' : ''}>${esc(h || `Column ${i + 1}`)}</option>`).join('')}</select>`;
+      return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
+        ${imp.said || p.rodo ? `<p class="mf-imp-said">${esc(imp.said || p.rodo)}</p>` : ''}
+        <p class="mf-imp-count"><b>${c.rows || 0} row${c.rows === 1 ? '' : 's'}</b> in ${esc(p.file?.name || 'your file')}${parts.length ? `: ${parts.join(' · ')}` : ''}.</p>
+        <div class="ws-table-wrap"><table class="ws-table mf-imp-rows"><thead><tr>${cols.map(f => `<th>${esc(f.label)}</th>`).join('')}<th class="mf-imp-m"></th><th></th></tr></thead><tbody>${(p.sample || []).slice(0, 6).map(r => { const cells = cols.map(f => show(f, r.values?.[f.key], r)); return `<tr>${cells.map(c => `<td>${esc(c)}</td>`).join('')}<td class="mf-imp-m">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td>${chip(STATUS_WORD[r.status] || [r.status, ''])}</td></tr>`; }).join('')}</tbody></table></div>
+        <details class="mf-imp-more"><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.map(f => `<label><span>${esc(f.label)}${f.required ? ' <small>needed</small>' : ''}</span>${pick(f)}</label>`).join('')}</div></details>
+        ${p.problems?.length ? `<details class="mf-imp-more"><summary>${p.problems.length} row${p.problems.length === 1 ? '' : 's'} with a problem</summary><ul class="mf-imp-prob">${p.problems.slice(0, 30).map(x => `<li>Row ${esc(x.row)}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
+        ${p.sameFile ? '<p class="mf-small">This exact file was imported here before. Import it again only if you mean to.</p>' : ''}${bad}
+        <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="run" ${!go || imp.busy ? 'disabled' : ''}>${imp.busy ? 'Importing…' : go ? `Import ${go} ${go === 1 ? esc(one) : esc(plural)}` : 'Nothing new to import'}</button></div></section>`;
+    }
+    return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
+      <p class="mf-sub">A spreadsheet (CSV or Excel), a PDF or a photo of your book. Rodo matches the columns, and you see every row before anything is saved.</p>
+      <label class="mf-imp-pick${imp.busy ? ' busy' : ''}"><input type="file" id="mf-imp-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,.pdf,image/png,image/jpeg,image/webp,image/heic" ${imp.busy ? 'disabled' : ''}><span>${imp.busy ? 'Reading your file…' : 'Choose a file'}</span></label>${bad}</section>`;
+  }
+  /* The whole file as the server's import reads it: CSV text up to its 330,000 characters, an Excel file
+     as it is (the server turns it into a table), a PDF or a picture for Rodo to read. */
+  async function importSource(f) {
+    const name = f.name.slice(0, 120);
+    const b64 = async () => { const bytes = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+    if (/\.xlsx$/i.test(name)) { if (f.size > 3e6) throw new Error('That Excel file is too large. Split it into smaller files.'); return { name, kind: 'xlsx', data: await b64() }; }
+    if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) {
+      let text = await f.text();
+      if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(c => /[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(',')).join('\n');
+      if (!text.trim()) throw new Error('That file looks empty.');
+      if (text.length > 330000) throw new Error('That file is too large to import at once. Split it into smaller files.');
+      return { name, kind: 'table', text };
+    }
+    if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read here. Save it as .xlsx or CSV and choose that.');
+    return window.BLAssistant.readAttachment(f, { pdf: true });
+  }
+  async function importRead(src) {
+    const it = imp; if (!it || !A) return;
+    it.busy = true; it.error = ''; A.draw();
+    try {
+      const f = src instanceof Blob ? await importSource(src) : src;
+      const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.name, kind: 'table', text: f.text })
+        : await A.call('/api/ws/data/convert', { app: it.app, entity: it.entity, name: f.name, kind: f.kind, data: f.data, mediaType: f.mediaType || '' });
+      it.fileId = saved.file.id; it.said = saved.say || '';
+      const p = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId });
+      if (p.say && !p.counts) it.error = p.say; else { it.preview = p; it.step = 'preview'; }
+    } catch (x) { if (!x.quiet) it.error = x.message || 'That file could not be read.'; }
+    it.busy = false; if (imp === it) A.draw();
+  }
+  async function importRemap(mapping) {
+    const it = imp; if (!it?.fileId) return;
+    it.busy = true; A.draw();
+    try { it.preview = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId, mapping }); }
+    catch (x) { if (!x.quiet) it.error = x.message; }
+    it.busy = false; if (imp === it) A.draw();
+  }
+  async function importRun() {
+    const it = imp, p = it?.preview; if (!p) return;
+    it.busy = true; it.error = ''; A.draw();
+    try {
+      const sum = modOf(it.app);
+      if (sum?.gate?.length && (sum.data?.status ?? 'needed') === 'needed') await A.call(`/api/ws/data/setup/${encodeURIComponent(it.app)}`, { mode: 'import' });
+      const done = await A.call('/api/ws/data/import', { app: it.app, entity: it.entity, file: it.fileId, ...(p.mapping && { mapping: p.mapping }), ...(p.sameFile && { again: true }) });
+      // The owner saw the rows with problems before tapping Import, so the totals are accepted (as on the iPhone).
+      if (done.import?.id) await A.call(`/api/ws/data/import/${encodeURIComponent(done.import.id)}/accept`, { acceptDifferences: true }).catch(() => {});
+      it.done = done; it.step = 'done';
+      V = await A.call('/api/ws/made'); window.BLDelivery?.reset();
+    } catch (x) { if (!x.quiet) it.error = x.message; }
+    it.busy = false; if (imp === it) A.draw();
+  }
+  async function importUndo() {
+    const it = imp, id = it?.done?.import?.id; if (!id) return;
+    it.busy = true; A.draw();
+    try {
+      const r = await A.call(`/api/ws/data/import/${encodeURIComponent(id)}/undo`, {});
+      V = await A.call('/api/ws/made'); window.BLDelivery?.reset();
+      imp = null; A.toast(r.manual?.length ? `Import undone, except ${r.manual.length} record${r.manual.length === 1 ? '' : 's'} changed since.` : 'Import undone.');
+    } catch (x) { if (!x.quiet) it.error = x.message; }
+    if (imp === it) it.busy = false; A.draw();
+  }
+  /* From Rodo's chat: the owner sent a list that one of their modules keeps. Opens the import with that file. */
+  function importFile(app, entity, file) {
+    imp = { app, entity, step: 'pick', ...(file && { pending: file }) };
+    const hash = `#made?m=${encodeURIComponent(app)}&e=${encodeURIComponent(entity)}`;
+    if (location.hash === hash) A?.draw(); else location.hash = hash;
+  }
+
   function modulePage(m, e) {
     const list = records(m.key, e.key).filter(r => !q || Object.values(r.values || {}).some(v => String(v).toLowerCase().includes(q.toLowerCase())));
     const cols = e.fields.filter(f => f.list).slice(0, 5);
@@ -459,14 +645,17 @@
     // A new module (only its data choice open) has no "Not ready" note: adding the first record starts it fresh.
     // Other modules waiting for their data setup hide Add, as the server refuses their records until then.
     const canAdd = preview || !sum?.gate?.length || fresh;
+    // Import stays open while the data setup waits for a file, also after an import was undone.
+    const canImport = !preview && (A.owner?.() ?? true) && (canAdd || ['needed', 'importing'].includes(sum?.data?.status ?? 'needed'));
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     return `<div class="mf">${banner}${tabs}${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : ''}${counts}
-      ${editing ? form(m, e) : ''}
+      ${importView(m, e)}
+      ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
       ${tilesView(m, e)}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label><button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing || !canAdd ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
-        <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${shown.map(f => `<td>${esc(show(f, r.values?.[f.key], r))}</td>`).join('')}${e.period || e.due ? `<td>${chip(status(r, e))}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${shown.length + 1}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
-        : editing ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p>${canAdd ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button></div>` : ''}${fresh ? `<p><a class="ws-link" href="#delivery?tab=data">Import from a file</a></p>${errorRow()}` : ''}</div>`}
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${canImport ? '<button type="button" class="ws-btn ghost" data-mf="import">Import</button>' : ''}<button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing || !canAdd ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
+        <div class="ws-table-wrap"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map(c => `<td>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p>${canAdd ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button></div>` : ''}${canImport && !imp ? `<p><button type="button" class="ws-link" data-mf="import">Import from a file</button></p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
       <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
   }
@@ -567,15 +756,60 @@
       // A new module starts with an empty list first (the server's "start fresh"), as in the iPhone app; then the form opens.
       act(`data:${k}`, async () => { await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' }); V = await A.call('/api/ws/made'); window.BLDelivery?.reset(); }).then(() => { if (!err) open(); });
     });
-    on('[data-mf=cancel]', () => { editing = null; err = ''; A.draw(); });
+    on('[data-mf=cancel]', () => { closeSheet(); err = ''; A.draw(); });
+    // Import a file into this list (made.js "import a file into a list").
+    on('[data-mf=import]', () => { const p = query(); imp = { app: p.get('m'), entity: p.get('e') || modOf(p.get('m'))?.spec?.entities?.[0]?.key, step: 'pick' }; editing = null; A.draw(); main.querySelector('#mf-imp')?.scrollIntoView({ block: 'nearest' }); });
+    on('[data-mf-imp]', e => { const what = e.currentTarget.dataset.mfImp; if (what === 'close') { imp = null; A.draw(); } else if (what === 'run') importRun(); else if (what === 'undo') importUndo(); });
+    main.querySelector('#mf-imp-file')?.addEventListener('change', ev => { const f = ev.target.files?.[0]; if (f) importRead(f); });
+    main.querySelectorAll('[data-mf-map]').forEach(sel => sel.addEventListener('change', () => {
+      const mapping = {};
+      main.querySelectorAll('[data-mf-map]').forEach(x => { if (x.value !== '') mapping[x.dataset.mfMap] = Number(x.value); });
+      importRemap(mapping);
+    }));
+    if (imp?.pending && imp.app === query().get('m')) { const f = imp.pending; delete imp.pending; importRead(f); }
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
-    on('[data-mf-edit]', e => { editing = e.currentTarget.dataset.mfEdit; err = ''; A.draw(); main.querySelector('#mf-form')?.scrollIntoView({ block: 'start' }); });
+    on('[data-mf-edit]', e => { editing = e.currentTarget.dataset.mfEdit; err = ''; A.draw(); main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea')?.focus({ preventScroll: true }); });
+    main.querySelector('.mf-sheet')?.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeSheet(); err = ''; A.draw(); } });
+    // A record opened by a link (a chat source, a story) takes the focus too, so Escape closes it.
+    const sheet = main.querySelector('.mf-sheet');
+    if (!sheet) sheetFor = null;
+    else if (sheetFor !== editing) { sheetFor = editing; if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); }
+    // The record's story: loaded each time a record opens, then kept up to date in place (notes added or removed).
+    if (!editing || editing === 'new') story = null;
+    else if (main.querySelector('#mf-story-box') && story?.id !== editing) loadStory(editing);
+    const noteForm = main.querySelector('#mf-note');
+    noteForm?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const input = noteForm.elements.text, text = input.value.trim(), id = editing, btn = noteForm.querySelector('button');
+      if (!text || !byId(id) || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const out = await A.call(`/api/ws/made/r/${encodeURIComponent(id)}/note`, { text });
+        keepNotes(out.record); // Save keeps the record's latest revision
+        if (editing === id) { input.value = ''; await loadStory(id); }
+      } catch (x) { if (!x.quiet) A.toast(x.message || 'That note was not added. Please try again.'); }
+      finally { btn.disabled = false; }
+    });
+    main.querySelector('#mf-story-box')?.addEventListener('click', async ev => {
+      const del = ev.target.closest?.('[data-mf-note-del]'), id = editing;
+      if (!del || !byId(id) || del.disabled) return;
+      del.disabled = true;
+      try { const out = await A.call(`/api/ws/made/r/${encodeURIComponent(id)}/note/${encodeURIComponent(del.dataset.mfNoteDel)}/delete`, {}); keepNotes(out.record); A.toast('Note removed.'); }
+      catch (x) { if (!x.quiet) A.toast(x.message || 'That note was not removed. Please try again.'); }
+      if (editing === id) loadStory(id);
+    });
+    on('[data-mf-story=ask]', () => {
+      const rec = byId(editing), en = rec && entityOfRec(rec);
+      if (!rec) return;
+      window.BLAssistant?.draft?.(`About “${titleOf(rec, en)}” (${en?.name || 'record'}): `);
+      location.hash = '#rodo';
+    });
     main.querySelectorAll('[data-mf-edit]').forEach(tr => tr.addEventListener('keydown', e => { if (e.key === 'Enter') tr.click(); }));
     on('[data-mf-del]', e => {
       const rec = byId(e.currentTarget.dataset.mfDel);
       if (!rec) return;
-      act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); editing = null; A.toast('Deleted.'); });
+      act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); closeSheet(); A.toast('Deleted.'); });
     });
     const qEl = main.querySelector('#mf-q');
     qEl?.addEventListener('input', () => { q = qEl.value; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
@@ -667,11 +901,11 @@
       const rec = editing === 'new' ? null : byId(editing);
       act('save', async () => {
         const out = rec ? await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision }) : await A.call('/api/ws/made/r', { app: m.key, entity: en.key, values });
-        upsert(out.record); if (out.copy) upsert(out.copy); editing = null; A.toast(out.note ? `Saved. ${out.note}` : 'Saved.');
+        upsert(out.record); if (out.copy) upsert(out.copy); closeSheet(); A.toast(out.note ? `Saved. ${out.note}` : 'Saved.');
       });
     });
   }
   const setChange = v => { change = v; };
 
-  window.BLMade = { page, after, launcher, title, asked, reset: () => { clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, asked, importFile, reset: () => { imp = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();
