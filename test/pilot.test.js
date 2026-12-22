@@ -252,6 +252,16 @@ test('signed-out access requests do not expose a pilot or bearer token', async (
   assert.equal((await client()('/api/pilot')).status, 401);
 });
 
+test('a requested sign-in link goes to the email the owner confirmed, also when their invitation had none', async () => {
+  // A student's test business: a one-use invitation with no email, and the email confirmed with a code at sign-up.
+  const { issuePilotAccess } = await import('../server/pilot.js');
+  const inv = await store.createInvite({ label: 'TEST – Corner shop', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString(), request_id: null, email: null });
+  const s = await store.createSession(store.randomToken(), inv.code, 'Corner shop');
+  assert.equal((await issuePilotAccess(s, { businessName: 'Corner shop' }, 'http://localhost')).email.to, undefined, 'no email to send to before one is confirmed');
+  await store.updatePilotLogin(s.id, { email: 'owner@corner.example', emailVerifiedAt: new Date().toISOString() });
+  assert.equal((await issuePilotAccess(s, { businessName: 'Corner shop' }, 'http://localhost')).email.to, 'owner@corner.example');
+});
+
 test('pilot sign-in has its own twelve-hour limit and logout keeps stored progress', async () => {
   const f = await confirmAndOpen();
   const originalNow = Date.now;

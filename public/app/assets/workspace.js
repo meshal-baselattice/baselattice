@@ -470,7 +470,8 @@
   function accessNotice() {
     const L = S.login;
     if (staff() || !L || L.hasPassword || L.hasPasskey) return '';
-    const why = L.emailLocked ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
+    // A confirmed email already signs in anywhere by an emailed link: say so, not "only this browser".
+    const why = L.emailLocked || L.emailVerified ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
       : 'Right now only this browser can open your workspace. Save an email and password, or add a passkey, so you can sign in from any phone or computer.';
     return `<aside class="ws-context-notice ws-access-notice"><strong>Keep your way back in</strong><p>${esc(why)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-act="password">Save a password</button><a class="ws-btn ghost" href="#settings">Add a passkey</a></div></aside>`;
   }
