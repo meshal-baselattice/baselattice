@@ -167,12 +167,15 @@ test('admin can invite by email with a chosen message', async () => {
   const admin = client();
   await adminLogin(admin);
   assert.equal((await admin('/api/admin/invites', { label: 'Friend', email: 'not-an-email' })).status, 400);
-  const r = (await admin('/api/admin/invites', { label: 'Friend Co', name: 'Sam', email: 'sam@example.com', theme: 'friends' })).body;
+  const r = (await admin('/api/admin/invites', { label: 'Friend Co', name: 'Sam', email: 'sam@example.com', theme: 'friends', about: 'Cakes for birthdays, ordered on WhatsApp' })).body;
   assert.equal(r.email.to, 'sam@example.com');
   assert.equal(r.email.sent, false); // email is off in tests
   const inv = (await admin('/api/admin/overview')).body.invites.find(i => i.code === r.code);
   assert.equal(inv.theme, 'friends');
   assert.equal(inv.email, 'sam@example.com');
+  // Rodo greets them by name and starts the interview from what they do.
+  assert.equal(inv.name, 'Sam');
+  assert.equal(inv.about, 'Cakes for birthdays, ordered on WhatsApp');
 });
 
 
