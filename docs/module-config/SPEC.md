@@ -215,6 +215,46 @@ Nothing here sends or calls by itself: the phone's own apps do it, and the owner
   - Sending or calling by Rodo himself is not built: it needs WhatsApp's paid business service or a
     phone-call service (13a), and laws on calling hours, consent and do-not-call lists.
 
+## 5d. A record's story (22 Dec 2026, made modules)
+
+A record is more than its fields. A client, a product or a member of a gold-loan scheme has a story: what
+links to it, what was said about it in Rodo's chat, the notes and links the owner keeps on it (an Instagram
+post about a product, a WhatsApp message from a client), and when it was added, imported or changed. Every
+record in a module Rodo made has one. The server works it out; Rodo does not design it, and no module needs
+anything new to have it.
+
+```
+GET  /api/ws/made/r/:id/story              → { story: { id, title, items: [...] } }
+POST /api/ws/made/r/:id/note  { text }     → { record }
+POST /api/ws/made/r/:id/note/:nid/delete   → { record }
+```
+
+- **Items**, newest first, at most 80. Each has `kind` and `at` (ISO time, may be null):
+  - `link`: another record that points to this one: a `ref` field, a `ref` column of a `lines`
+    field, or a copy (5c) made from it or that it was made from. `title`, `list` (the other list's
+    name), `field` (the field's label, or `Made from` / `Copied to`), `open: { app, entity, id }`.
+    Preview and read-only records never link to real ones.
+  - `chat`: a message in Rodo's chat that used the record (one of the reply's sources) or names its
+    title as a whole word (titles of 3 or more characters). `who` (`You` or `Rodo`), `text` (an
+    excerpt of at most 220 characters). The latest 20 such messages.
+  - `note`: a note the owner added. `id`, `text` (up to 2,000 characters; links stay as typed).
+  - `event`: `text` is `Added`, `Imported from <file>`, `Updated from <file>` (an import that was not
+    undone) or `Changed` (the fields were last saved then).
+- **Notes** are kept on the record as `story_notes: [{ id, at, text }]` (at most 100), so they come
+  with the record wherever it goes (the record lists, an export). Adding or removing one changes the
+  record's `revision`, not its fields; a record saved later keeps them. Read-only preview records take
+  no notes. Saving fields also stores `values_at`, the time of that change.
+- **Rodo** reads a record's latest five notes with its fields (`get_module_records`, which also
+  searches them), and the records a reply was built on are its sources, so the chat shows in their
+  stories.
+- **Renderers** show the story under a saved record's form: a box to add a note or paste a link,
+  then the items. A `link` opens that record; a `chat` opens Rodo's chat; a link in a note opens in
+  the browser, and a known site may be named ("Instagram post"). "Ask Rodo about <title>" starts a
+  chat message about the record. An item with a `kind` the renderer does not know is left out; the
+  rest still show.
+- Later, with the same shape: photos and files on a note, a `task` item for tasks about the record,
+  and Rodo writing a short summary of the story on request.
+
 ## 6. Views and report blocks (closed list)
 
 List views (`types.<type>.view.kind`):
