@@ -545,7 +545,7 @@ export function draftsOf(raw, records = [], profile = {}) {
 export const choicesOf = raw => (Array.isArray(raw) ? raw : []).map(c => clip(String(c ?? '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 4);
 
 export function replySources(allSources) {
-  const records = allSources.filter(source => Object.hasOwn(TYPES, source.type));
+  const records = allSources.filter(source => Object.hasOwn(TYPES, source.type) || source.type === 'made');
   if (!records.length) return allSources.slice(-12);
   const summaries = allSources.filter(source => source.type === 'summary' && ['plan', 'history', 'facts', 'attention'].includes(source.id));
   const memory = allSources.filter(source => source.type === 'memory');

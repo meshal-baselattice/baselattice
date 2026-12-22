@@ -535,15 +535,15 @@ function renderInterview() {
       </div>`
     : `<div class="iv-ready is-early">
         <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
-        <button class="iv-early" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}>Create my workspace now</button>
+        <button class="iv-create iv-magic" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
       <p class="iv-ready-t">Add what was missing, then update your plan. ${Voice.NAME} keeps your draft until then.</p>
-      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">✏️</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : `<p class="msg">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</p>`)
     : early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
       <p class="iv-ready-t">${finished ? 'All set. Your workspace is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
-      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true">🎉</span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
@@ -579,6 +579,8 @@ function renderInterview() {
           <label for="answer" class="vh">Your answer</label>
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your workspace from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
+            <button class="rz-btn rz-plus" id="attach" type="button" aria-label="Add a file: text or CSV" ${canType ? '' : 'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <input type="file" id="attach-file" accept=".txt,.csv,.tsv,.md,text/plain,text/csv" hidden>
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
             ${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
@@ -626,6 +628,16 @@ function bindInterview() {
   $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
   $('check-answer')?.addEventListener('click', checkSavedAnswer);
+  // + : a text or CSV file. Its words go into the message box (as on the iPhone), to read and send as the answer.
+  $('attach')?.addEventListener('click', () => $('attach-file').click());
+  $('attach-file')?.addEventListener('change', async e => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 200000) { showErr('That file is too large. Copy the part that matters into the message instead.'); return; }
+    const text = (await f.text()).trim().slice(0, 3000 - answerDraft.length - 2);
+    const a = $('answer'); a.value = answerDraft.trim() ? `${answerDraft.trim()}\n\n${text}` : text;
+    a.dispatchEvent(new Event('input')); a.focus();
+  });
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
   // Past one line the text takes the full width and the buttons move to a row underneath (like ChatGPT).
   const rz = answer.closest('.rz');

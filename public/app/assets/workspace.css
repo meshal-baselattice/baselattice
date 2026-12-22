@@ -1055,3 +1055,139 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws-rodo-opt small { font-size: 12px; opacity: .7; }
 .ws-rodo-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .ws-rodo-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Now, kept simple (22 Dec 2026): one calm column, a greeting, one bar to tell Rodo, today's question,
+   a short "Needs you" list (one line each) and quiet links. */
+.nw{max-width:680px;margin:0 auto;padding:8px 0 40px;display:grid;gap:22px}
+.nw-hi{display:grid;gap:4px;margin-top:12px}
+.nw-co{margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.nw-hi h2{margin:0;font-size:clamp(30px,4vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.1;color:var(--ink)}
+.nw-sub{margin:2px 0 0;font-size:16px;color:var(--mute)}
+.nw-ask{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 8px 8px 18px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--mute);font:inherit;font-size:16px;text-align:left;cursor:text;box-shadow:0 6px 24px -14px rgba(0,0,0,.25);transition:border-color .15s,box-shadow .15s}
+.nw-ask:hover{border-color:var(--line2);box-shadow:0 8px 28px -14px rgba(0,0,0,.3)}
+.nw-ask:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nw-ask-ic{display:grid;color:var(--ink)}
+.nw-ask-t{flex:1}
+.nw-ask-go{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.nw-note{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;background:var(--accent-soft);color:var(--ink);text-decoration:none}
+.nw-note p{margin:0;flex:1;font-size:14.5px;line-height:1.5}
+.nw .br-slot>.ws-card,.nw .br-slot .ws-card{border:1px solid var(--line);border-radius:18px;box-shadow:none;background:var(--panel)}
+.nw-sec{display:grid;gap:6px}
+.nw-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px}
+.nw-head h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.nw-head a{font-size:14px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line2)}
+.nw-list{list-style:none;margin:0;padding:4px;display:grid;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.nw-list li+li{border-top:1px solid var(--line)}
+.nw-row{display:flex;align-items:center;gap:14px;padding:14px 12px;border-radius:12px;color:var(--ink);text-decoration:none}
+.nw-row:hover{background:var(--panel2)}
+.nw-row>svg{flex:none;color:var(--faint)}
+.nw-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.nw-dot.bad{background:var(--bad)}
+.nw-txt{flex:1;min-width:0;display:grid;gap:2px}
+.nw-txt strong{font-size:15.5px;font-weight:600}
+.nw-txt small{font-size:13.5px;line-height:1.45;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nw-empty{margin:0;padding:18px;border:1px dashed var(--line2);border-radius:18px;color:var(--mute);font-size:14.5px}
+.nw-links{display:flex;flex-wrap:wrap;gap:8px}
+.nw-links a{padding:8px 14px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:14px;text-decoration:none;background:var(--panel)}
+.nw-links a:hover{border-color:var(--line2)}
+.nw-foot{margin:0;font-size:12.5px;line-height:1.5;color:var(--faint)}
+@media(max-width:600px){.nw{gap:18px;padding-bottom:96px}.nw-ask{min-height:54px}.nw-ask-go{width:40px;height:40px}}
+
+/* Rodo chat, minimal (22 Dec 2026): no second "Rodo" header, Rodo's words as plain text, small quick
+   replies, one slim message bar at the very bottom (+ menu, words, mic; Send once there is text) and the
+   attached file as a small chip above it. */
+.ws-main:has(> .rodo-dock), .ws-main:has(#rodo-dock) { padding-bottom: 0; }
+.ws .rodo-dock .rd-mhead { display: none; }
+.ws .rodo-dock .rd-home { min-height: calc(100dvh - 150px); padding-bottom: 0; gap: 14px; }
+@media (max-width: 899px) { .ws .rodo-dock .rd-home { min-height: calc(100dvh - 210px); } }
+.ws .rodo-dock .rd-msgs { gap: 10px; padding-top: 0; }
+.ws .rodo-dock .rd-say { margin-left: 0; max-width: 100%; }
+.ws .rodo-dock .rd-say p { padding: 0; background: none; border: 0; border-radius: 0; font-size: 16px; line-height: 1.55; color: var(--ink); }
+.ws .rodo-dock .rd-say.tail p { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.ws .rodo-dock .rd-say p::before { content: none; }
+.ws .rodo-dock .rd-quick { gap: 8px; }
+.ws .rodo-dock .rd-quick .rd-chip { min-height: 36px; padding: 6px 12px; font-size: 13.5px; background: transparent; border-color: var(--line); color: var(--mute); }
+.ws .rodo-dock .rd-quick .rd-chip:hover { color: var(--ink); border-color: var(--line2); }
+.ws .rodo-dock .rd-quick .rd-chip svg { width: 15px; height: 15px; }
+.ws .rodo-dock .ws-ai-foot { padding: 6px 0 max(10px, env(safe-area-inset-bottom)); }
+.ws .rodo-dock .rd-big .rz { position: relative; align-items: flex-end; min-height: 0; gap: 2px; padding: 5px; border-radius: 26px; box-shadow: 0 4px 18px -10px rgba(0,0,0,.25); }
+.ws .rodo-dock .rd-big .rz textarea { min-height: 42px; padding: 10px 6px; line-height: 22px; }
+.ws .rodo-dock .rd-big .rz-row > :first-child, .ws .rodo-dock .rd-big .rz-row > :not(:first-child) { margin-bottom: 0; }
+.ws .rodo-dock .rz-btn { width: 42px; height: 42px; }
+.ws .rodo-dock .rd-big .rz-go { width: 42px; height: 42px; }
+.ws .rodo-dock .rz-talk { display: none !important; }
+.ws .rodo-dock .ws-ai-form:not(.has-text) .rz-go { display: none; }
+/* The attached file sits inside the message box as a tile, as in ChatGPT (22 Dec 2026):
+   a small preview (the picture, or the sheet's first rows), the name and cost, and a remove button. */
+.ws .rz.has-file { flex-wrap: wrap; }
+.ws .rz-files { order: -1; flex: 1 0 100%; display: flex; gap: 8px; padding: 4px 4px 2px; }
+.ws .rz-files .rz-file { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 176px; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); font-size: 13px; }
+.ws .rz-prev { position: relative; height: 78px; overflow: hidden; background: var(--panel2); }
+.ws .rz-prev img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ws .rz-prev table { width: calc(100% - 20px); margin: 9px 10px 0; border-collapse: collapse; table-layout: fixed; font-size: 9.5px; line-height: 1.55; color: var(--mute); }
+.ws .rz-prev th { color: var(--ink); font-weight: 650; text-align: left; }
+.ws .rz-prev th, .ws .rz-prev td { padding: 0 6px 0 0; border: 0; overflow: hidden; font-size: 9.5px; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+.ws .rz-prev::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, var(--panel2)); }
+.ws .rz-prev:has(img)::after { display: none; }
+.ws .rz-cap { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px 9px; border-top: 1px solid var(--line); }
+.ws .rz-cap > svg { flex: none; color: var(--mute); }
+.ws .rz-cap span { display: grid; min-width: 0; }
+.ws .rz-cap b { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ws .rz-cap small { overflow: hidden; font-size: 11.5px; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
+.ws .rz-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(28,28,30,.78); color: #fff; cursor: pointer; }
+.ws .rz-x svg { width: 12px; height: 12px; }
+.ws .rz-x:hover { background: #000; }
+@media (pointer: coarse) { .ws .rz-x { width: 30px; height: 30px; } }
+.ws .rz-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; display: grid; min-width: 280px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 16px 40px -12px rgba(0,0,0,.3); }
+.ws .rz-menu[hidden] { display: none; }
+.ws .rz-menu button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ws .rz-menu button:hover, .ws .rz-menu button:focus-visible { background: var(--panel2); outline: 0; }
+.ws .rz-menu b { display: block; font-size: 14.5px; font-weight: 550; }
+.ws .rz-menu small { display: block; font-size: 12.5px; color: var(--mute); }
+.ws .rodo-dock .rd-privacy { margin-top: 2px; }
+.ws .rodo-dock .rd-privacy summary { font-size: 12px; }
+/* The conversation itself: no second Rodo card (the typing line says he is busy), a light bubble for your
+   messages with the file as a small chip inside, and the messages sitting just above the bar at the bottom. */
+.ws .rodo-dock .rd-head { display: none; }
+.ws .rodo-dock .rd-chat { display: flex; flex-direction: column; min-height: calc(100dvh - 150px); }
+@media (max-width: 899px) { .ws .rodo-dock .rd-chat { min-height: calc(100dvh - 210px); } }
+.ws .rodo-dock .rd-bar { border: 0; padding: 0 0 6px; font-size: 13.5px; color: var(--mute); }
+.ws .rodo-dock .rd-chat .ws-ai-thread { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 12px 0; }
+.ws .rodo-dock .rd-more { align-self: center; font-size: 13px; color: var(--mute); }
+.ws .rodo-dock .ws-ai-thread .ws-ai-say.me { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(520px, 82%); padding: 10px 14px; border: 1px solid var(--line); border-radius: 20px 20px 6px 20px; background: var(--panel2); color: var(--ink); }
+.ws .rodo-dock .ws-ai-thread .ws-ai-say.me .ws-ai-file { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws .rodo-dock .ws-ai-thread .ws-ai-say.me .ws-ai-file::before { content: ""; flex: none; width: 14px; height: 16px; border: 1.5px solid var(--mute); border-radius: 3px; }
+.ws .rodo-dock .ws-ai-say.ai.typing { display: flex; align-items: center; gap: 10px; color: var(--mute); font-size: 14px; }
+.ws .rodo-dock .ws-ai-say.ai.typing .ws-ai-dots { display: inline-flex; gap: 4px; padding: 0; border: 0; background: none; }
+.ws .rodo-dock .ws-ai-foot .ws-ai-note { margin-top: 2px; font-size: 12px; color: var(--faint); text-align: center; }
+.ws .rodo-dock .rd-quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; }
+.ws .rodo-dock .rd-quick .rd-chip { color: var(--ink); border-color: var(--line2); background: var(--panel); }
+.ws .rodo-dock .rd-quick .rd-chip svg { color: var(--mute); }
+.ws .rodo-dock .ws-ai-thread .ws-ai-say.me .ws-ai-file::before { width: 14px; height: 16px; border: 0; border-radius: 0; background: var(--mute); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M14 3H6v18h12V7z'/%3E%3Cpath d='M14 3v4h4'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M14 3H6v18h12V7z'/%3E%3Cpath d='M14 3v4h4'/%3E%3C/svg%3E") center/contain no-repeat; }
+.ws .rz-menu svg { flex: none; color: var(--mute); }
+
+/* A file you sent is its own card above your message, as in ChatGPT (22 Dec 2026). It opens a preview
+   while this tab still has the file; the server keeps only its name. */
+.ws .ws-ai-me-file { align-self: flex-end; display: flex; justify-content: flex-end; max-width: min(420px, 82%); }
+.ws .ws-ai-att { display: flex; align-items: center; gap: 12px; min-width: 220px; max-width: 100%; padding: 12px 20px 12px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; }
+.ws button.ws-ai-att { cursor: pointer; transition: border-color .15s ease, box-shadow .2s ease, transform .25s cubic-bezier(.34,1.56,.64,1); }
+.ws button.ws-ai-att:hover { border-color: var(--line2); box-shadow: 0 6px 18px -12px rgba(0,0,0,.35); }
+.ws button.ws-ai-att:active { transform: scale(.98); }
+.ws .ws-ai-att-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--panel2); color: var(--ink); }
+.ws .ws-ai-att-ic.k-spreadsheet { background: #e6f4ea; color: #137333; }
+.ws .ws-ai-att-ic.k-document { background: #e8f0fe; color: #1a5fd0; }
+.ws .ws-ai-att-ic.k-pdf { background: #fce8e6; color: #c5221f; }
+.ws[data-theme="dark"] .ws-ai-att-ic[class*="k-"] { background: var(--panel2); }
+.ws .ws-ai-att-t { display: grid; min-width: 0; }
+.ws .ws-ai-att-t b { overflow: hidden; font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ws .ws-ai-att-t small { font-size: 12.5px; color: var(--mute); }
+.ws .ws-ai-att.is-pic { min-width: 0; padding: 0; overflow: hidden; border-radius: 16px; }
+.ws .ws-ai-att.is-pic .ws-ai-pic { display: block; max-width: 260px; max-height: 260px; margin: 0; border-radius: 0; }
+.ws .ws-ai-preview { width: min(760px, calc(100vw - 32px)); max-height: min(80dvh, 720px); padding: 0; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(0,0,0,.45); }
+.ws .ws-ai-preview::backdrop { background: rgba(17,17,19,.36); }
+.ws .ws-ai-preview header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.ws .ws-ai-preview header .ws-ai-att-t { flex: 1; }
+.ws .ws-ai-preview form { margin: 0; }
+.ws .ws-ai-preview-b { max-height: calc(min(80dvh, 720px) - 72px); overflow: auto; padding: 12px 16px 16px; }
+.ws .ws-ai-preview-b img { display: block; max-width: 100%; margin: 0 auto; border-radius: 12px; }
+.ws .ws-ai-preview .ws-table th, .ws .ws-ai-preview .ws-table td { white-space: nowrap; }

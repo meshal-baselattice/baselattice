@@ -732,6 +732,53 @@ const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
 const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
 
+/* SPEC 5d (22 Dec 2026). A record is more than its fields: its story is everything that touches it, newest
+   first. Records in any made list that link to it (a client's subscriptions, a product's posts), Rodo chats that
+   used it or named it, the notes and links the owner adds, and when it was added, imported or changed. Worked out
+   on each request from what is stored, so nothing has to be kept in step. Notes live on the record
+   (story_notes); everything else is read from the other records and the chat. */
+export const NOTE_MAX = 100;
+const STORY_MAX = 80, STORY_CHATS = 20;
+const folded = v => String(v ?? '').normalize('NFKC').toLocaleLowerCase();
+const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function storyOf(record, { records = [], specs = [], messages = [] } = {}) {
+  const entityAt = (app, key) => specs.find(m => m.key === app)?.entities.find(x => x.key === key) || null;
+  const nameOf = r => { const e = entityAt(r.app, r.entity); return clip(e && r.values?.[e.title], 120) || clip(e?.name, 60) || 'Record'; };
+  const mine = record.id, title = nameOf(record), items = [];
+  for (const r of records) {
+    if (r.type !== 'made' || r.id === mine || r.deleting || r.locked || !!r.sandbox !== !!record.sandbox) continue;
+    const e = entityAt(r.app, r.entity);
+    const via = e?.fields.find(f => (f.type === 'ref' && r.values?.[f.key] === mine)
+      || (f.type === 'lines' && Array.isArray(r.values?.[f.key]) && (f.columns || []).some(c => c.type === 'ref' && r.values[f.key].some(row => row?.[c.key] === mine))));
+    // A copy made from this record (SPEC 5c) links back to it too, and so does the record this one was made from.
+    const copyOf = !via && (r.from?.id === mine || record.from?.id === r.id);
+    if (via || copyOf) items.push({ kind: 'link', at: (copyOf && record.from?.id === r.id ? record.created_at : r.created_at) || null, title: nameOf(r), list: clip(e?.name, 60) || 'Record', field: via ? clip(via.label, 40) : record.from?.id === r.id ? 'Made from' : 'Copied to', open: { app: r.app, entity: r.entity, id: r.id } });
+  }
+  // A chat belongs here when Rodo used the record (its sources) or either side named it, as a whole word.
+  const named = title.length >= 3 && /\p{L}/u.test(title) && title !== 'Record' ? new RegExp(`(^|[^\\p{L}\\p{N}])${reEscape(folded(title))}($|[^\\p{L}\\p{N}])`, 'u') : null;
+  let chats = 0;
+  for (const m of [...messages].reverse()) {
+    if (chats >= STORY_CHATS) break;
+    if (!['user', 'assistant'].includes(m.role)) continue;
+    const text = String(m.content || '').replace(/\s+/g, ' ').trim();
+    const used = (m.sources || []).some(s => s?.type === 'made' && s.id === mine);
+    const hit = named?.exec(folded(text));
+    if (!used && !hit) continue;
+    const from = hit ? Math.max(0, hit.index - 60) : 0;
+    items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: `${from ? '…' : ''}${text.slice(from, from + 220).trim()}${text.length > from + 220 ? '…' : ''}` });
+    chats++;
+  }
+  for (const n of Array.isArray(record.story_notes) ? record.story_notes : []) items.push({ kind: 'note', at: n.at || null, id: n.id, text: String(n.text ?? '').slice(0, 2000) });
+  const imports = records.filter(r => r.type === 'data_import' && r.status !== 'reversed');
+  const fileOf = i => clip(i.file?.name, 80) || 'a file';
+  const madeBy = imports.find(i => (i.created || []).some(c => c.id === mine));
+  items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : 'Added' });
+  for (const i of imports) if ((i.updated || []).some(u => u.id === mine)) items.push({ kind: 'event', at: i.created_at || null, text: `Updated from ${fileOf(i)}` });
+  if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: 'Changed' });
+  items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  return { id: mine, title, items: items.slice(0, STORY_MAX) };
+}
+
 /* SPEC 5c. A saved record in its copy_to state is added to the other list, once: the source keeps copied, the
    copy keeps from. A value the target cannot hold is left out; when the target is off or a needed field is empty,
    nothing is copied and the note says why (the next save tries again). Preview records never copy. */
@@ -1319,7 +1366,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
     const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values }, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString() }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const out = await copyOver(req.pilot.id, records.map(r => (r.id === record.id && r.type === 'made' ? record : r)), entity, record);
     res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
@@ -1335,5 +1382,44 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     try { await store.wsDelete(req.pilot.id, 'made', current.id, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     res.json({ ok: true, id: current.id });
+  }));
+  // SPEC 5d: a record's story, and the notes and links the owner adds to it.
+  app.get('/api/ws/made/r/:rid/story', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const [records, messages] = await Promise.all([store.wsList(req.pilot.id), store.assistantMessages(req.pilot.id, 300)]);
+    const record = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40) && !r.deleting);
+    if (!record) fail(404, 'That record was not found. It may have been deleted in another window.');
+    res.json({ story: storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages }) });
+  }));
+  // Notes are kept on the record; a busy record is read again and the note added again, so no note is lost.
+  const changeNotes = async (pilotId, rid, change) => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const current = await store.wsGet(pilotId, 'made', rid);
+      if (!current || current.deleting) fail(404, 'That record was not found. It may have been deleted in another window.');
+      if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only.');
+      const notes = change(Array.isArray(current.story_notes) ? current.story_notes : []);
+      try { return await store.wsUpdate(pilotId, 'made', current.id, { story_notes: notes }, current.revision); }
+      catch (err) { if (!(err instanceof store.WorkspaceConflict)) throw err; }
+    }
+    fail(409, 'This record is busy. Try again in a moment.');
+  };
+  app.post('/api/ws/made/r/:rid/note', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text || text.length > 2000) fail(400, 'Write a note or paste a link, up to 2,000 characters.');
+    const record = await changeNotes(req.pilot.id, String(req.params.rid).slice(0, 40), notes => {
+      if (notes.length >= NOTE_MAX) fail(409, `A record keeps up to ${NOTE_MAX} notes. Remove an old one first.`);
+      return [...notes, { id: `n-${randomBytes(6).toString('hex')}`, at: new Date().toISOString(), text }];
+    });
+    res.json({ record });
+  }));
+  app.post('/api/ws/made/r/:rid/note/:nid/delete', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const nid = String(req.params.nid).slice(0, 40);
+    const record = await changeNotes(req.pilot.id, String(req.params.rid).slice(0, 40), notes => {
+      if (!notes.some(n => n.id === nid)) fail(404, 'That note was already removed.');
+      return notes.filter(n => n.id !== nid);
+    });
+    res.json({ record });
   }));
 }
