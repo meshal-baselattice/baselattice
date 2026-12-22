@@ -243,8 +243,10 @@ test('opening question uses the request; skipped questions are not counted as an
   const inv = await store.createInvite({ label: 'Cedar Fitouts', request_id: req.id, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
   await owner('/api/invite/redeem', { code: inv.code });
   let s = (await owner('/api/session/consent', { agree: true })).body;
-  assert.match(s.messages[0].content, /Layla/);
-  assert.match(s.messages[0].content, /about Cedar Fitouts: what do you do, and who is it for\?/);
+  assert.match(s.messages[0].content, /^Hi Layla, I'm Rodo\. /);
+  // The request said what kind of business it is, so Rodo builds on that instead of asking (mock AI: the customer question).
+  assert.doesNotMatch(s.messages[0].content, /what do you do/);
+  assert.match(s.messages[0].content, /Cedar Fitouts/);
   assert.equal((s.messages[0].content.match(/\?/g) || []).length, 1, 'one clear opening question');
   assert.doesNotMatch(s.messages[0].content, /Question|\d+ of \d+/);
   s = (await owner('/api/session/answer', { text: 'We fitted out a clinic.' })).body;

@@ -336,6 +336,8 @@
       profile: () => S.profile, records: () => S.records, switchOn: m => switchOn(m, 'rodo'), switchLabel: SWITCH_LABEL,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
+    // Rodo's chat draws the modules he makes and the imports it runs, so made.js can work before Modules opens.
+    if (!staff()) window.BLMade?.use?.(madeApi());
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
   const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
@@ -503,7 +505,7 @@
       </section>
       <nav class="nw-links" aria-label="More">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav>
       <p class="nw-foot">${esc(coverageText())}</p>
-      <div class="nw-dock"><button type="button" class="nw-ask" data-act="capture"><span class="nw-ask-ic" aria-hidden="true">${icon('M12 5v14M5 12h14', 18)}</span><span class="nw-ask-t">Tell Rodo what changed…</span><span class="nw-ask-go" aria-hidden="true">${icon('M5 12h14M13 6l6 6-6 6', 18)}</span></button></div>
+      ${staff() ? `<div class="nw-dock"><button type="button" class="nw-ask" data-act="capture"><span class="nw-ask-ic" aria-hidden="true">${icon('M12 5v14M5 12h14', 18)}</span><span class="nw-ask-t">Tell Rodo what changed…</span><span class="nw-ask-go" aria-hidden="true">${icon('M5 12h14M13 6l6 6-6 6', 18)}</span></button></div>` : ''}
     </div>`;
   };
   after.now = () => {};

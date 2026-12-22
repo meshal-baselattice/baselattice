@@ -718,3 +718,60 @@ test('reaching leads (SPEC 5c): contact buttons are checked, and a lead that buy
   const direct = await add({ name: 'Scent House', stage: 'Active customer' });
   assert.equal(direct.note, 'Added to Customers.');
 });
+
+test('the same items on every record: a new one starts with them all, and a row works from a number typed once', async () => {
+  // 22 Dec 2026, a biriyani business: every ingredient on each new shopping list, the people typed once on the list,
+  // each row's quantity and cost worked out. Any list can do this (a checklist of steps, a stock count of every product).
+  const { designSpec, deriveValues, startRows, specChanges } = await import('../server/made.js');
+  const F = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', fill_from: '', formula: '', columns: [], rows_from: '', book: '', ...extra });
+  const raw = { intro: '', cannot: [], modules: [{ key: 'kitchen', name: 'Kitchen', purpose: '', icon: 'box', why: '', needs: [], level_hint: 1, entities: [
+    { key: 'ingredient', base: 'item', role: 'product', name: 'Ingredient', plural: 'Ingredients', title: 'name', open: 'sheet', fields: JSON.stringify([F('name', 'Name', 'text'), F('per_person', 'Per person', 'number'), F('price', 'Price', 'money')]) },
+    { key: 'list', base: 'order', role: 'purchase', name: 'Shopping list', plural: 'Shopping lists', title: 'people', open: 'page', fields: JSON.stringify([
+      F('people', 'People', 'number'),
+      F('items', 'Items', 'lines', { rows_from: 'ingredient', columns: [
+        { key: 'ingredient', label: 'Ingredient', type: 'ref', ref: 'ingredient' }, { key: 'per_person', label: 'Per person', type: 'number', fill_from: 'ingredient.per_person' },
+        { key: 'qty', label: 'To buy', type: 'number', formula: 'per_person * people' }, { key: 'price', label: 'Price', type: 'money', fill_from: 'ingredient.price' },
+        { key: 'cost', label: 'Cost', type: 'money', formula: 'qty * price' }, { key: 'loop', label: 'Loop', type: 'number', formula: 'cost * total' }] }),
+      F('total', 'Total', 'money', { formula: 'sum(items.cost)' })]) },
+    { key: 'other', base: 'other', role: 'other', name: 'Other', plural: 'Others', title: 'name', open: 'popup', fields: JSON.stringify([F('name', 'Name', 'text'), F('rows', 'Rows', 'lines', { rows_from: 'name', columns: [{ key: 'name', label: 'Name', type: 'text' }] })]) }] }] };
+  const mod = designSpec(raw).modules[0];
+  const [ing, list, other] = mod.entities;
+  const items = list.fields.find(f => f.key === 'items');
+  assert.equal(items.rows_from, 'ingredient');
+  assert.equal(items.columns.find(c => c.key === 'qty').formula, 'per_person * people', 'a row may use the record’s own number');
+  assert.equal(items.columns.find(c => c.key === 'cost').formula, 'qty * price', 'and a figure worked out before it in the row');
+  assert.equal(items.columns.find(c => c.key === 'loop').formula, undefined, 'never one worked out after it, nor the record’s total');
+  assert.deepEqual([list.open, ing.open, other.open], ['page', 'sheet', undefined], 'a record opens as a page or a panel, nothing else');
+  assert.equal(other.fields.find(f => f.key === 'rows').rows_from, undefined, 'rows start only from a link column');
+
+  const records = [
+    ...[['Rice', 0.25, 9], ['Chicken', 0.3, 22]].map(([name, per_person, price], i) => ({ type: 'made', app: 'kitchen', entity: 'ingredient', id: `i${i}`, values: { name, per_person, price } })),
+    { type: 'made', app: 'kitchen', entity: 'ingredient', id: 'trial', sandbox: true, values: { name: 'Trial' } },
+    { type: 'made', app: 'kitchen', entity: 'ingredient', id: 'gone', deleting: true, values: { name: 'Gone' } }];
+  const start = startRows(list, { people: 40 }, records);
+  assert.deepEqual(start.items, [{ ingredient: 'i0' }, { ingredient: 'i1' }], 'every ingredient, never a trial or deleted one');
+  const out = deriveValues(list, start, records);
+  assert.deepEqual(out.items.map(r => [r.per_person, r.qty, r.price, r.cost]), [[0.25, 10, 9, 90], [0.3, 12, 22, 264]]);
+  assert.equal(out.total, 354);
+  assert.deepEqual(startRows(list, { items: [{ ingredient: 'i1' }] }, records).items, [{ ingredient: 'i1' }], 'rows the owner kept stay as they are');
+  const changed = specChanges(mod, { ...mod, entities: mod.entities.map(e => (e.key !== 'list' ? e : { ...e, open: 'sheet', fields: e.fields.map(f => (f.key === 'items' ? { ...f, rows_from: undefined } : f)) })) });
+  assert.ok(changed.some(c => /opens in a panel/.test(c)) && changed.some(c => /starts empty/.test(c)), JSON.stringify(changed));
+
+  // End to end (offline Rodo): the new form asks for its rows and number; a list saved with no rows gets them all.
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  ok(await p('/api/ws/made/design', { change: 'A shopping list of my ingredients with their market rates' }));
+  ok(await p('/api/ws/data/setup/shopping', { mode: 'fresh' }));
+  const spec = ok(await p('/api/ws/made')).modules.find(m => m.key === 'shopping').spec;
+  assert.equal(spec.entities.find(e => e.key === 'list').open, 'page');
+  for (const [name, per_person, price] of [['Basmati rice', 0.25, 9], ['Chicken', 0.3, 22]]) ok(await p('/api/ws/made/r', { app: 'shopping', entity: 'ingredient', values: { name, per_person, price } }));
+  const fresh = ok(await p('/api/ws/made/compute', { app: 'shopping', entity: 'list', values: { people: 40 }, fresh: true })).values;
+  assert.deepEqual(fresh.items.map(r => [r.qty, r.cost]), [[10, 90], [12, 264]]);
+  assert.equal(fresh.total, 354);
+  assert.ok(typeof fresh.number === 'string' && fresh.number.length > 3, 'the number it will be given');
+  const again = ok(await p('/api/ws/made/compute', { app: 'shopping', entity: 'list', values: { people: 10, items: [{ ingredient: fresh.items[1].ingredient }] } })).values;
+  assert.deepEqual([again.items.length, again.total, again.number], [1, 66, undefined], 'not fresh: the rows as sent');
+  const rec = ok(await p('/api/ws/made/r', { app: 'shopping', entity: 'list', values: { people: 40, items: [] } })).record;
+  assert.equal(rec.values.items.length, 2, 'saved with no rows (an older app): every ingredient');
+  assert.equal(rec.values.total, 354);
+});

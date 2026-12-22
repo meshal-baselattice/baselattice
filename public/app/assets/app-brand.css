@@ -141,9 +141,9 @@ body:not(.ws-mode).interview-page .iv .composer .rz .rz-send:disabled{background
   --wglass-fill:linear-gradient(180deg,#fff 0%,rgba(255,255,255,.97) 42%,rgba(241,241,246,.97) 100%);--wglass-fill-hover:linear-gradient(180deg,#fafafc 0%,#f2f2f6 55%,#e9e9f0 100%);--wglass-edge:linear-gradient(160deg,#fff 0%,rgba(150,150,168,.5) 30%,rgba(178,178,192,.42) 68%,#fff 100%);
   --wglass-shadow:inset 0 1px 0 #fff,inset 0 -5px 9px -7px rgba(28,28,60,.22),0 0 0 .5px rgba(0,0,0,.05),0 1px 1.5px rgba(0,0,0,.07),0 8px 22px -10px rgba(28,28,60,.3);--wglass-lift:0 12px 28px -12px rgba(28,28,60,.38)}
 .ws:not([data-accent="blue"]):not([data-accent="orange"]):not([data-accent="purple"]){--glass-fill:var(--wglass-fill);--glass-fill-hover:var(--wglass-fill-hover);--glass-edge:var(--wglass-edge);--glass-glow:#fff;--glass-ink:#141416;--glass-shadow:var(--wglass-shadow);--glass-lift:var(--wglass-lift)}
-.ws :is(.ws-btn.primary,.ws-update,.ws-new,.nw-ask-go,.rz-go,.mf-go,.ws-initials):not(:disabled){border:1px solid transparent;background:var(--glass-fill) padding-box,var(--glass-edge) border-box;color:var(--glass-ink);box-shadow:var(--glass-shadow);transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease,filter .2s ease}
-.ws :is(.ws-btn.primary,.ws-update,.ws-new,.rz-go,.mf-go):not(:disabled):hover,.ws .nw-ask:hover .nw-ask-go{background:radial-gradient(70px circle at var(--lg-x,50%) var(--lg-y,0%),var(--glass-glow),transparent 70%) padding-box,var(--glass-fill-hover) padding-box,var(--glass-edge) border-box;color:var(--glass-ink);opacity:1;filter:none;box-shadow:var(--glass-shadow),var(--glass-lift)}
-.ws :is(.ws-btn.primary,.ws-update,.ws-new,.rz-go,.mf-go):not(:disabled):active,.ws .nw-ask:active .nw-ask-go{transform:scale(.94);transition-duration:.12s}
+.ws :is(.ws-btn.primary,.ws-update,.ws-new,.nw-ask-go,.rz-go,.mf-go,.mf-share,.ws-initials):not(:disabled){border:1px solid transparent;background:var(--glass-fill) padding-box,var(--glass-edge) border-box;color:var(--glass-ink);box-shadow:var(--glass-shadow);transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease,filter .2s ease}
+.ws :is(.ws-btn.primary,.ws-update,.ws-new,.rz-go,.mf-go,.mf-share):not(:disabled):hover,.ws .nw-ask:hover .nw-ask-go{background:radial-gradient(70px circle at var(--lg-x,50%) var(--lg-y,0%),var(--glass-glow),transparent 70%) padding-box,var(--glass-fill-hover) padding-box,var(--glass-edge) border-box;color:var(--glass-ink);opacity:1;filter:none;box-shadow:var(--glass-shadow),var(--glass-lift)}
+.ws :is(.ws-btn.primary,.ws-update,.ws-new,.rz-go,.mf-go,.mf-share):not(:disabled):active,.ws .nw-ask:active .nw-ask-go{transform:scale(.94);transition-duration:.12s}
 .ws .ws-update,.ws .ws-new,.ws .ws-search{border-radius:999px}
 .ws .ws-search{padding-inline:14px}
 .ws .ws-account{border-radius:50%}
@@ -155,7 +155,7 @@ body:not(.ws-mode).interview-page .iv .composer .rz .rz-send:disabled{background
 .ws .ws-rodo-fab,.ws .ws-rodo-fab:hover{border:1.5px solid transparent;background:linear-gradient(var(--panel),var(--panel)) padding-box,conic-gradient(from var(--mg-a),#7a0f2e,#b0305a,#6d4ae8,#7a0f2e) border-box;animation:mg-turn 6s linear infinite;box-shadow:0 12px 30px -14px rgba(109,74,232,.5),0 2px 8px -2px rgba(0,0,0,.12)}
 .ws .ws-rodo-fab:hover{box-shadow:0 16px 34px -14px rgba(109,74,232,.62),0 2px 8px -2px rgba(0,0,0,.12)}
 .ws .ws-rodo-fab:active{transform:scale(.96)}
-@media(prefers-reduced-motion:reduce){.ws :is(.ws-btn.primary,.ws-update,.ws-new,.nw-ask-go,.rz-go,.mf-go,.ws-account,.ws-bell){transition:none}.ws .ws-rodo-fab{animation:none}}
+@media(prefers-reduced-motion:reduce){.ws :is(.ws-btn.primary,.ws-update,.ws-new,.nw-ask-go,.rz-go,.mf-go,.mf-share,.ws-account,.ws-bell){transition:none}.ws .ws-rodo-fab{animation:none}}
 
 /* The bottom of the screen, as the iPhone app (22 Dec 2026). On phones the menu is a small glass pill in the
    middle, icons only (the names stay for screen readers), with the open section in a soft capsule; a fade under
@@ -191,3 +191,32 @@ body:not(.ws-mode).interview-page .iv .composer .rz .rz-send:disabled{background
 @media (max-width: 899px) { .ws .rodo-dock .rd-home { min-height: calc(100dvh - 145px - env(safe-area-inset-bottom)); } }
 /* On touch screens a tapped row must not stay grey: show the grey only while pressing. */
 @media (hover: none) { .ws .nw-row:hover { background: none; } .ws .nw-row:active { background: var(--panel2); } }
+
+/* Interview, 22 Dec 2026. What Rodo learned from the last answer is marked in the magic colours (a white card
+   with the magic rim) until the next answer, instead of the old flash towards the dark theme's colour. */
+body:not(.ws-mode).interview-page .iv .chat-side .note.fresh{animation:none;border:1.5px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(125deg,#7a0f2e,#b0305a 45%,#6d4ae8) border-box;box-shadow:0 10px 24px -16px rgba(109,74,232,.6)}
+/* Rodo's own opening question (he already knew what the business does): longer than the usual one, so smaller. */
+body:not(.ws-mode).interview-page .iv .iv-q.iv-q-own{max-width:24ch;font-size:clamp(24px,3.1vw,34px);line-height:1.16;letter-spacing:-.02em}
+
+/* One message bar at the bottom of every screen (22 Dec 2026): + on the left, the words across the full width,
+   send on the right. What is sent carries on in the chat on the Rodo screen. */
+.ws .ws-chatbar { position: fixed; z-index: 29; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); padding: 18px 14px 10px; background: linear-gradient(to top, var(--bg) 55%, transparent); pointer-events: none; }
+.ws .ws-chatbar-in { pointer-events: auto; display: flex; align-items: flex-end; gap: 4px; width: 100%; max-width: 760px; margin: 0 auto; padding: 6px; border: 1px solid var(--line); border-radius: 28px; background: var(--panel); box-shadow: 0 6px 24px -14px rgba(0,0,0,.25); transition: border-color .15s, box-shadow .15s; }
+.ws .ws-chatbar-in:focus-within { border-color: var(--line2); box-shadow: 0 10px 30px -14px rgba(0,0,0,.3); }
+.ws .ws-chatbar textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; resize: none; padding: 11px 4px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 22px; box-shadow: none; }
+.ws .ws-chatbar textarea::placeholder { color: var(--faint); }
+.ws .ws-chatbar-plus { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.ws .ws-chatbar-plus:hover { background: var(--panel2); }
+.ws .ws-chatbar-go { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; cursor: pointer; }
+.ws .ws-chatbar:not(.has-text) .ws-chatbar-go { opacity: .6; }
+.ws .ws-chatbar.glow .ws-chatbar-in { border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; box-shadow: 0 10px 30px -14px rgba(109,74,232,.55); }
+.ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .ws .ws-chatbar { left: 232px; bottom: 0; padding: 26px 28px 22px; } .ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: 150px; } }
+/* Not where the page has its own message box: Rodo's chat, Made for you's box and the interview. */
+.ws .ws-app[data-route="rodo"] .ws-chatbar, .ws .ws-app[data-route="interview"] .ws-chatbar, .ws .ws-app:has(#mf-ask) .ws-chatbar, .ws .ws-app:has(.mf-recpage) .ws-chatbar { display: none; }
+.ws .ws-app:has(.mf-recpage) .ws-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .ws .ws-app:has(.mf-recpage) .ws-main { padding-bottom: 24px; } }
+@media (prefers-reduced-motion: reduce) { .ws .ws-chatbar-in { transition: none; } }
+/* Rodo's chat on phones (22 Dec 2026): room under the message box for the menu, so the last suggestion's Add
+   button can scroll up above the box instead of staying under it. */
+@media (max-width: 899px) { .ws .ws-main:has(#rodo-dock .rd-chat) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); } }

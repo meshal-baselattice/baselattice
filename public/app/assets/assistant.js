@@ -81,12 +81,18 @@
     app.querySelector('.ws-ai-fab')?.remove();
     app.querySelector('.ws-ai-panel')?.remove();
     app.querySelector('.ws-rodo-fab')?.remove(); app.querySelector('.ws-rodo-overlay')?.remove(); app.querySelector('.ws-rodoside')?.remove();
-    // No floating Rodo over business screens: Rodo is reached from the menu and the Rodo tab.
+    app.querySelector('[data-chatbar]')?.remove();
+    // One message bar at the bottom of every screen (22 Dec 2026): no corner button and no pop-up. Sending, or
+    // adding a file, carries on in the chat on the Rodo screen, where there is room to read and decide.
     app.insertAdjacentHTML('beforeend', `
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>
-      <button type="button" class="ws-rodo-fab" data-ai="side" aria-label="Ask ${NAME}">${R ? R.avatar(44, 'idle') : ''}<span>Ask ${NAME}</span></button>
-      <div class="ws-rodo-overlay" data-ai="side-close" hidden></div>
-      <aside class="ws-rodoside" id="ws-rodoside" role="dialog" aria-modal="true" aria-label="Ask ${NAME}" hidden><div class="ws-rodoside-head">${R ? R.portrait(32) : ''}<b>Ask ${NAME}</b><a class="ws-link" href="#rodo" data-ai="side-full">Full page</a><button type="button" class="ws-rodoside-x" data-ai="side-close" aria-label="Close Ask ${NAME}">${ICON.close}</button></div><div class="ws-rodoside-body" id="ws-rodoside-body"></div></aside>`);
+      <form class="ws-chatbar" data-chatbar aria-label="Message ${NAME}"><div class="ws-chatbar-in">
+        <button type="button" class="ws-chatbar-plus" data-ai="bar-file" aria-label="Add a file or photo for ${NAME}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <input type="file" id="ws-bar-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1">
+        <label for="ws-bar-text" class="vh">Message ${NAME}</label>
+        <textarea id="ws-bar-text" rows="1" maxlength="2000" placeholder="Ask ${NAME} anything…" enterkeyhint="send"></textarea>
+        <button type="submit" class="ws-chatbar-go rz-go" aria-label="Send to ${NAME}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div></form>`);
     // A bell in the top bar, next to New.
     const top = app.querySelector('.ws-top');
     const onRodo = () => app.classList.toggle('on-rodo', /^#rodo\b/.test(location.hash));
@@ -220,37 +226,25 @@
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
   }
-  const sideEl = () => api?.app?.querySelector('#ws-rodoside');
-  const inSide = () => Boolean(dockEl && dockEl.id === 'ws-rodoside-body' && dockEl.isConnected);
-  function openSide() {
-    const side = sideEl(); if (!side) return;
+  /* The chat lives on the Rodo screen only: anything that asks for it goes there. */
+  function toRodo() {
     if (st.open === 'alerts') close();
-    if (location.hash === '#rodo') { host()?.querySelector('#ws-ai-text')?.focus(); return; }
-    side.hidden = false; api.app.classList.add('has-side');
-    const ov = api.app.querySelector('.ws-rodo-overlay'); if (ov) ov.hidden = false;
-    dock(side.querySelector('#ws-rodoside-body'));
-    setTimeout(() => side.querySelector('#ws-ai-text')?.focus(), 0);
-  }
-  function closeSide() {
-    const side = sideEl(); if (side) { side.hidden = true; side.querySelector('#ws-rodoside-body').innerHTML = ''; }
-    api?.app?.classList.remove('has-side');
-    const ov = api?.app?.querySelector('.ws-rodo-overlay'); if (ov) ov.hidden = true;
-    if (inSide() || dockEl?.id === 'ws-rodoside-body') dockEl = null;
+    if (/^#rodo\b/.test(location.hash) && docked()) { host()?.querySelector('#ws-ai-text')?.focus(); return; }
+    st.focusDraft = true; location.hash = '#rodo';
   }
   function dock(el) {
-    if (el && el.id !== 'ws-rodoside-body' && !sideEl()?.hidden) closeSide();
     dockEl = el;
     paint();
     // A record's "Ask Rodo about …" left a draft: the box shows it, ready to finish and send.
     if (st.focusDraft && docked()) { st.focusDraft = false; requestAnimationFrame(() => { const ta = host()?.querySelector('#ws-ai-text'); if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }); }
-    loadChat().then(() => { if (st.talkOnDock && docked()) { st.talkOnDock = false; startTalk(); } });
+    loadChat().then(() => {
+      if (st.talkOnDock && docked()) { st.talkOnDock = false; startTalk(); }
+      // A message sent from the bar on another screen: it goes now, here, where Rodo answers it.
+      if (st.sendOnDock != null && docked()) { const t = st.sendOnDock; st.sendOnDock = null; st.draft = t; paint(); if (t || file) send(t); }
+    });
   }
   async function open(which) {
-    if (which === 'chat') {
-      if (!docked()) { openSide(); return; }
-      host()?.querySelector('#ws-ai-text')?.focus();
-      return;
-    }
+    if (which === 'chat') { toRodo(); return; }
     if (pending()) return;
     st.open = which;
     paint();
@@ -288,6 +282,7 @@
     const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = atBottom ? th.scrollHeight : scroll;
     const ta = el.querySelector('#ws-ai-text'); if (ta) { ta.value = st.draft; grow(ta); }
     el.querySelectorAll('.rc-body').forEach(b => window.BLWorkspace?.wireChart?.(b));
+    if (el === dockEl) window.BLMade?.fillChat?.(el);
     if (el === dockEl && el.querySelector('[data-rodo-team]')) {
       const team = el.querySelector('[data-rodo-team]');
       rodoTeamPreview = window.RodoTeam?.bind(el) || null;
@@ -457,6 +452,8 @@
   }
   function proposalReview(action) {
     if (action.state !== 'new') return '';
+    // A module request (22 Dec 2026, "it's hard to read"): what it keeps, in Rodo's words, not kind, status and title rows.
+    if (action.type === 'requirement') return action.fields?.details ? `<p class="ws-ai-req-d">${esc(action.fields.details)}</p>` : '';
     const fields = Object.entries(action.fields || {});
     const wl = action.wholesale?.lines || [];
     const linesHtml = wl.length ? `<div class="ws-ai-lines"><p class="ws-small"><b>Wholesale invoice · ${wl.length} line${wl.length === 1 ? '' : 's'} · stock goes down when you tap Add</b></p><table class="ws-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>${wl.map(l => `<tr><td>${esc(l.name)}${l.sku ? `<br><span class="ws-small">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.qty)}</td><td class="num">${esc(l.price)}</td><td class="num">${esc(Math.round(l.qty * l.price * 100) / 100)}</td></tr>`).join('')}</tbody></table></div>` : '';
@@ -586,15 +583,15 @@
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
-      ${m.role !== 'user' && m.importTo ? `<div class="ws-ai-import"><button type="button" class="ws-magic" data-ai="import" data-app="${esc(m.importTo.app)}" data-entity="${esc(m.importTo.entity)}"><span class="mg-ico" aria-hidden="true"></span>Import into ${esc(m.importTo.name || m.importTo.plural || 'the module')}</button></div>` : ''}
+      ${m.role !== 'user' && m.importTo ? (window.BLMade?.chatImportKey?.() === m.key ? '<div class="ws-ai-imp" data-mf-imp-slot></div>' : `<div class="ws-ai-import"><button type="button" class="ws-magic" data-ai="import" data-k="${esc(m.key)}" data-app="${esc(m.importTo.app)}" data-entity="${esc(m.importTo.entity)}"><span class="mg-ico" aria-hidden="true"></span>Import into ${esc(m.importTo.name || m.importTo.plural || 'the module')}</button></div>`) : ''}
       ${m.role !== 'user' ? (m.drafts || []).map((d, di) => draftHtml(d, mi, di)).join('') : ''}
       ${m.role !== 'user' ? sourcesHtml(m.sources) : ''}
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${deck ? deckHtml(m) : ''}
       ${switchHtml(m, mi)}
       ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(TYPE_LABEL[a.type] || a.type)}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? 'Saved after your approval' : 'Skipped; no record change'}</span>${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -624,7 +621,7 @@
     return st.thread ? threadView() : homeView();
   }
   // The page scrolls, not the thread: bring the newest message into view.
-  function toLatest() { if (!docked()) return; if (inSide()) { const th = dockEl.querySelector('.ws-ai-thread'); if (th) th.scrollTop = th.scrollHeight; return; } const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1]; const el = last || dockEl, top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16; window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  function toLatest() { if (!docked()) return; const all = dockEl.querySelectorAll('.ws-ai-thread > .ws-ai-say.me'); const last = all[all.length - 1]; const el = last || dockEl, top = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.ws-top')?.offsetHeight || 0) - 16; window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; } }
   function quick(kind) {
     const card = window.BLWorkspace?.insight?.(kind); if (!card) return;
@@ -871,6 +868,7 @@
       }
       a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
       if (apply) loadAlerts();
+      if (apply && a.type === 'requirement' && !isDeck(m)) setTimeout(() => window.BLMade?.build?.(a.summary), 0);
     } catch (e) {
       // A known rejection is different from an unknown result: say which, and keep the suggestion.
       if (!e.quiet) { a.error = e.status ? `That change wasn’t saved. Your draft is still here.${e.message ? ` ${e.message}` : ''}` : 'I couldn’t confirm the save. Let’s check the record. Trying again won’t create a duplicate.'; api.toast(a.error); }
@@ -900,9 +898,7 @@
       try { await api.call('/api/assistant/clear', {}); st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; paint(); api.toast('Chat cleared.'); }
       catch (err) { if (!err.quiet) api.toast(err.message); }
     }
-    else if (k === 'side') { if (!sideEl()?.hidden) closeSide(); else openSide(); }
-    else if (k === 'side-close') { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); }
-    else if (k === 'side-full') closeSide();
+    else if (k === 'bar-file') api.app.querySelector('#ws-bar-file')?.click();
     else if (k === 'wa-send') waSend(t.dataset.k);
     else if (k === 'choice') send(t.dataset.text);
     else if (k === 'home') { st.thread = false; paint(); window.scrollTo(0, 0); }
@@ -928,7 +924,8 @@
     else if (k === 'unattach') { file = null; paint(); }
     else if (k === 'file-view') viewFile(t.dataset.name);
     // Rodo saw a list one of the owner's modules keeps: open that list's import with the file, as on the iPhone.
-    else if (k === 'import') { if (!window.BLMade) return; if (!docked()) close(); window.BLMade.importFile(t.dataset.app, t.dataset.entity, lastFile); }
+    // The import runs here in the chat, under Rodo's message, with the file the owner sent (22 Dec 2026).
+    else if (k === 'import') { if (!window.BLMade) return; if (docked() && window.BLMade.chatImport) { window.BLMade.chatImport(t.dataset.app, t.dataset.entity, lastFile, t.dataset.k); paint(); } else { close(); window.BLMade.importFile(t.dataset.app, t.dataset.entity, lastFile); } }
     else if (k === 'speak') {
       const i = +t.dataset.i, m = st.messages?.[i];
       if (!m || !R) return;
@@ -951,7 +948,22 @@
       finally { st.requestingCredits = false; paint(); }
     }
   }
+  /* The message bar on every screen: what is typed, or a file, goes on in the chat on the Rodo screen. */
+  function fromBar(text) {
+    const ta = api?.app?.querySelector('#ws-bar-text');
+    if (!text && !file) { ta?.focus(); return; }
+    if (ta) { ta.value = ''; grow(ta); ta.closest('form')?.classList.remove('has-text'); }
+    st.sendOnDock = text; location.hash = '#rodo';
+  }
+  const bar = text => {
+    const ta = api?.app?.querySelector('#ws-bar-text'); if (!ta) { if (text) draft(text); toRodo(); return; }
+    if (text && !ta.value.trim()) ta.value = text;
+    grow(ta); ta.closest('form')?.classList.toggle('has-text', Boolean(ta.value.trim()));
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.closest('form')?.classList.add('glow'); setTimeout(() => ta.closest('form')?.classList.remove('glow'), 1600);
+  };
   document.addEventListener('submit', e => {
+    if (e.target.matches?.('[data-chatbar]')) { e.preventDefault(); fromBar(e.target.querySelector('textarea').value.trim()); return; }
     if (!e.target.matches?.('[data-ai-form]')) return;
     e.preventDefault();
     send(e.target.querySelector('textarea').value.trim());
@@ -962,7 +974,7 @@
     const ed = st.waEdits[e.target.dataset.k] ||= {}; ed[w] = e.target.value;
     if (w === 'phone') { const b = e.target.closest('.rd-wa')?.querySelector('.rd-wa-go'); if (b) b.disabled = !waDigits(e.target.value); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sideEl()?.hidden && sideEl()?.contains(e.target)) { closeSide(); api.app.querySelector('.ws-rodo-fab')?.focus(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'ws-bar-text') { grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(e.target.value.trim())); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-ai-text') { st.draft = e.target.value; grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(st.draft.trim() || file)); } });
   // A picture can also be pasted into the message box, or a file dropped on the form, as on the admin's Rodo.
   const canAttach = () => !pending() && st.messages !== null && st.enabled && !(st.credits?.left <= 0);
@@ -978,7 +990,19 @@
     e.preventDefault(); if (canAttach()) attachFile(f);
   });
   document.addEventListener('change', e => { if (e.target.id === 'ws-ai-file' || e.target.id === 'ws-ai-cam') { const f = e.target.files?.[0]; e.target.value = ''; attachFile(f); } });
+  // A file from the bar: read here, then on to the Rodo screen with it attached and the words typed so far.
+  document.addEventListener('change', async e => {
+    if (e.target.id !== 'ws-bar-file') return;
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f || !canAttach()) { if (f) api?.toast(`${NAME} can’t take a file just now. Open the Rodo screen to see why.`); return; }
+    await attachFile(f);
+    if (!file) return;
+    const ta = api?.app?.querySelector('#ws-bar-text'), words = ta?.value.trim() || '';
+    if (ta) { ta.value = ''; grow(ta); }
+    if (words) st.draft = words;
+    toRodo();
+  });
   document.addEventListener('keydown', e => {
+    if (e.target.id === 'ws-bar-text' && e.key === 'Enter' && !e.isComposing && !e.shiftKey && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); e.target.closest('form')?.requestSubmit(); return; }
     if (e.target.id !== 'ws-ai-text' || e.key !== 'Enter' || e.isComposing) return;
     if (matchMedia('(hover: hover) and (pointer: fine)').matches && !e.shiftKey) { e.preventDefault(); send(e.target.value.trim()); }
   });
@@ -989,5 +1013,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, draft, refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, draft, bar, repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();
