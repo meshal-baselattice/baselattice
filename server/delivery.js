@@ -399,11 +399,12 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
 
   /* How a module's existing data comes in (ROD-024/038). */
   app.post('/api/ws/data/setup/:key', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
     const rec = records.find(r => r.type === 'made_module' && r.key === keyOf(req.params.key) && !r.deleting);
     if (!rec) fail(404, 'That module was not found.');
     const mode = req.body?.mode;
+    // A teammate adding the first record of a new module starts it fresh, as the owner's Add does. Nothing else.
+    if (req.staff && !(mode === 'fresh' && rec.status === 'ACTIVE' && rec.data?.status === 'needed')) fail(403, 'Only the owner can do this.');
     if (!['fresh', 'import', 'integration'].includes(mode)) fail(400, 'Choose import, start fresh or connect a system.');
     let data = { mode, status: mode === 'fresh' ? 'fresh' : mode === 'import' ? 'importing' : 'integration', at: now() };
     if (mode === 'integration') {

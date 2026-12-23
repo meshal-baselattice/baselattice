@@ -323,6 +323,9 @@
     const s = root.querySelector('[data-mf-imp-slot]'); if (s) fillImp(s);
   }
 
+  // A teammate (staff.js) uses the modules: adds and changes records. Designing, changing and removing modules,
+  // deleting records, imports, data setup and Rodo's chat stay with the owner, and are not shown to them.
+  const teammate = () => A?.owner?.() === false;
   function launcher(api) {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
@@ -330,10 +333,10 @@
     const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(tileOf).join('');
     const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong><span class="mf-tile-p">Tell Rodo what to keep or track. He makes it in about a minute.</span></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
-    const note = waiting ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
+    const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (!on && !note && !making && !create) return '';
     setTimeout(typeIn, 0);
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">Made for you</p><a class="ws-link" href="#made">Manage modules</a></div>${note}<div class="mf-tiles">${making}${on}${create}</div></section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Modules' : 'Made for you'}</p>${teammate() ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${making}${on}${create}</div></section>`;
   }
 
   /* ---------- #made: the cards ---------- */
@@ -548,7 +551,7 @@
       ${(rec?.books || []).map(bookView).join('')}
       ${errOnly()}
       <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
-        ${rec ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
+        ${rec && !teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
         ${sumF ? `<div class="mf-acts-sum" aria-live="polite"><span>${esc(sumF.label)}</span><strong data-mf-sum="${esc(sumF.key)}">${esc(show(sumF, rec?.values?.[sumF.key], rec) || '–')}</strong></div>` : ''}</div></form>`;
   }
   function recordPage(m, e) {
@@ -611,7 +614,7 @@
     const when = storyWhen(it.at, it.kind === 'chat' || it.kind === 'note');
     if (it.kind === 'link' && it.open) return `<li class="mf-si k-link">${storyIc('link')}<a class="mf-si-b" href="#made?m=${encodeURIComponent(it.open.app)}&e=${encodeURIComponent(it.open.entity)}&r=${encodeURIComponent(it.open.id)}"><b>${esc(it.title)}</b><small>${esc(it.list)}${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
     if (it.kind === 'chat') return `<li class="mf-si k-chat">${storyIc('chat')}<a class="mf-si-b" href="#rodo"><span><b>${esc(it.who)}:</b> ${esc(it.text)}</span><small>Rodo chat${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
-    if (it.kind === 'note') return `<li class="mf-si k-note">${storyIc('note')}<div class="mf-si-b"><span class="mf-si-t">${linkify(it.text)}</span><small>Note${when ? ` · ${esc(when)}` : ''}</small></div><button type="button" class="mf-si-x" data-mf-note-del="${esc(it.id)}" aria-label="Remove this note">${CLOSE}</button></li>`;
+    if (it.kind === 'note') return `<li class="mf-si k-note">${storyIc('note')}<div class="mf-si-b"><span class="mf-si-t">${linkify(it.text)}</span><small>${it.who ? `Note by ${esc(it.who)}` : 'Note'}${when ? ` · ${esc(when)}` : ''}</small></div>${teammate() && !it.mine ? '' : `<button type="button" class="mf-si-x" data-mf-note-del="${esc(it.id)}" aria-label="Remove this note">${CLOSE}</button>`}</li>`;
     if (it.kind === 'event') return `<li class="mf-si k-event">${storyIc('event')}<div class="mf-si-b"><span>${esc(it.text)}</span>${when ? `<small>${esc(when)}</small>` : ''}</div></li>`;
     return ''; // a kind this page does not know yet is left out (SPEC 5d)
   }
@@ -619,12 +622,12 @@
     const s = story?.id === rec.id ? story : null;
     if (!s?.items) return s?.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : '<p class="mf-small mf-story-empty">Loading the story…</p>';
     return `${s.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : ''}${s.items.length ? `<ol class="mf-story-list">${s.items.map(storyItem).join('')}</ol>` : ''}
-      ${s.items.length <= 1 ? `<p class="mf-small mf-story-empty">Notes, links and Rodo chats about ${esc(titleOf(rec, e))} will show here, with every record that links to it.</p>` : ''}`;
+      ${s.items.length <= 1 ? `<p class="mf-small mf-story-empty">Notes, links${teammate() ? '' : ' and Rodo chats'} about ${esc(titleOf(rec, e))} will show here, with every record that links to it.</p>` : ''}`;
   }
   function storyView(rec, e) {
     const name = titleOf(rec, e);
     return `<section class="mf-story" aria-labelledby="mf-story-h">
-      <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask Rodo about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
+      <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked || teammate() ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask Rodo about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
       ${rec.locked ? '' : `<form class="mf-note" id="mf-note"><label class="vh" for="mf-note-t">Add a note or a link about ${esc(name)}</label><input id="mf-note-t" name="text" maxlength="2000" autocomplete="off" placeholder="Add a note or paste a link…"><button class="ws-btn small" type="submit">Add</button></form>`}
       <div id="mf-story-box" aria-live="polite">${storyList(rec, e)}</div>
     </section>`;
@@ -799,7 +802,7 @@
         <div class="ws-table-wrap"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map(c => `<td>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p>${canAdd ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button></div>` : ''}${canImport && !imp ? `<p><button type="button" class="ws-link" data-mf="import">Import from a file</button></p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
-      <p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p></div>`;
+      ${teammate() ? '' : `<p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p>`}</div>`;
   }
 
   /* ---------- a document: the template filled in, with the logo; the browser saves it as PDF ---------- */
@@ -843,6 +846,7 @@
     A = api;
     if (!V) { if (!loading && !err) load(); return err ? `<p class="mf-err">${esc(err)}</p>` : '<p class="ws-muted">Opening…</p>'; }
     const p = query(), sum = modOf(p.get('m')), m = usable(sum) ? sum.spec : null;
+    if (teammate() && !m) return `<div class="mf">${launcher(api) || '<p class="ws-muted">No modules yet. The owner asks Rodo to make them.</p>'}</div>`;
     // From the interview's "Build my modules": Rodo starts designing straight away, once.
     if (!m && p.get('design') === '1' && !V.modules.length && !designing() && !jobFailed() && !autoDesigned) {
       autoDesigned = true;

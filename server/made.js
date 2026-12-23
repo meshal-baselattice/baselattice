@@ -669,6 +669,8 @@ const mockDesign = (change, current) => {
 };
 
 const ownerOnly = req => { if (req.staff) fail(403, 'Only the owner can change the modules.'); };
+/* Who saved a record, kept on it for its story: a teammate by name; the owner leaves it empty. */
+const byOf = req => (req.staff ? { id: req.staff.memberId, name: clip(req.staff.name, 60) } : null);
 
 /* ---------- automated smoke test: sample records must save and read back against the design ---------- */
 const SAMPLE = { text: i => `Sample ${i + 1}`, longtext: () => 'Sample notes.', number: i => i + 1, money: i => 100 * (i + 1), email: i => `sample${i + 1}@example.com`, phone: () => '+971 50 000 0000', url: () => 'https://example.com', yesno: i => i % 2 === 0 };
@@ -837,13 +839,13 @@ export function storyOf(record, { records = [], specs = [], messages = [] } = {}
     items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: `${from ? '…' : ''}${text.slice(from, from + 220).trim()}${text.length > from + 220 ? '…' : ''}` });
     chats++;
   }
-  for (const n of Array.isArray(record.story_notes) ? record.story_notes : []) items.push({ kind: 'note', at: n.at || null, id: n.id, text: String(n.text ?? '').slice(0, 2000) });
+  for (const n of Array.isArray(record.story_notes) ? record.story_notes : []) items.push({ kind: 'note', at: n.at || null, id: n.id, text: String(n.text ?? '').slice(0, 2000), ...(n.by?.name && { who: clip(n.by.name, 60), by_id: n.by.id }) });
   const imports = records.filter(r => r.type === 'data_import' && r.status !== 'reversed');
   const fileOf = i => clip(i.file?.name, 80) || 'a file';
   const madeBy = imports.find(i => (i.created || []).some(c => c.id === mine));
-  items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : 'Added' });
+  items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : record.added_by?.name ? `Added by ${clip(record.added_by.name, 60)}` : 'Added' });
   for (const i of imports) if ((i.updated || []).some(u => u.id === mine)) items.push({ kind: 'event', at: i.created_at || null, text: `Updated from ${fileOf(i)}` });
-  if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: 'Changed' });
+  if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: record.changed_by?.name ? `Changed by ${clip(record.changed_by.name, 60)}` : 'Changed' });
   items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   return { id: mine, title, items: items.slice(0, STORY_MAX) };
 }
@@ -891,6 +893,20 @@ export async function copyOver(pilotId, records, entity, record) {
 function summary(r, records = [], profile = null) {
   return { run: runView(r, records, profile), gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
     spec: withNumbers(withCurrency(r.spec), r.key, records, businessOf(profile)), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
+}
+/* What a teammate (staff.js) sees of the modules: the ones in use, or new and waiting for their first record,
+   with what the page needs to draw them; no designs, decisions, runs, requests or Rodo's notes. Live records only. */
+async function staffView(pilotId) {
+  const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);
+  const fresh = r => r.data?.status === 'needed' && gateOf(r, records).length === 1;
+  const mods = modulesOf(records).filter(r => r.status === 'ACTIVE' && (!gateOf(r, records).length || fresh(r)));
+  const keys = new Set(mods.map(r => r.key));
+  return {
+    job: null, asked: {}, steps: { business: true, interview: 'done', agreed: true }, agreed: [], agreedCount: 0, cannot: [], intro: '', designedAt: null, newsOff: true,
+    modules: mods.map(r => { const m = summary(r, records, profile); return { key: m.key, id: m.id, revision: m.revision, version: m.version, status: m.status, gate: m.gate, data: m.data ? { status: m.data.status } : null, name: m.name, purpose: m.purpose, icon: m.icon, spec: m.spec, features: [], history: (r.history || []).filter(h => h.to === 'ACTIVE').map(h => ({ to: h.to, at: h.at })).slice(-1), run: null, next: null, previous: null, request: null, decision: null, level: null }; }),
+    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && keys.has(r.app)), liveSpecs(records), []),
+    registry: { version: REGISTRY_VERSION, capabilities: [] },
+  };
 }
 async function view(pilotId) {
   const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);
@@ -1233,7 +1249,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   MODULE_TYPES_SEEN = MODULE_TYPES;
   // The daily Rodo run (SPEC 10a); before /m/:key/:act so 'run' is not taken for an action.
   installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, view });
-  app.get('/api/ws/made', needPilot, wrap(async (req, res) => { ownerOnly(req); await migrate(req.pilot.id); await syncReviews(req.pilot.id); res.json(await view(req.pilot.id)); }));
+  app.get('/api/ws/made', needPilot, wrap(async (req, res) => { if (req.staff) return res.json(await staffView(req.pilot.id)); await migrate(req.pilot.id); await syncReviews(req.pilot.id); res.json(await view(req.pilot.id)); }));
 
   // Rodo designs (or redesigns) the modules; the policy engine decides what each one may do.
   // Rodo designs (or redesigns) in the background: a live design takes longer than the API's 29 seconds.
@@ -1404,22 +1420,21 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
 
   // Records, checked against their module's spec. Live modules keep real records; previews only sandbox ones.
   app.post('/api/ws/made/r', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
     const appKey = keyOf(req.body?.app), entKey = keyOf(req.body?.entity);
-    const live = entityOf(liveSpecs(records), appKey, entKey), preview = !live && entityOf(previewSpecs(records), appKey, entKey);
+    // Teammates add only to modules in use: never to a module in its trial (preview) records.
+    const live = entityOf(liveSpecs(records), appKey, entKey), preview = !live && !req.staff && entityOf(previewSpecs(records), appKey, entKey);
     const entity = live || preview;
     if (!entity) fail(404, 'That module is not on.');
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !!r.sandbox === !!preview && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
     const values = madeValues(entity, appKey, entKey, req.body?.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview });
-    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }) });
+    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
     res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
   }));
   // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
   // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
   app.post('/api/ws/made/image', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
     if (!m) fail(400, 'Choose a photo (JPEG, PNG or WebP).');
     if (m[2].length > 320000) fail(413, 'That photo is too large. Please choose a smaller one.');
@@ -1433,7 +1448,6 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   // Documents for file fields: any kind of file up to 3 MB, sent as bytes with its name in a header.
   // Kept in parts; read back with its own name. Shown inline only when it is a PDF or a photo.
   app.post('/api/ws/made/file', needPilot, fileBody, wrap(async (req, res) => {
-    ownerOnly(req);
     const b = Buffer.isBuffer(req.body) ? req.body : null;
     if (!b || !b.length || !req.get('x-file-name')) fail(400, 'Choose a file.'); // the name header also keeps other sites from posting here
     if (b.length > FILE_MAX) fail(413, 'That file is over 3 MB. Please choose a smaller one.');
@@ -1468,10 +1482,9 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   // The form shows what saving would fill in and work out (the product's price, the total), before Save.
   // No AI and nothing saved: the same deriveValues as the save itself.
   app.post('/api/ws/made/compute', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
     const appKey = keyOf(req.body?.app), entKey = keyOf(req.body?.entity);
-    const live = entityOf(liveSpecs(records), appKey, entKey), entity = live || entityOf(previewSpecs(records), appKey, entKey);
+    const live = entityOf(liveSpecs(records), appKey, entKey), entity = live || (!req.staff && entityOf(previewSpecs(records), appKey, entKey));
     if (!entity) fail(404, 'That module is not on.');
     const raw = req.body?.values && typeof req.body.values === 'object' && !Array.isArray(req.body.values) ? req.body.values : {};
     let known = Object.fromEntries(entity.fields.filter(f => Object.hasOwn(raw, f.key)).map(f => [f.key, raw[f.key]]));
@@ -1527,16 +1540,15 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     res.json({ values, say: clip(out?.say, 300) || 'Check it, then tap Save.', ...(change && { change: `Change ${moduleName}, ${entity.plural}: ${change}` }) });
   }));
   app.post('/api/ws/made/r/:rid', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
-    if (!current) fail(404, 'That record was not found. It may have been deleted in another window.');
+    if (!current || (req.staff && current.sandbox)) fail(404, 'That record was not found. It may have been deleted in another window.');
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
     const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
     const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString() }, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const out = await copyOver(req.pilot.id, records.map(r => (r.id === record.id && r.type === 'made' ? record : r)), entity, record);
     res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
@@ -1555,11 +1567,14 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   }));
   // SPEC 5d: a record's story, and the notes and links the owner adds to it.
   app.get('/api/ws/made/r/:rid/story', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
-    const [records, messages] = await Promise.all([store.wsList(req.pilot.id), store.assistantMessages(req.pilot.id, 300)]);
+    // A teammate's story has no Rodo chats: those are the owner's own conversation.
+    const [records, messages] = await Promise.all([store.wsList(req.pilot.id), req.staff ? [] : store.assistantMessages(req.pilot.id, 300)]);
     const record = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40) && !r.deleting);
-    if (!record) fail(404, 'That record was not found. It may have been deleted in another window.');
-    res.json({ story: storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages }) });
+    if (!record || (req.staff && record.sandbox)) fail(404, 'That record was not found. It may have been deleted in another window.');
+    const story = storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages });
+    // mine: a teammate may remove this note (their own); the owner may remove any.
+    if (req.staff) story.items = story.items.map(({ by_id, ...it }) => (it.kind === 'note' ? { ...it, mine: by_id === req.staff.memberId } : it));
+    res.json({ story });
   }));
   // Notes are kept on the record; a busy record is read again and the note added again, so no note is lost.
   const changeNotes = async (pilotId, rid, change) => {
@@ -1574,20 +1589,20 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     fail(409, 'This record is busy. Try again in a moment.');
   };
   app.post('/api/ws/made/r/:rid/note', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     if (!text || text.length > 2000) fail(400, 'Write a note or paste a link, up to 2,000 characters.');
     const record = await changeNotes(req.pilot.id, String(req.params.rid).slice(0, 40), notes => {
       if (notes.length >= NOTE_MAX) fail(409, `A record keeps up to ${NOTE_MAX} notes. Remove an old one first.`);
-      return [...notes, { id: `n-${randomBytes(6).toString('hex')}`, at: new Date().toISOString(), text }];
+      return [...notes, { id: `n-${randomBytes(6).toString('hex')}`, at: new Date().toISOString(), text, ...(req.staff && { by: byOf(req) }) }];
     });
     res.json({ record });
   }));
   app.post('/api/ws/made/r/:rid/note/:nid/delete', needPilot, wrap(async (req, res) => {
-    ownerOnly(req);
     const nid = String(req.params.nid).slice(0, 40);
     const record = await changeNotes(req.pilot.id, String(req.params.rid).slice(0, 40), notes => {
       if (!notes.some(n => n.id === nid)) fail(404, 'That note was already removed.');
+      // A teammate removes only their own notes.
+      if (req.staff && notes.find(n => n.id === nid)?.by?.id !== req.staff.memberId) fail(403, 'You can remove only your own notes. Ask the owner.');
       return notes.filter(n => n.id !== nid);
     });
     res.json({ record });

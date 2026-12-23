@@ -135,7 +135,8 @@
   };
   const STAFF_LABEL = { sales: 'Sales', store: 'Store', accounts: 'Accounts' };
   const staff = () => S?.staff || null;
-  const staffMay = page => !staff() || ['now', 'modules', 'account', 'search'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
+  // made: Rodo's modules, open to every role (staff.js MADE); the server trims them to the ones in use.
+  const staffMay = page => !staff() || ['now', 'modules', 'account', 'search', 'made'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = SIDE.map(([key, label]) => [key, label]);
   const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
@@ -445,10 +446,13 @@
   PAGES.staffHome = () => {
     const me = staff(), mine = all('task').filter(t => t.status !== 'done');
     const pages = STAFF_PAGES[me.role] || [];
-    const tiles = MODULE_GROUPS.flatMap(([, items]) => items).filter(([k]) => pages.includes(k));
-    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)} · ${esc(STAFF_LABEL[me.role])}</p><h2>Hi ${esc(String(me.name || '').split(/\s+/)[0])}.</h2><p class="ws-lede">${esc(S.me?.roleSummary || '')}</p></section>
+    // Only the screens this workspace has: a new workspace (coreOnly) has Tasks and Rodo's modules, not the ready-made lists.
+    const tiles = MODULE_GROUPS.flatMap(([, items]) => items).filter(([k]) => pages.includes(k) && builtInOn(k));
+    const made = window.BLMade ? BLMade.launcher(madeApi()) : '';
+    const summary = coreOnly() ? 'Add and change records in the business’s modules, and update your tasks.' : S.me?.roleSummary || '';
+    return `<section class="ws-now-intro"><p class="ws-eyebrow">${esc(S.profile.companyName)}${coreOnly() ? '' : ` · ${esc(STAFF_LABEL[me.role])}`}</p><h2>Hi ${esc(String(me.name || '').split(/\s+/)[0])}.</h2><p class="ws-lede">${esc(summary)}</p></section>
       <section class="ws-card"><div class="ws-card-head"><h3>Your tasks</h3>${chip(String(mine.length))}</div>${mine.length ? `<ul class="ws-req-list">${mine.map(t => `<li><div><strong>${esc(t.title)}</strong>${t.due ? `<small>${esc(dueText(t.due))}</small>` : ''}</div><a class="ws-btn small" href="#tasks">Open</a></li>`).join('')}</ul>` : '<p class="ws-muted">No open tasks for you.</p>'}</section>
-      <section class="ws-mod-group"><p class="ws-mod-h">Your work</p><div class="ws-mod-grid">${tiles.map(([k, l]) => `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Open</small></span></a>`).join('')}</div></section>`;
+      ${made}<section class="ws-mod-group"><p class="ws-mod-h">Your work</p><div class="ws-mod-grid">${tiles.map(([k, l]) => `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>Open</small></span></a>`).join('')}</div></section>`;
   };
   PAGES.account = () => {
     if (!staff()) return lede('Your account settings are in Settings.') + '<a class="ws-btn" href="#settings">Open Settings</a>';
@@ -1142,7 +1146,9 @@
   function listPage({ type, intro, emptyText, add, cols, rows, tools = '', tiles = '' }) {
     const q = ui.listQ[type] || '';
     const list = rows.filter(r => matchQ(r, q));
-    if (!all(type).length) return lede(intro) + tiles + empty(emptyText, type, '<button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo to add them</button>');
+    // Staff: Add only where their role may add, and no Ask Rodo (Rodo's chat is the owner's).
+    const mayAdd = !staff() || (staff().edit || []).includes(type);
+    if (!all(type).length) return lede(intro) + tiles + empty(emptyText, mayAdd ? type : null, staff() ? '' : '<button type="button" class="ws-btn ghost" data-ai="open">Ask Rodo to add them</button>');
     return lede(intro) + tiles + `<div class="ws-tools">${listSearch(type, `Search ${NAMES[type]}s`)}${tools}${staff() && !(staff().edit || []).includes(type) ? '' : `<button type="button" class="ws-btn primary" data-new="${type}">${add}</button>`}</div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr>${cols.map(([l, , c]) => `<th class="${c || ''}">${l}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-edit="${r.id}" tabindex="0">${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="ws-muted">Nothing matches your search.</td></tr>`}</tbody></table></div>`;
   }
@@ -1301,7 +1307,7 @@
     // Only the screens that are on (21 Dec 2026): greyed "Switch on" and "Request" tiles made Modules hard to read.
     // Anything else, the owner asks Rodo for and he makes it as a module.
     const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
-    return journeyBanner() + lede(coreOnly() ? 'Team and Tasks are here from the start. Everything else is a module Rodo makes: ask him for anything.' : 'Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (!staff() && window.BLMade ? BLMade.launcher(madeApi()) : '') +
+    return journeyBanner() + lede(staff() ? 'Open a module to add or change its records.' : coreOnly() ? 'Team and Tasks are here from the start. Everything else is a module Rodo makes: ask him for anything.' : 'Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };

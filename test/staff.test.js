@@ -141,3 +141,52 @@ test('staff sign in with their password; the owner changes the role or removes t
   assert.equal((await s('/api/ws')).status, 401);
   assert.equal((await client()('/api/pilot/login', { email: 'sam@example.com', password: 'a long staff phrase', slug })).status, 401);
 });
+
+test('every role adds and changes records in Rodo’s modules; the modules themselves stay with the owner', async () => {
+  const { p, id, ali, sam } = await business();
+  const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Clients and subscriptions', details: 'x', module: '', status: 'agreed', source: 'interview' });
+  ok(await p('/api/ws/made/design', {}));
+  ok(await p('/api/ws/data/setup/subscriptions', { mode: 'fresh' }));
+  await store.addAssistantMessage(id, { role: 'user', content: 'Toy Town pays late again' });
+  const { s } = await joinAs(p, ali, 'sales', 'ali@example.com');
+  const { s: st } = await joinAs(p, sam, 'store', 'sam@example.com');
+
+  // The teammate's view: the modules in use (or new and empty), without Rodo's designs, decisions or runs.
+  const view = ok(await s('/api/ws/made'));
+  const clients = view.modules.find(m => m.key === 'clients');
+  assert.ok(clients, 'a new module waiting for its first record is shown');
+  assert.equal(clients.decision, null);
+  assert.equal(clients.run, null);
+  assert.deepEqual(view.agreed, []);
+
+  // Its first record starts it fresh, as the owner's Add does; nothing else about its data.
+  assert.equal((await s('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Faisal' } })).status, 404);
+  assert.equal((await s('/api/ws/data/setup/clients', { mode: 'import' })).status, 403);
+  ok(await s('/api/ws/data/setup/clients', { mode: 'fresh' }));
+  assert.equal((await s('/api/ws/data/setup/clients', { mode: 'fresh' })).status, 403, 'only a module still waiting');
+
+  const rec = ok(await s('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Faisal' } })).record;
+  assert.equal(rec.added_by.name, 'Ali Hassan');
+  const changed = ok(await st(`/api/ws/made/r/${rec.id}`, { values: { name: 'Faisal Al Kindi' }, revision: rec.revision })).record;
+  assert.equal(changed.values.name, 'Faisal Al Kindi', 'any role may change them');
+  assert.equal(changed.changed_by.name, 'Sam Store');
+  assert.ok((ok(await s('/api/ws')).records || []).some(r => r.type === 'made' && r.id === rec.id), 'the workspace sends them to staff');
+
+  // Notes: a teammate removes only their own; the story leaves out the owner's Rodo chats.
+  const mine = ok(await s(`/api/ws/made/r/${rec.id}/note`, { text: 'Prefers WhatsApp' })).record.story_notes.at(-1);
+  const theirs = ok(await p(`/api/ws/made/r/${rec.id}/note`, { text: 'Owner note' })).record.story_notes.at(-1);
+  const story = ok(await s(`/api/ws/made/r/${rec.id}/story`)).story;
+  assert.ok(!story.items.some(i => i.kind === 'chat'));
+  assert.deepEqual(story.items.filter(i => i.kind === 'note').map(i => [i.text, i.who, i.mine]).sort(), [['Owner note', undefined, false], ['Prefers WhatsApp', 'Ali Hassan', true]]);
+  assert.ok(story.items.some(i => i.text === 'Added by Ali Hassan') && story.items.some(i => i.text === 'Changed by Sam Store'));
+  assert.equal((await s(`/api/ws/made/r/${rec.id}/note/${theirs.id}/delete`, {})).status, 403);
+  ok(await s(`/api/ws/made/r/${rec.id}/note/${mine.id}/delete`, {}));
+  assert.equal(ok(await p(`/api/ws/made/r/${rec.id}/story`)).story.items.find(i => i.kind === 'note').text, 'Owner note');
+
+  // Still the owner's: deleting records, changing modules, Rodo's fill.
+  assert.equal((await s(`/api/ws/made/r/${rec.id}/delete`, { revision: changed.revision })).status, 403);
+  assert.equal((await s('/api/ws/made/design', {})).status, 403);
+  assert.equal((await s('/api/ws/made/m/clients/retire', {})).status, 403);
+  assert.equal((await s('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'Mona' })).status, 403);
+});

@@ -22,11 +22,13 @@ export const STAFF_ROLES = {
   accounts: { label: 'Accounts', summary: 'Invoices, payments received, supplier bills, expenses and reports. No settings or team.' },
 };
 
-/* What each role may read. member is always shown as name and role only, so tasks show who does them. */
+/* What each role may read. member is always shown as name and role only, so tasks show who does them.
+   made: the records of the modules Rodo made (made.js). Every role may read, add and edit them (23 Dec 2026):
+   in a new workspace they are the whole business, so a teammate without them could do nothing. */
 const SEE = {
-  sales: ['customer', 'product', 'category', 'price_list', 'invoice', 'quote', 'consignment', 'credit_note', 'sales_order', 'receipt', 'reminder', 'task'],
-  store: ['product', 'category', 'supplier', 'purchase_order', 'reminder', 'task'],
-  accounts: ['customer', 'supplier', 'product', 'category', 'price_list', 'invoice', 'bill', 'entry', 'receipt', 'credit_note', 'quote', 'consignment', 'sales_order', 'purchase_order', 'contract', 'reminder', 'task'],
+  sales: ['made', 'customer', 'product', 'category', 'price_list', 'invoice', 'quote', 'consignment', 'credit_note', 'sales_order', 'receipt', 'reminder', 'task'],
+  store: ['made', 'product', 'category', 'supplier', 'purchase_order', 'reminder', 'task'],
+  accounts: ['made', 'customer', 'supplier', 'product', 'category', 'price_list', 'invoice', 'bill', 'entry', 'receipt', 'credit_note', 'quote', 'consignment', 'sales_order', 'purchase_order', 'contract', 'reminder', 'task'],
 };
 /* Record types each role may add or change through /api/ws/r. Tasks: only the status of their own. */
 const EDIT = {
@@ -48,6 +50,12 @@ const ROUTES = {
   accounts: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/invoices/:id/cancel', 'POST /api/ws/wholesale/receive', 'POST /api/ws/payments/:type', 'POST /api/ws/payments/:type/:id'],
 };
 const COMMON = ['GET /api/ws', 'GET /api/pilot', 'GET /api/pilot/staff/me', 'POST /api/pilot/staff/password', 'POST /api/pilot/logout'];
+/* Rodo's modules, for every role: read the modules and their records, add and edit records (with their photos,
+   files and notes) and start an empty module fresh. Deleting records, changing modules, imports and Rodo's own
+   tools stay with the owner (made.js and delivery.js check the details). */
+const MADE = ['GET /api/ws/made', 'POST /api/ws/made/r', 'POST /api/ws/made/r/:id', 'GET /api/ws/made/r/:id/story', 'POST /api/ws/made/r/:id/note',
+  'POST /api/ws/made/r/:id/note/:id/delete', 'POST /api/ws/made/compute', 'POST /api/ws/made/image', 'POST /api/ws/made/file', 'GET /api/ws/made/image/:id',
+  'GET /api/ws/made/file/:id', 'POST /api/ws/data/setup/:key'];
 
 const match = (pattern, method, path) => {
   const [m, p] = pattern.split(' ');
@@ -61,7 +69,7 @@ export const staffEditable = role => [...(EDIT[role] || [])];
 
 export function staffRouteCheck(role, method, path) {
   if (!STAFF_ROLES[role]) return 'Your access has ended. Ask the owner to invite you again.';
-  if (COMMON.some(p => match(p, method, path)) || ROUTES[role].some(p => match(p, method, path))) return null;
+  if (COMMON.some(p => match(p, method, path)) || MADE.some(p => match(p, method, path)) || ROUTES[role].some(p => match(p, method, path))) return null;
   const rec = path.match(/^\/api\/ws\/r\/([a-z_]+)(?:\/([A-Za-z0-9_-]{1,80}))?(\/delete)?$/);
   if (rec && method === 'POST') {
     const [, type, id, del] = rec;
