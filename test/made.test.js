@@ -420,6 +420,14 @@ test('a record’s number is given by the server, and photos are saved apart and
   assert.equal((await p('/api/ws/made/image', { data: 'not an image' })).status, 400);
   const { id } = ok(await p('/api/ws/made/image', { data: `data:image/png;base64,${png}` }));
   assert.match(id, /^img-/);
+  // A real product photo, as the page sends it (about 1024 px, JPEG): well over the 64 KB most requests may carry.
+  ok(await p('/api/ws/made/image', { data: `data:image/jpeg;base64,${'A'.repeat(200000)}` }));
+  const big = await p('/api/ws/made/image', { data: `data:image/jpeg;base64,${'A'.repeat(330000)}` });
+  assert.equal(big.status, 413, 'over the photo limit');
+  assert.match(big.body.error, /too large/);
+  const huge = await p('/api/ws/made/image', { data: `data:image/jpeg;base64,${'A'.repeat(1700000)}` });
+  assert.equal(huge.status, 413, 'a body over any limit says so too');
+  assert.match(huge.body.error, /too large/);
   const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
   assert.equal(r.status, 401, 'a photo is only for the workspace');
 });

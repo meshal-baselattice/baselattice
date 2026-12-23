@@ -54,9 +54,9 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   // Workspace setup and profile carry a small logo image; every other request stays small.
   // The admin's page-text upload can be larger too.
   // The pilot assistant, the requirements interview, a teammate's note to Rodo and the admin's Rodo chat also take one attached file
-  // (a picture, a PDF or a spreadsheet as text).
+  // (a picture, a PDF or a spreadsheet as text). A record's photo (/api/ws/made/image) is up to 320,000 characters of base64.
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' ? jsonFile : jsonSmall)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' || req.path === '/api/ws/made/image' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
@@ -73,6 +73,8 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   app.use((err, req, res, next) => {
     // Errors written for the owner (pilot rules, a workspace record changed in another window).
     if ((err.ownerMessage || err instanceof store.WorkspaceConflict) && !res.headersSent) return res.status(err.status).json({ error: err.message });
+    // A request body over its limit (a photo or file too large to send) says so, rather than "Something went wrong".
+    if (err.type === 'entity.too.large' && !res.headersSent) return res.status(413).json({ error: 'That is too large to send. Please choose a smaller file or photo.' });
     console.error(err);
     if (res.headersSent) return next(err);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
