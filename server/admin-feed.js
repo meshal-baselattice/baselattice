@@ -15,7 +15,7 @@ import { listStudents } from './students.js';
 const DAYS = 7, KEEP = 500;
 const short = (v, max = 160) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const hash = v => crypto.createHash('sha1').update(String(v)).digest('hex').slice(0, 12);
-const closedOf = async () => { const c = await store.getSetting('home_closed', null); return c && typeof c.ids === 'object' && c.ids ? c.ids : {}; };
+export const closedOf = async () => { const c = await store.getSetting('home_closed', null); return c && typeof c.ids === 'object' && c.ids ? c.ids : {}; };
 
 /* Every card: { id, kind, at, title, text, href }. Kinds the page knows: request, client, plan,
    cannot, change, import, credits, incident, challenge, student. */
