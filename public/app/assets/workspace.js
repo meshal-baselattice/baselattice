@@ -318,13 +318,13 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules') : SIDE.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}</nav>
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules') : SIDE.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>${k === 'rodo' && !staff() ? '<div class="ws-side-chats" id="ws-side-chats"></div>' : ''}`).join('')}</nav>
         <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
       </aside>
       <div class="ws-body">
         <header class="ws-top">
           <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
-          <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
+          <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
           ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : ''}
         </header>
@@ -354,7 +354,9 @@
     const r = searchQ.length >= 2 ? 'search' : route;
     root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : staff() && route === 'now' ? 'Home' : TITLES[route] || 'Now';
     const g = groupOf(route);
+    { const back = root.querySelector('#ws-top-back'); if (back) back.hidden = !(r !== 'search' && g === 'modules' && route !== 'modules'); }
     root.querySelector('.ws-app').dataset.route = route;
+    window.BLAssistant?.sideChats?.();
     root.querySelector('.ws-app').dataset.staff = staff() ? '1' : '';
     root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     const group = g;

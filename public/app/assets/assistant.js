@@ -317,6 +317,7 @@
     }
   }
   function paint() {
+    sideChats();
     if (docked()) render(dockEl, dockView());
     const p = panel();
     if (!p) return;
@@ -433,6 +434,15 @@
         ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
+  /* The chats in the side menu, under Rodo, as in ChatGPT: New chat, then each chat (23 Dec 2026). */
+  function sideChats() {
+    const box = api?.app?.querySelector('#ws-side-chats');
+    if (!box) return;
+    if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
+    const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
+    const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
     // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
@@ -451,8 +461,7 @@
     const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
     const lines = setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
       `${hello}! I’m ${NAME}.`,
-      hasHistory ? 'What’s changed since last time? Tell me in your own words, or send me a file.' : 'Tell me what happened today in your own words, or send me a file. I’ll prepare it for you to check.',
-      n ? `${n === 1 ? 'One thing needs' : `${n} things need`} your attention today. Tap “Show today’s priorities” and I’ll walk you through ${n === 1 ? 'it' : 'them'}.` : 'You can also ask me about your sales, stock, or who owes you.',
+      'What can I help with?',
     ];
     return `<div class="rd-home rd-talk">
       <div class="rd-bar">${chatsMenu()}</div>
@@ -461,7 +470,6 @@
       <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
       <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
-      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <span class="rd-grow"></span>
       <div class="ws-ai-foot">${composer(true)}
       <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details></div>
@@ -984,10 +992,10 @@
     else if (k === 'choice') send(t.dataset.text);
     else if (k === 'home') { st.thread = false; paint(); window.scrollTo(0, 0); }
     else if (k === 'chats') { st.chatsOpen = !st.chatsOpen; paint(); }
-    else if (k === 'chat-new') { if (pending()) return; st.chatsOpen = false; st.nextChat = { page: null }; st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; paint(); window.scrollTo(0, 0); host()?.querySelector('#ws-ai-text')?.focus(); }
+    else if (k === 'chat-new') { if (pending()) return; st.chatsOpen = false; st.nextChat = { page: null }; st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; if (!/^#rodo\b/.test(location.hash)) { st.focusDraft = true; location.hash = '#rodo'; } paint(); window.scrollTo(0, 0); host()?.querySelector('#ws-ai-text')?.focus(); }
     else if (k === 'chat-open') {
       if (pending()) return; st.chatsOpen = false;
-      try { const r = await api.call('/api/assistant/chats/open', { chat: t.dataset.id }); st.chat = r.chat; st.messages = r.messages || []; st.local = []; st.nextChat = null; st.thread = true; st.from = 0; st.showAll = true; paint(); toLatest(); }
+      try { const r = await api.call('/api/assistant/chats/open', { chat: t.dataset.id }); st.chat = r.chat; st.messages = r.messages || []; st.local = []; st.nextChat = null; st.thread = true; st.from = 0; st.showAll = true; if (!/^#rodo\b/.test(location.hash)) location.hash = '#rodo'; paint(); toLatest(); }
       catch (err) { if (!err.quiet) api.toast(err.message); }
     }
     else if (k === 'thread') { st.thread = true; st.from = 0; st.showAll = true; paint(); }
@@ -1111,5 +1119,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, draft, bar, repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();
