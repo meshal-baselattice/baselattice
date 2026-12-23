@@ -322,7 +322,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   }));
 
   /* Files: discovery samples and full files, with versions; the originals can be downloaded again. */
-  app.get('/api/ws/data/files', needPilot, wrap(async (req, res) => { ownerOnly(req); res.json({ files: (await store.wsFileList(req.pilot.id)).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)) }); }));
+  app.get('/api/ws/data/files', needPilot, wrap(async (req, res) => { ownerOnly(req); res.json({ files: (await dataFiles(req.pilot.id)).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)) }); }));
   app.post('/api/ws/data/files', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
     if (await limited(req, `files:${req.pilot.id}`, 60, 3600e3)) fail(429, 'That is a lot of files in an hour. Please wait a little.');
@@ -385,7 +385,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   /* What the data page shows: modules with their data setup, files, imports, incidents and the change history. */
   app.get('/api/ws/data', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
-    const [records, files, memory] = await Promise.all([store.wsList(req.pilot.id), store.wsFileList(req.pilot.id), store.wsMemoryList(req.pilot.id, 120).catch(() => [])]);
+    const [records, files, memory] = await Promise.all([store.wsList(req.pilot.id), dataFiles(req.pilot.id), store.wsMemoryList(req.pilot.id, 120).catch(() => [])]);
     const modules = records.filter(r => r.type === 'made_module' && !r.deleting && r.status !== 'RETIRED');
     res.json({
       modules: modules.map(m => ({ key: m.key, name: m.spec.name, status: m.status, data: m.data || null, gate: gateOf(m, records), entities: m.spec.entities.map(e => ({ key: e.key, name: e.name, plural: e.plural, fields: e.fields.map(f => ({ key: f.key, label: f.label, type: f.type, required: f.required })) })) })),
@@ -554,7 +554,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   /* Every download in one place. */
   app.get('/api/ws/downloads', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
-    const [records, files] = await Promise.all([store.wsList(req.pilot.id), store.wsFileList(req.pilot.id)]);
+    const [records, files] = await Promise.all([store.wsList(req.pilot.id), dataFiles(req.pilot.id)]);
     const mods = records.filter(r => r.type === 'made_module' && !r.deleting && r.status !== 'RETIRED');
     res.json({
       files: files.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
@@ -575,6 +575,9 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   }));
 }
 
+/* The owner's data files. A record's photo (W#FILE#img-…, with no name) and a record's document (W#FILE#doc-…) are
+   kept beside them, so they are left out: once a list had a photo, every import failed on it (23 Dec 2026). */
+async function dataFiles(pilotId) { return (await store.wsFileList(pilotId)).filter(f => f.name && !/^(img|doc)-/.test(f.id || '')); }
 export async function saveFile(pilotId, body, source) {
   const name = clip(body.name, 120);
   if (!name) fail(400, 'Give the file a name.');
@@ -584,7 +587,7 @@ export async function saveFile(pilotId, body, source) {
   if (kind === 'table' && !text.trim()) fail(400, 'That spreadsheet looks empty.');
   if (kind !== 'table' && !/^[A-Za-z0-9+/=]+$/.test(data)) fail(400, 'That file could not be read.');
   if (text.length + data.length > 330000) fail(413, 'That file is too large to keep here. Split it, or send it to the team by email.');
-  const files = await store.wsFileList(pilotId);
+  const files = await dataFiles(pilotId);
   const version = files.filter(f => f.name.toLowerCase() === name.toLowerCase()).reduce((m, f) => Math.max(m, f.version || 0), 0) + 1;
   const id = `f-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
   const rows = kind === 'table' ? parseCsv(text) : [];
