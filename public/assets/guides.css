@@ -1,0 +1,53 @@
+/* Question pages (for business types, compare, pricing): the About page layout plus lists, questions and links. */
+.guide-page .about-chapter ul,
+.guide-page .about-chapter ol {
+  max-width: 65ch;
+  margin: 0 0 20px;
+  padding-left: 1.25em;
+  color: var(--about-copy);
+  font-size: 1rem;
+  line-height: 1.8;
+}
+
+.guide-page .about-chapter li + li {
+  margin-top: 8px;
+}
+
+.guide-page .about-chapter strong {
+  color: #262626;
+  font-weight: 500;
+}
+
+.guide-page .about-chapter a {
+  color: var(--about-accent);
+  text-underline-offset: 4px;
+}
+
+.guide-page .guide-faq p {
+  margin: 0 24px 22px 0;
+}
+
+.guide-page .guide-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  padding-block: 40px 56px;
+  border-top: 1px solid var(--about-rule);
+}
+
+.guide-page .guide-more .about-kicker {
+  flex-basis: 100%;
+}
+
+.guide-page .guide-more a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #616161;
+  font-size: 15px;
+  text-underline-offset: 4px;
+}
+
+.guide-page .guide-more a[aria-current="page"] {
+  color: var(--about-accent);
+}
