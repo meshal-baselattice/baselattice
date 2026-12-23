@@ -428,6 +428,11 @@ test('a record’s number is given by the server, and photos are saved apart and
   const huge = await p('/api/ws/made/image', { data: `data:image/jpeg;base64,${'A'.repeat(1700000)}` });
   assert.equal(huge.status, 413, 'a body over any limit says so too');
   assert.match(huge.body.error, /too large/);
+  // Photos are kept beside the data files: a file still saves and lists once a record has one (every import failed on them).
+  const table = ok(await p('/api/ws/data/files', { name: 'stock.csv', kind: 'table', text: 'Item,Qty\nA,1\n' })).file;
+  assert.equal(table.name, 'stock.csv');
+  const listed = ok(await p('/api/ws/data/files')).files;
+  assert.ok(listed.length && listed.every(f => f.name), 'no photo among the data files');
   const r = await fetch(`${base}/api/ws/made/image/${id}`, { headers: { Cookie: '' } });
   assert.equal(r.status, 401, 'a photo is only for the workspace');
 });
@@ -459,6 +464,7 @@ test('a document field keeps any file up to 3 MB, in parts, and Rodo says what c
   assert.equal(oddBack.headers.get('content-type'), 'application/octet-stream');
   assert.match(oddBack.headers.get('content-disposition'), /^attachment/, 'anything else is downloaded, never shown');
   assert.equal((await fetch(`${base}/api/ws/made/file/${file.id}`)).status, 401);
+  assert.ok(!ok(await p('/api/ws/data/files')).files.some(f => f.id === file.id), 'a record’s document is not among the data files');
 
   // "Add a PDF certificate to Products": the module gets a file field, and Rodo's chat says so.
   ok(await p('/api/ws/made/design', { change: 'Sales invoices for my products' }));
