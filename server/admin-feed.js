@@ -55,7 +55,7 @@ export async function feedCards({ days = DAYS, now = Date.now() } = {}) {
   await Promise.all(confirmed.map(async s => {
     const [profile, records, credits] = await Promise.all([safe(() => store.wsProfile(s.id), null), safe(() => store.wsList(s.id), []), safe(() => store.assistantCredits(s.id), null)]);
     const name = short(s.business_name || 'A client', 80);
-    for (const r of changeRequests(records)) add({ id: `change-${s.id}-${r.id}`, kind: 'change', at: r.created_at, title: `${name} asked for: ${short(r.title, 90)}`,
+    for (const r of changeRequests(records)) add({ id: `change-${s.id}-${r.id}`, kind: 'change', at: r.created_at, title: r.kind === 'help' ? `${name} needs help: ${short(r.title, 90)}` : `${name} asked for: ${short(r.title, 90)}`,
       text: short(r.details || (r.kind === 'limit' ? 'A higher usage limit.' : 'Something new in their workspace.')), href: `#pilots?record=${encodeURIComponent(s.id)}` });
     for (const c of profile?.madeCannot || []) add({ id: `cannot-${s.id}-${hash(c.need)}`, kind: 'cannot', at: profile.madeDesignedAt, title: `Rodo can’t build this yet for ${name}: ${short(c.need, 90)}`,
       text: short(c.why), href: `#pilots?record=${encodeURIComponent(s.id)}` });

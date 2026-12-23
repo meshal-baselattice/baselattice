@@ -361,10 +361,46 @@ export async function assistantMessages(id, limit = 60, { includeCleared = false
   return items.reverse().filter(m => !cleared?.before || m.sk > cleared.before).map(({ pk, ...rest }) => ({ ...rest, key: rest.sk }));
 }
 export const clearAssistantChat = id => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#CLEARED', set: { before: `A#M#${seq()}`, cleared_at: now() } }]);
+/* Chats (23 Dec 2026), as in ChatGPT: "New chat" starts one, and earlier chats stay in a list with a name Rodo
+   gives them. Each message keeps its chat's id; A#CUR is the chat new messages go to. Messages from before
+   chats existed have no id and read as one earlier chat (id ""). */
+export async function assistantChats(id) {
+  const rows = await kv.query(`S#${id}`, { begins: 'A#C#', desc: true, limit: 100 });
+  return rows.map(r => ({ id: r.sk.slice(4), title: r.title || '', page: r.page || null, created_at: r.created_at }));
+}
+export async function currentAssistantChat(id) { return (await kv.get(`S#${id}`, 'A#CUR', { consistent: true }))?.chat || ''; }
+export async function startAssistantChat(id, { page } = {}) {
+  const chat = seq();
+  await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#C#${chat}`, set: { title: '', ...(page && { page }), created_at: now() } }, { pk: `S#${id}`, sk: 'A#CUR', set: { chat } }]);
+  return chat;
+}
+export const openAssistantChat = (id, chat) => tenantTransact(id, [{ pk: `S#${id}`, sk: 'A#CUR', set: { chat: String(chat || '') } }]);
+export async function titleAssistantChat(id, chat, title) {
+  if (!chat || !title) return;
+  const row = await kv.get(`S#${id}`, `A#C#${chat}`, { consistent: true });
+  if (row && !row.title) await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#C#${chat}`, set: { title: String(title).slice(0, 80) } }]);
+}
+/* Help (help.js): a teammate's ask to the owner, and the owner's verdict on a module Rodo made. */
+export async function teamAsks(id) { return (await kv.query(`S#${id}`, { begins: 'A#ASK#', desc: true, limit: 100, consistent: true })).map(r => ({ id: r.sk.slice(6), ...strip(r) })); }
+export async function addTeamAsk(id, ask) { const askId = seq(); await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#ASK#${askId}`, set: { ...ask, state: 'open', created_at: now() } }]); return askId; }
+export async function setTeamAsk(id, askId, set) { await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#ASK#${askId}`, set: { ...set, updated_at: now() } }]); }
+export async function moduleVerdicts(id) { return (await kv.query(`S#${id}`, { begins: 'A#RATE#', consistent: true })).map(r => ({ key: r.sk.slice(7), ...strip(r) })); }
+export async function setModuleVerdict(id, key, set) { await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#RATE#${key}`, set: { ...set, updated_at: now() } }]); }
+/* Teammate Rodo (team-rodo.js): each teammate's own chats, kept apart from the owner's. */
+export async function teamRodoChats(id, member) { return (await kv.query(`S#${id}`, { begins: `A#TC#${member}#`, desc: true, limit: 50, consistent: true })).map(r => ({ id: r.sk.split('#').pop(), title: r.title || '', created_at: r.created_at })); }
+export async function startTeamRodoChat(id, member) { const chat = seq(); await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#TC#${member}#${chat}`, set: { title: '', created_at: now() } }]); return chat; }
+export async function titleTeamRodoChat(id, member, chat, title) { await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#TC#${member}#${chat}`, set: { title: String(title).slice(0, 80) } }]); }
+export async function teamRodoMessages(id, member, chat, limit = 60) { return (await kv.query(`S#${id}`, { begins: `A#TM#${member}#`, desc: true, limit: 300, consistent: true })).filter(m => m.chat === chat).slice(0, limit).reverse().map(({ pk, ...m }) => ({ ...m, key: m.sk.split('#').pop() })); }
+export async function addTeamRodoMessage(id, member, m) { const key = seq(); await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#TM#${member}#${key}`, set: { ...m, at: now() } }]); return key; }
+export async function setTeamRodoMessage(id, member, key, set) { await tenantTransact(id, [{ pk: `S#${id}`, sk: `A#TM#${member}#${key}`, set }]); }
+export async function chatMessages(id, chat, limit = 60) {
+  return (await assistantMessages(id, 400)).filter(m => (m.chat || '') === (chat || '')).slice(-limit);
+}
 export async function addAssistantMessage(id, m) {
+  const chat = m.chat ?? await currentAssistantChat(id);
   for (let attempt = 0; attempt < 8; attempt++) {
     const sk = `A#M#${seq()}`;
-    try { await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { ...m, created_at: now() }, cond: [{ attr: 'pk', missingOrLte: '' }] }]); return sk; }
+    try { await tenantTransact(id, [{ pk: `S#${id}`, sk, set: { ...m, ...(chat ? { chat } : {}), created_at: now() }, cond: [{ attr: 'pk', missingOrLte: '' }] }]); return sk; }
     catch (error) { if (!(error instanceof ConditionFailed)) throw error; }
   }
   throw new WorkspaceConflict('Another message is arriving. Please try again.');

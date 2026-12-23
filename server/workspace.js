@@ -17,6 +17,8 @@ import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
 import { installJourneyRoutes, journeyOf, newJourney, notifyChangeRequest } from './journey.js';
 import { installMadeRoutes } from './made.js';
+import { installHelpRoutes } from './help.js';
+import { installTeamRodoRoutes } from './team-rodo.js';
 import { installManifestRoutes } from './manifest.js';
 import { staffEditable } from './staff.js';
 const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
@@ -60,7 +62,7 @@ export const TYPES = {
   standup: { date: D(true), done: T(1000), today: T(1000), stuck: T(1000), name: T(120), memberId: REF('member') },
   // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
   requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question', 'rule', 'document', 'data_source', 'integration'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed', 'deferred'], 'agreed'), source: T(20), aside: T(300), why: T(300) },
-  change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
+  change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit', 'help'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
   risk: { title: T(200, true), watch_for: T(600), act_when: T(300), owner: T(120), likelihood: E(LEVEL, 'medium'), impact: E(LEVEL, 'medium'), status: E(['watching', 'triggered', 'handled'], 'watching'), last_seen: D(), next_step: T(600), notes: T(1000), source: T(20) },
 };
 export const MAX_PER_TYPE = 2000;
@@ -321,6 +323,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE });
   installJourneyRoutes({ app, wrap, needPilot, limited });
   installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES });
+  installHelpRoutes({ app, wrap, needPilot, limited });
+  installTeamRodoRoutes({ app, wrap, needPilot, limited });
   installManifestRoutes({ app, wrap, needPilot, TYPES, MODULES });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);

@@ -213,7 +213,7 @@ body:not(.ws-mode).interview-page .iv .iv-q.iv-q-own{max-width:24ch;font-size:cl
 .ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) { .ws .ws-chatbar { left: 232px; bottom: 0; padding: 26px 28px 22px; } .ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: 150px; } }
 /* Not where the page has its own message box: Rodo's chat, Made for you's box and the interview. */
-.ws .ws-app[data-route="rodo"] .ws-chatbar, .ws .ws-app[data-route="interview"] .ws-chatbar, .ws .ws-app:has(#mf-ask) .ws-chatbar, .ws .ws-app:has(.mf-recpage) .ws-chatbar { display: none; }
+.ws .ws-app[data-route="rodo"] .ws-chatbar, .ws .ws-app[data-route="interview"] .ws-chatbar, .ws .ws-app:has(#mf-ask) .ws-chatbar { display: none; }
 .ws .ws-app:has(.mf-recpage) .ws-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) { .ws .ws-app:has(.mf-recpage) .ws-main { padding-bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { .ws .ws-chatbar-in { transition: none; } }
