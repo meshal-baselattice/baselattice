@@ -28,23 +28,29 @@ export const STAFF_ROLES = {
 const SEE = {
   sales: ['made', 'customer', 'product', 'category', 'price_list', 'invoice', 'quote', 'consignment', 'credit_note', 'sales_order', 'receipt', 'reminder', 'task'],
   store: ['made', 'product', 'category', 'supplier', 'purchase_order', 'reminder', 'task'],
+  member: ['made', 'task'],
   accounts: ['made', 'customer', 'supplier', 'product', 'category', 'price_list', 'invoice', 'bill', 'entry', 'receipt', 'credit_note', 'quote', 'consignment', 'sales_order', 'purchase_order', 'contract', 'reminder', 'task'],
 };
 /* Record types each role may add or change through /api/ws/r. Tasks: only the status of their own. */
 const EDIT = {
+  member: [],
   sales: ['customer', 'sales_order', 'reminder'],
   store: ['product', 'category', 'supplier', 'purchase_order', 'reminder'],
   accounts: ['invoice', 'bill', 'entry', 'receipt', 'customer', 'supplier', 'reminder'],
 };
-const DELETE = { sales: ['reminder'], store: ['reminder'], accounts: ['reminder'] };
+const DELETE = { sales: ['reminder'], store: ['reminder'], accounts: ['reminder'], member: [] };
 /* Fields a role never receives. Line prices and costs sit inside lines. */
 const HIDE = {
   sales: { product: ['cost'], invoice: ['line:cost'], credit_note: ['line:cost'], consignment: ['line:cost'] },
   store: { product: ['price', 'cost', 'retail_price'], purchase_order: ['amount'] },
   accounts: {},
+  member: {},
 };
 /* Other routes, by role. Exact paths or prefixes ending in /. */
+/* member: a teammate in the iPhone app (team.js, cookie bl_m). Their tasks and notes have their own routes;
+   here they get only Rodo's modules (MADE below), as every staff role does. Not a role the owner picks. */
 const ROUTES = {
+  member: [],
   sales: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/consignments', 'POST /api/ws/wholesale/consignments/:id/settle', 'POST /api/ws/wholesale/quotes'],
   store: ['POST /api/ws/wholesale/stock'],
   accounts: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/invoices/:id/cancel', 'POST /api/ws/wholesale/receive', 'POST /api/ws/payments/:type', 'POST /api/ws/payments/:type/:id'],
@@ -68,7 +74,8 @@ const match = (pattern, method, path) => {
 export const staffEditable = role => [...(EDIT[role] || [])];
 
 export function staffRouteCheck(role, method, path) {
-  if (!STAFF_ROLES[role]) return 'Your access has ended. Ask the owner to invite you again.';
+  if (!STAFF_ROLES[role] && role !== 'member') return 'Your access has ended. Ask the owner to invite you again.';
+  if (role === 'member') return MADE.some(p => match(p, method, path)) ? null : 'This part of the workspace is for the owner.';
   if (COMMON.some(p => match(p, method, path)) || MADE.some(p => match(p, method, path)) || ROUTES[role].some(p => match(p, method, path))) return null;
   const rec = path.match(/^\/api\/ws\/r\/([a-z_]+)(?:\/([A-Za-z0-9_-]{1,80}))?(\/delete)?$/);
   if (rec && method === 'POST') {

@@ -208,11 +208,13 @@ function numeric(value) {
 export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, cookieOpts }) {
   const needPilot = wrap(async (req, res, next) => {
     // Staff (staff.js): no owner cookie, a valid staff cookie, and a route their role allows.
-    if (!readCookie(req.cookies[COOKIE]) && req.cookies[STAFF_COOKIE]) {
-      const staff = await staffFromCookie(req.cookies[STAFF_COOKIE]);
+    // The app's teammate (team.js, cookie bl_m) reaches Rodo's modules the same way, as the role "member".
+    const appMember = !readCookie(req.cookies[COOKIE]) && !req.cookies[STAFF_COOKIE] && req.cookies.bl_m;
+    if (!readCookie(req.cookies[COOKIE]) && (req.cookies[STAFF_COOKIE] || appMember)) {
+      const staff = appMember ? await (await import('./team.js')).memberFromCookie(req.cookies.bl_m) : await staffFromCookie(req.cookies[STAFF_COOKIE]);
       const pilot = staff && await store.getPilot(staff.ownerId).catch(() => null);
       const owner = pilot && await store.getSession(staff.ownerId);
-      if (!staff || !pilot || !owner || owner.deleting) { res.clearCookie(STAFF_COOKIE, cookieOpts); return res.status(401).json({ error: 'Your sign-in has ended. Sign in again, or ask the owner for a new invitation.' }); }
+      if (!staff || !pilot || !owner || owner.deleting) { if (!appMember) res.clearCookie(STAFF_COOKIE, cookieOpts); return res.status(401).json({ error: 'Your sign-in has ended. Sign in again, or ask the owner for a new invitation.' }); }
       const displayed = req.get('x-pilot-id');
       if (displayed !== undefined && displayed !== pilot.id) fail(409, 'Your signed-in business changed. Reload before saving.');
       const denied = staffRouteCheck(staff.role, req.method, req.path) || await staffRecordCheck(staff, pilot.id, req.method, req.path, req.body);

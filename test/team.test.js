@@ -105,7 +105,9 @@ test('the owner invites a teammate who joins and sees only their own tasks', asy
   const everything = JSON.stringify(home.body);
   for (const secret of ['Secret Hotel Group', '98765', 'Collect the van', 'Omar']) assert.ok(!everything.includes(secret), `teammate must not see ${secret}`);
 
-  for (const path of ['/api/ws', '/api/pilot', '/api/assistant', '/api/pilot/team', '/api/session']) assert.equal((await mate(path)).status, 401, `${path} is owner-only`);
+  // Signed in as a teammate, the owner's pages refuse (403); Rodo's modules are open to them (staff.test.js).
+  for (const path of ['/api/ws', '/api/pilot', '/api/assistant', '/api/pilot/team']) assert.ok([401, 403].includes((await mate(path)).status), `${path} is owner-only`);
+  assert.equal((await mate('/api/session')).status, 401, '/api/session is owner-only');
 
   assert.equal((await client()(`/api/pilot/team/join/check?code=${invite.body.code}`)).body.state, 'used');
   assert.equal((await client()('/api/pilot/team/join', { code: invite.body.code, agree: true })).status, 400, 'codes are single use');

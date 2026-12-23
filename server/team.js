@@ -44,6 +44,15 @@ function readCookie(value) {
   return { ownerId: parts[0], memberId: parts[1], gen: Number(parts[2]) };
 }
 
+/* The app's teammate on this request, for the workspace routes they may use (pilot.js needPilot, staff.js member). */
+export async function memberFromCookie(value) {
+  const auth = readCookie(value);
+  if (!auth) return null;
+  const [session, pilot, access, member] = await Promise.all([store.getSession(auth.ownerId), store.getPilot(auth.ownerId).catch(() => null), store.teamAccess(auth.ownerId, auth.memberId), store.wsGet(auth.ownerId, 'member', auth.memberId)]);
+  if (!session || session.deleting || !pilot || access?.status !== 'joined' || access.gen !== auth.gen || !member || member.deleting) return null;
+  return { ownerId: auth.ownerId, memberId: member.id, name: member.name, role: 'member', lastSeenAt: access.last_seen_at };
+}
+
 const conflict = async promise => { try { return await promise; } catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; } };
 const businessName = async pilot => clip((await store.wsProfile(pilot.id))?.companyName || pilot.businessName, 160);
 const inviteState = inv => !inv ? 'invalid' : inv.used_at ? 'used' : inv.expires_at < new Date().toISOString() ? 'expired' : 'ok';
@@ -65,12 +74,14 @@ const nearToday = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 
 /* What a teammate sees. Tasks are copied field by field so nothing else of the owner's leaks. */
 async function memberHome(pilot, member) {
-  const [records, notes, business] = await Promise.all([store.wsList(pilot.id), store.teamNotes(pilot.id, { memberId: member.id, limit: 30 }), businessName(pilot)]);
+  const [records, notes, business, profile] = await Promise.all([store.wsList(pilot.id), store.teamNotes(pilot.id, { memberId: member.id, limit: 30 }), businessName(pilot), store.wsProfile(pilot.id).catch(() => null)]);
   const projects = new Map(records.filter(r => r.type === 'project').map(p => [p.id, p.name]));
   const tasks = records.filter(r => r.type === 'task' && r.assigneeId === member.id && !r.deleting)
     .map(t => ({ id: t.id, type: 'task', revision: t.revision, title: t.title, status: t.status, priority: t.priority, due: t.due || null, notes: t.notes || '', assignee: member.name, assigneeId: member.id, project: t.project || null, projectName: (t.project && projects.get(t.project)) || null }));
   return {
     business, member: { id: member.id, name: member.name, role: member.role || null },
+    // For Rodo's modules in the app: money shown in the workspace currency.
+    currency: profile?.currency || null,
     tasks, workflow: pilot.workflow ? { name: pilot.workflow.name, why: pilot.workflow.why } : null,
     roles: (pilot.roles || []).map(r => ({ role: r.role, responsibilities: r.responsibilities })),
     notes: notes.map(n => ({ id: n.id, text: n.text, taskId: n.task_id || null, status: n.status, createdAt: n.created_at, hasPhoto: !!n.has_photo })),
