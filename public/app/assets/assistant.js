@@ -77,6 +77,13 @@
     return rows.length ? `<div class="ws-ai-sources"><span>Based on your records</span><ul>${rows.join('')}</ul></div>` : '';
   }
 
+  /* The + menu, as in ChatGPT (23 Dec 2026): what kind of file, then the picker for it. */
+  const ATTACH_KINDS = [
+    ['pdf', 'PDF', 'Invoices, statements, contracts', '.pdf,application/pdf', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4'],
+    ['sheet', 'Excel or CSV', 'Price lists, stock, customers', '.xlsx,.xls,.csv,.tsv,.txt', 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16'],
+    ['photo', 'Photo or picture', 'Receipts, notes, screenshots', 'image/png,image/jpeg,image/webp,image/gif,image/heic', 'M4 6h16v12H4zM8 13l3-3 5 5M15 10h.01'],
+  ];
+  const attachMenu = (menuId, inputId, camId) => `<div class="rz-menu" id="${menuId}" role="menu" hidden>${ATTACH_KINDS.map(([k, l, d, acc, ic]) => `<button type="button" role="menuitem" data-ai="pick" data-for="${inputId}" data-accept="${acc}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic}"/></svg><span><b>${l}</b><small>${d}</small></span></button>`).join('')}${camId && matchMedia('(pointer: coarse)').matches ? `<button type="button" role="menuitem" data-ai="pick" data-for="${camId}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span><b>Take a photo</b><small>Of a receipt, a page or a shelf</small></span></button>` : ''}</div>`;
   function attach(a) {
     api = a;
     const app = a.app;
@@ -92,8 +99,8 @@
     app.insertAdjacentHTML('beforeend', `
       <div class="ws-ai-panel" id="ws-ai-panel" role="dialog" aria-modal="true" aria-labelledby="ws-ai-title" hidden></div>
       <form class="ws-chatbar" data-chatbar aria-label="Message ${NAME}"><div class="ws-chatbar-in">
-        <button type="button" class="ws-chatbar-plus" data-ai="bar-file" aria-label="Add a file or photo for ${NAME}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-        <input type="file" id="ws-bar-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1">
+        <button type="button" class="ws-chatbar-plus" data-ai="bar-attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for ${NAME}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        ${attachMenu('ws-bar-menu', 'ws-bar-file', '')}<input type="file" id="ws-bar-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1">
         <label for="ws-bar-text" class="vh">Message ${NAME}</label>
         <textarea id="ws-bar-text" rows="1" maxlength="2000" placeholder="Ask ${NAME} anything…" enterkeyhint="send"></textarea>
         <button type="submit" class="ws-chatbar-go rz-go" aria-label="Send to ${NAME}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
@@ -102,7 +109,8 @@
     const top = app.querySelector('.ws-top');
     const onRodo = () => app.classList.toggle('on-rodo', /^#rodo\b/.test(location.hash));
     onRodo(); if (!app.dataset.rodoHash) { app.dataset.rodoHash = '1'; window.addEventListener('hashchange', onRodo); }
-    if (top && !top.querySelector('.ws-bell')) top.querySelector('.ws-new')?.insertAdjacentHTML('beforebegin', `<button type="button" class="ws-bell" data-ai="alerts" aria-label="Alerts">${ICON.bell}<span class="ws-bell-n" hidden></span></button>`);
+    // Not a bell (23 Dec 2026): what needs you comes as messages from Rodo, so the button is Rodo with a count.
+    if (top && !top.querySelector('.ws-bell')) top.insertAdjacentHTML('beforeend', `<button type="button" class="ws-bell ws-rodo-msgs" data-ai="alerts" aria-label="Messages from ${NAME}">${R ? R.avatar(26, 'idle') : ICON.bell}<span class="ws-msgs-t">Messages</span><span class="ws-bell-n" hidden></span></button>`);
     if (!app.dataset.aiWired) {
       app.dataset.aiWired = '1';
       app.addEventListener('click', onClick);
@@ -122,7 +130,7 @@
     const epoch = sessionEpoch, activeApi = api;
     st.loadingAlerts = true;
     try {
-      const [attention, legacy] = await Promise.allSettled([activeApi.call('/api/assistant/attention'), activeApi.call('/api/assistant/alerts')]);
+      const [attention, legacy] = await Promise.allSettled([activeApi.call('/api/assistant/attention'), activeApi.call('/api/assistant/alerts'), window.BLHelp?.load()]);
       if (epoch !== sessionEpoch) return;
       st.attentionError = attention.status === 'rejected';
       if (attention.status === 'fulfilled') st.attention = attention.value;
@@ -186,9 +194,9 @@
   function paintBadge() {
     const n = api?.app?.querySelector('.ws-bell-n');
     if (!n) return;
-    const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length;
+    const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length + (window.BLHelp?.count() || 0);
     n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
-    n.closest('.ws-bell').setAttribute('aria-label', count ? `Alerts: ${count}` : 'Alerts: none');
+    n.closest('.ws-bell').setAttribute('aria-label', count ? `Messages from ${NAME}: ${count}` : `Messages from ${NAME}: none`);
     n.closest('.ws-bell').classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
   }
 
@@ -199,7 +207,7 @@
     try {
       const r = await activeApi.call('/api/assistant');
       if (epoch !== sessionEpoch) return;
-      st.messages = r.messages || []; st.credits = r.credits; st.enabled = r.enabled;
+      st.messages = r.messages || []; st.credits = r.credits; st.enabled = r.enabled; st.chat = r.chat ?? ''; st.chats = r.chats || [];
       if (r.activeJob?.id) resumeJob(r.activeJob, activeApi, epoch);
     }
     catch (e) { if (epoch === sessionEpoch) { st.loadError = true; if (!e.quiet) activeApi.toast(e.message); } }
@@ -222,11 +230,11 @@
   }
   async function resumeJob(job, activeApi, epoch) {
     if (st.jobId === job.id) return;
-    st.sending = true; st.thread = true; st.from = Math.max(0, (st.messages || []).length - 1);
+    st.sending = true; st.thread = true; st.from = Math.max(0, (st.messages || []).length - 1); st.fromKey = (st.messages || [])[st.from - 1]?.key || '';
     try {
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
-      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo’s saved reply is available below. Review any suggested changes before saving.'; notifyAttention();
+      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
       loadAlerts();
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
@@ -284,7 +292,7 @@
     const scroll = oldThread?.scrollTop || 0, atBottom = !oldThread || oldThread.scrollHeight - oldThread.clientHeight - scroll < 60;
     el.innerHTML = html;
     el.setAttribute('aria-busy', String(Boolean(pending())));
-    const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = atBottom ? th.scrollHeight : scroll;
+    const th = el.querySelector('.ws-ai-thread'); if (th) th.scrollTop = th.querySelector('.ws-ai-filters') ? (oldThread?.querySelector('.ws-ai-filters') ? scroll : 0) : atBottom ? th.scrollHeight : scroll; // Messages read from the top
     const ta = el.querySelector('#ws-ai-text'); if (ta) { ta.value = st.draft; grow(ta); }
     el.querySelectorAll('.rc-body').forEach(b => window.BLWorkspace?.wireChart?.(b));
     if (el === dockEl) window.BLMade?.fillChat?.(el);
@@ -309,6 +317,7 @@
     }
   }
   function paint() {
+    sideChats();
     if (docked()) render(dockEl, dockView());
     const p = panel();
     if (!p) return;
@@ -323,8 +332,9 @@
     const checked = timeLabel(st.attention?.checkedAt);
     const watch = st.attention?.watch;
     return `<div class="ws-ai-box">
-      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Your next actions</h2><p>${checked ? `Records checked ${esc(checked)}` : st.loadingAlerts ? 'Checking your records…' : 'From your saved business records'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
+      <header class="ws-ai-head"><div><h2 id="ws-ai-title" tabindex="-1">Messages from ${NAME}</h2><p>${checked ? `Records checked ${esc(checked)}` : st.loadingAlerts ? 'Checking your records…' : 'From your saved business records'}</p></div><button type="button" class="ws-ai-x" data-ai="close" aria-label="Close" ${pending() ? 'disabled' : ''}>${ICON.close}</button></header>
       <div class="ws-ai-thread">
+        ${window.BLHelp?.messagesHtml() || ''}
         <div class="ws-ai-watch"><p class="ws-ai-note">${watch?.enabled ? `Scheduled reviews are on${watch.lastRunAt ? `. Last review ${esc(timeLabel(watch.lastRunAt))}` : '. Your first scheduled review is pending'}.` : 'Scheduled reviews are off. Your saved dates and statuses are checked when you use the app.'} <a href="#settings" data-ai="go">Review settings</a>.</p><button type="button" class="ws-btn ghost small" data-ai="review-now" ${pending() ? 'disabled' : ''}>${st.reviewing ? 'Reviewing…' : 'Review now'}</button></div>
         <p class="ws-ai-note">Review now sends your plan and relevant records for an AI review. Suggested changes still need your approval.</p>
         ${st.reviewNotice ? `<p class="ws-small" role="status">${esc(st.reviewNotice)}</p>` : ''}
@@ -395,7 +405,7 @@
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
         ${file?.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}
         <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask a question, or tell ${NAME} what to add…`}" ${off ? 'disabled' : ''}></textarea>
-        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1"><div class="rz-menu" id="ws-ai-menu" role="menu" hidden><button type="button" role="menuitem" data-ai="pick-file">${ICON_FILE}<span><b>Add photos &amp; files</b><small>CSV, Excel, text or a picture</small></span></button>${matchMedia('(pointer: coarse)').matches ? `<button type="button" role="menuitem" data-ai="pick-cam"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span><b>Take a photo</b><small>Of a receipt, a page or a shelf</small></span></button>` : ''}</div><span class="sp"></span>
+        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1">${attachMenu('ws-ai-menu', 'ws-ai-file', 'ws-ai-cam')}<span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
         <button type="submit" class="rz-btn rz-go" aria-label="Send" ${off ? 'disabled' : ''}>${R ? R.ICONS.SEND : ICON.send}</button></div></div>
@@ -411,6 +421,27 @@
       <p>${esc(nice(a.title))}${a.detail ? `. ${esc(nice(a.detail))}` : ''}</p>
       ${a.next_step ? `<p class="rd-next"><b>Next step</b> ${esc(a.next_step)}</p>` : ''}
       <div class="rd-row">${a.managed && a.proposalAvailable ? `<button type="button" class="rc-pill on" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : safeHref(a.link) ? `<a class="rc-pill on" href="${esc(safeHref(a.link))}" data-ai="nudge-show" data-i="${i}">Show me</a>` : `<button type="button" class="rc-pill on" data-ai="ask-about" data-i="${i}">Show me</button>`}<button type="button" class="rc-pill" data-ai="later" data-i="${i}" ${pending() ? 'disabled' : ''}>Later</button></div></div></section>`;
+  }
+  /* "Rodo ▾": new chat and earlier chats, as in ChatGPT (23 Dec 2026). */
+  function chatsMenu() {
+    const cur = st.nextChat ? null : (st.chats || []).find(c => c.id === (st.chat ?? ''));
+    const label = st.nextChat ? 'New chat' : cur?.title || NAME;
+    const list = (st.chats || []).filter(c => c.id !== '' || (st.chats || []).length);
+    return `<div class="rd-chats">
+      <button type="button" class="rd-chats-btn" data-ai="chats" aria-haspopup="menu" aria-expanded="${st.chatsOpen ? 'true' : 'false'}"><span>${esc(label)}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      ${st.chatsOpen ? `<div class="rd-chats-menu" role="menu">
+        <button type="button" role="menuitem" class="rd-chats-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
+      </div>` : ''}</div>`;
+  }
+  /* The chats in the side menu, under Rodo, as in ChatGPT: New chat, then each chat (23 Dec 2026). */
+  function sideChats() {
+    const box = api?.app?.querySelector('#ws-side-chats');
+    if (!box) return;
+    if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
+    const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
+    const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    if (box.innerHTML !== html) box.innerHTML = html;
   }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
@@ -430,16 +461,15 @@
     const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
     const lines = setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
       `${hello}! I’m ${NAME}.`,
-      hasHistory ? 'What’s changed since last time? Tell me in your own words, or send me a file.' : 'Tell me what happened today in your own words, or send me a file. I’ll prepare it for you to check.',
-      n ? `${n === 1 ? 'One thing needs' : `${n} things need`} your attention today. Tap “Show today’s priorities” and I’ll walk you through ${n === 1 ? 'it' : 'them'}.` : 'You can also ask me about your sales, stock, or who owes you.',
+      'What can I help with?',
     ];
     return `<div class="rd-home rd-talk">
+      <div class="rd-bar">${chatsMenu()}</div>
       <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}" style="--d:${(i * 0.35).toFixed(2)}s"><p>${esc(l)}</p></div>`).join('')}</div>
       <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
-      ${hasHistory ? `<button type="button" class="ws-link rd-history" data-ai="thread">View recent conversation</button>` : ''}
       <span class="rd-grow"></span>
       <div class="ws-ai-foot">${composer(true)}
       <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details></div>
@@ -577,6 +607,27 @@
         <button type="button" class="ws-link rq-change" data-ai="rq-change" data-t="${esc(f.title || a.summary)}" ${pending() ? 'disabled' : ''}>Change it</button>
         ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</div></section>`;
   }
+  /* Many records at once (a pasted list of costs, rows from a sheet): one table and one "Add all" button,
+     not a card and an Add button for each (23 Dec 2026, "nobody has time to click add, add, add"). */
+  const batchRows = m => (m.actions || []).map((a, i) => [a, i]).filter(([a]) => a.type !== 'requirement' && !a.auto);
+  function isBatch(m) {
+    const rows = batchRows(m);
+    return rows.length >= 3 && !rows.some(([a]) => a.wholesale?.lines?.length || a.op === 'update') && new Set(rows.map(([a]) => `${a.type}:${a.label || ''}`)).size === 1;
+  }
+  function batchHtml(m) {
+    const rows = batchRows(m), first = rows[0][0], left = rows.filter(([a]) => a.state === 'new'), added = rows.filter(([a]) => a.state === 'done').length;
+    const word = first.type === 'made' ? String(first.label || 'New record').replace(/^new\s+/i, '') : (TYPE_LABEL[first.type] || 'record');
+    const many = n => `${n} ${word.toLowerCase()}${n === 1 || /s$/i.test(word) ? '' : 's'}`;
+    const cols = [...new Set(rows.flatMap(([a]) => Object.keys(a.fields || {})))];
+    const busy = st.bulk?.key === m.key;
+    const cell = (a, c) => a.fields && c in a.fields ? esc(proposalValue(a.fields[c], c, a)) : '';
+    return `<section class="ws-ai-batch" aria-label="${esc(many(rows.length))} to add">
+      <p class="bt-h"><b>${esc(many(rows.length))}</b><span class="ws-small">${left.length ? `Nothing is saved until you tap Add all.` : `${added} added${rows.length - added ? `, ${rows.length - added} skipped` : ''}.`}</span></p>
+      <div class="ws-table-wrap"><table class="ws-table"><thead><tr>${cols.map(c => `<th>${esc(FIELD_NAMES[c] || c.replace(/_/g, ' '))}</th>`).join('')}<th><span class="vh">Status</span></th></tr></thead><tbody>
+      ${rows.map(([a, i]) => `<tr class="${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}">${cols.map(c => `<td>${cell(a, c)}</td>`).join('')}<td class="bt-s">${a.state === 'new' ? (st.pendingAction === `${m.key}:${i}` ? 'Saving…' : `<button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" aria-label="Skip ${esc(a.summary || 'this row')}" ${pending() ? 'disabled' : ''}>Skip</button>`) : `<span class="s" role="status">${a.state === 'done' ? '✓ Added' : 'Skipped'}</span>`}${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${left.length ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>${busy ? `Adding ${st.bulk.done + 1} of ${st.bulk.total}…` : `Add all ${left.length}`}</button></div>` : ''}</section>`;
+  }
   function msgHtml(m, mi) {
     if (m.role === 'user' && /^Attached: /.test(m.content)) {
       const name = m.content.split('\n')[0].slice(10), text = m.content.split('\n').slice(1).join('\n').trim(), pic = m.pic || seen.get(m.key), can = sentFiles.has(name);
@@ -584,7 +635,7 @@
       const card = can ? `<button type="button" class="ws-ai-att${pic ? ' is-pic' : ''}" data-ai="file-view" data-name="${esc(name)}" aria-label="Open ${esc(name)}">${inner}</button>` : `<div class="ws-ai-att${pic ? ' is-pic' : ''}">${inner}</div>`;
       return `<div class="ws-ai-me-file"><span class="vh">You attached:</span>${card}</div>${text ? `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(text).replace(/\n/g, '<br>')}</div>` : ''}`;
     }
-    const deck = m.role !== 'user' && isDeck(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : (m.actions || []);
+    const deck = m.role !== 'user' && isDeck(m), batch = m.role !== 'user' && !deck && isBatch(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : batch ? (m.actions || []).filter(a => a.type === 'requirement') : (m.actions || []).filter(a => !a.auto);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
@@ -595,8 +646,10 @@
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${deck ? deckHtml(m) : ''}
       ${switchHtml(m, mi)}
-      ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+      ${m.role !== 'user' && m.added ? `<div class="ws-ai-added">${Object.entries(m.added).map(([l, n]) => `<span>✓ ${n} added to ${esc(l)}</span>`).join('')}</div>` : ''}
+      ${batch ? batchHtml(m) : ''}
+      ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
+      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
         ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
@@ -606,20 +659,24 @@
   }
   function threadView() {
     const msgs = st.messages || [];
+    /* What this conversation added: messages newer than st.fromKey (keys sort by time; one being sent has none yet).
+       Not by position: the server sends only the newest 60, so a long chat's new reply sat at an old position and
+       the thread showed nothing but "Show earlier messages" (Hanan, 23 Dec 2026). */
+    const isNew = (m, i) => st.fromKey ? !m.key || m.key > st.fromKey : i >= st.from;
     let body = '';
     for (let i = 0; i <= msgs.length; i++) {
       body += st.local.map((l, li) => [l, li]).filter(([l]) => l.at === i).map(([l, li]) => localHtml(l, li)).join('');
-      if (i < msgs.length && (st.showAll || i >= st.from)) body += msgHtml(msgs[i], i);
+      if (i < msgs.length && (st.showAll || isNew(msgs[i], i))) body += msgHtml(msgs[i], i);
     }
     return `<div class="rd-chat">
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
-      <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button>${(st.messages || []).length && !pending() ? '<button type="button" class="ws-link" data-ai="clear-chat">Clear chat</button>' : ''}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
+      <div class="rd-bar">${chatsMenu()}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
-      <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
+      <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
         ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
-      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">A message uses 1 AI credit. Check suggestions before you save them. <a href="/privacy">Privacy</a></p></div>
+      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">A message uses 1 AI credit. Rodo saves records for you. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
   function dockView() {
@@ -640,7 +697,7 @@
     if (act) { const foot = dockEl.querySelector('.ws-ai-foot'), limit = (foot ? window.innerHeight - (parseFloat(getComputedStyle(foot).bottom) || 0) - foot.offsetHeight : window.innerHeight) - 16; top = Math.max(top, act.getBoundingClientRect().bottom + window.scrollY - limit); }
     window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; } }
+  function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.fromKey = (st.messages || []).at(-1)?.key || ''; st.showAll = false; } }
   function quick(kind) {
     const card = window.BLWorkspace?.insight?.(kind); if (!card) return;
     startThread();
@@ -672,14 +729,14 @@
     paint(); toLatest();
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
     try {
-      const body = { text, now: nowLocal(), ...(!attached && { operationId: st.retryOperationId }) };
+      const nc = st.nextChat, body = { text, now: nowLocal(), ...(!attached && { operationId: st.retryOperationId }), ...(nc ? { chat: 'new', ...(nc.page && { page: nc.page }) } : st.chat != null ? { chat: st.chat } : {}) };
       if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text, cut: attached.cut === true } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
       let r = await activeApi.call('/api/assistant', body);
       if (epoch !== sessionEpoch) return;
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
       if (attached?.url) { const mine = [...r.messages].reverse().find(m => m.role === 'user' && m.content === sent && m.key && !before.has(m.key)); if (mine) seen.set(mine.key, attached.url); }
-      st.messages = r.messages; st.credits = r.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied. Review the response and any suggested changes below.'; notifyAttention();
+      st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
       const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
       return st.messages.at(-1)?.content || '';
@@ -815,7 +872,17 @@
   async function applyAll(key) {
     const m = st.messages?.find(x => x.key === key);
     if (!m) return;
-    for (let i = 0; i < (m.actions || []).length; i++) if (m.actions[i].state === 'new') { await act(key, i, true); if (m.actions[i].state === 'new') break; }
+    const todo = (m.actions || []).map((a, i) => [a, i]).filter(([a]) => a.state === 'new' && !(isBatch(m) && a.type === 'requirement'));
+    if (!todo.length || pending()) return;
+    st.bulk = { key, done: 0, total: todo.length };
+    let added = 0;
+    try {
+      for (const [a, i] of todo) { await act(key, i, true, true); if (a.state !== 'done') break; added++; st.bulk.done = added; }
+    } finally {
+      st.bulk = null;
+      if (added) { if (todo.some(([a]) => a.type === 'made')) window.BLMade?.refresh?.(); loadAlerts(); api.toast(added === todo.length ? `Added all ${added}.` : `Added ${added} of ${todo.length}. The rest are still here.`); }
+      paint();
+    }
   }
 
   async function attentionAction(id, action) {
@@ -838,7 +905,7 @@
         const at = st.messages.findIndex(m => m.key === result.message.key);
         if (at >= 0) st.messages[at] = result.message; else st.messages.push(result.message);
         if (result.credits) st.credits = result.credits;
-        st.thread = true; st.showAll = false; st.from = Math.max(0, st.messages.findIndex(m => m.key === result.message.key));
+        st.thread = true; st.showAll = false; st.from = Math.max(0, st.messages.findIndex(m => m.key === result.message.key)); st.fromKey = st.messages[st.from - 1]?.key || '';
         close();
         prepared = true;
         if (!docked()) location.hash = '#rodo';
@@ -869,7 +936,7 @@
     finally { if (epoch === sessionEpoch) { st.reviewing = false; paint(); } }
   }
 
-  async function act(key, i, apply) {
+  async function act(key, i, apply, bulk = false) {
     if (pending()) return;
     const m = st.messages.find(x => x.key === key); const a = m?.actions?.[i];
     if (!a || a.state !== 'new') return;
@@ -881,13 +948,13 @@
       const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.
-        if (a.type === 'made') { window.BLMade?.refresh?.(); api.toast('Saved.'); }
+        if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast('Saved.'); } }
         else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
       a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
-      if (apply) loadAlerts();
+      if (apply && !bulk) loadAlerts();
       if (apply && a.type === 'requirement' && !isDeck(m)) setTimeout(() => window.BLMade?.build?.(a.summary), 0);
     } catch (e) {
       // A known rejection is different from an unknown result: say which, and keep the suggestion.
@@ -903,6 +970,8 @@
   async function onClick(e) {
     const t = e.target.closest('[data-ai]');
     if (!e.target.closest('#ws-ai-menu, [data-ai="attach"]')) host()?.querySelector('#ws-ai-menu')?.setAttribute('hidden', '');
+    if (!e.target.closest('#ws-bar-menu, [data-ai="bar-attach"]')) api?.app?.querySelector('#ws-bar-menu')?.setAttribute('hidden', '');
+    if (st.chatsOpen && !e.target.closest('.rd-chats')) { st.chatsOpen = false; paint(); if (!t) return; }
     if (!t) { if (e.target.classList?.contains('ws-ai-panel')) close(); return; }
     const k = t.dataset.ai;
     if (k === 'open') open('chat');
@@ -922,6 +991,13 @@
     else if (k === 'wa-send') waSend(t.dataset.k);
     else if (k === 'choice') send(t.dataset.text);
     else if (k === 'home') { st.thread = false; paint(); window.scrollTo(0, 0); }
+    else if (k === 'chats') { st.chatsOpen = !st.chatsOpen; paint(); }
+    else if (k === 'chat-new') { if (pending()) return; st.chatsOpen = false; st.nextChat = { page: null }; st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; if (!/^#rodo\b/.test(location.hash)) { st.focusDraft = true; location.hash = '#rodo'; } paint(); window.scrollTo(0, 0); host()?.querySelector('#ws-ai-text')?.focus(); }
+    else if (k === 'chat-open') {
+      if (pending()) return; st.chatsOpen = false;
+      try { const r = await api.call('/api/assistant/chats/open', { chat: t.dataset.id }); st.chat = r.chat; st.messages = r.messages || []; st.local = []; st.nextChat = null; st.thread = true; st.from = 0; st.showAll = true; if (!/^#rodo\b/.test(location.hash)) location.hash = '#rodo'; paint(); toLatest(); }
+      catch (err) { if (!err.quiet) api.toast(err.message); }
+    }
     else if (k === 'thread') { st.thread = true; st.from = 0; st.showAll = true; paint(); }
     else if (k === 'all') { st.showAll = true; paint(); }
     else if (k === 'ask-ai') { const l = st.local[+t.dataset.i]; if (l?.ask) send(`${l.ask} Please give me your advice, based on my workspace.`); }
@@ -940,6 +1016,12 @@
     else if (k === 'dictate') toggleDictation();
     // + opens a small menu (like a chat app's): add a file or picture, or take a photo on a phone.
     else if (k === 'attach') { const m = host()?.querySelector('#ws-ai-menu'); if (m) { m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button')?.focus(); } }
+    else if (k === 'bar-attach') { const m = api.app.querySelector('#ws-bar-menu'); if (m) { m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button')?.focus(); } }
+    else if (k === 'pick') {
+      t.closest('.rz-menu')?.setAttribute('hidden', '');
+      const input = document.getElementById(t.dataset.for);
+      if (input) { if (t.dataset.accept) input.accept = t.dataset.accept; input.click(); }
+    }
     else if (k === 'pick-file' || k === 'pick-cam') { host()?.querySelector('#ws-ai-menu')?.setAttribute('hidden', ''); host()?.querySelector(k === 'pick-cam' ? '#ws-ai-cam' : '#ws-ai-file')?.click(); }
     else if (k === 'unattach') { file = null; paint(); }
     else if (k === 'file-view') viewFile(t.dataset.name);
@@ -973,6 +1055,9 @@
     const ta = api?.app?.querySelector('#ws-bar-text');
     if (!text && !file) { ta?.focus(); return; }
     if (ta) { ta.value = ''; grow(ta); ta.closest('form')?.classList.remove('has-text'); }
+    // A question from another page starts a new chat, and Rodo is told which page and module it came from.
+    const hash = location.hash.slice(1), title = api?.app?.querySelector('#ws-title')?.textContent?.trim() || '';
+    if (!/^rodo\b/.test(hash)) { st.nextChat = { page: { route: hash.slice(0, 120), label: title.slice(0, 120), ...(/^made\?m=/.test(hash) && { module: title.slice(0, 120) }) } }; st.messages = []; st.local = []; st.thread = true; st.from = 0; st.showAll = true; }
     st.sendOnDock = text; location.hash = '#rodo';
   }
   const bar = text => {
@@ -1034,5 +1119,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { readAttachment, attach, open, close, reset, dock, draft, bar, repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

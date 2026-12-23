@@ -17,6 +17,8 @@ import { installWholesaleRoutes, backfillLineCosts } from './wholesale.js';
 import { PURCHASE_TYPES, currencyFor } from './currency.js';
 import { installJourneyRoutes, journeyOf, newJourney, notifyChangeRequest } from './journey.js';
 import { installMadeRoutes } from './made.js';
+import { installHelpRoutes } from './help.js';
+import { installTeamRodoRoutes } from './team-rodo.js';
 import { installManifestRoutes } from './manifest.js';
 import { staffEditable } from './staff.js';
 const RODO_CHARACTERS = ['classic', 'christmas', 'squishy', 'cupcake'];
@@ -60,7 +62,7 @@ export const TYPES = {
   standup: { date: D(true), done: T(1000), today: T(1000), stuck: T(1000), name: T(120), memberId: REF('member') },
   // The module journey (journey.js): requirements the owner agreed with Rodo, and change requests.
   requirement: { kind: E(['module', 'workflow', 'report', 'question', 'file', 'access', 'open_question', 'rule', 'document', 'data_source', 'integration'], 'module'), title: T(200, true), details: T(1500), module: T(60), status: E(['agreed', 'proposed', 'removed', 'deferred'], 'agreed'), source: T(20), aside: T(300), why: T(300) },
-  change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
+  change_request: { title: T(200, true), details: T(2000), module: T(60), kind: E(['feature', 'limit', 'help'], 'feature'), status: E(['recorded', 'reviewing', 'accepted', 'declined', 'live'], 'recorded'), estimate: T(200), credit_impact: T(200) },
   risk: { title: T(200, true), watch_for: T(600), act_when: T(300), owner: T(120), likelihood: E(LEVEL, 'medium'), impact: E(LEVEL, 'medium'), status: E(['watching', 'triggered', 'handled'], 'watching'), last_seen: D(), next_step: T(600), notes: T(1000), source: T(20) },
 };
 export const MAX_PER_TYPE = 2000;
@@ -196,6 +198,7 @@ export function resolveAssignee(data, records, current = null) {
 }
 
 /* First setup: fill the workspace from the confirmed plan, so the owner starts with real work. */
+const OWNER_ROLE = /^(the\s+)?(business\s+)?(owner|founder)(\s*(\/|and|&)\s*(manager|founder|owner))?$/i;
 export function seedFromPilot(pilot, existing = []) {
   const at = stamp();
   const rec = (type, data, id) => ({ type, id, ...data, created_at: at, updated_at: at });
@@ -209,7 +212,9 @@ export function seedFromPilot(pilot, existing = []) {
   const seen = new Set();
   for (const r of pilot.roles || []) {
     const role = String(r.role || '').trim();
-    if (!role || seen.has(role.toLowerCase())) continue;
+    // The owner is the person using the workspace, not someone to add: an "Owner" row waiting for a name read as
+    // an extra member (a tester's report, 23 Dec 2026). Their tasks keep "Owner" as who does them.
+    if (!role || seen.has(role.toLowerCase()) || OWNER_ROLE.test(role)) continue;
     seen.add(role.toLowerCase());
     const old = existing.find(m => m.type === 'member' && (m.name === role || m.role === role));
     out.push(rec('member', { name: role, role, email: null, phone: null, notes: (r.responsibilities || '').slice(0, 1000) || null }, old?.id || `plan-role-${store.sha256(role.toLowerCase()).slice(0, 16)}`));
@@ -318,6 +323,8 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
   installWholesaleRoutes({ app, wrap, needPilot, limited, validate, MAX_PER_TYPE });
   installJourneyRoutes({ app, wrap, needPilot, limited });
   installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES });
+  installHelpRoutes({ app, wrap, needPilot, limited });
+  installTeamRodoRoutes({ app, wrap, needPilot, limited });
   installManifestRoutes({ app, wrap, needPilot, TYPES, MODULES });
   app.get('/api/ws', needPilot, wrap(async (req, res) => {
     let [profile, records, draft, requests] = await Promise.all([store.wsProfile(req.pilot.id), store.wsList(req.pilot.id), store.wsSetupDraft(req.pilot.id), store.listImportRequests(null)]);

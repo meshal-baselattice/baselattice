@@ -242,8 +242,8 @@
   }
   document.addEventListener('click', e => {
     const t = e.target.closest?.('[data-mf-open]'); if (t) store('bl-mf-opened', [...openedSeen(), t.dataset.mfOpen]);
-    // Create a module: the owner says what it should keep in the message bar, and Rodo makes it from the chat.
-    if (e.target.closest?.('[data-mf-create]')) window.BLAssistant?.bar?.('Make a module for ');
+    // Create a module: straight to Rodo, the message goes by itself, and Rodo asks what it should keep.
+    if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
   });
   function tileOf(m) {
@@ -484,7 +484,7 @@
     if (f.formula || f.book) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-    else if (f.type === 'yesno') return `<label class="mf-check"><input type="checkbox" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><span>${esc(f.label)}</span>${help}</label>`;
+    else if (f.type === 'yesno') el = `<label class="mf-switch"><input id="${id}" type="checkbox" role="switch" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><i aria-hidden="true"></i><span class="mf-sw-y">Yes</span><span class="mf-sw-n">No</span></label>`;
     else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
     else if (f.type === 'lines') {
       const cols = f.columns || [], rows = Array.isArray(v) && v.length ? v : [{}];
@@ -560,9 +560,9 @@
       ${form(m, e)}${rec ? storyView(rec, e) : ''}</div>`;
   }
   function tilesView(m, e) {
-    if (!e.tiles?.length) return '';
+    if (!e.tiles?.length) return [];
     const all = records(m.key, e.key);
-    return `<div class="ws-tiles">${e.tiles.map(t => {
+    return e.tiles.map(t => {
       const hit = r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : v === t.where_value; };
       const rows = t.where_field ? all.filter(r => (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
       const f = e.fields.find(x => x.key === t.field);
@@ -571,7 +571,7 @@
       // An empty value is not known yet: it adds nothing, and when no record has one the tile says so (—), never 0.
       for (const r of rows) { const raw = r.values?.[t.field]; if (raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) continue; const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + Number(raw)); }
       const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : '0')) : rows.length.toLocaleString('en-GB');
-      return `<div class="ws-tile"><span>${esc(t.label)}</span><strong>${esc(value)}</strong></div>`; }).join('')}</div>`;
+      return [t.label, value]; });
   }
   /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
   function csv(m, e) {
@@ -779,11 +779,20 @@
     if (location.hash === hash) A?.draw(); else location.hash = hash;
   }
 
+  const mfIc = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const INFO_ICON = mfIc('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), SPARK_ICON = mfIc('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>');
+  const UPLOAD_ICON = mfIc('<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'), PLUS_ICON = mfIc('<path d="M12 5v14M5 12h14"/>');
   function modulePage(m, e) {
     const list = records(m.key, e.key).filter(r => !q || Object.values(r.values || {}).some(v => String(v).toLowerCase().includes(q.toLowerCase())));
     const cols = e.fields.filter(f => f.list).slice(0, 5);
     const shown = cols.length ? cols : e.fields.slice(0, 3);
-    const counts = e.period ? (() => { const all = records(m.key, e.key).map(r => status(r, e)?.[0] || ''); return `<div class="ws-tiles">${[e.period.active, e.period.soon, e.period.ended].map(w => `<div class="ws-tile"><span>${esc(w)}</span><strong>${all.filter(s => s.startsWith(w)).length}</strong></div>`).join('')}</div>`; })() : '';
+    const counts = (() => {
+      // One fluid row of glass tiles: the period counts, then the module's own tiles, no label twice.
+      const all = e.period ? records(m.key, e.key).map(r => status(r, e)?.[0] || '') : [];
+      const pairs = [...(e.period ? [e.period.active, e.period.soon, e.period.ended].map(w => [w, all.filter(s => s.startsWith(w)).length.toLocaleString('en-GB')]) : []), ...tilesView(m, e)];
+      const seen = new Set(), list = pairs.filter(([l]) => { const k = String(l).trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('')}</div>` : '';
+    })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const rows = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     const sum = modOf(m.key), preview = PREVIEW.includes(sum?.status), fresh = startsEmpty(sum);
@@ -792,17 +801,18 @@
     const canAdd = preview || !sum?.gate?.length || fresh;
     // Import stays open while the data setup waits for a file, also after an import was undone.
     const canImport = !preview && (A.owner?.() ?? true) && (canAdd || ['needed', 'importing'].includes(sum?.data?.status ?? 'needed'));
+    // One "⋯" menu for everything but search and Add (23 Dec 2026: "make it simple").
+    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
-    return `<div class="mf">${banner}${tabs}${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : ''}${counts}
+    return `<div class="mf">${banner}${tabs}<div class="mf-head">${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : '<span></span>'}${records(m.key, e.key).length ? '' : more(false)}</div>${counts}
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
-      ${tilesView(m, e)}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${canImport ? '<button type="button" class="ws-btn ghost" data-mf="import">Import</button>' : ''}<button type="button" class="ws-btn ghost" data-mf="csv">Download CSV</button>${editing || !canAdd ? '' : `<button type="button" class="ws-btn primary" data-mf="new">${esc(e.add)}</button>`}</div>
-        <div class="ws-table-wrap"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map(c => `<td>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
-        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty"><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p>${canAdd ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button></div>` : ''}${canImport && !imp ? `<p><button type="button" class="ws-link" data-mf="import">Import from a file</button></p>` : ''}${errOnly()}</div>`}
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>
+        <div class="ws-table-wrap mf-cards-wrap"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(shown[i].label)}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport && !imp ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
-      ${teammate() ? '' : `<p class="mf-foot"><a class="ws-link" href="#made?d=${esc(m.key)}">About this module</a> · <a class="ws-link" href="#made">Ask Rodo to change it</a></p>`}</div>`;
+</div>`;
   }
 
   /* ---------- a document: the template filled in, with the logo; the browser saves it as PDF ---------- */
@@ -925,7 +935,7 @@
       const id = e.currentTarget.dataset.mfEdit, en = entityOfRec(byId(id));
       err = '';
       if (openAs(en) === 'page') return toRecord(id);
-      editing = id; A.draw(); main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea')?.focus({ preventScroll: true });
+      editing = id; A.draw(); (main.querySelector('.mf-sheet') || main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea'))?.focus({ preventScroll: true }); // reading a record: no keyboard until a field is tapped
     });
     on('[data-mf-share]', ev => {
       const id = ev.currentTarget.dataset.mfShare, f = main.querySelector('#mf-form');

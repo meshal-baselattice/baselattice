@@ -799,6 +799,8 @@ export function specChanges(from, to) {
   return out.slice(0, 30);
 }
 const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE' && !gateOf(r, records).length).map(r => r.spec);
+/* What Rodo may add to: the live lists, and a new module still waiting for its first record (he starts it fresh, as a first Add does). */
+const rodoSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE' && (!gateOf(r, records).length || (r.data?.status === 'needed' && !gateOf({ ...r, data: null }, records).length))).map(r => r.spec);
 const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(r.status)).map(r => r.spec);
 const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
 const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
@@ -1177,13 +1179,13 @@ export function madeValues(entity, appKey, entKey, raw, records, profile, { sand
    linked record's name: an existing one is used, a new name is added to its list on Add (the customer Aisha). */
 const CHAT_KINDS = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref'];
 export function madeAddText(records) {
-  const live = liveSpecs(records);
+  const live = rodoSpecs(records);
   const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => CHAT_KINDS.includes(f.type) && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
   if (!rows.length) return '';
-  return `Lists made for this business that you can add records to (list: field keys):\n${rows.join('\n')}\nWhen the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as above, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A link field takes the linked record's name; a name not in its list yet is added to it when the owner taps Add, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. Never say you cannot add records to these lists.`.slice(0, 3500);
+  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A link field takes the linked record's name; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, so never ask them to tap Add or to confirm, and never send them to add records by hand; the app tells them how many were added where. Never say you cannot add records to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 6000);
 }
 export function madeProposal(records, a, profile = {}) {
-  const live = liveSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
+  const live = rodoSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
   const entity = entityOf(live, appKey, entKey);
   if (!entity || a.op !== 'add') return null;
   let raw;
@@ -1607,4 +1609,43 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     });
     res.json({ record });
   }));
+}
+
+/* Rodo saves the records he found straight away (23 Dec 2026: nobody adds one by one), then says what he
+   added: "Added 100 to Products." The same checks as POST /api/ws/made/r. A module that waits for its
+   first record starts fresh, as a first Add does. Items: [{ app, entity, values }]. */
+export async function addMadeRecords(pilotId, items, { by = null } = {}) {
+  let records = await store.wsList(pilotId);
+  const profile = await store.wsProfile(pilotId);
+  const out = { added: [], failed: 0, errors: [], results: [] };
+  for (const it of items) {
+    out.results.push(null);
+    const appKey = keyOf(it.app), entKey = keyOf(it.entity);
+    let entity = entityOf(liveSpecs(records), appKey, entKey);
+    if (!entity) {
+      const mod = records.find(r => r.type === 'made_module' && r.key === appKey && r.status === 'ACTIVE' && (r.data?.status ?? 'needed') === 'needed' && !r.deleting);
+      if (mod) {
+        await store.wsUpdate(pilotId, 'made_module', mod.id, { data: { mode: 'fresh', status: 'fresh', at: new Date().toISOString() } }, mod.revision).catch(() => {});
+        records = await store.wsList(pilotId);
+        entity = entityOf(liveSpecs(records), appKey, entKey);
+      }
+    }
+    if (!entity) { out.failed++; out.errors.push('That module is not on.'); continue; }
+    if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) { out.failed++; out.errors.push('This list is full.'); continue; }
+    try {
+      const values = madeValues(entity, appKey, entKey, it.values, records, profile, { sandbox: false });
+      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(by && { added_by: by }) });
+      records.push(record);
+      await copyOver(pilotId, records, entity, record).catch(() => {});
+      out.added.push({ app: appKey, entity: entKey, id: record.id }); out.results[out.results.length - 1] = record.id;
+    } catch (e) { out.failed++; out.errors.push(e.message); }
+  }
+  return out;
+}
+
+/* A module that waits for its first record starts fresh, as a first Add does (used when Rodo adds records). */
+export async function startFreshIfNeeded(pilotId, appKey) {
+  const records = await store.wsList(pilotId);
+  const mod = records.find(r => r.type === 'made_module' && r.key === keyOf(appKey) && r.status === 'ACTIVE' && (r.data?.status ?? 'needed') === 'needed' && !r.deleting);
+  if (mod && !entityOf(liveSpecs(records), mod.key, mod.spec?.entities?.[0]?.key)) await store.wsUpdate(pilotId, 'made_module', mod.id, { data: { mode: 'fresh', status: 'fresh', at: new Date().toISOString() } }, mod.revision).catch(() => {});
 }

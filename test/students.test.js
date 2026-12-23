@@ -156,7 +156,7 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   // Readings: the list comes with /me (no body); the body only for a signed-in student.
   assert.ok(me.readings.length >= 1);
   assert.equal(me.readings[0].html, undefined, 'the list carries no body');
-  const rd = (await s(`/api/student/readings/${me.readings[0].id}`)).body.reading;
+  const rd = (await s('/api/student/readings/ai-video-apis-case-study')).body.reading;
   assert.match(rd.html, /Tokens and cost/);
   assert.equal((await s('/api/student/readings/nope')).status, 404);
   assert.equal((await client(MAC, '198.51.100.99')(`/api/student/readings/${me.readings[0].id}`)).status, 401, 'signed-in students only');
@@ -1018,6 +1018,7 @@ test('students: Start here, and clock-in, standup and note only on programme day
   assert.ok(readingList('qa').every(r => r.html === undefined && typeof r.own === 'boolean'));
   assert.ok(readingList('content').some(r => r.own));
   assert.ok(readingList('qa').some(r => !r.own), 'the content reading is optional for QA');
+  for (const t of ['qa', 'content', 'tech']) assert.ok(readingList(t).find(r => r.id === 'modules-for-beginners')?.own, `modules guide is for ${t}`);
 
   // Through the portal: before the first day nothing is clocked or sent.
   const a = client(MAC, '198.51.100.180');

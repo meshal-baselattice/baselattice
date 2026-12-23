@@ -190,3 +190,33 @@ test('every role adds and changes records in Rodo’s modules; the modules thems
   assert.equal((await s('/api/ws/made/m/clients/retire', {})).status, 403);
   assert.equal((await s('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'Mona' })).status, 403);
 });
+
+test('a refusal leaves the live API as 422, so the front door does not swap it for its 404 page', async () => {
+  const { frontDoorStatus } = await import('../server/lambda.js');
+  assert.equal(frontDoorStatus(403), 422);
+  for (const s of [200, 400, 401, 404, 409, 429, 500]) assert.equal(frontDoorStatus(s), s);
+});
+
+test('a teammate in the iPhone app (bl_m) adds and changes module records, and reaches nothing else', async () => {
+  const { p, id, ali } = await business();
+  const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Clients and subscriptions', details: 'x', module: '', status: 'agreed', source: 'interview' });
+  ok(await p('/api/ws/made/design', {}));
+  const invite = ok(await p('/api/pilot/team/invites', { memberId: ali.id }));
+  const m = client();
+  ok(await m('/api/pilot/team/join', { code: invite.code, agree: true }));
+
+  assert.ok(ok(await m('/api/ws/made')).modules.some(x => x.key === 'clients'));
+  ok(await m('/api/ws/data/setup/clients', { mode: 'fresh' }));
+  const rec = ok(await m('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Faisal' } })).record;
+  assert.equal(rec.added_by.name, 'Ali Hassan');
+  ok(await m(`/api/ws/made/r/${rec.id}`, { values: { name: 'Faisal K' }, revision: rec.revision }));
+  ok(await m(`/api/ws/made/r/${rec.id}/note`, { text: 'Called today' }));
+  assert.ok(!ok(await m(`/api/ws/made/r/${rec.id}/story`)).story.items.some(i => i.kind === 'chat'));
+
+  // Only the modules: not the workspace, its money or its records, and not the owner's module tools.
+  for (const path of ['/api/ws', '/api/ws/r/customer']) assert.equal((await m(path, path === '/api/ws' ? undefined : { name: 'X' })).status, 403, path);
+  assert.equal((await m(`/api/ws/made/r/${rec.id}/delete`, {})).status, 403);
+  assert.equal((await m('/api/ws/made/design', {})).status, 403);
+  ok(await m('/api/pilot/member'));
+});
