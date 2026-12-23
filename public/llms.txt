@@ -28,6 +28,10 @@ Small businesses that have outgrown notebooks, chats and spreadsheets but do not
 - Free during early access, with no payment details. Request access at https://baselattice.com/start; requests are reviewed and an invitation code is emailed if approved.
 - Any future pricing will be explained before anyone is asked to pay.
 
+## Rodo Studio
+
+BaseLattice's second product, in early access at https://ai.baselattice.com/: an AI creative team for small businesses. Rodo Studio writes three ad ideas for a request, then a script and a scene-by-scene storyboard with the most it can cost; making the video starts only after the owner approves that price. Access is by single-use invite code after an early-access request.
+
 ## Pages
 
 - [Home](https://baselattice.com/): what Rodo does and common questions
@@ -39,6 +43,7 @@ Small businesses that have outgrown notebooks, chats and spreadsheets but do not
 - [Pricing](https://baselattice.com/pricing)
 - [About BaseLattice](https://baselattice.com/about)
 - [Request free access](https://baselattice.com/start)
+- [Rodo Studio](https://ai.baselattice.com/): AI ad ideas, scripts and storyboards (early access)
 - [Privacy notice](https://baselattice.com/privacy)
 - [Early-access terms](https://baselattice.com/terms)
 

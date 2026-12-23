@@ -155,3 +155,33 @@
 .marketing .bz-stat figcaption span{display:block;margin-top:8px;font-size:12px;color:var(--bz-mute)}
 .marketing .bz-who-cards .bz-kicker{margin-bottom:8px;font-size:12px;color:var(--bz-oxblood)}
 @media (min-width:860px){.marketing .bz-who-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:56px}}
+
+/* Our products (23 Dec 2026): Rodo and Rodo Studio, side by side from 800px. */
+.marketing .bz-prod-grid{display:grid;gap:18px;list-style:none;margin:0;padding:0}
+.marketing .bz-prod{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--bz-line);border-radius:20px;background:#fff}
+.marketing .bz-prod-art{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--bz-ivory)}
+.marketing .bz-prod-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+.marketing .bz-prod-art-rodo{display:grid;place-items:center;background:radial-gradient(circle at 50% 50%,rgba(176,48,90,.08),rgba(109,74,232,.05) 40%,var(--bz-ivory) 70%)}
+.marketing .bz-prod-round{display:block;width:min(200px,46%);aspect-ratio:1}
+.marketing .bz-prod-new{position:absolute;top:14px;left:14px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.92);font:500 11px/1.2 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--bz-oxblood)}
+.marketing .bz-prod-body{display:flex;flex:1;flex-direction:column;padding:24px 24px 26px}
+.marketing .bz-prod-tag{margin:0 0 8px;font:500 12px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#7a7a7a}
+.marketing .bz-prod h3{margin:0 0 8px;font-size:clamp(24px,2.6vw,30px);font-weight:600;letter-spacing:-.02em}
+.marketing .bz-prod-body>p:not(.bz-prod-tag){margin:0;font-size:16px;line-height:1.6;color:#555}
+.marketing .bz-prod-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:auto;padding-top:22px}
+.marketing .bz-prod-actions .primary-cta{display:inline-flex;justify-content:center}
+.marketing .bz-prod-link{font-size:15px;font-weight:500;color:var(--bz-ink);text-decoration:none}
+.marketing .bz-prod-link:hover{text-decoration:underline;text-underline-offset:4px}
+@media (min-width:800px){.marketing .bz-prod-grid{grid-template-columns:1fr 1fr;gap:22px}.marketing .bz-prod-body{padding:28px 30px 30px}}
+
+/* Rodo Studio's card: a small square of dots where a picture is made, dot by dot (studio-reveal.js),
+   on the same white as the Rodo card. The photo itself is never shown. */
+.marketing .bz-prod-art-studio{background:radial-gradient(circle at 50% 50%,rgba(176,48,90,.06),rgba(109,74,232,.04) 40%,var(--bz-ivory) 75%)}
+.marketing .studio-reveal{position:absolute;inset:0}
+.marketing .studio-reveal canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.marketing .studio-reveal-pill{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 15px;border:1px solid var(--bz-line);border-radius:999px;background:rgba(255,255,255,.88);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 20px -12px rgba(24,24,24,.25);
+  font:500 13px/1.2 "Geist",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.marketing .studio-reveal-t{background:linear-gradient(90deg,#7a0f2e,#b0305a 45%,#6d4ae8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.marketing .studio-reveal-t:empty{display:none}
+.marketing .studio-reveal-pill:has(.studio-reveal-t:empty){display:none}
