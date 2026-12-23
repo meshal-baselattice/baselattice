@@ -1194,3 +1194,14 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 
 /* A new version is live and the page could not reload by itself (something open or typed). */
 .ws-new-version { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10000; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--ink, #111); color: var(--bg, #fff); box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100vw - 32px); }
+
+/* Many records from one message (a pasted list): one table, one "Add all" button. */
+.ws-ai-batch { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line2); display: grid; gap: 10px; }
+.ws-ai-batch .bt-h { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ws-ai-batch .ws-table-wrap { overflow-x: auto; }
+.ws-ai-batch table { font-size: 14px; }
+.ws-ai-batch td, .ws-ai-batch th { white-space: nowrap; }
+.ws-ai-batch .bt-s { text-align: right; }
+.ws-ai-batch tr.done .s { color: var(--good); }
+.ws-ai-batch tr.dismissed td:not(.bt-s) { opacity: .5; text-decoration: line-through; }
+.ws-ai-batch .ws-row { margin: 0; }

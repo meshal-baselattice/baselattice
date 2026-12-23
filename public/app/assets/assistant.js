@@ -577,6 +577,27 @@
         <button type="button" class="ws-link rq-change" data-ai="rq-change" data-t="${esc(f.title || a.summary)}" ${pending() ? 'disabled' : ''}>Change it</button>
         ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</div></section>`;
   }
+  /* Many records at once (a pasted list of costs, rows from a sheet): one table and one "Add all" button,
+     not a card and an Add button for each (23 Dec 2026, "nobody has time to click add, add, add"). */
+  const batchRows = m => (m.actions || []).map((a, i) => [a, i]).filter(([a]) => a.type !== 'requirement');
+  function isBatch(m) {
+    const rows = batchRows(m);
+    return rows.length >= 3 && !rows.some(([a]) => a.wholesale?.lines?.length || a.op === 'update') && new Set(rows.map(([a]) => `${a.type}:${a.label || ''}`)).size === 1;
+  }
+  function batchHtml(m) {
+    const rows = batchRows(m), first = rows[0][0], left = rows.filter(([a]) => a.state === 'new'), added = rows.filter(([a]) => a.state === 'done').length;
+    const word = first.type === 'made' ? String(first.label || 'New record').replace(/^new\s+/i, '') : (TYPE_LABEL[first.type] || 'record');
+    const many = n => `${n} ${word.toLowerCase()}${n === 1 || /s$/i.test(word) ? '' : 's'}`;
+    const cols = [...new Set(rows.flatMap(([a]) => Object.keys(a.fields || {})))];
+    const busy = st.bulk?.key === m.key;
+    const cell = (a, c) => a.fields && c in a.fields ? esc(proposalValue(a.fields[c], c, a)) : '';
+    return `<section class="ws-ai-batch" aria-label="${esc(many(rows.length))} to add">
+      <p class="bt-h"><b>${esc(many(rows.length))}</b><span class="ws-small">${left.length ? `Nothing is saved until you tap Add all.` : `${added} added${rows.length - added ? `, ${rows.length - added} skipped` : ''}.`}</span></p>
+      <div class="ws-table-wrap"><table class="ws-table"><thead><tr>${cols.map(c => `<th>${esc(FIELD_NAMES[c] || c.replace(/_/g, ' '))}</th>`).join('')}<th><span class="vh">Status</span></th></tr></thead><tbody>
+      ${rows.map(([a, i]) => `<tr class="${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}">${cols.map(c => `<td>${cell(a, c)}</td>`).join('')}<td class="bt-s">${a.state === 'new' ? (st.pendingAction === `${m.key}:${i}` ? 'Saving…' : `<button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" aria-label="Skip ${esc(a.summary || 'this row')}" ${pending() ? 'disabled' : ''}>Skip</button>`) : `<span class="s" role="status">${a.state === 'done' ? '✓ Added' : 'Skipped'}</span>`}${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${left.length ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>${busy ? `Adding ${st.bulk.done + 1} of ${st.bulk.total}…` : `Add all ${left.length}`}</button></div>` : ''}</section>`;
+  }
   function msgHtml(m, mi) {
     if (m.role === 'user' && /^Attached: /.test(m.content)) {
       const name = m.content.split('\n')[0].slice(10), text = m.content.split('\n').slice(1).join('\n').trim(), pic = m.pic || seen.get(m.key), can = sentFiles.has(name);
@@ -584,7 +605,7 @@
       const card = can ? `<button type="button" class="ws-ai-att${pic ? ' is-pic' : ''}" data-ai="file-view" data-name="${esc(name)}" aria-label="Open ${esc(name)}">${inner}</button>` : `<div class="ws-ai-att${pic ? ' is-pic' : ''}">${inner}</div>`;
       return `<div class="ws-ai-me-file"><span class="vh">You attached:</span>${card}</div>${text ? `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(text).replace(/\n/g, '<br>')}</div>` : ''}`;
     }
-    const deck = m.role !== 'user' && isDeck(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : (m.actions || []);
+    const deck = m.role !== 'user' && isDeck(m), batch = m.role !== 'user' && !deck && isBatch(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : batch ? (m.actions || []).filter(a => a.type === 'requirement') : (m.actions || []);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
     return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
@@ -595,8 +616,9 @@
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${deck ? deckHtml(m) : ''}
       ${switchHtml(m, mi)}
-      ${!deck && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
-      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => deck && a.type === 'requirement' ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
+      ${batch ? batchHtml(m) : ''}
+      ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
+      ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
         ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
@@ -815,7 +837,17 @@
   async function applyAll(key) {
     const m = st.messages?.find(x => x.key === key);
     if (!m) return;
-    for (let i = 0; i < (m.actions || []).length; i++) if (m.actions[i].state === 'new') { await act(key, i, true); if (m.actions[i].state === 'new') break; }
+    const todo = (m.actions || []).map((a, i) => [a, i]).filter(([a]) => a.state === 'new' && !(isBatch(m) && a.type === 'requirement'));
+    if (!todo.length || pending()) return;
+    st.bulk = { key, done: 0, total: todo.length };
+    let added = 0;
+    try {
+      for (const [a, i] of todo) { await act(key, i, true, true); if (a.state !== 'done') break; added++; st.bulk.done = added; }
+    } finally {
+      st.bulk = null;
+      if (added) { if (todo.some(([a]) => a.type === 'made')) window.BLMade?.refresh?.(); loadAlerts(); api.toast(added === todo.length ? `Added all ${added}.` : `Added ${added} of ${todo.length}. The rest are still here.`); }
+      paint();
+    }
   }
 
   async function attentionAction(id, action) {
@@ -869,7 +901,7 @@
     finally { if (epoch === sessionEpoch) { st.reviewing = false; paint(); } }
   }
 
-  async function act(key, i, apply) {
+  async function act(key, i, apply, bulk = false) {
     if (pending()) return;
     const m = st.messages.find(x => x.key === key); const a = m?.actions?.[i];
     if (!a || a.state !== 'new') return;
@@ -881,13 +913,13 @@
       const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.
-        if (a.type === 'made') { window.BLMade?.refresh?.(); api.toast('Saved.'); }
+        if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast('Saved.'); } }
         else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
       }
       a.state = result.action.state; if (result.record) a.result = result.record; saved = true; notifyAttention();
-      if (apply) loadAlerts();
+      if (apply && !bulk) loadAlerts();
       if (apply && a.type === 'requirement' && !isDeck(m)) setTimeout(() => window.BLMade?.build?.(a.summary), 0);
     } catch (e) {
       // A known rejection is different from an unknown result: say which, and keep the suggestion.
