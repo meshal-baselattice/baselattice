@@ -46,6 +46,13 @@
   const fmtDate = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '';
   const hm = mins => `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
   // The first name for greetings, with a capital (names are typed by hand: "chalil" → "Chalil").
+  /* "Show password" under a form's password boxes (Hanan's suggestion, 23 Dec 2026): ticking it shows
+     what was typed in every password box of that form. One listener for all three forms. */
+  const SHOW_PW = '<label class="terms-ok show-pw"><input type="checkbox" data-show-pw> <span>Show password</span></label>';
+  document.addEventListener('change', e => {
+    if (!e.target.matches('[data-show-pw]')) return;
+    e.target.closest('form').querySelectorAll('input[data-pw]').forEach(i => { i.type = e.target.checked ? 'text' : 'password'; });
+  });
   const firstName = n => { const f = String(n || '').trim().split(/\s+/)[0] || ''; return f ? f[0].toUpperCase() + f.slice(1) : ''; };
   const nowLocal = () => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   const minsUntil = hhmm => { const [h, m] = hhmm.split(':').map(Number), [nh, nm] = nowLocal().split(':').map(Number); return h * 60 + m - (nh * 60 + nm); };
@@ -57,7 +64,8 @@
     showAuth(`<h1>Sign in</h1><p class="sub">Use the email you were invited with and the password you chose.</p>
       ${message ? `<p class="err">${esc(message)}</p>` : ''}
       <form id="login"><div class="field"><label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="l-pw">Password</label><input id="l-pw" type="password" data-pw autocomplete="current-password" required></div>
+      ${SHOW_PW}
       <p class="err" id="l-err" hidden></p><button class="btn wine block" type="submit">Sign in</button></form>
       <p class="sub" style="margin-top:16px"><a href="#" id="l-forgot">Forgot your password?</a></p>
       <p class="sub">First time here? Open the invite link from your email. Lost it? Ask the BaseLattice team for a new one.</p>`);
@@ -91,9 +99,10 @@
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
     showAuth(`<h1>Choose a new password</h1><p class="sub">For ${esc(who.email)}. You’ll be signed out on your other devices.</p>
       <form id="reset"><input type="email" autocomplete="username" value="${esc(who.email)}" hidden>
-        <div class="field"><label for="r-pw">New password</label><input id="r-pw" type="password" autocomplete="new-password" minlength="10" required></div>
-        <div class="field"><label for="r-pw2">New password again</label><input id="r-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="r-pw">New password</label><input id="r-pw" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="r-pw2">New password again</label><input id="r-pw2" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
         <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        ${SHOW_PW}
         <p class="err" id="r-err" hidden></p><button class="btn wine block" type="submit">Save and sign in</button></form>`);
     $('reset').addEventListener('submit', async e => {
       e.preventDefault();
@@ -122,10 +131,11 @@
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
         ${weekBox(inv.join_date, inv.end_date, inv.zone)}
         <div class="grid2">
-          <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" autocomplete="new-password" minlength="10" required></div>
-          <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+          <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
+          <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
         </div>
         <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        ${SHOW_PW}
         <details class="terms" open><summary>The internship terms</summary><ol>${(inv.terms || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>
         <label class="terms-ok"><input type="checkbox" id="s-terms" required> <span>I have read the internship terms and I accept them.</span></label>
         <p class="err" id="s-err" hidden></p>
