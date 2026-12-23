@@ -323,6 +323,13 @@ test('pilot address and owner-chosen password: hashed, email-bound, admin can li
   assert.equal((await admin(`/api/admin/pilots/${f.sessionId}/reset-password`, {})).status, 200);
   assert.equal((await client()('/api/pilot/login', { slug: details.slug, email: f.email, password: 'green tiles on site' })).status, 401, 'reset password stops working');
   assert.equal((await admin('/api/admin/pilots/not-an-id/link', {})).status, 404);
+  const view = (await admin(`/api/admin/pilots/${f.sessionId}/view`, {})).body;
+  assert.equal(view.email, undefined, 'view as owner returns no email details');
+  assert.ok(new Date(view.expiresAt) - Date.now() <= 120000, 'view as owner link lasts two minutes');
+  assert.equal((await client()('/api/pilot/access/redeem', { token: accessToken({ access: view }) })).status, 200, 'view as owner signs in as the owner');
+  assert.equal((await client()('/api/pilot/access/redeem', { token: accessToken({ access: view }) })).status, 400, 'view as owner link works once');
+  assert.equal((await admin('/api/admin/pilots/not-an-id/view', {})).status, 404);
+  assert.equal((await client()('/api/admin/pilots/' + f.sessionId + '/view', {})).status, 401, 'only admins can view as owner');
 
   assert.equal((await f.owner('/api/session/delete', {})).status, 200);
   assert.equal(await store.pilotIdForSlug(details.slug), null, 'deleting the owner frees the address');

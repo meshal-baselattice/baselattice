@@ -63,8 +63,9 @@
       <div class="cl-facts"><div><span>This month</span><b>$${Number(d.cost.month_usd || 0).toFixed(2)}</b></div><div><span>Credits left</span><b>${d.credits ? c.int(d.credits.left) : '–'}</b></div><div><span>Modules</span><b>${d.modules.length}</b></div><div><span>Open requests</span><b>${open.length}</b></div></div>
       <div class="cl-acts">
         <button class="btn" type="button" id="cl-ask">Ask Rodo how it went</button>
-        ${w?.url ? `<a class="btn ghost" href="${c.esc(w.url)}" target="_blank" rel="noopener">Open workspace</a>` : ''}
+        ${w ? `<button class="btn ghost" type="button" id="cl-view" title="Opens their workspace in a new tab, signed in as the owner. No email is sent to them.">View as owner</button>` : ''}
       </div>
+      ${w ? '<p class="sub cl-view-note">View as owner signs you in as them in a new tab. They get no email. What you add or change there is real, and messages to Rodo use their credits.</p>' : ''}
 
       <section class="cl-box cl-comment ${v ? v[1] : ''}"><div class="cl-box-top"><h3>AI comment</h3>${v ? `<span class="tag">${v[0]}</span>` : ''}</div>
         ${cm ? `<p><b>${c.esc(cm.headline)}</b></p><p><span class="sub">Looking for:</span> ${c.esc(cm.looking_for)}</p><p><span class="sub">Why:</span> ${c.esc(cm.why)}</p>
@@ -127,6 +128,15 @@
     const reopen = async () => { c.closeDialog(); await openClient(c, id, trigger); };
     box.querySelectorAll('[data-cl-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.clCopy); c.notice('Link copied.'); } catch { prompt('Copy this address', b.dataset.clCopy); } }));
     document.getElementById('cl-comment').addEventListener('click', e => c.action(`cl-comment-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/comment`, {}); S.list = null; await reopen(); }, 'Comment written.', 'Rodo is reading this client…'));
+    document.getElementById('cl-view')?.addEventListener('click', e => {
+      const tab = window.open('about:blank', '_blank'); // open now, so the browser does not block it as a pop-up
+      c.action(`cl-view-${id}`, e.target, async () => {
+        try {
+          const { url } = await c.api(`/api/admin/pilots/${encodeURIComponent(id)}/view`, {});
+          if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+        } catch (err) { tab?.close(); throw err; }
+      }, 'Opened their workspace in a new tab.', 'Opening their workspace…');
+    });
     document.getElementById('cl-ask').addEventListener('click', () => c.askRodo(`How did onboarding go for ${d.business || d.code}? Any blockers?`));
     document.getElementById('cl-dl-chat').addEventListener('click', () => c.download(fileName(d, 'chat'), chatText(d)));
     document.getElementById('cl-dl-plan')?.addEventListener('click', () => c.download(fileName(d, 'business-plan'), planText(d)));

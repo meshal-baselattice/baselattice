@@ -400,6 +400,14 @@ function installPilotAdminRoutes({ app }) {
     const { owner, pilot } = await pilotFor(req.params.id);
     res.json({ access: await issuePilotAccess(owner, pilot, baseUrl(req)) });
   }));
+  /* View as owner: a quiet one-use link (no email to the owner) that the admin page opens there and then,
+     so the admin sees exactly what the owner sees. Lasts two minutes; logged so every look is on record. */
+  app.post('/api/admin/pilots/:id/view', needAdmin, wrap(async (req, res) => {
+    const { owner, pilot } = await pilotFor(req.params.id);
+    const access = await issuePilotAccess(owner, pilot, baseUrl(req), 120e3, { quiet: true });
+    console.log(JSON.stringify({ event: 'admin_view_as_owner', pilot: pilot.id, at: new Date().toISOString() }));
+    res.json({ url: access.url, expiresAt: access.expiresAt });
+  }));
   app.post('/api/admin/pilots/:id/credits', needAdmin, wrap(async (req, res) => {
     const { pilot } = await pilotFor(req.params.id);
     const n = Number(req.body?.add ?? 100);
