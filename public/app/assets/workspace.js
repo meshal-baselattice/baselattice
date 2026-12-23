@@ -91,11 +91,11 @@
     ['settings', 'Settings', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
   ];
   // Three stable places. Existing detail routes and records remain accessible.
+  // Rodo first, then Now and Modules; Memory is in Settings, and Settings sits by Sign out (23 Dec 2026).
   const SIDE = [
+    ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
-    ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
-    ['memory', 'Memory', 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
@@ -139,9 +139,9 @@
   const STAFF_LABEL = { sales: 'Sales', store: 'Store', accounts: 'Accounts' };
   const staff = () => S?.staff || null;
   // made: Rodo's modules, open to every role (staff.js MADE); the server trims them to the ones in use.
-  const staffMay = page => !staff() || ['now', 'modules', 'account', 'search', 'made'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
-  const TABS = SIDE.map(([key, label]) => [key, label]);
-  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'memory';
+  const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
+  const TABS = [...SIDE.map(([key, label]) => [key, label]), ['settings', 'Settings']];
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => coreOnly() ? !CORE_HIDDEN.has(n[0]) : !n[3] || on.has(n[3])); };
@@ -221,7 +221,7 @@
     catch { throw Object.assign(new Error('The connection was interrupted. Your changes could not be confirmed. Try again when you are online.'), { code: 'network' }); }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { ctx.signedOut(); throw Object.assign(new Error('Signed out'), { status: 401, quiet: true }); }
-    if (!r.ok) throw Object.assign(new Error(data.error || 'We could not save that. Please try again.'), { status: r.status, body: data });
+    if (!r.ok) { const msg = data.error || 'We could not save that. Please try again.'; window.BLHelp?.noteError(msg, r.status, path); throw Object.assign(new Error(msg), { status: r.status, body: data }); }
     if (data.pilot) { ctx.pilot = data.pilot; ctx.adopt(data.pilot); if (S?.plan) S.plan = { ...S.plan, ...data.pilot }; }
     // Made-module answers carry only Rodo's module records: they must not replace the workspace's (Tasks showed 0).
     if (data.records && S && path !== '/api/ws' && !path.startsWith('/api/ws/made')) { S.records = data.records; memoryState.items = null; }
@@ -306,6 +306,9 @@
   function applyTheme(el, profile) {
     el.dataset.theme = profile?.theme || 'light';
     el.dataset.accent = profile?.accent || 'mono';
+    // Kept for the next visit, so "Opening your workspace…" is already in the right theme (no dark flash on refresh).
+    document.body.dataset.wsTheme = el.dataset.theme;
+    try { localStorage.setItem('bl-ws-theme', el.dataset.theme); } catch {}
   }
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
@@ -315,20 +318,19 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'now' || k === 'modules' || (k === 'dashboard' && staffMay('dashboard'))).map(x => x[0] === 'now' ? ['now', 'Home', x[2]] : x) : SIDE.filter(([k]) => builtInOn(k))).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}<span class="ws-nav-sep" aria-hidden="true"></span>${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav>
-        <div class="ws-side-foot"><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-link" data-act="signout">Sign out</button></div>
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules') : SIDE.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}</nav>
+        <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
       </aside>
       <div class="ws-body">
         <header class="ws-top">
           <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
           <div class="ws-top-context"><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
-          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : `<a href="#settings" class="ws-account" aria-label="Account, privacy and data">${icon(iconOf('settings'), 20)}</a>
-          <button type="button" class="ws-btn ws-new" data-act="new-menu" aria-label="Add something: a task, customer, bill and more" aria-haspopup="dialog">${icon('M12 5v14M5 12h14', 18)}<span>Add</span></button>`}
+          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : ''}
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['now', 'Home'], ['modules', 'Modules'], ['account', 'Account']] : TABS.filter(([k]) => builtInOn(k))).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['rodo', 'Rodo'], ['modules', 'Modules'], ['account', 'Account']] : TABS.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
@@ -353,6 +355,7 @@
     root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : staff() && route === 'now' ? 'Home' : TITLES[route] || 'Now';
     const g = groupOf(route);
     root.querySelector('.ws-app').dataset.route = route;
+    root.querySelector('.ws-app').dataset.staff = staff() ? '1' : '';
     root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -360,7 +363,7 @@
     after[r]?.(main);
   }
   function go() {
-    const hash = (location.hash || '#now').slice(1), queryAt = hash.indexOf('?');
+    const hash = (location.hash || '#rodo').slice(1), queryAt = hash.indexOf('?');
     let h = queryAt < 0 ? hash : hash.slice(0, queryAt);
     const query = new URLSearchParams(queryAt < 0 ? '' : hash.slice(queryAt + 1));
     if (h === 'home') h = 'now';
@@ -410,8 +413,8 @@
   const PAGES = {};
   const after = {};
 
-  PAGES.rodo = () => '<div id="rodo-dock" class="rodo-dock"></div>';
-  after.rodo = main => window.BLAssistant?.dock(main.querySelector('#rodo-dock'));
+  PAGES.rodo = () => staff() ? '<div id="team-rodo" class="tr"></div>' : '<div id="rodo-dock" class="rodo-dock"></div>';
+  after.rodo = main => staff() ? window.BLTeamRodo?.mount(main.querySelector('#team-rodo'), { call, refresh: () => window.BLMade?.refresh?.() }) : window.BLAssistant?.dock(main.querySelector('#rodo-dock'));
 
   /* A short brief is a view over saved records, not a claim that we can see
      everything happening inside the business. The full queue stays inspectable. */
@@ -1059,7 +1062,10 @@
     const privacy = `<section class="ws-card" id="ai-private"><h3>Private from AI</h3><p class="ws-muted">Items you mark private stay in your workspace but are not sent to our AI provider: Rodo’s answers, the weekly review, the daily review and decision suggestions leave them out. So do facts about them, tasks in a private project, and alerts or earlier messages that name them. Rodo’s advice may be less complete. Checks for overdue work and payments still include them, because they do not use AI.</p>
       ${privateRows.length ? `<ul class="ws-priv-list">${privateRows.map(r => `<li><span><b>${esc(privLabel(r))}</b><small>${esc(r.type === 'fact' ? 'fact' : r.type === 'decision' ? 'decision' : NAMES[r.type] || r.type)}</small></span><button class="ws-btn small ghost" type="button" data-ai-allow="${esc(r.type)}" data-id="${esc(r.id)}">Allow AI</button></li>`).join('')}</ul>` : '<p class="ws-small">Nothing is private from AI yet. Open any record, fact or decision and choose “Keep private from Rodo”.</p>'}
       <p class="ws-small">Messages you type to Rodo are sent as written, so leave out anything you want to keep private.</p></section>`;
-    return (L && !L.hasPassword ? signin + business : business + signin) + modules + watch + ai + privacy + `
+    // Memory (notes, records and what changed them) lives here now, not in the menu.
+    const memory = `<section class="ws-card" id="memory-link"><h3>Memory</h3><p class="ws-muted">What you told Rodo, your saved records and every change to them.</p><div class="ws-row"><a class="ws-btn" href="#memory">Open memory</a></div></section>`;
+    const helpCard = `<section class="ws-card" id="help-link"><h3>Need a person?</h3><p class="ws-muted">If a module isn’t right or something doesn’t work, tell the BaseLattice team. A person replies within one working day, and it never uses Rodo credits.</p><div class="ws-row"><button type="button" class="ws-btn" data-hp-open="other">Tell the team</button></div></section>`;
+    return (L && !L.hasPassword ? signin + business : business + signin) + memory + helpCard + modules + watch + ai + privacy + `
       <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
@@ -1849,7 +1855,7 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
       if (S.staff) { S.login = null; S.journey = null; S.me = (await call('/api/pilot/staff/me').catch(() => ({}))).staff || null; }
       else { const [li, jr] = await Promise.all([call('/api/pilot/login-details').catch(() => ({})), call('/api/ws/journey').catch(() => null)]); S.login = li.login || null; S.journey = jr; }
     }
-    catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><button type="button" class="ws-btn" data-retry>Try again</button></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
+    catch (x) { if (!x.quiet) root.innerHTML = `<div class="ws-loading"><p>Your workspace couldn’t load. Try again.</p><div class="ws-row"><button type="button" class="ws-btn" data-retry>Try again</button><button type="button" class="ws-btn ghost" data-hp-open="error">Tell the team</button></div></div>`; root.querySelector('[data-retry]')?.addEventListener('click', () => start(c)); return; }
     // Each business has its own address, /pilot/<name>. Show it in the address bar so it can be bookmarked and shared.
     if (S?.login?.slug) {
       const inUrl = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1];

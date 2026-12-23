@@ -36,9 +36,12 @@
   }
   function toast(message) {
     clearTimeout(toastTimer);
+    const acts = window.BLHelp?.errorActions(message) || '';
     $('pilot-toast').textContent = message;
+    if (acts) $('pilot-toast').insertAdjacentHTML('beforeend', acts);
+    $('pilot-toast').classList.toggle('has-acts', !!acts);
     $('pilot-toast').hidden = false;
-    toastTimer = setTimeout(() => { $('pilot-toast').hidden=true; }, 3500);
+    toastTimer = setTimeout(() => { $('pilot-toast').hidden=true; }, acts ? 9000 : 3500);
   }
   let legacyMode = false;
   function leaveWorkspace() {
@@ -48,6 +51,9 @@
   }
   function startWorkspace() {
     legacyMode=false;
+    let theme = 'light'; try { theme = localStorage.getItem('bl-ws-theme') || 'light'; } catch {}
+    document.body.dataset.wsTheme = theme;
+    if (!view.dataset.theme) view.dataset.theme = theme;
     document.body.classList.add('ws-mode');
     $('pilot-logout').hidden=true; $('pilot-ws-back').hidden=true;
     view.setAttribute('aria-busy','false');
@@ -91,7 +97,7 @@
       <h1 id="gate-title"${!token && gateMode !== 'link' ? ' data-signin="1"' : ''}>${token ? 'Your workspace is ready' : gateMode === 'link' ? 'Get a sign-in link' : 'Sign in to your workspace'}</h1>
       <p>${token ? 'Open your saved workspace.' : gateMode === 'link' ? 'Use the email linked to your workspace.' : signedOut ? 'You’re signed out. Sign in again below.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
-      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary">${window.BLPasskeys?.supported() ? '<button type="button" id="use-passkey">Sign in with a passkey</button>' : ''}<button type="button" id="use-link">Sign in with an email link</button></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
+      ${token ? `<button class="btn block" type="button" id="redeem-pilot">Open my workspace</button><div class="gate-secondary"><button type="button" id="request-instead">Get a new sign-in link</button><button type="button" id="continue-session">Continue signed-in session</button></div>` : gateMode !== 'link' ? `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="pilot-login" novalidate><div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="200" autocomplete="username" inputmode="email" placeholder="you@yourbusiness.com" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" maxlength="200" autocomplete="current-password" required><button class="linkbtn" type="button" id="show-password" aria-controls="login-password" aria-pressed="false">Show password</button></div><div class="inline-error" id="login-error" role="alert" hidden></div><button class="btn block" type="submit">Sign in</button></form><div class="gate-secondary">${window.BLPasskeys?.supported() ? '<button type="button" id="use-passkey">Sign in with a passkey</button>' : ''}<button type="button" id="use-link">Sign in with an email link</button>${slug ? '<button type="button" id="team-cant">On the team and can’t sign in?</button>' : ''}</div><div id="team-cant-box" hidden></div>` : `${retry ? '<button class="btn ghost block" id="retry-pilot" type="button">Try opening workspace again</button>' : ''}<form id="request-access" novalidate><div class="field"><label for="pilot-email">Email</label><input id="pilot-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com" required aria-describedby="email-error"></div><div class="inline-error" id="email-error" role="alert" hidden></div><button class="btn block" type="submit">Email me a sign-in link</button></form><div id="request-result" class="gate-success" role="status" hidden></div><div class="gate-secondary"><button type="button" id="use-password">Sign in with a password</button></div><p class="access-facts">Each sign-in link works once and expires after five minutes. Your workspace stays saved.</p>`}
       <p class="gate-powered" hidden>Powered by <b>BaseLattice</b> · with Rodo, your business companion</p>
     </section>`;
     applyBrand();
@@ -101,6 +107,17 @@
     $('use-link')?.addEventListener('click', useLink);
     $('use-passkey')?.addEventListener('click', passkeySignIn);
     $('forgot-password')?.addEventListener('click', useLink);
+    $('team-cant')?.addEventListener('click', () => {
+      const box = $('team-cant-box'); box.hidden = false; $('team-cant').hidden = true;
+      box.innerHTML = `<form id="team-cant-form" class="gate-team" novalidate><p>Type the email you joined with. We tell the owner, and they can send you a new invitation.</p><div class="field"><label for="team-cant-email">Your email</label><input id="team-cant-email" type="email" maxlength="200" autocomplete="email" inputmode="email" required value="${esc($('login-email')?.value || '')}"></div><button class="btn ghost block" type="submit">Ask the owner</button><p class="gate-success" role="status" hidden></p></form>`;
+      $('team-cant-email').focus();
+      $('team-cant-form').addEventListener('submit', async ev => {
+        ev.preventDefault(); const b = ev.target.querySelector('button'), out = ev.target.querySelector('.gate-success');
+        b.disabled = true; b.textContent = 'Sending…';
+        try { const r = await api('/api/pilot/help/signin', { slug, email: $('team-cant-email').value }); out.textContent = r.message; out.hidden = false; b.hidden = true; }
+        catch (e) { out.textContent = e.message; out.hidden = false; b.disabled = false; b.textContent = 'Ask the owner'; }
+      });
+    });
     $('show-password')?.addEventListener('click', e => { const input=$('login-password'), show=input.type==='password'; input.type=show?'text':'password'; e.currentTarget.textContent=show?'Hide password':'Show password'; e.currentTarget.setAttribute('aria-pressed', String(show)); });
     $('use-password')?.addEventListener('click', () => { gateMode='password'; showGate(); $('login-email')?.focus(); });
     $('request-instead')?.addEventListener('click', () => { accessToken=''; gateMode='link'; showGate(); $('pilot-email')?.focus(); });

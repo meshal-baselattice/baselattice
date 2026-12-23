@@ -55,7 +55,8 @@ const ROUTES = {
   store: ['POST /api/ws/wholesale/stock'],
   accounts: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/invoices/:id/cancel', 'POST /api/ws/wholesale/receive', 'POST /api/ws/payments/:type', 'POST /api/ws/payments/:type/:id'],
 };
-const COMMON = ['GET /api/ws', 'GET /api/pilot', 'GET /api/pilot/staff/me', 'POST /api/pilot/staff/password', 'POST /api/pilot/logout'];
+const HELP = ['GET /api/ws/help', 'POST /api/ws/help', 'GET /api/ws/team-rodo', 'POST /api/ws/team-rodo', 'POST /api/ws/team-rodo/mark'];
+const COMMON = [...HELP, 'GET /api/ws', 'GET /api/pilot', 'GET /api/pilot/staff/me', 'POST /api/pilot/staff/password', 'POST /api/pilot/logout'];
 /* Rodo's modules, for every role: read the modules and their records, add and edit records (with their photos,
    files and notes) and start an empty module fresh. Deleting records, changing modules, imports and Rodo's own
    tools stay with the owner (made.js and delivery.js check the details). */
@@ -75,7 +76,7 @@ export const staffEditable = role => [...(EDIT[role] || [])];
 
 export function staffRouteCheck(role, method, path) {
   if (!STAFF_ROLES[role] && role !== 'member') return 'Your access has ended. Ask the owner to invite you again.';
-  if (role === 'member') return MADE.some(p => match(p, method, path)) ? null : 'This part of the workspace is for the owner.';
+  if (role === 'member') return [...MADE, ...HELP].some(p => match(p, method, path)) ? null : 'This part of the workspace is for the owner.';
   if (COMMON.some(p => match(p, method, path)) || MADE.some(p => match(p, method, path)) || ROUTES[role].some(p => match(p, method, path))) return null;
   const rec = path.match(/^\/api\/ws\/r\/([a-z_]+)(?:\/([A-Za-z0-9_-]{1,80}))?(\/delete)?$/);
   if (rec && method === 'POST') {
