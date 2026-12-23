@@ -472,6 +472,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .terms ol{margin:8px 0 4px;padding-left:20px;display:grid;gap:6px}
 .terms-ok{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-size:14.5px;cursor:pointer}
 .terms-ok input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--wine)}
+.show-pw{font-size:13.5px;color:var(--mute);margin-top:-4px}
+.show-pw input{width:18px;height:18px}
 .doc-terms-list{margin:0 0 14px;padding-left:20px}.doc-terms-list li{margin:0 0 6px}
 .doc-issuer{font-size:13px;color:var(--mute);margin:0 0 18px!important}
 /* Stipend receipt: the amount, and a cancelled receipt's warning. */
