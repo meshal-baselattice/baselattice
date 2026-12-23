@@ -1563,3 +1563,34 @@ a.ws-card:hover, a.ws-tile:hover, button.ws-card:hover { transform: translateY(-
 /* One quiet focus ring for every field in the workspace. */
 .ws input:not([type=checkbox]):not([type=radio]):focus, .ws input:not([type=checkbox]):not([type=radio]):focus-visible, .ws select:focus, .ws select:focus-visible, .ws textarea:not(#ws-ai-text):not(#tr-text):not(#ws-bar-text):focus { outline: none !important; border-color: rgba(0,0,0,.22) !important; box-shadow: 0 0 0 3px rgba(0,0,0,.05) !important; }
 .ws .mf-sheet:focus { outline: none; }
+
+/* Back to Modules, beside the title on a module page. */
+.ws .ws-top-context { display: flex; align-items: center; gap: 6px; }
+.ws .ws-top-back { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; margin-left: -8px; border-radius: 999px; color: var(--ink); text-decoration: none; }
+.ws .ws-top-back[hidden] { display: none; }
+.ws .ws-top-back:hover { background: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.06); }
+
+/* Chats under Rodo in the side menu; no search; the chat box sits at the bottom (23 Dec 2026). */
+.ws .ws-search { display: none !important; }
+.ws-side-chats { display: grid; gap: 1px; margin: 2px 0 10px 12px; padding-left: 10px; border-left: 1px solid var(--line); max-height: 52vh; overflow-y: auto; }
+.ws-side-chats:empty { display: none; }
+.ws-side-chats button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--mute); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.ws-side-chats button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-side-chats button:hover { background: rgba(255,255,255,.7); color: var(--ink); }
+.ws-side-chats .ws-sc-new { color: var(--ink); }
+.ws-side-chats .on { background: rgba(255,255,255,.85); color: var(--ink); font-weight: 500; box-shadow: 0 0 0 1px rgba(0,0,0,.05); }
+@media (min-width: 900px) {
+  .ws .rodo-dock .rd-chats { display: none; }
+  .ws .rodo-dock .ws-ai-foot { padding-bottom: 6px; }
+  .ws .rodo-dock .rd-privacy { margin-top: 0; }
+}
+@media (min-width: 900px) { .ws .ws-app[data-route="rodo"] .ws-main { padding-bottom: 8px; min-height: calc(100vh - 70px); } }
+@media (min-width: 900px) { .ws .ws-app[data-route="rodo"] .rodo-dock { flex: 1; display: flex; flex-direction: column; } .ws .ws-app[data-route="rodo"] .rodo-dock > * { flex: 1; } }
+/* Rodo's welcome: two short lines and the chips, in the middle of the page. */
+.ws .rodo-dock .rd-home .rd-msgs { margin-top: auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ws .rodo-dock .rd-home .rd-say { align-self: center; margin-left: 0; max-width: 100%; }
+.ws .rodo-dock .rd-home .rd-say p::before { display: none; }
+.ws .rodo-dock .rd-home .rd-quick { justify-content: center; }
+.ws .ws-app[data-route="rodo"] .rodo-dock > * { width: 100%; }
+.ws .rodo-dock .rd-home .rd-grow { flex: 0; }
+.ws .rodo-dock .rd-home .rd-quick { margin-bottom: auto; }

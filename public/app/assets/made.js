@@ -242,8 +242,8 @@
   }
   document.addEventListener('click', e => {
     const t = e.target.closest?.('[data-mf-open]'); if (t) store('bl-mf-opened', [...openedSeen(), t.dataset.mfOpen]);
-    // Create a module: the owner says what it should keep in the message bar, and Rodo makes it from the chat.
-    if (e.target.closest?.('[data-mf-create]')) window.BLAssistant?.bar?.('Make a module for ');
+    // Create a module: straight to Rodo, the message goes by itself, and Rodo asks what it should keep.
+    if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
   });
   function tileOf(m) {
