@@ -190,3 +190,9 @@ test('every role adds and changes records in Rodo’s modules; the modules thems
   assert.equal((await s('/api/ws/made/m/clients/retire', {})).status, 403);
   assert.equal((await s('/api/ws/made/fill', { app: 'clients', entity: 'client', text: 'Mona' })).status, 403);
 });
+
+test('a refusal leaves the live API as 422, so the front door does not swap it for its 404 page', async () => {
+  const { frontDoorStatus } = await import('../server/lambda.js');
+  assert.equal(frontDoorStatus(403), 422);
+  for (const s of [200, 400, 401, 404, 409, 429, 500]) assert.equal(frontDoorStatus(s), s);
+});

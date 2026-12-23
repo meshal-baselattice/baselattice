@@ -112,7 +112,10 @@
   /* A workspace opened straight from the interview (profile.coreOnly, 21 Dec 2026) has only Team and Tasks built
      in: no ready-made lists, no money screens and no setup journey. Everything else is a module Rodo makes. */
   const coreOnly = () => S?.profile?.coreOnly === true;
-  const CORE_HIDDEN = new Set(['projects', 'reminders', 'risks', 'money-in', 'money-out', 'receipts', 'pnl', 'expenses', 'reports', 'dashboard', 'customers', 'sales-orders', 'suppliers', 'purchase-orders', 'products', 'categories', 'wholesale', 'consignment', 'contracts', 'setup', 'delivery', 'interview']);
+  const CORE_HIDDEN = new Set(['plan', 'decisions', 'projects', 'reminders', 'risks', 'money-in', 'money-out', 'receipts', 'pnl', 'expenses', 'reports', 'dashboard', 'customers', 'sales-orders', 'suppliers', 'purchase-orders', 'products', 'categories', 'wholesale', 'consignment', 'contracts', 'setup', 'delivery', 'interview']);
+  /* The old plan's pages (the plan, its measures and responsibilities, Decisions & Plan B, Risks) are not part of a
+     new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to Now. */
+  const PLAN_PAGES = new Set(['plan', 'decisions', 'risks']);
   const builtInOn = k => coreOnly() ? !CORE_HIDDEN.has(k) : !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
      way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
@@ -366,6 +369,7 @@
     if (h === 'consignment') { window.BLWholesale?.setTab?.('consign'); h = 'wholesale'; }
     route = TITLES[h] ? h : 'now';
     if (!staffMay(route)) route = 'now';
+    if (coreOnly() && PLAN_PAGES.has(route)) route = 'now';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     window.blLog?.('ws_view', { s: route });
     draw();
@@ -498,7 +502,7 @@
       return GENERIC_TITLE[a.title] && name ? `${GENERIC_TITLE[a.title]} “${name}”` : a.title;
     };
     const row = a => `<li><a class="nw-row" href="${a.href || (a.record ? recordHref(a.record) : '#now')}"${!a.href && !a.record ? ' data-ai="alerts"' : ''}${a.detail ? ` title="${esc(a.detail)}"` : ''}><span class="nw-dot${a.priority === 0 ? ' bad' : ''}" aria-hidden="true"></span><span class="nw-txt"><strong>${esc(head(a))}</strong></span>${chev}</a></li>`;
-    const links = [['#decisions', 'Decisions & Plan B'], ['#facts', toConfirm ? `To confirm · ${toConfirm}` : 'Facts & sources'], ['#plan', 'Your plan'], ['#workspace', 'All records'], ...(coreOnly() ? [] : [['#pnl', 'Money in and out']])];
+    const links = [...(coreOnly() ? [] : [['#decisions', 'Decisions & Plan B']]), ['#facts', toConfirm ? `To confirm · ${toConfirm}` : 'Facts & sources'], ...(coreOnly() ? [] : [['#plan', 'Your plan']]), ['#workspace', 'All records'], ...(coreOnly() ? [] : [['#pnl', 'Money in and out']])];
     return journeyBanner() + `<div class="nw">
       <header class="nw-hi"><p class="nw-co">${esc(S.profile.companyName)}</p><h2>${hello}</h2><p class="nw-sub">${total ? `${total} thing${total === 1 ? '' : 's'} need${total === 1 ? 's' : ''} you. You decide what to do.` : 'Nothing needs you right now.'}</p></header>
       ${returnText ? `<aside class="nw-note"><p><strong>Welcome back.</strong> ${esc(returnText)}</p></aside>` : ''}
@@ -522,7 +526,7 @@
     const list = memoryState.items || [];
     return `<section class="ws-now-intro"><p class="ws-eyebrow">Evidence, notes and changes</p><h2>Your business memory</h2><p class="ws-lede">Find what was shared, inspect saved records and see the actions that changed them.</p></section>
       <div class="ws-memory-tools"><form id="ws-memory-search" class="ws-memory-search"><label for="ws-memory-q" class="vh">Search business memory</label><input type="search" id="ws-memory-q" maxlength="200" placeholder="Find a note, customer or decision…" value="${esc(memoryState.query)}"><button class="ws-btn" type="submit">Search</button></form><button type="button" class="ws-btn primary" data-act="capture">Save an update</button></div>
-      <nav class="ws-memory-links" aria-label="Business detail"><a href="#decisions">Decisions &amp; Plan B</a><a href="#facts">Facts &amp; sources</a><a href="#workspace">All records</a><button type="button" class="ws-btn small ghost" data-act="new-menu">Add a record</button><a href="#plan">Your plan</a><a href="#pnl">Recorded figures</a><a href="#settings">Data &amp; privacy</a><a href="/api/ws/export" download>Export business memory</a></nav>
+      <nav class="ws-memory-links" aria-label="Business detail">${coreOnly() ? '' : '<a href="#decisions">Decisions &amp; Plan B</a>'}<a href="#facts">Facts &amp; sources</a><a href="#workspace">All records</a><button type="button" class="ws-btn small ghost" data-act="new-menu">Add a record</button>${coreOnly() ? '' : '<a href="#plan">Your plan</a><a href="#pnl">Recorded figures</a>'}<a href="#settings">Data &amp; privacy</a><a href="/api/ws/export" download>Export business memory</a></nav>
       <p class="ws-coverage">Notes are owner-reported. Rodo’s replies are AI-generated guidance. A saved action records what changed here; it does not independently verify a real-world event.</p>
       ${memoryState.error ? `<div class="ws-context-notice" role="alert"><p>${esc(memoryState.error)}</p><button class="ws-btn" type="button" data-act="memory-retry">Try again</button></div>` : ''}
       ${memoryState.loading && !memoryState.items ? '<p role="status" class="ws-muted">Loading saved business memory…</p>' : ''}
@@ -812,6 +816,8 @@
     const f = ui.taskFilter, people = [...new Set(all('task').map(t => t.assignee).filter(Boolean))].sort();
     const tasks = all('task').filter(t => matchQ(t, f.q) && (!f.project || t.project === f.project) && (!f.who || t.assignee === f.who)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
     const cols = Object.entries(L.task);
+    // Staff change the status of their own tasks; adding tasks is the owner's (staff.js EDIT).
+    const addTask = !staff() || (staff().edit || []).includes('task');
     const card = t => `<article class="ws-task ${t.priority === 'high' ? 'hi' : ''}" draggable="true" data-id="${t.id}" tabindex="0">
         <p class="t">${esc(t.title)}</p>
         <div class="m">${t.assignee ? `<span class="who" title="${esc(t.assignee)}">${esc(initials(t.assignee))}</span>` : '<span class="who none" title="No one assigned">?</span>'}${t.due ? `<span class="${isOverdueTask(t) ? 'late' : ''}">${esc(dueText(t.due, t.status === 'done'))}</span>` : ''}${t.project ? `<span class="pj">${esc(projName(t.project))}</span>` : ''}${t.priority === 'high' ? '<span class="pr">High</span>' : ''}</div>
@@ -821,10 +827,10 @@
       <select data-tf="project" aria-label="Project"><option value="">All projects</option>${all('project').map(p => `<option value="${p.id}" ${f.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <select data-tf="who" aria-label="Person"><option value="">Everyone</option>${people.map(p => `<option ${f.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <div class="ws-seg small"><button type="button" data-view="board" class="${ui.taskView === 'board' ? 'on' : ''}">Board</button><button type="button" data-view="list" class="${ui.taskView === 'list' ? 'on' : ''}">List</button></div>
-      <button type="button" class="ws-btn primary" data-new="task">Add task</button></div>`;
-    if (!all('task').length) return lede('Give every next step an owner and a due date.') + empty('Add your first task to keep work moving.', 'task', importHint);
+      ${addTask ? '<button type="button" class="ws-btn primary" data-new="task">Add task</button>' : ''}</div>`;
+    if (!all('task').length) return staff() ? lede('Tasks the owner gives you show here.') + '<p class="ws-muted">No tasks for you yet.</p>' : lede('Give every next step an owner and a due date.') + empty('Add your first task to keep work moving.', 'task', importHint);
     const body = ui.taskView === 'board'
-      ? `<div class="ws-board">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return `<section class="ws-col s-${k}" data-col="${k}"><header><span class="ws-dot"></span>${l}<b>${list.length}</b></header><div class="ws-col-list">${list.map(card).join('') || '<p class="ws-col-empty">Drop a task here</p>'}</div><button type="button" class="ws-add-in" data-new="task" data-preset='{"status":"${k}"}'>+ Add</button></section>`; }).join('')}</div>`
+      ? `<div class="ws-board">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return `<section class="ws-col s-${k}" data-col="${k}"><header><span class="ws-dot"></span>${l}<b>${list.length}</b></header><div class="ws-col-list">${list.map(card).join('') || '<p class="ws-col-empty">Drop a task here</p>'}</div>${addTask ? `<button type="button" class="ws-add-in" data-new="task" data-preset='{"status":"${k}"}'>+ Add</button>` : ''}</section>`; }).join('')}</div>`
       : `<div class="ws-list">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return list.length ? `<section class="ws-group s-${k}"><h3><span class="ws-dot"></span>${l} <b>${list.length}</b></h3>${list.map(card).join('')}</section>` : ''; }).join('') || '<p class="ws-muted">No tasks match your search.</p>'}</div>`;
     return lede('Keep work moving. Update each task as it progresses.') + tools + body;
   };
@@ -1001,7 +1007,7 @@
   };
   after.risks = main => main.querySelectorAll('[data-risk]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quickSave('risk', b.dataset.risk, { status: b.dataset.to, ...(b.dataset.to === 'triggered' ? { last_seen: today() } : {}) }, b.dataset.to === 'triggered' ? 'Marked as happening. Follow the next step.' : 'Risk updated.'); }));
 
-  const stratTabs = () => `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['facts', 'What Rodo knows'], ['plan', 'Your plan'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
+  const stratTabs = () => coreOnly() ? '' : `<div class="ws-seg" role="tablist">${[['decisions', 'Decisions'], ['facts', 'What Rodo knows'], ['plan', 'Your plan'], ['risks', 'Risks']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
   PAGES.plan = () => {
     const p = S.plan, ms = p.measures || [];
     return stratTabs() + lede('A clear way forward. Use your plan to guide tasks, responsibilities and the figures you choose to review.') + `
@@ -1496,18 +1502,23 @@
     const people = [...new Set([...all('member').flatMap(m => [m.name, m.role]), ...all('task').map(t => t.assignee)].filter(Boolean))];
     const cats = [...new Set([...all('bill').map(b => b.category), ...all('entry').map(e => e.category), 'Salaries', 'Rent', 'Materials', 'Software', 'Marketing', 'Transport', 'Cash sale'].filter(Boolean))];
     const data = rec ? (type === 'member' && roleOnly(rec) ? { ...rec, name: '' } : rec) : { ...preset };
+    // Staff (staff.js): on their own task only the status changes, and they delete only what their role may.
+    const statusOnly = !!(staff() && rec && type === 'task' && !(staff().edit || []).includes('task'));
+    const mayDelete = !staff() || type === 'reminder';
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><form class="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-sheet-title" novalidate>
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
       <div class="ws-sheet-body">${fieldsFor(type).map(f => fieldHtml(type, f, data)).join('')}
         ${type === 'invoice' && rec && wholesaleOn() && window.BLWholesale ? BLWholesale.invoiceExtra(rec) : ''}
-        <div class="ws-f wide ws-priv"><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
+        ${statusOnly ? '<p class="ws-small wide">You can change the status of your task. The owner changes the rest.</p>' : ''}<div class="ws-f wide ws-priv"${staff() ? ' hidden' : ''}><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
         ${paymentsHtml(type, rec)}
         <p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       ${[['customers', partyNames('customer')], ['suppliers', partyNames('supplier')], ['partys', [...partyNames('customer'), ...partyNames('supplier')]]].map(([k, list]) => `<datalist id="ws-${k}">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`).join('')}
-      <footer>${rec ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
+      <footer>${rec && mayDelete ? '<button type="button" class="ws-btn ghost danger" data-del>Delete</button>' : ''}<span class="sp"></span><button type="button" class="ws-btn ghost" data-close>Cancel</button><button type="submit" class="ws-btn primary">${rec ? 'Save' : 'Add'}</button></footer></form>`;
     sheet.hidden = false;
     const form = sheet.querySelector('form'), err = sheet.querySelector('.ws-err');
+    const locked = el => statusOnly && el.name !== 'status' && el.tagName !== 'BUTTON';
+    form.querySelectorAll('input,textarea,select').forEach(el => { if (locked(el)) el.disabled = true; });
     if (type === 'member' && rec && roleOnly(rec)) form.querySelector('[name=name]').placeholder = `Who is the ${rec.role.trim().toLowerCase()}? e.g. Aisha Khan`;
     const original = JSON.stringify([...new FormData(form)]);
     let saving = false;
@@ -1530,7 +1541,7 @@
     sheet.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', dismiss));
     const setPending = pending => {
       saving = pending; busy = pending; form.setAttribute('aria-busy', String(pending));
-      form.querySelectorAll('input,textarea,select,button').forEach(el => { el.disabled = pending; });
+      form.querySelectorAll('input,textarea,select,button').forEach(el => { el.disabled = pending || locked(el); });
       // Disabled fields leave the tab order; keep a visible focus target while saving.
       if (pending) { form.tabIndex = -1; form.focus({ preventScroll: true }); }
     };
@@ -1553,6 +1564,13 @@
     if (statusSel && paidOn) statusSel.addEventListener('change', () => { if (statusSel.value === 'paid' && !paidOn.value) paidOn.value = today(); });
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (busy) return;
+      if (statusOnly) {
+        err.hidden = true; setPending(true);
+        try { const res = await call(`/api/ws/r/task/${rec.id}`, { status: form.elements.status.value, ...(rec.revision !== undefined && { revision: rec.revision }) }); upsert(res.record); close(false); draw(); focusScope.restore(); ctx.toast('Saved.'); }
+        catch (x) { if (!x.quiet) { showError(x.message); if (x.status === 409) showConflict(); } }
+        finally { saving = false; busy = false; if (form.isConnected) setPending(false); }
+        return;
+      }
       const body = Object.fromEntries(new FormData(form));
       body.ai_private = form.elements.ai_private.checked;
       if (!rec && !body.ai_private) delete body.ai_private;
@@ -1626,6 +1644,8 @@
       ...(on.has('catalog') ? [['product', 'Product']] : []), ...(on.has('contracts') ? [['contract', 'Contract']] : []),
       ...(on.has('wholesale') && window.BLWholesale ? [['wh:invoice', 'Wholesale invoice (takes stock out)'], ['wh:receive', 'Receive stock from a supplier'], ['wh:upload', 'Bulk upload from Excel']] : [])];
     items.sort((a, b) => (b[0].startsWith('wh:') ? 1 : 0) - (a[0].startsWith('wh:') ? 1 : 0));
+    // A new workspace (coreOnly) has Team and Tasks built in; everything else is added in Rodo's modules.
+    if (coreOnly()) items.splice(0, items.length, ['task', 'Task'], ['member', 'Person']);
     sheet.innerHTML = `<div class="ws-scrim" data-close></div><div class="ws-sheet ws-menu" role="dialog" aria-modal="true" aria-label="Add something new"><header><h2>Add new</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header><div class="ws-sheet-body">${items.map(([t, l]) => `<button type="button" class="ws-menu-item" data-pick="${t}">${l}</button>`).join('')}</div></div>`;
     sheet.hidden = false;
     const close = () => { focusScope.release(); sheet.hidden = true; sheet.innerHTML = ''; };

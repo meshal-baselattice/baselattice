@@ -196,6 +196,7 @@ export function resolveAssignee(data, records, current = null) {
 }
 
 /* First setup: fill the workspace from the confirmed plan, so the owner starts with real work. */
+const OWNER_ROLE = /^(the\s+)?(business\s+)?(owner|founder)(\s*(\/|and|&)\s*(manager|founder|owner))?$/i;
 export function seedFromPilot(pilot, existing = []) {
   const at = stamp();
   const rec = (type, data, id) => ({ type, id, ...data, created_at: at, updated_at: at });
@@ -209,7 +210,9 @@ export function seedFromPilot(pilot, existing = []) {
   const seen = new Set();
   for (const r of pilot.roles || []) {
     const role = String(r.role || '').trim();
-    if (!role || seen.has(role.toLowerCase())) continue;
+    // The owner is the person using the workspace, not someone to add: an "Owner" row waiting for a name read as
+    // an extra member (a tester's report, 23 Dec 2026). Their tasks keep "Owner" as who does them.
+    if (!role || seen.has(role.toLowerCase()) || OWNER_ROLE.test(role)) continue;
     seen.add(role.toLowerCase());
     const old = existing.find(m => m.type === 'member' && (m.name === role || m.role === role));
     out.push(rec('member', { name: role, role, email: null, phone: null, notes: (r.responsibilities || '').slice(0, 1000) || null }, old?.id || `plan-role-${store.sha256(role.toLowerCase()).slice(0, 16)}`));

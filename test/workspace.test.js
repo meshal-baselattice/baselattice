@@ -111,7 +111,8 @@ test('setup fills the workspace from the confirmed plan', async () => {
   assert.equal(setup.body.profile.companyName, 'Acme Interiors');
   assert.equal(setup.body.profile.theme, 'light');
   const count = t => setup.body.records.filter(r => r.type === t).length;
-  assert.equal(count('member'), 2, 'one team member per plan role');
+  assert.equal(count('member'), 1, 'one team member per plan role, not the owner (the person using the workspace)');
+  assert.ok(!setup.body.records.some(r => r.type === 'member' && r.role === 'Owner'));
   assert.equal(count('task'), 2, 'one task per workflow step');
   assert.equal(count('risk'), 1, 'one risk per plan signal');
   assert.ok(setup.body.records.filter(r => r.type === 'task').every(t => t.source === 'plan'));
@@ -201,7 +202,7 @@ test('concurrent final setup uses stable IDs and never duplicates plan records',
   const results = await Promise.all(Array.from({ length: 8 }, () => f.pilot('/api/ws/setup', { companyName: 'One Business' })));
   assert.ok(results.every(r => r.status === 200), JSON.stringify(results.map(r => r.body)));
   const rows = (await f.pilot('/api/ws')).body.records;
-  assert.equal(rows.length, 6, 'one project, two roles, two tasks, one risk');
+  assert.equal(rows.length, 5, 'one project, one role (the owner is not a person to add), two tasks, one risk');
   assert.equal(new Set(rows.map(r => r.id)).size, rows.length);
   const pilot = (await f.pilot('/api/pilot')).body.pilot;
   assert.ok(pilot.actions.every(a => rows.some(r => r.id === a.taskId && r.planActionId === a.id)));
