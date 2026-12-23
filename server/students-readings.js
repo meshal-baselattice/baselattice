@@ -252,7 +252,107 @@ const AI_VIDEO_CASE_STUDY = `
 </table>
 `;
 
+const MODULES_BEGINNERS = `
+<p class="lead">In a BaseLattice workspace, almost everything the business keeps lives in <b>modules</b>. Rodo makes them for each business, with no code. This guide explains what a module is, how one is made, and how to use it, step by step.</p>
+
+<p><b>What you will learn:</b></p>
+<ul>
+  <li>What a module, a record and a field are</li>
+  <li>How Rodo makes modules: after the interview, and later from the chat</li>
+  <li>How to add, find, change and share records</li>
+  <li>How to change a module, by asking Rodo</li>
+  <li>What the owner can do and what a teammate can do</li>
+  <li>One short exercise for your area</li>
+</ul>
+<p class="note">As the workspace works in December 2026. Words in quotes are the words you see on the screen.</p>
+
+<h2 id="what">1. What a module is</h2>
+<p>Think of a module as a <b>notebook made for one job</b> in the business. A small sweets business might have a Buyers module, an Orders module and a Stock module. A tailoring shop might have Customers, Measurements and Deliveries instead. Every business gets different ones, because Rodo makes them from what the owner told him.</p>
+<table class="tbl">
+  <thead><tr><th>Word</th><th>What it means</th><th>Example (sweets business)</th></tr></thead>
+  <tbody>
+    <tr><td>Module</td><td>A notebook for one job</td><td>Orders</td></tr>
+    <tr><td>Record</td><td>One page in that notebook: one thing the business keeps</td><td>One order from Bake Land</td></tr>
+    <tr><td>Field</td><td>One line to fill in on that page</td><td>Buyer, date, items, amount</td></tr>
+  </tbody>
+</table>
+<p>Only <b>Team</b> and <b>Tasks</b> are built into every new workspace. Everything else is a module Rodo made.</p>
+
+<h2 id="made">2. How a module is made</h2>
+<p><b>At the start.</b> The owner does the onboarding interview with Rodo and talks about how the business works. When the interview ends, the workspace is created straight away, and Rodo starts making the modules he heard about. You see “Preparing your modules” while he works. There is no form to fill in and nothing to approve.</p>
+<p><b>Later, from the chat.</b> When the owner needs to keep something new, they tell Rodo in their own words, for example:</p>
+<ul>
+  <li>“I want to keep my buyers and what each one usually orders.”</li>
+  <li>“I need to track which orders are paid.”</li>
+</ul>
+<p>Rodo answers with a suggestion card. The owner taps <b>Add</b>, and the new module is ready in <b>Modules</b> in about a minute.</p>
+<p><b>When a module needs the team.</b> Most modules switch on at once. If one needs something the platform does not do yet, it shows “Review needed” and the team checks it first. Some can be tried first in “Test mode”, with sample records that never touch the real ones.</p>
+
+<h2 id="use">3. Using a module, step by step</h2>
+<ol>
+  <li><b>Open Modules.</b> You see a card for each module Rodo made. Use “Find a module” to search.</li>
+  <li><b>Open a module.</b> You see its records as a list. Use the search box at the top to find one.</li>
+  <li><b>Add a record.</b> Press the “New …” button (for example “New buyer”), fill in the fields and save. Some fields fill themselves: choose a buyer and their details come in; type quantities and the total works itself out. The figures come from the server, so they are the same on the web and on the iPhone.</li>
+  <li><b>Open a record.</b> Tap it to see all its fields. Change what you need and save.</li>
+  <li><b>Read its story.</b> Under the record is its <b>Story</b>: who added it, what changed, and notes. Write a note with “Add a note or paste a link…”.</li>
+  <li><b>Share it.</b> Some records, such as an order or a quote, can be shared as a PDF with “Share”.</li>
+  <li><b>Bring in old data.</b> The owner can import a list from Excel or CSV (up to 3 MB) instead of typing it, and undo the import if it went wrong.</li>
+</ol>
+
+<h2 id="change">4. Changing a module</h2>
+<p>A module is never fixed. On a module's details page, under “Change or add something”, the owner tells Rodo what to change and presses “Ask Rodo to change it”, for example:</p>
+<ul>
+  <li>“Add a field for the buyer’s WhatsApp number.”</li>
+  <li>“Make the delivery date required.”</li>
+</ul>
+<p>Rodo changes the module, and the records already in it are kept. Small changes go live straight away, and the owner can go back to the previous version. Bigger ones wait for the owner to preview them, and anything new is checked by the team first.</p>
+
+<h2 id="who">5. Owner and teammates</h2>
+<p>The owner can invite people from <b>Team</b>. What each one can do:</p>
+<table class="tbl">
+  <thead><tr><th>Action</th><th>Owner</th><th>Teammate</th></tr></thead>
+  <tbody>
+    <tr><td>See records in the modules</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Add and change records</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Change the status of their own tasks</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Delete records</td><td>Yes</td><td>No</td></tr>
+    <tr><td>Import a file</td><td>Yes</td><td>No</td></tr>
+    <tr><td>Chat with Rodo, make or change modules</td><td>Yes</td><td>No</td></tr>
+  </tbody>
+</table>
+<p class="note">Testing as a teammate? Open the teammate's invite link in a different browser or a private window. Joining in the owner's own browser signs the owner out.</p>
+
+<h2 id="try">6. Try it in your area</h2>
+<p><b>QA.</b> Make a test business with “Get my onboarding link” and do the interview. Then: (1) open Modules and check that each module fits what you told Rodo; (2) add, change and search records in one module; (3) ask Rodo in the chat for a new module and time how long it takes to appear; (4) ask Rodo to add one field; (5) invite a teammate and check the table above is true. Log anything that does not match as a bug, with steps.</p>
+<p><b>Content.</b> Pick one module from a test business (ask a QA teammate or the team to show you one). Write a 30-second Reel script that shows a business owner asking Rodo for it and using it the next day. Use the real words on the screen.</p>
+<p><b>Tech.</b> Watch “Tech lesson 6: Understand how Rodo builds a module”. Then explain in your notes, in three sentences, why adding a module needs no code and no deploy: the module is data that one renderer draws.</p>
+
+<h2 id="glossary">Glossary</h2>
+<table class="tbl">
+  <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Module</td><td>A list Rodo makes for one job in the business, such as Buyers or Orders</td></tr>
+    <tr><td>Record</td><td>One entry in a module, such as one buyer or one order</td></tr>
+    <tr><td>Field</td><td>One piece of information on a record, such as a phone number or a date</td></tr>
+    <tr><td>Story</td><td>A record's history: who added it, what changed, and notes</td></tr>
+    <tr><td>Import</td><td>Bringing many records in at once from an Excel or CSV file</td></tr>
+    <tr><td>Test mode</td><td>Trying a module with sample records that do not touch real ones</td></tr>
+    <tr><td>Review needed</td><td>The team checks a module before it switches on</td></tr>
+    <tr><td>Teammate</td><td>A person the owner invited from Team; adds and changes records</td></tr>
+  </tbody>
+</table>
+`;
+
 export const READINGS = [
+  {
+    id: 'modules-for-beginners',
+    title: 'Modules for beginners: how a BaseLattice workspace works',
+    short: 'Modules',
+    summary: 'What a module, a record and a field are, how Rodo makes modules from the interview and the chat, how to add, find, change and share records, who can do what, and one exercise for your area.',
+    minutes: 8,
+    published: '2026-12-23',
+    html: MODULES_BEGINNERS,
+  },
   {
     id: 'ai-video-apis-case-study',
     title: 'AI video APIs for digital marketing: a case study',
