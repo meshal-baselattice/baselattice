@@ -40,8 +40,14 @@ const boot = () => (ready ||= (async () => {
   throw err;
 }));
 
+/* The front door (core template.yaml) shows its "page not found" for any 403, for the site's missing files,
+   and that hid every "only the owner can…" message from the pages and the apps ("We could not save that").
+   So a refusal leaves the API as 422, with the same message in its body; local servers and tests keep 403. */
+export const frontDoorStatus = status => (status === 403 ? 422 : status);
+
 export async function api(event, context) {
   const res = await (await boot()).http(event, context);
+  res.statusCode = frontDoorStatus(res.statusCode);
   // A single cookie comes back as a plain header; HTTP API expects every cookie in "cookies".
   const one = res.headers?.['set-cookie'];
   if (one) { res.cookies = [...(res.cookies || []), one]; delete res.headers['set-cookie']; }
