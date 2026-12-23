@@ -1886,7 +1886,36 @@ ${part === 'all' ? `<div class="ws-f"><label for="pf-pcur">Suppliers bill you in
     }
     go();
     watchReminders();
+    watchVersion();
     // Import help and password setup remain in Settings; do not interrupt the first useful task.
+  }
+  /* A new version of the pilot (a deploy) reaches pages that are already open: every minute, and when the tab is
+     shown again, the page asks which version is live. It reloads by itself when nothing would be lost (no form,
+     sheet or dialog open, nothing typed); otherwise a bar offers Refresh. Without this a tab opened before a fix
+     kept the old code, and a teammate still could not add (23 Dec 2026). As in the students portal. */
+  let versionWatched = false;
+  function watchVersion() {
+    if (versionWatched) return;
+    versionWatched = true;
+    let shipped = null;
+    const version = () => fetch('/deployed/pilot.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(v => v?.at || null).catch(() => null);
+    version().then(v => { shipped = v; });
+    const nothingToLose = () => !busy && !document.querySelector('[aria-modal="true"], .mf-recpage')
+      && !/^(input|textarea|select)$/i.test(document.activeElement?.tagName || '')
+      && ![...document.querySelectorAll('textarea, input[type=text], input:not([type])')].some(el => el.value.trim() && !el.disabled && !el.readOnly);
+    const offerRefresh = () => {
+      if (document.getElementById('ws-new-version')) return;
+      document.body.insertAdjacentHTML('beforeend', '<div class="ws-new-version" id="ws-new-version" role="status"><span>A new version of your workspace is ready.</span><button type="button" class="ws-btn small primary">Refresh</button></div>');
+      document.querySelector('#ws-new-version button').addEventListener('click', () => location.reload());
+    };
+    const check = async () => {
+      if (!shipped || document.hidden) return;
+      const live = await version();
+      if (!live || live === shipped) return;
+      if (nothingToLose()) location.reload(); else offerRefresh();
+    };
+    setInterval(check, 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }
   window.BLWorkspace = { start, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
 })();

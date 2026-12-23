@@ -1191,3 +1191,6 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws .ws-ai-preview-b { max-height: calc(min(80dvh, 720px) - 72px); overflow: auto; padding: 12px 16px 16px; }
 .ws .ws-ai-preview-b img { display: block; max-width: 100%; margin: 0 auto; border-radius: 12px; }
 .ws .ws-ai-preview .ws-table th, .ws .ws-ai-preview .ws-table td { white-space: nowrap; }
+
+/* A new version is live and the page could not reload by itself (something open or typed). */
+.ws-new-version { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10000; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--ink, #111); color: var(--bg, #fff); box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100vw - 32px); }
