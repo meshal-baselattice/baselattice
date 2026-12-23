@@ -177,7 +177,10 @@ export async function runToolConversation({ messages, tools, executeTool, reques
   if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('Rodo lookup settings are not valid.');
   const names = new Set(tools.map(t => t.name));
   const transcript = [...messages], seen = new Set();
-  let rounds = 0, totalTools = 0, resultChars = 0, lookupFailed = false, verifiedRead = false;
+  let rounds = 0, totalTools = 0, resultChars = 0, verifiedRead = false;
+  // Lookups that failed and were not tried again successfully. A failed lookup tells Rodo why (the tool's own
+  // words), so he can correct it in the next round; only a failure he did not recover from limits the answer.
+  const failed = new Set(); let anyFailed = false;
   // Current 5.5 models reject forced `any`/`tool` selection (Claude API primer:
   // https://platform.claude.com/docs/en/claude_api_primer). Perform the
   // authenticated summary read ourselves, then give the provider its actual
@@ -216,21 +219,27 @@ export async function runToolConversation({ messages, tools, executeTool, reques
           if (content.length > 24000 || resultChars + content.length > 80000) throw new Error('Lookup output exceeds limit');
           resultChars += content.length;
           verifiedRead = true;
+          failed.delete(call.name);
           results.push({ type: 'tool_result', tool_use_id: call.id, content });
-        } catch {
-          lookupFailed = true;
-          results.push({ type: 'tool_result', tool_use_id: call.id, is_error: true, content: 'This lookup could not be verified. Use valid filters and a smaller page. Do not claim a change was made.' });
+        } catch (err) {
+          failed.add(call.name); anyFailed = true;
+          const why = err?.name === 'RodoToolError' && err.message ? `${String(err.message).slice(0, 300)} ` : '';
+          results.push({ type: 'tool_result', tool_use_id: call.id, is_error: true, content: `${why}This lookup could not be verified. Use valid filters and a smaller page. Do not claim a change was made.` });
         }
       }
       transcript.push({ role: 'assistant', content: response.content }, { role: 'user', content: results });
       rounds++;
       continue;
     }
-    if ((!verifiedRead && !lookupFailed) || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
+    const lookupFailed = failed.size > 0;
+    if ((!verifiedRead && !anyFailed) || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
     let out;
     try { out = JSON.parse(response.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch { throw new Error('Rodo returned an unreadable answer.'); }
     if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('Rodo returned an invalid answer.');
-    if (lookupFailed) return { ...out, message: 'I couldn’t verify all the records needed for that request. Please narrow the task or project name and try again. No changes were made.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    // A failed lookup never leads to a suggestion. An answer without suggestions (an explanation) is kept,
+    // with a note that something could not be checked, instead of being lost.
+    if (lookupFailed && out.actions.length) return { ...out, message: 'I couldn’t verify all the records needed for that, so I haven’t suggested any change. Please try again, or tell me which list or record you mean.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    if (lookupFailed) return { ...out, message: `${out.message.trim()}\n\nI couldn’t check everything I looked for, so some of this may be incomplete.`, ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
     return out;
   }
 }

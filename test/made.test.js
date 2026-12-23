@@ -516,6 +516,26 @@ test('many items on one record: lines with their own copies and formulas, added 
   assert.equal(rec.values.items[1].price, 700);
 });
 
+test('an empty value is not known yet: never shown as 0 in a worked-out figure', async () => {
+  const { deriveValues } = await import('../server/made.js');
+  const day = { fields: [
+    { key: 'people', type: 'number' },
+    { key: 'items', type: 'lines', columns: [{ key: 'to_buy', type: 'number', formula: 'per_person * people' }, { key: 'per_person', type: 'number' }, { key: 'rate', type: 'money' }, { key: 'paid', type: 'money' },
+      { key: 'quoted', type: 'money', formula: 'to_buy * rate' }, { key: 'real', type: 'money', formula: 'to_buy * paid' }] },
+    { key: 'quoted_total', type: 'money', formula: 'sum(items.quoted)' }, { key: 'real_total', type: 'money', formula: 'sum(items.real)' },
+    { key: 'gap', type: 'money', formula: 'real_total - quoted_total' }] };
+  const rows = [{ per_person: 0.15, rate: 9 }, { per_person: 0.25, rate: 22 }];
+  let v = deriveValues(day, { people: 200, items: rows }, []);
+  assert.equal(v.items[0].quoted, 270); assert.equal(v.items[0].real, null, 'rate paid not typed: no real cost yet');
+  assert.equal(v.quoted_total, 1370); assert.equal(v.real_total, null); assert.equal(v.gap, null, 'no real cost yet: no gap');
+  v = deriveValues(day, { people: 200, items: [{ ...rows[0], paid: 10 }, rows[1]] }, []);
+  assert.equal(v.real_total, 300, 'only the rows with a value are added up'); assert.equal(v.gap, -1070);
+  const inv = { fields: [{ key: 'subtotal', type: 'money' }, { key: 'pct', type: 'number' }, { key: 'off', type: 'money', formula: 'subtotal * pct / 100' }, { key: 'adults', type: 'number' }, { key: 'kids', type: 'number' },
+    { key: 'total', type: 'money', formula: 'subtotal - off' }, { key: 'heads', type: 'number', formula: 'adults + kids' }, { key: 'owed', type: 'money', formula: 'total - paid' }, { key: 'paid', type: 'money' }] };
+  v = deriveValues(inv, { subtotal: 500, kids: 3 }, []);
+  assert.equal(v.off, null); assert.equal(v.total, 500, 'no discount takes nothing away'); assert.equal(v.heads, 3, 'an empty part adds nothing'); assert.equal(v.owed, 500);
+});
+
 test('files go back to API Gateway as bytes', async () => {
   process.env.SKIP_SSM = '1';
   const { binaryReply } = await import('../server/lambda.js');
@@ -774,4 +794,20 @@ test('the same items on every record: a new one starts with them all, and a row 
   const rec = ok(await p('/api/ws/made/r', { app: 'shopping', entity: 'list', values: { people: 40, items: [] } })).record;
   assert.equal(rec.values.items.length, 2, 'saved with no rows (an older app): every ingredient');
   assert.equal(rec.values.total, 354);
+});
+
+test('a card the owner just agreed in chat is what Rodo builds: its details, not only its title', async () => {
+  const { justAgreed } = await import('../server/made.js');
+  const t = new Date('2026-12-22T10:00:00Z').getTime(), at = m => new Date(t - m * 60e3).toISOString();
+  const agreed = [
+    { id: 'r1', kind: 'module', title: 'Customers', details: 'Everyone who orders.', created_at: at(300) },
+    { id: 'r2', kind: 'module', title: 'Shopping list', details: 'A list of all items bought, with quantity and price.', created_at: at(2) },
+    { id: 'r3', kind: 'module', title: 'Shopping list', details: 'An older card with the same name.', created_at: at(900) },
+  ];
+  assert.equal(justAgreed(agreed, 'Build what I just agreed: Make Shopping list module', t)?.id, 'r2', 'the newest card the summary names');
+  assert.equal(justAgreed(agreed, 'Build what I just agreed: Make customers module', t)?.id, 'r1', 'named, even when older');
+  assert.equal(justAgreed(agreed, 'Build what I just agreed: Everything I buy for each cooking day', t)?.id, 'r2', 'not named: the one agreed in the last minutes');
+  assert.equal(justAgreed(agreed.slice(0, 1), 'Build what I just agreed: Everything I buy', t), null, 'nothing new and nothing named: no card');
+  assert.equal(justAgreed(agreed, 'add a delivery date to orders', t), null, 'a request typed in Modules is not a card');
+  assert.equal(justAgreed(agreed, '', t), null);
 });

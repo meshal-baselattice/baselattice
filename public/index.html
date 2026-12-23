@@ -5,8 +5,8 @@
 <script src="assets/text.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>BaseLattice: Rodo, an AI that works alongside your business</title>
-  <meta name="description" content="BaseLattice is a young AI company. Its first product, Rodo, works alongside small and medium businesses and helps them grow: talk through decisions, get a draft plan and organise who does what. You approve every change. Free early access.">
+  <title>BaseLattice: Rodo makes your business system from one conversation</title>
+  <meta name="description" content="BaseLattice is a young AI company. Its first product, Rodo, makes a system for your small business from one conversation: orders, stock, customers, bookings, team and tasks. No code, nothing to set up. Free early access.">
   <meta property="og:site_name" content="BaseLattice">
   <meta property="og:locale" content="en_GB">
   <meta property="og:image" content="https://baselattice.com/assets/og-image-b.jpg">
@@ -24,6 +24,9 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/bl-b-favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="assets/bl-b-favicon-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="assets/bl-b-icon-96.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="assets/bl-b-icon-192.png" sizes="192x192" type="image/png">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="assets/bl-b-icon-180.png">
   <link rel="preload" href="assets/bl-wordmark.webp" as="image">
   <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -37,6 +40,7 @@
 <link rel="stylesheet" href="assets/home-themes.css">
 <link rel="stylesheet" href="assets/home-biz.css">
 <script src="assets/magic-round.js" defer></script>
+<script src="assets/studio-reveal.js" defer></script>
 <script src="assets/home-intro.js" defer></script>
 <script type="application/ld+json">
 {
@@ -74,13 +78,14 @@
     "@id": "https://baselattice.com/#org"
    },
    "isAccessibleForFree": true,
-   "description": "An AI business companion for founders and small-business owners. Talk through decisions, draft a business plan, and organise tasks, responsibilities and dates in one workspace. You review and approve every suggested change. Free during early access, by invitation.",
+   "description": "A business system that sets itself up. Describe your business to Rodo in one conversation and your workspace is made straight away: Team and Tasks, plus the lists and forms the business needs, such as orders, stock, customers, bookings or quotes. New lists are made at once when you ask in the chat. No code. Free during early access, by invitation.",
    "featureList": [
-    "Talk through business decisions with an AI companion",
-    "Draft a business plan from a conversation",
-    "Organise tasks, responsibilities and dates",
-    "Keep track of priorities, commitments and risks in a workspace",
-    "Review and approve every suggested change"
+    "A business workspace made from one conversation, with no code",
+    "Lists and forms shaped around the business, such as orders, stock, customers and bookings",
+    "New lists and changes made at once by asking in the chat",
+    "Totals and figures worked out by the system, not guessed by the AI",
+    "Team invites, roles and tasks",
+    "Records shared as PDFs"
    ]
   },
   {
@@ -100,7 +105,7 @@
      "name": "Is BaseLattice free?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Your plan and workspace are free during early access, with no payment details required. Free access is not guaranteed after early access. We’ll explain any future pricing separately. Read the early-access terms."
+      "text": "Your workspace is free during early access, with no payment details required. Free access is not guaranteed after early access. We’ll explain any future pricing separately. Read the early-access terms."
      }
     },
     {
@@ -108,7 +113,7 @@
      "name": "Who is it for?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Founders and small-business owners who want an ongoing business companion to help with decisions, responsibilities and everyday work."
+      "text": "Small businesses that have outgrown notebooks, chats and spreadsheets: shops and online sellers, wholesalers, restaurants and caterers, and service businesses."
      }
     },
     {
@@ -116,7 +121,7 @@
      "name": "Will it replace my current systems?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "You can keep using your existing tools. Rodo helps you think through decisions and organise work in your BaseLattice workspace. It does not automatically connect to your accounting tools, CRM, email or messages."
+      "text": "It can replace notebooks and spreadsheets for orders, stock, customers and tasks. Keep your accounting tool, till and online shop: BaseLattice does not connect to them, or to your email or messages, by itself."
      }
     },
     {
@@ -132,7 +137,7 @@
      "name": "What does Rodo do?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Rodo helps you think through decisions, draft a business plan and organise tasks and responsibilities. It uses the information you save to help you review what needs attention and suggests changes for you to approve. Your conversation is saved. Rodo uses AI, so check its suggestions for mistakes or missing details before you apply them."
+      "text": "Rodo asks about your business in one conversation and makes your workspace: the lists and forms you need, with Team and Tasks. Later, ask in the chat for a new list or a change and Rodo makes it at once. Totals are worked out by the system, not by the AI. Rodo uses AI, so check what it makes."
      }
     },
     {
@@ -140,7 +145,7 @@
      "name": "Can my team sign in?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "There’s one owner login in this version. Adding people or responsibilities doesn’t give them access. You can share your approved plan."
+      "text": "Yes. You can invite teammates and give each one a role. They see the tasks given to them."
      }
     },
     {
@@ -163,18 +168,18 @@
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"></a>
-    <nav class="desktop-nav" aria-label="Main navigation"><a href="#who">Who we are</a><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/pilot">Sign in</a></nav>
+    <nav class="desktop-nav" aria-label="Main navigation"><a href="#who">Who we are</a><a href="#products">Products</a><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/pilot">Sign in</a></nav>
     <div class="header-actions"><a class="invite-link" href="/start?invite=1">I have a code</a><a class="btn header-cta" href="/start">Request free access</a><button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation"><span></span><span></span></button></div>
   </div>
-  <nav class="mobile-nav shell" id="mobile-nav" aria-label="Mobile navigation" hidden><div class="mn-top"><button class="mn-close" type="button" aria-label="Close navigation"><span></span><span></span></button><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"></a></div><a href="#who">Who we are</a><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/sample">Sample plans</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a><div class="mn-foot"><p>Questions? Write to us.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span>© 2026 BaseLattice</span></div></nav>
+  <nav class="mobile-nav shell" id="mobile-nav" aria-label="Mobile navigation" hidden><div class="mn-top"><button class="mn-close" type="button" aria-label="Close navigation"><span></span><span></span></button><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"></a></div><a href="#who">Who we are</a><a href="#products">Products</a><a href="#how">How it works</a><a href="#faq">Questions</a><a href="/about">About us</a><a href="/sample">Sample plans</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a><div class="mn-foot"><p>Questions? Write to us.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span>© 2026 BaseLattice</span></div></nav>
 </header>
   <section class="bz-hero shell" id="top" tabindex="-1" aria-labelledby="hero-title">
     <div class="bz-hero-copy">
       <p class="bz-eyebrow"><span class="bz-dot" aria-hidden="true"></span>Rodo by BaseLattice · Early access</p>
-      <h1 id="hero-title">An AI that works alongside your business, and helps it grow.</h1>
-      <p class="bz-lead">Rodo is the first product from BaseLattice, a young AI company. Talk through your business, get a draft plan and keep track of the work, all in one place. You approve every change.</p>
+      <h1 id="hero-title">Describe your business. Rodo makes the system for it.</h1>
+      <p class="bz-lead">Rodo is the first product from BaseLattice, a young AI company. One conversation, and your workspace is ready: the lists and forms your business needs, plus your team and tasks. No code and nothing to set up.</p>
       <div class="hero2-actions bz-actions"><a class="btn primary-cta" href="/start">Request early access</a><a class="bz-ghost" href="#how">See how it works</a></div>
-      <ul class="bz-trust"><li>Free during early access</li><li>No payment details</li><li>You approve every change</li></ul>
+      <ul class="bz-trust"><li>Free during early access</li><li>No payment details</li><li>No code</li></ul>
     </div>
     <figure class="bz-hero-rodo">
       <div class="bz-round magic-round" id="hero-round" role="img" aria-label="Rodo, shown as a turning ring of dots"></div>
@@ -198,76 +203,100 @@
     </ul>
   </div></section>
 
+  <section class="bz-section shell bz-products" id="products" aria-labelledby="products-title">
+    <header class="bz-head"><p class="bz-kicker">Our products</p><h2 id="products-title">Two ways Rodo works for your business.</h2><p>Both are in early access. Request a place and we’ll email you a code.</p></header>
+    <ul class="bz-prod-grid">
+      <li class="bz-prod">
+        <div class="bz-prod-art bz-prod-art-rodo"><span class="bz-prod-round magic-round" aria-hidden="true"></span></div>
+        <div class="bz-prod-body">
+          <p class="bz-prod-tag">Early access</p>
+          <h3>Rodo</h3>
+          <p>Your business system, made in one conversation. Lists, forms, your team and tasks, shaped around how you work.</p>
+          <div class="bz-prod-actions"><a class="btn primary-cta" href="/start">Request early access</a><a class="bz-prod-link" href="#how">How it works <span aria-hidden="true">→</span></a></div>
+        </div>
+      </li>
+      <li class="bz-prod">
+        <div class="bz-prod-art bz-prod-art-studio"><div class="studio-reveal" data-src="assets/product-rodo-studio.webp" role="img" aria-label="Rodo Studio making an ad picture of an oud perfume bottle, dot by dot"></div><span class="bz-prod-new">New</span></div>
+        <div class="bz-prod-body">
+          <p class="bz-prod-tag">Early access</p>
+          <h3>Rodo Studio</h3>
+          <p>Your own creative team. Ad ideas, scripts and storyboards made for your business, and you approve the price before anything is spent.</p>
+          <div class="bz-prod-actions"><a class="btn primary-cta" href="https://ai.baselattice.com/">Visit Rodo Studio</a><a class="bz-prod-link" href="https://ai.baselattice.com/early-access">Request early access <span aria-hidden="true">→</span></a></div>
+        </div>
+      </li>
+    </ul>
+  </section>
+
   <section class="bz-section shell" id="benefits" aria-labelledby="benefits-title">
-    <header class="bz-head"><p class="bz-kicker">What Rodo helps with</p><h2 id="benefits-title">Support for the decisions and work ahead.</h2><p>Talk through your goals, organise the work and come back to Rodo as things change.</p></header>
+    <header class="bz-head"><p class="bz-kicker">What Rodo does</p><h2 id="benefits-title">A system shaped around how you work.</h2><p>Not the fixed boxes of a big system: only what your business needs, and more whenever you ask.</p></header>
     <ul class="bz-cards">
-      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M5 12H3M21 12h-2"/><path d="M8 12h8M14 9l3 3-3 3"/></svg></span><h3>Work through a decision</h3><p>Talk through what’s happening, compare your options and choose your next step.</p></li>
-      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h4"/></svg></span><h3>Organise who does what</h3><p>Turn your priorities into tasks, responsibilities and dates you can review.</p></li>
-      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="m7 14 4-4 3 3 5-6"/></svg></span><h3>Keep track as things change</h3><p>Review what needs attention in your saved business information and decide what to do next.</p></li>
+      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M5 12H3M21 12h-2"/><path d="M8 12h8M14 9l3 3-3 3"/></svg></span><h3>Lists and forms, made for you</h3><p>Orders, stock, customers, bookings or quotes, with the fields you use. Totals are worked out for you.</p></li>
+      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h4"/></svg></span><h3>Your team and tasks</h3><p>Invite teammates, give each one a role and see who does what and by when.</p></li>
+      <li><span class="bz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="m7 14 4-4 3 3 5-6"/></svg></span><h3>Ask for more any time</h3><p>Need a new list or form? Ask Rodo in the chat and it is made at once. Nothing to install.</p></li>
     </ul>
   </section>
 
   <section class="bz-band" id="how" aria-labelledby="how-title"><div class="shell bz-section">
-    <header class="bz-head"><p class="bz-kicker">How it works</p><h2 id="how-title">From a conversation to a plan you can run.</h2><p>Start with a conversation, review your plan and keep working through what comes next.</p></header>
+    <header class="bz-head"><p class="bz-kicker">How it works</p><h2 id="how-title">From one conversation to a working system.</h2><p>No setup forms, no plan to approve and no second interview.</p></header>
     <div class="bz-how">
       <ol class="bz-steps">
         <li><button class="bz-step" type="button" aria-pressed="true" data-mood="curious" data-say="Tell me how your business works."><span class="bz-n">1</span><span><strong>Talk through your business</strong><span>Tell Rodo what your business does, how work gets done and what you want to achieve. Use your own words and real examples.</span></span></button></li>
-        <li><button class="bz-step" type="button" aria-pressed="false" data-mood="thinking" data-then="idea" data-say="Here’s a draft plan for you to check."><span class="bz-n">2</span><span><strong>Check your draft plan</strong><span>Review the priorities, risks, actions and who will do what. Correct mistakes and ask for changes before you approve it.</span></span></button></li>
-        <li><button class="bz-step" type="button" aria-pressed="false" data-mood="happy" data-act="nod" data-say="Saved. I’ll help you keep track."><span class="bz-n">3</span><span><strong>Keep working with Rodo</strong><span>Track tasks, responsibilities, commitments and risks in your workspace. Review Rodo’s suggested changes before saving them.</span></span></button></li>
+        <li><button class="bz-step" type="button" aria-pressed="false" data-mood="thinking" data-then="idea" data-say="Your workspace is ready."><span class="bz-n">2</span><span><strong>Your workspace is ready</strong><span>Rodo makes your lists and forms straight away, for example Orders, Stock and Customers, with Team and Tasks built in.</span></span></button></li>
+        <li><button class="bz-step" type="button" aria-pressed="false" data-mood="happy" data-act="nod" data-say="Done. What else do you need?"><span class="bz-n">3</span><span><strong>Ask Rodo for more</strong><span>Add a list, change a form or ask a question in the chat. Rodo makes the change at once.</span></span></button></li>
       </ol>
       <figure class="bz-how-rodo" aria-hidden="true">
         <p class="bz-bubble" id="how-bubble"></p>
         <div class="bz-round magic-round" id="how-round"></div>
       </figure>
     </div>
-    <p class="bz-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>You decide what to do. Rodo can make mistakes or miss important details.</p>
+    <p class="bz-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Check what Rodo makes. It uses AI and can make mistakes or miss details.</p>
   </div></section>
 
   <section class="bz-section shell" id="examples" aria-labelledby="examples-title">
-    <header class="bz-head"><p class="bz-kicker">Examples</p><h2 id="examples-title">How a conversation turns into next steps.</h2><p>Two made-up examples, not customer results. You check the details and decide.</p></header>
+    <header class="bz-head"><p class="bz-kicker">Examples</p><h2 id="examples-title">What one conversation can make.</h2><p>Two made-up examples, not customer results.</p></header>
     <div class="bz-examples">
       <article class="bz-example" aria-labelledby="ex1-title">
-        <header><span class="bz-ex-round magic-round" aria-hidden="true"></span><div><h3 id="ex1-title">A customer is paying late</h3><span>Example · with Rodo</span></div></header>
+        <header><span class="bz-ex-round magic-round" aria-hidden="true"></span><div><h3 id="ex1-title">A perfume seller</h3><span>Example · with Rodo</span></div></header>
         <ol>
-          <li><span>What changed</span><p>A customer is paying late and has asked for more work.</p></li>
-          <li><span>Options</span><ul class="bz-chips"><li>Keep working as before</li><li>Agree a payment date in writing</li><li>Wait before accepting more work</li></ul></li>
-          <li><span>Next step and backup plan</span><p>Agree a payment date in writing. If payment doesn’t arrive by then, reconsider taking on more work.</p></li>
+          <li><span>In your words</span><p>“I sell perfume on WhatsApp and at a boutique, with stock in two cities.”</p></li>
+          <li><span>What Rodo makes</span><ul class="bz-chips"><li>Orders</li><li>Stock in each place</li><li>Customers</li><li>Free samples</li></ul></li>
+          <li><span>Later, in the chat</span><p>“Add a list for swaps.” It is made at once, and any order can be shared as a PDF. <a href="/for-shops">More for shops</a></p></li>
         </ol>
       </article>
       <article class="bz-example" aria-labelledby="ex2-title">
-        <header><span class="bz-ex-round magic-round" aria-hidden="true"></span><div><h3 id="ex2-title">Launching a new service</h3><span>Example · with Rodo</span></div></header>
+        <header><span class="bz-ex-round magic-round" aria-hidden="true"></span><div><h3 id="ex2-title">A caterer</h3><span>Example · with Rodo</span></div></header>
         <ol>
-          <li><span>Your goal</span><p>“We want to launch a new service next month. Help me organise what needs to happen.”</p></li>
-          <li><span>A draft to review</span><p>Rodo helps you break the launch into tasks, suggest who does what and set dates.</p></li>
-          <li><span>Keep moving</span><p>Save the steps you approve. Return to your workspace to review progress and talk through what changes.</p></li>
+          <li><span>In your words</span><p>“We cater events for 20 to 200 people and buy from three suppliers.”</p></li>
+          <li><span>What Rodo makes</span><ul class="bz-chips"><li>Catering orders</li><li>Shopping list</li><li>Suppliers</li></ul></li>
+          <li><span>On the day</span><p>The shopping list is worked out from the number of guests, and the team sees its prep tasks. <a href="/for-restaurants">More for restaurants</a></p></li>
         </ol>
       </article>
     </div>
   </section>
 
   <section class="shell bz-section bz-sample" id="about" aria-labelledby="about-title">
-    <div><p class="bz-kicker">Sample plans</p><h2 id="about-title">See what your plan could look like.</h2><p>Your plan is a starting point for the work ahead. Browse sample plans before you request access.</p></div>
-    <a class="bz-ghost" href="/sample">See sample plans <span aria-hidden="true">→</span></a>
+    <div><p class="bz-kicker">For your kind of business</p><h2 id="about-title">See what Rodo makes for businesses like yours.</h2><p><a href="/for-shops">Shops and online sellers</a> · <a href="/for-wholesale">Wholesalers</a> · <a href="/for-restaurants">Restaurants and caterers</a> · <a href="/for-services">Service businesses</a></p></div>
+    <a class="bz-ghost" href="/compare">Compare with other tools <span aria-hidden="true">→</span></a>
   </section>
   <section class="section-space shell questions-section" id="faq" aria-labelledby="faq-title">
-    <div class="questions-intro"><h2 id="faq-title">Before you start</h2><p>We review access requests. Rodo uses AI, so check its suggestions against what you know about your business.</p>
+    <div class="questions-intro"><h2 id="faq-title">Before you start</h2><p>We review access requests. Rodo uses AI, so check what it makes against what you know about your business.</p>
       <div class="privacy-note"><svg width="22" height="26" viewBox="0 0 24 28" fill="none" aria-hidden="true"><path d="M5 3h10l4 4v18H5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 12h7M9 16h7M9 20h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><div><strong>How your information is handled</strong><p>Your conversations are saved. Read how BaseLattice and its service providers handle your information.</p><a href="/privacy">Read the privacy notice</a></div></div>
     </div>
     <div class="owner-faq">
       <details><summary>How do I get access?</summary><p>Request access with your name, email, business name and business type. We’ll review your request and email you an invitation code if approved. Use the code to get started with Rodo.</p></details>
-      <details><summary>Is BaseLattice free?</summary><p>Your plan and workspace are free during early access, with no payment details required. Free access is not guaranteed after early access. We’ll explain any future pricing separately. <a href="/terms">Read the early-access terms</a>.</p></details>
-      <details><summary>Who is it for?</summary><p>Founders and small-business owners who want an ongoing business companion to help with decisions, responsibilities and everyday work.</p></details>
-      <details><summary>Will it replace my current systems?</summary><p>You can keep using your existing tools. Rodo helps you think through decisions and organise work in your BaseLattice workspace. It does not automatically connect to your accounting tools, CRM, email or messages.</p></details>
+      <details><summary>Is BaseLattice free?</summary><p>Your workspace is free during early access, with no payment details required. Free access is not guaranteed after early access. We’ll explain any future pricing separately. <a href="/terms">Read the early-access terms</a>.</p></details>
+      <details><summary>Who is it for?</summary><p>Small businesses that have outgrown notebooks, chats and spreadsheets: <a href="/for-shops">shops and online sellers</a>, <a href="/for-wholesale">wholesalers</a>, <a href="/for-restaurants">restaurants and caterers</a>, and <a href="/for-services">service businesses</a>.</p></details>
+      <details><summary>Will it replace my current systems?</summary><p>It can replace notebooks and spreadsheets for orders, stock, customers and tasks. Keep your accounting tool, till and online shop: BaseLattice does not connect to them, or to your email or messages, by itself. <a href="/compare">See how it compares</a>.</p></details>
       <details><summary>What should I prepare?</summary><p>Bring a short description of your business, what you want to achieve and a few examples of what’s working or getting in the way. Rough figures are fine. Use roles instead of customer or staff names. The answers you send are saved so you can return later.</p></details>
-      <details><summary>What does Rodo do?</summary><p>Rodo helps you think through decisions, draft a business plan and organise tasks and responsibilities. It uses the information you save to help you review what needs attention and suggests changes for you to approve. Your conversation is saved. Rodo uses AI, so check its suggestions for mistakes or missing details before you apply them.</p></details>
-      <details><summary>Can my team sign in?</summary><p>There’s one owner login in this version. Adding people or responsibilities doesn’t give them access. You can share your approved plan.</p></details>
+      <details><summary>What does Rodo do?</summary><p>Rodo asks about your business in one conversation and makes your workspace: the lists and forms you need, with Team and Tasks. Later, ask in the chat for a new list or a change and Rodo makes it at once. Totals are worked out by the system, not by the AI. Your conversation is saved. Rodo uses AI, so check what it makes.</p></details>
+      <details><summary>Can my team sign in?</summary><p>Yes. You can invite teammates and give each one a role. They see the tasks given to them.</p></details>
       <details><summary>How is my business information handled?</summary><p>BaseLattice saves your conversations and workspace records. Hosting and AI providers process information needed to run the service. <a href="/privacy">Read the privacy notice</a> for details about who can access your information, downloads, deletion and records that may be kept.</p></details>
       <details id="offers"><summary>Can I ask for human support?</summary><p>Yes. You can ask about guided support for your business. We’ll agree whether we can help, what’s included, timing and any cost before support begins. Requesting early access doesn’t book support. <a href="/start?offer=pilot">Ask about guided support</a>.</p></details>
     </div>
   </section>
   <section class="bz-closing"><div class="shell bz-closing-inner"><div><h2>Take the next step with Rodo.</h2><p>Request free early access. If approved, we’ll email you a code to get started. No payment details needed.</p></div><div class="bz-closing-actions"><a class="btn bz-btn-light" href="/start">Request early access</a><a href="/terms">Early-access terms <span aria-hidden="true">→</span></a></div></div></section>
 </main>
-<footer class="site-footer shell"><div class="footer-top"><div><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice" loading="lazy"></a><p>BaseLattice. Contributing to the future of AI.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a></div><nav aria-label="Footer navigation"><a href="/about">About us</a><a href="/privacy">Privacy</a><a href="/terms">Early-access terms</a><a href="#" data-cookie-settings>Cookie settings</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav></div><div class="footer-bottom"><span>© 2026 BaseLattice</span></div></footer>
+<footer class="site-footer shell"><div class="footer-top"><div><a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice" loading="lazy"></a><p>BaseLattice. Contributing to the future of AI.</p><a href="mailto:hello@baselattice.com">hello@baselattice.com</a></div><nav aria-label="Footer navigation"><a href="/about">About us</a><a href="https://ai.baselattice.com/">Rodo Studio</a><a href="/for-shops">Shops</a><a href="/for-wholesale">Wholesale</a><a href="/for-restaurants">Restaurants</a><a href="/for-services">Service businesses</a><a href="/compare">Compare</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Early-access terms</a><a href="#" data-cookie-settings>Cookie settings</a><a href="/pilot">Sign in</a><a href="/start?invite=1">I have a code</a></nav></div><div class="footer-bottom"><span>© 2026 BaseLattice</span></div></footer>
 <aside class="mobile-start" id="mobile-start" aria-label="Request free access" hidden><div><strong>Free early access</strong><span>Access is reviewed</span></div><a class="btn" href="/start"><svg class="cta-plane" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2.5 10.6 13.4"/><path d="M21.5 2.5 14.6 21.5l-4-8.1-8.1-4z"/></svg>Request free access</a></aside>
 </body>
 </html>

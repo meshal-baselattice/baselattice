@@ -19,12 +19,12 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { modulesText as madeModulesText } from './made.js';
+import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd } from './made.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
 const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
 export function modulesText(profile) {
-  if (profile?.coreOnly === true) return 'Built in: Team and Tasks only. This workspace has no ready-made lists and no Money screen: never propose records of types customer, supplier, product, category, price_list, sales_order, purchase_order, receipt, invoice, bill, entry, contract, quote, consignment or credit_note. When the owner wants to keep or track anything else (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts), propose ONE requirement record (kind module) titled "Make <what>" whose details say what it keeps, and say: "Tap Add and I\'ll make it now. It\'s ready in Modules in about a minute."';
+  if (profile?.coreOnly === true) return 'Built in: Team and Tasks only. This workspace has no ready-made lists and no Money screen: never propose records of types customer, supplier, product, category, price_list, sales_order, purchase_order, receipt, invoice, bill, entry, contract, quote, consignment or credit_note. When the owner wants to keep or track something that none of the lists made for this business keeps yet (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts), propose ONE requirement record (kind module) titled "Make <what>" whose details say what it keeps, and say: "Tap Add and I\'ll make it now. It\'s ready in Modules in about a minute."';
   const on = profile?.modules || [], off = Object.keys(SWITCH_LABEL).filter(m => !on.includes(m));
   return `Ready-made lists switched on: ${on.join(', ') || 'none'}${off.length ? `. Off: ${off.map(m => `${m} (${(MODULE_TYPES[m] || []).join(', ')}; button "Switch on ${SWITCH_LABEL[m]}")`).join(', ')}` : ''}`;
 }
@@ -149,13 +149,14 @@ const ASSISTANT_SCHEMA = {
         type: 'object',
         properties: {
           op: { type: 'string', enum: ['add', 'update'] },
-          type: { type: 'string', enum: Object.keys(TYPES) },
+          type: { type: 'string', enum: [...Object.keys(TYPES), 'made'] },
+          list: { type: 'string', description: 'for type made: the list as "<module>.<list>"; else ""' },
           id: { type: 'string' },
           summary: { type: 'string' },
           fields_json: { type: 'string' },
           lines_json: { type: 'string' },
         },
-        required: ['op', 'type', 'id', 'summary', 'fields_json', 'lines_json'],
+        required: ['op', 'type', 'list', 'id', 'summary', 'fields_json', 'lines_json'],
         additionalProperties: false,
       },
     },
@@ -250,8 +251,15 @@ export function welcomeText(pilot, profile, records) {
   const unassigned = tasks.filter(t => !t.assignee || !t.due).length;
   const steps = [];
   if (unassigned) steps.push(`Give your ${tasks.length} plan task${tasks.length === 1 ? '' : 's'} an owner and a due date.`);
-  if (!records.some(r => r.type === 'invoice')) steps.push('Add what customers owe you.');
-  if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
+  // A new workspace (profile.coreOnly) has no money screens: its next steps are the modules Rodo made for it.
+  const made = records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE' && r.spec?.name).map(r => r.spec.name);
+  if (profile?.coreOnly) {
+    if (made.length) steps.push(`Open ${made.length === 1 ? made[0] : `${made.slice(0, -1).join(', ')} and ${made.at(-1)}`} in Modules and add your first records.`);
+    steps.push('Ask me for anything else you want to keep track of, and I’ll make it.');
+  } else {
+    if (!records.some(r => r.type === 'invoice')) steps.push('Add what customers owe you.');
+    if (!records.some(r => r.type === 'bill')) steps.push('Add this month’s bills.');
+  }
   if (risks.length) steps.push(`Check the ${risks.length} risk${risks.length === 1 ? '' : 's'} from your plan.`);
   steps.push('Try one step of your plan with your team this week.');
   if (journeyOf(profile).stage === 'pilot') return `Hi, I’m ${ASSISTANT_NAME}. Your workspace is ready${name ? `, ${name}` : ''}.${pilot.workflow?.name ? ` Your plan starts with “${pilot.workflow.name}”.` : ''}
@@ -262,7 +270,7 @@ Tell me the first thing you’d like to keep track of, for example your orders, 
 Good first steps:
 ${steps.slice(0, 4).map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-Just tell me what you need, by typing or talking. For example: “Remind me about the site visit tomorrow at 9.”`;
+Just tell me what you need, by typing or talking. For example: “${profile?.coreOnly ? 'Remind me to call the supplier on Thursday at 9.' : 'Remind me about the site visit tomorrow at 9.'}”`;
 }
 
 /* Turn the AI's proposals into validated, ready-to-save actions. Anything invalid is dropped. */
@@ -271,6 +279,8 @@ export function cleanActions(raw, records, profile = {}) {
   const ids = new Set(records.map(r => `${r.type}:${r.id}`));
   const out = [];
   for (const a of (Array.isArray(raw) ? raw : []).slice(0, MAX_ACTIONS)) {
+    // A record for one of the lists made for this business (an order, a customer): checked like a saved one.
+    if (a?.type === 'made') { const p = madeProposal(records, a, profile); if (p) out.push(p); continue; }
     if (!a || !Object.hasOwn(TYPES, a.type) || !['add', 'update'].includes(a.op)) continue;
     if (a.type === 'consignment') continue; // consignment notes move stock: made in Wholesale → Consignment
     if (a.type === 'quote' || a.type === 'credit_note') continue; // bids and credit notes carry lines: made in Wholesale
@@ -382,6 +392,23 @@ async function mockReply(text, records, file, executeTool) {
     const what = (want[1] || 'my list').replace(/^(?:my|a|an|the)\s+/i, '').trim().slice(0, 60) || 'my list';
     return { message: `(Test mode) I'll make a ${what} module. Tap Add and I'll make it now. It's ready in Modules in about a minute.`, actions: [{ op: 'add', type: 'requirement', id: '', summary: `Make ${what} module`, fields_json: JSON.stringify({ kind: 'module', title: `Make ${what}`, details: `Keeps ${what}, with the fields it needs. You can change them later.` }) }] };
   }
+  // Test mode: "new order from Aisha, 150 servings, price per serving 25, advance 940" suggests a record of a list made
+  // for this business (the link by name, numbers by the first word of a field's label), so Add can be tried locally.
+  const made = !file && t.match(/^(?:new|add)\s+(?:an?\s+)?([a-z][a-z ]{1,30}?)\s+(?:from|for)\s+([^,.;]+)(.*)$/i);
+  if (made) {
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
+      const e = m.spec.entities.find(x => [x.name, x.key].some(w => String(w).toLowerCase() === made[1].trim().toLowerCase()));
+      const ref = e?.fields.find(f => f.type === 'ref');
+      if (!e || !ref) continue;
+      const fields = { [ref.key]: made[2].trim() };
+      for (const f of e.fields.filter(x => ['number', 'money'].includes(x.type) && !x.formula)) {
+        const w = f.label.toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g, '');
+        const hit = w && (made[3].match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s+${w}`, 'i')) || made[3].match(new RegExp(`${f.label.replace(/[^a-z ]/gi, '')}\\s*(?:of|at|is|:)?\\s*(\\d+(?:\\.\\d+)?)`, 'i')));
+        if (hit) fields[f.key] = Number(hit[1]);
+      }
+      return { message: `(Test mode) Here is the ${e.name.toLowerCase()}. Tap Add to save it.`, choices: [], actions: [{ op: 'add', type: 'made', list: `${m.key}.${e.key}`, id: '', summary: '', fields_json: JSON.stringify(fields), lines_json: '' }] };
+    }
+  }
   // "add a product: Vanilla cake" (also customer, supplier, contract) suggests a record of a ready-made list,
   // so the chat's "Switch on" note can be checked on the test site and locally.
   const rec = !file && t.match(/^add an? (product|customer|supplier|contract):\s*(.+)$/i);
@@ -470,7 +497,7 @@ async function rodoReply(pilot, text, file, now) {
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\n${madeAddText(data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
     { role: 'user', content: turnContent(text, file, now || data.localTime) },
@@ -790,6 +817,16 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         const dismissed = await store.dismissAssistantAction(req.pilot.id, key, index);
         if (message.team_note && (await store.teamNote(req.pilot.id, message.team_note.id))?.status !== 'added') await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'dismissed' });
         return res.json(dismissed);
+      }
+      if (suggestion.type === 'made') {
+        // A record for a list made for this business: new linked names first, then the record, once (a second tap
+        // finds the suggestion done and returns the same record).
+        if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
+        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
+        const { entity, data } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data });
+        if (!result.existing && result.record) await afterMadeAdd(req.pilot.id, entity, result.record).catch(e => console.error('copy after chat add failed', e?.message));
+        return res.json({ record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
       }
       if (!Object.hasOwn(TYPES, suggestion.type) || !['add', 'update'].includes(suggestion.op)) fail(400, 'That suggestion cannot be saved. Ask the assistant for a new one.');
       let data = {};

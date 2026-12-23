@@ -128,6 +128,26 @@ test('a failed or unknown tool cannot produce a record-changing suggestion', asy
   assert.deepEqual(out.actions, []); assert.match(out.message, /couldn’t verify/);
 });
 
+test('a failed lookup keeps an answer without suggestions, and says so', async () => {
+  const t = tools(); let n = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async () => {
+    if (!n++) return use('not_a_lookup', {});
+    return answer('Cooking days are in the Cooking module.');
+  } });
+  assert.match(out.message, /^Cooking days are in the Cooking module\./); assert.match(out.message, /couldn’t check everything/);
+  assert.deepEqual(out.actions, []);
+});
+
+test('a lookup that fails tells Rodo why, and a successful retry lets the answer through', async () => {
+  const t = tools(); let n = 0;
+  const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async ({ messages }) => {
+    if (!n++) return use('search_workspace_records', { type: 'task', limit: 99 });
+    if (n === 2) { assert.match(messages.at(-1).content[0].content, /^Use a limit from 1 to 20/); return use('search_workspace_records', { type: 'task' }, 'tool-2'); }
+    return answer('Add a task to buy rice.', [{ op: 'add', type: 'task' }]);
+  } });
+  assert.equal(out.message, 'Add a task to buy rice.'); assert.equal(out.actions.length, 1);
+});
+
 test('a failed lookup also suppresses proactive alerts in the final watch output', async () => {
   const t = tools(); let n = 0;
   const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async () => {

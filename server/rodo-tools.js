@@ -19,6 +19,12 @@ const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && Numb
 const due = r => r.due || r.deliver_by || r.expected || r.renew_by || r.end || (r.at && r.at.slice(0, 10)) || '';
 const open = r => !(TERMINAL[r.type] || []).includes(r.status);
 
+/* "1 team member", "6 tasks", "2 sales orders": a count in plain words. */
+const ONE_WORD = { member: 'team member', entry: 'money entry' };
+export function countWords(n, type) {
+  const one = ONE_WORD[type] || String(type).replace(/_/g, ' ');
+  return `${n} ${n === 1 ? one : one.endsWith('y') && !/[aeiou]y$/.test(one) ? `${one.slice(0, -1)}ies` : `${one}s`}`;
+}
 export class RodoToolError extends Error {
   constructor(message = 'The lookup input is not valid.') { super(message); this.name = 'RodoToolError'; }
 }
@@ -124,7 +130,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
       const found = rows.filter(r => r.type === type), statuses = {};
       for (const r of found) if (r.status) statuses[r.status] = (statuses[r.status] || 0) + 1;
       counts[type] = { total: found.length, statuses, open: found.filter(open).length, overdue: found.filter(r => open(r) && due(r) && due(r) < today).length };
-      if (found.length) addSummary(type, `${found.length} ${type} records`);
+      if (found.length) addSummary(type, countWords(found.length, type));
     }
     const invoices = rows.filter(r => r.type === 'invoice' && r.status !== 'draft' && r.status !== 'paid');
     const bills = rows.filter(r => r.type === 'bill' && r.status !== 'paid');
