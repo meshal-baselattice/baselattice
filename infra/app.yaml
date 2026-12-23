@@ -58,6 +58,7 @@ Parameters:
 Conditions:
   IsPilot: !Equals [!Ref AppName, pilot]
   IsStudents: !Equals [!Ref AppName, students]
+  IsAdmin: !Equals [!Ref AppName, admin]
   HasMailFrom: !Not [!Equals [!Ref MailFrom, '']]
   HasAlarm: !Not [!Equals [!Ref AlarmEmail, '']]
   PilotAlarm: !And [!Condition IsPilot, !Condition HasAlarm]
@@ -165,6 +166,35 @@ Resources:
             - Effect: Allow
               Action: [ses:SendEmail, ses:SendRawEmail]
               Resource: '*'
+    Metadata: *esbuild
+
+  # Admin app only: every 5 minutes, sends new Home feed cards to BL Admin on the admin's iPhone as
+  # push alerts (server/admin-push.js sendDuePush). Stops at once until Apple's push key is in
+  # Parameter Store and a phone has turned alerts on.
+  AdminTimerFunction:
+    Type: AWS::Serverless::Function
+    Condition: IsAdmin
+    Properties:
+      CodeUri: ..
+      Handler: lambda.timer
+      Timeout: 60
+      Events:
+        AdminPush:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Input: '{"kind":"admin-push"}'
+            Enabled: true
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TableName }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretsPrefix}/*'
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: '*'
+              Condition: { StringEquals: { 'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com' } }
     Metadata: *esbuild
 
   # Pilot app only: drafts plans in the background (about a minute; up to 5 allowed). Not

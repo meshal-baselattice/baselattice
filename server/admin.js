@@ -23,6 +23,7 @@ import { installChallengeRoutes } from './admin-challenges.js';
 import { installResearchRoutes } from './admin-research.js';
 import { installStudentAdminRoutes } from './admin-students.js';
 import { installFeedRoutes } from './admin-feed.js';
+import { installPushRoutes } from './admin-push.js';
 export { needAdmin };
 
 /* ---------- AI cost per customer ----------
@@ -207,6 +208,7 @@ export function installAdminRoutes({ app }) {
   installResearchRoutes({ app, needAdmin });
   installStudentAdminRoutes({ app, needAdmin });
   installFeedRoutes({ app, needAdmin });
+  installPushRoutes({ app, needAdmin });
   installAdminRodoRoutes({ app, needAdmin, anthropicCost });
   installActivityRoutes({ app, wrap, needAdmin });
   installTextRoutes({ app });
