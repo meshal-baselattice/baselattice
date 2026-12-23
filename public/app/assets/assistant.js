@@ -222,7 +222,7 @@
   }
   async function resumeJob(job, activeApi, epoch) {
     if (st.jobId === job.id) return;
-    st.sending = true; st.thread = true; st.from = Math.max(0, (st.messages || []).length - 1);
+    st.sending = true; st.thread = true; st.from = Math.max(0, (st.messages || []).length - 1); st.fromKey = (st.messages || [])[st.from - 1]?.key || '';
     try {
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
@@ -628,17 +628,21 @@
   }
   function threadView() {
     const msgs = st.messages || [];
+    /* What this conversation added: messages newer than st.fromKey (keys sort by time; one being sent has none yet).
+       Not by position: the server sends only the newest 60, so a long chat's new reply sat at an old position and
+       the thread showed nothing but "Show earlier messages" (Hanan, 23 Dec 2026). */
+    const isNew = (m, i) => st.fromKey ? !m.key || m.key > st.fromKey : i >= st.from;
     let body = '';
     for (let i = 0; i <= msgs.length; i++) {
       body += st.local.map((l, li) => [l, li]).filter(([l]) => l.at === i).map(([l, li]) => localHtml(l, li)).join('');
-      if (i < msgs.length && (st.showAll || i >= st.from)) body += msgHtml(msgs[i], i);
+      if (i < msgs.length && (st.showAll || isNew(msgs[i], i))) body += msgHtml(msgs[i], i);
     }
     return `<div class="rd-chat">
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-bar"><button type="button" class="ws-link" data-ai="home">← New question</button>${(st.messages || []).length && !pending() ? '<button type="button" class="ws-link" data-ai="clear-chat">Clear chat</button>' : ''}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
-      <div class="ws-ai-thread">${st.from > 0 && !st.showAll ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
+      <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
         ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
       <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">A message uses 1 AI credit. Check suggestions before you save them. <a href="/privacy">Privacy</a></p></div>
@@ -662,7 +666,7 @@
     if (act) { const foot = dockEl.querySelector('.ws-ai-foot'), limit = (foot ? window.innerHeight - (parseFloat(getComputedStyle(foot).bottom) || 0) - foot.offsetHeight : window.innerHeight) - 16; top = Math.max(top, act.getBoundingClientRect().bottom + window.scrollY - limit); }
     window.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.showAll = false; } }
+  function startThread() { if (!st.thread) { st.thread = true; st.from = (st.messages || []).length; st.fromKey = (st.messages || []).at(-1)?.key || ''; st.showAll = false; } }
   function quick(kind) {
     const card = window.BLWorkspace?.insight?.(kind); if (!card) return;
     startThread();
@@ -870,7 +874,7 @@
         const at = st.messages.findIndex(m => m.key === result.message.key);
         if (at >= 0) st.messages[at] = result.message; else st.messages.push(result.message);
         if (result.credits) st.credits = result.credits;
-        st.thread = true; st.showAll = false; st.from = Math.max(0, st.messages.findIndex(m => m.key === result.message.key));
+        st.thread = true; st.showAll = false; st.from = Math.max(0, st.messages.findIndex(m => m.key === result.message.key)); st.fromKey = st.messages[st.from - 1]?.key || '';
         close();
         prepared = true;
         if (!docked()) location.hash = '#rodo';
