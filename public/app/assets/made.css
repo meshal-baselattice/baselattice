@@ -176,8 +176,9 @@
    in word by word the first time (as on the iPhone). Still with Reduce Motion on. */
 .mf-tile.mf-ai { border: 1px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(122,15,46,.35), rgba(176,48,90,.3), rgba(109,74,232,.4)) border-box; }
 .mf-tile.mf-ai:hover, .mf-tile.mf-ai:focus-visible { background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, #7a0f2e, #b0305a, #6d4ae8) border-box; }
-.mf-tile-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mf-tile-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name wraps and the tag goes under it when the tile is narrow (a phone), so the name is never cut to "S…". */
+.mf-tile-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.mf-tile-top strong { min-width: 0; overflow-wrap: anywhere; }
 .mf-new .mf-tile-top strong { background: linear-gradient(90deg, #b0305a, #8b3fd0 55%, #6d4ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .mf-new-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #6d4ae8; background: rgba(109,74,232,.09); }
 .mf-new-tag i { width: 10px; height: 10px; background: linear-gradient(90deg, #b0305a, #6d4ae8); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; animation: mf-twinkle 2.4s ease-in-out infinite; }
@@ -326,10 +327,46 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-paint-lines i:nth-child(2) { width: 72%; }
 .mf-paint-lines i:nth-child(2)::before { width: calc(var(--p, 8%) * .85); }
 .mf-tile-txt small.mf-paint-step { color: var(--mute); }
-/* Create a module: the last tile; it puts "Make a module for …" in the message bar. */
+/* Create a module: always the first tile; it goes to Rodo. Its + has no fill, only the magic edge (23 Dec 2026). */
 .mf-tile.mf-create { font: inherit; text-align: left; cursor: pointer; border: 1.5px dashed var(--line2); background: transparent; }
 .mf-tile.mf-create:hover, .mf-tile.mf-create:focus-visible { border-style: solid; border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; }
-.mf-tile .mf-create-ic { color: #fff; background: linear-gradient(135deg, #7a0f2e, #b0305a 50%, #6d4ae8); }
+.mf-tile .mf-create-ic { position: relative; color: #7a0f2e; background: none; }
+.mf-tile .mf-create-ic::before { content: ""; position: absolute; inset: 0; padding: 1.5px; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(from var(--mg-a, 0deg), #7a0f2e, #b0305a, #6d4ae8, #7a0f2e);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.ws[data-theme="dark"] .mf-tile .mf-create-ic { color: #e7b6c8; }
+@media (prefers-reduced-motion: reduce) { .mf-tile .mf-create-ic::before { animation: none; } }
+
+/* Lists of things with a photo (products and the like): simple tiles, a photo, the name, the code and a ⋮ menu;
+   one in a line on a phone, two, then three when the list is wide (23 Dec 2026). */
+.mf-plist { container-type: inline-size; }
+.mf-ptiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@container (min-width: 520px) { .mf-ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 780px) { .mf-ptiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.mf-ptile { display: flex; align-items: center; gap: 2px; min-height: 64px; padding: 6px 2px 6px 6px; border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line); transition: box-shadow .15s ease; }
+.mf-ptile:hover { box-shadow: 0 8px 24px -14px rgba(0,0,0,.25); }
+.mf-ptile-go { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 2px; border-radius: 12px; cursor: pointer; }
+.mf-ptile-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mf-pimg { flex: none; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--mute); font-weight: 600; }
+.mf-pimg img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mf-ptxt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mf-ptxt b { overflow: hidden; font-size: 15px; font-weight: 550; line-height: 1.3; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.mf-ptxt small { overflow: hidden; font-size: 13px; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
+.ws .mf-pmore .mf-icon { width: 44px; height: 44px; background: none; border-color: transparent; box-shadow: none; color: var(--mute); }
+.ws .mf-pmore .mf-icon:hover, .ws .mf-pmore[open] .mf-icon { color: var(--ink); background: rgba(0,0,0,.05); }
+.ws .mf-pmore .mf-more-menu { min-width: 190px; }
+.mf-pill-del { color: #b42318 !important; }
+/* The page buttons under a list. */
+.mf-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 4px; }
+.mf-pager button { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 550; color: var(--ink); cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 72%, transparent); border: 1px solid color-mix(in srgb, var(--panel) 40%, var(--line)); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 10px rgba(0,0,0,.05); }
+.mf-pager button[aria-current="page"] { border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; font-weight: 700; }
+.mf-pager button:disabled { opacity: .35; cursor: default; }
+.mf-pager button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mf-pg-gap { padding: 0 2px; color: var(--mute); }
+.mf-count { margin: 2px 4px 10px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
 /* In Rodo's chat: one tile under the request, and the import under the message that offered it. */
 .mf-chat-tiles { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-top: 10px; }
 .mf-paint-fail { margin-top: 8px; display: grid; gap: 8px; justify-items: start; }
@@ -474,3 +511,40 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-switch input:checked ~ .mf-sw-n { display: none; }
 .mf-switch span { color: var(--mute); }
 @media (prefers-reduced-motion: reduce) { .mf-switch i, .mf-switch i::after { transition: none; } }
+
+/* Modules home, minimal (23 Dec 2026): the icon, the name and how many records, like Team and Tasks; no motion.
+   On a phone two in a line with the icon on top, and the "New" tag in the corner. */
+.mf-group .mf-tiles { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.mf-group .mf-tile { position: relative; align-items: center; gap: 12px; min-height: 0; padding: 16px; }
+.mf-group .mf-tile-txt { gap: 2px; }
+.mf-group .mf-tile-txt small { margin-top: 0; }
+.mf-group .mf-new .mf-tile-top strong { background: none; color: var(--ink); }
+.mf-group .mf-new-tag i { animation: none; }
+@media (max-width: 520px) {
+  .mf-group .mf-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mf-group .mf-tile { flex-direction: column; align-items: flex-start; padding: 14px; }
+  .mf-group .mf-tile:not(.mf-paint) .mf-new-tag { position: absolute; top: 12px; right: 12px; }
+}
+
+/* Filters under the search (23 Dec 2026): flat chips from the list's own fields. On a phone they scroll
+   sideways and a chip opens its choices as a sheet at the bottom. */
+.mf-filters { display: flex; gap: 8px; margin: 0 0 10px; }
+.ws .mf-fchip { display: inline-flex; align-items: center; gap: 6px; height: 40px; max-width: 260px; padding: 0 12px 0 14px; border: 1px solid transparent; border-radius: 12px; list-style: none; cursor: pointer; white-space: nowrap; font-size: 14px; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ws .mf-fchip::-webkit-details-marker { display: none; }
+.ws .mf-fchip span { overflow: hidden; text-overflow: ellipsis; }
+.ws .mf-fchip svg { flex: none; color: var(--mute); }
+.ws .mf-fchip:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.ws .mf-fchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ws .mf-fchip.on { background: var(--panel); border-color: var(--ink); font-weight: 550; }
+.ws .mf-filter .mf-more-menu { left: 0; right: auto; max-height: min(360px, 60vh); overflow-y: auto; }
+.ws .mf-filter .mf-pill[aria-checked="true"] { font-weight: 650; }
+.ws .mf-filter .mf-pill[aria-checked="true"]::after { content: "✓"; margin-left: auto; padding-left: 12px; }
+@media (max-width: 899px) {
+  .mf-filters { overflow-x: auto; scrollbar-width: none; }
+  .mf-filters::-webkit-scrollbar { display: none; }
+  .ws .mf-filter[open] .mf-more-menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 91; max-height: 60vh; min-width: 0; }
+  .ws .mf-filter[open]::before { content: ""; position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.28); }
+}
+/* Available or not, from the stock the server works out: a green dot, or a grey one. */
+.mf-avail { flex: none; width: 8px; height: 8px; margin: 0 8px; border-radius: 50%; background: #b9b9b9; box-shadow: 0 0 0 4px rgba(128,128,128,.18); }
+.mf-avail.on { background: #3f8f4a; box-shadow: 0 0 0 4px rgba(63,143,74,.28); }

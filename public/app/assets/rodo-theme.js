@@ -22,5 +22,14 @@
     .observe(document.documentElement, { childList: true, subtree: true });
   scan(document.documentElement);
 
+  // A workspace page opens with the business's own logo when this browser has seen it (workspace.js keeps it).
+  try {
+    const slug = /^\/pilot\/([^/]+)/.exec(location.pathname)?.[1], own = slug && JSON.parse(localStorage.getItem(`bl-ws-logo:${slug}`) || 'null');
+    if (own?.src && /^data:image\/(png|jpeg|webp);base64,/.test(own.src)) {
+      const swap = () => { const img = document.querySelector('.pilot-nav .logo'); if (!img || img.dataset.own) return !!img; img.dataset.own = '1'; img.src = own.src; img.alt = own.name || ''; img.removeAttribute('width'); img.removeAttribute('height'); img.classList.add('logo-own'); return true; };
+      if (!swap()) { const mo = new MutationObserver(() => { if (swap()) mo.disconnect(); }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
+    }
+  } catch (err) { /* private mode: BaseLattice's logo stays */ }
+
   window.RodoTheme = { get: () => THEME, refresh: () => Promise.resolve() };
 })();

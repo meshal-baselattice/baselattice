@@ -10,6 +10,10 @@
 .wait-ring circle{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:88 400;opacity:.85}
 @keyframes wait-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.wait-ring svg{animation:none}}
+/* In a page loader the magic round is the loader itself (23 Dec 2026): no arc around it. */
+.rodo-loader .wait-ring{width:auto;height:auto}
+.rodo-loader .wait-ring svg{display:none}
+.rodo-loader .wait-ring .rodo-live{width:104px}
 
 /* Page loaders: opening your plan, opening your workspace, getting your workspace ready. */
 .rodo-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:60vh;min-height:60dvh;padding:20px;text-align:center}

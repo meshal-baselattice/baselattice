@@ -246,12 +246,13 @@
     if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
   });
-  function tileOf(m) {
+  /* brief: on Modules, only the icon, the name and how many records (23 Dec 2026: "make it minimal"). */
+  function tileOf(m, brief) {
     const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
     const lists = m.spec.entities.map(e => e.plural).join(' · ');
     if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
     const fresh = isNew(m), typed = !typedSeen().includes(m.key);
-    return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span><span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span><small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
+    return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span>${brief ? '' : `<span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span>`}<small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${!brief && m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
   }
 
   /* ---------- Rodo paints a module in while he makes it (22 Dec 2026) ----------
@@ -330,13 +331,14 @@
     A = api;
     if (!V) { if (!loading) load(); return ''; }
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
-    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(tileOf).join('');
-    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong><span class="mf-tile-p">Tell Rodo what to keep or track. He makes it in about a minute.</span></span></button>`;
+    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => tileOf(m, true)).join('');
+    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in about a minute."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (!on && !note && !making && !create) return '';
     setTimeout(typeIn, 0);
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Modules' : 'Made for you'}</p>${teammate() ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${making}${on}${create}</div></section>`;
+    // Create a module is always the first tile (23 Dec 2026).
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Modules' : 'Made for you'}</p>${teammate() ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${create}${making}${on}</div></section>`;
   }
 
   /* ---------- #made: the cards ---------- */
@@ -782,6 +784,85 @@
   const mfIc = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const INFO_ICON = mfIc('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), SPARK_ICON = mfIc('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>');
   const UPLOAD_ICON = mfIc('<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'), PLUS_ICON = mfIc('<path d="M12 5v14M5 12h14"/>');
+  const DOTS_V = mfIc('<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>');
+  const STEP_L = mfIc('<path d="m15 6-6 6 6 6"/>'), STEP_R = mfIc('<path d="m9 6 6 6-6 6"/>');
+
+  /* Lists of things with a photo (products and anything like them, 23 Dec 2026): a simple tile each, with the
+     photo, the name, the code and a ⋮ menu, up to three in a line. Every list shows one screen at a time, with
+     page buttons under it. */
+  const photoOf = e => e.fields.find(f => f.type === 'image');
+  const codeOf = e => e.fields.find(f => f.auto && f.key !== e.title)
+    || e.fields.find(f => f.key !== e.title && f.type === 'text' && /sku|code|number|\bno\b|\bref|barcode|\bid\b/i.test(`${f.key} ${f.label}`))
+    || e.fields.find(f => f.key !== e.title && f.list && f.type === 'text');
+  // Page sizes: how many fit on one screen, measured once a list is drawn (fitPage); a guess until then.
+  let pageAt = {}, fit = {}, fitFor = '';
+  const perPage = (kind, key) => fit[`${kind}|${key}`] || (innerWidth >= 1100 ? 3 : innerWidth >= 700 ? 2 : 1) * Math.max(4, Math.floor((innerHeight - 330) / (kind === 'tiles' ? 86 : 120)));
+  function pager(key, at, pages) {
+    if (pages <= 1) return '';
+    // The first and last pages and the ones either side of this one: ‹ 1 … 4 5 6 … 9 ›
+    const nums = [...new Set([0, at - 1, at, at + 1, pages - 1])].filter(n => n >= 0 && n < pages).sort((a, b) => a - b);
+    const btns = nums.map((n, i) => `${i && n - nums[i - 1] > 1 ? '<span class="mf-pg-gap" aria-hidden="true">…</span>' : ''}<button type="button" class="mf-pg-n" data-mf-page="${n}"${n === at ? ' aria-current="page"' : ''} aria-label="Page ${n + 1}">${n + 1}</button>`).join('');
+    return `<nav class="mf-pager" aria-label="Pages" data-mf-pkey="${esc(key)}"><button type="button" class="mf-pg-step" data-mf-page="${at - 1}"${at ? '' : ' disabled'} aria-label="Previous page">${STEP_L}</button>${btns}<button type="button" class="mf-pg-step" data-mf-page="${at + 1}"${at < pages - 1 ? '' : ' disabled'} aria-label="Next page">${STEP_R}</button></nav>`;
+  }
+  /* ---------- Filters on a list (23 Dec 2026): chips made from the list's own fields ----------
+     A choice, yes-or-no or link field, a text field whose values repeat (a brand, a supplier), whether it is
+     available (a list with stock) and when it was added; only where there are two values or more to choose from. */
+  let filt = {};
+  const CHEV_D = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  // How many are available: worked out by the server in the record's stock book, never here.
+  const availOf = r => r.books?.length ? Number(r.books[0].available ?? r.books[0].on_hand ?? 0) : null;
+  const dayOf = v => { const d = new Date(v); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function filtersOf(e, all) {
+    const out = [], have = f => [...new Set(all.map(r => r.values?.[f.key]).filter(v => v != null && v !== ''))];
+    if (all.some(r => r.books?.length)) out.push({ key: '_avail', label: 'Availability', options: [['yes', 'Available'], ['no', 'Not available']], test: (r, v) => (availOf(r) > 0) === (v === 'yes') });
+    for (const f of e.fields) {
+      if (f.book || f.formula || f.auto) continue;
+      const vals = have(f);
+      if (f.type === 'select') { const opts = (f.options || []).filter(o => vals.includes(o)); if (opts.length > 1) out.push({ key: f.key, label: f.label, options: opts.map(o => [o, o]), test: (r, v) => r.values?.[f.key] === v }); }
+      else if (f.type === 'yesno') { if (all.some(r => r.values?.[f.key]) && all.some(r => !r.values?.[f.key])) out.push({ key: f.key, label: f.label, options: [['yes', 'Yes'], ['no', 'No']], test: (r, v) => !!r.values?.[f.key] === (v === 'yes') }); }
+      else if (f.type === 'ref') { const opts = vals.map(id => [String(id), show(f, id)]).filter(o => o[1]).sort((a, b) => a[1].localeCompare(b[1])); if (opts.length > 1 && opts.length <= 60) out.push({ key: f.key, label: f.label, options: opts, test: (r, v) => String(r.values?.[f.key] ?? '') === v }); }
+      else if (f.type === 'text' && vals.length > 1 && vals.length <= 40 && vals.length <= all.length * 0.6) out.push({ key: f.key, label: f.label, options: vals.map(String).sort((a, b) => a.localeCompare(b)).map(v => [v, v]), test: (r, v) => String(r.values?.[f.key] ?? '') === v });
+    }
+    // When it was added, once the records were not all added on the same day.
+    if (new Set(all.map(r => dayOf(r.created_at))).size > 1) out.push({ key: '_added', label: 'Date added', options: [['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['365', 'Last 12 months']],
+      test: (r, v) => v === '1' ? dayOf(r.created_at) === today() : Date.now() - Date.parse(r.created_at) <= Number(v) * 864e5 });
+    return out.slice(0, 7);
+  }
+  function filterChips(key, F, on) {
+    if (!F.length) return '';
+    return `<div class="mf-filters" role="group" aria-label="Filters" data-mf-fkey="${esc(key)}">${F.map(x => {
+      const cur = on[x.key], curL = cur == null ? '' : x.options.find(o => o[0] === cur)?.[1] || cur;
+      return `<details class="mf-more mf-filter"><summary class="mf-fchip${cur == null ? '' : ' on'}"><span>${esc(cur == null ? x.label : `${x.label}: ${curL}`)}</span>${CHEV_D}</summary><div class="mf-pills mf-more-menu" role="menu" aria-label="${esc(x.label)}">${[['', 'All'], ...x.options].map(([v, l]) => `<button type="button" class="mf-pill" role="menuitemradio" aria-checked="${(cur ?? '') === v}" data-mf-filt="${esc(x.key)}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div></details>`;
+    }).join('')}</div>`;
+  }
+  function photoTiles(e, rows) {
+    const ph = photoOf(e), code = codeOf(e);
+    return `<ul class="mf-ptiles">${rows.map(r => {
+      const t = titleOf(r, e), img = r.values?.[ph.key], c = code ? show(code, r.values?.[code.key], r) : '', av = availOf(r);
+      const menu = teammate() ? `<button type="button" class="mf-pill" data-mf-go="${esc(r.id)}">Open</button>`
+        : `<button type="button" class="mf-pill" data-mf-go="${esc(r.id)}">Open</button><button type="button" class="mf-pill mf-pill-rodo" data-mf-ask-rec="${esc(r.id)}">${SPARK_ICON}Ask Rodo</button><button type="button" class="mf-pill mf-pill-del" data-mf-del-ask="${esc(r.id)}">Delete</button>`;
+      return `<li class="mf-ptile"><div class="mf-ptile-go" role="button" tabindex="0" data-mf-edit="${esc(r.id)}" title="${esc(t)}"><span class="mf-pimg">${img ? `<img src="/api/ws/made/image/${esc(img)}" alt="" loading="lazy">` : `<span aria-hidden="true">${esc(t.trim().charAt(0).toUpperCase())}</span>`}</span><span class="mf-ptxt"><b>${esc(t)}</b>${c ? `<small>${esc(c)}</small>` : ''}</span></div>${av == null ? '' : `<span class="mf-avail${av > 0 ? ' on' : ''}" role="img" aria-label="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}" title="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}"></span>`}<details class="mf-more mf-pmore"><summary class="mf-icon" aria-label="${esc(`More for ${t}`)}" title="More">${DOTS_V}</summary><div class="mf-pills mf-more-menu">${menu}</div></details></li>`;
+    }).join('')}</ul>`;
+  }
+  /* As many as fit on one screen, on a phone or a computer: measured from the drawn list, between its top and the
+     message bar (and the tab bar on a phone), with room for the page buttons. Measured again when the window changes.
+     At least five in a one-column list (a phone), where a short scroll then shows the page buttons. */
+  function fitPage(main) {
+    const list = main.querySelector('.mf-ptiles, .mf-rows tbody'), item = list?.querySelector('.mf-ptile, tr[data-mf-edit]');
+    const key = list?.closest('[data-mf-list]')?.dataset.mfList;
+    if (!item || !key || (document.scrollingElement?.scrollTop || 0) > 4) return;
+    const kind = list.classList.contains('mf-ptiles') ? 'tiles' : 'rows', size = `${innerWidth}x${innerHeight}`, k = `${kind}|${key}`;
+    if (fitFor !== size) { fit = {}; fitFor = size; }
+    if (fit[k]) return;
+    const st = getComputedStyle(list), cols = Math.max(1, st.gridTemplateColumns.split(' ').filter(Boolean).length);
+    const h = item.getBoundingClientRect().height + (parseFloat(st.rowGap) || 0);
+    const bars = [...document.querySelectorAll('.ws-chatbar, .ws-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top);
+    const pg = main.querySelector('.mf-pager'), room = Math.min(innerHeight, ...bars) - list.getBoundingClientRect().top - (pg ? pg.getBoundingClientRect().height + 20 : 84);
+    const per = cols * Math.max(kind === 'tiles' && cols === 1 ? 5 : 3, Math.floor(room / h));
+    const was = perPage(kind, key); fit[k] = per;
+    if (per !== was) A.draw();
+  }
+  let sized = false;
   function modulePage(m, e) {
     const list = records(m.key, e.key).filter(r => !q || Object.values(r.values || {}).some(v => String(v).toLowerCase().includes(q.toLowerCase())));
     const cols = e.fields.filter(f => f.list).slice(0, 5);
@@ -794,7 +875,19 @@
       return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('')}</div>` : '';
     })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
-    const rows = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const sorted = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    // One screen at a time: this page of the list, and the page buttons under it.
+    const photo = photoOf(e), pkey = `${m.key}.${e.key}`, per = perPage(photo ? 'tiles' : 'rows', pkey);
+    const everyRec = records(m.key, e.key), F = everyRec.length >= 6 ? filtersOf(e, everyRec) : [], fon = filt[pkey] || {};
+    const picked = sorted.filter(r => F.every(x => fon[x.key] == null || x.test(r, fon[x.key])));
+    const pages = Math.max(1, Math.ceil(picked.length / per)), at = Math.min(Math.max(0, pageAt[pkey] || 0), pages - 1);
+    const rows = picked.slice(at * per, (at + 1) * per), pages_ = pager(pkey, at, pages);
+    // What this page shows, on top of the list: "1 — 12 of 102", or "8 suppliers" when it is all on one page.
+    const nf = n => n.toLocaleString('en-GB'), many = picked.length;
+    const shownLine = !rows.length ? '' : `<p class="mf-count">${pages > 1 ? `${nf(at * per + 1)} — ${nf(at * per + rows.length)} of ${nf(many)}` : `${nf(many)} ${esc((many === 1 ? e.name : e.plural).toLowerCase())}`}</p>`;
+    // A list with photos (products and the like): only the tabs, search, the count, the list and the page buttons
+    // (23 Dec 2026: "products 102 and watches on hand no need to mention").
+    const lean = photo && records(m.key, e.key).length;
     const sum = modOf(m.key), preview = PREVIEW.includes(sum?.status), fresh = startsEmpty(sum);
     // A new module (only its data choice open) has no "Not ready" note: adding the first record starts it fresh.
     // Other modules waiting for their data setup hide Add, as the server refuses their records until then.
@@ -805,11 +898,12 @@
     const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
-    return `<div class="mf">${banner}${tabs}<div class="mf-head">${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : '<span></span>'}${records(m.key, e.key).length ? '' : more(false)}</div>${counts}
+    return `<div class="mf">${banner}${tabs}${lean ? '' : `<div class="mf-head">${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : '<span></span>'}${records(m.key, e.key).length ? '' : more(false)}</div>${counts}`}
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>
-        <div class="ws-table-wrap mf-cards-wrap"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(shown[i].label)}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
+        ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
+        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(shown[i].label)}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport && !imp ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
@@ -885,6 +979,13 @@
   function after(main, api) {
     A = api;
     const on = (sel, fn) => main.querySelectorAll(sel).forEach(el => el.addEventListener('click', fn));
+    on('[data-mf-filt]', ev => {
+      const b = ev.currentTarget, key = b.closest('[data-mf-fkey]')?.dataset.mfFkey;
+      if (!key) return;
+      const cur = { ...(filt[key] || {}) };
+      if (b.dataset.v) cur[b.dataset.mfFilt] = b.dataset.v; else delete cur[b.dataset.mfFilt];
+      filt[key] = cur; pageAt[key] = 0; A.draw();
+    });
     main.querySelector('#mf-ask')?.addEventListener('submit', ev => { ev.preventDefault(); const t = main.querySelector('#mf-ask-text').value.trim(); if (t) askSend(t); });
     main.querySelector('#mf-ask-text')?.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); main.querySelector('#mf-ask').requestSubmit(); } });
     if (designing()) follow();
@@ -937,6 +1038,44 @@
       if (openAs(en) === 'page') return toRecord(id);
       editing = id; A.draw(); (main.querySelector('.mf-sheet') || main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea'))?.focus({ preventScroll: true }); // reading a record: no keyboard until a field is tapped
     });
+    // Page buttons under a list, and the ⋮ menu on a photo tile: open, ask Rodo, delete (after a yes).
+    on('[data-mf-page]', ev => {
+      const k = ev.currentTarget.closest('[data-mf-pkey]')?.dataset.mfPkey;
+      if (!k || ev.currentTarget.disabled) return;
+      pageAt[k] = Number(ev.currentTarget.dataset.mfPage) || 0; A.draw();
+      (main.querySelector('.mf-plist, .mf-cards-wrap') || main).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      main.querySelector('.mf-pager [aria-current]')?.focus({ preventScroll: true });
+    });
+    on('[data-mf-go]', ev => main.querySelector(`.mf-ptile-go[data-mf-edit="${CSS.escape(ev.currentTarget.dataset.mfGo)}"]`)?.click());
+    on('[data-mf-ask-rec]', ev => {
+      const rec = byId(ev.currentTarget.dataset.mfAskRec), en = rec && entityOfRec(rec);
+      if (!rec) return;
+      window.BLAssistant?.draft?.(`About “${titleOf(rec, en)}” (${en?.name || 'record'}): `);
+      location.hash = '#rodo';
+    });
+    on('[data-mf-del-ask]', ev => {
+      const rec = byId(ev.currentTarget.dataset.mfDelAsk), en = rec && entityOfRec(rec);
+      if (!rec || !confirm(`Delete “${titleOf(rec, en)}”? This can’t be undone.`)) return;
+      act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); A.toast('Deleted.'); });
+    });
+    // One ⋯ or ⋮ menu open at a time; a tap elsewhere or Escape closes it.
+    main.querySelectorAll('details.mf-more').forEach(d => d.addEventListener('toggle', () => { if (d.open) main.querySelectorAll('details.mf-more[open]').forEach(o => { if (o !== d) o.open = false; }); }));
+    if (!sized) {
+      sized = true;
+      document.addEventListener('click', ev => document.querySelectorAll('details.mf-more[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));
+      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('details.mf-more[open]').forEach(d => { d.open = false; }); });
+      let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.mf-plist, .mf-rows')) A?.draw(); }, 250); });
+      // A photo the server was too busy to send (many asked for at once) is asked for again, twice at most.
+      document.addEventListener('error', ev => {
+        const img = ev.target;
+        if (!(img instanceof HTMLImageElement) || !img.closest('.mf-pimg')) return;
+        const n = Number(img.dataset.tries || 0);
+        if (n >= 2) return;
+        img.dataset.tries = n + 1;
+        setTimeout(() => { img.src = `${img.src.split('?')[0]}?try=${n + 1}`; }, 700 * (n + 1));
+      }, true);
+    }
+    requestAnimationFrame(() => fitPage(main));
     on('[data-mf-share]', ev => {
       const id = ev.currentTarget.dataset.mfShare, f = main.querySelector('#mf-form');
       if (f?.dataset.dirty) { shareAfter = id; f.requestSubmit(); return; }
@@ -992,7 +1131,7 @@
       act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); closeSheet(); A.toast('Deleted.'); });
     });
     const qEl = main.querySelector('#mf-q');
-    qEl?.addEventListener('input', () => { q = qEl.value; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
+    qEl?.addEventListener('input', () => { q = qEl.value; pageAt = {}; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
     main.querySelector('#mf-mod-change')?.addEventListener('submit', ev => {
       ev.preventDefault();
       const text = main.querySelector('#mf-mod-text').value.trim(), m = modOf(key());

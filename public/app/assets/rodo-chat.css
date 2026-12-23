@@ -31,6 +31,9 @@
 /* Quick replies (suggestion chips) */
 .ws .sy-opt, .ws .dl-chip, .ws .ws-ai-choice { min-height: 40px; padding: 8px 16px; border: 1px solid var(--rc-line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; filter: none; }
 .ws .sy-opt:hover, .ws .dl-chip:hover, .ws .ws-ai-choice:hover { border-color: var(--faint, #555); }
+/* Quick answers under Rodo's last message: one below the other, on the owner's side (23 Dec 2026). */
+.ws .ws-ai-choices { flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 14px; }
+.ws .ws-ai-choice { min-height: 44px; max-width: min(520px, 86%); text-align: left; }
 
 /* Message box: a 48px rounded field. */
 .ws #sy-text, .ws .dl-composer input { min-height: 48px; padding: 13px 18px; border: 1px solid var(--rc-line); border-radius: 24px; background: var(--rc-field); color: var(--ink); font-size: 16px; line-height: 22px; box-sizing: border-box; }

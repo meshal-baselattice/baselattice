@@ -29,7 +29,8 @@
     // decoded, so there is never an empty frame while he takes over.
     const still = slot.querySelector(':scope > img');
     try {
-      const rodo = new window.Rodo(slot, { ...CALM, ...look(), width, floor: slot.dataset.floor !== 'off' });
+      // In a page loader the round is the loader: it turns faster and pulses (busy).
+      const rodo = new window.Rodo(slot, { ...CALM, ...look(), width, floor: slot.dataset.floor !== 'off', busy: !!slot.closest('.rodo-loader') });
       const fur = rodo.root.querySelector('.rodo-body');
       const swap = () => still?.remove();
       if (fur?.decode) fur.decode().then(swap, swap); else swap();

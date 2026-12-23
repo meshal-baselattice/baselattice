@@ -904,7 +904,7 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-mhead span { display: block; font-size: 13px; color: var(--mute); }
 .rd-mhead .rodo-portrait { border-radius: 50%; overflow: hidden; background: var(--panel2); }
 .rd-msgs { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
-.rd-say { position: relative; align-self: flex-start; max-width: min(560px, 88%); margin-left: 8px; animation: rd-pop .35s ease-out var(--d, 0s) both; }
+.rd-say { position: relative; align-self: flex-start; max-width: min(560px, 88%); margin-left: 8px; }
 .rd-say p, .rodo-dock .ws-ai-say.ai > .rd-b, .rodo-dock .rc-msg > .rd-b { position: relative; display: inline-block; margin: 0; padding: 9px 13px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, var(--bg)); color: var(--ink); font-size: 15.5px; line-height: 1.5; max-width: min(560px, 100%); }
 .rd-say.tail p, .rodo-dock .ws-ai-say.ai > .rd-b, .rodo-dock .rc-msg > .rd-b { border-top-left-radius: 4px; }
 .rd-say.tail p::before, .rodo-dock .ws-ai-say.ai > .rd-b::before, .rodo-dock .rc-msg > .rd-b::before { content: ""; position: absolute; top: 0; left: -8px; width: 10px; height: 12px; background: inherit; clip-path: polygon(0 0, 100% 0, 100% 100%); }
@@ -913,15 +913,14 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rodo-dock .ws-ai-say.me { position: relative; margin-right: 8px; background: color-mix(in srgb, var(--ink) 22%, var(--bg)); color: var(--ink); border: 0; border-radius: 16px; border-top-right-radius: 4px; padding: 9px 13px; }
 .rodo-dock .ws-ai-say.me::before { content: ""; position: absolute; top: 0; right: -8px; width: 10px; height: 12px; background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); }
 .rd-quick { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; grid-template-columns: none; margin-left: 8px; }
-.rd-quick .rd-chip { min-height: 40px; padding: 8px 14px; border-radius: 999px; font-size: 14px; animation: rd-pop .35s ease-out 1s both; }
+.rd-quick .rd-chip { min-height: 40px; padding: 8px 14px; border-radius: 999px; font-size: 14px; }
 .rd-grow { flex: 1; }
 .rd-talk .ws-ai-foot { margin-top: 4px; }
 .rd-privacy { margin-top: 8px; text-align: center; }
 .rd-privacy summary { cursor: pointer; font-size: 13px; color: var(--faint); list-style: none; }
 .rd-privacy summary::-webkit-details-marker { display: none; }
 .rd-privacy .ws-ai-note { margin-top: 8px; font-size: 12px; }
-@keyframes rd-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .rd-say, .rd-quick .rd-chip { animation: none; } }
+/* Rodo's welcome shows at once, with no pop-in (23 Dec 2026). */
 
 /* Sales chart card under a Rodo answer */
 .rd-card { margin: 12px 0 4px; padding: 16px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 16px; background: var(--card, rgba(255,255,255,.03)); display: grid; gap: 12px; max-width: 560px; }

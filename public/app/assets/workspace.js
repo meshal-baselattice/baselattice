@@ -309,6 +309,9 @@
     // Kept for the next visit, so "Opening your workspace…" is already in the right theme (no dark flash on refresh).
     document.body.dataset.wsTheme = el.dataset.theme;
     try { localStorage.setItem('bl-ws-theme', el.dataset.theme); } catch {}
+    // And its logo, so "Opening your workspace…" shows the business's logo next time (BaseLattice's when it has none).
+    const slug = location.pathname.split('/')[2];
+    if (profile && slug) try { if (profile.logo) localStorage.setItem(`bl-ws-logo:${slug}`, JSON.stringify({ src: profile.logo, name: profile.companyName || '' })); else localStorage.removeItem(`bl-ws-logo:${slug}`); } catch {}
   }
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
@@ -1321,7 +1324,8 @@
     // Only the screens that are on (21 Dec 2026): greyed "Switch on" and "Request" tiles made Modules hard to read.
     // Anything else, the owner asks Rodo for and he makes it as a module.
     const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
-    return journeyBanner() + lede(staff() ? 'Open a module to add or change its records.' : coreOnly() ? 'Team and Tasks are here from the start. Everything else is a module Rodo makes: ask him for anything.' : 'Open any part of the business directly. Everything here works by hand; Rodo is optional.') + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
+    // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
+    return journeyBanner() + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
       (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
