@@ -490,6 +490,10 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
   background: radial-gradient(closest-side, rgba(255,255,255,.55), transparent); opacity: .6; }
 .mf-tiles .ws-tile:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 16px 36px -14px rgba(0,0,0,.18); }
 .mf-tiles .ws-tile strong { font-size: 28px; }
+/* A figure never breaks inside a number ("AED 11,4" / "00.00", case 02 rows 45 and 54): it shrinks with its tile
+   and may only wrap at the space after the currency. */
+.mf-tiles .ws-tile { container-type: inline-size; }
+.mf-tiles .ws-tile strong { font-size: clamp(16px, 13cqi, 28px); overflow-wrap: normal; word-break: keep-all; }
 .ws[data-theme="dark"] .mf-tiles .ws-tile::before { opacity: .08; }
 .ws[data-theme="dark"] .mf-tiles .ws-tile, .ws[data-theme="dark"] .mf-pill { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px -12px rgba(0,0,0,.5); }
 
@@ -553,6 +557,9 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* Available or not, from the stock the server works out: a green dot, or a grey one. */
 .mf-avail { flex: none; width: 8px; height: 8px; margin: 0 8px; border-radius: 50%; background: #b9b9b9; box-shadow: 0 0 0 4px rgba(128,128,128,.18); }
 .mf-avail.on { background: #3f8f4a; box-shadow: 0 0 0 4px rgba(63,143,74,.28); }
+
+/* A value copied from the linked record (fill_from) shows as filled in, not as a grey hint. */
+.mf input.mf-copied::placeholder, .mf-form input.mf-copied::placeholder { color: var(--ink, #121212); opacity: 1; }
 /* Locked and read-only (B93/B97, 24 Dec 2026): what a teammate may no longer change reads as text, and a note says why. */
 .mf-lock { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--panel2); font-size: 14px; line-height: 1.5; color: var(--mute); }
 .ws .mf-field.mf-fixed input[readonly]:not([type=checkbox]) { min-height: 0; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; font-size: 16px; cursor: default; }

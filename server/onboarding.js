@@ -8,7 +8,7 @@ import { sessionIdFor, randomToken } from './store.js';
 import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.js';
 import { ownerError } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
-import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION } from './prompts.js';
+import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION, firstNameOf } from './prompts.js';
 import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
@@ -305,7 +305,7 @@ export function installOnboardingRoutes({ app }) {
     const state = code ? inviteState(inv) : 'none';
     // started: this browser already has a conversation (its own private cookie), so it can carry on.
     const s = await loadSession(req).catch(() => null);
-    res.set('cache-control', 'no-store').json({ state, ...(state === 'ok' && inv.name ? { name: clean(inv.name, 60).split(/\s+/)[0] } : {}), ...(s ? { started: { status: s.status, mine: !code || s.invite_code === code } } : {}) });
+    res.set('cache-control', 'no-store').json({ state, ...(state === 'ok' && firstNameOf(clean(inv.name, 60)) ? { name: firstNameOf(clean(inv.name, 60)) } : {}), ...(s ? { started: { status: s.status, mine: !code || s.invite_code === code } } : {}) });
   }));
 
   app.post('/api/invite/redeem', wrap(async (req, res) => {

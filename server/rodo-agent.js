@@ -6,6 +6,7 @@ import { TYPES } from './workspace.js';
 import { buildAttention } from './rodo-watch.js';
 import { createRodoTools } from './rodo-tools.js';
 import { aiAlerts as aiVisibleAlerts } from './ai-privacy.js';
+import { madeAlertHits } from './made.js';
 
 const DAY = 864e5;
 const clip = (value, max) => String(value ?? '').trim().slice(0, max);
@@ -26,7 +27,11 @@ export async function loadRodoContext(pilot, at = new Date()) {
     store.wsProfile(pilot.id), store.wsList(pilot.id), store.approvedBusinessFramework(pilot.id, pilot.planVersion),
     store.assistantMessages(pilot.id, null), store.planningHistory(pilot.id), store.wsMemoryList(pilot.id),
   ]);
-  return { pilot, profile: profile || {}, records, framework, memory, history: [...planning, ...chat], ...businessClock(profile, at) };
+  const clock = businessClock(profile, at);
+  // The alerts Rodo set on the owner's own lists (SPEC 5g), with their totals worked out, for the Messages list.
+  let madeHits = [];
+  try { madeHits = madeAlertHits(records, clock.today, profile); } catch (err) { console.error('module alerts failed', err?.message); }
+  return { pilot, profile: profile || {}, records, framework, memory, history: [...planning, ...chat], madeHits, ...clock };
 }
 
 function evidenceMatches(alert, records) {

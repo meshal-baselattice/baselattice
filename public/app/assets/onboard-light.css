@@ -685,4 +685,6 @@ body:not(.ws-mode) .rodo-loader.fill{background:#ffffff}
 .dk-back{display:block;margin:14px auto 0;min-height:44px;font-size:15px}
 /* One simple focus ring on sign-in and other light pages (23 Dec 2026, "why too border?"): no outline plus border. */
 body:not(.ws-mode) input:focus,body:not(.ws-mode) input:focus-visible,body:not(.ws-mode) textarea:focus,body:not(.ws-mode) textarea:focus-visible,body:not(.ws-mode) select:focus,body:not(.ws-mode) select:focus-visible,
-body:not(.ws-mode).onboarding-page input:focus,body:not(.ws-mode).onboarding-page textarea:focus,body:not(.ws-mode).onboarding-page select:focus{outline:none!important;border-color:#3a3a3a!important;box-shadow:0 0 0 3px rgba(0,0,0,.08)!important}
+body:not(.ws-mode).onboarding-page input:focus,body:not(.ws-mode).onboarding-page textarea:not(.rz textarea):focus,body:not(.ws-mode).onboarding-page select:focus{outline:none!important;border-color:#3a3a3a!important;box-shadow:0 0 0 3px rgba(0,0,0,.08)!important}
+/* The message field has no box of its own: focus shows on the round field around it (case 02, row 8). */
+body:not(.ws-mode).onboarding-page .rz textarea:focus{outline:none!important;box-shadow:none!important}

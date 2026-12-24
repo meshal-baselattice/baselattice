@@ -75,7 +75,9 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   open: str(0, { description: 'how a record opens: "page" (a full page) or "sheet" (a panel beside the list), as the building blocks say' }),
   // 24 Dec 2026 (B93): the final states after which teammates can no longer change a record.
   lock: str(600, { description: 'a JSON object that locks a record for teammates once it reaches a final state, as the building blocks say; else ""' }),
-}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open', 'lock'], additionalProperties: false };
+  // SPEC 5g (24 Dec 2026): approval by the owner over a limit, and alerts, as JSON text so the format stays small.
+  steps: str(600), alerts: str(1500),
+}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open', 'lock', 'steps', 'alerts'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
   key: str(30), name: str(40), purpose: str(200), icon: str(10, { description: `one of ${ICONS.join(', ')}` }), why: str(240),
   entities: { type: 'array', items: ENTITY_SCHEMA },
@@ -91,7 +93,14 @@ const MODULE_SCHEMA = { type: 'object', properties: {
 export const DESIGN_SCHEMA = { type: 'object', properties: {
   intro: str(300), modules: { type: 'array', items: MODULE_SCHEMA },
   cannot: { type: 'array', items: { type: 'object', properties: { need: str(200), why: str(200) }, required: ['need', 'why'], additionalProperties: false } },
-}, required: ['intro', 'modules', 'cannot'], additionalProperties: false };
+  // Case 02 (rows 42, 52, 63, 70, 102): what was made differed from the card. Each point of the card, and how the
+  // design does it, or that it does not; the owner is told what is missing.
+  // JSON text, not objects, so the format stays small enough to compile (see the test on its size).
+  card_check: str(4000, { description: 'a JSON array of {"point","done","how"} as the rules say; else "[]"' }),
+  // Case 02 (row 24): a whole business in one answer was cut off. The first answer holds the first modules; the
+  // others are named here and made next, one at a time, by themselves.
+  more: str(5000, { description: 'a JSON array of {"name","what"} for the modules still to make, as the request says; else "[]"' }),
+}, required: ['intro', 'modules', 'cannot', 'card_check', 'more'], additionalProperties: false };
 
 /* A lines field's columns: like fields, kept small; copies and formulas stay inside the row. */
 /* Rodo writes an entity's fields and a lines field's columns as JSON text (see ENTITY_SCHEMA); older designs and the
@@ -497,7 +506,8 @@ export function designSpec(raw, others = []) {
           // 22 Dec 2026: the same items on every record (every ingredient on each shopping list), from a ref column.
           ...(columns && typeof f.rows_from === 'string' && f.rows_from.trim() && { rows_from: keyOf(f.rows_from) }),
           // A stock figure ("stock:on_hand"): checked by cleanBooks once every module is known.
-          ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }) });
+          ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }),
+ });
       }
       if (!fields.length) continue;
       // A copy must come through a link field of this list; a formula may use only its other number and money fields.
@@ -536,8 +546,9 @@ export function designSpec(raw, others = []) {
       }).filter(Boolean);
       const base = Object.hasOwn(BASES, e.base) ? e.base : 'other', role = BASES[base].includes(e.role) ? e.role : BASES[base][0];
       const contact = cleanContact(e.contact, fields);
+      const steps = cleanSteps(e.steps, fields), alerts = cleanAlerts(e.alerts, fields);
       entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles,
-        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), ...(cleanLock(e.lock, fields) && { lock: cleanLock(e.lock, fields) }), _copy: e.copy_to }));
+        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), ...(cleanLock(e.lock, fields) && { lock: cleanLock(e.lock, fields) }), ...(steps && { steps }), ...(alerts.length && { alerts }), _copy: e.copy_to }));
     }
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
@@ -820,6 +831,87 @@ export function deriveValues(entity, values, records, parent = null, { formulasO
   return out;
 }
 
+/* ---------- steps and alerts (SPEC 5g; 24 Dec 2026) ----------
+   Case 02: a teammate approved their own purchase over the limit (rows 64, 98), and the owner's Messages held only
+   chores (row 99). Each is a data option Rodo sets; the server refuses and tells; renderers draw as before. */
+const NUM_OPS = ['>', '>=', '<', '<='];
+const COND_OPS = ['is', 'is_not', ...NUM_OPS, 'empty', 'not_empty', 'before_today', 'within_days'];
+const objOf = raw => { if (typeof raw === 'string') { try { raw = JSON.parse(raw.trim() || 'null'); } catch { return null; } } return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null; };
+const numOk = v => v !== null && v !== '' && Number.isFinite(Number(v));
+const compare = (a, op, b) => (op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b);
+const isNumeric = f => ['number', 'money'].includes(f?.type);
+
+function cleanSteps(raw, fields) {
+  const s = objOf(raw);
+  const f = s && fields.find(x => x.key === keyOf(s.field) && x.type === 'select');
+  if (!f) return null;
+  const only = [...new Set((Array.isArray(s.owner_only) ? s.owner_only : []).map(v => clip(v, 30)))].filter(v => f.options.includes(v));
+  if (!only.length) return null;
+  const w = objOf(s.when), wf = w && fields.find(x => x.key === keyOf(w.field) && isNumeric(x));
+  return { field: f.key, owner_only: only, ...(f.options.includes(s.start) && !only.includes(s.start) && { start: s.start }),
+    ...(wf && NUM_OPS.includes(w.op) && numOk(w.value) && { when: { field: wf.key, op: w.op, value: Number(w.value) } }) };
+}
+function cleanCond(c, fields) {
+  const f = c && fields.find(x => x.key === keyOf(c.field));
+  if (!f || !COND_OPS.includes(c.op)) return null;
+  if (['empty', 'not_empty'].includes(c.op)) return { field: f.key, op: c.op };
+  if (NUM_OPS.includes(c.op)) return isNumeric(f) && numOk(c.value) ? { field: f.key, op: c.op, value: Number(c.value) } : null;
+  if (c.op === 'before_today') return f.type === 'date' ? { field: f.key, op: c.op } : null;
+  if (c.op === 'within_days') return f.type === 'date' && numOk(c.value) ? { field: f.key, op: c.op, value: Math.min(365, Math.max(0, Math.round(Number(c.value)))) } : null;
+  if (f.type === 'yesno') return { field: f.key, op: c.op, value: /^(yes|true)$/i.test(String(c.value)) ? 'yes' : 'no' };
+  if (f.type === 'select' && !f.options.includes(c.value)) return null;
+  return ['select', 'text'].includes(f.type) ? { field: f.key, op: c.op, value: clip(String(c.value ?? ''), 60) } : null;
+}
+function cleanAlerts(raw, fields) {
+  return jsonList(raw).slice(0, 4).map(a => {
+    const when = (Array.isArray(a?.when) ? a.when : a?.when ? [a.when] : []).slice(0, 2).map(c => cleanCond(objOf(c), fields));
+    return when.length && when.every(Boolean) && clip(a.title, 60) ? { title: clip(a.title, 60), level: a.level === 'bad' ? 'bad' : 'warn', when } : null;
+  }).filter(Boolean);
+}
+const condHolds = (c, values, today) => {
+  const v = values?.[c.field], empty = v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+  if (c.op === 'empty') return empty;
+  if (c.op === 'not_empty') return !empty;
+  if (empty) return false;
+  if (NUM_OPS.includes(c.op)) return numOk(v) && compare(Number(v), c.op, c.value);
+  if (c.op === 'before_today') return String(v) < today;
+  if (c.op === 'within_days') { const days = Math.round((Date.parse(`${v}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5); return days >= 0 && days <= c.value; }
+  const same = typeof v === 'boolean' ? (v ? 'yes' : 'no') === c.value : String(v) === c.value;
+  return c.op === 'is' ? same : !same;
+};
+
+/* steps (SPEC 5g): a new record starts at its first step; values only the owner may set are refused for a teammate
+   (also when the amount they change makes the rule hold); each change of the status is kept on the record. */
+export function applySteps(entity, before, values, { teammate = false, by = null, at = new Date().toISOString() } = {}) {
+  const s = entity?.steps;
+  if (!s) return null;
+  const holds = !s.when || (numOk(values[s.when.field]) && compare(Number(values[s.when.field]), s.when.op, s.when.value));
+  if (!before && (values[s.field] ?? '') === '' && s.start && holds) values[s.field] = s.start;
+  const was = before?.values?.[s.field] ?? '', now = values[s.field] ?? '';
+  const moved = (before?.values?.[s.when?.field] ?? null) !== (values[s.when?.field] ?? null);
+  if (teammate && holds && s.owner_only.includes(now) && (now !== was || moved || !before)) {
+    const f = entity.fields.find(x => x.key === s.field), w = s.when && entity.fields.find(x => x.key === s.when.field);
+    fail(403, `Only the owner can set ${f?.label || 'this'} to ${now}${w ? ` when ${w.label} is ${s.when.op === '>' || s.when.op === '>=' ? 'over' : 'under'} ${s.when.value.toLocaleString('en-GB')}` : ''}.${s.start ? ` Save it as ${s.start}; the owner sees it in Messages.` : ''}`);
+  }
+  if (now === was) return null;
+  return [...(Array.isArray(before?.steps_trail) ? before.steps_trail : []), { to: now, by: by?.name || 'Owner', at }].slice(-30);
+}
+
+/* alerts (SPEC 5g): each record of a live list whose alert holds, with rollups and formulas worked out. */
+export function madeAlertHits(records, today, profile = null) {
+  const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
+  const specs = mods.map(m => m.spec);
+  if (!specs.some(m => (m.entities || []).some(e => e.alerts?.length))) return [];
+  const rows = withRollups(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), specs, profile);
+  const hits = [];
+  for (const m of specs) for (const e of m.entities || []) for (const [i, a] of (e.alerts || []).entries()) {
+    for (const r of rows) if (r.app === m.key && r.entity === e.key && a.when.every(c => condHolds(c, r.values, today))) {
+      hits.push({ i, alert: a, record: r, title: String(r.values?.[e.title] ?? '').slice(0, 80) || e.name, list: e.name, module: m.name, href: `#made?m=${m.key}&e=${e.key}&r=${r.id}` });
+    }
+  }
+  return hits;
+}
+
 /* rows_from (22 Dec 2026): a new record's lines start with one row for every record of the list the named ref
    column links to, in that list's order (every ingredient on a new shopping list); each row then fills from it.
    Only when the record has no rows yet; the owner removes the ones they do not need. */
@@ -947,6 +1039,8 @@ Building blocks:
 - roles: the teammates whose work this module is, from "sales" (selling, customers, orders), "store" (products, stock, receiving, deliveries), "accounts" (invoices, payments, costs, supplier bills) and "member" (teammates in the app doing the daily work); [] when it is only for the owner (salaries, the owner's own notes). The owner can change it. Inside a module each role is shown only what it may see, so give a role every module its work needs (Sales needs the products to sell).
 - lock: when a record must not change once it reaches a final state (an invoice Issued or Paid, a purchase order Received, a signed contract), JSON text {"field":"<its status choice or yes/no field>","values":["<the final states>"],"open":["<fields that may still change then, such as paid, paid on or notes>"]}: teammates can then only move it on to another final state or change the open fields; the owner can still change it. Else "".
 - moves: only when this request changes a module the owner already uses and takes away or renames a choice of a select field (or of a select column of lines) that saved records may hold. JSON text, an array of {"entity","field","from","to"}: field is the choice field's key, or "<lines key>.<column key>"; to is one of the NEW choices, the one the owner agreed (a renamed choice moves to its new name; choices folded into a wider one move to it). A value with no move stays on its records and shows as "no longer a choice" until someone changes it; never move values to a choice the owner did not agree. Else "[]".
+- steps (on a list with a status choice where some values are the owner's decision: an approval, a sign-off): JSON text {"field":"<the status choice field>","owner_only":["<values only the owner may set, such as Approved, Rejected>"],"start":"<the value a new record starts with, such as Waiting approval>","when":{"field":"<a number or money field>","op":">" | ">=" | "<" | "<=","value":<number>} or null}. A teammate can never set those values (when "when" is given, only for records where it holds: "over AED 2,000 needs the owner"); every change of the status is kept on the record. Use it whenever the owner says something needs their OK. Else "".
+- alerts: JSON text, up to 4 messages the owner gets when a record needs them: [{"title":"<short, such as Over budget, Waiting for your OK, Papers expire soon>","level":"warn" | "bad","when":[{"field":"<a field>","op":"is" | "is_not" | ">" | ">=" | "<" | "<=" | "empty" | "not_empty" | "before_today" | "within_days","value":"<a value, a number, or the days for within_days>"}]}] (one or two conditions, all must hold). For example a project whose budget left is below 0, a purchase whose status is Waiting approval, a payment whose due date is before today and paid is no, a vehicle whose insurance expiry is within 30 days. Add the ones the owner asked to be told about or plainly needs. Else "[]".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
@@ -964,6 +1058,12 @@ Rules:
 - Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
 - Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
+- card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
+- Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Change only what the card asks.
+- title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
+- Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
+- A value that comes from a linked record (the client name and phone of the chosen project) is a fill_from from that link, never a field left to type again.
+- more (JSON text, an array of {"name","what"}): "[]" unless the request below says to name the others there.
 - Planned against real (quoted against real cost, budget against spent, ordered against received): on lines, give each row its own difference column (real minus planned) and add that column up with sum(), instead of taking one total from the other. A row not filled in yet then counts as nothing, never as a saving or a loss.
 - Finding and reaching customers (leads, prospects, outreach): a list of leads with a stage choice whose first option is where a new lead starts (Found) and one for those who decline (Not interested), the business name, phone (help: with the country code), email, website, why they may buy and a drafted first message (long text); contact buttons for WhatsApp, call and email that use that message; copy_to into the customers list when the stage reaches the customer stage; need ai_recurring (essential false) so Rodo finds new leads every morning. Rodo never sends a message or calls by himself: say so in "cannot".
 - KYC or identity checks: use fields such as document type, number, expiry date and a verified yes/no (an image field for a photo of the document, a file field for the PDF or scan).
@@ -1306,6 +1406,8 @@ export function storyOf(record, { records = [], specs = [], messages = [] } = {}
   items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : record.added_by?.name ? `Added by ${clip(record.added_by.name, 60)}` : 'Added' });
   for (const i of imports) if ((i.updated || []).some(u => u.id === mine)) items.push({ kind: 'event', at: i.created_at || null, text: `Updated from ${fileOf(i)}` });
   if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: record.changed_by?.name ? `Changed by ${clip(record.changed_by.name, 60)}` : 'Changed' });
+  // Each move of its steps (SPEC 5f): "Approved by Owner".
+  for (const t of Array.isArray(record.steps_trail) ? record.steps_trail : []) items.push({ kind: 'event', at: t.at || null, text: `${clip(t.to, 30)} · set by ${clip(t.by, 60) || 'Owner'}` });
   items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   return { id: mine, title, items: items.slice(0, STORY_MAX) };
 }
@@ -1396,7 +1498,10 @@ async function view(pilotId) {
   return {
     job: profile?.madeJob ? { id: profile.madeJob.id, status: running(profile.madeJob) ? 'running' : profile.madeJob.status === 'running' ? 'failed' : profile.madeJob.status, change: profile.madeJob.change || '', started_at: profile.madeJob.started_at, error: profile.madeJob.status === 'running' && !running(profile.madeJob) ? 'Rodo took too long. Please try again.' : profile.madeJob.error || '', placed: profile.madeJob.placed || [] } : null,
     asked: Object.fromEntries(records.filter(r => r.type === 'change_request' && /^fr-/.test(r.id) && r.module && !r.deleting).map(r => [r.module, { title: r.title, status: r.status || 'recorded' }])),
-    steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
+    // A workspace opened from the interview (profile.coreOnly) has had its interview: never send the owner back to
+    // it, even when the first design failed and nothing was agreed yet (case 02, row 25). The page then offers
+    // "Design my modules" again.
+    steps: profile?.coreOnly === true ? { business: true, interview: 'done', agreed: true } : { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     // Stock and other book figures are worked out here, from the records, every time (books.js).
     records: withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)), [...liveSpecs(records), ...previewSpecs(records)], profile),
@@ -1543,6 +1648,13 @@ export async function runMadeDesign(pilotId, jobId) {
   const job = profile?.madeJob;
   if (!job || job.id !== jobId || job.status !== 'running') return;
   const finish = data => store.wsSaveProfile(pilotId, { madeJob: { ...job, ...data, finished_at: new Date().toISOString() } });
+  // A design that fails says so in the owner's Messages, not only on the Modules page (case 02, row 24: the first
+  // modules failed and the owner was told nothing), and the next module waiting is still made.
+  const failed = async error => {
+    await finish({ status: 'failed', error });
+    if (job.onboarding || job.chain) await tell(pilotId, { title: 'Your modules are not ready yet', text: `${job.chain ? `I couldn’t make ${job.chain} just now.` : 'I couldn’t make your modules just now.'} ${error.includes('limit') ? error : 'Open Modules and tap Try again, or tell me in chat what to keep and I’ll make it.'}`, link: '#made' });
+    if (!error.includes('limit')) await nextInQueue(pilotId);
+  };
   try {
     const pilot = await store.getPilot(pilotId);
     const records = await store.wsList(pilotId);
@@ -1555,25 +1667,37 @@ export async function runMadeDesign(pilotId, jobId) {
     const content = [
       `Business: ${profile?.companyName || pilot?.businessName || ''}`,
       profile?.interview?.context && `What you know:\n${clip(profile.interview.context, 4000)}`,
-      job.onboarding && await onboardingContext(pilotId),
+      // A module asked for in chat also uses what the owner said in the interview (case 02, row 51: "I told it that").
+      (job.onboarding || direct) && (job.onboarding ? await onboardingContext(pilotId) : (await onboardingContext(pilotId)).slice(0, 6000)),
       direct && 'Team (people and their roles) and Tasks are built into the workspace already: never make a module for them. Everything else the business keeps (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts and so on) is yours to make as modules.',
       earlier.length && `${change ? 'Agreed earlier (context only: do not build these now unless the request below needs them)' : 'Agreed requirements'}:\n${earlier.slice(0, 80).map(r => `- [${r.kind}] ${r.title}: ${clip(r.details, 300)}`).join('\n')}`,
       card && `The card the owner just agreed (build exactly this):\n${clip(card.title, 200)}: ${clip(card.details, 1500)}`,
       current.length && `The modules they have now (keep keys stable; return only modules that are new or changed):\n${JSON.stringify(current).slice(0, 20000)}`,
       change && `The owner asks for this: ${change}\nBuild only what this request needs: one module, unless it truly cannot work without a second. Fill sensible defaults for anything not said.`,
+      !change && `Return at most ${FIRST_MODULES} modules in this answer: the ones the owner needs first, complete and well made. Name every other module the business needs in more (its name, and what it keeps, every field, figure and rule from what they said, in a few sentences); each is made next, one at a time, by itself.`,
     ].filter(Boolean).join('\n\n');
     let out;
-    try { out = await assistantCall({ pilotId, purpose: 'design', system: DESIGN_SYSTEM, schema: DESIGN_SCHEMA, messages: [{ role: 'user', content }], mock: () => mockDesign(change, current) }); }
+    const ask = text => assistantCall({ pilotId, purpose: 'design', system: DESIGN_SYSTEM, schema: DESIGN_SCHEMA, messages: [{ role: 'user', content: text }], mock: () => mockDesign(change, current) });
+    try { out = await ask(content); }
     catch (err) {
-      if (err instanceof LimitError) return finish({ status: 'failed', error: limitWords(err, job.now, { credits: 0, again: 'make it' }) });
-      console.error('made design AI error', err?.message);
-      return finish({ status: 'failed', error: 'Rodo could not design your modules just now. Please try again.' });
+      if (err instanceof LimitError) return failed(limitWords(err, job.now, { credits: 0, again: 'make it' }));
+      // An answer too long for one reply (case 02, row 24): once more, smaller, with the rest named in more.
+      if (/cut off/i.test(err?.message || '')) {
+        console.error('made design cut off, trying smaller');
+        try { out = await ask(`${content}\n\nYour last answer was too long and was cut off. Answer again, shorter: ${change ? 'only the one module this request needs, with' : 'at most 1 module, the most important, and name the rest in more, with'} document templates under 1,200 characters and short help texts.`); }
+        catch (again) { console.error('made design AI error', again?.message); }
+      } else console.error('made design AI error', err?.message);
+      if (!out) return failed('Rodo could not design your modules just now. Please try again.');
     }
     const design = designSpec(out, current);
-    if (!design.modules.length) return finish({ status: 'failed', error: 'Rodo could not design usable modules. Please try again.' });
+    if (!design.modules.length) return failed('Rodo could not design usable modules. Please try again.');
+    keepSavedFields(design, current, records);
     // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
     const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
     const differs = gaps.length ? gapWords(gaps) : '';
+    // What the card asked for and the design does not do, in the owner's words (case 02, rows 42, 52, 63, 70, 102).
+    const missing = card ? jsonList(out?.card_check).filter(c => c && c.done === false && c.point).slice(0, 6).map(c => `${clip(c.point, 160)}${c.how ? ` (${clip(c.how, 160)})` : ''}`) : [];
+    const more = !change ? jsonList(out?.more).filter(x => x?.name && x?.what).slice(0, 10).map(x => ({ name: clip(x.name, 40), what: clip(x.what, 400) })) : [];
     let fresh = records;
     const placed = [];
     // Value moves go with the version that needs them; they are applied once and never kept in the spec.
@@ -1588,9 +1712,15 @@ export async function runMadeDesign(pilotId, jobId) {
     // Built-in business modules give way to Rodo's; one that already holds records stays on.
     const known = Object.keys(MODULE_TYPES_SEEN).length > 0; // never switch built-ins off without knowing their record types
     const builtIn = known ? (profile?.modules || []).filter(k => (MODULE_TYPES_SEEN[k] || []).some(t => fresh.some(r => r.type === t && !r.deleting))) : profile?.modules;
-    await store.wsSaveProfile(pilotId, { ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
+    await store.wsSaveProfile(pilotId, { ...(more.length && { madeQueue: more, madeQueueMade: design.modules.map(m => m.name) }), ...(job.chain && { madeQueueMade: [...(profile?.madeQueueMade || []), ...design.modules.map(m => m.name)].slice(-12) }), ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
     await finish({ status: 'done', placed });
     const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key));
+    if (job.chain) {
+      // One module of a whole-business design made in parts: one message when the last is made, not one each.
+      const left = (await store.wsProfile(pilotId))?.madeQueue || [];
+      if (!left.length) { const all = (await store.wsProfile(pilotId))?.madeQueueMade || []; await tell(pilotId, { title: 'Your modules are ready', text: `All your modules are made: ${all.join(', ')}. Open Modules to start using them, or ask me for something new.`, link: '#made' }); }
+      return nextInQueue(pilotId);
+    }
     if (change) {
       // A change says what changed, where to find it, and what could not be done, in Rodo's chat.
       const said = after.map(r => {
@@ -1604,19 +1734,58 @@ export async function runMadeDesign(pilotId, jobId) {
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
       // A new module that differs from its card is built (nothing saved is at risk), and the difference is said.
       const fresh2 = differs && after.some(r => !current.some(c => c.key === r.key)) ? `Not as the card said: ${differs}.` : '';
-      return tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      await tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, missing.length && `Not in it yet, from the card: ${missing.join('; ')}. Tell me if you want me to try another way.`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      return nextInQueue(pilotId); // a change asked for while a whole design was being made in parts
     }
     if (job.onboarding) {
       const on = after.filter(r => r.status === 'ACTIVE').map(r => r.spec.name), team = after.filter(r => r.status !== 'ACTIVE').map(r => r.spec.name);
-      return tell(pilotId, { ...chatOfJob(job), title: 'Your modules are ready', text: [on.length ? `From what you told me, I’ve made ${on.length === 1 ? 'a module' : `${on.length} modules`} and switched ${on.length === 1 ? 'it' : 'them'} on: ${on.join(', ')}.` : 'I’ve looked at what you told me.', team.length && `${team.join(', ')} ${team.length === 1 ? 'needs' : 'need'} something I can’t run alone yet, so the team has ${team.length === 1 ? 'it' : 'them'}.`, 'Ask me any time for something new and I’ll make it.'].filter(Boolean).join(' '), link: '#made' });
+      return tell(pilotId, { ...chatOfJob(job), title: 'Your modules are ready', text: [on.length ? `From what you told me, I’ve made ${on.length === 1 ? 'a module' : `${on.length} modules`} and switched ${on.length === 1 ? 'it' : 'them'} on: ${on.join(', ')}.` : 'I’ve looked at what you told me.', team.length && `${team.join(', ')} ${team.length === 1 ? 'needs' : 'need'} something I can’t run alone yet, so the team has ${team.length === 1 ? 'it' : 'them'}.`, more.length ? `I’m making the rest now, one at a time: ${more.map(x => x.name).join(', ')}. I’ll tell you when they’re ready.` : 'Ask me any time for something new and I’ll make it.'].filter(Boolean).join(' '), link: '#made' }).then(() => nextInQueue(pilotId));
     }
     const n = s => after.filter(r => s.includes(r.status)).length;
     const parts = [n(['ACTIVE']) && `${n(['ACTIVE'])} ready`, n(PREVIEW) && `${n(PREVIEW)} to test first`, n(PROPOSED) && `${n(PROPOSED)} for the team to review`].filter(Boolean);
-    await tell(pilotId, { ...chatOfJob(job), title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
+    await tell(pilotId, { ...chatOfJob(job), title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}.${more.length ? ` I’m making the rest now, one at a time: ${more.map(x => x.name).join(', ')}.` : ''} Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
+    await nextInQueue(pilotId);
   } catch (err) {
     console.error('made design job failed', err?.message);
-    await finish({ status: 'failed', error: 'Rodo could not finish the design. Please try again.' });
+    await failed('Rodo could not finish the design. Please try again.').catch(() => {});
   }
+}
+
+const FIRST_MODULES = 3;
+/* The next module of a whole-business design made in parts (case 02, rows 24, 39), when nothing else is being
+   made: each is its own design, so no answer gets too long, and the owner never taps Add for each. */
+async function nextInQueue(pilotId) {
+  const profile = await store.wsProfile(pilotId);
+  const [next, ...rest] = profile?.madeQueue || [];
+  if (!next || profile?.madeJob?.status === 'running') return;
+  await store.wsSaveProfile(pilotId, { madeQueue: rest });
+  await startDesign(pilotId, { change: `Make the next module of this business: ${next.name}: ${next.what}`, chain: next.name });
+}
+
+/* A change never loses saved data (case 02, row 70: the per-item Category column was dropped and the saved Plants
+   and Materials with it). A field, a lines column or a list of the module as it is now, left out of the new design
+   while records still hold values in it, is put back as it was. Mutates design. */
+export function keepSavedFields(design, current, records) {
+  const has = v => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
+  for (const mod of design.modules) {
+    const before = current.find(c => c.key === mod.key);
+    if (!before) continue;
+    const mine = records.filter(r => r.type === 'made' && r.app === mod.key && !r.deleting);
+    for (const old of before.entities || []) {
+      const rows = mine.filter(r => r.entity === old.key);
+      if (!rows.length) continue;
+      let now = mod.entities.find(e => e.key === old.key);
+      if (!now) { if (mod.entities.length < LIMITS.entities) mod.entities.push(old); continue; }
+      for (const f of old.fields || []) {
+        const kept = now.fields.find(x => x.key === f.key);
+        if (!kept) { if (now.fields.length < LIMITS.fields + 4 && rows.some(r => has(r.values?.[f.key]))) now.fields.push(f); continue; }
+        if (f.type === 'lines' && kept.type === 'lines') {
+          for (const c of f.columns || []) if (!(kept.columns || []).some(x => x.key === c.key) && rows.some(r => (r.values?.[f.key] || []).some(row => has(row?.[c.key])))) kept.columns = [...(kept.columns || []), c];
+        }
+      }
+    }
+  }
+  return design;
 }
 
 /* B64/B99/B42 (24 Dec 2026): what the card the owner agreed promises that the built modules lack. The choices it names
@@ -1688,8 +1857,8 @@ export function justAgreed(agreed, change, now = Date.now()) {
    worker function runs it; locally and in tests it runs here. Used by the design route and when a workspace
    opens straight from the interview (open-workspace.js). */
 const jobId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-export async function startDesign(pilotId, { change = '', onboarding = false, now = null, chat = null } = {}) {
-  const job = { id: jobId(), status: 'running', change: clip(change, 600), ...(onboarding && { onboarding: true }), ...(now && { now }), ...(chat !== null && { chat }), started_at: new Date().toISOString() };
+export async function startDesign(pilotId, { change = '', onboarding = false, chain = '', now = null, chat = null } = {}) {
+  const job = { id: jobId(), status: 'running', change: clip(change, 600), ...(onboarding && { onboarding: true }), ...(chain && { chain: clip(chain, 40) }), ...(now && { now }), ...(chat !== null && { chat }), started_at: new Date().toISOString() };
   await store.wsSaveProfile(pilotId, { madeJob: job });
   if (config.workerFunction) {
     try {
@@ -1798,7 +1967,25 @@ export function madeAddText(records) {
   const live = rodoSpecs(records);
   const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => (CHAT_KINDS.includes(f.type) || f.type === 'lines') && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type === 'lines' ? linesHint(f, live) : f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
   if (!rows.length) return '';
-  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, so write "I'm adding…" and never claim more than you put in the action. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 7000);
+  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name: when the owner means a record that is already there, use it, even by a short name (\"Dubai Hills\" for the project \"Dubai Hills Villa 14\", a contract by its client), and never make a second one; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, so write "I'm adding…" and never claim more than you put in the action. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 7000);
+}
+/* The record a name from Rodo's chat means (case 02, row 90: "Dubai Hills" and "Al Barari" became new records beside
+   the existing project and contract). The exact name first; then the one record whose name holds the words said
+   ("Dubai Hills" → "Dubai Hills Villa 14"), or whose name the words hold; then the one record whose other text
+   (client, site, phone) holds them. Two or more possible records is no match: a wrong link is worse than a new one. */
+const nameWords = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+export function findByName(list, target, name) {
+  const said = nameWords(name);
+  if (!said) return null;
+  const titleOf = r => nameWords(r.values?.[target?.title]);
+  const one = hits => (hits.length === 1 ? hits[0] : null);
+  const holds = (text, words) => text && (` ${text} `).includes(` ${words} `);
+  const exact = list.filter(r => titleOf(r) === said);
+  if (exact.length) return exact[0];
+  const byTitle = one(list.filter(r => holds(titleOf(r), said) || (titleOf(r).length >= 4 && holds(said, titleOf(r)))));
+  if (byTitle) return byTitle;
+  const texts = r => (target?.fields || []).filter(f => ['text', 'longtext', 'phone', 'email'].includes(f.type) && f.key !== target.title).map(f => nameWords(r.values?.[f.key])).filter(Boolean);
+  return said.length >= 4 ? one(list.filter(r => texts(r).some(t => holds(t, said)))) : null;
 }
 export function madeProposal(records, a, profile = {}) {
   const live = rodoSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
@@ -1860,7 +2047,7 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
     const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re);
     if (!target) continue;
     const fresh = await store.wsList(pilotId);
-    const hit = fresh.find(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && String(r.values?.[target.title] ?? '').trim().toLowerCase() === String(name).trim().toLowerCase());
+    const hit = findByName(fresh.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), target, name);
     if (hit) { values[key] = hit.id; continue; }
     // One id per suggestion and field, so two taps at once still add the new name only once.
     const rid = seed ? `ai-${store.sha256(`${seed}:${key}`).slice(0, 24)}` : undefined;
@@ -1868,7 +2055,9 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
     catch (e) { if (!rid || !(e instanceof store.WorkspaceConflict)) throw e; values[key] = rid; }
   }
   const after = await store.wsList(pilotId);
-  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId)) } };
+  const saved = madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId));
+  const trail = applySteps(entity, null, saved, {});
+  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(trail && { steps_trail: trail }) } };
 }
 export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
@@ -2089,7 +2278,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     numberFree(entity, records, appKey, entKey, values, { sandbox: !!preview });
     const ask = stockAsk(records, preview ? previewSpecs(records) : liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values, ...(preview && { sandbox: true }) }, req.body?.below_zero);
     if (ask) return res.status(409).json(ask);
-    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
+    const trail = applySteps(entity, null, values, { teammate: !!req.staff, by: byOf(req) });
+    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
     res.json(madeReply(req, [...records, record, ...(out.copy ? [out.copy] : [])], out));
   }));
@@ -2156,6 +2346,9 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const fresh = req.body?.fresh === true, numbered = fresh && numberField(entity), extra = {};
     if (fresh) known = startRows(entity, known, records, { sandbox: !live });
     if (numbered && (known[numbered.key] ?? '') === '') extra[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
+    // An open record's totals of linked records (rollups) come from the records, so its formulas show right as the owner types.
+    const open = typeof req.body?.id === 'string' && withRollups(records.filter(r => r.type === 'made' && r.id === req.body.id.slice(0, 40)), [...liveSpecs(records), ...previewSpecs(records)], await store.wsProfile(req.pilot.id))[0];
+    if (open?.app === appKey) for (const f of entity.fields.filter(x => x.rollup)) known[f.key] = open.values?.[f.key] ?? null;
     const out = deriveValues(entity, known, records);
     const shown = { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.fill_by || f.formula || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra };
     // B92: what the form should say before Save when it would take stock below zero.
@@ -2229,8 +2422,9 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     numberFree(entity, records, current.app, current.entity, values, { id: current.id, sandbox: !!current.sandbox });
     const ask = stockAsk(records, specs, { ...current, values }, req.body?.below_zero);
     if (ask) return res.status(409).json(ask);
+    const trail = applySteps(entity, current, values, { teammate: !!req.staff, by: byOf(req) });
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req) }, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req), ...(trail && { steps_trail: trail }) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const after = records.map(r => (r.id === record.id && r.type === 'made' ? record : r));
     const out = await copyOver(req.pilot.id, after, entity, record);
@@ -2351,10 +2545,11 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
       if (role) { const h = roleLens(role, liveSpecs(records)).hidden(appKey, entKey); for (const k of h.fields) delete given[k]; for (const [lk, set] of h.columns) if (Array.isArray(given[lk])) given[lk] = given[lk].map(row => Object.fromEntries(Object.entries(row || {}).filter(([k]) => !set.has(k)))); optional = h.fields; }
       const values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
       numberFree(entity, records, appKey, entKey, values);
+      const trail = applySteps(entity, null, values, { teammate: !!by, by });
       // Stock below zero (B92): refused when the rule blocks it; else saved, and said.
       const short = shortages(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values });
       if (short.some(x => x.mode === 'block')) throw new PilotError(409, 'Not enough stock for it.');
-      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(by && { added_by: by }) });
+      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(by && { added_by: by }) });
       if (short.length) {
         const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); const e = r && entityOf(liveSpecs(records), r.app, r.entity); return clip(r?.values?.[e?.title], 60) || 'An item'; };
         out.notes.push(`Stock below zero now: ${short.slice(0, 3).map(x => `${titleOf(x.item)} ${qtyWord(x.after)}${x.place ? ` at ${titleOf(x.place)}` : ''}`).join(', ')}.`);

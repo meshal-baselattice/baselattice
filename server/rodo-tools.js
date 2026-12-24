@@ -72,6 +72,8 @@ export const RODO_TOOL_DEFINITIONS = [
   { name: 'run_module_report', description: 'Compute an exact count or total over one list of the designed modules, optionally broken down by a field and limited to a period or filters. The figures are the same as the Reports page. Always say which period the answer covers.', input_schema: schema({ source: str('module_key.entity_key'), measure: { type: 'string', enum: MEASURES }, field: str('money or number field key for sum, avg, min, max; empty for count'), group_by: str('field key to break down by, or empty'), date_field: str('date field key the period applies to, or empty'), range: { type: 'string', enum: RANGES }, from: str('YYYY-MM-DD for custom'), to: str('YYYY-MM-DD for custom'), filters: { type: 'object', additionalProperties: { type: 'string' }, description: 'field key to value' }, overdue_only: { type: 'boolean' } }, ['source']) },
 ];
 
+const MONEY_TOOLS = new Set(['get_sales_summary', 'get_profit_and_loss']);
+
 export function createRodoTools({ pilot = {}, profile = {}, records: allRecords = [], framework = null, history: allHistory = [], memory: allMemory = [], today = new Date().toISOString().slice(0, 10), localTime = null, attention: allAttention = [] } = {}) {
   const records = aiRecords(allRecords, allMemory), history = aiHistory(allHistory, allRecords, allMemory), memory = aiMemory(allMemory, allRecords);
   const visibleAttention = aiAlerts(Array.isArray(allAttention) ? allAttention : allAttention?.alerts || [], allRecords, allMemory);
@@ -401,7 +403,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     let spec;
     try { spec = checkSpec({ name: 'Answer', about: '', source: v.source, measures: [{ kind: v.measure || 'count', field: v.field || '', label: v.measure === 'count' || !v.measure ? 'Count' : `${v.measure} ${v.field}` }], group_by: v.group_by || '', date_field: v.date_field || '', range: v.range || 'all', from: v.from || '', to: v.to || '', filters: Object.entries(plain(v.filters) ? v.filters : {}).map(([field, value]) => ({ field, value: String(value) })), overdue_only: v.overdue_only === true, chart: 'table' }, madeSpecs); }
     catch (e) { throw new RodoToolError(e.message); }
-    return runReport(spec, records, madeSpecs, new Date(`${today}T12:00:00Z`));
+    return runReport(spec, [...records.filter(r => r.type !== 'made'), ...madeRows], madeSpecs, new Date(`${today}T12:00:00Z`));
   };
   const execute = async (name, value = {}) => {
     if (name === 'get_module_records') return moduleRecords(value);
@@ -448,5 +450,9 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     }
     throw new RodoToolError('That lookup is not available.');
   };
-  return { definitions: RODO_TOOL_DEFINITIONS, execute, insight: () => lastSales, pnl: () => lastPnl, card: () => lastCard, sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
+  // A new workspace (profile.coreOnly) has no Money screens and no ready-made sales: the sales and profit
+  // tools would only ever answer zeros, and their cards showed AED 0 under Rodo's answers (case 02, rows 81
+  // and 112). Rodo answers from the lists made for the business instead.
+  const core = profile?.coreOnly === true;
+  return { definitions: core ? RODO_TOOL_DEFINITIONS.filter(d => !MONEY_TOOLS.has(d.name)) : RODO_TOOL_DEFINITIONS, execute: core ? (name, value) => (MONEY_TOOLS.has(name) ? { error: 'This workspace has no Money screen. Use get_module_records or run_module_report on the lists made for this business.' } : execute(name, value)) : execute, insight: () => (core ? null : lastSales), pnl: () => (core ? null : lastPnl), card: () => (core ? null : lastCard), sources: () => [...evidence.values()].slice(-40), hasRead: (type, id) => knownType(type) && evidence.has(`${type}:${id}`), hasReadFull: (type, id) => knownType(type) && fullReads.has(`${type}:${id}`) };
 }

@@ -236,6 +236,14 @@ export function seedFromPilot(pilot, existing = []) {
    with no form and nothing to approve. Its name comes from the plan, the currency from what the owner said
    (AED when nothing was said), and only Team and Tasks are built in (coreOnly: no ready-made lists, no
    Money); everything else is a module Rodo makes. It is live from today, so the free period starts now. */
+async function oneWorkflowTask(pilot) {
+  const acts = pilot.actions || [];
+  if (acts.length < 2 || pilot.taskModelVersion === 1 || acts.some(a => a.status !== 'pending' || a.notes)) return pilot;
+  const one = { id: 'action-agree', title: `Agree “${String(pilot.workflow?.name || "").trim().slice(0, 160) || 'how the work runs'}” with the team`, ownerRole: '', dueDate: null, status: 'pending',
+    notes: acts.map((a, i) => `${i + 1}. ${a.title}`).join('\n').slice(0, 4000) };
+  const next = { ...pilot, actions: [one], revision: pilot.revision + 1, updatedAt: new Date().toISOString() };
+  return (await store.updatePilot(pilot.id, next, pilot.revision)) ? next : pilot;
+}
 export async function setUpWorkspace(pilot) {
   const existing = await store.wsProfile(pilot.id);
   if (existing?.setupDone) return existing;
@@ -250,6 +258,9 @@ export async function setUpWorkspace(pilot) {
   };
   const records = await store.wsList(pilot.id);
   // Team and Tasks only: the plan's roles become the team and its first steps become tasks.
+  // The first workflow is a standing way of working, not jobs that get done: one task to agree it with the team,
+  // its steps in the notes, instead of a task per step that only ever looks overdue (case 02, row 27).
+  pilot = await oneWorkflowTask(pilot);
   for (const r of seedFromPilot(pilot, records).filter(r => r.type === 'member' || r.type === 'task')) await store.wsPutIfMissing(pilot.id, r);
   await write(store.migratePilotTasks(pilot.id));
   await store.wsSaveProfile(pilot.id, profile);

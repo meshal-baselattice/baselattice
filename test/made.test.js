@@ -850,3 +850,40 @@ test('a card the owner just agreed in chat is what Rodo builds: its details, not
   assert.equal(justAgreed(agreed, 'add a delivery date to orders', t), null, 'a request typed in Modules is not a card');
   assert.equal(justAgreed(agreed, '', t), null);
 });
+
+test('case 02: a short name in chat finds the record already there, never a second one', async () => {
+  const { findByName } = await import('../server/made.js');
+  const target = { title: 'name', fields: [{ key: 'name', type: 'text' }, { key: 'client', type: 'text' }] };
+  const r = (id, name, client) => ({ id, values: { name, client } });
+  const list = [r('a', 'Dubai Hills Villa 14', 'Mr Rashid'), r('b', 'Al Barari Garden', 'Al Barari Residences'), r('c', 'Jumeirah Park', 'Sara')];
+  assert.equal(findByName(list, target, 'Dubai Hills')?.id, 'a', 'a short name finds the project');
+  assert.equal(findByName(list, target, 'dubai hills villa 14')?.id, 'a', 'the exact name, any case');
+  assert.equal(findByName(list, target, 'Mr Rashid')?.id, 'a', 'a client name finds the record');
+  assert.equal(findByName(list, target, 'Springs'), null, 'a name not there is no match');
+  assert.equal(findByName([...list, r('d', 'Dubai Hills Villa 9', 'Omar')], target, 'Dubai Hills'), null, 'two possible records is no match');
+});
+
+test('case 02: a merged module card replaces the waiting one for the same module only', async () => {
+  const { sameCard } = await import('../server/assistant.js');
+  const card = title => ({ type: 'requirement', op: 'add', summary: title, fields: { kind: 'module', title } });
+  assert.ok(sameCard(card('Crew time and salaries'), card('Crew time, day rates and salaries')));
+  assert.ok(!sameCard(card('Crew time and salaries'), card('Vehicles and fuel')));
+});
+
+test('case 02: a changed module keeps every field and column that holds saved values', async () => {
+  const { keepSavedFields } = await import('../server/made.js');
+  const before = { key: 'buy', entities: [{ key: 'po', fields: [{ key: 'no', type: 'text' }, { key: 'note', type: 'text' }, { key: 'empty', type: 'text' }, { key: 'items', type: 'lines', columns: [{ key: 'item', type: 'text' }, { key: 'category', type: 'select' }] }] }] };
+  const design = { modules: [{ key: 'buy', entities: [{ key: 'po', fields: [{ key: 'no', type: 'text' }, { key: 'items', type: 'lines', columns: [{ key: 'item', type: 'text' }] }] }] }] };
+  const records = [{ type: 'made', app: 'buy', entity: 'po', values: { no: '1', note: 'keep me', items: [{ item: 'Palm', category: 'Plants' }] } }];
+  keepSavedFields(design, [before], records);
+  const f = design.modules[0].entities[0].fields;
+  assert.ok(f.some(x => x.key === 'note'), 'a field with a saved value is kept');
+  assert.ok(!f.some(x => x.key === 'empty'), 'an empty field may go');
+  assert.deepEqual(f.find(x => x.key === 'items').columns.map(c => c.key), ['item', 'category'], 'a column with saved values is kept');
+});
+
+test('case 02: teammate Rodo is never given what people earn', async () => {
+  const { withoutPay } = await import('../server/team-rodo.js');
+  const fields = [{ key: 'person', label: 'Person', type: 'text' }, { key: 'rate', label: 'Day rate', type: 'money' }, { key: 'pay', label: 'Pay', type: 'money' }, { key: 'hours', label: 'Hours', type: 'number' }, { key: 'paid', label: 'Paid', type: 'yesno' }];
+  assert.deepEqual(withoutPay({ person: 'Raju', rate: 120, pay: 1240, hours: 9, paid: true }, fields), { person: 'Raju', hours: 9, paid: true });
+});

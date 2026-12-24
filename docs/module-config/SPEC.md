@@ -339,6 +339,26 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   empty to get the next one."). Once a record has its number, a teammate cannot change it; the owner can.
   Renderers show a saved record's number to a teammate as text, not a box.
 
+## 5g. Steps and alerts on a list (24 Dec 2026, made modules)
+
+**Steps (`steps` on an entity).** `{ field, owner_only: [values], start, when }`. `field` is a select field
+(the status). `owner_only` lists its values only the owner may set (Approved, Rejected): a teammate's
+save that sets one is refused with a plain message, and so is a teammate's Rodo. `start` (optional) is
+the value a new record gets when it is saved with none. `when` (optional) is `{ field, op, value }` with
+`op` one of `>`, `>=`, `<`, `<=` on a number or money field: the rule then holds only for records where it
+is true ("over AED 2,000 needs the owner"), and smaller ones may be set by anyone. Each change of the
+field is kept on the record (`steps_trail`: to, by, at) and shows in its story. Roles other than owner
+and teammate come later (section 8).
+
+**Alerts (`alerts` on an entity).** Up to 4 `{ title, level, when }`, where `level` is `warn` or `bad` and
+`when` is one or two conditions `{ field, op, value }`, all of which must hold. `op`: `is`, `is_not`
+(select, yes/no or text), `>`, `>=`, `<`, `<=` (number, money, rollup or formula), `empty`, `not_empty`,
+`before_today`, `within_days` (a date field; `value` is the number of days). The server checks them when it
+builds the owner's Messages (Rodo's attention list), with rollups and formulas worked out, and each
+matching record becomes one message: the alert's title and the record's name, opening the record. A
+project over budget, a purchase waiting for the owner's OK, a payment overdue, papers expiring within
+30 days. Renderers need nothing new: Messages already draws attention items.
+
 ## 6. Views and report blocks (closed list)
 
 List views (`types.<type>.view.kind`):
@@ -387,7 +407,8 @@ wants to see it without asking.
 ## 8. Access
 
 Roles: `owner` and `member` today (see `server/team.js`); more can be added later through this
-spec. Per type, a role may have `view`, `add`, `edit`, `delete`, `approve`. Per report, a role
+spec. In made modules (24 Dec 2026) teammates see what section 8a allows, and the owner keeps values of a status
+for themselves with `steps` (5g). Per type, a role may have `view`, `add`, `edit`, `delete`, `approve`. Per report, a role
 either sees it or not. The owner may do everything. The manifest is built per user, so it already
 holds only what that user may see and do. The server checks the same rules on every request, and
 Rodo's answers and actions follow them too.
@@ -627,7 +648,7 @@ new servers, queues or paid services. In order of how many requests each makes p
 |---|---|---|---|
 | 1 | `lines` | many rows on one record (built 19 Dec 2026) | invoices and orders with several items, split shipments, returns |
 | 2 | `rollup` field | a figure across records, worked out by the server when read: `{ from: "<module.entity>", via: "<ref field there>", op: sum/count/min/max, field }` with a filter and a period (built 24 Dec 2026, section 5; `latest` and rows later) | stock on hand, what a customer owes, cost per branch, commission |
-| 3 | `steps` on an entity | a status field with allowed moves, who may make each (`owner`, `member`, a role), and a trail on the record | approvals, job cards, post reviewer, complaints with escalation |
+| 3 | `steps` on an entity | a status field with allowed moves, who may make each (`owner`, `member`, a role), and a trail on the record; built 24 Dec 2026 for owner-only values over a limit, with the trail (5g) | approvals, job cards, post reviewer, complaints with escalation |
 | 4 | `scope` on an entity | a ref or select field (branch, salesman) that limits what a teammate sees to their own values | branches, each salesman's own customers |
 | 5 | report blocks | section 7, run by the server: sum or count grouped by a field or month, drawn as bar, line or table | sales by month and branch, profit per product |
 | 6 | `repeat` on an entity | the daily job copies a record on a schedule (monthly invoice, weekly checklist) and reminders reach the owner in Rodo's chat | recurring invoices, maintenance schedules, weekly summaries |

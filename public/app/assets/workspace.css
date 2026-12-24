@@ -987,9 +987,11 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-wa-head div { display: grid; }
 .rd-wa-head small { color: var(--muted, #888); }
 .rd-wa-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #25d366; color: #fff; }
-.rd-wa-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; line-height: 1.45; }
+/* .ws in front: the shared onboarding rule (.onboarding-page textarea: #101010) otherwise wins and the
+   draft reads dark on dark in the light look (case 02, row 83). */
+.ws .rd-wa-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; line-height: 1.45; }
 .rd-wa-phone { display: grid; gap: 4px; font-size: .9em; }
-.rd-wa-phone input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; }
+.ws .rd-wa-phone input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; }
 .rd-wa-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .rd-wa-row .ws-btn { display: inline-flex; align-items: center; gap: 6px; }
 .rd-wa-go { background: #1fa855 !important; border-color: #1fa855 !important; color: #fff !important; }
@@ -1589,3 +1591,16 @@ a.ws-card:hover, a.ws-tile:hover, button.ws-card:hover { transform: translateY(-
 .ws .ws-app[data-route="rodo"] .rodo-dock > * { width: 100%; }
 .ws .rodo-dock .rd-home .rd-grow { flex: 0; }
 .ws .rodo-dock .rd-home .rd-quick { margin-bottom: auto; }
+/* A task's status is a small chip at the end of its line that opens the choices, not a box of its own; the list
+   ends above the floating Rodo bar and the tabs (case 02, row 29). */
+.ws .ws-task .m .ws-qs { margin-left: auto; }
+.ws .ws-task .m .ws-qs select { width: auto; height: 36px; min-height: 36px; padding: 0 28px 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+@media (max-width: 899px) { .ws-main { padding-bottom: calc(190px + env(safe-area-inset-bottom)); } }
+/* "Rodo and your data": one closed group in Settings for a new workspace (case 02, row 33). */
+.ws .ws-group > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.ws .ws-group > summary::-webkit-details-marker { display: none; }
+.ws .ws-group > summary h3 { margin: 0; }
+.ws .ws-group > summary .ws-muted { grid-column: 1; margin: 0; }
+.ws .ws-group > summary::after { content: ""; grid-column: 2; grid-row: 1 / span 2; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: .55; transition: transform .2s; }
+.ws .ws-group[open] > summary::after { transform: rotate(-135deg); }
+.ws .ws-group-in > .ws-card { margin: 16px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
