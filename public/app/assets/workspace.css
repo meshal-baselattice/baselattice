@@ -1017,6 +1017,7 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 #staff-access .ws-req-list li { flex-wrap: wrap; }
 #staff-access select { min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font: inherit; }
 .ws-staff-link { margin-top: 8px; }
+.ws-staff-blind { display: block; margin-top: 4px; color: var(--warn, #9a6700); }
 .ws-staff-link input { flex: 1; min-width: 220px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font-size: 13px; }
 
 /* One-by-one setup check (Rodo chat and Setup page): one card, progress, a short line of thanks. */

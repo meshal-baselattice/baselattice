@@ -335,6 +335,7 @@
     if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
     // B06: Try again on Modules: the same change, or the first modules from the interview; a refusal shows at once.
+    const give = e.target.closest?.('[data-mf-give]'); if (give && A && !busy) giveRole(give.dataset.mfGive);
     if (e.target.closest?.('[data-mf-retry]') && A && !busy) { const j = V?.job; design(j?.change ? { change: j.change } : {}).finally(() => load({ quiet: true })); }
   });
   /* brief: on Modules, only the icon, the name and how many records (23 Dec 2026: "make it minimal"). */
@@ -456,10 +457,32 @@
     const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (f && !on) return '';
-    if (!on && !note && !making && !create && !failed) return '';
+    // Hanan (24 Dec 2026): a teammate saw only Tasks and the owner was never told. Teammates whose role uses no
+    // module are named here, with one tap to let that role use every module (each role still sees only what it may).
+    const blind = !teammate() && !f && V.modules.some(m => m.status === 'ACTIVE') ? teamGaps() : '';
+    if (!on && !note && !making && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
     setTimeout(typeIn, 0);
     // Create a module is always the first tile (23 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}${failed}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${blind}${note}${failed}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+  }
+
+  /* The teammates whose role uses no module yet, by role: "Staff member can’t see any module yet." */
+  function teamGaps() {
+    const words = V.roleWords || {}, gaps = (V.team || []).filter(p => !p.modules);
+    if (!gaps.length) return '';
+    const roles = [...new Set(gaps.map(p => p.role))];
+    return roles.map(r => {
+      const names = gaps.filter(p => p.role === r).map(p => p.name), w = words[r] || r;
+      return `<div class="mf-banner mf-team-gap" role="status">${A.avatar(30)}<span class="mf-gap-t"><b>${esc(andWords(names))} can’t see any module yet.</b> ${names.length === 1 ? 'They sign' : 'They all sign'} in as ${esc(w)}, and no module is given to ${esc(w)}. Inside each module ${esc(w)} still sees only what it may.</span>
+        <span class="mf-gap-acts"><button type="button" class="ws-btn small primary" data-mf-give="${esc(r)}" ${busy ? 'disabled' : ''}>${busy === `give:${r}` ? 'Saving…' : `Let ${esc(w)} use every module`}</button></span></div>`;
+    }).join('');
+  }
+  async function giveRole(role) {
+    const mods = V.modules.filter(m => m.status === 'ACTIVE' && m.access && !m.access.roles.includes(role));
+    await act(`give:${role}`, async () => {
+      for (const m of mods) V = await A.call(`/api/ws/made/m/${encodeURIComponent(m.key)}/access`, { roles: [...m.access.roles, role] });
+    });
+    if (!err) A.toast(`Saved. ${(V.roleWords || {})[role] || role} uses every module now.`);
   }
 
   /* ---------- #made: the cards ---------- */
@@ -502,9 +525,11 @@
   function accessView(m) {
     if (!m.access || m.status === 'RETIRED') return '';
     const words = V.roleWords || { sales: 'Sales', store: 'Store', accounts: 'Accounts', member: 'App teammates' }, on = new Set(m.access.roles);
+    // The people who sign in with each role, so the owner sees who a box leaves out (Hanan, 24 Dec 2026).
+    const who = k => andWords((V.team || []).filter(p => p.role === k).map(p => p.name));
     return `<form class="mf-sec mf-access" id="mf-access"><h3>Who in your team uses it</h3>
       <p class="ws-small">You can always use and change it. A teammate sees only the modules their role is ticked for, and only what their role may see inside them.</p>
-      <div class="mf-roles">${Object.entries(words).map(([k, w]) => `<label class="mf-role"><input type="checkbox" name="role" value="${esc(k)}"${on.has(k) ? ' checked' : ''}><span><b>${esc(w)}</b><small>${esc(ROLE_HINT[k] || '')}</small></span></label>`).join('')}</div>
+      <div class="mf-roles">${Object.entries(words).map(([k, w]) => `<label class="mf-role"><input type="checkbox" name="role" value="${esc(k)}"${on.has(k) ? ' checked' : ''}><span><b>${esc(w)}</b><small>${esc(ROLE_HINT[k] || '')}</small>${who(k) ? `<small class="mf-role-who">${on.has(k) ? '' : 'Can’t see it: '}${esc(who(k))}</small>` : ''}</span></label>`).join('')}</div>
       <div class="mf-acts"><button class="ws-btn" type="submit" ${busy ? 'disabled' : ''}>${busy === `access:${m.key}` ? 'Saving…' : 'Save'}</button></div></form>`;
   }
   /* A new version of a live module: what changes, and the step its level needs (instant, preview, team review). */
