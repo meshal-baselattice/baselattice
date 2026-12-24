@@ -52,3 +52,46 @@ test('a copy that never went live does not stop the live module from changing; t
   assert.equal(made.clashOf([live, copy], { ...current[0], key: 'returns' }), 'Another module is already called Returns and repairs.', 'the copy itself still clashes');
   assert.equal(made.clashOf([live, { ...copy, status: 'ACTIVE' }], current[0]), 'Another module is already called Returns and repairs.');
 });
+
+test('the same list named with its words in another order keeps its key (B109)', () => {
+  // The live change came back with "Repair or return" for the list called "Return or repair".
+  const old = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text')])])] }).modules;
+  const design = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [E('case', 'other', 'Repair or return', 'Repairs and returns', 'number', [F('number', 'Ticket number', 'text'), F('condition', 'Condition', 'select', { options: ['Good', 'Damaged'] })])])] }, old);
+  assert.deepEqual(design.modules[0].entities.map(e => e.key), ['ticket']);
+  // Other words are another list.
+  const other = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text')]),
+    E('part', 'other', 'Spare part', 'Spare parts', 'what', [F('what', 'What', 'text')])])] }, old);
+  assert.deepEqual(other.modules[0].entities.map(e => e.key), ['ticket', 'part']);
+});
+
+test('the designer sees the module it changes whole, however many modules there are (B109)', () => {
+  const big = (key, name, n) => ({ ...current[0], key, name, purpose: `${name}. ${'Kept with care. '.repeat(n)}` });
+  // Seven modules that fit are all given whole, as they are.
+  const few = ['wholesale', 'stock', 'purchasing', 'shipments', 'repairs', 'doha', 'specials'].map((k, i) => big(k, `Module ${i}`, 300));
+  const all = made.modulesForDesign(few, 'Change Module 4: add Damaged');
+  assert.deepEqual(all.part, []);
+  assert.deepEqual(JSON.parse(all.text), few, 'nothing cut');
+  assert.ok(all.text.length > 20000, 'more than the old 20,000 characters');
+  // Past the room: the ones the request names go whole, the others in outline or by name, and nothing is cut in half.
+  const many = Array.from({ length: 260 }, (_, i) => big(`m${i}`, `Module ${i}`, 160));
+  many[200] = { ...big('repairs', 'Returns and repairs', 160) };
+  const shown = made.modulesForDesign(many, 'Build what I just agreed: Change Returns and repairs: add a Damaged condition.');
+  assert.ok(shown.text.length <= made.DESIGN_ROOM, 'within the room');
+  const list = JSON.parse(shown.text);
+  assert.equal(list.length, 260, 'every module is there, at least by name');
+  assert.deepEqual(list.find(m => m.key === 'repairs'), many[200], 'the module asked about, whole');
+  assert.ok(!shown.part.includes('repairs') && shown.part.length === 259);
+  assert.ok(list.filter(m => m.outline && m.entities).length > 0 && list.filter(m => m.outline && !m.entities).length > 0, 'outlines while they fit, then names');
+  const outline = list.find(m => m.outline && m.entities);
+  assert.deepEqual(outline.entities[1].fields.map(f => f.key), ['number', 'product', 'qty', 'status'], 'an outline keeps every list and field, to link to');
+  assert.equal(outline.entities[1].fields[1].ref, 'repairs.product');
+});
+
+test('a module the designer saw only in part is left as it is, and the owner is told (B109)', () => {
+  const design = { modules: [{ key: 'repairs', name: 'Returns and repairs', entities: [] }, { key: 'specials', name: 'Special orders', entities: [] }], cannot: [] };
+  const left = made.leaveUnseen(design, ['repairs', 'stock'], [{ key: 'repairs', name: 'Returns and repairs' }, { key: 'stock', name: 'Products and stock' }]);
+  assert.deepEqual(left, ['Returns and repairs']);
+  assert.deepEqual(design.modules.map(m => m.key), ['specials'], 'the new module is still made');
+  assert.deepEqual(design.cannot, [{ need: 'Changing Returns and repairs', why: 'only part of it was in front of me, so I left it as it is. Ask me for that change on its own' }]);
+  assert.deepEqual(made.leaveUnseen(design, [], []), []);
+});

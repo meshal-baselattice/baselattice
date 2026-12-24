@@ -121,3 +121,24 @@ test('a lookup by several codes finds the records with any of them (B38); nothin
   assert.match(assistant.nothingMade([{ op: 'update', type: 'made', id: 'x' }]), /^I can’t change saved records in your lists from chat yet, so nothing has changed\./);
   assert.match(assistant.nothingMade([{ op: 'add', type: 'nope' }]), /^I couldn’t turn that into a change I can make, so nothing has changed\./);
 });
+
+test('a long list is read by name in one go, so Rodo counts by every name (B100)', async () => {
+  const { id, ks } = await workspace();
+  const records = await store.wsList(id);
+  const like = records.find(r => r.id === ks.id);
+  const kinds = ['Aviator Pilot Watch', 'RAY-BAN Sunglasses Black', 'Discovery Backpack Grey'];
+  const more = Array.from({ length: 450 }, (_, i) => ({ ...like, id: `p${i}`, values: { name: `${kinds[i % 3]} ${i}`, sku: `SKU-${i}` } }));
+  const tools = createRodoTools({ pilot: { id }, records: [...records, ...more] });
+  const out = await tools.execute('get_module_records', { source: 'stock.product', names: true });
+  assert.equal(out.total, 452);
+  assert.equal(out.names.length, 400, 'up to 400 names in one read');
+  assert.deepEqual(out.names[0], { id: ks.id, name: 'Kenneth Scott watch' });
+  assert.equal(out.nextOffset, 400);
+  assert.ok(JSON.stringify(out).length < 24000, 'within what one read may return');
+  const rest = await tools.execute('get_module_records', { source: 'stock.product', names: true, offset: 400 });
+  assert.equal(rest.names.length, 52);
+  assert.equal(rest.nextOffset, undefined);
+  assert.equal(rest.names.filter(n => /backpack/i.test(n.name)).length + out.names.filter(n => /backpack/i.test(n.name)).length, 150, 'every backpack is there to count, though none says "bag"');
+  const some = await tools.execute('get_module_records', { source: 'stock.product', names: true, query: 'sunglasses' });
+  assert.equal(some.total, 150, 'a search still narrows it');
+});

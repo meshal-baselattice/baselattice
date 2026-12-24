@@ -484,6 +484,9 @@ export function designSpec(raw, others = []) {
      of its lists takes that list's key, and every link, book, stock rule and value move written with the new keys is
      read with the old ones. */
   const rawKey = x => keyOf(x?.key || x?.name), low = x => String(x ?? '').trim().toLowerCase();
+  // The same words in any order, singular or plural, name the same list: "Repair or return" is "Return or repair" (B109).
+  const words = x => [...new Set(low(x).split(/[^a-z0-9\u0600-\u06ff]+/).filter(w => w && !['and', 'or', 'of', 'the', 'a', 'an'].includes(w))
+    .map(w => (w.endsWith('ies') && w.length > 4 ? `${w.slice(0, -3)}y` : w.replace(/(?<=[a-z]{2}[^s])s$/, ''))))].sort().join(' ');
   const modAlias = {}, entAlias = {};
   const unalias = (a, b) => { const mk = modAlias[a] || a; return [mk, b === undefined ? undefined : entAlias[`${mk}.${b}`] || b]; };
   for (const m of raw.modules.slice(0, LIMITS.modules)) {
@@ -497,7 +500,7 @@ export function designSpec(raw, others = []) {
     for (const e of (Array.isArray(m.entities) ? m.entities : []).slice(0, LIMITS.entities)) {
       let ek = rawKey(e);
       if (ek && old && !old.entities.some(o => o.key === ek)) {
-        const same = old.entities.find(o => [o.name, o.plural].some(w => low(w) && [e?.name, e?.plural].some(x => low(x) === low(w))) && !(m.entities || []).some(x => rawKey(x) === o.key) && !eSeen.has(o.key));
+        const same = old.entities.find(o => [o.name, o.plural].some(w => words(w) && [e?.name, e?.plural].some(x => words(x) === words(w))) && !(m.entities || []).some(x => rawKey(x) === o.key) && !eSeen.has(o.key));
         if (same) { entAlias[`${key}.${ek}`] = same.key; ek = same.key; }
       }
       if (!ek || eSeen.has(ek)) continue;
@@ -1047,7 +1050,8 @@ export function recordValues(entity, body, { partial = false, refs = new Map(), 
 
 /* ---------- Rodo designs the modules ----------
    24 Dec 2026, Time House: codes kept on lists (B02), links not text (B09), currencies (B37), walk-in customers' phone
-   (B63), what a step list shows (B66), condition beside status and stock that really moves (B103). */
+   (B63), what a step list shows (B66), condition beside status and stock that really moves (B103); a card's field
+   list point by point (B111). */
 const DESIGN_SYSTEM = `You are Rodo, an expert who designs business software for small businesses. The owner has told you what they need (one request at a time, or a list agreed earlier). Design the modules their workspace needs, as data, using only the building blocks below. The workspace draws every screen from your design, so every word the owner sees comes from you: write it plainly, for this owner, in their terms.
 
 The system runs the OWNER'S OWN business, never their clients' businesses.
@@ -1091,7 +1095,7 @@ Rules:
 - Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
 - Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
-- card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
+- card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names; in a list of fields, each field is a point of its own), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
 - Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Change only what the card asks.
 - title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
 - Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
@@ -1717,6 +1721,43 @@ const askId = (key, conv) => `fr-${keyOf(key, 16)}-${conv}`.slice(0, 40);
 let MODULE_TYPES_SEEN = {};
 const JOB_MAX_MS = 6 * 60e3; // the worker stops at 5 minutes; a job older than this has died
 const running = job => job?.status === 'running' && Date.now() - Date.parse(job.started_at) < JOB_MAX_MS;
+/* B109: the designer always sees the module it is asked to change, whole. The modules were one text cut at
+   20,000 characters, so in a workspace with a few modules the later ones were never in it (Time House: Returns
+   and repairs, 5th of 7, after ~24,900 characters), and a change to one was designed blind: its list was made anew
+   beside the old one. Every module goes whole while they fit. Past that, the ones the request names go whole, the
+   rest in outline (lists and fields, to link to), and past that by name only; a module shown in part is never
+   rebuilt from it (see runMadeDesign). */
+export const DESIGN_ROOM = 80000;
+export function modulesForDesign(current, request = '') {
+  const all = current.map(spec => ({ spec, json: JSON.stringify(spec) }));
+  if (all.reduce((n, m) => n + m.json.length + 1, 0) <= DESIGN_ROOM) return { text: `[${all.map(m => m.json).join(',')}]`, part: [] };
+  const plain = x => String(x ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+  const asked = ` ${plain(request)} `;
+  const named = spec => [spec.name, ...(spec.entities || []).flatMap(e => [e.name, e.plural])].some(n => plain(n).length > 2 && asked.includes(` ${plain(n)} `));
+  const whole = all.filter(m => named(m.spec)), rest = all.filter(m => !whole.includes(m));
+  const outline = spec => JSON.stringify({ key: spec.key, name: spec.name, outline: true, entities: (spec.entities || []).map(e => ({ key: e.key, name: e.name, plural: e.plural, title: e.title,
+    fields: (e.fields || []).map(f => ({ key: f.key, type: f.type, label: f.label, ...(f.ref && { ref: f.ref }), ...(f.options?.length && { options: f.options.slice(0, 12) }) })) })) });
+  const byName = spec => JSON.stringify({ key: spec.key, name: spec.name, outline: true });
+  let room = DESIGN_ROOM - 2 - whole.reduce((n, m) => n + m.json.length + 1, 0) - rest.reduce((n, m) => n + byName(m.spec).length + 1, 0);
+  const parts = whole.map(m => m.json);
+  for (const m of rest) {
+    const o = outline(m.spec), b = byName(m.spec);
+    if (o.length - b.length <= room) { parts.push(o); room -= o.length - b.length; } else parts.push(b);
+  }
+  return { text: `[${parts.join(',')}]`, part: rest.map(m => m.spec.key) };
+}
+
+/* A module the designer saw only in part is never rebuilt from it: it stays as it is, and the owner is told why in
+   the Done message (B109). Gives the names left as they are. */
+export function leaveUnseen(design, part, current) {
+  const blind = design.modules.filter(m => part.includes(m.key));
+  if (!blind.length) return [];
+  const names = blind.map(m => current.find(c => c.key === m.key)?.name || m.name);
+  design.modules = design.modules.filter(m => !blind.includes(m));
+  design.cannot.push(...names.map(name => ({ need: `Changing ${name}`, why: 'only part of it was in front of me, so I left it as it is. Ask me for that change on its own' })));
+  return names;
+}
+
 export async function runMadeDesign(pilotId, jobId) {
   const profile = await store.wsProfile(pilotId);
   const job = profile?.madeJob;
@@ -1737,6 +1778,7 @@ export async function runMadeDesign(pilotId, jobId) {
     const card = justAgreed(agreed, change);
     const direct = profile?.coreOnly === true;
     const current = modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => r.spec);
+    const shown = modulesForDesign(current, [change, card && `${card.title}. ${card.details || ''}`].filter(Boolean).join(' '));
     const earlier = agreed.filter(r => r !== card);
     const content = [
       `Business: ${profile?.companyName || pilot?.businessName || ''}`,
@@ -1746,7 +1788,7 @@ export async function runMadeDesign(pilotId, jobId) {
       direct && 'Team (people and their roles) and Tasks are built into the workspace already: never make a module for them. Everything else the business keeps (customers, orders, products, stock, invoices, payments, money in and out, suppliers, contracts and so on) is yours to make as modules.',
       earlier.length && `${change ? 'Agreed earlier (context only: do not build these now unless the request below needs them)' : 'Agreed requirements'}:\n${earlier.slice(0, 80).map(r => `- [${r.kind}] ${r.title}: ${clip(r.details, 300)}`).join('\n')}`,
       card && `The card the owner just agreed (build exactly this):\n${clip(card.title, 200)}: ${clip(card.details, 1500)}`,
-      current.length && `The modules they have now (keep keys stable; return only modules that are new or changed):\n${JSON.stringify(current).slice(0, 20000)}`,
+      current.length && `The modules they have now (keep keys stable; return only modules that are new or changed${shown.part.length ? '. Modules marked "outline" are shown in part, so you can link to them: never return them' : ''}):\n${shown.text}`,
       change && `The owner asks for this: ${change}\nBuild only what this request needs: one module, unless it truly cannot work without a second. Fill sensible defaults for anything not said.`,
       !change && `Return at most ${FIRST_MODULES} modules in this answer: the ones the owner needs first, complete and well made. Name every other module the business needs in more (its name, and what it keeps, every field, figure and rule from what they said, in a few sentences); each is made next, one at a time, by itself.`,
     ].filter(Boolean).join('\n\n');
@@ -1764,7 +1806,8 @@ export async function runMadeDesign(pilotId, jobId) {
       if (!out) return failed('Rodo could not design your modules just now. Please try again.');
     }
     const design = designSpec(out, current);
-    if (!design.modules.length) return failed('Rodo could not design usable modules. Please try again.');
+    const left = leaveUnseen(design, shown.part, current);
+    if (!design.modules.length) return failed(left.length ? `Rodo left ${left.join(', ')} as it is: ask for that change on its own, naming the module.` : 'Rodo could not design usable modules. Please try again.');
     keepSavedFields(design, current, records);
     // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
     const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
