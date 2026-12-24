@@ -77,9 +77,10 @@ const KIND_ORDER = Object.keys(KIND_LABELS);
 const live = r => r.type === 'requirement' && !r.deleting;
 
 /* ---------- notices: the owner's notification inbox ---------- */
-export async function notifyOwner(pilotId, { title, text, link = '#delivery', chat = true, email = true }) {
+export async function notifyOwner(pilotId, { title, text, link = '#delivery', chat = true, email = true, chatId }) {
   const notice = await store.wsCreate(pilotId, { type: 'notice', title: clip(title, 120), text: clip(text, 600), link: clip(link, 200), read: false }).catch(e => { console.error('notice failed', e?.message); return null; });
-  if (chat) await store.addAssistantMessage(pilotId, { role: 'assistant', content: clip(text, 600), kind: 'setup' }).catch(() => {});
+  // chatId: the chat the owner asked from (B43); otherwise the chat open now.
+  if (chat) await store.addAssistantMessage(pilotId, { role: 'assistant', content: clip(text, 600), kind: 'setup', ...(typeof chatId === 'string' && { chat: chatId }) }).catch(() => {});
   if (email && mailEnabled) {
     try {
       const [pilot, profile] = await Promise.all([store.getPilot(pilotId), store.wsProfile(pilotId)]);

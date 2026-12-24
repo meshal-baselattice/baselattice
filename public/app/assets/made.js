@@ -89,8 +89,12 @@
 
   async function load({ quiet = false } = {}) {
     loading = true;
-    const was = quiet ? sig() : '';
-    try { V = await A.call('/api/ws/made'); err = ''; follow(); } catch (x) { if (!x.quiet) err = x.message; }
+    const was = quiet ? sig() : '', before = V?.job;
+    try {
+      V = await A.call('/api/ws/made'); err = ''; follow();
+      // B43: the module Rodo was making is ready (or could not be made): his message and the chat's name show at once.
+      if (before?.status === 'running' && V?.job?.id === before.id && V.job.status !== 'running') window.BLAssistant?.reloadChat?.();
+    } catch (x) { if (!x.quiet) err = x.message; }
     finally {
       loading = false;
       // In Rodo's chat only the module cards change, never the chat itself, so the owner's typing is not interrupted.
@@ -297,7 +301,13 @@
     if (!A || !summary || building) return;
     building = buildText(summary); buildErr = null; designStart = Date.now(); designAsk = building;
     fillChat(document);
-    try { V = await A.call('/api/ws/made/design', { change: building }); err = ''; follow(); }
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const now = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`, chat = window.BLAssistant?.chat?.();
+    try {
+      V = await A.call('/api/ws/made/design', { change: building, now, ...(typeof chat === 'string' && { chat }) }); err = ''; follow();
+      // Already made (no background worker): Rodo's "Done" is in the chat now.
+      if (V?.job && V.job.status !== 'running') window.BLAssistant?.reloadChat?.();
+    }
     catch (x) { buildErr = { ask: building, why: x.quiet ? '' : x.message }; }
     finally { building = ''; if (inChat()) fillChat(document); else A.draw(); }
   }
@@ -314,11 +324,16 @@
   }
   /* Fills the module cards and the import that Rodo's chat leaves room for. Only a card whose state changed is
      redrawn, so a painting tile keeps moving while the chat checks back. */
+  const SAID = { making: 'Rodo is making it', running: 'Rodo is making it', done: 'Ready in Modules', failed: 'Not made yet', error: 'Not made yet' };
   function fillChat(root = document) {
     if (!A) return;
     if (!V) { if (!loading) load({ quiet: true }); return; }
+    // B43: back in the chat while Rodo is still making a module: carry on checking, so the card moves on when he is done.
+    if (designing()) follow();
     root.querySelectorAll('[data-mf-card]').forEach(slot => {
       const [state, html] = chatCard(slot.dataset.mfCard);
+      const said = slot.previousElementSibling?.matches?.('.s') ? slot.previousElementSibling : null;
+      if (said) { const k = state.split(':')[0], t = SAID[k] || 'Agreed'; if (said.textContent !== t) said.textContent = t; said.dataset.mf = k; }
       if (slot.dataset.state === state && slot.childElementCount === (html ? slot.childElementCount : 0)) return;
       slot.dataset.state = state; slot.innerHTML = html ? `<div class="mf-tiles mf-chat-tiles">${html}</div>` : '';
       if (state.startsWith('done')) setTimeout(typeIn, 0);

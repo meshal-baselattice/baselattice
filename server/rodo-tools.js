@@ -385,10 +385,16 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
       const known = rows.filter(r => typeof r.values?.[f.key] === 'number').length, keys = Object.keys(by);
       return { field: f.label, ...(keys.length <= 1 ? { total: number(by[keys[0]] || 0), ...(keys[0] && keys[0] !== 'workspace currency' && { currency: keys[0] }) } : { totals_by_currency: Object.fromEntries(keys.map(k => [k, number(by[k])])), note: 'Different currencies: never add them together without a rate.' }), known, unknown: rows.length - known };
     });
+    const base = { list: `${mod.name}: ${entity.plural}`, total: rows.length, offset, money, open: `#made?m=${mod.key}&e=${entity.key}`, asOf: localTime || today };
+    let picked = rows.slice(offset, offset + limit);
+    const asked = picked.length;
+    const listed = rs => rs.map(r => ({ id: r.id, ...show(r), ...(notesOf(r).length && { notes: notesOf(r) }), open: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}` }));
+    // B67: a page too long to read in one go (a long product list) comes back shorter, with where the next one starts.
+    while (picked.length > 1 && JSON.stringify({ ...base, records: listed(picked) }).length > 20000) picked = picked.slice(0, Math.max(1, Math.floor(picked.length * 0.7)));
+    const next = offset + picked.length < rows.length ? offset + picked.length : null;
     // A few named records are this reply's sources, so the chat shows on each record's story (SPEC 5d).
-    const picked = rows.slice(offset, offset + limit);
     if (picked.length <= 5) for (const r of picked) evidence.set(`made:${r.id}`, { type: 'made', id: r.id, title: String(madeTitle(r.id) || entity.name).slice(0, 160), href: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}`, updatedAt: r.updated_at || null });
-    return { list: `${mod.name}: ${entity.plural}`, total: rows.length, offset, limit, records: picked.map(r => ({ id: r.id, ...show(r), ...(notesOf(r).length && { notes: notesOf(r) }), open: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}` })), money, open: `#made?m=${mod.key}&e=${entity.key}`, asOf: localTime || today };
+    return { ...base, limit: picked.length, records: listed(picked), ...(next !== null && { nextOffset: next }), ...(picked.length < asked && { shortened: `Only ${picked.length} records fit in one read. Ask again with offset ${next} for the next ones.` }) };
   };
   const moduleReport = value => {
     const v = input(value, ['source', 'measure', 'field', 'group_by', 'date_field', 'range', 'from', 'to', 'filters', 'overdue_only']);

@@ -15,6 +15,7 @@ import express from 'express';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
+import { limitWords, localClock } from './errors.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
 import { cleanBooks, withBooks, shortages } from './books.js';
 import { LENSED } from './staff.js';
@@ -1189,6 +1190,8 @@ async function lockTrial(pilotId, records, key) {
   for (const r of records.filter(x => x.type === 'made' && x.sandbox && x.app === key && !x.locked && !x.deleting)) await store.wsUpdate(pilotId, 'made', r.id, { locked: true, locked_at: new Date().toISOString() }, r.revision).catch(() => {});
 }
 const tell = async (pilotId, notice) => { try { const { notifyOwner } = await import('./delivery.js'); await notifyOwner(pilotId, notice); } catch (e) { console.error('module notice failed', e?.message); } };
+/* B43: Rodo's "Done" goes into the chat the owner asked from, not whichever chat is open by then. */
+const chatOfJob = job => (typeof job?.chat === 'string' ? { chatId: job.chat } : {});
 const moduleRec = (records, key) => modulesOf(records).find(r => r.key === key) || null;
 /* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
 const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
@@ -1562,7 +1565,7 @@ export async function runMadeDesign(pilotId, jobId) {
     let out;
     try { out = await assistantCall({ pilotId, purpose: 'design', system: DESIGN_SYSTEM, schema: DESIGN_SCHEMA, messages: [{ role: 'user', content }], mock: () => mockDesign(change, current) }); }
     catch (err) {
-      if (err instanceof LimitError) return finish({ status: 'failed', error: 'Rodo has reached today’s limit. Please try again tomorrow.' });
+      if (err instanceof LimitError) return finish({ status: 'failed', error: limitWords(err, job.now, { credits: 0, again: 'make it' }) });
       console.error('made design AI error', err?.message);
       return finish({ status: 'failed', error: 'Rodo could not design your modules just now. Please try again.' });
     }
@@ -1601,15 +1604,15 @@ export async function runMadeDesign(pilotId, jobId) {
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
       // A new module that differs from its card is built (nothing saved is at risk), and the difference is said.
       const fresh2 = differs && after.some(r => !current.some(c => c.key === r.key)) ? `Not as the card said: ${differs}.` : '';
-      return tell(pilotId, { title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      return tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
     }
     if (job.onboarding) {
       const on = after.filter(r => r.status === 'ACTIVE').map(r => r.spec.name), team = after.filter(r => r.status !== 'ACTIVE').map(r => r.spec.name);
-      return tell(pilotId, { title: 'Your modules are ready', text: [on.length ? `From what you told me, I’ve made ${on.length === 1 ? 'a module' : `${on.length} modules`} and switched ${on.length === 1 ? 'it' : 'them'} on: ${on.join(', ')}.` : 'I’ve looked at what you told me.', team.length && `${team.join(', ')} ${team.length === 1 ? 'needs' : 'need'} something I can’t run alone yet, so the team has ${team.length === 1 ? 'it' : 'them'}.`, 'Ask me any time for something new and I’ll make it.'].filter(Boolean).join(' '), link: '#made' });
+      return tell(pilotId, { ...chatOfJob(job), title: 'Your modules are ready', text: [on.length ? `From what you told me, I’ve made ${on.length === 1 ? 'a module' : `${on.length} modules`} and switched ${on.length === 1 ? 'it' : 'them'} on: ${on.join(', ')}.` : 'I’ve looked at what you told me.', team.length && `${team.join(', ')} ${team.length === 1 ? 'needs' : 'need'} something I can’t run alone yet, so the team has ${team.length === 1 ? 'it' : 'them'}.`, 'Ask me any time for something new and I’ll make it.'].filter(Boolean).join(' '), link: '#made' });
     }
     const n = s => after.filter(r => s.includes(r.status)).length;
     const parts = [n(['ACTIVE']) && `${n(['ACTIVE'])} ready`, n(PREVIEW) && `${n(PREVIEW)} to test first`, n(PROPOSED) && `${n(PROPOSED)} for the team to review`].filter(Boolean);
-    await tell(pilotId, { title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
+    await tell(pilotId, { ...chatOfJob(job), title: 'Your modules are designed', text: `I’ve designed ${after.length} module${after.length === 1 ? '' : 's'}${parts.length ? `: ${parts.join(', ')}` : ''}. Open Modules to choose how your existing data comes in, then start using them.`, link: '#made' });
   } catch (err) {
     console.error('made design job failed', err?.message);
     await finish({ status: 'failed', error: 'Rodo could not finish the design. Please try again.' });
@@ -1684,8 +1687,9 @@ export function justAgreed(agreed, change, now = Date.now()) {
 /* Starts Rodo's design in the background: a live design takes longer than the API's 29 seconds. On AWS the
    worker function runs it; locally and in tests it runs here. Used by the design route and when a workspace
    opens straight from the interview (open-workspace.js). */
-export async function startDesign(pilotId, { change = '', onboarding = false } = {}) {
-  const job = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, status: 'running', change: clip(change, 600), ...(onboarding && { onboarding: true }), started_at: new Date().toISOString() };
+const jobId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export async function startDesign(pilotId, { change = '', onboarding = false, now = null, chat = null } = {}) {
+  const job = { id: jobId(), status: 'running', change: clip(change, 600), ...(onboarding && { onboarding: true }), ...(now && { now }), ...(chat !== null && { chat }), started_at: new Date().toISOString() };
   await store.wsSaveProfile(pilotId, { madeJob: job });
   if (config.workerFunction) {
     try {
@@ -1868,6 +1872,9 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
 }
 export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
+/* How many designs one workspace may start (B80). Each is one AI call, and the workspace's daily AI budget
+   (B24) holds the cost, so setting up a workspace (ten changes in an hour) is not stopped halfway. */
+const DESIGNS_PER_HOUR = 20, DESIGNS_PER_DAY = 60;
 export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES = {} }) {
   MODULE_TYPES_SEEN = MODULE_TYPES;
   // The daily Rodo run (SPEC 10a); before /m/:key/:act so 'run' is not taken for an action.
@@ -1888,8 +1895,20 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     // A workspace opened straight from the interview designs from that interview (nothing is asked twice).
     const onboarding = !change && profile?.coreOnly === true;
     if (!change && !onboarding && !records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting)) fail(409, 'Tell Rodo what you need first. Then he designs it.');
-    if (await limited(req, `made-design:${req.pilot.id}`, 6, 3600e3) || await limited(req, `made-design-day:${req.pilot.id}`, 20, 864e5)) fail(429, 'Rodo has designed a few times already. Please wait a little.');
-    await startDesign(req.pilot.id, { change, onboarding });
+    const clock = typeof req.body?.now === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(req.body.now) ? req.body.now : null;
+    const asked = typeof req.body?.chat === 'string' && /^(\d{6,20})?$/.test(req.body.chat) ? req.body.chat : null;
+    const chat = asked === '' || (asked && (await store.assistantChats(req.pilot.id)).some(c => c.id === asked)) ? asked : null;
+    // B80: when Rodo has made enough changes for this hour or day, the card says when he can start this one, keeps
+    // a Try again, and says the same after a reload (the refusal is kept as the latest job). It is never marked done.
+    const hourFull = await limited(req, `made-design:${req.pilot.id}`, DESIGNS_PER_HOUR, 3600e3);
+    const dayFull = !hourFull && await limited(req, `made-design-day:${req.pilot.id}`, DESIGNS_PER_DAY, 864e5);
+    if (hourFull || dayFull) {
+      const span = hourFull ? 3600e3 : 864e5, at = (Math.floor(Date.now() / span) + 1) * span, t = new Date().toISOString();
+      const error = `Rodo has made ${hourFull ? `${DESIGNS_PER_HOUR} changes this hour` : `${DESIGNS_PER_DAY} changes today`}, so he can start this one ${localClock(at, clock)}. Tap Try again then.`;
+      await store.wsSaveProfile(req.pilot.id, { madeJob: { id: jobId(), status: 'failed', change, error, retry_at: new Date(at).toISOString(), started_at: t, finished_at: t } });
+      fail(429, error);
+    }
+    await startDesign(req.pilot.id, { change, onboarding, now: clock, chat });
     res.json(await view(req.pilot.id));
   }));
 
