@@ -23,8 +23,8 @@ export const STAFF_ROLES = {
 };
 
 /* What each role may read. member is always shown as name and role only, so tasks show who does them.
-   made: the records of the modules Rodo made (made.js). Every role may read, add and edit them (23 Dec 2026):
-   in a new workspace they are the whole business, so a teammate without them could do nothing. */
+   made: the records of the modules Rodo made (made.js): since 24 Dec 2026 (B82) only those of the modules the owner
+   gives the role, without the costs or prices it may not see (made.js roleLens). */
 const SEE = {
   sales: ['made', 'customer', 'product', 'category', 'price_list', 'invoice', 'quote', 'consignment', 'credit_note', 'sales_order', 'receipt', 'reminder', 'task'],
   store: ['made', 'product', 'category', 'supplier', 'purchase_order', 'reminder', 'task'],
@@ -108,10 +108,14 @@ const hideFields = (role, r) => {
   }
   return out;
 };
+/* Records of Rodo's modules reach a teammate only as made.js's roleLens trimmed them for their role (B82: the modules
+   their role uses, without the costs or prices it may not see). Any other route that lists them drops them. */
+export const LENSED = Symbol('lensed');
 /* One record as this role may see it, or null. */
 export function staffRecord(staff, r) {
   if (!r || typeof r !== 'object' || typeof r.type !== 'string') return r;
   if (r.type === 'member') return { type: 'member', id: r.id, name: r.name, role: r.role || '' };
+  if (r.type === 'made') return r[LENSED] ? r : null;
   if (!SEE[staff.role].includes(r.type)) return null;
   if (r.type === 'task' && r.assigneeId !== staff.memberId) return null;
   return hideFields(staff.role, r);

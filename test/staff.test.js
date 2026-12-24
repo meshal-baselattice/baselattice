@@ -171,7 +171,9 @@ test('every role adds and changes records in Rodo’s modules; the modules thems
   const changed = ok(await st(`/api/ws/made/r/${rec.id}`, { values: { name: 'Faisal Al Kindi' }, revision: rec.revision })).record;
   assert.equal(changed.values.name, 'Faisal Al Kindi', 'any role may change them');
   assert.equal(changed.changed_by.name, 'Sam Store');
-  assert.ok((ok(await s('/api/ws')).records || []).some(r => r.type === 'made' && r.id === rec.id), 'the workspace sends them to staff');
+  // B82: they reach a teammate only through the modules' own route, trimmed for their role, never in the workspace's list.
+  assert.ok(!(ok(await s('/api/ws')).records || []).some(r => r.type === 'made'), 'the workspace list leaves them out for staff');
+  assert.ok(ok(await s('/api/ws/made')).records.some(r => r.id === rec.id), 'the modules send them');
 
   // Notes: a teammate removes only their own; the story leaves out the owner's Rodo chats.
   const mine = ok(await s(`/api/ws/made/r/${rec.id}/note`, { text: 'Prefers WhatsApp' })).record.story_notes.at(-1);

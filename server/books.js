@@ -78,7 +78,9 @@ export function cleanBooks(modules, others = []) {
         if (!w || !vals.length) continue;
         when = { field: w.key, values: [...new Set(vals)] };
       }
-      rules.push({ entity: e.key, book: book.full, kind: r.kind, sign: r.sign, item: item.path, qty: qty.path, place: place?.path || '', when, label: clip(r.label, 60) || `${e.plural}: ${r.sign === 'add' ? 'adds' : 'removes'} ${r.kind === 'reserved' ? 'reserved' : 'stock'}` });
+      rules.push({ entity: e.key, book: book.full, kind: r.kind, sign: r.sign, item: item.path, qty: qty.path, place: place?.path || '', when, label: clip(r.label, 60) || `${e.plural}: ${r.sign === 'add' ? 'adds' : 'removes'} ${r.kind === 'reserved' ? 'reserved' : 'stock'}`,
+        // B92: what a save that takes it below zero does: "warn" (the default, not stored), "block" or "allow".
+        ...(['block', 'allow'].includes(r.below_zero) && { below_zero: r.below_zero }) });
     }
     m.rules = rules;
     delete m._books; delete m._rules;
@@ -127,6 +129,30 @@ export function movements(records, specs, { sandbox = false } = {}) {
     }
   }
   return moves;
+}
+
+/* What a save would take below zero (B92, 24 Dec 2026). For each item and place the record's rules take from (on hand
+   out, or reserved), the figure available there (on hand less reserved; the whole item when the rule names no place)
+   before and after the save, when after is below zero and lower than before. mode is the strictest below_zero of the
+   record's rules for that book: "block", or "warn" (the default); "allow" is never reported. */
+export function shortages(records, specs, record) {
+  const sandbox = !!record?.sandbox;
+  const others = records.filter(r => !(r.type === 'made' && r.id === record.id));
+  const before = movements(records, specs, { sandbox }), after = movements([...others, record], specs, { sandbox });
+  const avail = (moves, book, item, place) => moves.filter(m => m.book === book && m.item === item && (!place || m.place === place)).reduce((t, m) => t + (m.kind === 'on_hand' ? m.qty : -m.qty), 0);
+  const takes = after.filter(m => m.source.id === record.id && (m.kind === 'on_hand' ? m.qty < 0 : m.qty > 0));
+  const rules = specs.filter(m => m.key === record.app).flatMap(m => (m.rules || []).filter(r => r.entity === record.entity));
+  const rank = { allow: 0, warn: 1, block: 2 }, out = [], seen = new Set();
+  for (const m of takes) {
+    const k = `${m.book}|${m.item}|${m.place}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const a = avail(after, m.book, m.item, m.place), b = avail(before, m.book, m.item, m.place);
+    if (!(a < 0 && a < b)) continue;
+    const mode = rules.filter(r => r.book === m.book).map(r => r.below_zero || 'warn').sort((x, y) => rank[y] - rank[x])[0] || 'warn';
+    if (mode !== 'allow') out.push({ book: m.book, item: m.item, place: m.place, before: Math.round(b * 1e6) / 1e6, after: Math.round(a * 1e6) / 1e6, mode });
+  }
+  return out;
 }
 
 /* The records as the owner sees them: each item record of a book gets its figures (into its book fields) and

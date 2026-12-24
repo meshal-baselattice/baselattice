@@ -11,7 +11,7 @@ import * as store from './store.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { fail } from './pilot.js';
 import { config } from './config.js';
-import { addMadeRecords } from './made.js';
+import { addMadeRecords, forTeammate } from './made.js';
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const firstName = s => clip(s, 60).split(' ')[0] || '';
@@ -27,20 +27,22 @@ const SCHEMA = {
   },
 };
 
+/* Only the modules the teammate's role uses, without the costs or prices it may not see (B82): Rodo cannot tell them
+   what he is never given. */
 function context(records, staff) {
-  const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
+  const seen = forTeammate(records, staff.role), mods = seen.modules;
   const lists = mods.flatMap(m => (m.spec.entities || []).map(e => ({ app: m.key, entity: e.key, module: m.spec.name, name: e.plural || e.name,
-    fields: (e.fields || []).filter(f => !f.formula).map(f => ({ key: f.key, label: f.label, type: f.type, ...(f.options && { options: f.options }) })) })));
+    fields: (e.fields || []).filter(f => !f.formula).map(f => ({ key: f.key, label: f.label, type: f.type, ...(f.options && { options: f.options }), ...(f.columns && { columns: f.columns.filter(c => !c.formula).map(c => ({ key: c.key, label: c.label, type: c.type, ...(c.options?.length && { options: c.options }) })) }) })) })));
   const rows = records.filter(r => r.type === 'made' && !r.sandbox && !r.deleting && lists.some(l => l.app === r.app && l.entity === r.entity))
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, MAX_RECORDS)
-    .map(r => ({ list: `${r.app}/${r.entity}`, values: r.values }));
+    .map(r => ({ list: `${r.app}/${r.entity}`, values: seen.record(r).values }));
   const tasks = records.filter(r => r.type === 'task' && r.assigneeId === staff.memberId && !r.deleting).map(t => ({ title: t.title, status: t.status, due: t.due || null }));
   return { lists, rows, tasks };
 }
 
 const system = (staff, business, owner) => `You are Rodo, the assistant inside ${business}'s BaseLattice workspace. You are talking to ${staff.name}, a teammate${staff.role && staff.role !== 'member' ? ` (${staff.role})` : ''}, not the owner. ${owner} is the owner.
 Answer only from the lists, records and tasks given to you. Be short, plain and calm: one to three sentences, no lists unless asked.
-You add records to these lists yourself: put each in "records" with app and entity exactly as given, a one-line summary, and values_json, a JSON object of field key to value (dates YYYY-MM-DD, yes/no as true/false, choices exactly as listed). They are saved as soon as you reply, all of them, however many. Do not ask for confirmation and never say "tap Add"; the app tells them what was added.
+You add records to these lists yourself: put each in "records" with app and entity exactly as given, a one-line summary, and values_json, a JSON object of field key to value (dates YYYY-MM-DD, yes/no as true/false, choices exactly as listed, a link by the linked record's name or code, and a field with rows as an array of rows by column key, with every row they gave). They are saved as soon as you reply, all of them, however many. Do not ask for confirmation and never say "tap Add"; the app tells them what was added.
 You cannot change or delete records, change the modules, see money summaries, the plan or ${owner}'s chats. When they need any of that, or something you cannot do, say so kindly and tell them to tap "Ask ${owner}".
 "title": three to six words naming this chat.`;
 
@@ -119,11 +121,11 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     // Saved at once (23 Dec 2026): Rodo says how many went where, never "tap Add".
     let summary = '';
     if (recs.length) {
-      const saved = await addMadeRecords(req.pilot.id, recs, { by: { id: staff.memberId, name: clip(staff.name, 60) } });
+      const saved = await addMadeRecords(req.pilot.id, recs, { by: { id: staff.memberId, name: clip(staff.name, 60) }, role: staff.role });
       recs.forEach((r, i) => { r.id = saved.results[i] || ''; r.state = r.id ? 'added' : 'failed'; });
       const per = {};
       for (const a of saved.added) { const l = recs.find(r => r.app === a.app && r.entity === a.entity)?.list || a.entity; per[l] = (per[l] || 0) + 1; }
-      summary = [Object.entries(per).map(([l, n]) => `Added ${n} to ${l}.`).join(' '), saved.failed ? `${saved.failed} couldn’t be saved${saved.errors[0] ? `: ${saved.errors[0]}` : ''}.` : ''].filter(Boolean).join(' ');
+      summary = [Object.entries(per).map(([l, n]) => `Added ${n} to ${l}.`).join(' '), ...(saved.notes || []), saved.failed ? `${saved.failed} couldn’t be saved${saved.errors[0] ? `: ${saved.errors[0]}` : ''}.` : ''].filter(Boolean).join(' ');
     }
     await store.addTeamRodoMessage(req.pilot.id, staff.memberId, { role: 'assistant', content: [summary, clip(out.message, 2000)].filter(Boolean).join(' ') || 'Done.', records: recs, chat });
     if (fresh) await store.titleTeamRodoChat(req.pilot.id, staff.memberId, chat, clip(out.title, 60) || text.split(' ').slice(0, 6).join(' '));
