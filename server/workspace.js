@@ -56,7 +56,7 @@ export const TYPES = {
   credit_note: { customer: T(160, true), number: T(60), date: D(), invoice_number: T(60), amount: N(), reason: T(300), notes: T(1000) },
   price_list: { name: T(80, true), discount: N(), notes: T(500) },
   contract: { title: T(200, true), party: T(160, true), side: E(['customer', 'supplier'], 'customer'), value: N(), start: D(), end: D(), renew_by: D(), payment_terms: T(300), status: E(['draft', 'active', 'ended'], 'active'), notes: T(1000) },
-  reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), notes: T(500) },
+  reminder: { title: T(200, true), at: DT(true), status: E(['open', 'done'], 'open'), repeat: E(['', 'day', 'week', 'month'], ''), notes: T(500) },
   // The daily stand-up: one per person per day (the owner's has no memberId). Teammates write theirs
   // through /api/pilot/member/standup (team.js); the owner through the record routes.
   standup: { date: D(true), done: T(1000), today: T(1000), stuck: T(1000), name: T(120), memberId: REF('member') },
@@ -110,6 +110,25 @@ export function validDateTime(v) {
   const m = typeof v === 'string' && v.match(/^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/);
   return Boolean(m && validDate(m[1]));
 }
+
+/* SPEC 7a (B106): a repeating reminder's next time after now, as "YYYY-MM-DDTHH:MM" in the owner's own time. Each month
+   keeps its day (the 31st falls on a shorter month's last day); null when it does not repeat. */
+export function nextReminderAt(at, repeat, nowLocal = new Date().toISOString().slice(0, 16)) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(at || ''));
+  if (!m || !['day', 'week', 'month'].includes(repeat)) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const step = n => {
+    if (repeat !== 'month') return new Date(Date.UTC(y, mo - 1, d + n * (repeat === 'week' ? 7 : 1), h, mi));
+    const last = new Date(Date.UTC(y, mo + n, 0)).getUTCDate();
+    return new Date(Date.UTC(y, mo - 1 + n, Math.min(d, last), h, mi));
+  };
+  for (let n = 1; n <= 4000; n++) { const t = step(n).toISOString().slice(0, 16); if (t > nowLocal) return t; }
+  return null;
+}
+const localNowIn = tz => {
+  try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; }
+  catch { return new Date().toISOString().slice(0, 16); }
+};
 
 /* Check one record against its type. Partial updates only check the fields sent. */
 export function validate(type, body, { partial = false, refs = {} } = {}) {
@@ -437,6 +456,11 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     // Only the owner's form sends this; AI suggestions go through validate() and cannot.
     if (typeof aiPrivate === 'boolean' && aiPrivate !== (current.ai_private === true)) Object.assign(data, privacyFields(aiPrivate));
     if (!Object.keys(data).length) fail(400, 'Nothing to update.');
+    // SPEC 7a: a repeating reminder marked Done moves on to its next time and stays open.
+    if (type === 'reminder' && data.status === 'done' && (data.repeat ?? current.repeat)) {
+      const next = nextReminderAt(data.at || current.at, data.repeat ?? current.repeat, localNowIn((await store.wsProfile(req.pilot.id))?.watchTimeZone));
+      if (next) Object.assign(data, { status: 'open', at: next, last_done: new Date().toISOString() });
+    }
     const rec = await write(store.wsUpdate(req.pilot.id, type, current.id, data, revision));
     const firstCost = type === 'product' && (current.cost === null || current.cost === undefined) && rec.cost !== null && rec.cost !== undefined;
     const backfilled = firstCost ? await backfillLineCosts(req.pilot.id, rec, records) : 0;

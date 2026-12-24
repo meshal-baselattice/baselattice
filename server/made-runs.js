@@ -258,11 +258,14 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   return done();
 }
 
-/* The hourly sweep: each module whose run is on and due today (its hour has come, not run yet today). */
+/* The hourly sweep: each module whose run is on and due today (its hour has come, not run yet today), and each report
+   sent by itself (SPEC 7a, B106: plain code, no AI). The workspace stays in the index while either has something to do. */
 export async function runDueModules(pilotId) {
+  // Imported here, not at the top: reports.js reads made.js, which reads this file.
+  const reports = await import('./reports.js').then(m => m.sendDueReports(pilotId)).catch(e => { console.error('sent reports failed', e?.message); return { sent: 0, scheduled: 1 }; });
   const [records, profile] = await Promise.all([store.wsList(pilotId), store.wsProfile(pilotId)]);
   const mods = modulesOf(records).filter(r => settingsOf(r).on && runNeeded(r.spec));
-  if (!mods.length) { await store.setMadeRunIndex(pilotId, false); return { ran: 0 }; }
+  if (!mods.length) { if (!reports.scheduled) await store.setMadeRunIndex(pilotId, false); return { ran: 0, reports: reports.sent }; }
   let ran = 0;
   for (const rec of mods) {
     const local = localNow(zoneOf(rec, profile));
@@ -272,7 +275,7 @@ export async function runDueModules(pilotId) {
     await runModule(pilotId, rec.key, jobId, { by: 'schedule' });
     ran += 1;
   }
-  return { ran };
+  return { ran, reports: reports.sent };
 }
 export async function runScheduledMadeRuns({ invoke } = {}) {
   const ids = await store.madeRunIds();

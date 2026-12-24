@@ -56,7 +56,9 @@ const ROUTES = {
   accounts: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/invoices/:id/cancel', 'POST /api/ws/wholesale/receive', 'POST /api/ws/payments/:type', 'POST /api/ws/payments/:type/:id'],
 };
 const HELP = ['GET /api/ws/help', 'POST /api/ws/help', 'GET /api/ws/team-rodo', 'POST /api/ws/team-rodo', 'POST /api/ws/team-rodo/mark'];
-const COMMON = [...HELP, 'GET /api/ws', 'GET /api/pilot', 'GET /api/pilot/staff/me', 'POST /api/pilot/staff/password', 'POST /api/pilot/logout'];
+/* SPEC 7a: the reports of the modules a role uses, read only, without a figure the role is never given (reports.js). */
+const REPORTS = ['GET /api/ws/reports', 'GET /api/ws/reports/:id', 'GET /api/ws/reports/:id/export'];
+const COMMON = [...HELP, ...REPORTS, 'GET /api/ws', 'GET /api/pilot', 'GET /api/pilot/staff/me', 'POST /api/pilot/staff/password', 'POST /api/pilot/logout'];
 /* Rodo's modules, for every role: read the modules and their records, add and edit records (with their photos,
    files and notes) and start an empty module fresh. Deleting records, changing modules, imports and Rodo's own
    tools stay with the owner (made.js and delivery.js check the details). */

@@ -92,7 +92,9 @@ const MODULE_SCHEMA = { type: 'object', properties: {
   moves: str(2000, { description: 'a JSON array of value moves for choices this change removes or renames, as the building blocks say; else "[]"' }),
   // 24 Dec 2026 (B82): the teammate roles whose work this module is; the owner can change it.
   roles: { type: 'array', items: { type: 'string', enum: MODULE_ROLES } },
-}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint', 'books', 'rules', 'moves', 'roles'], additionalProperties: false };
+  // SPEC 7a (24 Dec 2026, B108): the reports this module comes with, as JSON text like rules.
+  reports: str(2500, { description: 'a JSON array of up to 4 reports on this module\'s own lists, as the building blocks say; else "[]"' }),
+}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint', 'books', 'rules', 'moves', 'roles', 'reports'], additionalProperties: false };
 export const DESIGN_SCHEMA = { type: 'object', properties: {
   intro: str(300), modules: { type: 'array', items: MODULE_SCHEMA },
   cannot: { type: 'array', items: { type: 'object', properties: { need: str(200), why: str(200) }, required: ['need', 'why'], additionalProperties: false } },
@@ -111,6 +113,27 @@ export const DESIGN_SCHEMA = { type: 'object', properties: {
 function jsonList(raw) {
   if (typeof raw === 'string') { try { raw = JSON.parse(raw.trim() || '[]'); } catch { return []; } }
   return Array.isArray(raw) ? raw : [];
+}
+/* SPEC 7a (24 Dec 2026, B108): the reports a module comes with, on its own lists. Only tidied here: the report
+   runner (server/reports.js) checks each one against the live modules before it is saved as a report record, and
+   leaves out one that does not fit. Field keys may name a row column ("items.product"). */
+const REPORT_KINDS = ['count', 'sum', 'avg', 'min', 'max'];
+const reportKey = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9_.]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 61);
+function designReports(raw, mod) {
+  const seen = new Set();
+  return jsonList(raw).slice(0, 4).map(r => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+    const list = mod.entities.find(e => e.key === keyOf(r.list || String(r.source || '').split('.').pop()));
+    const name = clip(r.name, 60);
+    if (!list || !name || seen.has(name.toLowerCase())) return null;
+    seen.add(name.toLowerCase());
+    const measures = (Array.isArray(r.measures) ? r.measures : []).slice(0, 4).filter(x => x && typeof x === 'object')
+      .map(x => ({ kind: REPORT_KINDS.includes(x.kind) ? x.kind : 'count', field: reportKey(x.field), label: clip(x.label, 40) }));
+    const filters = (Array.isArray(r.filters) ? r.filters : []).slice(0, 4).filter(x => x && typeof x === 'object' && reportKey(x.field))
+      .map(x => ({ field: reportKey(x.field), op: clip(x.op, 14) || 'is', value: clip(x.value, 80) }));
+    return { name, list: list.key, ...(reportKey(r.rows) && { rows: reportKey(r.rows) }), measures, group_by: reportKey(r.group_by), date_field: reportKey(r.date_field),
+      range: clip(r.range, 20) || 'all', filters, overdue_only: r.overdue_only === true, chart: r.chart === 'bar' ? 'bar' : 'table', ...(clip(r.about, 200) && { about: clip(r.about, 200) }) };
+  }).filter(Boolean);
 }
 /* fill_by (24 Dec 2026, B42): { field: "<a choice field of the record>", from: { "<choice>": "<link>.<field>" } }, a copy
    that follows the choice (the QAR price while the currency is QAR). isLink says which names are links. The choice
@@ -332,7 +355,10 @@ function cleanRollup(raw, field, self, resolve, entityAt) {
 }
 export function withRollups(records, specs, profile = null, now = new Date()) {
   const ups = specs.flatMap(m => (m.entities || []).flatMap(e => e.fields.filter(f => f.rollup).map(f => ({ m, e, f }))));
-  if (!ups.length) return records;
+  // SPEC 7a: a formula that uses a book's figure (Stock value = on hand × cost) is worked out again here, after the
+  // book (withBooks), since nothing of a book is stored.
+  const booked = new Map(specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.book) && e.fields.some(f => f.formula)).map(e => [`${m.key}.${e.key}`, e])));
+  if (!ups.length && !booked.size) return records;
   let tz = profile?.watchTimeZone || 'UTC';
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
   const month = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).format(now).slice(0, 7);
@@ -342,8 +368,8 @@ export function withRollups(records, specs, profile = null, now = new Date()) {
   const isNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
   return records.map(r => {
     if (r.type !== 'made' || r.deleting) return r;
-    const mine = ups.filter(u => u.m.key === r.app && u.e.key === r.entity);
-    if (!mine.length) return r;
+    const mine = ups.filter(u => u.m.key === r.app && u.e.key === r.entity), book = booked.get(`${r.app}.${r.entity}`);
+    if (!mine.length && !book) return r;
     const values = { ...r.values };
     for (const { f } of mine) {
       const R = f.rollup, t = entityAt(R.from);
@@ -361,7 +387,7 @@ export function withRollups(records, specs, profile = null, now = new Date()) {
       const v = !nums.length ? (R.op === 'sum' ? 0 : null) : R.op === 'sum' ? nums.reduce((a, b) => a + b, 0) : R.op === 'min' ? Math.min(...nums) : Math.max(...nums);
       values[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
     }
-    return { ...r, values: deriveValues(mine[0].e, values, records, null, { formulasOnly: true }) };
+    return { ...r, values: deriveValues(mine[0]?.e || book, values, records, null, { formulasOnly: true }) };
   });
 }
 
@@ -577,7 +603,7 @@ export function designSpec(raw, others = []) {
     const needs = (Array.isArray(m.needs) ? m.needs : []).slice(0, 8).map(n => ({ capability: capability(n?.capability) ? n.capability : 'other', what: clip(n?.what, 160), essential: n?.essential !== false })).filter(n => n.what || n.capability !== 'other');
     const moves = cleanMoves(m.moves, entities, k => unalias(key, k)[1]);
     const roles = cleanRoles(m.roles);
-    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules, ...(moves.length && { moves }), ...(roles && { roles }) });
+    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules, _reports: m.reports, ...(moves.length && { moves }), ...(roles && { roles }) });
   }
   // A ref names an entity in the same module ("client") or another one ("clients.client"); a broken one becomes text.
   const target = (mod, ref) => { const [ra, rb] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const [a, b] = unalias(keyOf(ra), keyOf(rb)); const m = modules.find(x => x.key === a) || others.find(x => x.key === a); const e = m?.entities.find(x => x.key === b); return e ? `${m.key}.${e.key}` : ''; };
@@ -604,6 +630,7 @@ export function designSpec(raw, others = []) {
     if (r) { f.rollup = r; delete f.formula; delete f.fill_from; delete f.fill_by; }
   }
   cleanBooks(modules, others, unalias);
+  for (const m of modules) { const reports = designReports(m._reports, m); delete m._reports; if (reports.length) m.reports = reports; }
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
 }
 
@@ -774,9 +801,10 @@ export function formulaOk(text, self, fields) {
   const ok = n => {
     if (n.startsWith('sum:')) { const [a, b] = n.slice(4).split('.'); return fields.find(f => f.key === a && f.type === 'lines')?.columns?.some(c => c.key === b && numeric(c)) || false; }
     if (n.startsWith('text:')) return fields.some(f => f.key === n.slice(5) && ['select', 'yesno'].includes(f.type));
-    // A worked-out figure may use one worked out before it in the list (quantity, then its cost), never a later one.
+    // A worked-out figure may use one worked out before it in the list (quantity, then its cost), never a later one,
+    // and a book's figure (on hand × cost, SPEC 7a: worked out after the book each time the list is read).
     const at = fields.findIndex(f => f.key === self);
-    return n !== self && fields.some((f, i) => f.key === n && numeric(f) && (!f.formula || (at >= 0 && i < at)) && !f.book && !f._book);
+    return n !== self && fields.some((f, i) => f.key === n && numeric(f) && (!f.formula || (at >= 0 && i < at)));
   };
   if (!names.length || !names.every(ok)) return false;
   // Worked out once with every figure 1 and each pick on its first choice: it must give a number.
@@ -1071,6 +1099,7 @@ Building blocks:
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. A figure that depends on a choice uses pick(<choice field>, "<choice>", <figure>, "<choice>", <figure>, <figure for any other choice>), with the choices exactly as the field offers them: VAT % from the country is pick(country, "UAE", 5, "Qatar", 0, 5); a rate by channel is pick(channel, "Store", 1.5, "Distribution", 2, 0). Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - rollup: on a number or money field, a figure across the records of another list that link to this one, worked out by the server whenever it is read: what a customer owes is {"from":"<module.entity of the invoices>","via":"customer","op":"sum","field":"total","where_field":"paid","where_value":"no","where_op":"is","date_field":"","period":""}; a salesperson's sales this month is op sum of the invoices' total with date_field "issued" and period "month"; op "count" counts them (field ""). Never make such a figure a box to type, and never pretend a typed figure follows other records. A formula may use a rollup (credit left = credit_limit - owed). Else "".
 - books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>","below_zero":"warn"}. below_zero says what happens when a record would take more than is available: "warn" (the person is asked first, the usual), "block" (refused, when the owner says stock must never go below zero) or "allow". A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
+- reports: JSON text, up to 4 reports the owner will look at every week, on this module's own lists: [{"name":"Sales by month","list":"<entity>","rows":"<a lines field, to count and add up its rows (sales by product), or \"\">","measures":[{"kind":"sum","field":"<a money or number field, or lines.column>","label":"Sales"},{"kind":"count","field":"","label":"Invoices"}],"group_by":"<what to break it down by: a link such as customer or store, a choice, or a date (by month); or \"\">","date_field":"<the date the period applies to, or \"\">","range":"this_year","filters":[{"field":"<field>","op":"is" | "is_not" | ">" | "<" | "empty" | "not_empty","value":"<value>"}],"chart":"bar" or "table"}]. For sales: by month, by customer, and by store or branch when the list has one (leave out cancelled ones with is_not). Who owes you: the unpaid invoices (paid is no, or the status is not Paid) added up by customer. Stock value: on the list of things a book counts, give a money field "Stock value" (private "cost") with the formula "<its on hand field> * <its cost field>", and a report that adds it up. Only when you make a new module, or when the request asks for a report; else "[]". Never a report on another module's list.
 - private: "cost" on a field or row column that holds a cost price, a margin, profit, a landed cost or what a supplier charges. Sales and app teammates never see it; Store sees no prices or money at all; Accounts and the owner see everything. Else "".
 - roles: the teammates whose work this module is, from "sales" (selling, customers, orders), "store" (products, stock, receiving, deliveries), "accounts" (invoices, payments, costs, supplier bills) and "member" (teammates in the iPhone app). A module the whole team works in (attendance, bookings, issues, day-end counts, cleaning or opening checklists, a shared log) gets every role: ["sales","store","accounts","member"], so every teammate sees it whatever their sign-in. [] only when it is for the owner alone (salaries, the owner's own notes). The owner can change it. Inside a module each role is shown only what it may see, so give a role every module its work needs (Sales needs the products to sell).
 - lock: when a record must not change once it reaches a final state (an invoice Issued or Paid, a purchase order Received, a signed contract), JSON text {"field":"<its status choice or yes/no field>","values":["<the final states>"],"open":["<fields that may still change then, such as paid, paid on or notes>"]}: teammates can then only move it on to another final state or change the open fields; the owner can still change it. Else "".
@@ -1743,7 +1772,8 @@ const running = job => job?.status === 'running' && Date.now() - Date.parse(job.
    rebuilt from it (see runMadeDesign). */
 export const DESIGN_ROOM = 80000;
 export function modulesForDesign(current, request = '') {
-  const all = current.map(spec => ({ spec, json: JSON.stringify(spec) }));
+  // A module's reports are left out (SPEC 7a): a change returns only the new ones it asks for; keepAsAsked keeps the rest.
+  const all = current.map(spec => { const { reports, ...shown } = spec; return { spec, json: JSON.stringify(shown) }; });
   if (all.reduce((n, m) => n + m.json.length + 1, 0) <= DESIGN_ROOM) return { text: `[${all.map(m => m.json).join(',')}]`, part: [] };
   const plain = x => String(x ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
   const asked = ` ${plain(request)} `;
@@ -1939,6 +1969,8 @@ export function keepAsAsked(design, current, ask = '') {
     const before = current.find(c => c.key === mod.key);
     if (!before) continue;
     if (Array.isArray(before.roles)) mod.roles = [...before.roles]; else delete mod.roles;
+    // SPEC 7a: the reports it came with stay (the designer never saw them), with any new one the change asks for.
+    if (before.reports?.length) { const names = new Set(before.reports.map(r => r.name.toLowerCase())); mod.reports = [...before.reports, ...(mod.reports || []).filter(r => !names.has(r.name.toLowerCase()))].slice(0, 12); }
     for (const old of before.entities || []) {
       const now = mod.entities.find(e => e.key === old.key);
       if (!now) {
@@ -2547,9 +2579,12 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const fresh = req.body?.fresh === true, numbered = fresh && numberField(entity), extra = {};
     if (fresh) known = startRows(entity, known, records, { sandbox: !live });
     if (numbered && (known[numbered.key] ?? '') === '') extra[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
-    // An open record's totals of linked records (rollups) come from the records, so its formulas show right as the owner types.
-    const open = typeof req.body?.id === 'string' && withRollups(records.filter(r => r.type === 'made' && r.id === req.body.id.slice(0, 40)), [...liveSpecs(records), ...previewSpecs(records)], await store.wsProfile(req.pilot.id))[0];
-    if (open?.app === appKey) for (const f of entity.fields.filter(x => x.rollup)) known[f.key] = open.values?.[f.key] ?? null;
+    // An open record's totals of linked records (rollups) and its book figures come from the records, so its formulas
+    // show right as the owner types.
+    const openId = typeof req.body?.id === 'string' ? req.body.id.slice(0, 40) : '';
+    const linked = openId && entity.fields.some(x => x.rollup || x.book) ? records.filter(r => r.type === 'made' && !r.deleting) : [];
+    const open = linked.length ? withRollups(entity.fields.some(x => x.book) ? withBooks(linked, liveSpecs(records), previewSpecs(records)) : linked, [...liveSpecs(records), ...previewSpecs(records)], await store.wsProfile(req.pilot.id)).find(r => r.id === openId) : null;
+    if (open?.app === appKey) for (const f of entity.fields.filter(x => x.rollup || x.book)) known[f.key] = open.values?.[f.key] ?? null;
     const out = deriveValues(entity, known, records);
     const shown = { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.fill_by || f.formula || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra };
     // B92: what the form should say before Save when it would take stock below zero.
