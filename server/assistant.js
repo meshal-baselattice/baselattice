@@ -397,6 +397,18 @@ async function mockReply(text, records, file, executeTool) {
   }
   // Test mode: "new order from Aisha, 150 servings, price per serving 25, advance 940" suggests a record of a list made
   // for this business (the link by name, numbers by the first word of a field's label), so Add can be tried locally.
+  // Test mode: "add a stock count with rows: MTP-1 x 4, MTP-2 x 3" fills a record's rows from chat (B36/B69): the first
+  // link column by name or code, the first number column by the count.
+  const withRows = !file && t.match(/^add\s+(?:an?\s+)?([a-z][a-z ]{1,30}?)\s+with\s+rows?:\s*(.+)$/i);
+  if (withRows) {
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
+      const e = m.spec.entities.find(x => [x.name, x.key, x.plural].some(w => String(w || '').toLowerCase() === withRows[1].trim().toLowerCase()));
+      const lf = e?.fields.find(f => f.type === 'lines'), ref = lf?.columns.find(c => c.type === 'ref'), num = lf?.columns.find(c => c.type === 'number' && !c.formula);
+      if (!lf || !ref || !num) continue;
+      const rows = withRows[2].split(/\s*[,;]\s*/).map(x => x.match(/^(.+?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i)).filter(Boolean).map(x => ({ [ref.key]: x[1].trim(), [num.key]: Number(x[2]) }));
+      return { message: `(Test mode) I'm adding the ${e.name.toLowerCase()} with ${rows.length} rows.`, choices: [], actions: [{ op: 'add', type: 'made', list: `${m.key}.${e.key}`, id: '', summary: '', fields_json: JSON.stringify({ [lf.key]: rows }), lines_json: '' }] };
+    }
+  }
   // Test mode: "add A, B and C to clients" adds one record per name to that list (its first text field).
   const many = !file && t.match(/^add\s+(.+?)\s+to\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,30})\.?$/i);
   if (many) {
@@ -620,7 +632,7 @@ async function autoAddMade(pilotId, messages, seed) {
   for (const m of messages) {
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
-    const per = {}; let failed = 0, why = '';
+    const per = {}, rows = {}, notes = []; let failed = 0, why = '';
     const actions = [];
     for (const [i, a] of m.actions.entries()) {
       if (a.type !== 'made' || a.op !== 'add' || a.state !== 'new') { actions.push(a); continue; }
@@ -631,10 +643,14 @@ async function autoAddMade(pilotId, messages, seed) {
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
         actions.push({ ...a, state: 'done', result: record, auto: true });
         const name = entity.plural || entity.name || 'the list'; per[name] = (per[name] || 0) + 1;
+        // Rows saved on it, counted from the saved record, so the message never claims more than was kept (B69).
+        const kept = entity.fields.filter(f => f.type === 'lines').reduce((n, f) => n + (Array.isArray(record.values?.[f.key]) ? record.values[f.key].length : 0), 0);
+        if (kept) rows[name] = (rows[name] || 0) + kept;
+        if (a.note) notes.push(a.note);
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
-    const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}.`).join(' ');
-    const summary = [said, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
+    const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}${rows[l] ? ` (${rows[l]} ${rows[l] === 1 ? 'row' : 'rows'})` : ''}.`).join(' ');
+    const summary = [said, ...notes, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
     out.push({ ...m, actions, content: [summary, m.content].filter(Boolean).join('\n\n'), ...(said && { added: per }) });
   }
   return out;

@@ -5,6 +5,8 @@ import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
 import { runReport, checkSpec, RANGES, MEASURES } from './reports.js';
+import { withRollups, linkCurrency } from './made.js';
+import { withBooks } from './books.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -356,7 +358,8 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
   }
   /* Modules designed for this business: their records are "made" records checked against the module's spec. */
   const madeSpecs = allRecords.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE').map(r => r.spec);
-  const madeRows = records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting);
+  // Stock and figures across lists (books, rollups) worked out as the pages show them, so Rodo reads the same numbers.
+  const madeRows = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting), madeSpecs, []), madeSpecs, null);
   const madeEntity = source => { const [m, e] = String(source || '').split('.'); return { mod: madeSpecs.find(x => x.key === m), entity: madeSpecs.find(x => x.key === m)?.entities.find(x => x.key === e) }; };
   const madeTitle = id => { const r = madeRows.find(x => x.id === id); const e = r && madeEntity(`${r.app}.${r.entity}`).entity; return e ? String(r.values?.[e.title] ?? '') : ''; };
   const moduleRecords = value => {
@@ -374,7 +377,14 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
       rows = rows.filter(r => { const d = r.values?.[entity.due.field]; return d && d < today && !(entity.due.done && r.values?.[entity.due.done] === true); });
     }
     const { limit, offset } = page(v);
-    const money = entity.fields.filter(f => f.type === 'money').map(f => { const nums = rows.map(r => r.values?.[f.key]).filter(x => typeof x === 'number'); return { field: f.label, total: number(nums.reduce((a, b) => a + b, 0)), known: nums.length, unknown: rows.length - nums.length }; });
+    // Totals per currency: QAR and AED are never added together (B74).
+    const coded = linkCurrency(entity);
+    const money = coded.fields.filter(f => f.type === 'money').map(f => {
+      const by = {};
+      for (const r of rows) { const x = r.values?.[f.key]; if (typeof x !== 'number') continue; const c = f.currency_code || (f.currency_field && r.values?.[f.currency_field]) || 'workspace currency'; by[c] = (by[c] || 0) + x; }
+      const known = rows.filter(r => typeof r.values?.[f.key] === 'number').length, keys = Object.keys(by);
+      return { field: f.label, ...(keys.length <= 1 ? { total: number(by[keys[0]] || 0), ...(keys[0] && keys[0] !== 'workspace currency' && { currency: keys[0] }) } : { totals_by_currency: Object.fromEntries(keys.map(k => [k, number(by[k])])), note: 'Different currencies: never add them together without a rate.' }), known, unknown: rows.length - known };
+    });
     // A few named records are this reply's sources, so the chat shows on each record's story (SPEC 5d).
     const picked = rows.slice(offset, offset + limit);
     if (picked.length <= 5) for (const r of picked) evidence.set(`made:${r.id}`, { type: 'made', id: r.id, title: String(madeTitle(r.id) || entity.name).slice(0, 160), href: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}`, updatedAt: r.updated_at || null });

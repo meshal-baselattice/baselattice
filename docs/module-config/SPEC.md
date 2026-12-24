@@ -106,7 +106,7 @@ from it.
 | `email`, `phone` | string | | text today; new as kinds so renderers use the right keyboard and link |
 | `image` | file id (an uploaded image) | `maxCount` (1–5) | yes in made modules, one photo (`img-…` id; `POST /api/ws/made/image`, `GET /api/ws/made/image/:id`), 19 Dec 2026; `maxCount` later |
 | `file` | `{ id, name, size, type }` (`doc-…` id) | | yes in made modules, 19 Dec 2026: any kind of file up to 3 MB, kept in 300 KB parts (`POST /api/ws/made/file` with the bytes and an `X-File-Name` header, `GET /api/ws/made/file/:id`; PDFs and photos open in place, anything else downloads) |
-| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row) and `formula` (from the row's columns and the record's own typed number and money fields); `rows_from`: a `ref` column whose list fills a new record's rows; at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table; `rows_from` and row formulas on record fields 22 Dec 2026 |
+| `lines` | array of row objects | `columns`: up to 8 row fields (`text`, `number`, `money`, `ref`, `select`, `date`), each with its own `fill_from` (from a `ref` column of the row), `fill_by` and `formula` (from the row's columns and the record's own number and money fields, worked-out ones included since 24 Dec 2026); `rows_from`: a `ref` column whose list fills a new record's rows; at most 100 rows | yes in made modules, 19 Dec 2026; the record's formulas add a column up with `sum(<lines>.<column>)`; a document paragraph holding only `{{<lines>}}` prints the rows as a table; `rows_from` and row formulas on record fields 22 Dec 2026 |
 
 Every field also has `key`, `label`, `required` (default false) and optional `help` (≤ 140
 characters).
@@ -133,6 +133,35 @@ is added with no rows (so an older app gets the rows on save), and `POST /api/ws
 `fresh: true` returns those rows worked out, with the number a numbered field will be given, so a new
 form can show them at once. A renderer that does not know `rows_from` keeps working: it shows one
 empty row as before.
+
+**Figures that follow a choice, and the record's own totals in a row (24 Dec 2026, made modules).**
+- A formula may pick a figure by a choice: `pick(<select or yes/no field>, "<choice>", <figure>, …, <figure for any
+  other choice>)`, for example VAT % from the customer's country `pick(country, "UAE", 5, "Qatar", 0, 5)`. Each
+  choice must be one the field offers (case and spaces are corrected); a formula naming a choice the field does not
+  have is dropped, so a wrong figure is never worked out silently. A yes/no field's choices are `yes` and `no`.
+- A row formula may also use the record's worked-out figures, such as the goods value that adds the rows up:
+  each row's share of a shipment's charges is `charges * value / goods_value`, its landed cost `value + share`, and
+  the record's landed cost `sum(items.landed)`. The server works the rows out again once the record's figures are
+  known. A record figure that adds up a row column which itself uses record figures would go round in a circle:
+  that row formula is dropped.
+- `fill_by: { field: "<a select field of the record>", from: { "<choice>": "<link>.<field>" } }` on a field or a
+  row column: a copy that follows the record's choice, with `fill_from` for every other choice. A QAR invoice's
+  rows take the product's QAR price (`{ field: "currency", from: { "QAR": "product.price_qar" } }`), every other
+  invoice the AED price. Like `fill_from`, it only fills an empty value.
+
+**Figures across records: `rollup` (24 Dec 2026, made modules; piece 2 of 13a).** A `number` or `money` field may
+have `rollup: { from: "<module.entity>", via: "<its ref field to this list>", op: "sum" | "count" | "min" | "max",
+field: "<its number or money field>" (not for count), where_field, where_value, where_op ("is" | "is_not"),
+date_field, period ("month" | "year") }`. It is worked out on every read from the linked records (live ones only;
+the period in the workspace's time zone), never typed and never stored, like a book's figures; formulas that use
+it are worked out after it (credit left = `credit_limit - owed`). What a customer owes is the sum of the totals of
+their invoices where paid is no; a salesperson's sales this month is the sum of the totals of their invoices with
+period `month`. Money in more than one currency is never added up without a rate: the figure stays empty.
+Renderers show it read-only, like a formula, and never send it.
+
+**Cost fields: `private` (24 Dec 2026, made modules).** A field or a row column may have `private: "cost"`: a cost
+price, a margin, profit, a landed cost or what a supplier charges. Section 8a says who never receives it. A field
+whose label says so ("Cost price AED", "Margin %", "Landed cost") counts as one even without the mark.
 
 **Required fields and old records.** `required` applies when a record is added or edited. Records
 saved before a field became required stay valid. The manifest reports how many are missing it, and
@@ -173,8 +202,17 @@ Stock is the first use (products per warehouse); the same shape fits seats, room
   and never add anything up themselves. Renderers that do not know `books` simply skip it.
 - Rodo writes `books` and `rules` as JSON text in the design (like `fields`), and the server checks
   every rule: one that names a missing field, a non-number quantity or an unknown state is dropped.
+- **Below zero (24 Dec 2026).** A rule may have `below_zero`: `warn` (the default, not stored), `block` or `allow`.
+  Before a save, the server works out what the record would leave available (on hand less reserved) for each
+  item and place its rules take from (the whole item when the rule names no place). When that is below zero and
+  lower than before: `block` refuses the save (409 with the reason); `warn` answers 409 with
+  `{ error: "Not enough stock: … Save anyway?", ask: "below_zero", short: [{ item, item_name, place, place_name,
+  available, after, mode }] }`, and the renderer asks the person and sends the same save again with
+  `below_zero: "ok"`. `POST /api/ws/made/compute` returns the same `short` list, so the form can say it before
+  Save. Records Rodo saves from chat are saved with a warn, and his message says what went below zero.
+  A renderer that does not know `ask` shows the error and the save does not happen.
 - Later, with the same shape: transfers between places (one rule removes from one place, one adds to
-  the other), and checks on save ("not enough stock").
+  the other).
 
 ## 5c. Reaching people, and handing a record over (20 Dec 2026, made modules)
 
@@ -286,6 +324,21 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   date. A phone hands the file to its share sheet (WhatsApp, Mail…); a computer downloads it. Changes
   not saved yet are saved first. Nothing is sent by itself.
 
+## 5f. Final states and numbers (24 Dec 2026, made modules)
+
+- **`lock`** on a list: `{ field: "<its select or yes/no field>", values: ["<final states>"], open: ["<fields that
+  may still change>"] }`, chosen by Rodo for records that must not change once they reach a state (an invoice
+  Issued or Paid, a purchase order Received, a signed contract). While a record holds one of `values`, a
+  teammate may only change the `open` fields (such as Paid or Notes) and move the state on to another of
+  `values`; anything else is refused (403, "This invoice is Issued, so only the owner can change Items now.").
+  The owner can still change it. Renderers show the other fields read-only to a teammate, with a note that says
+  why, and offer only the final states in the state's box. The values are compared as they would be saved, so an
+  app that sends every field unchanged is not refused.
+- **Numbers are unique.** A save (by anyone, form or Rodo) whose number field holds a number another record of
+  the same list already has is refused (409, "INV-0001 is already used by another invoice. Leave Invoice number
+  empty to get the next one."). Once a record has its number, a teammate cannot change it; the owner can.
+  Renderers show a saved record's number to a teammate as text, not a box.
+
 ## 6. Views and report blocks (closed list)
 
 List views (`types.<type>.view.kind`):
@@ -338,6 +391,33 @@ spec. Per type, a role may have `view`, `add`, `edit`, `delete`, `approve`. Per 
 either sees it or not. The owner may do everything. The manifest is built per user, so it already
 holds only what that user may see and do. The server checks the same rules on every request, and
 Rodo's answers and actions follow them too.
+
+### 8a. Teammates in Rodo's modules (24 Dec 2026, made modules)
+
+The sign-in roles are Sales, Store and Accounts (web), and `member` for teammates in the iPhone app.
+- **Who uses a module.** A module has the roles whose work it is: Rodo suggests them when he makes it
+  (`spec.roles`, a list of `sales`, `store`, `accounts`, `member`; `[]` = only the owner), and the owner picks them
+  on the module's page (`POST /api/ws/made/m/<key>/access { roles }`, kept on the module, not in a version). A
+  module made before then is used by every role. `GET /api/ws/made` gives the owner each module's
+  `access: { roles, chosen }` and `roleWords` (the roles' names).
+- **What a role sees inside.** Sales and app teammates never receive cost fields (`private: "cost"`, or a label
+  that says cost, margin, profit, landed or purchase price). Store never receives any `money` field either. Accounts
+  and the owner receive everything. A figure worked out from a hidden one (a formula, a copy, a rollup, a total of
+  hidden row columns) is hidden with it; a list's title never is. The server leaves them out of the list's spec
+  (fields, row columns, tiles that add them up, document and contact lines that print them) and of every record.
+- **Lists they link to but do not use** (the salespeople an invoice names, for a role without People) come in
+  `GET /api/ws/made` as `linked: true` modules with only the title field, and their records with only their
+  title, so a form can offer them. Renderers never list a `linked` module or open it as a page.
+- **Saves.** A teammate's save that sets a hidden field or column is refused (403); a hidden required field is not
+  asked of them; a changed row keeps the hidden columns of the saved row it was (matched by its link columns,
+  else by its place), so a typed cost is never emptied. The server still copies and works out hidden figures in
+  full. Replies to teammates (saves, notes, `compute`) carry only what they may see. A teammate's request to a
+  module their role does not use is answered as not found.
+- Records of Rodo's modules reach a teammate only through `/api/ws/made` and the record routes, never in
+  `GET /api/ws`. A teammate's Rodo is given only their modules, as their role sees them, and never sets a hidden
+  field.
+- The Team screen and the join page of a new workspace say what each role really gets: its modules, then what it
+  never sees ("Shop and tasks. No cost prices or profit.").
 
 ## 9. The manifest (what renderers read)
 
@@ -484,6 +564,35 @@ field, changes access, enables a module or adds a report stays reviewed.
 
 Change requests after go-live (`change_request` records) follow the same steps 2–5.
 
+**Choices taken away (24 Dec 2026, made modules).** A new version may take a choice away from a
+`select` field or a `select` column of `lines`. Saved values are never emptied by it:
+- The change may carry value moves, `moves: [{ entity, field, from, to }]` (`field` is the choice
+  field's key or `<lines key>.<column key>`; `to` must be one of the new choices). They are applied
+  once, when that version goes live (at once, or when a waiting version is applied), and are not
+  kept in the spec.
+- A value with no move stays on its record. Renderers show it in the box as
+  "<value> (no longer a choice)", and the server accepts it back unchanged on that record (or on a
+  row of a record that already held it); a new record takes only the current choices.
+- Renderers send only the fields the person changed when they change a saved record, so a value
+  nobody touched is never sent empty.
+- The change summary names the choices taken away, the moves, and how many saved records keep an
+  old value until someone changes it.
+
+**What the card said is what is built (24 Dec 2026, made modules).** When a design builds the card the owner
+just agreed in chat, the server reads the card's words (never AI) for the choices it names ("New options: …",
+"the statuses would be …"), the fields it names ("a Rate to AED field") and a promised move of saved values
+("move all existing items to Watches"), and checks them against what was built. What is missing is said in Rodo's
+Done message. A change to a module that is already in use then does not switch on by itself: it waits as the next
+version with `differs` (the difference in words), and the module's page shows it before the owner switches it on
+or discards it. A new module is built as it is, with the difference said. A change that adds a typed field says
+how many saved records do not have it yet ("44 saved customers don't have it yet").
+
+**Long files come in parts (24 Dec 2026, made modules).** An import never refuses a file for its length. A
+spreadsheet is read 5,000 rows at a time (`POST /api/ws/data/convert` with `from`, the first row of the part;
+the reply says which rows it holds and how many the file has), and a long CSV is cut on whole records by the
+renderer; after each part, the import offers the next one. The columns of the file that no field keeps are named
+("Not kept from your file: …"), with a way to ask Rodo to add them.
+
 ## 12. Who builds what
 
 | Part | App and folder |
@@ -517,7 +626,7 @@ new servers, queues or paid services. In order of how many requests each makes p
 | # | Piece | What it is | Unlocks |
 |---|---|---|---|
 | 1 | `lines` | many rows on one record (built 19 Dec 2026) | invoices and orders with several items, split shipments, returns |
-| 2 | `rollup` field | a figure across records, worked out by the server when read: `{ from: "<module.entity>", via: "<ref field there>", op: sum/count/min/max/latest, field }` and the same over `lines` rows | stock on hand, what a customer owes, cost per branch, commission |
+| 2 | `rollup` field | a figure across records, worked out by the server when read: `{ from: "<module.entity>", via: "<ref field there>", op: sum/count/min/max, field }` with a filter and a period (built 24 Dec 2026, section 5; `latest` and rows later) | stock on hand, what a customer owes, cost per branch, commission |
 | 3 | `steps` on an entity | a status field with allowed moves, who may make each (`owner`, `member`, a role), and a trail on the record | approvals, job cards, post reviewer, complaints with escalation |
 | 4 | `scope` on an entity | a ref or select field (branch, salesman) that limits what a teammate sees to their own values | branches, each salesman's own customers |
 | 5 | report blocks | section 7, run by the server: sum or count grouped by a field or month, drawn as bar, line or table | sales by month and branch, profit per product |

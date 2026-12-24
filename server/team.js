@@ -24,6 +24,7 @@ import { validate, refsOf, MAX_PER_TYPE } from './workspace.js';
 import { readFile, teamNoteToRodo } from './assistant.js';
 import { hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
 import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie } from './staff.js';
+import { roleSummaries } from './made.js';
 
 const COOKIE = 'bl_m';
 const MEMBER_SESSION_MS = 30 * 864e5;
@@ -56,6 +57,14 @@ export async function memberFromCookie(value) {
 const conflict = async promise => { try { return await promise; } catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, err.message); throw err; } };
 const businessName = async pilot => clip((await store.wsProfile(pilot.id))?.companyName || pilot.businessName, 160);
 const inviteState = inv => !inv ? 'invalid' : inv.used_at ? 'used' : inv.expires_at < new Date().toISOString() ? 'expired' : 'ok';
+/* The sign-in roles as this workspace has them (B82). A new workspace (coreOnly) has only Rodo's modules, so each role
+   names the modules it uses; an older one keeps its ready-made lists' words. */
+async function rolesOf(pilotId, records = null) {
+  const profile = await store.wsProfile(pilotId);
+  if (!profile?.coreOnly) return STAFF_ROLES;
+  const words = roleSummaries(records || await store.wsList(pilotId));
+  return Object.fromEntries(Object.entries(STAFF_ROLES).map(([k, r]) => [k, { ...r, summary: words[k] || r.summary }]));
+}
 
 /* A valid code: its workspace, the invited member and the invitation row. */
 async function lookUp(code) {
@@ -112,7 +121,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
       return { id: m.id, access: a?.status === 'joined' ? 'joined' : code ? 'invited' : 'none', inviteCode: code, joinedAt: a?.joined_at || null, lastSeenAt: a?.last_seen_at || null,
         staffRole: STAFF_ROLES[a?.staff_role] ? a.staff_role : null, staffEmail: a?.staff_role && a?.hash ? a.email || null : null, inviteExpiresAt: code ? open.get(code).expires_at : null };
     });
-    res.json({ members, roles: STAFF_ROLES, notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
+    res.json({ members, roles: await rolesOf(req.pilot.id, records), notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
   }));
 
   app.post('/api/pilot/team/invites', needPilot, wrap(async (req, res) => {
@@ -179,7 +188,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     if (await limited(req, 'team-code-check', 20, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
     const found = await staffLookUp(codeOf(req.query?.code));
     if (found.state !== 'ok') return res.json({ state: found.state });
-    res.json({ state: 'ok', business: await businessName(found.pilot), name: firstName(found.member.name), role: found.role, roleLabel: STAFF_ROLES[found.role].label, roleSummary: STAFF_ROLES[found.role].summary });
+    res.json({ state: 'ok', business: await businessName(found.pilot), name: firstName(found.member.name), role: found.role, roleLabel: STAFF_ROLES[found.role].label, roleSummary: (await rolesOf(found.ownerId))[found.role].summary });
   }));
   app.post('/api/pilot/staff/join', wrap(async (req, res) => {
     if (await limited(req, 'team-code', 10, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
@@ -205,7 +214,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
   // Signed-in staff: who they are, and changing their own password.
   app.get('/api/pilot/staff/me', needPilot, wrap(async (req, res) => {
     if (!req.staff) return res.json({ staff: null });
-    res.json({ staff: { name: req.staff.name, role: req.staff.role, roleLabel: STAFF_ROLES[req.staff.role].label, roleSummary: STAFF_ROLES[req.staff.role].summary, email: req.staff.email } });
+    res.json({ staff: { name: req.staff.name, role: req.staff.role, roleLabel: STAFF_ROLES[req.staff.role].label, roleSummary: (await rolesOf(req.pilot.id))[req.staff.role].summary, email: req.staff.email } });
   }));
   app.post('/api/pilot/staff/password', needPilot, wrap(async (req, res) => {
     if (!req.staff) fail(400, 'Owners change their password in Settings.');

@@ -16,7 +16,8 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
-import { cleanBooks, withBooks } from './books.js';
+import { cleanBooks, withBooks, shortages } from './books.js';
+import { LENSED } from './staff.js';
 import { decide } from './policy.js';
 import { notifyChangeRequest } from './journey.js';
 import { config } from './config.js';
@@ -25,6 +26,8 @@ import { runView, installRunRoutes } from './made-runs.js';
 const fail = (status, message) => { throw new PilotError(status, message); };
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const keyOf = (v, n = 30) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, n);
+// "Sales, Store and Accounts"
+const listWords = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
 
 export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref', 'image', 'file', 'lines'];
 /* A lines field holds many rows on one record (invoice lines, order lines, a shipment's parcels): its columns are
@@ -52,11 +55,14 @@ const LIMITS = { modules: 8, entities: 6, fields: 16, options: 12, template: 600
 
 /* ---------- the spec ---------- */
 const str = (max, extra = {}) => ({ type: 'string', ...extra, ...(max && { description: `at most ${max} characters` }) });
+/* Teammate roles that may use a module (B82; see roleLens). member: a teammate in the iPhone app. */
+export const MODULE_ROLES = ['sales', 'store', 'accounts', 'member'];
+export const ROLE_WORD = { sales: 'Sales', store: 'Store', accounts: 'Accounts', member: 'App teammates' };
 const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   // One JSON text, not nested objects: the field objects repeated inside every entity of every module made the grammar
   // too large for the AI service (400 "The compiled grammar is too large"). designSpec parses and checks it.
-  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book"} as the building blocks say' }),
+  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","columns","rows_from","book","rollup","private"} as the building blocks say' }),
   period: { type: 'object', properties: { on: { type: 'boolean' }, start: str(30), end: str(30), soon_days: { type: 'integer' }, active: str(24), soon: str(24), ended: str(24) }, required: ['on', 'start', 'end', 'soon_days', 'active', 'soon', 'ended'], additionalProperties: false },
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
@@ -66,7 +72,9 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   copy_to: str(800, { description: 'a JSON object that hands a record over to another list as the building blocks say; else ""' }),
   // Plain text, not an enum, so the format stays small; designSpec keeps only "page" or "sheet".
   open: str(0, { description: 'how a record opens: "page" (a full page) or "sheet" (a panel beside the list), as the building blocks say' }),
-}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open'], additionalProperties: false };
+  // 24 Dec 2026 (B93): the final states after which teammates can no longer change a record.
+  lock: str(600, { description: 'a JSON object that locks a record for teammates once it reaches a final state, as the building blocks say; else ""' }),
+}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open', 'lock'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
   key: str(30), name: str(40), purpose: str(200), icon: str(10, { description: `one of ${ICONS.join(', ')}` }), why: str(240),
   entities: { type: 'array', items: ENTITY_SCHEMA },
@@ -74,7 +82,11 @@ const MODULE_SCHEMA = { type: 'object', properties: {
   level_hint: { type: 'integer', description: 'your suggestion only (1 instant, 2 test, 3 review); the server decides' },
   books: str(1500, { description: 'a JSON array of books (quantities that move, such as stock) as the building blocks say; else "[]"' }),
   rules: str(4000, { description: 'a JSON array of the rules that move a book, as the building blocks say; else "[]"' }),
-}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint', 'books', 'rules'], additionalProperties: false };
+  // 24 Dec 2026 (B98/B99): where saved values go when a change removes or renames a choice. Applied once, never kept in the spec.
+  moves: str(2000, { description: 'a JSON array of value moves for choices this change removes or renames, as the building blocks say; else "[]"' }),
+  // 24 Dec 2026 (B82): the teammate roles whose work this module is; the owner can change it.
+  roles: { type: 'array', items: { type: 'string', enum: MODULE_ROLES } },
+}, required: ['key', 'name', 'purpose', 'icon', 'why', 'entities', 'needs', 'level_hint', 'books', 'rules', 'moves', 'roles'], additionalProperties: false };
 export const DESIGN_SCHEMA = { type: 'object', properties: {
   intro: str(300), modules: { type: 'array', items: MODULE_SCHEMA },
   cannot: { type: 'array', items: { type: 'object', properties: { need: str(200), why: str(200) }, required: ['need', 'why'], additionalProperties: false } },
@@ -87,6 +99,26 @@ function jsonList(raw) {
   if (typeof raw === 'string') { try { raw = JSON.parse(raw.trim() || '[]'); } catch { return []; } }
   return Array.isArray(raw) ? raw : [];
 }
+/* fill_by (24 Dec 2026, B42): { field: "<a choice field of the record>", from: { "<choice>": "<link>.<field>" } }, a copy
+   that follows the choice (the QAR price while the currency is QAR). isLink says which names are links. The choice
+   field and its options are checked once the record's fields are known (choiceFill). */
+function cleanFillBy(raw, isLink) {
+  if (typeof raw === 'string') { try { raw = raw.trim() ? JSON.parse(raw) : null; } catch { return null; } }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const field = keyOf(raw.field), from = {};
+  for (const [opt, src] of Object.entries(raw.from && typeof raw.from === 'object' ? raw.from : {}).slice(0, 12)) {
+    const o = clip(opt, 30), v = String(src ?? '').trim();
+    if (o && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(v) && isLink(v.split('.')[0])) from[o] = v;
+  }
+  return field && Object.keys(from).length ? { field, from } : null;
+}
+function choiceFill(fb, fields) {
+  const f = fields.find(x => x.key === fb?.field && x.type === 'select');
+  if (!f) return null;
+  const from = {};
+  for (const [o, v] of Object.entries(fb.from)) { const hit = f.options.find(x => x.toLowerCase() === o.toLowerCase()); if (hit) from[hit] = v; }
+  return Object.keys(from).length ? { field: f.key, from } : null;
+}
 function cleanColumns(raw) {
   const cols = [], seen = new Set();
   for (const c of jsonList(raw).slice(0, 8)) {
@@ -97,10 +129,13 @@ function cleanColumns(raw) {
     seen.add(ck);
     cols.push({ key: ck, label: clip(c.label, 40), type: c.type, required: false, options, ref: c.type === 'ref' ? clip(c.ref, 61) : '',
       ...(typeof c.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(c.fill_from.trim()) && c.type !== 'ref' && { fill_from: c.fill_from.trim() }),
+      ...(c.type !== 'ref' && c.fill_by && { _fill_by: c.fill_by }),
+      ...(c.private === 'cost' && { private: 'cost' }),
       ...(['number', 'money'].includes(c.type) && typeof c.formula === 'string' && c.formula.trim() && { formula: c.formula.trim().slice(0, 120) }) });
   }
   for (const c of cols) {
     if (c.fill_from && !cols.some(x => x.key === c.fill_from.split('.')[0] && x.type === 'ref')) delete c.fill_from;
+    if (c._fill_by) { const fb = cleanFillBy(c._fill_by, k => cols.some(x => x.key === k && x.type === 'ref')); delete c._fill_by; if (fb) c._fill_by_raw = fb; }
     // Checked again with the record's own fields once they are all known (rowFormulasOk).
     if (c.formula && !tokens(c.formula)) delete c.formula;
     if (c.formula) delete c.fill_from;
@@ -150,7 +185,282 @@ export function cleanCopy(raw, entity, mod, resolve, entityAt) {
   return fields.length ? { when: { field: wf, value }, to, fields } : null;
 }
 
+/* lock (24 Dec 2026, B93): once a record reaches a final state (an invoice Issued or Paid) teammates can no longer change
+   it; the owner can. { field: "<select or yes/no field>", values: [<its final states>], open: [<fields still changeable,
+   such as paid or notes>] }. The state itself may still move on to another final state (Issued → Paid). */
+export function cleanLock(raw, fields) {
+  let l = raw;
+  if (typeof l === 'string') { try { l = JSON.parse(l.trim() || 'null'); } catch { return null; } }
+  if (!l || typeof l !== 'object' || Array.isArray(l)) return null;
+  const f = fields.find(x => x.key === keyOf(l.field) && ['select', 'yesno'].includes(x.type));
+  if (!f) return null;
+  const pick = v => (f.type === 'yesno' ? (/^(yes|true)$/i.test(String(v)) ? 'yes' : null) : f.options.find(o => o.toLowerCase() === String(v ?? '').trim().toLowerCase()) || null);
+  const values = [...new Set((Array.isArray(l.values) ? l.values : [l.values]).map(pick).filter(Boolean))];
+  if (!values.length) return null;
+  const open = [...new Set((Array.isArray(l.open) ? l.open : []).map(k => keyOf(k)).filter(k => k !== f.key && fields.some(x => x.key === k && !x.formula && !x.book && !x.rollup)))];
+  return { field: f.key, values, ...(open.length && { open }) };
+}
+const stateOf = (lock, values) => { const v = values?.[lock.field]; return typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''); };
+export const lockedNow = (entity, values) => !!entity?.lock && entity.lock.values.includes(stateOf(entity.lock, values));
+/* What a teammate's change to a locked record (or to its number) would alter, besides what the lock leaves open; null when
+   nothing. Compared on the values as they would be saved, so an app that sends every field unchanged is fine. */
+function lockedChange(entity, before, after) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || ((a ?? '') === '' && (b ?? '') === '');
+  const locked = lockedNow(entity, before);
+  for (const f of entity.fields) {
+    if (f.formula || f.book || f.rollup) continue;
+    const numbered = numberField(entity)?.key === f.key && (before?.[f.key] ?? '') !== '';
+    if (!numbered && (!locked || entity.lock.open?.includes(f.key))) continue;
+    if (!numbered && f.key === entity.lock.field && lockedNow(entity, after)) continue;
+    if (f.type === 'lines') {
+      const typed = (f.columns || []).filter(c => !c.formula).map(c => c.key);
+      const rows = v => (Array.isArray(v) ? v : []).map(r => typed.map(k => r?.[k] ?? null));
+      if (!same(rows(before?.[f.key]), rows(after?.[f.key]))) return f;
+    } else if (!same(before?.[f.key], after?.[f.key])) return f;
+  }
+  return null;
+}
+
 /* Check and clean a design. Throws on anything unsafe or broken; drops what is merely empty. */
+/* Value moves (24 Dec 2026, B98/B99). When a change removes or renames a choice, Rodo says where the saved values go:
+   [{ entity, field, from, to }], field being a choice field or "<lines key>.<choice column>". Only a move to one of the
+   new choices is kept. A value with no move stays on its records and shows as "no longer a choice" until someone
+   changes it: nothing is emptied. */
+export function cleanMoves(raw, entities) {
+  const out = [];
+  for (const mv of jsonList(raw).slice(0, 60)) {
+    const e = entities.find(x => x.key === keyOf(mv?.entity));
+    const [fk, ck] = String(mv?.field ?? '').split('.').map(k => keyOf(k));
+    const f = e?.fields.find(x => x.key === fk);
+    const target = ck ? (f?.type === 'lines' ? (f.columns || []).find(c => c.key === ck && c.type === 'select') : null) : (f?.type === 'select' ? f : null);
+    const from = clip(mv?.from, 30), to = clip(mv?.to, 30);
+    if (!target || !from || !to || from === to || !target.options.includes(to)) continue;
+    if (out.some(x => x.entity === e.key && x.field === (ck ? `${fk}.${ck}` : fk) && x.from === from)) continue;
+    out.push({ entity: e.key, field: ck ? `${fk}.${ck}` : fk, from, to });
+  }
+  return out;
+}
+
+/* Choices a new version no longer offers, with how many saved records still hold each (records of this module only). */
+export function droppedChoices(from, to, records = null) {
+  const out = [];
+  const made = (records || []).filter(r => r.type === 'made' && !r.deleting && !r.sandbox && r.app === to?.key);
+  for (const e of to?.entities || []) {
+    const old = (from?.entities || []).find(x => x.key === e.key);
+    if (!old) continue;
+    const mine = made.filter(r => r.entity === e.key);
+    const check = (field, label, oldOptions, newOptions, valuesOf) => {
+      const gone = (oldOptions || []).filter(o => !(newOptions || []).includes(o));
+      if (!gone.length) return;
+      const counts = Object.fromEntries(gone.map(o => [o, mine.reduce((n, r) => n + valuesOf(r).filter(v => v === o).length, 0)]));
+      out.push({ entity: e.key, plural: e.plural, field, label, gone, counts, held: Object.values(counts).reduce((a, b) => a + b, 0) });
+    };
+    for (const f of e.fields) {
+      const o = old.fields.find(x => x.key === f.key);
+      if (!o) continue;
+      if (f.type === 'select' && o.type === 'select') check(f.key, f.label, o.options, f.options, r => [r.values?.[f.key]]);
+      if (f.type === 'lines' && o.type === 'lines') for (const c of (f.columns || []).filter(x => x.type === 'select')) {
+        const oc = (o.columns || []).find(x => x.key === c.key && x.type === 'select');
+        if (oc) check(`${f.key}.${c.key}`, `${f.label} › ${c.label}`, oc.options, c.options, r => (Array.isArray(r.values?.[f.key]) ? r.values[f.key] : []).map(row => row?.[c.key]));
+      }
+    }
+  }
+  return out;
+}
+
+/* Moves saved values once, when the version that carries them goes live. Returns how many records changed. */
+export async function applyMoves(pilotId, moduleKey, moves) {
+  if (!moves?.length) return 0;
+  let changed = 0;
+  for (const r of (await store.wsList(pilotId)).filter(x => x.type === 'made' && x.app === moduleKey && !x.deleting && !x.locked)) {
+    const mine = moves.filter(m => m.entity === r.entity);
+    if (!mine.length || !r.values) continue;
+    const values = { ...r.values };
+    let touched = false;
+    for (const m of mine) {
+      const [fk, ck] = m.field.split('.');
+      if (!ck) { if (values[fk] === m.from) { values[fk] = m.to; touched = true; } continue; }
+      if (!Array.isArray(values[fk])) continue;
+      values[fk] = values[fk].map(row => (row && row[ck] === m.from ? (touched = true, { ...row, [ck]: m.to }) : row));
+    }
+    if (!touched) continue;
+    try { await store.wsUpdate(pilotId, 'made', r.id, { values, values_at: new Date().toISOString(), changed_by: { id: 'rodo', name: 'Rodo (module change)' } }, r.revision); changed++; }
+    catch (err) { console.error('value move failed', r.id, err?.message); }
+  }
+  return changed;
+}
+
+/* ---------- rollup fields (SPEC 13a piece 2, built 24 Dec 2026: B68, B71) ----------
+   A number or money field worked out across the records of another list that link to this one: what a customer
+   owes (the total of their unpaid invoices), a salesperson's sales this month, the number of open jobs.
+     { from: "<module.entity>", via: "<its link field to this list>", op: "sum" | "count" | "min" | "max",
+       field: "<its number or money field>" (not for count), where_field, where_value, where_op ("is" | "is_not"),
+       date_field and period ("month" | "year": only records dated in the current month or year) }
+   Worked out each time it is read, never typed and never stored, like a book's figures; formulas that use it are
+   worked out again then. Money in more than one currency is never added up without a rate: the figure stays empty. */
+const ROLLUP_OPS = ['sum', 'count', 'min', 'max'];
+const ROLLUP_WORD = { sum: 'the total of', count: 'the number of', min: 'the lowest', max: 'the highest' };
+function cleanRollup(raw, field, self, resolve, entityAt) {
+  if (typeof raw === 'string') { try { raw = raw.trim() ? JSON.parse(raw) : null; } catch { return null; } }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !['number', 'money'].includes(field.type)) return null;
+  const op = ROLLUP_OPS.includes(raw.op) ? raw.op : '';
+  const from = op && resolve(String(raw.from || ''));
+  const t = from && entityAt(from);
+  if (!t) return null;
+  const via = t.fields.find(x => x.key === keyOf(raw.via) && x.type === 'ref' && x.ref === self);
+  const of = op === 'count' ? null : t.fields.find(x => x.key === keyOf(raw.field) && ['number', 'money'].includes(x.type));
+  if (!via || (op !== 'count' && !of)) return null;
+  const wf = raw.where_field ? t.fields.find(x => x.key === keyOf(raw.where_field) && ['select', 'yesno'].includes(x.type)) : null;
+  const wv = !wf ? null : wf.type === 'yesno' ? (/^(yes|true)$/i.test(String(raw.where_value)) ? 'yes' : 'no') : wf.options.find(o => o.toLowerCase() === String(raw.where_value ?? '').trim().toLowerCase()) || null;
+  if (raw.where_field && !wv) return null;
+  const df = raw.date_field ? t.fields.find(x => x.key === keyOf(raw.date_field) && x.type === 'date') : null;
+  const period = df && ['month', 'year'].includes(raw.period) ? raw.period : '';
+  return { from, via: via.key, op, ...(of && { field: of.key }), ...(wf && { where_field: wf.key, where_value: wv, ...(raw.where_op === 'is_not' && { where_op: 'is_not' }) }), ...(period && { date_field: df.key, period }) };
+}
+export function withRollups(records, specs, profile = null, now = new Date()) {
+  const ups = specs.flatMap(m => (m.entities || []).flatMap(e => e.fields.filter(f => f.rollup).map(f => ({ m, e, f }))));
+  if (!ups.length) return records;
+  let tz = profile?.watchTimeZone || 'UTC';
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
+  const month = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).format(now).slice(0, 7);
+  const lists = new Map();
+  for (const r of records) if (r.type === 'made' && !r.deleting) { const k = `${r.app}.${r.entity}:${!!r.sandbox}`; if (!lists.has(k)) lists.set(k, []); lists.get(k).push(r); }
+  const entityAt = full => { const [a, b] = full.split('.'); const e = specs.find(x => x.key === a)?.entities.find(x => x.key === b); return e ? linkCurrency(e) : null; };
+  const isNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  return records.map(r => {
+    if (r.type !== 'made' || r.deleting) return r;
+    const mine = ups.filter(u => u.m.key === r.app && u.e.key === r.entity);
+    if (!mine.length) return r;
+    const values = { ...r.values };
+    for (const { f } of mine) {
+      const R = f.rollup, t = entityAt(R.from);
+      let list = (lists.get(`${R.from}:${!!r.sandbox}`) || []).filter(x => x.values?.[R.via] === r.id);
+      if (R.where_field) { const hit = x => { const v = x.values?.[R.where_field]; return R.where_value === 'yes' ? v === true : R.where_value === 'no' ? v !== true : v === R.where_value; }; list = list.filter(x => (R.where_op === 'is_not' ? !hit(x) : hit(x))); }
+      if (R.period) { const want = R.period === 'month' ? month : month.slice(0, 4); list = list.filter(x => String(x.values?.[R.date_field] ?? '').slice(0, want.length) === want); }
+      if (R.op === 'count') { values[f.key] = list.length; continue; }
+      const tf = t?.fields.find(x => x.key === R.field);
+      const withValue = list.filter(x => isNum(x.values?.[R.field]));
+      if (tf?.type === 'money') {
+        const codes = new Set(withValue.map(x => tf.currency_code || (tf.currency_field ? x.values?.[tf.currency_field] || '' : '')));
+        if (codes.size > 1) { values[f.key] = null; continue; } // never QAR + AED without a rate
+      }
+      const nums = withValue.map(x => Number(x.values[R.field]));
+      const v = !nums.length ? (R.op === 'sum' ? 0 : null) : R.op === 'sum' ? nums.reduce((a, b) => a + b, 0) : R.op === 'min' ? Math.min(...nums) : Math.max(...nums);
+      values[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
+    }
+    return { ...r, values: deriveValues(mine[0].e, values, records, null, { formulasOnly: true }) };
+  });
+}
+
+/* ---------- who uses a module, and what each role sees (B82, 24 Dec 2026; SPEC 8a) ----------
+   The owner picks the roles that use each module; Rodo suggests them when he makes it (spec.roles). A module made
+   before then is used by every role, as it was. Inside a module a role never receives what it may not see: cost
+   prices, margins, profit and what suppliers charge are hidden from Sales and from app teammates (member), and every
+   price and amount from Store as well. Accounts and the owner see every figure. A field is a cost when Rodo marks it
+   (private "cost") or its label says so ("Cost price", "Margin %"). A figure worked out from a hidden one (profit
+   from cost, a total of hidden rows, a copy of a linked cost) is hidden with it. Pure. */
+const COST_WORDS = /\b(costs?|costing|cogs|margins?|profits?|mark-?up|landed|purchase price|buying price|buy price|supplier price)\b/i;
+export const cleanRoles = raw => (Array.isArray(raw) ? [...new Set(raw.filter(r => MODULE_ROLES.includes(r)))] : null);
+/* The roles that use a module: the owner's choice, else Rodo's suggestion, else every role. */
+export const moduleRoles = rec => cleanRoles(rec?.access?.roles) || cleanRoles(rec?.spec?.roles) || [...MODULE_ROLES];
+export const canUse = (rec, role) => !role || role === 'owner' || (!!rec && moduleRoles(rec).includes(role));
+const costLike = f => f?.private === 'cost' || COST_WORDS.test(String(f?.label || ''));
+/* The keys of a list a role never receives: { fields: Set, columns: Map(lines key → Set) }. */
+function hiddenOf(entity, role, entityAt, depth = 0) {
+  const fields = new Set(), columns = new Map();
+  if (!entity || !role || role === 'owner' || role === 'accounts') return { fields, columns };
+  const own = f => costLike(f) || (role === 'store' && f.type === 'money');
+  // A copy (fill_from, fill_by) from a linked record's field this role may not see.
+  const copied = (f, list) => [f.fill_from, ...Object.values(f.fill_by?.from || {})].filter(Boolean).some(src => {
+    const [a, b] = src.split('.'), link = list.find(x => x.key === a && x.type === 'ref'), t = link && depth < 3 ? entityAt(link.ref) : null;
+    return !!t && hiddenOf(t, role, entityAt, depth + 1).fields.has(b);
+  });
+  const rolled = f => !!f.rollup && f.rollup.op !== 'count' && depth < 3 && hiddenOf(entityAt(f.rollup.from), role, entityAt, depth + 1).fields.has(f.rollup.field);
+  const lines = entity.fields.filter(f => f.type === 'lines');
+  for (const f of entity.fields) if (f.key !== entity.title && (own(f) || copied(f, entity.fields) || rolled(f))) fields.add(f.key);
+  for (const f of lines) columns.set(f.key, new Set((f.columns || []).filter(c => own(c) || copied(c, f.columns)).map(c => c.key)));
+  // Worked-out figures follow what they use, until nothing more is hidden.
+  const uses = (formula, isHidden) => formulaNames(formula).some(n => (n.startsWith('sum:') ? columns.get(n.slice(4).split('.')[0])?.has(n.split('.')[1]) : isHidden(n.replace(/^text:/, ''))));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of entity.fields) if (f.formula && f.key !== entity.title && !fields.has(f.key) && uses(f.formula, n => fields.has(n))) { fields.add(f.key); grew = true; }
+    for (const f of lines) {
+      const set = columns.get(f.key);
+      for (const c of f.columns || []) if (c.formula && !set.has(c.key) && uses(c.formula, n => ((f.columns || []).some(x => x.key === n) ? set.has(n) : fields.has(n)))) { set.add(c.key); grew = true; }
+    }
+  }
+  return { fields, columns };
+}
+const NOTHING = { fields: new Set(), columns: new Map() };
+const anyHidden = h => h.fields.size > 0 || [...h.columns.values()].some(s => s.size);
+/* A role's view of the live modules: their lists without what it may not see, and their records likewise. */
+export function roleLens(role, specs) {
+  const entityAt = ref => { const [a, b] = String(ref || '').split('.'); return specs.find(m => m.key === a)?.entities.find(e => e.key === b) || null; };
+  const cache = new Map();
+  const hidden = (app, ent) => {
+    if (!role || role === 'owner') return NOTHING;
+    const k = `${app}.${ent}`;
+    if (!cache.has(k)) cache.set(k, hiddenOf(entityAt(k), role, entityAt));
+    return cache.get(k);
+  };
+  // A placeholder of a hidden figure ({{cost}}, or a linked record's {{product.cost}}) is left out with its line.
+  const hiddenName = (entity, h, name) => {
+    const [a, b] = name.split('.');
+    if (h.fields.has(a) || (b && h.columns.get(a)?.has(b))) return true;
+    const link = b && entity.fields.find(x => x.key === a && x.type === 'ref');
+    return !!link && hidden(...link.ref.split('.')).fields.has(b);
+  };
+  const entity = (app, e) => {
+    const h = hidden(app, e.key);
+    if (!anyHidden(h)) return e;
+    const gone = name => hiddenName(e, h, name.trim());
+    const lineOk = line => ![...line.matchAll(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g)].some(m => gone(m[1]));
+    return { ...e,
+      fields: e.fields.filter(f => !h.fields.has(f.key)).map(f => (f.type === 'lines' && h.columns.get(f.key)?.size ? { ...f, columns: (f.columns || []).filter(c => !h.columns.get(f.key).has(c.key)) } : f)),
+      tiles: (e.tiles || []).filter(t => !h.fields.has(t.field) && !h.fields.has(t.where_field)),
+      ...(e.document && { document: { ...e.document, template: e.document.template.split('\n').filter(lineOk).join('\n') } }),
+      ...(e.contact && { contact: e.contact.map(c => ({ ...c, ...(c.text && { text: c.text.replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/g, (all, n) => (gone(n) ? '' : all)) }) })) }),
+      ...(e.lock && { lock: { ...e.lock, ...(e.lock.open && { open: e.lock.open.filter(k => !h.fields.has(k)) }) } }) };
+  };
+  const values = (app, ent, v) => {
+    const h = hidden(app, ent);
+    if (!anyHidden(h) || !v || typeof v !== 'object') return v;
+    const out = { ...v };
+    for (const k of h.fields) delete out[k];
+    for (const [lk, set] of h.columns) if (set.size && Array.isArray(out[lk])) out[lk] = out[lk].map(row => (row && typeof row === 'object' ? Object.fromEntries(Object.entries(row).filter(([k]) => !set.has(k))) : row));
+    return out;
+  };
+  const record = r => (r?.type === 'made' ? { ...r, values: values(r.app, r.entity, r.values), [LENSED]: true } : r);
+  return { hidden, entity, values, record, entityAt };
+}
+/* A teammate's save never sets what their role may not see, and never empties it: a hidden field sent is refused, and a
+   changed row keeps its hidden columns (a typed unit cost) from the saved row it was. Returns the values to save and the
+   keys that are not required of them. */
+function staffValues(staff, records, appKey, entKey, raw, saved = null) {
+  if (!staff || !raw || typeof raw !== 'object' || Array.isArray(raw)) return { values: raw, optional: null };
+  const specs = liveSpecs(records), lens = roleLens(staff.role, specs), h = lens.hidden(appKey, entKey), entity = entityOf(specs, appKey, entKey);
+  if (!anyHidden(h)) return { values: raw, optional: null };
+  const out = { ...raw }, no = label => fail(403, `Your role can’t change ${label || 'that'}. Ask the owner.`);
+  for (const k of Object.keys(out)) if (h.fields.has(k)) no(entity?.fields.find(f => f.key === k)?.label);
+  for (const [lk, set] of h.columns) {
+    if (!set.size || !Array.isArray(out[lk])) continue;
+    const cols = entity?.fields.find(f => f.key === lk)?.columns || [];
+    const bad = out[lk].find(row => row && typeof row === 'object' && Object.keys(row).some(k => set.has(k)));
+    if (bad) no(cols.find(c => set.has(c.key) && Object.hasOwn(bad, c.key))?.label);
+    const refs = cols.filter(c => c.type === 'ref' && !set.has(c.key)).map(c => c.key);
+    const pool = Array.isArray(saved?.[lk]) ? [...saved[lk]] : [];
+    out[lk] = out[lk].map((row, i) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
+      const same = r => !!r && refs.every(k => (r[k] ?? '') === (row[k] ?? ''));
+      const j = same(pool[i]) ? i : pool.findIndex(same);
+      if (j < 0) return row;
+      const from = pool[j]; pool[j] = null;
+      return { ...row, ...Object.fromEntries([...set].filter(k => from[k] !== undefined && from[k] !== null && from[k] !== '').map(k => [k, from[k]])) };
+    });
+  }
+  return { values: out, optional: h.fields };
+}
+
 export function designSpec(raw, others = []) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.modules)) fail(400, 'That design is not valid.');
   const modules = [], seen = new Set();
@@ -176,6 +486,11 @@ export function designSpec(raw, others = []) {
         fields.push({ key: fk, label: clip(f.label, 40), type: f.type, required: f.required === true, list: f.list === true, options, ref: f.type === 'ref' ? clip(f.ref, 61) : '', help: clip(f.help, 140),
           ...(format && { number_format: format, number_reset: f.number_reset === 'never' ? 'never' : 'period' }),
           ...(typeof f.fill_from === 'string' && /^[a-z0-9_]{1,30}\.[a-z0-9_]{1,30}$/.test(f.fill_from.trim()) && f.type !== 'ref' && f.type !== 'image' && f.type !== 'file' && { fill_from: f.fill_from.trim() }),
+          ...(f.fill_by && !['ref', 'image', 'file', 'lines'].includes(f.type) && { _fill_by: f.fill_by }),
+          // B82: a cost price, margin, profit or what a supplier charges, never shown to Sales or Store.
+          ...(f.private === 'cost' && f.type !== 'lines' && { private: 'cost' }),
+          // A figure across another list's records (rollup): checked once every module's links are known.
+          ...(['number', 'money'].includes(f.type) && f.rollup && { _rollup: f.rollup }),
           ...(['number', 'money'].includes(f.type) && typeof f.formula === 'string' && f.formula.trim() && { formula: f.formula.trim().slice(0, 120) }),
           ...(columns && { columns, list: false }),
           // 22 Dec 2026: the same items on every record (every ingredient on each shopping list), from a ref column.
@@ -187,7 +502,11 @@ export function designSpec(raw, others = []) {
       // A copy must come through a link field of this list; a formula may use only its other number and money fields.
       for (const f of fields) {
         if (f.fill_from && !fields.some(x => x.key === f.fill_from.split('.')[0] && x.type === 'ref')) delete f.fill_from;
+        if (f._fill_by) { const fb = choiceFill(cleanFillBy(f._fill_by, k => fields.some(x => x.key === k && x.type === 'ref')), fields); delete f._fill_by; if (fb) f.fill_by = fb; }
+        for (const c of f.columns || []) if (c._fill_by_raw) { const fb = choiceFill(c._fill_by_raw, fields); delete c._fill_by_raw; if (fb) c.fill_by = fb; }
+        if (f.formula) f.formula = exactChoices(f.formula, fields);
         if (f.formula && !formulaOk(f.formula, f.key, fields)) delete f.formula;
+        if (!f.formula) delete f.formula;
         if (f.formula) delete f.fill_from;
       }
       // A row's formula may also use the record's own typed numbers; every row may start from a ref column's list.
@@ -217,12 +536,14 @@ export function designSpec(raw, others = []) {
       const base = Object.hasOwn(BASES, e.base) ? e.base : 'other', role = BASES[base].includes(e.role) ? e.role : BASES[base][0];
       const contact = cleanContact(e.contact, fields);
       entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles,
-        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), _copy: e.copy_to }));
+        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), ...(cleanLock(e.lock, fields) && { lock: cleanLock(e.lock, fields) }), _copy: e.copy_to }));
     }
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
     const needs = (Array.isArray(m.needs) ? m.needs : []).slice(0, 8).map(n => ({ capability: capability(n?.capability) ? n.capability : 'other', what: clip(n?.what, 160), essential: n?.essential !== false })).filter(n => n.what || n.capability !== 'other');
-    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules });
+    const moves = cleanMoves(m.moves, entities);
+    const roles = cleanRoles(m.roles);
+    modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules, ...(moves.length && { moves }), ...(roles && { roles }) });
   }
   // A ref names an entity in the same module ("client") or another one ("clients.client"); a broken one becomes text.
   const target = (mod, ref) => { const [a, b] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const m = modules.find(x => x.key === keyOf(a)) || others.find(x => x.key === keyOf(a)); const e = m?.entities.find(x => x.key === keyOf(b)); return e ? `${m.key}.${e.key}` : ''; };
@@ -241,6 +562,12 @@ export function designSpec(raw, others = []) {
     const copy = e._copy === undefined || e._copy === '' ? null : cleanCopy(e._copy, e, m, target, entityAt);
     delete e._copy;
     if (copy) e.copy_to = copy;
+  }
+  for (const m of modules) for (const e of m.entities) for (const f of e.fields) {
+    if (f._rollup === undefined) continue;
+    const r = cleanRollup(f._rollup, f, `${m.key}.${e.key}`, ref => target(m, ref), entityAt);
+    delete f._rollup;
+    if (r) { f.rollup = r; delete f.formula; delete f.fill_from; delete f.fill_by; }
   }
   cleanBooks(modules, others);
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
@@ -315,7 +642,8 @@ const businessOf = profile => profile?.companyName || '';
    real cost yet: no gap), an empty right side takes nothing away; sum() adds the rows that have a value and
    is empty when none has. When every value it uses is empty it stays empty. Never eval: a small parser that
    knows only these. Pure. */
-const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?|[-+*/()])/y;
+// Numbers, names, "choices" (in pick), operators, brackets and commas.
+const FORMULA_TOKEN = /\s*(\d+(?:\.\d+)?|"[^"\n]{0,40}"|[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?|[-+*/(),])/y;
 function tokens(text) {
   const out = []; FORMULA_TOKEN.lastIndex = 0;
   while (FORMULA_TOKEN.lastIndex < text.length) {
@@ -329,7 +657,7 @@ function tokens(text) {
 function evaluate(text, get) {
   const t = tokens(text);
   if (!t) return null;
-  let i = 0;
+  let i = 0, skip = 0;
   const factor = () => {
     const x = t[i++];
     if (x === undefined) throw 0;
@@ -338,20 +666,70 @@ function evaluate(text, get) {
     if (/^\d/.test(x)) return Number(x);
     // sum(items.amount): a lines field's column added up over its rows.
     if (x === 'sum' && t[i] === '(') { i++; const n = t[i++]; if (!n || !n.includes('.') || t[i++] !== ')') throw 0; return get(`sum:${n}`); }
-    if (x.includes('.')) throw 0;
+    // pick(country, "UAE", 5, "Qatar", 0, 5): the figure for the choice a field holds, else the last one (24 Dec 2026, B79).
+    if (x === 'pick' && t[i] === '(') {
+      i++;
+      const f = t[i++];
+      if (!f || !/^[a-z]/.test(f) || f.includes('.')) throw 0;
+      const chosen = get(`text:${f}`);
+      let out = null, found = false, other;
+      while (t[i] === ',') {
+        i++;
+        if (/^"/.test(t[i] || '')) {
+          const opt = t[i++].slice(1, -1);
+          if (t[i++] !== ',') throw 0;
+          const hit = !found && chosen === opt;
+          if (!hit) skip++;
+          const v = expr();
+          if (!hit) skip--; else { out = v; found = true; }
+        } else { if (!found) other = expr(); else { skip++; expr(); skip--; } if (t[i] !== ')') throw 0; }
+      }
+      if (t[i++] !== ')') throw 0;
+      return found ? out : other ?? null;
+    }
+    if (x.includes('.') || /^"/.test(x)) throw 0;
     if (/^[a-z]/.test(x)) return get(x);
     throw 0;
   };
-  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') { const op = t[i++], r = factor(); if (op === '/' && r === 0) throw 0; v = v === null || r === null ? null : op === '*' ? v * r : v / r; } return v; };
+  // Division by nothing is no figure; in a choice that is not taken it is simply not worked out.
+  const term = () => { let v = factor(); while (t[i] === '*' || t[i] === '/') { const op = t[i++], r = factor(); if (op === '/' && r === 0) { if (skip) { v = null; continue; } throw 0; } v = v === null || r === null ? null : op === '*' ? v * r : v / r; } return v; };
   const expr = () => { let v = term(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], r = term(); v = op === '+' ? (v === null && r === null ? null : (v ?? 0) + (r ?? 0)) : v === null ? null : v - (r ?? 0); } return v; };
   try { const v = expr(); return i === t.length && (v === null || Number.isFinite(v)) ? v : null; } catch { return null; }
 }
-/* The names a formula uses: plain fields, and "sum:<lines>.<column>" for each sum(). */
+/* The names a formula uses: plain fields, "sum:<lines>.<column>" for each sum(), and "text:<field>" for the choice
+   field of each pick(). */
 function formulaNames(text) {
   const t = tokens(text) || [], out = [];
   for (let i = 0; i < t.length; i++) {
     if (t[i] === 'sum' && t[i + 1] === '(') { out.push(`sum:${t[i + 2]}`); i += 3; continue; }
+    if (t[i] === 'pick' && t[i + 1] === '(') { out.push(`text:${t[i + 2]}`); i += 2; continue; }
     if (/^[a-z]/.test(t[i])) out.push(t[i]);
+  }
+  return out;
+}
+/* The choices a pick() names, by its field: { country: ["UAE", "Qatar"] }. */
+function pickChoices(text) {
+  const t = tokens(text) || [], out = {};
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== 'pick' || t[i + 1] !== '(') continue;
+    const f = t[i + 2], list = (out[f] ||= []);
+    let depth = 0;
+    for (let j = i + 1; j < t.length; j++) { if (t[j] === '(') depth++; else if (t[j] === ')' && --depth === 0) break; else if (depth === 1 && /^"/.test(t[j]) && t[j - 1] === ',') list.push(t[j].slice(1, -1)); }
+  }
+  return out;
+}
+/* A pick's choices written as the field's own options (case and spaces aside); a choice that is not one of them makes
+   the formula unusable, so a wrong VAT is never worked out silently. Returns the formula with exact choices, or ''. */
+function exactChoices(text, fields) {
+  let out = text;
+  for (const [key, opts] of Object.entries(pickChoices(text))) {
+    const f = fields.find(x => x.key === key);
+    const options = f?.type === 'yesno' ? ['yes', 'no'] : f?.options || [];
+    for (const o of opts) {
+      const hit = options.find(x => x.toLowerCase().replace(/\s+/g, ' ').trim() === o.toLowerCase().replace(/\s+/g, ' ').trim());
+      if (!hit) return '';
+      out = out.split(`"${o}"`).join(`"${hit}"`);
+    }
   }
   return out;
 }
@@ -361,46 +739,83 @@ export function formulaOk(text, self, fields) {
   const names = formulaNames(text);
   const ok = n => {
     if (n.startsWith('sum:')) { const [a, b] = n.slice(4).split('.'); return fields.find(f => f.key === a && f.type === 'lines')?.columns?.some(c => c.key === b && numeric(c)) || false; }
+    if (n.startsWith('text:')) return fields.some(f => f.key === n.slice(5) && ['select', 'yesno'].includes(f.type));
     // A worked-out figure may use one worked out before it in the list (quantity, then its cost), never a later one.
     const at = fields.findIndex(f => f.key === self);
     return n !== self && fields.some((f, i) => f.key === n && numeric(f) && (!f.formula || (at >= 0 && i < at)) && !f.book && !f._book);
   };
   if (!names.length || !names.every(ok)) return false;
-  return evaluate(text, () => 1) !== null;
+  // Worked out once with every figure 1 and each pick on its first choice: it must give a number.
+  const first = pickChoices(text);
+  return evaluate(text, k => (k.startsWith('text:') ? first[k.slice(5)]?.[0] ?? '' : 1)) !== null;
 }
 /* A lines field's row formulas may use the row's columns and, since 22 Dec 2026, the record's own number and
-   money fields that are typed (never worked out): "per_person * people" with the number of people written once on
-   the shopping list, not on every row. A name is the row's column first. */
+   money fields: "per_person * people" with the number of people written once on the shopping list, not on every row.
+   Since 24 Dec 2026 (B34) also the record's worked-out figures, such as the goods value that adds the rows up:
+   "charges * value / goods_value" shares a shipment's charges by each row's value. A record figure that adds up a
+   row formula which itself uses record figures would go round in a circle, so it is refused. A name is the row's
+   column first. Choices for pick() may be the row's or the record's. */
 function rowFormulasOk(f, fields) {
   const own = fields.filter(x => x.type !== 'lines' && !f.columns.some(c => c.key === x.key));
-  for (const c of f.columns) if (c.formula && !formulaOk(c.formula, c.key, [...f.columns, ...own])) delete c.formula;
+  const uses = c => formulaNames(c.formula || '').some(n => own.some(x => x.key === n && x.formula));
+  // Every record figure a name leads to, following formulas; true when it adds up a row column that uses record figures.
+  const circular = (name, seen = new Set()) => {
+    if (seen.has(name)) return false; seen.add(name);
+    const x = own.find(y => y.key === name);
+    if (!x?.formula) return false;
+    return formulaNames(x.formula).some(n => (n.startsWith(`sum:${f.key}.`) ? uses(f.columns.find(c => c.key === n.split('.')[1]) || {}) : circular(n, seen)));
+  };
+  const plain = own.map(x => (x.formula ? { ...x, formula: '' } : x)); // record figures read as values inside a row
+  for (const c of f.columns) {
+    if (!c.formula) continue;
+    const exact = exactChoices(c.formula, [...f.columns, ...own]);
+    if (!exact || !formulaOk(exact, c.key, [...f.columns, ...plain])) { delete c.formula; continue; }
+    c.formula = exact;
+  }
+  for (const c of f.columns) if (c.formula && formulaNames(c.formula).some(n => circular(n))) delete c.formula;
 }
 /* The values as they will be saved: copies from linked records first (only into empty fields), then formulas.
-   A row of a lines field is worked out with its record's values at hand (parent), for the names it lacks. */
-export function deriveValues(entity, values, records, parent = null) {
+   A row of a lines field is worked out with its record's values at hand (parent), for the names it lacks.
+   fill_by (24 Dec 2026, B42): a copy that follows a choice of the record, such as the product's QAR price into a
+   row while the invoice's currency is QAR, else fill_from. Rows that use the record's worked-out figures (B34)
+   are worked out again once those figures are known. */
+export function deriveValues(entity, values, records, parent = null, { formulasOnly = false } = {}) {
   const out = { ...values };
   const empty = v => v === null || v === undefined || v === '';
-  for (const f of entity.fields.filter(x => x.fill_from)) {
+  const val = k => (parent && !entity.fields.some(x => x.key === k) ? parent[k] : out[k]);
+  for (const f of formulasOnly ? [] : entity.fields.filter(x => x.fill_from || x.fill_by)) {
     if (!empty(out[f.key])) continue;
-    const [a, b] = f.fill_from.split('.');
+    const by = f.fill_by && f.fill_by.from?.[String(val(f.fill_by.field) ?? '')];
+    const src = by || f.fill_from;
+    if (!src) continue;
+    const [a, b] = src.split('.');
     const linked = records.find(r => r.type === 'made' && r.id === out[a] && !r.deleting);
     if (linked && !empty(linked.values?.[b])) out[f.key] = linked.values[b];
   }
+  const lines = entity.fields.filter(x => x.type === 'lines');
   // Each row of a lines field (the product's price into the row, the row's amount), so the record's own
   // formulas can add them up.
-  for (const f of entity.fields.filter(x => x.type === 'lines')) {
-    if (!Array.isArray(out[f.key])) continue;
-    out[f.key] = out[f.key].slice(0, MAX_LINES).map(row => (row && typeof row === 'object' && !Array.isArray(row) ? deriveValues({ fields: f.columns || [] }, row, records, out) : row));
-  }
-  const val = k => (parent && !entity.fields.some(x => x.key === k) ? parent[k] : out[k]);
+  const rows = () => {
+    for (const f of lines) {
+      if (!Array.isArray(out[f.key])) continue;
+      out[f.key] = out[f.key].slice(0, MAX_LINES).map(row => (row && typeof row === 'object' && !Array.isArray(row) ? deriveValues({ fields: f.columns || [] }, row, records, out) : row));
+    }
+  };
   const num = x => (empty(x) || !Number.isFinite(Number(x)) ? null : Number(x));
+  const text = x => (x === true ? 'yes' : x === false ? 'no' : empty(x) ? '' : String(x));
   const sumOf = name => { const [a, b] = name.slice(4).split('.'); const vals = (Array.isArray(out[a]) ? out[a] : []).map(r => num(r?.[b])).filter(x => x !== null); return vals.length ? vals.reduce((t, x) => t + x, 0) : null; };
-  const has = name => (name.startsWith('sum:') ? (Array.isArray(out[name.slice(4).split('.')[0]]) && out[name.slice(4).split('.')[0]].length > 0) : !empty(val(name)));
-  for (const f of entity.fields.filter(x => x.formula)) {
-    if (!formulaNames(f.formula).some(has)) { out[f.key] = null; continue; }
-    const v = evaluate(f.formula, k => (k.startsWith('sum:') ? sumOf(k) : num(val(k))));
-    out[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
-  }
+  const has = name => (name.startsWith('sum:') ? (Array.isArray(out[name.slice(4).split('.')[0]]) && out[name.slice(4).split('.')[0]].length > 0) : !empty(val(name.startsWith('text:') ? name.slice(5) : name)));
+  const formulas = () => {
+    for (const f of entity.fields.filter(x => x.formula)) {
+      if (!formulaNames(f.formula).some(has)) { out[f.key] = null; continue; }
+      const v = evaluate(f.formula, k => (k.startsWith('sum:') ? sumOf(k) : k.startsWith('text:') ? text(val(k.slice(5))) : num(val(k))));
+      out[f.key] = v === null ? null : f.type === 'money' ? Math.round(v * 100) / 100 : Math.round(v * 1e6) / 1e6;
+    }
+  };
+  if (formulasOnly) { formulas(); return out; }
+  rows(); formulas();
+  const twice = lines.some(f => (f.columns || []).some(c => c.formula && formulaNames(c.formula).some(n => entity.fields.some(x => x.key === n && x.formula))));
+  if (twice) { rows(); formulas(); }
   return out;
 }
 
@@ -466,14 +881,17 @@ function withNumbers(spec, key, records, business) {
 /* ---------- records ---------- */
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
-export function recordValues(entity, body, { partial = false, refs = new Map() } = {}) {
+/* current: the record's saved values when it is being changed. A choice that a later version no longer offers is
+   kept when it is sent back unchanged (B98): saving a record never empties a value the person did not touch. */
+export function recordValues(entity, body, { partial = false, refs = new Map(), current = null, optional = null } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send the values to save.');
   const unknown = Object.keys(body).filter(k => !entity.fields.some(f => f.key === k));
   if (unknown.length) fail(400, `Unknown field: ${unknown[0]}.`);
   const out = {};
   for (const f of entity.fields) {
-    if (f.book) continue; // worked out by the server from the book's records, never typed
-    if (!Object.hasOwn(body, f.key)) { if (!partial && f.required) fail(400, `${f.label} is needed.`); continue; }
+    if (f.book || f.rollup) continue; // worked out by the server from other records, never typed
+    // optional: fields the person's role never sees (B82), so never asks them for.
+    if (!Object.hasOwn(body, f.key)) { if (!partial && f.required && !optional?.has(f.key)) fail(400, `${f.label} is needed.`); continue; }
     const v = body[f.key];
     const blank = v === null || v === undefined || v === '';
     if (blank) { if (f.required) fail(400, `${f.label} is needed.`); out[f.key] = f.type === 'yesno' ? false : null; continue; }
@@ -485,14 +903,17 @@ export function recordValues(entity, body, { partial = false, refs = new Map() }
       case 'date': if (!validDate(v)) bad(); out[f.key] = v; break;
       case 'email': if (typeof v !== 'string' || !emailPattern.test(v.trim()) || v.length > 200) bad(); out[f.key] = v.trim(); break;
       case 'url': if (typeof v !== 'string' || !/^https?:\/\/\S+$/i.test(v.trim()) || v.length > 500) bad(); out[f.key] = v.trim(); break;
-      case 'select': if (!f.options.includes(v)) bad(); out[f.key] = v; break;
+      case 'select': if (!f.options.includes(v) && !(current && current[f.key] === v)) bad(); out[f.key] = v; break;
       case 'yesno': if (typeof v !== 'boolean') bad(); out[f.key] = v; break;
       case 'ref': if (typeof v !== 'string' || refs.get(v) !== f.ref) bad(); out[f.key] = v; break;
       case 'image': if (typeof v !== 'string' || !IMAGE_ID.test(v)) bad(); out[f.key] = v; break;
       case 'lines': {
         if (!Array.isArray(v) || v.length > MAX_LINES) bad();
         const cols = { fields: f.columns || [] };
-        out[f.key] = v.map(row => (row && typeof row === 'object' && !Array.isArray(row) ? recordValues(cols, row, { refs }) : bad()))
+        // A row's choice that is no longer offered is kept when some saved row of this record already holds it.
+        const held = Array.isArray(current?.[f.key]) ? current[f.key] : [];
+        const keep = row => Object.fromEntries((f.columns || []).filter(c => c.type === 'select' && held.some(h => h?.[c.key] === row?.[c.key])).map(c => [c.key, row[c.key]]));
+        out[f.key] = v.map(row => (row && typeof row === 'object' && !Array.isArray(row) ? recordValues(cols, row, { refs, current: keep(row) }) : bad()))
           .filter(row => Object.values(row).some(x => x !== null && x !== ''));
         break;
       }
@@ -511,14 +932,20 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book"}. It must parse as JSON: escape quotes inside words.
+- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","columns","rows_from","book","rollup","private"}. It must parse as JSON: escape quotes inside words.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name and the list's name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
-- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns and the record's own typed number and money fields ("qty * price", "per_person * people"). A figure that is the same for every row (the number of people to serve, the kg of rice to cook) is one field of the record, typed once, never a column. Work in the owner's own measure: when they cook for people, scale by people. The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","formula"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns [].
+- lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns and the record's own typed number and money fields ("qty * price", "per_person * people"). A figure that is the same for every row (the number of people to serve, the kg of rice to cook) is one field of the record, typed once, never a column. Work in the owner's own measure: when they cook for people, scale by people. The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. A row's formula may also use the record's worked-out figures: to share a shipment's charges by each row's value, the record has goods_value "sum(items.value)" and each row share "charges * value / goods_value" and landed "value + share", and the record's landed cost is "sum(items.landed)"; never leave a share as a box to type. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","fill_by","formula","private"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","fill_by":"","formula":"","private":""}]. Every other field: columns [].
 - rows_from: on a lines field, the key of its ref column when every record holds the same items (a shopping list that buys from the same ingredients each time, a checklist of the same steps, a stock count of every product). A new record then starts with one row for each record of that list, each row filled from it, so the owner types only what changes and removes what they do not need. Put what an item always needs on the item's own list (the quantity per person, the usual price) and copy it into the row with fill_from. Else "".
 - open: how a record of the list opens. "page" (a full page with room to work) when a record holds item rows (lines) or more than about 8 fields: shopping lists, invoices, orders, recipes. "sheet" (a panel beside the list, the list stays in view) for a short record of a few fields: a contact, a note, a payment.
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
-- formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
-- books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>"}. A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
+- fill_by: when which value to copy follows a choice of the record, such as its currency: {"field":"currency","from":{"QAR":"product.price_qar"}} with fill_from "product.price_aed" for every other choice, so a QAR invoice takes QAR prices. A copied amount must be in the currency of the record it goes into: never copy an AED cost into a row priced in yen. Else "".
+- formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. A figure that depends on a choice uses pick(<choice field>, "<choice>", <figure>, "<choice>", <figure>, <figure for any other choice>), with the choices exactly as the field offers them: VAT % from the country is pick(country, "UAE", 5, "Qatar", 0, 5); a rate by channel is pick(channel, "Store", 1.5, "Distribution", 2, 0). Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- rollup: on a number or money field, a figure across the records of another list that link to this one, worked out by the server whenever it is read: what a customer owes is {"from":"<module.entity of the invoices>","via":"customer","op":"sum","field":"total","where_field":"paid","where_value":"no","where_op":"is","date_field":"","period":""}; a salesperson's sales this month is op sum of the invoices' total with date_field "issued" and period "month"; op "count" counts them (field ""). Never make such a figure a box to type, and never pretend a typed figure follows other records. A formula may use a rollup (credit left = credit_limit - owed). Else "".
+- books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>","below_zero":"warn"}. below_zero says what happens when a record would take more than is available: "warn" (the person is asked first, the usual), "block" (refused, when the owner says stock must never go below zero) or "allow". A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
+- private: "cost" on a field or row column that holds a cost price, a margin, profit, a landed cost or what a supplier charges. Sales and app teammates never see it; Store sees no prices or money at all; Accounts and the owner see everything. Else "".
+- roles: the teammates whose work this module is, from "sales" (selling, customers, orders), "store" (products, stock, receiving, deliveries), "accounts" (invoices, payments, costs, supplier bills) and "member" (teammates in the app doing the daily work); [] when it is only for the owner (salaries, the owner's own notes). The owner can change it. Inside a module each role is shown only what it may see, so give a role every module its work needs (Sales needs the products to sell).
+- lock: when a record must not change once it reaches a final state (an invoice Issued or Paid, a purchase order Received, a signed contract), JSON text {"field":"<its status choice or yes/no field>","values":["<the final states>"],"open":["<fields that may still change then, such as paid, paid on or notes>"]}: teammates can then only move it on to another final state or change the open fields; the owner can still change it. Else "".
+- moves: only when this request changes a module the owner already uses and takes away or renames a choice of a select field (or of a select column of lines) that saved records may hold. JSON text, an array of {"entity","field","from","to"}: field is the choice field's key, or "<lines key>.<column key>"; to is one of the NEW choices, the one the owner agreed (a renamed choice moves to its new name; choices folded into a wider one move to it). A value with no move stays on its records and shows as "no longer a choice" until someone changes it; never move values to a choice the owner did not agree. Else "[]".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
 - tiles: up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. Leave empty when not useful.
@@ -532,6 +959,9 @@ Building blocks:
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
+- One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount.
+- Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
+- Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
 - Planned against real (quoted against real cost, budget against spent, ordered against received): on lines, give each row its own difference column (real minus planned) and add that column up with sum(), instead of taking one total from the other. A row not filled in yet then counts as nothing, never as a saving or a loss.
 - Finding and reaching customers (leads, prospects, outreach): a list of leads with a stage choice whose first option is where a new lead starts (Found) and one for those who decline (Not interested), the business name, phone (help: with the country code), email, website, why they may buy and a drafted first message (long text); contact buttons for WhatsApp, call and email that use that message; copy_to into the customers list when the stage reaches the customer stage; need ai_recurring (essential false) so Rodo finds new leads every morning. Rodo never sends a message or calls by himself: say so in "cannot".
@@ -760,6 +1190,15 @@ async function lockTrial(pilotId, records, key) {
 }
 const tell = async (pilotId, notice) => { try { const { notifyOwner } = await import('./delivery.js'); await notifyOwner(pilotId, notice); } catch (e) { console.error('module notice failed', e?.message); } };
 const moduleRec = (records, key) => modulesOf(records).find(r => r.key === key) || null;
+/* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
+const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
+/* A save's reply: for a teammate, the record (and a copy into a list they use) as their role may see it. */
+function madeReply(req, records, out) {
+  if (!req.staff) return { record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) };
+  const lens = roleLens(req.staff.role, liveSpecs(records));
+  const copy = out.copy && staffUses(req, records, out.copy.app) ? lens.record(out.copy) : null;
+  return { record: lens.record(out.record), ...(copy && { copy }), ...(out.note && { note: out.note }) };
+}
 const save = async (pilotId, rec, data) => {
   try { return await store.wsUpdate(pilotId, 'made_module', rec.id, data, rec.revision); }
   catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This module changed in another window. Reload to see the latest.'); throw err; }
@@ -769,17 +1208,31 @@ const statusOfLevel = { instant: 'READY', test: 'TEST_MODE', review: 'REVIEW_REQ
 /* The modules that can be used now (drawn by the page) and the ones whose records may be saved. */
 /* What a new version changes, in the owner's words: lists and fields added, removed or renamed. */
 const CONTACT_WORD = { whatsapp: 'WhatsApp', call: 'a call', email: 'email' };
-export function specChanges(from, to) {
+export function specChanges(from, to, records = null, moves = []) {
   if (!from || !to) return [];
   const out = [], fe = new Map((from.entities || []).map(e => [e.key, e]));
+  // Choices taken away come first: saved values that hold them are the part an owner must know about (B98).
+  for (const d of droppedChoices(from, to, records)) {
+    const moveOf = o => (moves || []).find(m => m.entity === d.entity && m.field === d.field && m.from === o);
+    const moved = d.gone.filter(o => moveOf(o)).map(o => `${o} → ${moveOf(o).to}`);
+    const left = records ? d.gone.filter(o => d.counts[o] && !moveOf(o)) : [];
+    const n = left.reduce((a, o) => a + d.counts[o], 0);
+    out.push(`${d.plural}: “${d.label}” no longer offers ${d.gone.join(', ')}${moved.length ? `; saved values move: ${moved.join(', ')}` : ''}${n ? `; ${n} saved ${n === 1 ? 'one keeps its' : 'keep their'} value until changed` : !records && !moved.length ? ' (values already saved are kept)' : ''}`);
+  }
   for (const e of to.entities || []) {
     const old = fe.get(e.key);
     if (!old) { out.push(`New list: ${e.plural}`); continue; }
     if (old.plural !== e.plural) out.push(`${old.plural} renamed to ${e.plural}`);
     const of = new Map(old.fields.map(f => [f.key, f]));
-    for (const f of e.fields) { const o = of.get(f.key); if (!o) out.push(`${e.plural}: new field “${f.label}”`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`);
-      else if ((o.formula || '') !== (f.formula || '') || (o.fill_from || '') !== (f.fill_from || '')) out.push(f.formula ? `${e.plural}: “${f.label}” is worked out as ${f.formula}` : f.fill_from ? `${e.plural}: “${f.label}” comes from ${f.fill_from}` : `${e.plural}: “${f.label}” is typed in again`);
-      else if ((o.number_format || '') !== (f.number_format || '') || (o.number_reset || '') !== (f.number_reset || '')) out.push(f.number_format ? `${e.plural}: “${f.label}” follows ${f.number_format}${f.number_reset === 'never' ? '' : ', starting again each period'}` : `${e.plural}: “${f.label}” numbered as before`); }
+    for (const f of e.fields) { const o = of.get(f.key);
+      const added = o?.type === 'select' && f.type === 'select' ? f.options.filter(x => !o.options.includes(x)) : [];
+      if (added.length) out.push(`${e.plural}: “${f.label}” now offers ${added.join(', ')}`);
+      // B79: a new field that is typed is empty on every saved record; the owner is told how many.
+      const saved = records && !f.formula && !f.rollup && !f.book && !f.fill_from && !f.fill_by ? records.filter(r => r.type === 'made' && r.app === to.key && r.entity === e.key && !r.deleting && !r.sandbox).length : 0;
+      if (!o) out.push(`${e.plural}: new field “${f.label}”${saved ? `; ${saved} saved ${saved === 1 ? `${e.name.toLowerCase()} doesn’t` : `${e.plural.toLowerCase()} don’t`} have it yet` : ''}`); else if (o.label !== f.label || o.type !== f.type) out.push(`${e.plural}: “${o.label}” changed${o.type !== f.type ? ` to ${f.type}` : ` to “${f.label}”`}`);
+      else if ((o.formula || '') !== (f.formula || '') || (o.fill_from || '') !== (f.fill_from || '') || JSON.stringify(o.fill_by || null) !== JSON.stringify(f.fill_by || null) || JSON.stringify(o.rollup || null) !== JSON.stringify(f.rollup || null)) out.push(f.rollup ? `${e.plural}: “${f.label}” is ${ROLLUP_WORD[f.rollup.op]} ${f.rollup.op === 'count' ? 'the linked records' : `“${f.rollup.field}” of the linked records`}${f.rollup.where_field ? ` where ${f.rollup.where_field} ${f.rollup.where_op === 'is_not' ? 'is not' : 'is'} ${f.rollup.where_value}` : ''}${f.rollup.period ? ` this ${f.rollup.period}` : ''}, worked out by itself` : f.formula ? `${e.plural}: “${f.label}” is worked out as ${f.formula}` : f.fill_by ? `${e.plural}: “${f.label}” follows ${e.fields.find(x => x.key === f.fill_by.field)?.label || f.fill_by.field}: ${Object.entries(f.fill_by.from).map(([opt, src]) => `${src} for ${opt}`).join(', ')}${f.fill_from ? `, else ${f.fill_from}` : ''}` : f.fill_from ? `${e.plural}: “${f.label}” comes from ${f.fill_from}` : `${e.plural}: “${f.label}” is typed in again`);
+      else if ((o.number_format || '') !== (f.number_format || '') || (o.number_reset || '') !== (f.number_reset || '')) out.push(f.number_format ? `${e.plural}: “${f.label}” follows ${f.number_format}${f.number_reset === 'never' ? '' : ', starting again each period'}` : `${e.plural}: “${f.label}” numbered as before`);
+      if (o && (o.private || '') !== (f.private || '')) out.push(f.private ? `${e.plural}: “${f.label}” is hidden from Sales, Store and app teammates` : `${e.plural}: “${f.label}” is shown to the team again`); }
     for (const f of e.fields.filter(x => x.type === 'lines')) {
       const o = of.get(f.key);
       if (!o || o.type !== 'lines') continue;
@@ -793,7 +1246,9 @@ export function specChanges(from, to) {
     const kinds = x => (x.contact || []).map(c => c.kind).join(',');
     if (kinds(old) !== kinds(e)) out.push(e.contact?.length ? `${e.plural}: ${e.contact.map(c => CONTACT_WORD[c.kind]).join(', ')} from a record` : `${e.plural}: no contact buttons`);
     if (JSON.stringify(old.copy_to || null) !== JSON.stringify(e.copy_to || null)) out.push(e.copy_to ? `${e.plural}: added to another list at “${e.copy_to.when.value}”` : `${e.plural}: no longer added to another list`);
+    if (JSON.stringify(old.lock || null) !== JSON.stringify(e.lock || null)) out.push(e.lock ? `${e.plural}: teammates can’t change one once it is ${e.lock.values.join(' or ')}` : `${e.plural}: teammates can change them at any stage`);
   }
+  if (JSON.stringify(from.roles || null) !== JSON.stringify(to.roles || null) && to.roles) out.push(to.roles.length ? `Used by ${listWords(to.roles.map(r => ROLE_WORD[r]))}` : 'Only you use it');
   for (const e of from.entities || []) if (!(to.entities || []).some(x => x.key === e.key)) out.push(`List removed: ${e.plural} (its records are kept)`);
   if (from.name !== to.name) out.push(`Module renamed to ${to.name}`);
   return out.slice(0, 30);
@@ -894,19 +1349,42 @@ export async function copyOver(pilotId, records, entity, record) {
 
 function summary(r, records = [], profile = null) {
   return { run: runView(r, records, profile), gate: gateOf(r, records), data: r.data || null, key: r.key, id: r.id, revision: r.revision, version: r.version, status: r.status, level: r.decision?.level || null, name: r.spec.name, purpose: r.spec.purpose, icon: r.spec.icon, why: r.spec.why,
-    spec: withNumbers(withCurrency(r.spec), r.key, records, businessOf(profile)), decision: r.decision, features: r.decision?.features || [], request: r.request || null, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec) } : null, history: (r.history || []).slice(-8) };
+    spec: withNumbers(withCurrency(r.spec), r.key, records, businessOf(profile)), decision: r.decision, features: r.decision?.features || [], request: r.request || null,
+    // B82: the teammate roles that use it (the owner's choice, else Rodo's suggestion, else every role).
+    access: { roles: moduleRoles(r), chosen: !!cleanRoles(r.access?.roles) }, previous: r.previous ? { version: r.previous.version } : null, next: r.next ? { version: r.next.version, status: r.next.status, decision: r.next.decision, level: r.next.decision?.level || null, request: r.next.request || null, changes: specChanges(r.spec, r.next.spec, records, r.next.moves), ...(r.next.differs && { differs: r.next.differs }) } : null, history: (r.history || []).slice(-8) };
 }
-/* What a teammate (staff.js) sees of the modules: the ones in use, or new and waiting for their first record,
-   with what the page needs to draw them; no designs, decisions, runs, requests or Rodo's notes. Live records only. */
-async function staffView(pilotId) {
+/* What a teammate (staff.js) sees of the modules: the ones their role uses (B82), in use or new and waiting for their first
+   record, with what the page needs to draw them; no designs, decisions, runs, requests or Rodo's notes. Live records only,
+   without the costs or prices the role may not see. A list theirs links to but they do not use (the products on an
+   invoice for a role without Products) comes as names only, for choosing (linked: true; renderers do not list it). */
+async function staffView(pilotId, role) {
   const [profile, records] = await Promise.all([store.wsProfile(pilotId), store.wsList(pilotId)]);
   const fresh = r => r.data?.status === 'needed' && gateOf(r, records).length === 1;
-  const mods = modulesOf(records).filter(r => r.status === 'ACTIVE' && (!gateOf(r, records).length || fresh(r)));
-  const keys = new Set(mods.map(r => r.key));
+  const mods = modulesOf(records).filter(r => r.status === 'ACTIVE' && (!gateOf(r, records).length || fresh(r)) && canUse(r, role));
+  const keys = new Set(mods.map(r => r.key)), specs = liveSpecs(records), lens = roleLens(role, specs);
+  const linked = new Map(); // module key → entity keys
+  for (const r of mods) for (const e of r.spec.entities) for (const f of e.fields) for (const ref of [f.type === 'ref' ? f.ref : '', ...(f.columns || []).filter(c => c.type === 'ref').map(c => c.ref)]) {
+    const [a, b] = String(ref || '').split('.');
+    if (!a || keys.has(a) || !lens.entityAt(ref)) continue;
+    if (!linked.has(a)) linked.set(a, new Set());
+    linked.get(a).add(b);
+  }
+  const stubs = modulesOf(records).filter(r => linked.has(r.key) && specs.some(m => m.key === r.key)).map(r => {
+    const entities = r.spec.entities.filter(e => linked.get(r.key).has(e.key)).map(e => ({ key: e.key, name: e.name, plural: e.plural, title: e.title, intro: '', empty: '', add: '', fields: e.fields.filter(f => f.key === e.title).map(f => ({ ...f, required: false })), tiles: [], period: null, due: null, document: null }));
+    return { key: r.key, id: r.id, revision: r.revision, version: r.version, status: 'ACTIVE', linked: true, gate: [], data: null, name: r.spec.name, purpose: '', icon: r.spec.icon, spec: { key: r.key, name: r.spec.name, icon: r.spec.icon, entities }, features: [], history: [], run: null, next: null, previous: null, request: null, decision: null, level: null };
+  });
+  const apps = new Set(mods.map(r => r.key));
+  // Figures from every live record (stock that another module's sales take out), then only the lists they use.
+  const full = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox), specs, []), specs, profile).filter(r => keys.has(r.app));
+  const names = records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked && linked.get(r.app)?.has(r.entity)).map(r => {
+    const title = lens.entityAt(`${r.app}.${r.entity}`)?.title;
+    return { type: 'made', id: r.id, app: r.app, entity: r.entity, values: { [title]: r.values?.[title] ?? null }, [LENSED]: true };
+  });
   return {
     job: null, asked: {}, steps: { business: true, interview: 'done', agreed: true }, agreed: [], agreedCount: 0, cannot: [], intro: '', designedAt: null, newsOff: true,
-    modules: mods.map(r => { const m = summary(r, records, profile); return { key: m.key, id: m.id, revision: m.revision, version: m.version, status: m.status, gate: m.gate, data: m.data ? { status: m.data.status } : null, name: m.name, purpose: m.purpose, icon: m.icon, spec: m.spec, features: [], history: (r.history || []).filter(h => h.to === 'ACTIVE').map(h => ({ to: h.to, at: h.at })).slice(-1), run: null, next: null, previous: null, request: null, decision: null, level: null }; }),
-    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && keys.has(r.app)), liveSpecs(records), []),
+    modules: [...mods.map(r => { const m = summary(r, records, profile); return { key: m.key, id: m.id, revision: m.revision, version: m.version, status: m.status, gate: m.gate, data: m.data ? { status: m.data.status } : null, name: m.name, purpose: m.purpose, icon: m.icon, spec: { ...m.spec, entities: m.spec.entities.map(e => lens.entity(m.key, e)) }, features: [], history: (r.history || []).filter(h => h.to === 'ACTIVE').map(h => ({ to: h.to, at: h.at })).slice(-1), run: null, next: null, previous: null, request: null, decision: null, level: null }; }), ...stubs],
+    // Stock moves name only records of the modules they use.
+    records: [...full.map(r => { const out = lens.record(r); return Array.isArray(out.books) ? { ...out, books: out.books.map(b => ({ ...b, moves: (b.moves || []).filter(m => apps.has(m.source?.app)) })) } : out; }), ...names],
     registry: { version: REGISTRY_VERSION, capabilities: [] },
   };
 }
@@ -918,8 +1396,9 @@ async function view(pilotId) {
     steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     // Stock and other book figures are worked out here, from the records, every time (books.js).
-    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)),
+    records: withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)), [...liveSpecs(records), ...previewSpecs(records)], profile),
     newsOff: !!profile?.newsOff,
+    roleWords: ROLE_WORD,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
     agreedCount: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).length, /* agreed is a preview of at most 30 titles */ cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
     registry: { version: REGISTRY_VERSION, capabilities: CAPABILITIES.map(({ id, name, availability, cost, description }) => ({ id, name, availability, cost, description })) },
@@ -941,7 +1420,7 @@ async function migrate(pilotId) {
 /* Put one designed module in place: new, a new version of a module that is not live, or an update of a live one. */
 /* Two modules with the same name would confuse the owner and the navigation. */
 const clashOf = (records, spec) => { const other = modulesOf(records).find(r => r.key !== spec.key && r.status !== 'RETIRED' && r.spec.name.toLowerCase() === spec.name.toLowerCase()); return other ? `Another module is already called ${other.spec.name}.` : null; };
-async function place(pilotId, records, spec, design, { direct = false } = {}) {
+async function place(pilotId, records, spec, design, { direct = false, moves = [], differs = '' } = {}) {
   const decision = decide(spec, { smoke: smokeTest(spec, design), conflict: clashOf(records, spec) });
   // A workspace opened straight from the interview (profile.coreOnly) has no preview to approve: what
   // passes the checks switches on at once. What the platform cannot run alone still waits for the team.
@@ -956,12 +1435,31 @@ async function place(pilotId, records, spec, design, { direct = false } = {}) {
   }
   const version = Math.max(rec.version || 1, rec.next?.version || 0) + 1;
   if (rec.status === 'ACTIVE' || rec.status === 'DISABLED') {
-    if (status === 'READY') return save(pilotId, rec, { spec, decision, version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, next: null, history: log(rec, rec.status, rec.status, `Updated to version ${version}. Every check passed.`, 'policy') });
-    // The live version keeps running; the update waits for its own preview or review.
-    return save(pilotId, rec, { next: { version, spec, decision, status }, history: log(rec, rec.status, rec.status, `Version ${version} waits: ${note}`, 'policy') });
+    // B99: a change that differs from the card the owner agreed is never switched on by itself; it waits for them.
+    if (status === 'READY' && differs) return save(pilotId, rec, { next: { version, spec, decision, status, differs, ...(moves.length && { moves }) }, history: log(rec, rec.status, rec.status, `Version ${version} waits for you: it differs from the card you agreed (${differs}).`, 'policy') });
+    if (status === 'READY') {
+      const kept = droppedChoices(rec.spec, spec, records).filter(d => d.held);
+      const saved = await save(pilotId, rec, { spec, decision, version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, next: null, history: log(rec, rec.status, rec.status, `Updated to version ${version}. Every check passed.${kept.length ? ` ${keptWords(kept, moves)}` : ''}`, 'policy') });
+      await applyMoves(pilotId, spec.key, moves);
+      return saved;
+    }
+    // The live version keeps running; the update waits for its own preview or review (with its value moves).
+    return save(pilotId, rec, { next: { version, spec, decision, status, ...(moves.length && { moves }) }, history: log(rec, rec.status, rec.status, `Version ${version} waits: ${note}`, 'policy') });
   }
-  if (rec.status === 'AWAITING_INTERNAL_REVIEW') return save(pilotId, rec, { next: { version, spec, decision, status }, history: log(rec, rec.status, rec.status, `Version ${version} prepared while the team reviews.`, 'policy') });
-  return save(pilotId, rec, { spec, decision, version, status: status === 'READY' ? 'ACTIVE' : status, next: null, history: log(rec, rec.status, status === 'READY' ? 'ACTIVE' : status, note, 'policy') });
+  if (rec.status === 'AWAITING_INTERNAL_REVIEW') return save(pilotId, rec, { next: { version, spec, decision, status, ...(moves.length && { moves }) }, history: log(rec, rec.status, rec.status, `Version ${version} prepared while the team reviews.`, 'policy') });
+  const saved = await save(pilotId, rec, { spec, decision, version, status: status === 'READY' ? 'ACTIVE' : status, next: null, history: log(rec, rec.status, status === 'READY' ? 'ACTIVE' : status, note, 'policy') });
+  await applyMoves(pilotId, spec.key, moves);
+  return saved;
+}
+/* The module's history in plain words when saved values are no longer a choice: how many keep their value, and where moved ones went. */
+function keptWords(kept, moves = []) {
+  return kept.map(d => {
+    const moveOf = o => moves.find(m => m.entity === d.entity && m.field === d.field && m.from === o);
+    const moved = d.gone.filter(o => d.counts[o] && moveOf(o));
+    const left = d.gone.filter(o => d.counts[o] && !moveOf(o));
+    const parts = [moved.length && `${moved.map(o => `${o} → ${moveOf(o).to}`).join(', ')} moved`, left.length && `${left.reduce((n, o) => n + d.counts[o], 0)} saved ${d.plural.toLowerCase()} keep ${left.join(', ')} until changed`].filter(Boolean);
+    return `${d.plural}: “${d.label}” no longer offers ${d.gone.join(', ')}${parts.length ? ` (${parts.join('; ')})` : ''}.`;
+  }).join(' ');
 }
 
 /* A request for the team: recorded first; the module only says "with the team" once the record exists. */
@@ -1070,9 +1568,15 @@ export async function runMadeDesign(pilotId, jobId) {
     }
     const design = designSpec(out, current);
     if (!design.modules.length) return finish({ status: 'failed', error: 'Rodo could not design usable modules. Please try again.' });
+    // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
+    const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
+    const differs = gaps.length ? gapWords(gaps) : '';
     let fresh = records;
     const placed = [];
-    for (const spec of design.modules) { placed.push((await place(pilotId, fresh, spec, { modules: [...current.filter(c => !design.modules.some(d => d.key === c.key)), ...design.modules] }, { direct })).key); fresh = await store.wsList(pilotId); }
+    // Value moves go with the version that needs them; they are applied once and never kept in the spec.
+    const movesOf = new Map(design.modules.map(m => [m.key, m.moves || []]));
+    for (const m of design.modules) delete m.moves;
+    for (const spec of design.modules) { placed.push((await place(pilotId, fresh, spec, { modules: [...current.filter(c => !design.modules.some(d => d.key === c.key)), ...design.modules] }, { direct, moves: movesOf.get(spec.key), differs })).key); fresh = await store.wsList(pilotId); }
     // Nothing waits on the owner: what only the team can switch on goes to the team by itself.
     if (direct) for (const rec of modulesOf(fresh).filter(r => placed.includes(r.key) && r.status === 'REVIEW_REQUIRED')) {
       try { const request = await requestReview(pilot, rec); await save(pilotId, rec, { request: { id: request.id, at: request.created_at }, ...move(rec, 'AWAITING_INTERNAL_REVIEW', 'Sent to the team by itself: it needs something the platform cannot run alone yet.', 'policy') }); }
@@ -1088,13 +1592,16 @@ export async function runMadeDesign(pilotId, jobId) {
       // A change says what changed, where to find it, and what could not be done, in Rodo's chat.
       const said = after.map(r => {
         const before = current.find(c => c.key === r.key);
-        if (r.next) return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${specChanges(r.spec, r.next.spec).length ? ` (${specChanges(r.spec, r.next.spec).slice(0, 4).join('; ')})` : ''}.`;
+        if (r.next?.differs) return `${r.spec.name}: version ${r.next.version} waits for you in Modules, because it is not what the card said: ${r.next.differs}.`;
+        if (r.next) { const nc = specChanges(r.spec, r.next.spec, fresh, r.next.moves); return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${nc.length ? ` (${nc.slice(0, 4).join('; ')})` : ''}.`; }
         if (!before) return `${r.spec.name} is new and ${stateWords(r.status)}.`;
-        const ch = specChanges(before, r.spec);
+        const ch = specChanges(before, r.spec, records, movesOf.get(r.key));
         return ch.length ? `${r.spec.name}: ${ch.slice(0, 4).join('; ')}.` : `${r.spec.name}: nothing needed changing.`;
       });
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
-      return tell(pilotId, { title: 'Your module is updated', text: [`Done. ${said.join(' ')}`, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      // A new module that differs from its card is built (nothing saved is at risk), and the difference is said.
+      const fresh2 = differs && after.some(r => !current.some(c => c.key === r.key)) ? `Not as the card said: ${differs}.` : '';
+      return tell(pilotId, { title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
     }
     if (job.onboarding) {
       const on = after.filter(r => r.status === 'ACTIVE').map(r => r.spec.name), team = after.filter(r => r.status !== 'ACTIVE').map(r => r.spec.name);
@@ -1107,6 +1614,56 @@ export async function runMadeDesign(pilotId, jobId) {
     console.error('made design job failed', err?.message);
     await finish({ status: 'failed', error: 'Rodo could not finish the design. Please try again.' });
   }
+}
+
+/* B64/B99/B42 (24 Dec 2026): what the card the owner agreed promises that the built modules lack. The choices it names
+   ("New options: Watches, Sunglasses, Bags and luggage", "the statuses would be Received, Ready, Collected"), the fields
+   it names ("a Rate to AED field", "a Currency choice") and a promised move of saved values ("move all items to
+   Watches"). A plain reading of the words, never AI; what is taken away ("remove the options Men, Women") is skipped.
+   What it finds is said in the Done message, and a changed module then waits for the owner instead of switching on. */
+export function cardGaps(text, specs, moves = []) {
+  const t = String(text || '');
+  if (!t.trim()) return [];
+  const norm = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff%]+/g, ' ').trim();
+  const options = new Set(), labels = [];
+  for (const spec of specs) for (const e of spec?.entities || []) for (const f of e.fields) {
+    labels.push(norm(f.label));
+    for (const o of f.options || []) options.add(norm(o));
+    for (const c of f.columns || []) { labels.push(norm(c.label)); for (const o of c.options || []) options.add(norm(o)); }
+  }
+  const away = at => /\b(remov\w*|drop\w*|delet\w*|without|no longer|instead of|replac\w*|not)\b[^.;:]{0,25}$/i.test(t.slice(Math.max(0, at - 40), at));
+  const gaps = [], add = (kind, what) => { if (!gaps.some(g => g.kind === kind && norm(g.what) === norm(what))) gaps.push({ kind, what }); };
+  const LIST = /\b(?:new\s+)?(?:options|choices|statuses|stages|categories|types)\b(?:\s+(?:are|will be|would be|become|of|like|such as))?\s*:?\s+([^.;\n]{3,300})/gi;
+  for (const m of t.matchAll(LIST)) {
+    if (away(m.index)) continue;
+    const parts = m[1].split(/\s*,\s*/).map(x => x.replace(/^(?:and|or)\s+/i, '').replace(/^["“”'(]+|["“”')]+$/g, '').trim()).filter(Boolean);
+    const items = [];
+    parts.forEach((x, i) => {
+      // "Unisex and Kids" at the end is two choices; "Bags and luggage" that is a choice stays one.
+      const split = i === parts.length - 1 && /\s(?:and|or)\s/i.test(x) && !options.has(norm(x)) ? x.split(/\s+(?:and|or)\s+/i) : [x];
+      items.push(...(split.some(y => options.has(norm(y))) ? split : [x]));
+    });
+    const words = items.filter(x => x.length <= 30 && x.split(/\s+/).length <= 4);
+    // Only a list that reads as choices (mostly capitalised), so a sentence is never taken for one.
+    if (words.length < 2 || words.filter(x => /^[A-Z0-9]/.test(x)).length < Math.ceil(words.length * 0.6)) continue;
+    for (const x of words) if (!options.has(norm(x))) add('choice', x);
+  }
+  for (const m of t.matchAll(/\b(?:a|an|the)\s+["“]?([A-Z][A-Za-z0-9 %&/-]{1,40}?)["”]?\s+(?:field|box|column|choice)\b/g)) {
+    if (away(m.index)) continue;
+    const name = norm(m[1]);
+    if (name && !labels.some(l => l === name || l.includes(name) || (l.length > 3 && name.includes(l)))) add('field', m[1].trim());
+  }
+  // Only a move of what is saved ("move all 102 existing items to Watches"), never a step of the work ("orders move to Shipped").
+  for (const m of t.matchAll(/\b[Mm]ov(?:e|ing)\b[^.;]{0,80}?\b(?:existing|saved|current|old|all)\b[^.;]{0,60}?\bto\s+["“]?([A-Z][^.,;"”]{0,29})/g)) {
+    const to = norm(m[1]);
+    if (!moves.some(x => norm(x.to) === to)) add('move', m[1].trim());
+  }
+  return gaps.slice(0, 12);
+}
+export function gapWords(gaps) {
+  const of = k => gaps.filter(g => g.kind === k).map(g => g.what);
+  const ch = of('choice'), fi = of('field'), mv = of('move');
+  return [ch.length && `${listWords(ch)} ${ch.length === 1 ? 'is not a choice' : 'are not choices'}`, fi.length && `there is no ${listWords(fi.map(f => `“${f}”`))} field`, mv.length && `the saved values were not moved to ${listWords(mv)}`].filter(Boolean).join('; ');
 }
 
 /* "Build what I just agreed: <card>" comes from the owner's Add on Rodo's module card in chat (web and iPhone send
@@ -1167,22 +1724,77 @@ async function onboardingContext(pilotId) {
 
 /* A new record's values as they are saved: rows started from their list, the next number, copies and figures,
    then checked against the list's fields. Shared by the form (POST /api/ws/made/r) and Rodo's chat suggestions. */
-export function madeValues(entity, appKey, entKey, raw, records, profile, { sandbox = false } = {}) {
+export function madeValues(entity, appKey, entKey, raw, records, profile, { sandbox = false, optional = null } = {}) {
   const body = startRows(entity, { ...(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) }, records, { sandbox });
   const numbered = numberField(entity);
   if (numbered && (body[numbered.key] ?? '') === '') body[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(profile));
-  return deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records) }), records);
+  return deriveValues(entity, recordValues(entity, deriveValues(entity, body, records), { refs: refsOf(records), optional }), records);
+}
+
+/* B97 (24 Dec 2026): a number another record of the list already has is refused, so two invoices never share one. */
+export function numberFree(entity, records, appKey, entKey, values, { id = null, sandbox = false } = {}) {
+  const f = numberField(entity), v = f ? String(values?.[f.key] ?? '').trim().toLowerCase() : '';
+  if (!v) return;
+  const taken = records.some(r => r.type === 'made' && r.app === appKey && r.entity === entKey && r.id !== id && !r.deleting && !!r.sandbox === !!sandbox && String(r.values?.[f.key] ?? '').trim().toLowerCase() === v);
+  if (taken) fail(409, `${String(values[f.key]).trim()} is already used by another ${entity.name.toLowerCase()}. Leave ${f.label} empty to get the next one.`);
+}
+/* B92: a save that takes stock below zero. block: refused; warn (the default): the person is asked first and saves again
+   with below_zero "ok"; allow: nothing. Returns the question to send instead of saving, or null. */
+const qtyWord = n => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+function stockAsk(records, specs, candidate, answer) {
+  const short = shortages(records, specs, candidate);
+  if (!short.length) return null;
+  const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); const e = r && entityOf(specs, r.app, r.entity); return clip(r?.values?.[e?.title], 60); };
+  const items = short.map(s => ({ item: s.item, item_name: titleOf(s.item) || 'An item', place: s.place || null, place_name: s.place ? titleOf(s.place) || null : null, available: s.before, after: s.after, mode: s.mode }));
+  const words = list => list.slice(0, 3).map(s => `${s.item_name} has ${qtyWord(s.available)}${s.place_name ? ` at ${s.place_name}` : ''}, so this leaves ${qtyWord(s.after)}`).join('; ') + (list.length > 3 ? `; and ${list.length - 3} more` : '');
+  const blocked = items.filter(s => s.mode === 'block');
+  if (blocked.length) fail(409, `Not enough stock: ${words(blocked)}.`);
+  return answer === 'ok' ? null : { error: `Not enough stock: ${words(items)}. Save anyway?`, ask: 'below_zero', short: items.slice(0, 20) };
 }
 
 /* Records Rodo suggests from chat (22 Dec 2026): "new order from Aisha, 150 people" becomes a record of the
    owner's own Orders list, saved only when the owner taps Add. Rodo writes values by field key; a link takes the
    linked record's name: an existing one is used, a new name is added to its list on Add (the customer Aisha). */
 const CHAT_KINDS = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref'];
+/* A record of another list named by the owner: its id, its title, or any of its text fields (a product's name or its
+   code). Records of the list only; trial and deleted ones never. */
+function findNamed(records, live, ref, v) {
+  const [ra, re] = String(ref || '').split('.'), target = entityOf(live, ra, re), name = clip(String(v ?? ''), 200).trim().toLowerCase();
+  if (!target || !name) return null;
+  const list = records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && !r.locked);
+  const text = target.fields.filter(f => ['text', 'phone', 'email'].includes(f.type)).map(f => f.key);
+  return list.find(r => r.id === String(v)) || list.find(r => String(r.values?.[target.title] ?? '').trim().toLowerCase() === name)
+    || list.find(r => text.some(k => String(r.values?.[k] ?? '').trim().toLowerCase() === name)) || null;
+}
+/* Rows the owner gave in chat for a lines field (B36/B69, 24 Dec 2026): each row by column key, a link column by the
+   linked record's name or code. A row whose link is not found is left out and named, never saved half empty. */
+export function chatRows(field, raw, records, live) {
+  let rows = raw;
+  if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch { rows = null; } }
+  const out = [], missed = [];
+  for (const row of (Array.isArray(rows) ? rows : []).slice(0, MAX_LINES)) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    const clean = {};
+    let lost = '';
+    for (const c of (field.columns || []).filter(x => !x.formula)) {
+      const v = row[c.key];
+      if (v === undefined || v === null || v === '') continue;
+      if (c.type === 'ref') { const hit = findNamed(records, live, c.ref, v); if (hit) clean[c.key] = hit.id; else lost ||= clip(String(v), 60); continue; }
+      if (c.type === 'number' || c.type === 'money') { const n = Number(String(v).replace(/,/g, '')); if (Number.isFinite(n)) clean[c.key] = n; else lost ||= clip(String(v), 60); continue; }
+      if (c.type === 'select') { const o = c.options.find(x => x.toLowerCase() === String(v).trim().toLowerCase()); if (o) clean[c.key] = o; continue; }
+      clean[c.key] = c.type === 'date' ? String(v).slice(0, 10) : clip(String(v), 200);
+    }
+    if (lost) { missed.push(lost); continue; }
+    if (Object.keys(clean).length) out.push(clean);
+  }
+  return { rows: out, missed };
+}
+const linesHint = (f, live) => `rows of ${(f.columns || []).filter(c => !c.formula).map(c => `${c.key} ${c.type === 'ref' ? `= the name or code of a ${entityOf(live, ...c.ref.split('.'))?.name?.toLowerCase() || 'record'}` : c.type === 'select' ? c.options.join('/') : c.type}`).join(', ')}`;
 export function madeAddText(records) {
   const live = rodoSpecs(records);
-  const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => CHAT_KINDS.includes(f.type) && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
+  const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => (CHAT_KINDS.includes(f.type) || f.type === 'lines') && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type === 'lines' ? linesHint(f, live) : f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
   if (!rows.length) return '';
-  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A link field takes the linked record's name; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, so never ask them to tap Add or to confirm, and never send them to add records by hand; the app tells them how many were added where. Never say you cannot add records to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 6000);
+  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, so write "I'm adding…" and never claim more than you put in the action. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 7000);
 }
 export function madeProposal(records, a, profile = {}) {
   const live = rodoSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
@@ -1191,26 +1803,34 @@ export function madeProposal(records, a, profile = {}) {
   let raw;
   try { raw = JSON.parse(a.fields_json || '{}'); } catch { return null; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const values = {}, newRefs = {};
+  const values = {}, newRefs = {}, missed = {};
   for (const f of entity.fields.filter(x => CHAT_KINDS.includes(x.type) && !x.formula && !x.book)) {
     const v = raw[f.key];
     if (v === undefined || v === null || v === '') continue;
     if (f.type !== 'ref') { values[f.key] = v; continue; }
-    const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re), name = clip(String(v), 200).trim();
-    const list = records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && !r.locked);
-    const hit = list.find(r => r.id === name) || list.find(r => String(r.values?.[target?.title] ?? '').trim().toLowerCase() === name.toLowerCase());
-    if (hit) values[f.key] = hit.id; else if (target && name) newRefs[f.key] = name;
+    const hit = findNamed(records, live, f.ref, v), name = clip(String(v), 200).trim();
+    if (hit) values[f.key] = hit.id; else if (entityOf(live, ...f.ref.split('.')) && name) newRefs[f.key] = name;
+  }
+  // Rows come in fields_json under the lines key (or, from older replies, as lines_json when the list has one lines field).
+  const lineFields = entity.fields.filter(x => x.type === 'lines');
+  for (const f of lineFields) {
+    const given = raw[f.key] ?? (lineFields.length === 1 && a.lines_json ? a.lines_json : undefined);
+    if (given === undefined) continue;
+    const { rows, missed: lost } = chatRows(f, given, records, live);
+    if (rows.length) values[f.key] = rows;
+    if (lost.length) missed[f.label] = lost;
   }
   // Checked as it will be saved; a link still to be added is left out of the check and filled in on Add.
   const loose = { ...entity, fields: entity.fields.map(f => (Object.hasOwn(newRefs, f.key) ? { ...f, required: false } : f)) };
   let checked;
   try { checked = madeValues(loose, appKey, entKey, values, records, profile); } catch { return null; }
-  const typed = entity.fields.filter(f => CHAT_KINDS.includes(f.type) && !f.book && (Object.hasOwn(newRefs, f.key) || (checked[f.key] !== null && checked[f.key] !== undefined && checked[f.key] !== '')));
+  const typed = entity.fields.filter(f => (CHAT_KINDS.includes(f.type) || (f.type === 'lines' && Object.hasOwn(values, f.key))) && !f.book && (Object.hasOwn(newRefs, f.key) || (checked[f.key] !== null && checked[f.key] !== undefined && checked[f.key] !== '')));
   if (!typed.length) return null;
   const cur = profile?.currency || 'AED', money = n => `${cur} ${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const text = f => {
     if (Object.hasOwn(newRefs, f.key)) return `${newRefs[f.key]} (new)`;
     const v = checked[f.key];
+    if (f.type === 'lines') { const n = (v || []).length; return `${n} row${n === 1 ? '' : 's'}`; }
     if (f.type === 'ref') { const r = records.find(x => x.id === v), t = r && entityOf(live, r.app, r.entity); return String((t && r.values?.[t.title]) ?? ''); }
     if (f.type === 'money') return money(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
@@ -1218,7 +1838,8 @@ export function madeProposal(records, a, profile = {}) {
   };
   const display = Object.fromEntries(typed.map(f => [f.label, text(f)]));
   const title = display[entity.fields.find(f => f.key === entity.title)?.label] || '';
-  return { op: 'add', type: 'made', list: `${appKey}.${entKey}`, label: `New ${entity.name.toLowerCase()}`, values, ...(Object.keys(newRefs).length && { newRefs }),
+  const note = Object.entries(missed).map(([label, names]) => `${names.length} ${names.length === 1 ? 'row' : 'rows'} of ${label} left out, not found: ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}.`).join(' ');
+  return { op: 'add', type: 'made', list: `${appKey}.${entKey}`, label: `New ${entity.name.toLowerCase()}`, values, ...(Object.keys(newRefs).length && { newRefs }), ...(note && { note }),
     summary: clip(`${entity.add || `Add ${entity.name.toLowerCase()}`}${title ? `: ${title}` : ''}`, 200), fields: display, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), state: 'new' };
 }
 /* On Add: the new linked names first (each once), then the record's values exactly as a saved form makes them. */
@@ -1251,7 +1872,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   MODULE_TYPES_SEEN = MODULE_TYPES;
   // The daily Rodo run (SPEC 10a); before /m/:key/:act so 'run' is not taken for an action.
   installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, view });
-  app.get('/api/ws/made', needPilot, wrap(async (req, res) => { if (req.staff) return res.json(await staffView(req.pilot.id)); await migrate(req.pilot.id); await syncReviews(req.pilot.id); res.json(await view(req.pilot.id)); }));
+  app.get('/api/ws/made', needPilot, wrap(async (req, res) => { if (req.staff) return res.json(await staffView(req.pilot.id, req.staff.role)); await migrate(req.pilot.id); await syncReviews(req.pilot.id); res.json(await view(req.pilot.id)); }));
 
   // Rodo designs (or redesigns) the modules; the policy engine decides what each one may do.
   // Rodo designs (or redesigns) in the background: a live design takes longer than the API's 29 seconds.
@@ -1377,6 +1998,18 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   }));
 
   // Switch off, back on, roll back, remove. Records are always kept.
+  // B82: the owner picks the teammate roles that use a module (Sales, Store, Accounts, app teammates); [] = only the owner.
+  app.post('/api/ws/made/m/:key/access', needPilot, wrap(async (req, res) => {
+    ownerOnly(req);
+    const roles = cleanRoles(req.body?.roles);
+    if (!roles) fail(400, 'Choose who can use it.');
+    const records = await store.wsList(req.pilot.id);
+    const rec = moduleRec(records, keyOf(req.params.key));
+    if (!rec) fail(404, 'That module was not found.');
+    const words = roles.length ? listWords(roles.map(r => ROLE_WORD[r])) : 'only you';
+    await save(req.pilot.id, rec, { access: { roles, at: new Date().toISOString() }, history: log(rec, rec.status, rec.status, `Now used by ${words}.`) });
+    res.json(await view(req.pilot.id));
+  }));
   app.post('/api/ws/made/m/:key/:act', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
     if (!['disable', 'enable', 'activate', 'rollback', 'retire', 'apply-update', 'approve-update', 'request-update', 'discard-update'].includes(req.params.act)) fail(404, 'Not found.');
@@ -1415,7 +2048,9 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
       // a review-level change only once the team approved it.
       const ok = decision.level === 'instant' || (act === 'approve-update' && decision.level === 'test') || rec.next.status === 'APPROVED';
       if (!ok) fail(409, decision.level === 'test' ? 'Look at the preview of this change, then approve it.' : 'This change needs the team’s review first. Send it to the team.');
-      await save(req.pilot.id, rec, { spec: rec.next.spec, decision, version: rec.next.version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, next: null, history: log(rec, 'ACTIVE', 'ACTIVE', `Updated to version ${rec.next.version}.`) });
+      const kept = droppedChoices(rec.spec, rec.next.spec, records).filter(d => d.held);
+      await save(req.pilot.id, rec, { spec: rec.next.spec, decision, version: rec.next.version, previous: { version: rec.version, spec: rec.spec, decision: rec.decision }, next: null, history: log(rec, 'ACTIVE', 'ACTIVE', `Updated to version ${rec.next.version}.${kept.length ? ` ${keptWords(kept, rec.next.moves)}` : ''}`) });
+      await applyMoves(req.pilot.id, rec.key, rec.next.moves);
     } else await save(req.pilot.id, rec, move(rec, 'RETIRED', 'Removed by the owner. Its records are kept.'));
     res.json(await view(req.pilot.id));
   }));
@@ -1427,12 +2062,17 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     // Teammates add only to modules in use: never to a module in its trial (preview) records.
     const live = entityOf(liveSpecs(records), appKey, entKey), preview = !live && !req.staff && entityOf(previewSpecs(records), appKey, entKey);
     const entity = live || preview;
-    if (!entity) fail(404, 'That module is not on.');
+    // A teammate uses only the modules their role is given (B82).
+    if (!entity || !staffUses(req, records, appKey)) fail(404, 'That module is not on.');
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !!r.sandbox === !!preview && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
-    const values = madeValues(entity, appKey, entKey, req.body?.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview });
+    const given = staffValues(req.staff, records, appKey, entKey, req.body?.values);
+    const values = madeValues(entity, appKey, entKey, given.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview, optional: given.optional });
+    numberFree(entity, records, appKey, entKey, values, { sandbox: !!preview });
+    const ask = stockAsk(records, preview ? previewSpecs(records) : liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values, ...(preview && { sandbox: true }) }, req.body?.below_zero);
+    if (ask) return res.status(409).json(ask);
     const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
-    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
+    res.json(madeReply(req, [...records, record, ...(out.copy ? [out.copy] : [])], out));
   }));
   // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
   // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
@@ -1487,15 +2127,24 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const records = await store.wsList(req.pilot.id);
     const appKey = keyOf(req.body?.app), entKey = keyOf(req.body?.entity);
     const live = entityOf(liveSpecs(records), appKey, entKey), entity = live || (!req.staff && entityOf(previewSpecs(records), appKey, entKey));
-    if (!entity) fail(404, 'That module is not on.');
+    if (!entity || !staffUses(req, records, appKey)) fail(404, 'That module is not on.');
     const raw = req.body?.values && typeof req.body.values === 'object' && !Array.isArray(req.body.values) ? req.body.values : {};
+    // A teammate's form has no hidden fields; the saved record's (by id) are kept, so its figures come out as on save.
+    const saved = typeof req.body?.id === 'string' ? records.find(r => r.type === 'made' && r.id === req.body.id.slice(0, 40) && r.app === appKey && r.entity === entKey && !r.deleting) : null;
     let known = Object.fromEntries(entity.fields.filter(f => Object.hasOwn(raw, f.key)).map(f => [f.key, raw[f.key]]));
+    if (req.staff) { const g = staffValues(req.staff, records, appKey, entKey, known, saved?.values || {}); known = { ...Object.fromEntries(Object.entries(saved?.values || {}).filter(([k]) => entity.fields.some(f => f.key === k))), ...g.values }; }
     // fresh: a new form. Its rows start from their list (rows_from), and it learns the number it will be given.
     const fresh = req.body?.fresh === true, numbered = fresh && numberField(entity), extra = {};
     if (fresh) known = startRows(entity, known, records, { sandbox: !live });
     if (numbered && (known[numbered.key] ?? '') === '') extra[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
     const out = deriveValues(entity, known, records);
-    res.json({ values: { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra } });
+    const shown = { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.fill_by || f.formula || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra };
+    // B92: what the form should say before Save when it would take stock below zero.
+    let short = [];
+    try { short = shortages(records, live ? liveSpecs(records) : previewSpecs(records), { type: 'made', id: saved?.id || '(new)', app: appKey, entity: entKey, values: out, ...(!live && { sandbox: true }) }); } catch { short = []; }
+    const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); const e = r && entityOf(liveSpecs(records), r.app, r.entity); return clip(r?.values?.[e?.title], 60); };
+    res.json({ values: req.staff ? roleLens(req.staff.role, liveSpecs(records)).values(appKey, entKey, shown) : shown,
+      ...(short.length && { short: short.slice(0, 20).map(x => ({ item: x.item, item_name: titleOf(x.item) || 'An item', place: x.place || null, place_name: x.place ? titleOf(x.place) || null : null, available: x.before, after: x.after, mode: x.mode })) }) });
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.
@@ -1544,16 +2193,29 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   app.post('/api/ws/made/r/:rid', needPilot, wrap(async (req, res) => {
     const records = await store.wsList(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
-    if (!current || (req.staff && current.sandbox)) fail(404, 'That record was not found. It may have been deleted in another window.');
+    if (!current || (req.staff && (current.sandbox || !staffUses(req, records, current.app)))) fail(404, 'That record was not found. It may have been deleted in another window.');
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
-    const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
+    const specs = current.sandbox ? previewSpecs(records) : liveSpecs(records);
+    const entity = entityOf(specs, current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
-    const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
+    const given = staffValues(req.staff, records, current.app, current.entity, req.body?.values, current.values || {});
+    const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, given.values, { partial: true, refs: refsOf(records), current: current.values || {} }) }, records);
+    // B93/B97: a teammate cannot change a record in a final state (an issued invoice), nor the number the list gave it.
+    const changed = req.staff && lockedChange(entity, current.values || {}, values);
+    if (changed) {
+      if (numberField(entity)?.key === changed.key) fail(403, `${changed.label} is given by the list. Ask the owner if it must change.`);
+      const lf = entity.fields.find(f => f.key === entity.lock.field), state = lf?.type === 'yesno' ? `marked ${lf.label}` : stateOf(entity.lock, current.values);
+      fail(403, `This ${entity.name.toLowerCase()} is ${state}, so only the owner can change ${changed.label} now.`);
+    }
+    numberFree(entity, records, current.app, current.entity, values, { id: current.id, sandbox: !!current.sandbox });
+    const ask = stockAsk(records, specs, { ...current, values }, req.body?.below_zero);
+    if (ask) return res.status(409).json(ask);
     let record;
     try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
-    const out = await copyOver(req.pilot.id, records.map(r => (r.id === record.id && r.type === 'made' ? record : r)), entity, record);
-    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
+    const after = records.map(r => (r.id === record.id && r.type === 'made' ? record : r));
+    const out = await copyOver(req.pilot.id, after, entity, record);
+    res.json(madeReply(req, [...after, ...(out.copy ? [out.copy] : [])], out));
   }));
   app.post('/api/ws/made/r/:rid/delete', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
@@ -1572,14 +2234,18 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     // A teammate's story has no Rodo chats: those are the owner's own conversation.
     const [records, messages] = await Promise.all([store.wsList(req.pilot.id), req.staff ? [] : store.assistantMessages(req.pilot.id, 300)]);
     const record = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40) && !r.deleting);
-    if (!record || (req.staff && record.sandbox)) fail(404, 'That record was not found. It may have been deleted in another window.');
+    if (!record || (req.staff && (record.sandbox || !staffUses(req, records, record.app)))) fail(404, 'That record was not found. It may have been deleted in another window.');
     const story = storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages });
     // mine: a teammate may remove this note (their own); the owner may remove any.
     if (req.staff) story.items = story.items.map(({ by_id, ...it }) => (it.kind === 'note' ? { ...it, mine: by_id === req.staff.memberId } : it));
     res.json({ story });
   }));
   // Notes are kept on the record; a busy record is read again and the note added again, so no note is lost.
-  const changeNotes = async (pilotId, rid, change) => {
+  const changeNotes = async (pilotId, rid, change, req = null) => {
+    if (req?.staff) {
+      const records = await store.wsList(pilotId), r = records.find(x => x.type === 'made' && x.id === rid);
+      if (!r || r.sandbox || !staffUses(req, records, r.app)) fail(404, 'That record was not found. It may have been deleted in another window.');
+    }
     for (let attempt = 0; attempt < 4; attempt++) {
       const current = await store.wsGet(pilotId, 'made', rid);
       if (!current || current.deleting) fail(404, 'That record was not found. It may have been deleted in another window.');
@@ -1596,8 +2262,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const record = await changeNotes(req.pilot.id, String(req.params.rid).slice(0, 40), notes => {
       if (notes.length >= NOTE_MAX) fail(409, `A record keeps up to ${NOTE_MAX} notes. Remove an old one first.`);
       return [...notes, { id: `n-${randomBytes(6).toString('hex')}`, at: new Date().toISOString(), text, ...(req.staff && { by: byOf(req) }) }];
-    });
-    res.json({ record });
+    }, req);
+    res.json(await notesReply(req, record));
   }));
   app.post('/api/ws/made/r/:rid/note/:nid/delete', needPilot, wrap(async (req, res) => {
     const nid = String(req.params.nid).slice(0, 40);
@@ -1606,18 +2272,39 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
       // A teammate removes only their own notes.
       if (req.staff && notes.find(n => n.id === nid)?.by?.id !== req.staff.memberId) fail(403, 'You can remove only your own notes. Ask the owner.');
       return notes.filter(n => n.id !== nid);
-    });
-    res.json({ record });
+    }, req);
+    res.json(await notesReply(req, record));
   }));
+}
+/* What each sign-in role gets in this workspace, in its own words (B82): the modules it uses and what it never sees.
+   Used by the Team screen and the join page of a new workspace, so they promise only what is true. */
+export function roleSummaries(records) {
+  const mods = modulesOf(records).filter(r => r.status === 'ACTIVE' && r.spec);
+  const money = { sales: 'No cost prices or profit.', store: 'No prices or money.', accounts: 'Every figure. No settings or team.', member: 'No cost prices or profit.' };
+  return Object.fromEntries(MODULE_ROLES.map(role => {
+    const names = mods.filter(r => canUse(r, role)).map(r => r.spec.name);
+    return [role, names.length ? `${listWords([...names, 'tasks'])}. ${money[role]}` : `Tasks only for now. ${money[role]}`];
+  }));
+}
+/* The modules a teammate's role uses, as their role may see them, and their records likewise (team-rodo.js). */
+export function forTeammate(records, role) {
+  const active = modulesOf(records).filter(r => r.status === 'ACTIVE' && r.spec);
+  const lens = roleLens(role, active.map(r => r.spec)), mods = active.filter(r => canUse(r, role));
+  return { modules: mods.map(r => ({ key: r.key, spec: { ...r.spec, entities: r.spec.entities.map(e => lens.entity(r.key, e)) } })), record: lens.record };
+}
+/* After a note: the record, for a teammate as their role may see it. */
+async function notesReply(req, record) {
+  if (!req.staff) return { record };
+  return { record: roleLens(req.staff.role, liveSpecs(await store.wsList(req.pilot.id))).record(record) };
 }
 
 /* Rodo saves the records he found straight away (23 Dec 2026: nobody adds one by one), then says what he
    added: "Added 100 to Products." The same checks as POST /api/ws/made/r. A module that waits for its
    first record starts fresh, as a first Add does. Items: [{ app, entity, values }]. */
-export async function addMadeRecords(pilotId, items, { by = null } = {}) {
+export async function addMadeRecords(pilotId, items, { by = null, role = null } = {}) {
   let records = await store.wsList(pilotId);
   const profile = await store.wsProfile(pilotId);
-  const out = { added: [], failed: 0, errors: [], results: [] };
+  const out = { added: [], failed: 0, errors: [], results: [], notes: [] };
   for (const it of items) {
     out.results.push(null);
     const appKey = keyOf(it.app), entKey = keyOf(it.entity);
@@ -1630,11 +2317,29 @@ export async function addMadeRecords(pilotId, items, { by = null } = {}) {
         entity = entityOf(liveSpecs(records), appKey, entKey);
       }
     }
-    if (!entity) { out.failed++; out.errors.push('That module is not on.'); continue; }
+    // A teammate's Rodo adds only to the modules their role uses (B82).
+    if (!entity || (role && !canUse(moduleRec(records, appKey), role))) { out.failed++; out.errors.push('That module is not on.'); continue; }
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) { out.failed++; out.errors.push('This list is full.'); continue; }
     try {
-      const values = madeValues(entity, appKey, entKey, it.values, records, profile, { sandbox: false });
+      // Links and rows as Rodo writes them in chat: by name or code (B36), resolved to the records they name.
+      const live = rodoSpecs(records), given = it.values && typeof it.values === 'object' && !Array.isArray(it.values) ? { ...it.values } : {};
+      for (const f of entity.fields) {
+        if (f.type === 'ref' && given[f.key]) { const hit = findNamed(records, live, f.ref, given[f.key]); if (hit) given[f.key] = hit.id; else delete given[f.key]; }
+        if (f.type === 'lines' && given[f.key] !== undefined) { const { rows, missed } = chatRows(f, given[f.key], records, live); given[f.key] = rows; if (missed.length) out.notes.push(`${missed.length} ${missed.length === 1 ? 'row' : 'rows'} of ${f.label} left out, not found: ${missed.slice(0, 8).join(', ')}.`); }
+      }
+      // What the teammate's role may not see is never set by their Rodo either.
+      let optional = null;
+      if (role) { const h = roleLens(role, liveSpecs(records)).hidden(appKey, entKey); for (const k of h.fields) delete given[k]; for (const [lk, set] of h.columns) if (Array.isArray(given[lk])) given[lk] = given[lk].map(row => Object.fromEntries(Object.entries(row || {}).filter(([k]) => !set.has(k)))); optional = h.fields; }
+      const values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
+      numberFree(entity, records, appKey, entKey, values);
+      // Stock below zero (B92): refused when the rule blocks it; else saved, and said.
+      const short = shortages(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values });
+      if (short.some(x => x.mode === 'block')) throw new PilotError(409, 'Not enough stock for it.');
       const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(by && { added_by: by }) });
+      if (short.length) {
+        const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); const e = r && entityOf(liveSpecs(records), r.app, r.entity); return clip(r?.values?.[e?.title], 60) || 'An item'; };
+        out.notes.push(`Stock below zero now: ${short.slice(0, 3).map(x => `${titleOf(x.item)} ${qtyWord(x.after)}${x.place ? ` at ${titleOf(x.place)}` : ''}`).join(', ')}.`);
+      }
       records.push(record);
       await copyOver(pilotId, records, entity, record).catch(() => {});
       out.added.push({ app: appKey, entity: entKey, id: record.id }); out.results[out.results.length - 1] = record.id;

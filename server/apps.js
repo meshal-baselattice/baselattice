@@ -56,7 +56,9 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   // The pilot assistant, the requirements interview, a teammate's note to Rodo and the admin's Rodo chat also take one attached file
   // (a picture, a PDF or a spreadsheet as text). A record's photo (/api/ws/made/image) is up to 320,000 characters of base64.
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
-  app.use((req, res, next) => (/^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' || req.path === '/api/ws/made/image' ? jsonFile : jsonSmall)(req, res, next));
+  // An Excel file for import goes up whole as base64 (up to 3 MB, about 4 MB as text): B33, 24 Dec 2026.
+  const jsonSheet = express.json({ limit: '4200kb' });
+  app.use((req, res, next) => (req.path === '/api/ws/data/convert' ? jsonSheet : /^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' || req.path === '/api/ws/made/image' ? jsonFile : jsonSmall)(req, res, next));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
