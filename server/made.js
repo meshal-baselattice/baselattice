@@ -35,7 +35,8 @@ export const FIELD_TYPES = ['text', 'longtext', 'number', 'money', 'date', 'emai
    a small list of fields of their own, with fill_from and formula inside a row, and the record's own formulas
    can add a column up with sum(items.amount). */
 export const LINE_TYPES = ['text', 'number', 'money', 'ref', 'select', 'date'];
-const MAX_LINES = 100;
+// The most rows one record keeps; an import makes several records of a longer group (B01).
+export const MAX_LINES = 100;
 /* An image field keeps the id of a photo saved apart from the records (W#FILE#), so lists stay small. */
 export const IMAGE_ID = /^img-[a-z0-9]{8,40}$/;
 /* A file field keeps { id, name, size, type } of one document (a PDF certificate, a contract, a spreadsheet; any

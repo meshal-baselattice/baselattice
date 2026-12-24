@@ -233,6 +233,45 @@
 .mf-imp-map select{min-height:38px;width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
 .mf-imp-prob{display:grid;gap:4px;margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:14px}
 .mf-imp .ws-row{margin:0}
+/* Imports that fit the file (24 Dec 2026): each record with what it is or why it cannot come in, the file's words to
+   match, kinds of rows, rows that look like duplicates, one value for every row, and the rows that make one record. */
+.mf-imp-list{display:grid;margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.mf-imp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.mf-imp-row:last-child{border-bottom:0}
+.mf-imp-row>div{display:grid;gap:2px;min-width:0}
+.mf-imp-row b{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+.mf-imp-row small{font-size:13px;line-height:1.4;color:var(--mute);overflow-wrap:anywhere}
+.mf-imp-row .mf-imp-why{color:var(--ink)}
+.mf-imp-row .ws-chip{flex:none}
+.mf-imp-f{display:grid;gap:6px}
+.mf-imp-f>select,.mf-imp-f>input,.mf-imp-match select,.mf-imp-kinds select{min-height:40px;width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;font:inherit;font-size:14px}
+.mf-imp-lines{display:grid;gap:8px;min-width:0;margin:4px 0 0;padding:10px 12px 12px;border:1px solid var(--line);border-radius:12px}
+.mf-imp-lines legend{padding:0 4px;font-size:13px;color:var(--mute)}
+.mf-imp-hint{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--mute)}
+.mf-imp-more summary small{color:var(--mute)}
+.mf-imp-match{display:grid;gap:6px;margin-top:12px}
+.mf-imp-match>p{margin:0;font-size:14px;font-weight:500;color:var(--ink)}
+.mf-imp-match ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.mf-imp-match li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+.mf-imp-match li>span{overflow-wrap:anywhere}
+.mf-imp-match small{color:var(--mute)}
+.mf-imp-kinds,.mf-imp-likely{display:grid;gap:8px;padding:12px 14px;border-radius:14px;background:var(--panel2)}
+.mf-imp-kinds p,.mf-imp-likely p{margin:0;font-size:14px;line-height:1.5;color:var(--ink)}
+.mf-imp-kinds .ws-row{flex-wrap:wrap}
+.mf-imp-kinds select{width:auto;min-height:44px}
+.mf-imp-likely ul{display:grid;gap:4px;margin:0;padding-left:18px;font-size:14px;line-height:1.5;color:var(--mute)}
+.mf-imp-likely b{font-weight:500;color:var(--ink)}
+.mf-imp-pills{display:flex;flex-wrap:wrap;gap:8px}
+.mf-imp-pill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:var(--bg);font-size:14px;color:var(--ink);cursor:pointer}
+.mf-imp-pill:has(input:checked){border-color:var(--ink)}
+.mf-imp-pill small{color:var(--mute)}
+.ws .mf-imp-pill input,.ws .mf-imp-keep input{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--ink);box-shadow:none}
+.ws .mf-imp-pill span{display:inline;white-space:nowrap}
+.mf-imp-pill:has(input:focus-visible),.mf-imp-keep:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.ws[data-theme="light"] .mf-imp input{color-scheme:light}
+.mf-imp-keep{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer}
+@media (min-width:600px){.mf-imp-f>select,.mf-imp-f>input{width:calc(56.5% - 5px);justify-self:end}}
+@media (max-width:599px){.mf-imp-match li{grid-template-columns:1fr;gap:4px}}
 .ws-ai-import{margin-top:10px}
 /* On a phone each row is a name, a short line under it, and its state. */
 .mf-imp-rows .mf-imp-m{display:none}
