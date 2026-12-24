@@ -31,6 +31,14 @@ const client = config.aiMode === 'live' ? new Anthropic() : null;
 export const aiEnabled = () => store.getSetting('ai_enabled', true);
 export const effectiveLimits = async () => ({ ...config.limits, ...(await store.getSetting('limits', {})) });
 
+/* The part of the day's AI budget kept for interviews already going: the admin's interviewReserveUsd when set,
+   else a quarter of the daily budget, at most US$3 (two or three interviews' worth). */
+export const interviewReserve = L => {
+  const set = Number(L?.interviewReserveUsd);
+  if (L?.interviewReserveUsd != null && Number.isFinite(set) && set >= 0) return Math.min(set, Number(L.dailyUsd) || 0);
+  return Math.min(3, Math.max(0, (Number(L?.dailyUsd) || 0) * 0.25));
+};
+
 // Rough token estimate (about 3.5 characters per token) used only for the worst-case check.
 const estTokens = s => Math.ceil(String(s).length / 3.5);
 
@@ -39,7 +47,7 @@ const estTokens = s => Math.ceil(String(s).length / 3.5);
 export function aiErrorMetadata(err) {
   const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null;
   let error = 'ai_request_failed';
-  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding', 'workspace'].includes(err.code)) error = `limit_${err.code}`;
+  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace'].includes(err.code)) error = `limit_${err.code}`;
   else if (err instanceof Anthropic.RateLimitError) error = 'provider_rate_limited';
   else if (err instanceof Anthropic.AuthenticationError) error = 'provider_authentication_failed';
   else if (err instanceof Anthropic.APIConnectionError) error = 'provider_connection_failed';
@@ -65,14 +73,20 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   const searchWorst = tools.reduce((n, t) => n + (String(t.type || '').startsWith('web_search') ? (t.max_uses || 5) : 0), 0) * WEB_SEARCH_USD;
   const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) + searchWorst : 0;
   const sessionUsd = invite?.budget_usd ?? L.perOnboardingUsd;
+  // Case 02, row 13: the last part of the daily and monthly budget is kept for interviews already going (and the
+  // workspace build after them), so a customer is never stopped halfway because other AI work used the day up.
+  // Everything else (a new interview's first answer, workspaces, admin, students) stops before that reserve.
+  const started = !!session && ((Number(session.turns) || 0) > 0 || (Number(session.spent_usd) || 0) > 0);
+  const reserve = started ? 0 : interviewReserve(L);
+  const dailyCap = Math.max(0, L.dailyUsd - reserve), monthlyCap = Math.max(0, L.monthlyUsd - reserve);
   // A workspace's own calls (not the admin's, not a student's) also stop at its daily budget (B24).
   const workspaceId = !session && tag && tag !== 'admin' && !String(tag).startsWith('student:') ? String(tag) : null;
   const workspaceUsd = workspaceId && Number.isFinite(Number(L.workspaceDailyUsd)) ? Number(L.workspaceDailyUsd) : Infinity;
-  if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity, workspaceUsd)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > Math.min(L.monthlyUsd, L.dailyUsd) ? 'daily' : 'workspace', 'AI budget reached.');
+  if (worst > Math.min(monthlyCap, dailyCap, session ? sessionUsd : Infinity, workspaceUsd)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > Math.min(monthlyCap, dailyCap) ? 'daily' : 'workspace', 'AI budget reached.');
 
   if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
   try {
-    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, workspaceId, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats, workspaceDailyUsd: workspaceUsd } }) : null;
+    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, workspaceId, limits: { monthlyUsd: monthlyCap, dailyUsd: dailyCap, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats, workspaceDailyUsd: workspaceUsd } }) : null;
     const started = Date.now();
     let searches = 0;
     const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, onboarding: session ? 1 : 0, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
