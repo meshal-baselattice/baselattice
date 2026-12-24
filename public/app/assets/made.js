@@ -74,9 +74,10 @@
   /* period and due: the status words come from the design. */
   function status(rec, e) {
     const v = rec.values || {}, t = today();
-    if (e.period && v[e.period.start] && v[e.period.end]) {
+    // An end date alone is enough: a vehicle's insurance has an expiry but often no start typed in (case 02, row 103).
+    if (e.period && v[e.period.end]) {
       if (v[e.period.end] < t) return [e.period.ended, 'muted'];
-      if (v[e.period.start] > t) return null;
+      if (v[e.period.start] && v[e.period.start] > t) return null;
       const left = days(t, v[e.period.end]);
       return left <= e.period.soon_days ? [`${e.period.soon} · ${left === 0 ? 'today' : `${left} day${left === 1 ? '' : 's'}`}`, 'warn'] : [e.period.active, 'ok'];
     }
@@ -318,8 +319,14 @@
     root.querySelectorAll('[data-mf-card]').forEach(slot => {
       const [state, html] = chatCard(slot.dataset.mfCard);
       if (slot.dataset.state === state && slot.childElementCount === (html ? slot.childElementCount : 0)) return;
+      const was = slot.dataset.state || '';
       slot.dataset.state = state; slot.innerHTML = html ? `<div class="mf-tiles mf-chat-tiles">${html}</div>` : '';
+      // The line above the card says what happened, not "Rodo is making it" once it is made (case 02, rows 40, 62).
+      const label = slot.previousElementSibling?.classList.contains('s') ? slot.previousElementSibling : null;
+      if (label) label.textContent = state.startsWith('done') ? 'Ready · open it below' : state.startsWith('failed') || state === 'error' ? 'Not made yet' : label.textContent;
       if (state.startsWith('done')) setTimeout(typeIn, 0);
+      // Made while the owner watched: bring the new card into view above the message bar.
+      if (state.startsWith('done') && /^(making|running)/.test(was)) setTimeout(() => slot.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 50);
     });
     const s = root.querySelector('[data-mf-imp-slot]'); if (s) fillImp(s);
   }
@@ -332,7 +339,7 @@
     if (!V) { if (!loading) load(); return ''; }
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
     const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => tileOf(m, true)).join('');
-    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in about a minute."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
+    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (!on && !note && !making && !create) return '';
@@ -790,7 +797,12 @@
   /* Lists of things with a photo (products and anything like them, 23 Dec 2026): a simple tile each, with the
      photo, the name, the code and a ⋮ menu, up to three in a line. Every list shows one screen at a time, with
      page buttons under it. */
-  const photoOf = e => e.fields.find(f => f.type === 'image');
+  /* The record's own picture (a product photo): a photo field shown in the list or among the first three. A proof
+     photo further down (a receipt, the client's WhatsApp OK) is not what the record looks like: such lists keep
+     their rows, figures and status (case 02, rows 79 and 105: they showed a letter box and the title only). */
+  // In a list the amount already shows its currency: "Day pay · AED 140", not "Day pay AED · AED 140" (case 02, row 67).
+  const listLabel = f => (f.type === 'money' ? String(f.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || f.label : f.label);
+  const photoOf = e => e.fields.find((f, i) => f.type === 'image' && (f.list || i < 3));
   const codeOf = e => e.fields.find(f => f.auto && f.key !== e.title)
     || e.fields.find(f => f.key !== e.title && f.type === 'text' && /sku|code|number|\bno\b|\bref|barcode|\bid\b/i.test(`${f.key} ${f.label}`))
     || e.fields.find(f => f.key !== e.title && f.list && f.type === 'text');
@@ -872,7 +884,8 @@
       const all = e.period ? records(m.key, e.key).map(r => status(r, e)?.[0] || '') : [];
       const pairs = [...(e.period ? [e.period.active, e.period.soon, e.period.ended].map(w => [w, all.filter(s => s.startsWith(w)).length.toLocaleString('en-GB')]) : []), ...tilesView(m, e)];
       const seen = new Set(), list = pairs.filter(([l]) => { const k = String(l).trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(v)}</strong></div>`).join('')}</div>` : '';
+      // A tile shows whole amounts: AED 3,500, not AED 3,500.00 (the record keeps the fils).
+      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(String(v).replace(/(\d)\.00\b/g, '$1'))}</strong></div>`).join('')}</div>` : '';
     })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const sorted = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -903,7 +916,7 @@
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
-        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(f.label)}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(shown[i].label)}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
+        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport && !imp ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
@@ -1063,7 +1076,16 @@
     if (!sized) {
       sized = true;
       document.addEventListener('click', ev => document.querySelectorAll('details.mf-more[open]').forEach(d => { if (!d.contains(ev.target)) d.open = false; }));
-      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('details.mf-more[open]').forEach(d => { d.open = false; }); });
+      document.addEventListener('keydown', ev => {
+        if (ev.key !== 'Escape') return;
+        const menus = document.querySelectorAll('details.mf-more[open]');
+        if (menus.length) { menus.forEach(d => { d.open = false; }); return; }
+        // Escape closes an open record panel wherever the focus is, as its X does (case 02, row 106).
+        if (document.querySelector('.mf-sheet') && !ev.target.closest?.('.mf-sheet') && !ev.defaultPrevented && !document.querySelector('dialog[open]')) { closeSheet(); err = ''; A?.draw(); }
+      });
+      // Leaving the list closes its record panel, so it is not still open over the chat bar on the way back.
+      let lastList = location.hash.split('?')[0] + (query().get('e') || '');
+      addEventListener('hashchange', () => { const now = location.hash.split('?')[0] + (query().get('e') || ''); if (now !== lastList && editing && !document.querySelector('.mf-recpage')) { editing = null; story = null; } lastList = now; });
       let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.mf-plist, .mf-rows')) A?.draw(); }, 250); });
       // A photo the server was too busy to send (many asked for at once) is asked for again, twice at most.
       document.addEventListener('error', ev => {

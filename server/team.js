@@ -23,7 +23,7 @@ import { fail } from './pilot.js';
 import { validate, refsOf, MAX_PER_TYPE } from './workspace.js';
 import { readFile, teamNoteToRodo } from './assistant.js';
 import { hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
-import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie } from './staff.js';
+import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie, rolesFor, chooseRolesText } from './staff.js';
 
 const COOKIE = 'bl_m';
 const MEMBER_SESSION_MS = 30 * 864e5;
@@ -104,7 +104,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
 
   /* ---------- owner ---------- */
   app.get('/api/pilot/team', needPilot, wrap(async (req, res) => {
-    const [records, access, invites, notes] = await Promise.all([store.wsList(req.pilot.id), store.teamAccessList(req.pilot.id), store.teamInvites(req.pilot.id), store.teamNotes(req.pilot.id, { limit: 50 })]);
+    const [records, access, invites, notes, profile] = await Promise.all([store.wsList(req.pilot.id), store.teamAccessList(req.pilot.id), store.teamInvites(req.pilot.id), store.teamNotes(req.pilot.id, { limit: 50 }), store.wsProfile(req.pilot.id)]);
     const byMember = new Map(access.map(a => [a.member_id, a]));
     const open = new Map(invites.filter(i => inviteState(i) === 'ok').map(i => [i.code, i]));
     const members = records.filter(r => r.type === 'member' && !r.deleting).map(m => {
@@ -112,7 +112,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
       return { id: m.id, access: a?.status === 'joined' ? 'joined' : code ? 'invited' : 'none', inviteCode: code, joinedAt: a?.joined_at || null, lastSeenAt: a?.last_seen_at || null,
         staffRole: STAFF_ROLES[a?.staff_role] ? a.staff_role : null, staffEmail: a?.staff_role && a?.hash ? a.email || null : null, inviteExpiresAt: code ? open.get(code).expires_at : null };
     });
-    res.json({ members, roles: STAFF_ROLES, notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
+    res.json({ members, roles: rolesFor(profile), roleLabels: Object.fromEntries(Object.entries(STAFF_ROLES).map(([k, r]) => [k, r.label])), notes: notes.map(n => ({ id: n.id, memberId: n.member_id, name: n.member_name, text: n.text, status: n.status, createdAt: n.created_at })) });
   }));
 
   app.post('/api/pilot/team/invites', needPilot, wrap(async (req, res) => {
@@ -121,7 +121,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     const member = memberId && await store.wsGet(req.pilot.id, 'member', memberId);
     if (!member || member.deleting) fail(404, 'That person is not in your team list. Reload and try again.');
     const role = req.body?.role;
-    if (role !== undefined && !STAFF_ROLES[role]) fail(400, 'Choose Sales, Store or Accounts.');
+    if (role !== undefined && !STAFF_ROLES[role]) fail(400, chooseRolesText(await store.wsProfile(req.pilot.id))); // any role works; the screens offer rolesFor(profile)
     const { code, expiresAt } = await conflict(store.createTeamInvite(req.pilot.id, member.id, INVITE_MS));
     // A staff invitation opens the business's own sign-in address; a plain one is for the iPhone app.
     if (role) {
@@ -135,7 +135,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
   // Change a staff member's role. Takes effect on their next request.
   app.post('/api/pilot/team/members/:memberId/role', needPilot, wrap(async (req, res) => {
     const role = req.body?.role;
-    if (!STAFF_ROLES[role]) fail(400, 'Choose Sales, Store or Accounts.');
+    if (!STAFF_ROLES[role]) fail(400, chooseRolesText(await store.wsProfile(req.pilot.id)));
     const saved = await store.setTeamAccessFields(req.pilot.id, clip(req.params.memberId, 40), { staff_role: role });
     if (!saved) fail(404, 'This person has no access yet. Invite them first.');
     res.json({ ok: true, role });

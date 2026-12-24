@@ -485,6 +485,10 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
   background: radial-gradient(closest-side, rgba(255,255,255,.55), transparent); opacity: .6; }
 .mf-tiles .ws-tile:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 16px 36px -14px rgba(0,0,0,.18); }
 .mf-tiles .ws-tile strong { font-size: 28px; }
+/* A figure never breaks inside a number ("AED 11,4" / "00.00", case 02 rows 45 and 54): it shrinks with its tile
+   and may only wrap at the space after the currency. */
+.mf-tiles .ws-tile { container-type: inline-size; }
+.mf-tiles .ws-tile strong { font-size: clamp(16px, 13cqi, 28px); overflow-wrap: normal; word-break: keep-all; }
 .ws[data-theme="dark"] .mf-tiles .ws-tile::before { opacity: .08; }
 .ws[data-theme="dark"] .mf-tiles .ws-tile, .ws[data-theme="dark"] .mf-pill { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px -12px rgba(0,0,0,.5); }
 

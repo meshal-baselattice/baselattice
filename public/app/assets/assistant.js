@@ -55,7 +55,7 @@
   // Questions that one of the record cards can answer, so typed questions get real figures too.
   // A new workspace (profile.coreOnly) has no money or project screens: no chips or cards about them.
   const coreOnly = () => api?.profile?.()?.coreOnly === true;
-  const MONEY_KINDS = ['pnl', 'cash', 'projects'];
+  const MONEY_KINDS = ['pnl', 'cash', 'projects', 'track']; // track: plan tasks and risks, which a new workspace doesn't have
   const chipsFor = () => (coreOnly() ? CHIPS.filter(c => !MONEY_KINDS.includes(c[0])) : CHIPS);
   const guessKind = q => { const k = guessAny(q); return coreOnly() && MONEY_KINDS.includes(k) ? '' : k; };
   const guessAny = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
@@ -234,7 +234,7 @@
     try {
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
-      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; if (result.chats) { st.chats = result.chats; if (result.chat != null) { st.chat = result.chat; st.nextChat = null; } } window.BLMade?.refresh?.(); st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
       loadAlerts();
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
@@ -489,7 +489,8 @@
   function proposalReview(action) {
     if (action.state !== 'new') return '';
     // A module request (22 Dec 2026, "it's hard to read"): what it keeps, in Rodo's words, not kind, status and title rows.
-    if (action.type === 'requirement') return action.fields?.details ? `<p class="ws-ai-req-d">${esc(action.fields.details)}</p>` : '';
+    if (action.type === 'requirement' || action.type === 'change_request') return action.fields?.details ? `<p class="ws-ai-req-d">${esc(action.fields.details)}</p>` : '';
+    // A request for the team (case 02, row 111) reads the same way: a sentence, not details, kind, module and Status rows.
     const fields = Object.entries(action.fields || {});
     const wl = action.wholesale?.lines || [];
     const linesHtml = wl.length ? `<div class="ws-ai-lines"><p class="ws-small"><b>Wholesale invoice · ${wl.length} line${wl.length === 1 ? '' : 's'} · stock goes down when you tap Add</b></p><table class="ws-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>${wl.map(l => `<tr><td>${esc(l.name)}${l.sku ? `<br><span class="ws-small">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.qty)}</td><td class="num">${esc(l.price)}</td><td class="num">${esc(Math.round(l.qty * l.price * 100) / 100)}</td></tr>`).join('')}</tbody></table></div>` : '';
@@ -548,6 +549,8 @@
      nothing is sent until the owner presses send there. The number is the one saved on the record. */
   const WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3z"/></svg>';
   const MAIL_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  /* An example number in the workspace's own country, guessed from its currency. */
+  const PHONE_EXAMPLE = { AED: '+971 50 123 4567', QAR: '+974 5555 1234', SAR: '+966 50 123 4567', KWD: '+965 5000 1234', BHD: '+973 3600 1234', OMR: '+968 9123 4567', INR: '+91 98765 43210', GBP: '+44 7700 900123', USD: '+1 202 555 0123', EUR: '+49 151 2345 6789' };
   const waDigits = v => { const d = String(v || '').replace(/[^\d]/g, '').replace(/^00/, ''); return d.length >= 8 && d.length <= 15 ? d : null; };
   function draftHtml(d, mi, di) {
     const key = `${mi}:${di}`, ed = st.waEdits[key] || {};
@@ -557,7 +560,7 @@
       <div class="rd-wa-head"><span class="rd-wa-ic">${WA_ICON}</span><div><b>${esc(d.to)}</b><small>${kind ? `${kind} · ` : ''}${d.phone ? `+${esc(d.phone)}` : 'No phone number saved'}</small></div></div>
       <label class="vh" for="wa-text-${mi}-${di}">Message to ${esc(d.to)}</label>
       <textarea id="wa-text-${mi}-${di}" class="rd-wa-text" data-wa="text" data-k="${key}" rows="5" maxlength="1000">${esc(ed.text ?? d.text)}</textarea>
-      ${d.phone ? '' : `<label class="rd-wa-phone"><span>WhatsApp number with country code</span><input id="wa-phone-${mi}-${di}" type="tel" inputmode="tel" data-wa="phone" data-k="${key}" placeholder="+974 5555 1234" value="${esc(ed.phone || '')}"></label>`}
+      ${d.phone ? '' : `<label class="rd-wa-phone"><span>WhatsApp number with country code</span><input id="wa-phone-${mi}-${di}" type="tel" inputmode="tel" data-wa="phone" data-k="${key}" placeholder="${esc(PHONE_EXAMPLE[api?.profile?.().currency] || '+971 50 123 4567')}" value="${esc(ed.phone || '')}"></label>`}
       <div class="rd-wa-row">
         <button type="button" class="ws-btn primary small rd-wa-go" data-ai="wa-send" data-k="${key}" ${phone ? '' : 'disabled'}>${WA_ICON}<span>Send on WhatsApp</span></button>
         <button type="button" class="ws-btn ghost small" disabled title="Email is coming soon">${MAIL_ICON}<span>Email · coming soon</span></button>
@@ -650,7 +653,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Send to the team' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? 'Sent to the team. You’ll see their reply in Messages.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -736,8 +739,10 @@
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
       if (attached?.url) { const mine = [...r.messages].reverse().find(m => m.role === 'user' && m.content === sent && m.key && !before.has(m.key)); if (mine) seen.set(mine.key, attached.url); }
-      st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
-      const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
+      st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; window.BLMade?.refresh?.(); st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      // In a new workspace Rodo answers from the lists made for the business; a card guessed from a word in the
+      // message ("Today the tanker went…") only added "See my plan · Tasks" under his reply (case 02).
+      const kind = !attached && !coreOnly() && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
       return st.messages.at(-1)?.content || '';
     } catch (e) {

@@ -121,7 +121,7 @@
     const name = (document.getElementById('ws-title')?.textContent || 'this module').trim();
     if (key && route() === 'made' && st.data && !staff() && used && (!verdict || verdict.good === null || (verdict.good === false && verdict.no < 2)) && !root.querySelector('.hp-verdict') && !sessionStorage.getItem(`hp-v-${key}`)) {
       const at = root.querySelector('.mf-cards-wrap') || root.querySelector('.mf-head');
-      at?.insertAdjacentHTML('afterend', `<div class="hp-verdict" role="group" aria-label="Your verdict"><p class="hp-magic"><span class="mg-ico" aria-hidden="true"></span><span class="hp-magic-t">${verdict?.good === false ? `Is ${esc(name)} right now?` : `Does ${esc(name)} work the way you need?`}</span></p><div><button type="button" class="hp-btn" data-hp-verdict="yes">Yes</button><button type="button" class="hp-btn ghost" data-hp-verdict="no">Not yet</button><button type="button" class="hp-v-x" data-hp-verdict="later" aria-label="Ask me later">${ICON.close}</button></div></div>`);
+      at?.insertAdjacentHTML('afterend', `<div class="hp-verdict" role="group" aria-label="Your verdict"><p class="hp-magic"><span class="mg-ico" aria-hidden="true"></span><span class="hp-magic-t">Does ${esc(name)} work the way you need?</span></p><div><button type="button" class="hp-btn" data-hp-verdict="yes">Yes</button><button type="button" class="hp-btn ghost" data-hp-verdict="no">Not yet</button><button type="button" class="hp-v-x" data-hp-verdict="later" aria-label="Ask me later">${ICON.close}</button></div></div>`);
     }
   }
 

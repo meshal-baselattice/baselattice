@@ -985,9 +985,11 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .rd-wa-head div { display: grid; }
 .rd-wa-head small { color: var(--muted, #888); }
 .rd-wa-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #25d366; color: #fff; }
-.rd-wa-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; line-height: 1.45; }
+/* .ws in front: the shared onboarding rule (.onboarding-page textarea: #101010) otherwise wins and the
+   draft reads dark on dark in the light look (case 02, row 83). */
+.ws .rd-wa-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 96px; padding: 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; line-height: 1.45; }
 .rd-wa-phone { display: grid; gap: 4px; font-size: .9em; }
-.rd-wa-phone input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; }
+.ws .rd-wa-phone input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg, #fff); color: var(--ink); font: inherit; }
 .rd-wa-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .rd-wa-row .ws-btn { display: inline-flex; align-items: center; gap: 6px; }
 .rd-wa-go { background: #1fa855 !important; border-color: #1fa855 !important; color: #fff !important; }

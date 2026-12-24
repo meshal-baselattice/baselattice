@@ -915,7 +915,10 @@ async function view(pilotId) {
   return {
     job: profile?.madeJob ? { id: profile.madeJob.id, status: running(profile.madeJob) ? 'running' : profile.madeJob.status === 'running' ? 'failed' : profile.madeJob.status, change: profile.madeJob.change || '', started_at: profile.madeJob.started_at, error: profile.madeJob.status === 'running' && !running(profile.madeJob) ? 'Rodo took too long. Please try again.' : profile.madeJob.error || '', placed: profile.madeJob.placed || [] } : null,
     asked: Object.fromEntries(records.filter(r => r.type === 'change_request' && /^fr-/.test(r.id) && r.module && !r.deleting).map(r => [r.module, { title: r.title, status: r.status || 'recorded' }])),
-    steps: { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
+    // A workspace opened from the interview (profile.coreOnly) has had its interview: never send the owner back to
+    // it, even when the first design failed and nothing was agreed yet (case 02, row 25). The page then offers
+    // "Design my modules" again.
+    steps: profile?.coreOnly === true ? { business: true, interview: 'done', agreed: true } : { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     // Stock and other book figures are worked out here, from the records, every time (books.js).
     records: withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)),

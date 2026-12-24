@@ -220,3 +220,7 @@ body:not(.ws-mode).interview-page .iv .iv-q.iv-q-own{max-width:24ch;font-size:cl
 /* Rodo's chat on phones (22 Dec 2026): room under the message box for the menu, so the last suggestion's Add
    button can scroll up above the box instead of staying under it. */
 @media (max-width: 899px) { .ws .ws-main:has(#rodo-dock .rd-chat) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); } }
+
+/* Arabic (Rodo answers in it, and owners type it) in a face that sits with Geist; Latin stays Geist. Google sends
+   the Arabic file only when Arabic is on the screen (case 02, row 109). */
+.ws { font-family: Geist, "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif; }
