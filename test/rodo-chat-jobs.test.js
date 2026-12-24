@@ -191,3 +191,15 @@ test('a long list comes back as a page that fits, with where the next one starts
   assert.equal(out.total, 20); assert.equal(out.nextOffset, out.records.length);
   assert.equal(out.shortened, `Only ${out.records.length} records fit in one read. Ask again with offset ${out.records.length} for the next ones.`);
 });
+
+test('Recents: Rodo\'s first welcome alone is no earlier chat; what the owner wrote before chats still is (24 Dec 2026)', async () => {
+  const { p, id } = await workspace();
+  assert.ok((await store.chatMessages(id, '')).some(m => m.kind === 'welcome'), 'the welcome came before any chat');
+  const r = ok(await p('/api/assistant', { text: 'Hello', chat: 'new', now: '2026-12-24T09:30' }));
+  assert.equal(r.job.status, 'done');
+  assert.deepEqual(r.chats.map(c => c.id), [r.chat], 'Recents hold the new chat only, no "Earlier chat" with just the welcome in it');
+  // An older workspace, where the owner wrote to Rodo before chats existed, keeps that conversation in Recents.
+  await store.addAssistantMessage(id, { role: 'user', content: 'An old question', chat: '' });
+  const later = ok(await p('/api/assistant'));
+  assert.deepEqual(later.chats.map(c => [c.id, c.title]).at(-1), ['', 'Earlier chat']);
+});

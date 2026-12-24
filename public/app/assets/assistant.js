@@ -195,14 +195,20 @@
     const legacy = (st.legacyAlerts || []).filter(a => !st.attention || a.source === 'ai').map(a => ({ ...a, state: 'open' }));
     st.alerts = [...managed, ...legacy];
   }
+  /* The count shows on every Messages button: Rodo in the side menu on a computer, the top bar's on the phone. */
   function paintBadge() {
-    const n = api?.app?.querySelector('.ws-bell-n');
-    if (!n) return;
+    const all = [...(api?.app?.querySelectorAll('.ws-bell-n') || [])];
+    if (!all.length) return;
     const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length + (window.BLHelp?.count() || 0);
-    n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
-    n.closest('.ws-bell').setAttribute('aria-label', count ? `Messages from ${NAME}: ${count}` : `Messages from ${NAME}: none`);
-    n.closest('.ws-bell').classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
+    for (const n of all) {
+      n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
+      const b = n.closest('[data-ai="alerts"]'); if (!b) continue;
+      b.setAttribute('aria-label', count ? `Messages from ${NAME}: ${count}` : `Messages from ${NAME}: none`);
+      b.classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
+    }
   }
+  // The Messages button you can see (the side menu's on a computer), for focus to come back to.
+  const shownBell = () => [...(api?.app?.querySelectorAll('[data-ai="alerts"]') || [])].find(b => b.offsetParent !== null) || api?.app?.querySelector('.ws-bell');
 
   async function loadChat() {
     if (st.messages || st.loadingChat) return;
@@ -288,7 +294,7 @@
   function trap() {
     focusScope = window.BLWorkspace.modal(panel(), {
       initial: () => panel()?.querySelector('.ws-ai-x'),
-      dismiss: close, fallback: () => api?.app?.querySelector('.ws-bell'),
+      dismiss: close, fallback: shownBell,
     });
   }
   function close() {
@@ -460,19 +466,17 @@
         ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
-  /* The side menu as in ChatGPT (24 Dec 2026): New chat on top, then the places, then Recents: each chat. */
+  /* The chats in the side menu, under Recents, as in ChatGPT (23 and 24 Dec 2026). New chat is the row at the top of
+     the menu, marked while the page is a new, empty chat (case 02, row 58). */
   function sideChats() {
     const box = api?.app?.querySelector('#ws-side-chats');
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
-    const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
-    // The empty page is a new chat, so "New chat" is the one marked (case 02, row 58).
-    const fresh = onRodo && freshChat(), top = api.app.querySelector('#ws-side-new');
-    if (top) { top.classList.toggle('on', fresh); fresh ? top.setAttribute('aria-current', 'page') : top.removeAttribute('aria-current'); }
-    const recents = api.app.querySelector('#ws-side-recents');
-    if (recents) recents.hidden = !(st.chats || []).length;
-    const html = `${top ? '' : `<button type="button" class="ws-sc-new${fresh ? ' on' : ''}" data-ai="chat-new"${fresh ? ' aria-current="page"' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>`}${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    const onRodo = (/^#rodo\b/.test(location.hash) || !location.hash) && !api?.searching?.(), fresh = onRodo && freshChat();
+    const html = (st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span></button>`).join('');
     if (box.innerHTML !== html) box.innerHTML = html;
+    const add = api.app.querySelector('.ws-nav-new');
+    if (add) { add.classList.toggle('on', fresh); if (fresh) add.setAttribute('aria-current', 'page'); else add.removeAttribute('aria-current'); }
   }
   // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.
   function firstWelcome() {
@@ -485,14 +489,11 @@
     return [
       biz ? `${biz}: here’s what I set up for you.` : 'Here’s what I set up for you.',
       ...(!m ? [] : m.names.length ? [`Ready to use: ${list(m.names.slice(0, 6))}${m.names.length > 6 ? ` and ${m.names.length - 6} more` : ''}.${m.making ? ' I’m making the rest now.' : ''}`] : [m.making ? 'I’m making your first modules now. It takes 1 to 3 minutes.' : 'Your Team and Tasks are ready.']),
-      'Open them from the grid below, or tell me what else your business needs.',
+      'Open them from Modules, or tell me what else your business needs.',
     ];
   }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
-    // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
-    const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    const n = (st.alerts || []).filter(a => !snoozed(a)).length;
     // While modules are being agreed or prepared, Rodo leads the setup conversation instead of daily priorities.
     const journey = window.BLWorkspace?.journey?.() || {}, setupStage = ['pilot', 'submitted', 'preparing', 'ready'].includes(journey.stage) ? journey.stage : '';
     const readyBy = journey.estimateReadyBy ? new Date(`${journey.estimateReadyBy}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
@@ -505,23 +506,32 @@
     const SETUP_CHIPS = [['ask', 'Help me work out what I need', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'], ['file', 'Send a sample file', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5'], ['setup', 'See my setup', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11']];
     const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
     // A new workspace, first visit: welcome by the business name with what Rodo set up (case 02, row 26).
-    const welcome = !setupLines && !hasHistory && coreOnly() ? firstWelcome() : null;
-    const lines = welcome || (setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
-      `${hello}! I’m ${NAME}.`,
-      'What can I help with?',
-    ]);
-    return `<div class="rd-home rd-talk">
+    // Only before the first chat: a new chat later is just the greeting (24 Dec 2026).
+    const welcome = st.messages !== null && !setupLines && !hasHistory && !(st.chats || []).length && coreOnly() ? firstWelcome() : null;
+    // As in ChatGPT (24 Dec 2026): a greeting by first name, the message box under it, and a few things to start
+    // with as rows. A first visit and an older workspace's setup say their lines under the greeting.
+    const first = api?.person?.()?.first || '';
+    const sub = welcome || setupLines || [];
+    const rows = [
+      ...(chips ? chips.map(([k, l, d]) => ['setup-quick', k, l, d]) : []),
+      ...(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => ['quick', k, l, d]),
+      ...(setupStage || !coreOnly() ? [] : [...SUGGEST.map(([t, l, d]) => ['suggest', t, l, d]), ['setup-quick', 'file', 'Send a file you use today', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5']]),
+    ];
+    return `<div class="rd-home rd-talk rd-start">
       <div class="rd-bar">${chatsMenu()}</div>
-      <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
-      <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}"><p>${esc(l)}</p></div>`).join('')}</div>
-      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-hello"><p class="rd-greet">${esc(first ? `Good to see you, ${first}.` : 'Good to see you.')}</p>${sub.length ? `<div class="rd-greet-sub">${sub.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>
+      <div class="ws-ai-foot">${composer(true)}</div>
+      <ul class="rd-suggest" aria-label="Things to start with">${rows.map(([a, k, l, d]) => `<li><button type="button" class="rd-sg" data-ai="${a}" ${a === 'suggest' ? `data-text="${esc(k)}"` : `data-k="${esc(k)}"`} ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${esc(l)}</span></button></li>`).join('')}</ul>
+      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
-      <span class="rd-grow"></span>
-      <div class="ws-ai-foot">${composer(true)}
-      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details></div>
     </div>`;
   }
+  // Rows on Rodo's home that start a message for the owner to finish: nothing is sent until they send it.
+  const SUGGEST = [
+    ['Make me a module for ', 'Make a module for something you keep or track', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6'],
+    ['Make me a report: ', 'Make a report from your records', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
+  ];
   const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
   function proposalValue(value, key, action) {
     if (value === null || value === undefined || value === '') return 'Not set';
@@ -1064,6 +1074,7 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'suggest') { if (pending()) return; st.draft = t.dataset.text || ''; paint(); const ta = host()?.querySelector('#ws-ai-text'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
     else if (k === 'setup-quick') {
       if (t.dataset.k === 'ask') send('Help me work out which modules, reports and daily questions my business needs.');
       else if (t.dataset.k === 'file') host()?.querySelector('#ws-ai-file')?.click();
@@ -1251,5 +1262,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { sideChats, chats: () => st.chats || [], readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

@@ -98,7 +98,7 @@
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     // SPEC 5h (24 Dec 2026): where customers reach the business (WhatsApp, Instagram), linked to Rodo's modules. Owner only.
-    ['connectors', 'Connectors', 'M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5'],
+    ['connectors', 'Connectors', 'M10.08 18.08a3.84 3.84 0 0 0 5.44 0L19.2 14.4l-9.6-9.6-3.68 3.68a3.84 3.84 0 0 0 0 5.44zM3.2 20.8l4.8-4.8M12 7.2L16 3.2M16.8 12L20.8 8'], // a plug at a slant (the owner's pick, 24 Dec 2026)
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
     // SPEC 7a (B106, B108): a new workspace's reports on Rodo's modules, after Modules (sideOn); older workspaces keep theirs under Modules.
     ['reports', 'Reports', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
@@ -328,19 +328,46 @@
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo ws-logo-img" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
   }
+  /* The side menu on a computer, laid out like ChatGPT (24 Dec 2026): the business and search at the top; New
+     chat, Rodo (his messages, with their count), then the main pages (Connectors, Modules, Reports); the chats under Recents; and who is
+     signed in at the bottom, with Settings and Sign out. A teammate keeps Rodo, Modules and Reports. */
+  const SIDE_ICON = {
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3',
+    panel: 'M4 4h16v16H4zM9.5 4v16',
+    new: 'M12 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-6M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8 8.5 15.5l.7-3.5z',
+  };
+  const personName = () => (staff() ? staff().name : ctx?.person?.name) || '';
+  function sideMenu(p) {
+    const owner = !staff();
+    const pages = (owner ? SIDE.filter(([k]) => sideOn(k) && k !== 'now' && k !== 'rodo') : SIDE.filter(([k]) => k === 'modules' || (k === 'reports' && coreOnly())));
+    const who = personName(), sub = owner ? 'Owner' : STAFF_LABEL[staff().role] || 'Teammate';
+    return `<div class="ws-side-head">
+        <a class="ws-brand" href="#rodo">${brandMark(p)}<strong>${esc(p.companyName)}</strong></a>
+        <button type="button" class="ws-side-btn" data-act="side-search" aria-label="Search your workspace" title="Search">${icon(SIDE_ICON.search, 20)}</button>
+        <button type="button" class="ws-side-btn" data-act="side-close" aria-label="Close the side menu" title="Close the side menu">${icon(SIDE_ICON.panel, 20)}</button>
+      </div>
+      <nav class="ws-nav ws-nav-main" aria-label="Main">
+        ${owner ? `<button type="button" class="ws-nav-item ws-nav-new" data-ai="chat-new">${icon(SIDE_ICON.new)}<span>New chat</span></button>
+        <button type="button" class="ws-nav-item ws-side-rodo" data-ai="alerts" aria-label="Messages from Rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span><span class="ws-bell-n" hidden></span></button>` : `<a href="#rodo" data-nav="rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span></a>`}
+        ${pages.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${icon(d)}<span>${label}</span></a>`).join('')}
+      </nav>
+      ${owner ? '<section class="ws-side-sec" aria-label="Recent chats"><h2 class="ws-side-h">Recents</h2><div class="ws-side-chats" id="ws-side-chats"></div></section>' : ''}
+      <div class="ws-side-foot">
+        <button type="button" class="ws-me" data-act="me" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-me-menu"><span class="ws-me-av" aria-hidden="true">${esc(initials(who || p.companyName))}</span><span class="ws-me-t"><b>${esc(who || p.companyName)}</b><small>${esc(sub)}</small></span></button>
+        <div class="ws-me-menu" id="ws-me-menu" role="menu" hidden>
+          <a role="menuitem" href="#${owner ? 'settings' : 'account'}" data-nav="${owner ? 'settings' : 'account'}">${icon(iconOf('settings'))}<span>${owner ? 'Settings' : 'My account'}</span></a>
+          <button type="button" role="menuitem" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button>
+        </div>
+      </div>`;
+  }
   function shell() {
     const p = S.profile;
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
-      <aside class="ws-side" aria-label="Workspace menu">
-        <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        ${staff() ? '' : `<button type="button" class="ws-side-new" id="ws-side-new" data-ai="chat-new">${icon('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z')}<span>New chat</span></button>`}
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules' || (k === 'reports' && coreOnly())) : SIDE.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}</nav>
-        ${staff() ? '' : '<p class="ws-side-recents" id="ws-side-recents" hidden>Recents</p><div class="ws-side-chats recents" id="ws-side-chats"></div>'}
-        <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
-      </aside>
+      <aside class="ws-side" aria-label="Workspace menu">${sideMenu(p)}</aside>
       <div class="ws-body">
         <header class="ws-top">
           <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <span class="ws-top-side"><button type="button" class="ws-side-btn" data-act="side-open" aria-label="Open the side menu" title="Open the side menu">${icon(SIDE_ICON.panel, 20)}</button>${staff() ? '' : `<button type="button" class="ws-side-btn" data-ai="chat-new" aria-label="New chat" title="New chat">${icon(SIDE_ICON.new, 20)}</button>`}</span>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
         </header>
@@ -353,8 +380,12 @@
     applyTheme(root, p);
     root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
+    { const input = root.querySelector('#ws-search'), app = root.querySelector('.ws-app');
+      input.addEventListener('keydown', e => { if (e.key !== 'Escape') return; input.value = ''; searchQ = ''; app.classList.remove('searching'); draw(); root.querySelector('[data-act="side-search"]')?.focus(); });
+      input.addEventListener('blur', () => { if (!input.value.trim()) app.classList.remove('searching'); });
+      try { if (localStorage.getItem('bl-ws-side') === 'closed') app.classList.add('side-closed'); } catch {} }
     if (!staff()) window.BLAssistant?.attach({
-      app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
+      app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast, person: () => ctx.person || null, searching: () => searchQ.length >= 2,
       profile: () => S.profile, records: () => S.records, switchOn: m => switchOn(m, 'rodo'), switchLabel: SWITCH_LABEL,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
@@ -375,7 +406,8 @@
     root.querySelector('.ws-app').dataset.route = route;
     window.BLAssistant?.sideChats?.();
     root.querySelector('.ws-app').dataset.staff = staff() ? '1' : '';
-    root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+    // While search results show, the side menu marks no page: the page is Search (24 Dec 2026).
+    root.querySelectorAll('[data-nav]').forEach(a => { const on = r !== 'search' && a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     main.innerHTML = (PAGES[r] || PAGES.now)();
@@ -1540,7 +1572,13 @@
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
     const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
     const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
-    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
+    // Also Rodo's chats (as ChatGPT's search) and, in any workspace, the records of Rodo's modules (24 Dec 2026).
+    const chats = staff() ? [] : (window.BLAssistant?.chats?.() || []).filter(c => String(c.title || '').toLowerCase().includes(q)).slice(0, 8);
+    const made = window.BLMade?.find?.(raw, madeApi());
+    const rows = chats.map(c => `<li><button type="button" data-ai="chat-open" data-id="${esc(c.id)}"><span class="ws-chip">Chat with Rodo</span><span class="t">${esc(c.title)}</span></button></li>`).join('')
+      + (made || []).map(h => `<li><a href="${esc(h.href)}"><span class="ws-chip">${esc(h.where)}</span><span class="t">${esc(h.title)}</span></a></li>`).join('')
+      + `${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}`;
+    return rows ? `<ul class="ws-results">${rows}</ul>${made === null ? '<p class="ws-muted">Looking in your modules…</p>' : ''}` : made === null ? '<p class="ws-muted" role="status">Looking in your modules…</p>' : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
   };
 
   /* ---------- forms ---------- */
@@ -1919,6 +1957,26 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
 
   /* ---------- start ---------- */
   let wired = false;
+  /* The account menu at the foot of the side menu: Settings (My account for a teammate) and Sign out. */
+  function meMenu(open) {
+    const menu = root.querySelector('#ws-me-menu'), btn = root.querySelector('[data-act="me"]');
+    if (!menu || !btn) return;
+    menu.hidden = !open; btn.setAttribute('aria-expanded', String(Boolean(open)));
+    if (open) menu.querySelector('[role="menuitem"]')?.focus();
+  }
+  // Closing the side menu on a computer gives the page the whole width; it stays closed next time.
+  function sideOpen(open) {
+    const app = root.querySelector('.ws-app'); if (!app) return;
+    app.classList.toggle('side-closed', !open);
+    try { if (open) localStorage.removeItem('bl-ws-side'); else localStorage.setItem('bl-ws-side', 'closed'); } catch {}
+    root.querySelector(open ? '[data-act="side-close"]' : '[data-act="side-open"]')?.focus();
+  }
+  // Search opens in the top bar; Escape, or leaving it empty, closes it again.
+  function searchOpen() {
+    const app = root.querySelector('.ws-app'), input = root.querySelector('#ws-search');
+    if (!app || !input) return;
+    app.classList.add('searching'); input.focus();
+  }
   async function start(c) {
     ctx = c;
     root = c.mount;
@@ -1955,15 +2013,23 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     if (!wired) {
       wired = true;
       // B101: a form with typed work is asked about first (made.js); kept, the page is not drawn again.
-      window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
+      window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; root.querySelector('.ws-app')?.classList.remove('searching'); meMenu(false); go(); } });
+      root.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden) { meMenu(false); root.querySelector('[data-act="me"]')?.focus(); } });
       root.addEventListener('click', e => {
         const done = e.target.closest('[data-rem-done]');
         if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
+        // A chat chosen from search opens on the Rodo page: search closes.
+        if (e.target.closest('.ws-results [data-ai="chat-open"]')) { const input = root.querySelector('#ws-search'); if (input) input.value = ''; searchQ = ''; root.querySelector('.ws-app')?.classList.remove('searching'); draw(); }
+        // The account menu closes on any other click, and once one of its links is chosen.
+        { const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden && (e.target.closest('#ws-me-menu a') || !e.target.closest('#ws-me-menu, [data-act="me"]'))) meMenu(false); }
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
         if (!t || !root.contains(t)) return;
         if (t.dataset.new) { e.preventDefault(); openForm(t.dataset.new, null, t.dataset.preset ? JSON.parse(t.dataset.preset) : {}); }
         else if (t.dataset.edit) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); }
         else if (t.dataset.act === 'signout') ctx.signOut();
+        else if (t.dataset.act === 'me') meMenu(root.querySelector('#ws-me-menu')?.hidden);
+        else if (t.dataset.act === 'side-close' || t.dataset.act === 'side-open') sideOpen(t.dataset.act === 'side-open');
+        else if (t.dataset.act === 'side-search') searchOpen();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();

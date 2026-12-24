@@ -2082,5 +2082,21 @@
     else run();
   }
 
-  window.BLMade = { page, after, launcher, title, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  /* Search from the side menu (24 Dec 2026): records of the modules in use with the words in a written value, and
+     where they are. Null while the modules load: the page is drawn again once they have. */
+  function find(q, api) {
+    if (api) A = api;
+    const t = String(q || '').trim().toLowerCase();
+    if (t.length < 2) return [];
+    if (!V) { if (A && !loading && !err) load(); return err ? [] : null; }
+    const out = [];
+    for (const m of listed(V.modules).filter(x => x.status === 'ACTIVE')) for (const e of m.spec?.entities || []) for (const r of records(m.key, e.key)) {
+      const text = Object.values(r.values || {}).filter(v => typeof v === 'string' || typeof v === 'number').join(' ').toLowerCase();
+      if (!text.includes(t)) continue;
+      out.push({ title: titleOf(r, e), where: `${m.name} · ${e.name}`, href: `#made?m=${encodeURIComponent(m.key)}&e=${encodeURIComponent(e.key)}&r=${encodeURIComponent(r.id)}` });
+      if (out.length >= 40) return out;
+    }
+    return out;
+  }
+  window.BLMade = { page, after, launcher, title, find, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

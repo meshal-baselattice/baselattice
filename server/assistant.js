@@ -985,10 +985,11 @@ async function chatFor(id, asked, page) {
 /* The chat a Rodo request went to (B70), for the page; nothing for a request made before chats. */
 const chatOf = job => (job?.request && job.request.chat !== undefined ? { chat: job.request.chat } : {});
 async function chatsView(id) {
-  const [chats, legacy] = await Promise.all([store.assistantChats(id), store.chatMessages(id, '', 1)]);
+  const [chats, legacy] = await Promise.all([store.assistantChats(id), store.chatMessages(id, '')]);
   const list = chats.map(c => ({ id: c.id, title: c.title || 'New chat', at: c.created_at, ...(c.page?.label && { page: c.page.label }) }));
-  // Messages from before chats existed read as one earlier chat.
-  return legacy.length ? [...list, { id: '', title: 'Earlier chat', at: null }] : list;
+  // Messages from before chats existed read as one earlier chat, once the owner wrote in it: Rodo's first welcome
+  // alone is no chat to list (it opens as a new chat), so a new workspace's Recents start empty (24 Dec 2026).
+  return legacy.some(m => m.role === 'user') ? [...list, { id: '', title: 'Earlier chat', at: null }] : list;
 }
 
 export function installAssistantRoutes({ app, wrap, needPilot, limited }) {

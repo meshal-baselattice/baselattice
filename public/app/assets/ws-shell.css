@@ -1,0 +1,106 @@
+/* The workspace laid out like ChatGPT (24 Dec 2026, "make the workspace UI like this"). Loaded last on pilot.html.
+   On a computer, the side menu has the business, search and close at the top; New chat, Rodo (his messages, with
+   their count), Connectors (connectors.js), Modules and Reports; the chats under Recents; and who is signed in at the bottom.
+   Rodo's home is a greeting by first name, the message box under it and a few rows to start from. Phones keep
+   their tabs at the bottom; the greeting and the rows are the same there, with the message box at the bottom.
+   Colours are the theme's own variables only, so the light and dark looks both work (and tools/make-light-css.mjs
+   has nothing here to turn round). */
+.ws { --side-hover: color-mix(in srgb, var(--ink) 6%, transparent); --side-on: color-mix(in srgb, var(--ink) 9%, transparent); }
+
+/* ---------- the side menu (computers) ---------- */
+.ws .ws-side-btn { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--mute); cursor: pointer; }
+.ws .ws-side-btn:hover { background: var(--side-hover); color: var(--ink); }
+.ws .ws-top-side { display: none; }
+@media (min-width: 900px) {
+  .ws .ws-app { grid-template-columns: 260px minmax(0, 1fr); }
+  .ws .ws-app.side-closed { grid-template-columns: minmax(0, 1fr); }
+  .ws .ws-app.side-closed .ws-side { display: none; }
+  .ws .ws-app.side-closed .ws-top-side { display: inline-flex; gap: 2px; margin-left: -8px; }
+
+  .ws .ws-side { padding: 8px 8px 10px; background: color-mix(in srgb, var(--panel2) 55%, transparent); border-right: 1px solid var(--lg-line); }
+  .ws .ws-side-head { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-bottom: 8px; }
+  .ws .ws-side-head .ws-brand { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 10px; color: var(--ink); text-decoration: none; }
+  .ws .ws-side-head .ws-brand:hover { background: var(--side-hover); }
+  .ws .ws-side-head .ws-brand strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 600; }
+  .ws .ws-side-head .ws-brand .ws-initials { width: 28px; height: 28px; flex: none; border-radius: 8px; font-size: var(--t-xs); }
+  /* A logo is the business's name: it keeps its own shape, and the written name is left for screen readers. */
+  .ws .ws-side-head .ws-brand img.ws-logo-img { height: 28px; max-width: 150px; }
+  .ws .ws-side-head .ws-brand:has(img.ws-logo-img) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .ws .ws-side .ws-nav { flex: none; gap: 1px; overflow: visible; }
+  .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-size: var(--t-ui); font-weight: 400; text-align: left; text-decoration: none; cursor: pointer; }
+  .ws .ws-side .ws-nav > a svg, .ws .ws-side .ws-nav-item > svg { width: 18px; height: 18px; flex: none; color: var(--ink); opacity: .8; }
+  .ws .ws-side .ws-nav > a:hover, .ws .ws-side .ws-nav-item:hover { background: var(--side-hover); color: var(--ink); }
+  .ws .ws-side .ws-nav > a.on, .ws .ws-side .ws-nav > a[aria-current="page"], .ws .ws-side .ws-nav-item.on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 500; }
+  .ws .ws-side .ws-nav > a.on svg { color: var(--ink); }
+  .ws .ws-side .ws-nav .rodo { margin: -2px 0; flex: none; }
+  .ws .ws-side-rodo .ws-bell-n { position: static; margin-left: auto; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 600; line-height: 1; background: #a3245a; color: #fff; }
+  .ws .ws-side-rodo .ws-bell-n[hidden] { display: none; }
+
+  /* Recents: the chats, the one part of the menu that scrolls. */
+  .ws .ws-side-sec { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 20px; }
+  .ws .ws-side-h { margin: 0; padding: 0 10px 6px; font-size: var(--t-sm); font-weight: 500; color: var(--faint); }
+  .ws .ws-side-sec:has(.ws-side-chats:empty) { visibility: hidden; }
+  .ws .ws-side-chats { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+  .ws .ws-side-chats button { flex: none; min-height: 36px; padding: 7px 10px; border-radius: 10px; color: var(--ink); font-size: var(--t-ui); }
+  .ws .ws-side-chats button:hover { background: var(--side-hover); color: var(--ink); }
+  .ws .ws-side-chats .on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 400; }
+
+  /* Who is signed in, with Settings and Sign out above it. */
+  .ws .ws-side-foot { position: relative; margin-top: auto; padding: 8px 0 0; border-top: 0; gap: 0; }
+  .ws .ws-me { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .ws .ws-me:hover, .ws .ws-me[aria-expanded="true"], .ws .ws-side-foot:has(.ws-me-menu a.on) .ws-me { background: var(--side-hover); }
+  .ws .ws-me-av { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: var(--t-xs); font-weight: 600; letter-spacing: .02em; }
+  .ws .ws-me-t { display: grid; min-width: 0; line-height: 1.25; }
+  .ws .ws-me-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 500; }
+  .ws .ws-me-t small { font-size: var(--t-xs); color: var(--faint); }
+  .ws .ws-me-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; display: grid; gap: 2px; padding: 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px rgba(0,0,0,.28), 0 2px 6px -2px rgba(0,0,0,.08); }
+  .ws .ws-me-menu[hidden] { display: none; }
+  .ws .ws-me-menu > a, .ws .ws-me-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; text-decoration: none; cursor: pointer; }
+  .ws .ws-me-menu > a:hover, .ws .ws-me-menu > button:hover { background: var(--side-hover); }
+  .ws .ws-me-menu svg { width: 18px; height: 18px; flex: none; opacity: .8; }
+
+  /* The message bar along the bottom (and the teammate's update box) starts where the side menu ends. */
+  .ws .ws-chatbar, .ws .nw-dock { left: 260px; }
+  .ws .ws-app.side-closed .ws-chatbar, .ws .ws-app.side-closed .nw-dock { left: 0; }
+
+  /* The top bar: Rodo's messages are in the side menu, so the top bar's Messages button shows only while the menu
+     is closed; search opens from the side menu. */
+  .ws .ws-app:not(.side-closed) .ws-top .ws-rodo-msgs { display: none; }
+  .ws .ws-app.searching .ws-search, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) { display: flex !important; }
+}
+
+/* ---------- Rodo's home: a greeting, the message box, rows to start from ---------- */
+.ws .rodo-dock .rd-start .rd-hello { text-align: center; }
+.ws .rodo-dock .rd-start .rd-greet { margin: 0; font-size: var(--t-display); line-height: 1.2; font-weight: 500; letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.ws .rodo-dock .rd-start .rd-greet-sub { display: grid; gap: 4px; max-width: 560px; margin: 10px auto 0; }
+.ws .rodo-dock .rd-start .rd-greet-sub p { margin: 0; font-size: var(--t-ui); line-height: 1.5; color: var(--mute); }
+.ws .rodo-dock .rd-start .rd-suggest { display: grid; margin: 0; padding: 0; list-style: none; }
+.ws .rodo-dock .rd-start .rd-suggest li + li .rd-sg { border-top: 1px solid var(--line); }
+.ws .rodo-dock .rd-start .rd-sg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; cursor: pointer; }
+.ws .rodo-dock .rd-start .rd-sg:hover:not(:disabled) { background: var(--side-hover); border-radius: 12px; }
+.ws .rodo-dock .rd-start .rd-suggest li:hover + li .rd-sg, .ws .rodo-dock .rd-start .rd-suggest li:has(+ li:hover) .rd-sg { border-color: transparent; }
+.ws .rodo-dock .rd-start .rd-sg svg { flex: none; color: var(--mute); }
+.ws .rodo-dock .rd-start .rd-sg:disabled { opacity: .5; cursor: default; }
+.ws .rodo-dock .rd-start .rd-privacy { margin: 0; }
+@media (min-width: 900px) {
+  .ws .rodo-dock .rd-start { gap: 0; max-width: 768px; margin: 0 auto; padding: 0 0 8vh; }
+  .ws .rodo-dock .rd-start .rd-bar { display: none; }
+  .ws .rodo-dock .rd-start .rd-hello { margin-top: auto; padding: 0 12px 28px; }
+  .ws .rodo-dock .rd-start .ws-ai-foot { position: static; padding: 0; background: none; }
+  .ws .rodo-dock .rd-start .rd-suggest { margin: 18px 8px 0; }
+  .ws .rodo-dock .rd-start .rd-privacy { margin: 18px 0 auto; }
+  .ws .rodo-dock .rd-start .ws-ai-recovery { margin-top: 14px; }
+}
+@media (max-width: 899px) {
+  .ws .rodo-dock .rd-start { gap: 0; }
+  .ws .rodo-dock .rd-start .rd-hello { order: 1; margin-top: auto; padding: 0 4px 16px; }
+  .ws .rodo-dock .rd-start .rd-suggest { order: 2; }
+  .ws .rodo-dock .rd-start .ws-ai-recovery { order: 3; margin-top: 12px; }
+  .ws .rodo-dock .rd-start .rd-privacy { order: 4; margin: 14px 0 auto; }
+  .ws .rodo-dock .rd-start .ws-ai-foot { order: 5; }
+}
+
+/* Search results: a record of one of Rodo's modules is a link, laid out as the other results. */
+.ws .ws-results a { width: 100%; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 2px; color: inherit; text-align: left; text-decoration: none; }
+.ws .ws-results a:hover .t { text-decoration: underline; }

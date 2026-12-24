@@ -12,6 +12,7 @@
   const slug = (location.pathname.match(/^\/pilot\/([a-z0-9-]{3,44})\/?$/) || [])[1] || '';
   let gateMode = 'password';
   let pilot = null;
+  let person = null; // who is signed in (the owner or a teammate), for the workspace's greeting and account row
   let draftOwnerId = null;
   let saving = false;
   let toastTimer;
@@ -58,7 +59,7 @@
     $('pilot-logout').hidden=true; $('pilot-ws-back').hidden=true;
     view.setAttribute('aria-busy','false');
     window.BLWorkspace.start({
-      pilot, mount: view, toast,
+      pilot, person, mount: view, toast,
       adopt: next => { adoptPilot(next); },
       reload: () => loadPilot(),
       signedOut: () => { leaveWorkspace(); showGate({error:'Your sign-in session has ended. Ask for a new sign-in link to return to your workspace.'}); },
@@ -212,7 +213,7 @@
     view.setAttribute('aria-busy','true');
     try {
       const data=await api('/api/pilot');
-      adoptPilot(data.pilot);
+      adoptPilot(data.pilot); person=data.person||null;
       if(window.BLWorkspace && !legacyMode){ startWorkspace(); return; }
       render();
       $('pilot-logout').hidden=false;
