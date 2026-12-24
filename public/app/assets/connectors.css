@@ -1,0 +1,80 @@
+/* Connectors (SPEC 5h): WhatsApp, Instagram and more, linked to Rodo's modules. Mobile first; columns from 720px. */
+.cn { display: flex; flex-direction: column; gap: 20px; max-width: 920px; }
+.cn .ws-lede { margin: 0 !important; }
+.cn h2 { margin: 0; font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+.cn h3 { margin: 0; font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+.cn-grid, .cn-more-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 720px) { .cn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cn-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cn-card, .cn-more-card, .cn-panel { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cn-card { text-decoration: none; color: var(--ink); }
+.cn-card:hover { border-color: var(--faint); }
+.cn-card-top, .cn-head-row, .cn-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cn-head-row { justify-content: flex-start; }
+.cn-head-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cn-icon { width: 42px; height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+.cn-icon.whatsapp { background: var(--good-soft); color: var(--good); }
+.cn-icon.small { width: 30px; height: 30px; border-radius: 9px; }
+.cn-icon.small svg { width: 18px; height: 18px; }
+.cn-name { font-size: var(--t-body); font-weight: 600; }
+.cn-about { font-size: var(--t-sm); color: var(--mute); line-height: 1.45; }
+.cn-open { font-size: var(--t-sm); color: var(--accent); font-weight: 500; }
+.cn-chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: var(--t-xs); font-weight: 600; background: var(--panel2); color: var(--mute); border: 1px solid var(--line2); white-space: nowrap; }
+.cn-chip.good { background: var(--good-soft); color: var(--good); border-color: transparent; }
+.cn-chip.wait { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.cn-more { display: flex; flex-direction: column; gap: 12px; }
+.cn-more-card .ws-btn { align-self: flex-start; }
+.cn-asked { font-size: var(--t-sm); color: var(--good); }
+.cn-note { margin: 0; font-size: var(--t-sm); color: var(--mute); line-height: 1.45; }
+.cn-head { display: flex; flex-direction: column; gap: 12px; }
+.cn-back { font-size: var(--t-sm); color: var(--mute); text-decoration: none; }
+.cn-connect { display: flex; gap: 8px; flex-wrap: wrap; }
+.cn-connect label { flex: 1 1 200px; }
+.cn-connect input, .cn-field select, .cn-field input, .cn-hours input { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--t-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
+.cn-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cn-step { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); text-decoration: none; font-size: var(--t-sm); font-weight: 500; min-height: 44px; box-sizing: border-box; }
+.cn-step.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.cn-num { width: 24px; height: 24px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); color: var(--ink); font-size: var(--t-xs); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cn-step.on .cn-num { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+@media (max-width: 520px) { .cn-step { flex-direction: column; align-items: flex-start; gap: 4px; } }
+.cn-rows { display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 12px; }
+.cn-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line2); cursor: pointer; }
+.cn-row:last-child { border-bottom: 0; }
+.cn-row input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.cn-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cn-row-text span { font-size: var(--t-sm); color: var(--mute); }
+.cn-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cn-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.cn-pill { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--t-sm); text-decoration: none; cursor: pointer; min-height: 36px; box-sizing: border-box; }
+.cn-pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+.cn-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sm); font-weight: 600; }
+.cn-switch input { width: 20px; height: 20px; accent-color: var(--good); }
+.cn-label { margin: 4px 0 0; font-size: var(--t-sm); font-weight: 600; color: var(--mute); }
+.cn-box { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; background: var(--bg); font: inherit; font-size: var(--t-ui); color: var(--ink); width: 100%; box-sizing: border-box; resize: vertical; }
+.cn textarea.cn-box, .cn input.cn-box { display: block; min-height: 64px; background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font-size: var(--t-ui); box-shadow: none; }
+.cn-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cn-flow-step { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
+.cn-flow-step > .cn-num { margin-top: 8px; background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.cn-flow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cn-flow-line { display: flex; gap: 6px; flex-wrap: wrap; }
+.cn-field { flex: 0 1 auto; min-width: 140px; }
+.cn-field.grow { flex: 1 1 200px; }
+.cn-remove { margin-top: 10px; }
+.cn-modes { border: 0; margin: 0; padding: 3px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--panel2); border-radius: 12px; }
+.cn-modes legend { font-size: var(--t-sm); color: var(--mute); padding: 0 0 6px; }
+.cn-modes label { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 10px; font-size: var(--t-sm); cursor: pointer; text-align: center; padding: 0 6px; }
+.cn-modes label.on { background: var(--panel); box-shadow: 0 1px 4px rgba(0,0,0,.1); font-weight: 600; }
+.cn-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cn-modes label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cn-hours { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--t-sm); color: var(--mute); }
+.cn-hours label { display: flex; align-items: center; gap: 6px; }
+.cn-hours input { width: auto; }
+.cn-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: var(--t-sm); color: var(--mute); }
+.cn-add { border: 1px solid var(--line2); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 4px 9px; font: inherit; font-size: var(--t-sm); cursor: pointer; min-height: 32px; }
+.cn-preview { background: var(--panel2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.cn-preview .cn-label { margin: 0; }
+.cn-bubble { margin: 0; align-self: flex-end; max-width: 88%; background: var(--good-soft); color: var(--ink); border-radius: 14px; padding: 9px 12px; font-size: var(--t-ui); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The side menu (24 Dec 2026, as in ChatGPT): New chat on top, Recents under the places. */
+.ws-side-new { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin: 0 0 6px; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; cursor: pointer; }
+.ws-side-new:hover, .ws-side-new.on { background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.05); }
+.ws-side-recents { margin: 18px 0 4px; padding: 0 12px; font-size: var(--t-xs); font-weight: 600; color: var(--mute); }
+.ws-side-chats.recents { margin: 0; padding-left: 0; border-left: 0; max-height: none; flex: 0 1 auto; min-height: 0; align-content: start; overflow-y: auto; }

@@ -97,6 +97,8 @@
     ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+    // SPEC 5h (24 Dec 2026): where customers reach the business (WhatsApp, Instagram), linked to Rodo's modules. Owner only.
+    ['connectors', 'Connectors', 'M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5'],
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
     // SPEC 7a (B106, B108): a new workspace's reports on Rodo's modules, after Modules (sideOn); older workspaces keep theirs under Modules.
     ['reports', 'Reports', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
@@ -151,7 +153,7 @@
   // reports: in a new workspace every role reads the reports of the modules it uses (staff.js REPORTS; SPEC 7a).
   const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (page === 'reports' && coreOnly()) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = [...SIDE.map(([key, label]) => [key, label]), ['settings', 'Settings']];
-  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : r === 'reports' && coreOnly() ? 'reports' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : r === 'reports' && coreOnly() ? 'reports' : r === 'connectors' ? 'connectors' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => coreOnly() ? !CORE_HIDDEN.has(n[0]) : !n[3] || on.has(n[3])); };
@@ -331,7 +333,9 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules' || (k === 'reports' && coreOnly())) : SIDE.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>${k === 'rodo' && !staff() ? '<div class="ws-side-chats" id="ws-side-chats"></div>' : ''}`).join('')}</nav>
+        ${staff() ? '' : `<button type="button" class="ws-side-new" id="ws-side-new" data-ai="chat-new">${icon('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z')}<span>New chat</span></button>`}
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules' || (k === 'reports' && coreOnly())) : SIDE.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>`).join('')}</nav>
+        ${staff() ? '' : '<p class="ws-side-recents" id="ws-side-recents" hidden>Recents</p><div class="ws-side-chats recents" id="ws-side-chats"></div>'}
         <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
       </aside>
       <div class="ws-body">
@@ -358,7 +362,7 @@
     if (!staff()) window.BLMade?.use?.(madeApi());
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', connectors: 'Connectors', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -1058,6 +1062,10 @@
   PAGES.reports = () => coreOnly() ? (window.BLReports ? BLReports.page(reportsApi()) : lede('This page could not load. Reload the page.')) : window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
   PAGES.expenses = () => window.BLInsights ? BLInsights.expenses(insightsApi()) : insightsMissing;
   after.dashboard = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+  // SPEC 5h: Connectors (connectors.js), the owner's only.
+  const connectorsApi = () => ({ call, draw, toast: m => ctx.toast(m), business: () => S?.profile?.companyName || '' });
+  PAGES.connectors = () => (window.BLConnectors ? BLConnectors.page(connectorsApi()) : lede('This page could not load. Reload the page.'));
+  after.connectors = main => window.BLConnectors?.after(main, connectorsApi());
   after.reports = main => (coreOnly() ? window.BLReports?.after(main, reportsApi()) : window.BLInsights?.after(main, insightsApi()));
 
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
@@ -1918,7 +1926,7 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
-    window.BLMade?.reset(); window.BLDelivery?.reset(); window.BLReports?.reset();
+    window.BLMade?.reset(); window.BLDelivery?.reset(); window.BLReports?.reset(); window.BLConnectors?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {

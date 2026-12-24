@@ -460,14 +460,18 @@
         ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
-  /* The chats in the side menu, under Rodo, as in ChatGPT: New chat, then each chat (23 Dec 2026). */
+  /* The side menu as in ChatGPT (24 Dec 2026): New chat on top, then the places, then Recents: each chat. */
   function sideChats() {
     const box = api?.app?.querySelector('#ws-side-chats');
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
     const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
     // The empty page is a new chat, so "New chat" is the one marked (case 02, row 58).
-    const html = `<button type="button" class="ws-sc-new${onRodo && freshChat() ? ' on' : ''}" data-ai="chat-new"${onRodo && freshChat() ? ' aria-current="page"' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    const fresh = onRodo && freshChat(), top = api.app.querySelector('#ws-side-new');
+    if (top) { top.classList.toggle('on', fresh); fresh ? top.setAttribute('aria-current', 'page') : top.removeAttribute('aria-current'); }
+    const recents = api.app.querySelector('#ws-side-recents');
+    if (recents) recents.hidden = !(st.chats || []).length;
+    const html = `${top ? '' : `<button type="button" class="ws-sc-new${fresh ? ' on' : ''}" data-ai="chat-new"${fresh ? ' aria-current="page"' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>`}${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
     if (box.innerHTML !== html) box.innerHTML = html;
   }
   // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.
