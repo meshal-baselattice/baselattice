@@ -591,7 +591,7 @@ function renderInterview() {
             <input type="file" id="attach-file" accept=".txt,.csv,.tsv,.md,text/plain,text/csv" hidden>
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
-            ${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
+            ${canVoice && Voice.langChip ? Voice.langChip() : ''}${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
             <div class="rec" id="rec" hidden><span class="rec-dot" aria-hidden="true"></span><span class="rec-time" id="rec-time">0:00</span><span class="rec-text" id="rec-text" aria-live="polite">Listening…</span><button class="rec-cancel" id="rec-cancel" type="button">‹ Slide to cancel</button></div>
             <span class="rec-lock" id="rec-lock" aria-hidden="true">${LOCK_OPEN}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span>` : ''}
           </div>
@@ -894,13 +894,13 @@ function bindHold(btn) {
     const r = { t0: Date.now(), final: '', interim: '', ended: null, timer: 0 };
     const ok = Voice.listen({
       silenceMs: 0,
-      onText: (f, i) => { r.final = f; r.interim = i; const t = `${f} ${i}`.trim(); recText.textContent = !t ? 'Listening…' : t.length > 42 ? `…${t.slice(-42)}` : t; },
+      onText: (f, i) => { r.final = f; r.interim = i; const t = `${f} ${i}`.trim(); recText.textContent = !t ? Voice.listeningText() : t.length > 42 ? `…${t.slice(-42)}` : t; },
       onEnd: f => { if (f) r.final = f; r.ended?.(); },
       onError: code => { if (cur === r) cur = null; clearInterval(r.timer); show(false); stopRec(r, false); setLine();
         if (code === 'audio-capture' && r.rec) { try { localStorage.setItem('bl-vn-off', '1'); } catch { /* private mode */ } showErr('Please hold the mic and try again.'); return; } if (code !== 'aborted') showErr(code === 'not-allowed' || code === 'service-not-allowed' ? `Allow the microphone for this site to talk${Voice.iosOther ? ', or open this page in Safari' : ''}. You can also type your message.` : 'The microphone stopped. Try again, or type your message.'); },
     });
     if (!ok) { showErr('Voice is not available in this browser. Please type your message.'); return false; }
-    cur = r; r.timer = setInterval(tick, 250); tick(); recText.textContent = 'Listening…'; show(true); setLine('listening…');
+    cur = r; r.timer = setInterval(tick, 250); tick(); recText.textContent = Voice.listeningText(); show(true); setLine('listening…');
     startRec(r);
     window.blLog?.('voice_hold');
     return true;
@@ -1625,7 +1625,7 @@ function renderFramework() {
         <label class="vh" for="dk-say">Message ${Voice.NAME}</label>
         <textarea id="dk-say" rows="1" maxlength="600" placeholder="${c.kind === 'final' ? `Anything else to change?` : `Or type what to change`}">${esc(draft)}</textarea>
         <button class="rz-btn rz-go dk-send" type="submit" aria-label="Send" ${draft.trim() || !canTalk ? '' : 'hidden'}>${Voice.ICONS.SEND}</button>
-        ${canTalk ? `<button class="rz-btn rz-go rz-hold dk-mic" id="dk-mic" type="button" aria-label="Hold to talk, release to send" ${draft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>` : ''}
+        ${canTalk && Voice.langChip ? Voice.langChip() : ''}${canTalk ? `<button class="rz-btn rz-go rz-hold dk-mic" id="dk-mic" type="button" aria-label="Hold to talk, release to send" ${draft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>` : ''}
         <div class="rec dk-rec" id="dk-rec" hidden><span class="rec-dot" aria-hidden="true"></span><span class="rec-text" id="dk-rec-text" aria-live="polite">Listening…</span></div>
       </form>`;
     const showSheet = sheet && sheetOpen && !thinking;
@@ -1686,11 +1686,11 @@ function renderFramework() {
       e.preventDefault(); if (r) { stop(true); return; }
       const x = { final: '', interim: '', end: null, t0: Date.now() };
       const ok = Voice.listen({ silenceMs: 0,
-        onText: (fin, int) => { x.final = fin; x.interim = int; const t = `${fin} ${int}`.trim(); recText.textContent = t ? (t.length > 40 ? `…${t.slice(-40)}` : t) : 'Listening…'; },
+        onText: (fin, int) => { x.final = fin; x.interim = int; const t = `${fin} ${int}`.trim(); recText.textContent = t ? (t.length > 40 ? `…${t.slice(-40)}` : t) : Voice.listeningText(); },
         onEnd: fin => { if (fin) x.final = fin; x.end?.(); },
         onError: code => { r = null; show(false); if (code !== 'aborted') showErr('The microphone stopped. Try again, or type your change.'); } });
       if (!ok) { showErr('Voice is not available in this browser. Please type your change.'); return; }
-      r = x; show(true); recText.textContent = 'Listening…';
+      r = x; show(true); recText.textContent = Voice.listeningText();
       try { mic.setPointerCapture(e.pointerId); } catch { /* not supported */ }
     });
     mic.addEventListener('pointerup', () => { if (r && Date.now() - r.t0 > 350) stop(true); });

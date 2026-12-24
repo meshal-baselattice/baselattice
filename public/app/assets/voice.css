@@ -134,3 +134,12 @@ html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .
 .rodo-portrait.rodo-round img{left:6%;top:6%;width:88%;height:88%;transform-origin:50% 50%}
 .rodo-round[data-state=thinking] img,.rodo-round[data-state=speaking] img,.rodo-round[data-state=listening] img{animation:v-spin 9s linear infinite}
 @media (prefers-reduced-motion:reduce){.rodo-round img{animation:none!important}}
+
+/* The microphone's language, beside every microphone: the short name, and the picker over it (Hanan, 24 Dec 2026). */
+.v-lang{position:relative;width:auto;min-width:40px;gap:4px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:600;letter-spacing:.02em}
+.rz-btn.v-lang{width:auto!important;min-width:44px;flex:0 0 auto}
+.v-lang svg{flex:0 0 15px}
+.v-lang:hover{background:rgba(127,127,127,.12)}
+.v-lang select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;appearance:none;-webkit-appearance:none;border:0}
+.v-lang:focus-within{outline:2px solid currentColor;outline-offset:-2px}
+.rz.recording .v-lang{display:none}

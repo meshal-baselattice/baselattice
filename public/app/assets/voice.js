@@ -65,6 +65,28 @@
   const LKEY = 'bl-voice-lang';
   const getLang = () => { try { const v = localStorage.getItem(LKEY); return LANGS.some(l => l.id === v) ? v : 'auto'; } catch { return 'auto'; } };
   const lang = () => { const v = getLang(); return v === 'auto' ? (navigator.language || 'en-GB') : v; };
+  /* The language the microphone listens in (Hanan, 23 Dec 2026). Speech recognition hears one language: on Auto
+     it is the device's (English on most phones in India), so Malayalam came back as English words that made no
+     sense and Rodo answered those. A small chip beside every microphone shows and changes it (the same setting
+     as the voice screen's picker, remembered on this device). */
+  const heardAs = () => { const b = lang().toLowerCase().split('-')[0]; return LANGS.find(l => l.id !== 'auto' && l.id.toLowerCase().startsWith(b)) || null; };
+  const NAMES_EN = { 'en-GB': 'English', 'ar-AE': 'Arabic', 'ml-IN': 'Malayalam' };
+  const listeningText = () => { const h = heardAs(); return h ? `Listening in ${NAMES_EN[h.id]}…` : 'Listening…'; };
+  const CHIP = { 'en-GB': 'EN', 'ar-AE': 'AR', 'ml-IN': 'ML' }; // Latin letters: the site's font has no Malayalam or Arabic, so their letters showed tiny
+  const chipShort = () => CHIP[heardAs()?.id] || 'Auto';
+  const chipTitle = () => `Voice language: ${heardAs() ? NAMES_EN[heardAs().id] : 'your device’s'}${getLang() === 'auto' ? ' (Auto)' : ''}. Tap to change.`;
+  function langChip() {
+    if (!canListen) return '';
+    const h = heardAs();
+    return `<label class="rz-btn v-lang" title="${chipTitle()}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span aria-hidden="true">${chipShort()}</span><select data-voice-lang aria-label="Voice language">${LANGS.map(l => `<option value="${l.id}"${l.id === getLang() ? ' selected' : ''}>${l.id === 'auto' ? `Auto${getLang() === 'auto' && h ? ` (${h.label})` : ''}` : l.label}</option>`).join('')}</select></label>`;
+  }
+  // One listener for every chip; a recording that is on keeps its language, the next one uses the new one.
+  document.addEventListener('change', e => {
+    if (!e.target.matches?.('[data-voice-lang]')) return;
+    setLang(e.target.value);
+    document.querySelectorAll('[data-voice-lang]').forEach(s => { s.value = getLang(); const c = s.closest('.v-lang'); if (c) { c.title = chipTitle(); c.querySelector('span').textContent = chipShort(); } });
+    document.querySelectorAll('[data-rv=lang]').forEach(s => { s.value = getLang(); });
+  });
   let rec = null;
   /* Rodo's voice (speech output) can be muted on its own, separate from the microphone.
      Remembered on this device. Muting stops current speech at once; replies stay as text. */
@@ -361,6 +383,7 @@
     // Changing the language restarts listening in the new language.
     $('[data-rv=lang]')?.addEventListener('change', e => {
       setLang(e.target.value);
+      document.querySelectorAll('[data-voice-lang]').forEach(s => { s.value = getLang(); const c = s.closest('.v-lang'); if (c) { c.title = chipTitle(); c.querySelector('span').textContent = chipShort(); } });
       const wasListening = state === 'listening';
       clearEnd(); abort(); hush(); heard = ''; interim = '';
       if (wasListening || (!muted && state !== 'thinking')) { restarts = 0; hear(); } else { state = 'idle'; paint(); }
@@ -388,5 +411,5 @@
     return { close };
   }
 
-  window.Voice = { HEARD_NOTHING, iosOther, tapToTalk, NAME, ROLES, getRoleMeta, avatar, portrait, isVoiceMuted, setVoiceMuted, onSpeaking, isSpeaking: () => speakingNow, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, PRIVACY, ICONS: { SPARK, SPEAKER_ON, SPEAKER_OFF, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
+  window.Voice = { HEARD_NOTHING, iosOther, tapToTalk, NAME, ROLES, getRoleMeta, avatar, portrait, isVoiceMuted, setVoiceMuted, onSpeaking, isSpeaking: () => speakingNow, setState, canListen, canSpeak, listen, stop, abort, speak, hush, conversation, unlock, LANGS, getLang, setLang, langChip, listeningText, PRIVACY, ICONS: { SPARK, SPEAKER_ON, SPEAKER_OFF, MIC, TALK, ATTACH, KEYBOARD, CLOSE, SEND, MIC_OFF } };
 })();
