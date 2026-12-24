@@ -220,3 +220,77 @@ test('a teammate in the iPhone app (bl_m) adds and changes module records, and r
   assert.equal((await m('/api/ws/made/design', {})).status, 403);
   ok(await m('/api/pilot/member'));
 });
+
+test('case 02 (SPEC 5, 5f): totals of linked records, owner-only figures, the owner’s approval over a limit, and alerts', async () => {
+  const { p, id, ali } = await business();
+  const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  const { designSpec } = await import('../server/made.js');
+  const F = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', number_format: '', number_reset: 'period', fill_from: '', formula: '', columns: [], rows_from: '', book: '', rollup: null, owner_only: false, ...extra });
+  const E = (key, name, fields, extra = {}) => ({ key, base: 'other', role: 'other', name, plural: `${name}s`, intro: '', empty: '', add: `Add ${name}`, title: 'name', fields: JSON.stringify(fields),
+    period: { on: false }, due: { on: false }, document: { on: false }, tiles: [], contact: '[]', copy_to: '', open: 'sheet', steps: '', alerts: '[]', owner_only: false, ...extra });
+  const design = designSpec({ intro: '', modules: [
+    { key: 'projects', name: 'Projects', purpose: '', icon: 'box', why: '', level_hint: 1, needs: [], books: '[]', rules: '[]', entities: [E('project', 'Project', [
+      F('name', 'Project name', 'text', { required: true }),
+      F('contract', 'Contract value AED', 'money', { owner_only: true }),
+      F('budget', 'Budget AED', 'money'),
+      F('spent', 'Spent on purchases AED', 'money', { rollup: { from: 'purchases.purchase', via: 'project', op: 'sum', field: 'total', where: { field: 'status', op: 'is_not', value: 'Rejected' } } }),
+      F('left', 'Budget left AED', 'money', { formula: 'budget - spent' }),
+      F('profit', 'Profit so far AED', 'money', { formula: 'contract - spent' }),
+    ], { alerts: JSON.stringify([{ title: 'Over budget', level: 'bad', when: [{ field: 'left', op: '<', value: 0 }] }]) })] },
+    { key: 'purchases', name: 'Purchases', purpose: '', icon: 'box', why: '', level_hint: 1, needs: [], books: '[]', rules: '[]', entities: [E('purchase', 'Purchase', [
+      F('name', 'What', 'text', { required: true }),
+      F('project', 'Project', 'ref', { ref: 'projects.project' }),
+      F('total', 'Total AED', 'money'),
+      F('status', 'Status', 'select', { options: ['Waiting approval', 'Approved', 'Rejected'] }),
+    ], { steps: JSON.stringify({ field: 'status', owner_only: ['Approved', 'Rejected'], start: 'Waiting approval', when: { field: 'total', op: '>', value: 2000 } }),
+      alerts: JSON.stringify([{ title: 'Waiting for your OK', level: 'warn', when: [{ field: 'status', op: 'is', value: 'Waiting approval' }] }]) })] },
+  ], cannot: [] });
+  const spent = design.modules[0].entities[0].fields.find(f => f.key === 'spent');
+  assert.equal(spent.rollup?.from, 'purchases.purchase', 'the rollup is kept');
+  assert.ok(design.modules[1].entities[0].steps, 'the steps are kept');
+  for (const m of design.modules) await store.wsCreate(id, { type: 'made_module', key: m.key, version: 1, status: 'ACTIVE', spec: m, data: { mode: 'fresh', status: 'fresh' }, history: [] });
+
+  const project = ok(await p('/api/ws/made/r', { app: 'projects', entity: 'project', values: { name: 'Dubai Hills', contract: 85000, budget: 5000, spent: 999999 } })).record;
+  assert.equal(project.values.spent ?? null, null, 'a rollup sent in is never stored');
+  const { s } = await joinAs(p, ali, 'sales', 'ali.case02@example.com');
+
+  // A teammate: a small purchase may be approved; one over the limit starts waiting and cannot be approved by them.
+  const small = ok(await s('/api/ws/made/r', { app: 'purchases', entity: 'purchase', values: { name: 'Hoses', project: project.id, total: 500, status: 'Approved' } })).record;
+  assert.equal(small.values.status, 'Approved');
+  const refused = await s('/api/ws/made/r', { app: 'purchases', entity: 'purchase', values: { name: 'Palms', project: project.id, total: 3500, status: 'Approved' } });
+  assert.notEqual(refused.status, 200);
+  assert.match(refused.body.error, /Only the owner can set Status to Approved/);
+  const big = ok(await s('/api/ws/made/r', { app: 'purchases', entity: 'purchase', values: { name: 'Palms', project: project.id, total: 3500 } })).record;
+  assert.equal(big.values.status, 'Waiting approval', 'it starts waiting');
+  assert.notEqual((await s(`/api/ws/made/r/${big.id}`, { values: { status: 'Approved' }, revision: big.revision })).status, 200, 'and the teammate cannot approve it');
+  const raised = await s(`/api/ws/made/r/${small.id}`, { values: { total: 4000 }, revision: small.revision });
+  assert.notEqual(raised.status, 200, 'raising an approved small purchase over the limit is refused too');
+  const approved = ok(await p(`/api/ws/made/r/${big.id}`, { values: { status: 'Approved' }, revision: big.revision })).record;
+  assert.equal(approved.values.status, 'Approved', 'the owner approves');
+  assert.ok(ok(await p(`/api/ws/made/r/${big.id}/story`)).story.items.some(i => i.text === 'Approved · set by Owner'), 'the story keeps the step');
+
+  // The owner sees the purchases added up into the project, and its formulas worked out with them.
+  const mine = ok(await p('/api/ws/made')).records.find(r => r.id === project.id);
+  assert.equal(mine.values.spent, 4000);
+  assert.equal(mine.values.left, 1000);
+  assert.equal(mine.values.profit, 81000);
+  ok(await p('/api/ws/made/r', { app: 'purchases', entity: 'purchase', values: { name: 'Soil', project: project.id, total: 1500, status: 'Approved' } }));
+  assert.equal(ok(await p('/api/ws/made')).records.find(r => r.id === project.id).values.left, -500);
+
+  // The teammate never gets the contract value or what is worked out from it, and their save keeps it.
+  const theirs = ok(await s('/api/ws/made'));
+  const pspec = theirs.modules.find(m => m.key === 'projects').spec.entities[0];
+  assert.ok(!pspec.fields.some(f => ['contract', 'profit'].includes(f.key)), 'not in their spec');
+  const prow = theirs.records.find(r => r.id === project.id);
+  assert.ok(!('contract' in prow.values) && !('profit' in prow.values), 'not in their records');
+  assert.equal(prow.values.spent, 5500, 'the totals they may see are there');
+  ok(await s(`/api/ws/made/r/${project.id}`, { values: { name: 'Dubai Hills Villa', contract: 1 }, revision: project.revision }));
+  assert.equal((await store.wsGet(id, 'made', project.id)).values.contract, 85000, 'a teammate’s save never changes it');
+
+  // The owner's Messages lead with the alerts on their lists.
+  const { loadRodoContext } = await import('../server/rodo-agent.js');
+  const { buildAttention } = await import('../server/rodo-watch.js');
+  const data = await loadRodoContext(await store.getPilot(id));
+  const titles = buildAttention({ ...data, now: data.localTime, includeAll: true, limit: 200 }).alerts.map(a => a.title);
+  assert.ok(titles.includes('Over budget: Dubai Hills Villa'), titles.join(' | '));
+});

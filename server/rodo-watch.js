@@ -30,7 +30,7 @@ const money = (value, currency) => `${currency} ${value.toLocaleString('en-US', 
  * counts covers every detected condition; alerts contains the requested top
  * results (20 by default, at most 200). counts.omitted makes partial output clear.
  */
-export function buildAttention({ pilot = {}, profile = {}, records = [], today, now, limit = DEFAULT_LIMIT, offset = 0, includeAll = false } = {}) {
+export function buildAttention({ pilot = {}, profile = {}, records = [], today, now, limit = DEFAULT_LIMIT, offset = 0, includeAll = false, madeHits = [] } = {}) {
   const localNow = localDateTime(now);
   const localToday = date(today) || localNow?.slice(0, 10);
   if (!localToday) throw new TypeError('Attention checks need a valid local date.');
@@ -252,6 +252,14 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
       proposal: followup(`Review ${text(contract.title || 'the contract')}`, `Review the contract with ${text(contract.party || 'the other party', 160)}. ${renew ? `Renewal decision: ${renew}. ` : ''}${end ? `End date: ${end}.` : ''}`, past ? 'high' : 'medium') });
   }
 
+  // Alerts Rodo set on the owner's own lists (SPEC 5f, made.js madeAlertHits): a project over budget, a purchase
+  // waiting for the owner's OK, papers expiring. The real news, ahead of chores (case 02, row 99).
+  for (const hit of Array.isArray(madeHits) ? madeHits : []) {
+    if (!hit?.record?.id) continue;
+    add({ condition: `made-alert-${hit.i}`, record: { ...hit.record, type: 'made', title: hit.title }, level: hit.alert.level === 'bad' ? 'bad' : 'warn', rank: hit.alert.level === 'bad' ? 12 : 26, due: localToday,
+      title: `${hit.alert.title}: ${hit.title}`, detail: `${hit.list} in ${hit.module}.`, next_step: `Open ${hit.title} and decide what to do.`,
+      link: hit.href, evidence: [hit.record.id, hit.alert.title, hit.record.updated_at || hit.record.created_at || ''] });
+  }
   alerts.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1) || a._rank - b._rank || a._due.localeCompare(b._due) || a.id.localeCompare(b.id));
   // The authenticated service may need the complete queue for state counts and
   // exact-ID lookup. Public responses still page and cap this collection.

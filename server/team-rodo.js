@@ -11,7 +11,7 @@ import * as store from './store.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
 import { fail } from './pilot.js';
 import { config } from './config.js';
-import { addMadeRecords } from './made.js';
+import { addMadeRecords, teammateSpec, teammateValues, withRollups } from './made.js';
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const firstName = s => clip(s, 60).split(' ')[0] || '';
@@ -37,13 +37,15 @@ export function withoutPay(values, fields) {
   return keys.size ? Object.fromEntries(Object.entries(values || {}).filter(([k]) => !keys.has(k))) : values;
 }
 function context(records, staff) {
-  const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
+  // As the teammate's own pages: no owner-only lists or fields (SPEC 5), totals of linked records worked out.
+  const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec).map(r => ({ ...r, full: r.spec, spec: teammateSpec(r.spec) }));
   const lists = mods.flatMap(m => (m.spec.entities || []).map(e => ({ app: m.key, entity: e.key, module: m.spec.name, name: e.plural || e.name,
     fields: (e.fields || []).filter(f => !f.formula).map(f => ({ key: f.key, label: f.label, type: f.type, ...(f.options && { options: f.options }) })) })));
   const specs = new Map(mods.flatMap(m => (m.spec.entities || []).map(e => [`${m.key}/${e.key}`, e.fields || []])));
-  const rows = records.filter(r => r.type === 'made' && !r.sandbox && !r.deleting && lists.some(l => l.app === r.app && l.entity === r.entity))
+  const full = new Map(mods.flatMap(m => (m.full.entities || []).map(e => [`${m.key}/${e.key}`, e])));
+  const rows = withRollups(records.filter(r => r.type === 'made' && !r.sandbox && !r.deleting && lists.some(l => l.app === r.app && l.entity === r.entity)), mods.map(m => m.full))
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, MAX_RECORDS)
-    .map(r => ({ list: `${r.app}/${r.entity}`, values: withoutPay(r.values, specs.get(`${r.app}/${r.entity}`)) }));
+    .map(r => ({ list: `${r.app}/${r.entity}`, values: withoutPay(teammateValues(r.values, full.get(`${r.app}/${r.entity}`)), specs.get(`${r.app}/${r.entity}`)) }));
   const tasks = records.filter(r => r.type === 'task' && r.assigneeId === staff.memberId && !r.deleting).map(t => ({ title: t.title, status: t.status, due: t.due || null }));
   return { lists, rows, tasks };
 }

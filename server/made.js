@@ -56,7 +56,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   // One JSON text, not nested objects: the field objects repeated inside every entity of every module made the grammar
   // too large for the AI service (400 "The compiled grammar is too large"). designSpec parses and checks it.
-  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book"} as the building blocks say' }),
+  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book","rollup","owner_only"} as the building blocks say' }),
   period: { type: 'object', properties: { on: { type: 'boolean' }, start: str(30), end: str(30), soon_days: { type: 'integer' }, active: str(24), soon: str(24), ended: str(24) }, required: ['on', 'start', 'end', 'soon_days', 'active', 'soon', 'ended'], additionalProperties: false },
   due: { type: 'object', properties: { on: { type: 'boolean' }, field: str(30), done: str(30), label: str(24) }, required: ['on', 'field', 'done', 'label'], additionalProperties: false },
   document: { type: 'object', properties: { on: { type: 'boolean' }, name: str(40), template: str(LIMITS.template), color: str(7, { description: 'heading colour as #rrggbb, or empty' }) }, required: ['on', 'name', 'template', 'color'], additionalProperties: false },
@@ -66,7 +66,9 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   copy_to: str(800, { description: 'a JSON object that hands a record over to another list as the building blocks say; else ""' }),
   // Plain text, not an enum, so the format stays small; designSpec keeps only "page" or "sheet".
   open: str(0, { description: 'how a record opens: "page" (a full page) or "sheet" (a panel beside the list), as the building blocks say' }),
-}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open'], additionalProperties: false };
+  // SPEC 5f (24 Dec 2026), as JSON text so the format stays small.
+  steps: str(600), alerts: str(1500), owner_only: { type: 'boolean' },
+}, required: ['key', 'base', 'role', 'name', 'plural', 'intro', 'empty', 'add', 'title', 'fields', 'period', 'due', 'document', 'tiles', 'contact', 'copy_to', 'open', 'steps', 'alerts', 'owner_only'], additionalProperties: false };
 const MODULE_SCHEMA = { type: 'object', properties: {
   key: str(30), name: str(40), purpose: str(200), icon: str(10, { description: `one of ${ICONS.join(', ')}` }), why: str(240),
   entities: { type: 'array', items: ENTITY_SCHEMA },
@@ -188,7 +190,13 @@ export function designSpec(raw, others = []) {
           // 22 Dec 2026: the same items on every record (every ingredient on each shopping list), from a ref column.
           ...(columns && typeof f.rows_from === 'string' && f.rows_from.trim() && { rows_from: keyOf(f.rows_from) }),
           // A stock figure ("stock:on_hand"): checked by cleanBooks once every module is known.
-          ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }) });
+          ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }),
+          // SPEC 5 (24 Dec 2026): a total of linked records, checked once every list is known; hidden from teammates.
+          ...(['number', 'money'].includes(f.type) && rollupShape(f.rollup) && { rollup: rollupShape(f.rollup) }),
+          ...(f.owner_only === true && { owner_only: true }) });
+        // A rollup is worked out, never typed: no formula, copy or "needed".
+        const last = fields.at(-1);
+        if (last.rollup) { delete last.formula; delete last.fill_from; last.required = false; }
       }
       if (!fields.length) continue;
       // A copy must come through a link field of this list; a formula may use only its other number and money fields.
@@ -223,8 +231,10 @@ export function designSpec(raw, others = []) {
       }).filter(Boolean);
       const base = Object.hasOwn(BASES, e.base) ? e.base : 'other', role = BASES[base].includes(e.role) ? e.role : BASES[base][0];
       const contact = cleanContact(e.contact, fields);
+      const steps = cleanSteps(e.steps, fields), alerts = cleanAlerts(e.alerts, fields);
       entities.push(linkCurrency({ key: ek, base, role, name: clip(e.name, 30) || ek, plural: clip(e.plural, 30) || clip(e.name, 30) || ek, intro: clip(e.intro, 240), empty: clip(e.empty, 160), add: clip(e.add, 30) || `Add ${clip(e.name, 24).toLowerCase()}`, title, fields, period, due, document, tiles,
-        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), _copy: e.copy_to }));
+        ...(contact.length && { contact }), ...((e.open === 'page' || e.open === 'sheet') && { open: e.open }), _copy: e.copy_to,
+        ...(e.owner_only === true && { owner_only: true }), ...(steps && { steps }), ...(alerts.length && { alerts }) }));
     }
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
@@ -244,6 +254,11 @@ export function designSpec(raw, others = []) {
   }
   // copy_to once every list is known (its target may be in another module, new or already there).
   const entityAt = ref => { const [a, b] = ref.split('.'); return (modules.find(x => x.key === a) || others.find(x => x.key === a))?.entities.find(x => x.key === b) || null; };
+  for (const m of modules) for (const e of m.entities) for (const f of e.fields.filter(x => x.rollup)) {
+    const from = target(m, f.rollup.from);
+    if (from) f.rollup.from = from;
+    if (!from || !rollupOk(f.rollup, `${m.key}.${e.key}`, entityAt(from))) delete f.rollup;
+  }
   for (const m of modules) for (const e of m.entities) {
     const copy = e._copy === undefined || e._copy === '' ? null : cleanCopy(e._copy, e, m, target, entityAt);
     delete e._copy;
@@ -411,6 +426,172 @@ export function deriveValues(entity, values, records, parent = null) {
   return out;
 }
 
+/* ---------- totals of linked records, owner-only fields, steps and alerts (SPEC 5, 5f; 24 Dec 2026) ----------
+   Case 02: a purchase never reached its project's costs (row 66), a teammate approved their own purchase over the
+   limit (rows 64, 98), saw every contract value and pay (row 97), and the owner's Messages held only chores
+   (row 99). Each is a data option Rodo sets; the server works out, hides and refuses; renderers draw as before. */
+const ROLLUP_OPS = ['sum', 'count', 'min', 'max', 'latest'];
+const NUM_OPS = ['>', '>=', '<', '<='];
+const COND_OPS = ['is', 'is_not', ...NUM_OPS, 'empty', 'not_empty', 'before_today', 'within_days'];
+const objOf = raw => { if (typeof raw === 'string') { try { raw = JSON.parse(raw.trim() || 'null'); } catch { return null; } } return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null; };
+const numOk = v => v !== null && v !== '' && Number.isFinite(Number(v));
+const compare = (a, op, b) => (op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b);
+const isNumeric = f => ['number', 'money'].includes(f?.type);
+
+/* The shape of a rollup as Rodo wrote it; where it points is checked once every list is known (designSpec). */
+function rollupShape(raw) {
+  const r = objOf(raw);
+  if (!r || !ROLLUP_OPS.includes(r.op) || typeof r.from !== 'string' || !r.from.trim()) return null;
+  const w = objOf(r.where);
+  return { from: clip(r.from, 61).trim(), via: keyOf(r.via), op: r.op, ...(r.op !== 'count' && { field: String(r.field || '').toLowerCase().replace(/[^a-z0-9_.]+/g, '').slice(0, 61) }),
+    ...(w && keyOf(w.field) && { where: { field: keyOf(w.field), op: w.op === 'is_not' ? 'is_not' : 'is', value: clip(String(w.value ?? ''), 30) } }) };
+}
+/* A rollup kept only when its list links back to this one and its field can be added up. */
+function rollupOk(r, here, from) {
+  if (!from) return false;
+  if (!from.fields.some(f => f.key === r.via && f.type === 'ref' && f.ref === here)) return false;
+  if (r.op !== 'count') {
+    const [a, b] = r.field.split('.');
+    const ok = b ? from.fields.find(f => f.key === a && f.type === 'lines')?.columns?.some(c => c.key === b && isNumeric(c)) : from.fields.some(f => f.key === a && isNumeric(f));
+    if (!ok || (b && r.op !== 'sum')) return false;
+  }
+  if (r.where) {
+    const w = from.fields.find(f => f.key === r.where.field && ['select', 'yesno'].includes(f.type));
+    if (!w) delete r.where;
+    else if (w.type === 'yesno') r.where.value = /^(yes|true)$/i.test(r.where.value) ? 'yes' : 'no';
+    else if (!w.options.includes(r.where.value)) delete r.where;
+  }
+  return true;
+}
+function cleanSteps(raw, fields) {
+  const s = objOf(raw);
+  const f = s && fields.find(x => x.key === keyOf(s.field) && x.type === 'select');
+  if (!f) return null;
+  const only = [...new Set((Array.isArray(s.owner_only) ? s.owner_only : []).map(v => clip(v, 30)))].filter(v => f.options.includes(v));
+  if (!only.length) return null;
+  const w = objOf(s.when), wf = w && fields.find(x => x.key === keyOf(w.field) && isNumeric(x));
+  return { field: f.key, owner_only: only, ...(f.options.includes(s.start) && !only.includes(s.start) && { start: s.start }),
+    ...(wf && NUM_OPS.includes(w.op) && numOk(w.value) && { when: { field: wf.key, op: w.op, value: Number(w.value) } }) };
+}
+function cleanCond(c, fields) {
+  const f = c && fields.find(x => x.key === keyOf(c.field));
+  if (!f || !COND_OPS.includes(c.op)) return null;
+  if (['empty', 'not_empty'].includes(c.op)) return { field: f.key, op: c.op };
+  if (NUM_OPS.includes(c.op)) return isNumeric(f) && numOk(c.value) ? { field: f.key, op: c.op, value: Number(c.value) } : null;
+  if (c.op === 'before_today') return f.type === 'date' ? { field: f.key, op: c.op } : null;
+  if (c.op === 'within_days') return f.type === 'date' && numOk(c.value) ? { field: f.key, op: c.op, value: Math.min(365, Math.max(0, Math.round(Number(c.value)))) } : null;
+  if (f.type === 'yesno') return { field: f.key, op: c.op, value: /^(yes|true)$/i.test(String(c.value)) ? 'yes' : 'no' };
+  if (f.type === 'select' && !f.options.includes(c.value)) return null;
+  return ['select', 'text'].includes(f.type) ? { field: f.key, op: c.op, value: clip(String(c.value ?? ''), 60) } : null;
+}
+function cleanAlerts(raw, fields) {
+  return jsonList(raw).slice(0, 4).map(a => {
+    const when = (Array.isArray(a?.when) ? a.when : a?.when ? [a.when] : []).slice(0, 2).map(c => cleanCond(objOf(c), fields));
+    return when.length && when.every(Boolean) && clip(a.title, 60) ? { title: clip(a.title, 60), level: a.level === 'bad' ? 'bad' : 'warn', when } : null;
+  }).filter(Boolean);
+}
+const condHolds = (c, values, today) => {
+  const v = values?.[c.field], empty = v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+  if (c.op === 'empty') return empty;
+  if (c.op === 'not_empty') return !empty;
+  if (empty) return false;
+  if (NUM_OPS.includes(c.op)) return numOk(v) && compare(Number(v), c.op, c.value);
+  if (c.op === 'before_today') return String(v) < today;
+  if (c.op === 'within_days') { const days = Math.round((Date.parse(`${v}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5); return days >= 0 && days <= c.value; }
+  const same = typeof v === 'boolean' ? (v ? 'yes' : 'no') === c.value : String(v) === c.value;
+  return c.op === 'is' ? same : !same;
+};
+
+/* Every rollup worked out from the records as they are, and each such record's formulas again with the fresh
+   figures. Never stored. Pure: the records given in, new objects out for the ones that change. */
+export function withRollups(records, specs) {
+  const lists = specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.rollup)).map(e => ({ app: m.key, e })));
+  if (!lists.length) return records;
+  const byList = new Map();
+  for (const r of records) if (r.type === 'made' && !r.deleting && !r.locked) { const k = `${r.app}.${r.entity}`; if (!byList.has(k)) byList.set(k, []); byList.get(k).push(r); }
+  const num = v => (numOk(v) ? Number(v) : null);
+  const figure = (ro, parent) => {
+    const kids = (byList.get(ro.from) || []).filter(k => k.values?.[ro.via] === parent.id && !!k.sandbox === !!parent.sandbox
+      && (!ro.where || (() => { const v = k.values?.[ro.where.field], same = typeof v === 'boolean' ? (v ? 'yes' : 'no') === ro.where.value : String(v ?? '') === ro.where.value; return ro.where.op === 'is' ? same : !same; })()));
+    if (ro.op === 'count') return kids.length;
+    if (ro.op === 'latest') { const k = [...kids].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]; return k ? num(k.values?.[ro.field]) : null; }
+    const [a, b] = ro.field.split('.');
+    const vals = kids.flatMap(k => (b ? (Array.isArray(k.values?.[a]) ? k.values[a].map(row => num(row?.[b])) : []) : [num(k.values?.[a])])).filter(x => x !== null);
+    if (ro.op === 'sum') return Math.round(vals.reduce((t, x) => t + x, 0) * 100) / 100;
+    return vals.length ? (ro.op === 'min' ? Math.min(...vals) : Math.max(...vals)) : null;
+  };
+  return records.map(r => {
+    if (r.type !== 'made' || r.deleting) return r;
+    const at = lists.find(x => x.app === r.app && x.e.key === r.entity);
+    if (!at) return r;
+    const values = { ...(r.values || {}) };
+    for (const f of at.e.fields.filter(x => x.rollup)) values[f.key] = figure(f.rollup, r);
+    return { ...r, values: at.e.fields.some(f => f.formula) ? formulasAgain(at.e, values) : values };
+  });
+}
+// The record's formulas only (copies from linked records were made when it was saved).
+const formulasAgain = (entity, values) => deriveValues({ ...entity, fields: entity.fields.map(({ fill_from, ...f }) => (f.type === 'lines' ? { ...f, columns: (f.columns || []).map(({ fill_from: _, ...c }) => c) } : f)) }, values, []);
+
+/* What a teammate may not see of a list: its owner-only fields and every worked-out field that uses one. */
+export function hiddenOf(entity) {
+  const hidden = new Set((entity?.fields || []).filter(f => f.owner_only).map(f => f.key));
+  for (let grew = hidden.size > 0; grew;) {
+    grew = false;
+    for (const f of entity.fields) if (!hidden.has(f.key) && f.formula && formulaNames(f.formula).some(n => hidden.has(n.startsWith('sum:') ? n.slice(4).split('.')[0] : n))) { hidden.add(f.key); grew = true; }
+  }
+  return hidden;
+}
+/* A module as a teammate gets it: no owner-only lists, fields, or the tiles, dates and alerts built on them. */
+export function teammateSpec(spec) {
+  const entities = (spec.entities || []).filter(e => !e.owner_only).map(e => {
+    const { alerts, ...rest } = e, h = hiddenOf(e);
+    if (!h.size) return rest;
+    const fields = e.fields.filter(f => !h.has(f.key));
+    return { ...rest, fields, title: h.has(e.title) ? (fields.find(f => f.type === 'text') || fields[0])?.key || e.title : e.title,
+      tiles: (e.tiles || []).filter(t => !h.has(t.field) && !h.has(t.where_field)),
+      period: e.period && (h.has(e.period.start) || h.has(e.period.end)) ? null : e.period,
+      due: e.due && (h.has(e.due.field) || h.has(e.due.done)) ? null : e.due,
+      ...(e.steps && { steps: h.has(e.steps.field) || h.has(e.steps.when?.field) ? null : e.steps }) };
+  }).filter(e => e.fields.length);
+  return { ...spec, entities };
+}
+export const teammateValues = (values, entity) => { const h = hiddenOf(entity); return h.size ? Object.fromEntries(Object.entries(values || {}).filter(([k]) => !h.has(k))) : values; };
+export const teammateRecord = (record, entity) => (record && entity ? { ...record, values: teammateValues(record.values, entity) } : record);
+// A teammate's form: an owner-only field is never "needed" from them (they cannot see it to fill it in).
+const asTeammate = entity => { const h = hiddenOf(entity); return h.size ? { ...entity, fields: entity.fields.map(f => (h.has(f.key) ? { ...f, required: false } : f)) } : entity; };
+
+/* steps (SPEC 5f): a new record starts at its first step; values only the owner may set are refused for a teammate
+   (also when the amount they change makes the rule hold); each change of the status is kept on the record. */
+export function applySteps(entity, before, values, { teammate = false, by = null, at = new Date().toISOString() } = {}) {
+  const s = entity?.steps;
+  if (!s) return null;
+  const holds = !s.when || (numOk(values[s.when.field]) && compare(Number(values[s.when.field]), s.when.op, s.when.value));
+  if (!before && (values[s.field] ?? '') === '' && s.start && holds) values[s.field] = s.start;
+  const was = before?.values?.[s.field] ?? '', now = values[s.field] ?? '';
+  const moved = (before?.values?.[s.when?.field] ?? null) !== (values[s.when?.field] ?? null);
+  if (teammate && holds && s.owner_only.includes(now) && (now !== was || moved || !before)) {
+    const f = entity.fields.find(x => x.key === s.field), w = s.when && entity.fields.find(x => x.key === s.when.field);
+    fail(403, `Only the owner can set ${f?.label || 'this'} to ${now}${w ? ` when ${w.label} is ${s.when.op === '>' || s.when.op === '>=' ? 'over' : 'under'} ${s.when.value.toLocaleString('en-GB')}` : ''}.${s.start ? ` Save it as ${s.start}; the owner sees it in Messages.` : ''}`);
+  }
+  if (now === was) return null;
+  return [...(Array.isArray(before?.steps_trail) ? before.steps_trail : []), { to: now, by: by?.name || 'Owner', at }].slice(-30);
+}
+
+/* alerts (SPEC 5f): each record of a live list whose alert holds, with rollups and formulas worked out. */
+export function madeAlertHits(records, today) {
+  const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
+  const specs = mods.map(m => m.spec);
+  if (!specs.some(m => (m.entities || []).some(e => e.alerts?.length))) return [];
+  const rows = withRollups(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), specs);
+  const hits = [];
+  for (const m of specs) for (const e of m.entities || []) for (const [i, a] of (e.alerts || []).entries()) {
+    for (const r of rows) if (r.app === m.key && r.entity === e.key && a.when.every(c => condHolds(c, r.values, today))) {
+      hits.push({ i, alert: a, record: r, title: String(r.values?.[e.title] ?? '').slice(0, 80) || e.name, list: e.name, module: m.name, href: `#made?m=${m.key}&e=${e.key}&r=${r.id}` });
+    }
+  }
+  return hits;
+}
+
 /* rows_from (22 Dec 2026): a new record's lines start with one row for every record of the list the named ref
    column links to, in that list's order (every ingredient on a new shopping list); each row then fills from it.
    Only when the record has no rows yet; the owner removes the ones they do not need. */
@@ -479,7 +660,7 @@ export function recordValues(entity, body, { partial = false, refs = new Map() }
   if (unknown.length) fail(400, `Unknown field: ${unknown[0]}.`);
   const out = {};
   for (const f of entity.fields) {
-    if (f.book) continue; // worked out by the server from the book's records, never typed
+    if (f.book || f.rollup) continue; // worked out by the server (a book's records, linked records), never typed
     if (!Object.hasOwn(body, f.key)) { if (!partial && f.required) fail(400, `${f.label} is needed.`); continue; }
     const v = body[f.key];
     const blank = v === null || v === undefined || v === '';
@@ -518,13 +699,17 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book"}. It must parse as JSON: escape quotes inside words.
+- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","formula","columns","rows_from","book","rollup","owner_only"} (rollup null and owner_only false unless the blocks below say otherwise). It must parse as JSON: escape quotes inside words.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name and the list's name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
 - lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns and the record's own typed number and money fields ("qty * price", "per_person * people"). A figure that is the same for every row (the number of people to serve, the kg of rice to cook) is one field of the record, typed once, never a column. Work in the owner's own measure: when they cook for people, scale by people. The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","formula"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""}]. Every other field: columns [].
 - rows_from: on a lines field, the key of its ref column when every record holds the same items (a shopping list that buys from the same ingredients each time, a checklist of the same steps, a stock count of every product). A new record then starts with one row for each record of that list, each row filled from it, so the owner types only what changes and removes what they do not need. Put what an item always needs on the item's own list (the quantity per person, the usual price) and copy it into the row with fill_from. Else "".
 - open: how a record of the list opens. "page" (a full page with room to work) when a record holds item rows (lines) or more than about 8 fields: shopping lists, invoices, orders, recipes. "sheet" (a panel beside the list, the list stays in view) for a short record of a few fields: a contact, a note, a payment.
 - fill_from: when a value comes from the chosen linked record (the product's price into an invoice), "<link field key>.<field key of the linked list>" of the same type; the owner can still change it. Else "".
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. Else "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
+- rollup: a number or money figure of a record worked out from the records of another list that link to it, every time it is read: a project's spent on purchases, a customer's total owed, a vehicle's fuel this month, how many visits a contract had. {"from":"<module.entity of the linked list>","via":"<its ref field that points to this list>","op":"sum" | "count" | "min" | "max" | "latest","field":"<the number or money field there, or lines.column to add up its rows; \"\" for count>","where":{"field":"<a choice or yes/no field there>","op":"is" | "is_not","value":"<one of its options, or yes>"} or null}. Use it whenever a figure on one list follows from records on another, so the owner never copies totals by hand: the purchases of a project add up into the project, and the project's own formulas (budget left, forecast profit) use that figure. Every other field: rollup null.
+- owner_only: true on a field the owner's teammates must not see: the contract or sale value, profit, margin, balance to collect, what people earn (pay, day rates, salaries). A worked-out field that uses one is hidden too. A cost a teammate types (a purchase's items and prices) stays visible. Every other field: false. A whole list only the owner uses (salaries, the owner's own notes): the list's owner_only true; else false.
+- steps (on a list with a status choice where some values are the owner's decision: an approval, a sign-off): JSON text {"field":"<the status choice field>","owner_only":["<values only the owner may set, such as Approved, Rejected>"],"start":"<the value a new record starts with, such as Waiting approval>","when":{"field":"<a number or money field>","op":">" | ">=" | "<" | "<=","value":<number>} or null}. A teammate can never set those values (when "when" is given, only for records where it holds: "over AED 2,000 needs the owner"); every change of the status is kept on the record. Use it whenever the owner says something needs their OK. Else "".
+- alerts: JSON text, up to 4 messages the owner gets when a record needs them: [{"title":"<short, such as Over budget, Waiting for your OK, Papers expire soon>","level":"warn" | "bad","when":[{"field":"<a field>","op":"is" | "is_not" | ">" | ">=" | "<" | "<=" | "empty" | "not_empty" | "before_today" | "within_days","value":"<a value, a number, or the days for within_days>"}]}] (one or two conditions, all must hold). For example a project whose budget left is below 0, a purchase whose status is Waiting approval, a payment whose due date is before today and paid is no, a vehicle whose insurance expiry is within 30 days. Add the ones the owner asked to be told about or plainly needs. Else "[]".
 - books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>"}. A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
 - period (on/off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
 - due (on/off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
@@ -540,7 +725,7 @@ Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
-- card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. When a point cannot be built with these blocks (an approval only one person may give, a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
+- card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
 - Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Change only what the card asks.
 - title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
 - Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
@@ -861,6 +1046,8 @@ export function storyOf(record, { records = [], specs = [], messages = [] } = {}
   items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : record.added_by?.name ? `Added by ${clip(record.added_by.name, 60)}` : 'Added' });
   for (const i of imports) if ((i.updated || []).some(u => u.id === mine)) items.push({ kind: 'event', at: i.created_at || null, text: `Updated from ${fileOf(i)}` });
   if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: record.changed_by?.name ? `Changed by ${clip(record.changed_by.name, 60)}` : 'Changed' });
+  // Each move of its steps (SPEC 5f): "Approved by Owner".
+  for (const t of Array.isArray(record.steps_trail) ? record.steps_trail : []) items.push({ kind: 'event', at: t.at || null, text: `${clip(t.to, 30)} · set by ${clip(t.by, 60) || 'Owner'}` });
   items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   return { id: mine, title, items: items.slice(0, STORY_MAX) };
 }
@@ -918,8 +1105,10 @@ async function staffView(pilotId) {
   const keys = new Set(mods.map(r => r.key));
   return {
     job: null, asked: {}, steps: { business: true, interview: 'done', agreed: true }, agreed: [], agreedCount: 0, cannot: [], intro: '', designedAt: null, newsOff: true,
-    modules: mods.map(r => { const m = summary(r, records, profile); return { key: m.key, id: m.id, revision: m.revision, version: m.version, status: m.status, gate: m.gate, data: m.data ? { status: m.data.status } : null, name: m.name, purpose: m.purpose, icon: m.icon, spec: m.spec, features: [], history: (r.history || []).filter(h => h.to === 'ACTIVE').map(h => ({ to: h.to, at: h.at })).slice(-1), run: null, next: null, previous: null, request: null, decision: null, level: null }; }),
-    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && keys.has(r.app)), liveSpecs(records), []),
+    modules: mods.map(r => { const m = summary(r, records, profile); return { key: m.key, id: m.id, revision: m.revision, version: m.version, status: m.status, gate: m.gate, data: m.data ? { status: m.data.status } : null, name: m.name, purpose: m.purpose, icon: m.icon, spec: teammateSpec(m.spec), features: [], history: (r.history || []).filter(h => h.to === 'ACTIVE').map(h => ({ to: h.to, at: h.at })).slice(-1), run: null, next: null, previous: null, request: null, decision: null, level: null }; }),
+    // Owner-only lists and fields never reach a teammate (SPEC 5, 24 Dec 2026): not in the spec, not in the values.
+    records: withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && keys.has(r.app)), liveSpecs(records), []), liveSpecs(records))
+      .map(r => { const e = entityOf(liveSpecs(records), r.app, r.entity); return e && !e.owner_only ? teammateRecord(r, e) : null; }).filter(Boolean),
     registry: { version: REGISTRY_VERSION, capabilities: [] },
   };
 }
@@ -934,7 +1123,7 @@ async function view(pilotId) {
     steps: profile?.coreOnly === true ? { business: true, interview: 'done', agreed: true } : { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     // Stock and other book figures are worked out here, from the records, every time (books.js).
-    records: withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)),
+    records: withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)), [...liveSpecs(records), ...previewSpecs(records)]),
     newsOff: !!profile?.newsOff,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
     agreedCount: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).length, /* agreed is a preview of at most 30 titles */ cannot: profile?.madeCannot || [], intro: profile?.madeIntro || '', designedAt: profile?.madeDesignedAt || null,
@@ -1341,7 +1530,9 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
     catch (e) { if (!rid || !(e instanceof store.WorkspaceConflict)) throw e; values[key] = rid; }
   }
   const after = await store.wsList(pilotId);
-  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId)) } };
+  const saved = madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId));
+  const trail = applySteps(entity, null, saved, {});
+  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(trail && { steps_trail: trail }) } };
 }
 export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
@@ -1525,12 +1716,13 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     // Teammates add only to modules in use: never to a module in its trial (preview) records.
     const live = entityOf(liveSpecs(records), appKey, entKey), preview = !live && !req.staff && entityOf(previewSpecs(records), appKey, entKey);
     const entity = live || preview;
-    if (!entity) fail(404, 'That module is not on.');
+    if (!entity || (req.staff && entity.owner_only)) fail(404, 'That module is not on.');
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !!r.sandbox === !!preview && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
-    const values = madeValues(entity, appKey, entKey, req.body?.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview });
-    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
+    const values = madeValues(req.staff ? asTeammate(entity) : entity, appKey, entKey, req.staff ? teammateValues(req.body?.values, entity) : req.body?.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview });
+    const trail = applySteps(entity, null, values, { teammate: !!req.staff, by: byOf(req) });
+    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
-    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
+    res.json({ record: req.staff ? teammateRecord(out.record, entity) : out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
   }));
   // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
   // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
@@ -1592,8 +1784,13 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const fresh = req.body?.fresh === true, numbered = fresh && numberField(entity), extra = {};
     if (fresh) known = startRows(entity, known, records, { sandbox: !live });
     if (numbered && (known[numbered.key] ?? '') === '') extra[numbered.key] = nextNumber(entity, records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.deleting).map(r => r.values?.[numbered.key]), businessOf(await store.wsProfile(req.pilot.id)));
+    // An open record's totals of linked records (rollups) come from the records, so its formulas show right as the owner types.
+    const open = typeof req.body?.id === 'string' && withRollups(records.filter(r => r.type === 'made' && r.id === req.body.id.slice(0, 40)), [...liveSpecs(records), ...previewSpecs(records)])[0];
+    if (open?.app === appKey) for (const f of entity.fields.filter(x => x.rollup)) known[f.key] = open.values?.[f.key] ?? null;
+    if (req.staff && entity.owner_only) fail(404, 'That module is not on.');
     const out = deriveValues(entity, known, records);
-    res.json({ values: { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra } });
+    const shown = { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.formula || f.rollup || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra };
+    res.json({ values: req.staff ? teammateValues(shown, entity) : shown });
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.
@@ -1646,12 +1843,15 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
     const entity = entityOf(current.sandbox ? previewSpecs(records) : liveSpecs(records), current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
-    const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
+    if (req.staff && entity.owner_only) fail(404, 'That record was not found. It may have been deleted in another window.');
+    // A teammate's save never changes what they cannot see: those values stay as they were.
+    const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, req.staff ? teammateValues(req.body?.values, entity) : req.body?.values, { partial: true, refs: refsOf(records) }) }, records);
+    const trail = applySteps(entity, current, values, { teammate: !!req.staff, by: byOf(req) });
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req) }, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req), ...(trail && { steps_trail: trail }) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const out = await copyOver(req.pilot.id, records.map(r => (r.id === record.id && r.type === 'made' ? record : r)), entity, record);
-    res.json({ record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
+    res.json({ record: req.staff ? teammateRecord(out.record, entity) : out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) });
   }));
   app.post('/api/ws/made/r/:rid/delete', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
@@ -1670,8 +1870,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     // A teammate's story has no Rodo chats: those are the owner's own conversation.
     const [records, messages] = await Promise.all([store.wsList(req.pilot.id), req.staff ? [] : store.assistantMessages(req.pilot.id, 300)]);
     const record = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40) && !r.deleting);
-    if (!record || (req.staff && record.sandbox)) fail(404, 'That record was not found. It may have been deleted in another window.');
-    const story = storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages });
+    if (!record || (req.staff && (record.sandbox || entityOf(liveSpecs(records), record.app, record.entity)?.owner_only))) fail(404, 'That record was not found. It may have been deleted in another window.');
+    const story = storyOf(record, { records, specs: modulesOf(records).map(r => (req.staff ? teammateSpec(r.spec) : r.spec)), messages });
     // mine: a teammate may remove this note (their own); the owner may remove any.
     if (req.staff) story.items = story.items.map(({ by_id, ...it }) => (it.kind === 'note' ? { ...it, mine: by_id === req.staff.memberId } : it));
     res.json({ story });
@@ -1731,8 +1931,10 @@ export async function addMadeRecords(pilotId, items, { by = null } = {}) {
     if (!entity) { out.failed++; out.errors.push('That module is not on.'); continue; }
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) { out.failed++; out.errors.push('This list is full.'); continue; }
     try {
-      const values = madeValues(entity, appKey, entKey, it.values, records, profile, { sandbox: false });
-      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(by && { added_by: by }) });
+      if (by && entity.owner_only) throw new Error('That list is the owner’s.');
+      const values = madeValues(by ? asTeammate(entity) : entity, appKey, entKey, by ? teammateValues(it.values, entity) : it.values, records, profile, { sandbox: false });
+      const trail = applySteps(entity, null, values, { teammate: !!by, by });
+      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(by && { added_by: by }) });
       records.push(record);
       await copyOver(pilotId, records, entity, record).catch(() => {});
       out.added.push({ app: appKey, entity: entKey, id: record.id }); out.results[out.results.length - 1] = record.id;

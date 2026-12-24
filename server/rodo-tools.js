@@ -5,6 +5,7 @@ import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
 import { runReport, checkSpec, RANGES, MEASURES } from './reports.js';
+import { withRollups } from './made.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const TERMINAL = { project: ['done'], task: ['done'], invoice: ['paid', 'draft'], bill: ['paid'], risk: ['handled'], sales_order: ['cancelled', 'invoiced'], purchase_order: ['cancelled', 'billed'], contract: ['ended', 'draft'], reminder: ['done'], product: ['paused'] };
@@ -358,7 +359,8 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
   }
   /* Modules designed for this business: their records are "made" records checked against the module's spec. */
   const madeSpecs = allRecords.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE').map(r => r.spec);
-  const madeRows = records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting);
+  // Totals of linked records (rollups) worked out as the module pages show them (SPEC 5).
+  const madeRows = withRollups(records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting), madeSpecs);
   const madeEntity = source => { const [m, e] = String(source || '').split('.'); return { mod: madeSpecs.find(x => x.key === m), entity: madeSpecs.find(x => x.key === m)?.entities.find(x => x.key === e) }; };
   const madeTitle = id => { const r = madeRows.find(x => x.id === id); const e = r && madeEntity(`${r.app}.${r.entity}`).entity; return e ? String(r.values?.[e.title] ?? '') : ''; };
   const moduleRecords = value => {
@@ -387,7 +389,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     let spec;
     try { spec = checkSpec({ name: 'Answer', about: '', source: v.source, measures: [{ kind: v.measure || 'count', field: v.field || '', label: v.measure === 'count' || !v.measure ? 'Count' : `${v.measure} ${v.field}` }], group_by: v.group_by || '', date_field: v.date_field || '', range: v.range || 'all', from: v.from || '', to: v.to || '', filters: Object.entries(plain(v.filters) ? v.filters : {}).map(([field, value]) => ({ field, value: String(value) })), overdue_only: v.overdue_only === true, chart: 'table' }, madeSpecs); }
     catch (e) { throw new RodoToolError(e.message); }
-    return runReport(spec, records, madeSpecs, new Date(`${today}T12:00:00Z`));
+    return runReport(spec, [...records.filter(r => r.type !== 'made'), ...madeRows], madeSpecs, new Date(`${today}T12:00:00Z`));
   };
   const execute = async (name, value = {}) => {
     if (name === 'get_module_records') return moduleRecords(value);

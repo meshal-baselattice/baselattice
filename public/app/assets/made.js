@@ -492,7 +492,7 @@
     const help = f.help ? `<small id="${id}-h">${esc(f.help)}</small>` : '';
     const desc = f.help ? ` aria-describedby="${id}-h"` : '';
     let el;
-    if (f.formula || f.book) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
+    if (f.formula || f.book || f.rollup) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book || f.rollup ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     else if (f.type === 'yesno') el = `<label class="mf-switch"><input id="${id}" type="checkbox" role="switch" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><i aria-hidden="true"></i><span class="mf-sw-y">Yes</span><span class="mf-sw-n">No</span></label>`;
@@ -515,7 +515,7 @@
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(t.name.toLowerCase())}…</option>` : ''}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
-    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
+    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
   }
   /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
   function bookView(b) {
@@ -830,7 +830,7 @@
     const out = [], have = f => [...new Set(all.map(r => r.values?.[f.key]).filter(v => v != null && v !== ''))];
     if (all.some(r => r.books?.length)) out.push({ key: '_avail', label: 'Availability', options: [['yes', 'Available'], ['no', 'Not available']], test: (r, v) => (availOf(r) > 0) === (v === 'yes') });
     for (const f of e.fields) {
-      if (f.book || f.formula || f.auto) continue;
+      if (f.book || f.formula || f.rollup || f.auto) continue;
       const vals = have(f);
       if (f.type === 'select') { const opts = (f.options || []).filter(o => vals.includes(o)); if (opts.length > 1) out.push({ key: f.key, label: f.label, options: opts.map(o => [o, o]), test: (r, v) => r.values?.[f.key] === v }); }
       else if (f.type === 'yesno') { if (all.some(r => r.values?.[f.key]) && all.some(r => !r.values?.[f.key])) out.push({ key: f.key, label: f.label, options: [['yes', 'Yes'], ['no', 'No']], test: (r, v) => !!r.values?.[f.key] === (v === 'yes') }); }
@@ -1492,7 +1492,7 @@
      shopping list. */
   function figures(formEl, m, en) {
     const lines = en.fields.filter(f => f.type === 'lines');
-    const calc = en.fields.some(f => f.fill_from || f.formula) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula));
+    const calc = en.fields.some(f => f.fill_from || f.formula || f.rollup) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula));
     const isNew = editing === 'new';
     if (!calc && !isNew) return;
     let timer = null, seq = 0;
@@ -1502,7 +1502,7 @@
     const paintOut = (out, trs) => {
       for (const f of en.fields) {
         if (!Object.hasOwn(out, f.key)) continue;
-        if (f.formula) {
+        if (f.formula || f.rollup) {
           const el = formEl.querySelector(`#mf-f-${CSS.escape(f.key)}`), sum = formEl.querySelector(`[data-mf-sum="${CSS.escape(f.key)}"]`), text = out[f.key] == null ? '' : show(f, out[f.key], null);
           if (el) el.value = text;
           if (sum) sum.textContent = text || '–';
@@ -1528,7 +1528,7 @@
     const run = async (fresh = false) => {
       const n = ++seq, { values, trs } = formValues(formEl, en);
       let out;
-      try { out = (await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(fresh && { fresh: true }) }))?.values || {}; } catch { return; }
+      try { out = (await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(fresh && { fresh: true }), ...(!isNew && editing && { id: editing }) }))?.values || {}; } catch { return; }
       if (n !== seq || !formEl.isConnected) return;
       if (fresh) {
         // Only into a table the owner has not started on.
