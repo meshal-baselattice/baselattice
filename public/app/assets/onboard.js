@@ -19,7 +19,9 @@ let rodoTeamIntro = null;
 const STEP_EVENTS = { consent: 'privacy_accepted', answer: 'chat_message', map: 'map_edited', generate: 'plan_requested', revise: 'plan_revised', confirm: 'plan_confirmed', 'pilot-link': 'pilot_link', delete: 'data_deleted' };
 const logStep = (e, o) => window.blLog?.(e, o);
 let lastStatus = null, lastApiStatus = null;
-async function api(url, body) {
+// The owner's own clock ("2026-12-24T20:10"), so a pause says when Rodo can go on in their time (row 13).
+const localNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  async function api(url, body) {
   let r;
   try { r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
   catch {
@@ -1023,7 +1025,7 @@ async function send(skip = false, spoken = null) {
   try {
     const first = !S.messages.slice(0, -1).some(m => m.role === 'user');
     const route = first && entryMode === 'change' ? { route: 'change' } : {};
-    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true, ...route } : { text, ...route })) };
+    S = { ...S, ...(await api('/api/session/answer', skip ? { skip: true, ...route, now: localNow() } : { text, ...route, now: localNow() })) };
     sending = false; helpOpen = false;
     savedAt = Date.now();
     if (S.turn !== freshTurn) { freshTurn = S.turn; freshSeen = false; }

@@ -392,6 +392,18 @@ ${btn(link, button, '8px 0 8px')}` });
   return { subject: title, text: plain, html };
 }
 export const sendOwnerNotice = ({ to, ...rest }) => send({ to, ...renderOwnerNotice(rest) });
+/* Case 02, row 13: an interview already going was stopped by an AI limit. Sent at most once an hour. */
+export function notifyAdminOfLimit(r, base = SITE()) {
+  if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
+  const cap = { daily: 'the daily AI budget', monthly: 'the monthly AI budget', onboarding_day: 'today’s onboarding AI budget' }[r.code] || 'an AI budget';
+  const lines = [`Business: ${r.business || '-'}`, `Stopped by: ${cap}`, `Answers so far: ${r.answers ?? '-'}`, `Rodo can go on: ${r.when || '-'}`];
+  const text = `An interview already going was stopped by ${cap}. Raise the limit, or write to the customer.\n\n${lines.join('\n')}\n\nAI cost and limits: ${base}/admin#cost`;
+  const html = wrap({ site: base, title: `Interview stopped: ${r.business || 'a customer'}`, eyebrow: 'Admin', preheader: `Stopped by ${cap}`, body: `
+<p class="tx" style="${P}">An interview already going was stopped by ${esc(cap)}. Raise the limit, or write to the customer.</p>
+<p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
+<p style="margin:0">${adminLink(`${base}/admin#cost`, 'Open AI cost and limits')}</p>` });
+  return send({ to: m.adminTo, subject: `Interview stopped by an AI limit: ${r.business || 'a customer'}`, text, html });
+}
 export function notifyAdminOfIncident(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Business: ${r.business || '-'}`, `File: ${r.file || '-'}`, `Rows affected: ${r.rows ?? '-'}`, `Error: ${r.error || '-'}`];
