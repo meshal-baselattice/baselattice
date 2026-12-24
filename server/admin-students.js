@@ -13,9 +13,11 @@
    mark a written answer themselves (one Rodo could not mark, or to change Rodo's mark). */
 import * as store from './store.js';
 import { wrap } from './http.js';
-import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
+import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS, COURSE } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { quizRows, quizzesForAdmin, quizKey, teamMarkQuiz } from './students-quizzes.js';
+import { assignmentsFor, workRows, workForAdmin, workKey, teamMarkWork } from './students-assignments.js';
+import { interviewForAdmin, summarizeInterview } from './students-interview.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   tzOf, viewLink, NOTICE_HOURS, addNotice, emailNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
@@ -27,7 +29,7 @@ const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u00
 
 /* Live now: online = a check-in in the last 2 minutes (the portal checks in every minute, every 20
    seconds while a video plays). Latest actions come from the student's own rows. */
-const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile' };
+const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile', work: 'Assignments' };
 async function liveStudents() {
   const now = Date.now(), list = (await listStudents()).filter(s => s.status === 'active');
   const students = await Promise.all(list.map(async s => {
@@ -35,14 +37,18 @@ async function liveStudents() {
     const videos = videosFor(s.track), v = n?.video && videos.find(x => x.id === n.video);
     const L = TRACKS[s.track].log;
     const course = isCourse(s);
-    const [day, logs, progress, checks, asks, tests] = await Promise.all([getDay(s.id, localDate(new Date(), tzOf(s))), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id), course ? quizRows(s.id) : {}]);
+    const [day, logs, progress, checks, asks, tests, works] = await Promise.all([getDay(s.id, localDate(new Date(), tzOf(s))), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id), course ? quizRows(s.id) : {}, course ? workRows(s.id) : {}]);
+    const tasks = assignmentsFor(s);
     const recent = [
       ...logs.map(l => ({ at: l.created_at, text: `${L.one[0].toUpperCase()}${L.one.slice(1)}: ${l.fields?.[L.fields[0].key] || ''}` })),
       ...Object.values(progress).filter(p => p.done_at).map(p => ({ at: p.done_at, text: `Watched “${videos.find(x => x.id === p.video)?.title || p.video}”` })),
       ...Object.entries(checks).filter(([, c]) => c.done_at).map(([id, c]) => ({ at: c.done_at, text: `Rodo check-in on “${videos.find(x => x.id === id)?.title || id}”` })),
       ...asks.map(a => ({ at: a.updated_at, text: `Asked Rodo: ${a.title}` })),
+      ...(s.interview_done_at ? [{ at: s.interview_done_at, text: 'Finished the first chat with Rodo' }] : []),
       // The free course: each test taken, with its mark.
       ...Object.values(tests).flatMap(r => r.attempts.map(a => ({ at: a.at, text: `Test on “${videos.find(x => x.id === r.video)?.title || r.video}”: ${a.total == null ? 'waiting for marks' : `${a.total}/10${a.passed ? ', passed' : ''}`}` }))),
+      // and each assignment sent, with its mark.
+      ...Object.values(works).flatMap(r => r.attempts.map(a => ({ at: a.at, text: `Assignment “${tasks.find(x => x.id === r.assignment)?.title || r.assignment}”: ${a.marks == null ? 'waiting for marks' : `${a.marks}/${COURSE.work.total}${a.marks >= COURSE.work.pass ? ', done' : ''}`}` }))),
       ...['clock_in', 'lunch_out', 'lunch_in', 'clock_out'].filter(k => day[k]).map(k => ({ at: day[k], text: { clock_in: 'Clocked in', lunch_out: 'Went to lunch', lunch_in: 'Back from lunch', clock_out: 'Clocked out' }[k] })),
       ...['standup', 'eod'].filter(k => day[k]?.submitted_at).map(k => ({ at: day[k].submitted_at, text: k === 'standup' ? 'Sent the standup' : 'Sent the end-of-day note' })),
     ].filter(x => x.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
@@ -51,7 +57,7 @@ async function liveStudents() {
       id: s.id, name: s.name || s.email, track_label: TRACKS[s.track]?.label, online, seen_at: n?.at || s.last_seen_at || null, doing, away: !!n?.hidden,
       day: { clock_in: day.clock_in || null, lunch_out: day.lunch_out || null, lunch_in: day.lunch_in || null, clock_out: day.clock_out || null, standup: !!day.standup?.submitted_at, eod: !!day.eod?.submitted_at },
       videos: { done: Object.values(progress).filter(p => p.done_at).length, total: videos.length }, logs: logs.length, recent, zone: tzOf(s),
-      ...(course && { course: true, tests: { passed: Object.values(tests).filter(r => r.passed_at).length, total: videos.length } }),
+      ...(course && { course: true, tests: { passed: Object.values(tests).filter(r => r.passed_at).length, total: videos.length }, assignments: { done: tasks.filter(t => works[t.id]?.done_at).length, total: tasks.length } }),
     };
   }));
   return { at: new Date(now).toISOString(), students: students.sort((a, b) => (b.online - a.online) || (b.seen_at || '').localeCompare(a.seen_at || '')) };
@@ -77,15 +83,16 @@ async function summary(s) {
   };
 }
 
-/* A course learner: videos watched and tests passed (no days, tasks, log or stipend). */
+/* A course learner: videos watched, tests passed and assignments done (no days, tasks, log or stipend). */
 async function courseSummary(s) {
-  const [videos, rows] = await Promise.all([videoProgress(s.id), quizRows(s.id)]), list = videosFor(s.track);
+  const [videos, rows, works] = await Promise.all([videoProgress(s.id), quizRows(s.id), workRows(s.id)]), list = videosFor(s.track), tasks = assignmentsFor(s);
   return {
     ...publicStudent(s), track_label: TRACKS[s.track]?.label, course: true, programme_day: 0, week: 0,
     today: { clock_in: null, clock_out: null, on_lunch: false, worked_minutes: 0, lunch_minutes: 0, standup: false, eod: false, eod_late: false, blockers: '' },
     tasks_done: 0, tasks_due: 0, tasks_total: 0, logs_total: 0, logs_new: 0, stipend: null,
     videos_done: list.filter(v => videos[v.id]?.done_at).length, videos_total: list.length,
     tests_passed: list.filter(v => rows[v.id]?.passed_at).length, tests_pending: Object.values(rows).filter(r => r.attempts.at(-1)?.written.status === 'pending').length,
+    assignments_done: tasks.filter(t => works[t.id]?.done_at).length, assignments_total: tasks.length, assignments_pending: tasks.filter(t => works[t.id]?.attempts.at(-1)?.status === 'pending').length,
   };
 }
 
@@ -175,6 +182,10 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
         videos: videosFor(s.track).map(v => ({ id: v.id, title: v.title, seconds: v.seconds, progress: videos[v.id] || null, check: null })),
         // Each test with every attempt, and the trainer's key (right answers, criteria, model answers).
         quizzes: await quizzesForAdmin(s), quiz_key: quizKey(s),
+        // Each assignment with every version, and the trainer's key (criteria and model answers).
+        assignments: await workForAdmin(s), assignment_key: workKey(s),
+        // The first chat with Rodo: every message, and Rodo's summary for planning the training.
+        interview: await interviewForAdmin(s),
       };
     }
     const [allDays, tasks, logs, videos, checks, asks, payments] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id), listPayments(s.id)]);
@@ -279,6 +290,20 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if (!isCourse(s)) fail(400, 'Only a learner on the free course takes tests.');
     await teamMarkQuiz(req, s, req.params.vid, req.params.n, req.body?.marks, req.body?.note);
     return { quizzes: await quizzesForAdmin(s), student: await summary(await getStudent(s.id)) };
+  }));
+  // Rodo writes the summary of the first chat again (one AI call), for instance when it could not at first.
+  app.post('/api/admin/students/:id/interview/summary', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course has the first chat.');
+    await summarizeInterview(s, { again: true });
+    return { interview: await interviewForAdmin(s) };
+  }));
+  // and an assignment (0 to 10): one Rodo could not mark, or to change Rodo's mark.
+  app.post('/api/admin/students/:id/work/:aid/:n', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course has assignments.');
+    await teamMarkWork(s, req.params.aid, req.params.n, req.body?.marks, req.body?.note);
+    return { assignments: await workForAdmin(s), student: await summary(await getStudent(s.id)) };
   }));
 
   app.post('/api/admin/students/:id/tasks', needAdmin, send(async req => {

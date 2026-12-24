@@ -142,15 +142,15 @@ export const TRACKS = {
     },
   },
   /* Paid marketing (24 Dec 2026): a free course, not an internship (course: true). The learner gets
-     one email with their link, watches the 9 course videos (baselattice-videos/video-05) and takes a
+     one email with their link, watches the 10 course videos (baselattice-videos/video-05) and takes a
      test after each one (students-quizzes.js). No dates, letter, tasks, log or stipend: see COURSE.
      The log below is never shown; it is here so code that reads every area's log keeps working. */
   marketing: {
     key: 'marketing', label: 'Paid marketing', name: 'Paid marketing · performance marketing for e-commerce', course: true,
     role: 'Paid marketing course', day_rate_inr: 0,
-    skills: ['Reading ad reports: impressions, reach, frequency, clicks and conversion', 'Order economics: AOV, contribution, ROAS and cost per order', 'Finding wasted spend and testing a change against a control', 'Writing and presenting a one-page weekly report', 'Comparing competitors fairly', 'Discovery with a business: access, reports and weak points'],
+    skills: ['Reading ad reports: impressions, reach, frequency, clicks and conversion', 'Order economics: AOV, contribution, ROAS and cost per order', 'Finding wasted spend and testing a change against a control', 'Writing and presenting a one-page weekly report', 'Comparing competitors fairly', 'Discovery with a business: access, reports and weak points', 'From request to report: the decision behind it, the right questions, a deadline kept'],
     purpose: 'Learn paid marketing for an online shop from zero: read every number in an ad report, turn it into the money the business keeps, find wasted spend, then report and present it so the business can decide. Explained in Malayalam, with every business and technical term in English.',
-    outcome: 'Watch the 9 videos and pass the test after each one (8 out of 10). Pass all 9 to get your course certificate.',
+    outcome: 'Watch the 10 videos and pass the test after each one (8 out of 10). Pass all 10 to get your course certificate.',
     log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
   },
 };
@@ -161,17 +161,23 @@ export const TRACK_KEYS = Object.keys(TRACKS);
    the area's videos (students-videos.js COURSES) as often as they like. After each video a test:
    5 questions (1 mark each) and one written answer (5 marks, one for each criterion, marked by Rodo).
    pass of total opens the next video; every test passed gives the course certificate. A test can be
-   taken triesPerDay times a day for each video (each written answer is one AI call). notes: what the
-   learner reads when they set up (plain words, the privacy line included). */
+   taken triesPerDay times a day for each video (each written answer is one AI call). work: the
+   assignments (students-assignments.js), real work marked by Rodo out of 10 (5 parts, markEach marks
+   each), pass marks it done; they are practice and the certificate does not wait for them. notes: what
+   the learner reads when they set up (plain words, the privacy line included). */
 export const COURSE = {
   pass: 8, total: 10, mcqMark: 1, writtenMarks: 5, triesPerDay: 3, minWords: 20,
+  work: { pass: 8, total: 10, markEach: 2, triesPerDay: 3 },
+  // First in the notes for a learner who starts with the chat with Rodo (students-interview.js).
+  chatNote: 'First, a short chat with Rodo about your work: what goes well and what feels hard, so the course can focus on what you need. Meshal and the team read it. Then video 1 opens.',
   notes: [
     'This is a free course. It costs you nothing, and it is not an internship or a job, so there is no stipend.',
     'Watch the videos in order, as often as you like. After each one, take a short test: 5 questions and one written answer. 8 out of 10 passes and opens the next video.',
     'Rodo, the AI teammate at BaseLattice, marks your written answer. Not passed yet? Watch the video again or let Rodo explain in Malayalam, then try again. You can take each test 3 times a day.',
     'Pass every test and you get a course certificate with a number anyone can check.',
+    'There are also 5 assignments: real work for your job, such as the weekly report. Each opens after its video’s test. Rodo marks them out of 10 too, and 8 marks it done. They are practice: the certificate needs the tests only.',
     `${ISSUER.status} The certificate is given by ${ISSUER.name}, its founder, personally.`,
-    `We keep your name, email, the videos you watched and your test answers, only to run the course and write your certificate. Ask us at ${ISSUER.contact} and we delete them.`,
+    `We keep your name, email, the videos you watched, your chat with Rodo, your test answers and your assignments, only to run the course and write your certificate. Ask us at ${ISSUER.contact} and we delete them.`,
   ],
 };
 

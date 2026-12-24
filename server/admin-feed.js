@@ -47,7 +47,9 @@ export async function feedCards({ days = DAYS, now = Date.now() } = {}) {
     text: short(c.stopped_at || c.business), href: '#challengers' });
   for (const s of students) {
     if (!s.setup_at) add({ id: `student-in-${s.id}`, kind: 'student', at: s.invited_at, title: `Student invited: ${short(s.name || s.email, 80)}`, text: 'Waiting for them to open the link.', href: '#students' });
-    if (s.setup_at) add({ id: `student-up-${s.id}`, kind: 'student', at: s.setup_at, title: `Student joined: ${short(s.name || s.email, 80)}`, text: 'They set up their account. The offer letter went out.', href: '#students' });
+    if (s.setup_at) add({ id: `student-up-${s.id}`, kind: 'student', at: s.setup_at, title: `Student joined: ${short(s.name || s.email, 80)}`, text: s.mode === 'course' ? 'They set up their account and started the free course.' : 'They set up their account. The offer letter went out.', href: '#students' });
+    // A course learner finished the first chat with Rodo (students-interview.js): time to read it.
+    if (s.interview_done_at) add({ id: `student-chat-${s.id}`, kind: 'student', at: s.interview_done_at, title: `First chat with Rodo done: ${short(s.name || s.email, 80)}`, text: 'Read what they said and Rodo’s summary, to plan their training.', href: '#students' });
   }
 
   // Each workspace: what the client asked for, what Rodo cannot build, and AI credit requests.

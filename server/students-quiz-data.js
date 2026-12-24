@@ -1,5 +1,5 @@
 /* STUDENTS module: the test after each course video (Paid marketing, baselattice-videos/video-05,
-   parts 1–9; the partN-quiz.json files, exported with video-05/tools/portal-export.mjs, 24 Dec 2026).
+   parts 1–10; the partN-quiz.json files, exported with video-05/tools/portal-export.mjs, 24 Dec 2026).
    Each test: 5 questions (answer = the index of the right choice; why_ml = the explanation in
    Malayalam, every term in English) and one written task with 5 criteria of 1 mark each, plus the
    trainer’s model answer. Server only: the answers, criteria and model answer never go to a learner’s
@@ -643,5 +643,76 @@ export const QUIZZES = {
    ]
   },
   "trainer_answer": "Model answer: \"Thank you for your time this week. What I heard: the main goal is more profitable orders, and you want a weekly report with contribution after advertising. What I can give now: from Monday, a weekly report with spend, orders, cost per order and ROAS; contribution after advertising will follow when finance shares the contribution percentage. Two weak points first: ride-on ads are running with only 4 days of stock and 30 days to replenish, so I suggest we pause them today (owner: me); and the platform counts 90 purchases against 60 store orders, so I would like to check the purchase event with the web team by Thursday (owner: web developer, I will help). I will also start a weekly search terms review. Could you ask finance for the contribution percentage, and operations for a weekly stock list? Please correct anything I misunderstood. Can we meet for 15 minutes on Monday to agree the priorities?\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way. Other sensible owners and dates are fine if they are specific."
+ },
+ "pm-10-request-to-report": {
+  "mcq": [
+   {
+    "q": "Your manager writes: “Send me last week’s sales.” What do you do first?",
+    "choices": [
+     "Send the ad platform’s purchase value, because it is the biggest number",
+     "Find the decision behind it, then write back the same day what you understood and when you will deliver",
+     "Wait until you have every number, then reply",
+     "Send all three numbers with no explanation"
+    ],
+    "answer": 1,
+    "why_ml": "ഓരോ request-ന്റെ പിന്നിലും ഒരു decision ഉണ്ട്. ആദ്യം decision കണ്ടെത്തുക, പിന്നെ same day request note അയക്കുക: what you understood, the deadline, your questions."
+   },
+   {
+    "q": "Training example: for the same week, gross sales are QAR 48,000, net sales QAR 41,500 and the ad platform’s purchase value QAR 62,000. Why can the ad platform’s number be the biggest?",
+    "choices": [
+     "The store forgot to count some orders",
+     "Net sales include returns",
+     "The platform counts the purchases it gives itself credit for (attribution), and some can be counted twice",
+     "The ad platform adds tax to every order"
+    ],
+    "answer": 2,
+    "why_ml": "Ad platform attribution വെച്ച് purchases-ന് credit എടുക്കുന്നു. ഒരേ order 2 platforms count ചെയ്യാം, purchase event duplicate ആകാം. Store orders ആണ് real orders. അതുകൊണ്ട് ഏത് number വേണം എന്ന് ചോദിക്കുക."
+   },
+   {
+    "q": "You agreed to deliver a report on Wednesday. On Tuesday the store export still has not arrived. What is the best thing to do?",
+    "choices": [
+     "Say nothing and send it late",
+     "Use last month’s export and don’t mention it",
+     "Send the report on Wednesday with guessed store numbers",
+     "Tell your manager on Tuesday: send what you can, marked “ad platform numbers only”, and give a new date for the full report"
+    ],
+    "answer": 3,
+    "why_ml": "Deadline miss ആകും എന്ന് തോന്നിയാൽ deadline-ന് മുമ്പ് തന്നെ പറയുക. ചെയ്യാൻ പറ്റുന്നത് give ചെയ്യുക, “ad platform numbers only” എന്ന് mark ചെയ്യുക, full report-ന് ഒരു new date പറയുക. Numbers guess ചെയ്യരുത്."
+   },
+   {
+    "q": "You have the Viewer role in GA4, but revenue shows 0 on every day. What is the most likely reason, and what do you do?",
+    "choices": [
+     "A data restriction (No Revenue Metrics) may be on: ask the GA4 admin, and use the store’s sales report meanwhile",
+     "The shop sold nothing: report 0 sales",
+     "Viewer can never see any numbers: ask for the Administrator role",
+     "Change the date range until revenue appears"
+    ],
+    "answer": 0,
+    "why_ml": "GA4-ൽ No Revenue Metrics എന്ന data restriction on ആണെങ്കിൽ revenue 0 ആയി കാണിക്കും. Sales 0 എന്ന് report ചെയ്യരുത്. Admin-നോട് ചോദിക്കുക, അതുവരെ store-ന്റെ sales report use ചെയ്യുക. Report-ന് Viewer role മതി, Administrator വേണ്ട."
+   },
+   {
+    "q": "Which reply follows “answer first” (BLUF: bottom line up front)?",
+    "choices": [
+     "A 6-page export with every number, and the answer on the last page",
+     "“Numbers attached.”",
+     "“Keep next week’s ad budget the same: net sales went up 8% and cost per order fell from QAR 22 to QAR 20.” Then the table, what it shows, what it doesn’t, and the next step",
+     "A chart with no title, so the manager can decide"
+    ],
+    "answer": 2,
+    "why_ml": "BLUF: bottom line up front. ആദ്യം decision-ന്റെ answer, പിന്നെ numbers, അവ എന്ത് കാണിക്കുന്നു, എന്ത് കാണിക്കുന്നില്ല, next step. ഇങ്ങനെയുള്ള reply കണ്ടാൽ manager-ന് 10 seconds-ൽ decide ചെയ്യാം."
+   }
+  ],
+  "written": {
+   "q": "Training example. On Thursday at 17:00 your manager writes: “How did the toys offer do? I need it for the meeting with the owner.” You cannot open the store reports yet. Write your reply to the manager, sent the same day (5 to 8 sentences, English or Malayalam).",
+   "marks": 5,
+   "criteria": [
+    "Restates the request and names the decision behind it, or asks for it (for example: whether to extend the offer or stop it).",
+    "Agrees the period and the numbers, with where they come from: for example net sales and orders of the toys in the offer, during the offer against the weeks before, from the store’s orders report, and the ad spend from the ad platforms.",
+    "Agrees a format and a deadline that fit the meeting (for example a one-page summary with the answer first, before the meeting), or offers a first answer.",
+    "Raises the blocker with what is needed and from whom: read-only access (for example the Reports permission) or an export of the orders, and says what can be given meanwhile (for example ad platform numbers only, clearly marked).",
+    "Asks at least one useful question (for example: which dates the offer ran, which products were in it, when the meeting is) and keeps a calm team tone, with no guessed numbers."
+   ]
+  },
+  "trainer_answer": "Model answer: \"Thanks, I'm on it. Just to check I understood: you want to know how the toys offer did, to decide with the owner whether to extend it or stop it. I suggest net sales and orders of the toys in the offer, during the offer against the 2 weeks before, from the store's orders report, plus the ad spend on the offer from the ad platforms. I will send a one-page summary with the answer first by Sunday 10:00, before the meeting. One blocker: I can't open the store reports yet. Could someone export the orders for those dates, or give me the Reports permission? Until then I will use the ad platform numbers only, clearly marked. Two questions: which dates did the offer run, and when is the meeting?\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way. Other sensible periods, formats and deadlines are fine if they are specific."
  }
 };

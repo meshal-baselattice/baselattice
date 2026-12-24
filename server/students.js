@@ -12,7 +12,9 @@
 
    The free course (24 Dec 2026): a student invited to a course area (Paid marketing) is a course
    learner (mode 'course'). They get one email with their link at once, choose a password and watch
-   the course videos, with a test after each one (students-quizzes.js). No dates, internship letter,
+   the course videos, with a test after each one (students-quizzes.js), and do the course's assignments,
+   real work marked by Rodo (students-assignments.js). Learners invited from 24 Dec 2026 first have a
+   chat with Rodo about their work (students-interview.js); video 1 opens after it. No dates, internship letter,
    terms, tasks, log, suggestions, Ask Rodo, clock or stipend: those routes refuse them (COURSE_ONLY).
 
    Storage (one table, see store.js):
@@ -32,6 +34,8 @@
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
      ST#<id> / QUIZ#<video id>         a course learner's tests on a video (students-quizzes.js)
+     ST#<id> / WORK#<assignment id>    a course learner's assignment, every version and its marks (students-assignments.js)
+     ST#<id> / INTERVIEW               a course learner's first chat with Rodo and its summary for the team (students-interview.js)
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
      ST#<id> / PAY#<payment id>        a stipend payment and its receipt (cancelled, never deleted)
    Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
@@ -49,6 +53,8 @@ import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById, readingFor } from './students-readings.js';
 import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
 import { hasQuiz, quizGates, quizRows, quizBrief, openQuiz, takeQuiz, remarkQuiz } from './students-quizzes.js';
+import { assignmentsFor, workRows, workList, openWork, sendWork, remarkWork } from './students-assignments.js';
+import { interviewPending, openInterview, interviewTurn, finishInterview, summarizeInterview } from './students-interview.js';
 
 const kv = store.studentsKV;
 export const STUDENT_COOKIE = 'bl_student';
@@ -225,12 +231,13 @@ async function inviteCourse(req, { email, name, track }) {
   if (student && !isCourse(student)) fail(409, `${email} is an intern. Use another email for the free course, or delete that student first.`);
   const at = nowIso();
   if (!student) {
-    student = { id: newId(), email, name: text(name, 80), track, mode: 'course', status: 'invited', invited_at: at, updated_at: at, intentions: {}, epoch: store.randomToken(9) };
+    student = { id: newId(), email, name: text(name, 80), track, mode: 'course', status: 'invited', invited_at: at, updated_at: at, intentions: {}, epoch: store.randomToken(9), interview_first: true };
     try { await kv.put({ pk: 'STUDENT_EMAIL', sk: store.sha256(email), id: student.id }, { ifNotExists: true }); }
     catch (e) { if (e instanceof ConditionFailed) fail(409, 'This email was just invited. Reload the list.'); throw e; }
     await kv.put({ pk: 'STUDENT', sk: student.id, ...student });
   } else {
-    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at });
+    // Not set up yet: they start with the chat with Rodo too.
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(!student.setup_at && { interview_first: true }) });
   }
   return { student, ...(await newInviteLink(req, student)) };
 }
@@ -251,7 +258,7 @@ export async function newInviteLink(req, student, { send = true } = {}) {
     return { link, email: { sent: false, scheduled: true }, expires_at: new Date(expires).toISOString() };
   }
   const email = isCourse(student)
-    ? await sendStudentCourseInvite({ to: student.email, name: student.name, link, expiresAt: expires, course: TRACKS[student.track]?.name, videos: videosFor(student.track).length, site })
+    ? await sendStudentCourseInvite({ to: student.email, name: student.name, link, expiresAt: expires, course: TRACKS[student.track]?.name, videos: videosFor(student.track).length, assignments: assignmentsFor(student).length, chatFirst: !!student.interview_first, site })
     : await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site, firstDay: dayLabel(student.join_date || localDate()) });
   await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
   return { link, email, expires_at: new Date(expires).toISOString() };
@@ -983,21 +990,27 @@ export async function studentOverview(s) {
   };
 }
 
-/* A course learner's portal: the course videos with their tests, the area's own readings and the
-   profile. The internship fields are there, empty, so the portal's shared code can read them. */
+/* What a course learner reads on how the course works: the chat with Rodo first, if they start with it. */
+const courseNotes = s => [...(s.interview_first ? [COURSE.chatNote] : []), ...COURSE.notes];
+/* A course learner's portal: the course videos with their tests, the assignments, the area's own
+   readings and the profile. The internship fields are there, empty, so the portal's shared code can
+   read them. */
 async function courseOverview(s) {
   const tz = tzOf(s), date = localDate(new Date(), tz);
-  const [progress, media, rows] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id)]);
+  const [progress, media, rows, works, interview] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id), workRows(s.id), openInterview(s)]);
   const gates = Object.fromEntries(Object.values(rows).filter(r => r.passed_at).map(r => [r.video, { done_at: r.passed_at }]));
-  const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length;
+  const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length, work = workList(s, works, rows);
   return {
     mode: 'course', student: publicStudent(s), track: TRACKS[s.track], tracks: { [s.track]: { key: s.track, label: TRACKS[s.track].label, name: TRACKS[s.track].name } },
-    course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: COURSE.notes },
+    course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: courseNotes(s),
+      assignments: work.length, assignments_done: work.filter(w => w.done_at).length, work: { pass: COURSE.work.pass, total: COURSE.work.total, tries_per_day: COURSE.work.triesPerDay } },
+    work, interview,
     rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: false },
     programme: { day: 0, total_days: 0, week: 0, started: true, ended: false, open: false, off: null, all: [], dates: {} },
     today: { date }, days: [], openers: { standup: '', eod: '' }, tasks: [], logs: [], suggestions: [], suggest: SUGGESTIONS, terms: [],
     ask: { open: false, budget_usd: 0, spent_usd: 0, left_usd: 0, chats: [], max_chats: 0 }, next_tasks_left: 0, businesses: [], business_limit: 0, modes: {},
-    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: videoLocked(i, gates, list) })),
+    // Video 1 waits for the chat with Rodo, when they start with it.
+    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: interviewPending(s) || videoLocked(i, gates, list) })),
     readings: readingList(s.track).filter(r => r.tracks?.includes(s.track)), media,
   };
 }
@@ -1033,7 +1046,7 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
     if (!s) fail(404, 'This invite link has expired or was already used. If you already set up your account, sign in below. Forgot your password? Ask for a new one below.');
-    if (isCourse(s)) return { email: s.email, name: s.name, track: TRACKS[s.track].name, course: { videos: videosFor(s.track).length, pass: COURSE.pass, total: COURSE.total, notes: COURSE.notes }, terms: [] };
+    if (isCourse(s)) return { email: s.email, name: s.name, track: TRACKS[s.track].name, course: { videos: videosFor(s.track).length, pass: COURSE.pass, total: COURSE.total, notes: courseNotes(s), chat_first: !!s.interview_first }, terms: [] };
     return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, zone: zoneLabel(s), terms: termsFor() };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
@@ -1218,10 +1231,23 @@ export function installStudentRoutes({ app }) {
   app.get('/api/student/videos/:vid/quiz', needStudent, send(async req => ({ quiz: await openQuiz(req.student, req.params.vid) })));
   app.post('/api/student/videos/:vid/quiz', needStudent, send(async req => { const quiz = await takeQuiz(req, req.student, req.params.vid, req.body || {}); return { quiz, course: await courseState(req) }; }));
   app.post('/api/student/videos/:vid/quiz/mark', needStudent, send(async req => { const quiz = await remarkQuiz(req, req.student, req.params.vid); return { quiz, course: await courseState(req) }; }));
+  // The free course's assignments (students-assignments.js): real work, marked by Rodo out of 10.
+  // Each answer comes back with the list, so the portal can show what is done and what opens next.
+  const workState = async req => { const [works, rows] = await Promise.all([workRows(req.student.id), quizRows(req.student.id)]); return workList(req.student, works, rows); };
+  app.get('/api/student/work/:aid', needStudent, send(async req => ({ work: await openWork(req.student, req.params.aid) })));
+  app.post('/api/student/work/:aid', needStudent, send(async req => { const work = await sendWork(req.student, req.params.aid, req.body || {}); return { work, list: await workState(req) }; }));
+  app.post('/api/student/work/:aid/mark', needStudent, send(async req => { const work = await remarkWork(req.student, req.params.aid); return { work, list: await workState(req) }; }));
+  // The free course's first chat with Rodo (students-interview.js). Finished, it opens video 1; the
+  // portal then asks for the summary for the team (once; the team can ask again in the admin).
+  app.get('/api/student/interview', needStudent, send(async req => ({ interview: await openInterview(req.student) })));
+  app.post('/api/student/interview', needStudent, send(async req => ({ interview: await interviewTurn(req.student, req.body?.message, { updateStudent }) })));
+  app.post('/api/student/interview/finish', needStudent, send(async req => ({ interview: await finishInterview(req.student, { updateStudent }) })));
+  app.post('/api/student/interview/summary', needStudent, send(async req => { await summarizeInterview(await getStudent(req.student.id)); return { ok: true }; }));
 
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
     const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];
     if (!v) fail(404, 'Unknown video.');
+    if (interviewPending(req.student)) fail(400, 'First, the chat with Rodo on the Course page. Video 1 opens after it.');
     if (videoLocked(i, await videoGates(req.student), list)) fail(400, isCourse(req.student) ? `First pass the test on “${list[i - 1].title}”.` : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const row = watchStep(v, cur, req.body || {});
