@@ -1,6 +1,6 @@
 /* STUDENTS module: what the programme is. Plain data, read by the portal and the admin.
-   - TRACKS: the three areas a student works in, each with what it is for and the log it keeps
-     (QA → bugs, Content → reels, Tech → notes).
+   - TRACKS: the areas a student works in, each with what it is for and the log it keeps
+     (QA → bugs, Content → reels, Tech → notes), and Paid marketing, a free course (COURSE).
    - DAY: the daily rhythm (10:00 to 17:00: clock in, standup with Rodo, lunch 13:00–14:00,
      end-of-day note by 16:30). Paid time is 10:00–13:00 and 14:00–17:00: 3 + 3 = 6 hours and the rest reminders the Today page shows.
    - WEEK_ONE: the first week's tasks per area, day by day. The admin can add, edit or remove tasks
@@ -73,6 +73,9 @@ export const SUGGESTIONS = {
    budgetUsd by default), counted from the real cost of every answer. When it is used up, Ask Rodo
    stops (standups, notes and video check-ins go on). One answer may go a few cents over the budget. */
 export const ASK = { budgetUsd: 5, maxBudgetUsd: 50, turns: 30, history: 15, chats: 30 };
+/* Rodo's replies for one student in a day (standups, notes, video check-ins and test marking), whatever
+   the budget: a guard against a runaway loop. */
+export const AI_PER_DAY = 80;
 
 export const TRACKS = {
   qa: {
@@ -138,8 +141,39 @@ export const TRACKS = {
       statuses: { new: 'New', reviewed: 'Reviewed', done: 'Done' },
     },
   },
+  /* Paid marketing (24 Dec 2026): a free course, not an internship (course: true). The learner gets
+     one email with their link, watches the 9 course videos (baselattice-videos/video-05) and takes a
+     test after each one (students-quizzes.js). No dates, letter, tasks, log or stipend: see COURSE.
+     The log below is never shown; it is here so code that reads every area's log keeps working. */
+  marketing: {
+    key: 'marketing', label: 'Paid marketing', name: 'Paid marketing · performance marketing for e-commerce', course: true,
+    role: 'Paid marketing course', day_rate_inr: 0,
+    skills: ['Reading ad reports: impressions, reach, frequency, clicks and conversion', 'Order economics: AOV, contribution, ROAS and cost per order', 'Finding wasted spend and testing a change against a control', 'Writing and presenting a one-page weekly report', 'Comparing competitors fairly', 'Discovery with a business: access, reports and weak points'],
+    purpose: 'Learn paid marketing for an online shop from zero: read every number in an ad report, turn it into the money the business keeps, find wasted spend, then report and present it so the business can decide. Explained in Malayalam, with every business and technical term in English.',
+    outcome: 'Watch the 9 videos and pass the test after each one (8 out of 10). Pass all 9 to get your course certificate.',
+    log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
+  },
 };
 export const TRACK_KEYS = Object.keys(TRACKS);
+
+/* The free course (24 Dec 2026, Paid marketing). A course learner (student.mode = 'course') gets only
+   an email with their link: no dates, internship letter, tasks, log, Ask Rodo or stipend. They watch
+   the area's videos (students-videos.js COURSES) as often as they like. After each video a test:
+   5 questions (1 mark each) and one written answer (5 marks, one for each criterion, marked by Rodo).
+   pass of total opens the next video; every test passed gives the course certificate. A test can be
+   taken triesPerDay times a day for each video (each written answer is one AI call). notes: what the
+   learner reads when they set up (plain words, the privacy line included). */
+export const COURSE = {
+  pass: 8, total: 10, mcqMark: 1, writtenMarks: 5, triesPerDay: 3, minWords: 20,
+  notes: [
+    'This is a free course. It costs you nothing, and it is not an internship or a job, so there is no stipend.',
+    'Watch the videos in order, as often as you like. After each one, take a short test: 5 questions and one written answer. 8 out of 10 passes and opens the next video.',
+    'Rodo, the AI teammate at BaseLattice, marks your written answer. Not passed yet? Watch the video again or let Rodo explain in Malayalam, then try again. You can take each test 3 times a day.',
+    'Pass every test and you get a course certificate with a number anyone can check.',
+    `${ISSUER.status} The certificate is given by ${ISSUER.name}, its founder, personally.`,
+    `We keep your name, email, the videos you watched and your test answers, only to run the course and write your certificate. Ask us at ${ISSUER.contact} and we delete them.`,
+  ],
+};
 
 /* Internship pay: each area has a rate for a full 8-hour day, in Indian rupees. The hourly rate is
    that divided by 8. The offer letter estimates the total from the student's own dates and daily
@@ -249,6 +283,7 @@ export const WEEK_ONE = {
     { day: 5, title: 'Add one automated test', detail: 'Find a flow that no test covers (look in the test folder), add a test for it, and make sure npm test passes.' },
     { day: 5, title: 'Write up the week and your questions', detail: 'Your tech notes, what you would fix next, and questions for week two, in your end-of-day note.' },
   ],
+  marketing: [], // the free course: no tasks
 };
 
 /* After week one: Rodo hands these out one at a time, in order, when a student has ticked every task
@@ -281,6 +316,7 @@ export const NEXT_TASKS = {
     { key: 'tc-perf', title: 'Measure one slow page', detail: 'Use Chrome DevTools → Performance on the slowest page you found. Write what takes the time and one idea to make it faster.' },
     { key: 'tc-small', title: 'Make one small improvement from the QA list', detail: 'A Low bug or a wording fix. Branch, test, note.' },
   ],
+  marketing: [],
 };
 
 /* Onboarding video files. Default: the students media folder in the pages bucket

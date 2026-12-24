@@ -10,6 +10,11 @@
 
    Mobile first (20 Dec 2026): the portal works on any phone, tablet or computer.
 
+   The free course (24 Dec 2026): a student invited to a course area (Paid marketing) is a course
+   learner (mode 'course'). They get one email with their link at once, choose a password and watch
+   the course videos, with a test after each one (students-quizzes.js). No dates, internship letter,
+   terms, tasks, log, suggestions, Ask Rodo, clock or stipend: those routes refuse them (COURSE_ONLY).
+
    Storage (one table, see store.js):
      STUDENT / <id>                    profile, password hash, session epoch, pay (country, currency, hourly rate)
      STUDENT_EMAIL / <sha256 email>    which student an email belongs to
@@ -26,6 +31,7 @@
      ST#<id> / ASK#<chat id>           an Ask Rodo chat (the spend is ask_spent_usd on the STUDENT row)
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
+     ST#<id> / QUIZ#<video id>         a course learner's tests on a video (students-quizzes.js)
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
      ST#<id> / PAY#<payment id>        a stipend payment and its receipt (cancelled, never deleted)
    Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
@@ -35,18 +41,19 @@ import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
-import { sendStudentInvite, sendStudentScheduled, sendStudentReset, sendStudentMessage } from './mail.js';
+import { sendStudentInvite, sendStudentCourseInvite, sendStudentScheduled, sendStudentReset, sendStudentMessage } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
-import { ISSUER, ASK, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
+import { ISSUER, ASK, AI_PER_DAY, COURSE, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
-import { readingList, readingById } from './students-readings.js';
+import { readingList, readingById, readingFor } from './students-readings.js';
 import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
+import { hasQuiz, quizGates, quizRows, quizBrief, openQuiz, takeQuiz, remarkQuiz } from './students-quizzes.js';
 
 const kv = store.studentsKV;
 export const STUDENT_COOKIE = 'bl_student';
 const SESSION_DAYS = 14, INVITE_DAYS = 7;
-const CHAT_TURNS = 12, AI_PER_DAY = 80, MSG_CHARS = 1500;
+const CHAT_TURNS = 12, MSG_CHARS = 1500;
 
 /* ---------- small helpers ---------- */
 export const fail = (status, message, extra = {}) => { throw Object.assign(new Error(message), { status, ownerMessage: true, ...extra }); };
@@ -169,12 +176,15 @@ export async function updateStudent(id, set, remove = []) { return strip(await k
 const studentsUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).replace(/\/$/, '');
 /* What a student sees of themself (never the password hash or the session epoch). */
 export const publicStudent = s => s && (({ pass, epoch, reset_hash, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
+/* A learner on the free course (no internship): see the note at the top. */
+export const isCourse = s => s?.mode === 'course';
 
 /* Create (or re-invite) a student and make a fresh single-use link. Returns { student, link, email }. */
 export async function inviteStudent(req, { email, name, track, join_date, pay }) {
   email = normEmail(email);
   if (!validEmail(email)) fail(400, 'Enter a valid email address.');
   if (!TRACKS[track]) fail(400, `Choose an area: ${TRACK_KEYS.join(', ')}.`);
+  if (TRACKS[track].course) return inviteCourse(req, { email, name, track });
   pay = pay ? readPay(pay) : null;
   // Monday to Friday, in the student's own time zone. With no date given: the next Monday (today if it is one).
   const tz = tzOf({ pay });
@@ -183,6 +193,7 @@ export async function inviteStudent(req, { email, name, track, join_date, pay })
   const end_date = endOf(join_date);
   let student = await getStudent(await studentForEmail(email));
   if (student && student.status === 'active') fail(409, `${email} already has an active student account. Open it to resend a link or change the area.`);
+  if (isCourse(student)) fail(409, `${email} is on the free course. Use another email for the internship, or delete that student first.`);
   const at = nowIso();
   if (!student) {
     student = {
@@ -207,6 +218,22 @@ export async function inviteStudent(req, { email, name, track, join_date, pay })
   student = await updateStudent(student.id, { delivery: { sent: false, scheduled_for: new Date(due).toISOString(), notice_sent: notice.sent === true, ...(notice.reason && { reason: String(notice.reason).slice(0, 300) }), at: nowIso() } });
   return { student, ...out, scheduled_for: new Date(due).toISOString() };
 }
+/* A course learner: no dates, pay or tasks, and the email with their link goes at once. */
+async function inviteCourse(req, { email, name, track }) {
+  let student = await getStudent(await studentForEmail(email));
+  if (student && student.status === 'active') fail(409, `${email} already has an active student account. Open it to resend a link.`);
+  if (student && !isCourse(student)) fail(409, `${email} is an intern. Use another email for the free course, or delete that student first.`);
+  const at = nowIso();
+  if (!student) {
+    student = { id: newId(), email, name: text(name, 80), track, mode: 'course', status: 'invited', invited_at: at, updated_at: at, intentions: {}, epoch: store.randomToken(9) };
+    try { await kv.put({ pk: 'STUDENT_EMAIL', sk: store.sha256(email), id: student.id }, { ifNotExists: true }); }
+    catch (e) { if (e instanceof ConditionFailed) fail(409, 'This email was just invited. Reload the list.'); throw e; }
+    await kv.put({ pk: 'STUDENT', sk: student.id, ...student });
+  } else {
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at });
+  }
+  return { student, ...(await newInviteLink(req, student)) };
+}
 /* When the welcome email goes: 9:55 on the first day, in the student's own time. */
 export const inviteDueAt = s => s.join_date ? localMs(s.join_date, INVITE_SEND_AT, tzOf(s)) : 0;
 export const zoneLabel = s => `${PAY_COUNTRIES[s?.pay?.country]?.name || 'India'} time`;
@@ -223,7 +250,9 @@ export async function newInviteLink(req, student, { send = true } = {}) {
     await updateStudent(student.id, { invite_pending: { link, site }, invite_claim: 0 });
     return { link, email: { sent: false, scheduled: true }, expires_at: new Date(expires).toISOString() };
   }
-  const email = await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site, firstDay: dayLabel(student.join_date || localDate()) });
+  const email = isCourse(student)
+    ? await sendStudentCourseInvite({ to: student.email, name: student.name, link, expiresAt: expires, course: TRACKS[student.track]?.name, videos: videosFor(student.track).length, site })
+    : await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site, firstDay: dayLabel(student.join_date || localDate()) });
   await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
   return { link, email, expires_at: new Date(expires).toISOString() };
 }
@@ -510,6 +539,8 @@ export const videoChecks = async id => Object.fromEntries((await kv.query(`ST#${
 /* A video opens when Rodo's check-in on the one before it is done. One already talked through stays
    open even if a video is put in before it later (a new area video), so nobody is locked out of their past. */
 export const videoLocked = (i, checks, list) => i > 0 && !checks[list[i - 1].id]?.done_at && !checks[list[i].id]?.done_at;
+/* What opens the next video: Rodo's check-in, or on the free course the video's test passed. */
+export const videoGates = s => (isCourse(s) ? quizGates(s.id) : videoChecks(s.id));
 export const checkOpener = (s, v) => `Nice, you finished “${v.title}”. In your own words, what did you take from it? Two or three sentences is plenty.`;
 const checkSchema = {
   type: 'object',
@@ -540,6 +571,7 @@ function mockCheck(v, answer, tries) {
 export async function checkTurn(s, vid, message) {
   const v = videosFor(s.track).find(x => x.id === vid);
   if (!v) fail(404, 'Unknown video.');
+  if (hasQuiz(v.id)) fail(400, 'This video has a test instead of a check-in.');
   const watched = strip(await kv.get(`ST#${s.id}`, `VIDEO#${v.id}`, { consistent: true }));
   if (!watched?.done_at) fail(400, 'Watch the video to the end first.');
   const cur = strip(await kv.get(`ST#${s.id}`, `VCHECK#${v.id}`, { consistent: true })) || { video: v.id, messages: [{ role: 'assistant', content: checkOpener(s, v), at: nowIso() }], started_at: nowIso() };
@@ -772,13 +804,18 @@ export function watchStep(v, cur, b, now = Date.now()) {
    Anyone (an employer, a college) can check a certificate by its number at /students?verify=<no>.
    It shows only what the certificate itself says: name, role, dates, days and hours, issue date and
    who issued it; never the email. A deleted student's certificate is no longer found. */
-export const CERT_NO = /^BL-INT-\d{4}-[A-Z0-9]{6}$/;
+export const CERT_NO = /^BL-(INT|CRS)-\d{4}-[A-Z0-9]{6}$/;
 export const normCert = v => String(v || '').toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, '');
 export async function verifyCertificate(no) {
   no = normCert(no);
   if (!CERT_NO.test(no)) return { valid: false, certificate_no: no, reason: 'format' };
-  const s = (await listStudents()).find(x => x.completion?.certificate_no === no);
+  const s = (await listStudents()).find(x => x.completion?.certificate_no === no || x.course_completion?.certificate_no === no);
   if (!s) return { valid: false, certificate_no: no };
+  // A course certificate (BL-CRS): the course, the tests passed and the average score.
+  if (s.course_completion?.certificate_no === no) {
+    const k = s.course_completion;
+    return { valid: true, kind: 'course', certificate_no: no, name: s.name || 'Learner', course: k.course, videos: k.videos, average: k.average, total: k.total, issued_at: k.issued_at, issuer: { name: ISSUER.name, title: ISSUER.title }, issuer_status: ISSUER.status };
+  }
   const c = s.completion;
   return {
     valid: true, certificate_no: no, name: s.name || 'Student', role: c.role, track: c.track, from: c.from, to: c.to, issued_at: c.issued_at,
@@ -875,7 +912,7 @@ export async function addNotice(b) {
 /* "Also email it": the message, by email too, to each student it is for (every active one, or one).
    The notice keeps how many it reached (emailed). */
 export async function emailNotice(n, req) {
-  const list = n.to === 'all' ? (await listStudents()).filter(s => s.status === 'active') : [await getStudent(n.to)].filter(Boolean);
+  const list = n.to === 'all' ? (await listStudents()).filter(s => s.status === 'active' && !isCourse(s)) : [await getStudent(n.to)].filter(Boolean);
   const link = studentsUrl(req), site = config.publicUrl || baseUrl(req);
   let sent = 0, reason = null; const failed = [];
   for (const s of list) {
@@ -909,7 +946,8 @@ export async function noteActivity(s, b = {}) {
 export async function pulseFor(s) {
   const [all, day] = await Promise.all([listNotices(), getDay(s.id, localDate(new Date(), tzOf(s)))]);
   const today = day?.clock_in && !day.clock_out ? { date: day.date, ...dayHours(day) } : undefined;
-  const live = all.filter(n => liveNotice(n) && (n.to === 'all' || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
+  // A message to everyone is for the interns; a course learner gets only one sent to them.
+  const live = all.filter(n => liveNotice(n) && ((n.to === 'all' && !isCourse(s)) || n.to === s.id) && Date.parse(n.created_at) >= Date.parse(s.setup_at || s.invited_at || 0) - 3600e3);
   if (!live.length) return { notices: [], today };
   const seen = new Set((await kv.query(`ST#${s.id}`, { begins: 'NOTICE#' })).map(r => r.sk.slice(7)));
   return { notices: live.filter(n => !seen.has(n.id)).map(({ id, title, body, created_at }) => ({ id, title, body, created_at })), today };
@@ -924,6 +962,7 @@ export async function seeNotice(s, nid) {
 
 /* ---------- everything the portal shows ---------- */
 export async function studentOverview(s) {
+  if (isCourse(s)) return courseOverview(s);
   const tz = tzOf(s), date = localDate(new Date(), tz);
   const [today, days, tasks, logs, progress, media, checks, businesses, suggestions, asks] = await Promise.all([getDay(s.id, date), listDays(s.id, 30), listTasks(s.id), listLogs(s.id), videoProgress(s.id), mediaBase(), videoChecks(s.id), businessesWithState(s.id), listSuggestions(s.id), listAsks(s.id)]);
   const pday = programmeDay(s.join_date, date);
@@ -944,19 +983,44 @@ export async function studentOverview(s) {
   };
 }
 
+/* A course learner's portal: the course videos with their tests, the area's own readings and the
+   profile. The internship fields are there, empty, so the portal's shared code can read them. */
+async function courseOverview(s) {
+  const tz = tzOf(s), date = localDate(new Date(), tz);
+  const [progress, media, rows] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id)]);
+  const gates = Object.fromEntries(Object.values(rows).filter(r => r.passed_at).map(r => [r.video, { done_at: r.passed_at }]));
+  const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length;
+  return {
+    mode: 'course', student: publicStudent(s), track: TRACKS[s.track], tracks: { [s.track]: { key: s.track, label: TRACKS[s.track].label, name: TRACKS[s.track].name } },
+    course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: COURSE.notes },
+    rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: false },
+    programme: { day: 0, total_days: 0, week: 0, started: true, ended: false, open: false, off: null, all: [], dates: {} },
+    today: { date }, days: [], openers: { standup: '', eod: '' }, tasks: [], logs: [], suggestions: [], suggest: SUGGESTIONS, terms: [],
+    ask: { open: false, budget_usd: 0, spent_usd: 0, left_usd: 0, chats: [], max_chats: 0 }, next_tasks_left: 0, businesses: [], business_limit: 0, modes: {},
+    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: videoLocked(i, gates, list) })),
+    readings: readingList(s.track).filter(r => r.tracks?.includes(s.track)), media,
+  };
+}
+
 /* ---------- routes: /api/student/* ---------- */
+/* What a course learner does not have: the internship's clock, chats, tasks, test businesses, Ask
+   Rodo, suggestions, log, terms, stipend and video check-ins. */
+const INTERNS_ONLY = /^\/api\/student\/(clock|chat|tasks|businesses|ask|suggestions|logs|terms|payments)(\/|$)|^\/api\/student\/videos\/[^/]+\/check$/;
 export function installStudentRoutes({ app }) {
   const needStudent = wrap(async (req, res, next) => {
     const v = await viewStudent(req);
     if (v) {
       // Read only: the only POST that goes through is the check-in, which records nothing.
       if (req.method !== 'GET' && req.path !== '/api/student/pulse') return res.status(403).json({ error: 'You are viewing this portal as the team. Nothing can be changed here.', viewing: true });
-      req.student = v; req.viewing = true; return next();
+      req.student = v; req.viewing = true;
+      if (isCourse(v) && INTERNS_ONLY.test(req.path)) return res.status(403).json({ error: 'This is part of the internship, not the free course.' });
+      return next();
     }
     const s = await sessionStudent(req);
     if (!s) return res.status(401).json({ error: 'Sign in to the students portal.' });
     req.student = s;
     if (!s.last_seen_at || Date.now() - Date.parse(s.last_seen_at) > 10 * 60e3) updateStudent(s.id, { last_seen_at: nowIso() }).catch(() => {});
+    if (isCourse(s) && INTERNS_ONLY.test(req.path)) return res.status(403).json({ error: 'This is part of the internship, not the free course.' });
     next();
   });
   const send = fn => wrap(async (req, res) => {
@@ -969,26 +1033,30 @@ export function installStudentRoutes({ app }) {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const s = await inviteFor(req.query.token);
     if (!s) fail(404, 'This invite link has expired or was already used. If you already set up your account, sign in below. Forgot your password? Ask for a new one below.');
+    if (isCourse(s)) return { email: s.email, name: s.name, track: TRACKS[s.track].name, course: { videos: videosFor(s.track).length, pass: COURSE.pass, total: COURSE.total, notes: COURSE.notes }, terms: [] };
     return { email: s.email, name: s.name, track: TRACKS[s.track].name, join_date: s.join_date, end_date: s.end_date, start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes, zone: zoneLabel(s), terms: termsFor() };
   }));
   app.post('/api/student/setup', send(async (req, res) => {
     if (await limited(req, 'student-invite', 30, 900e3)) fail(429, 'Too many tries. Wait 15 minutes.');
     const b = req.body || {}, s = await inviteFor(b.token);
     if (!s) fail(404, 'This invite link has expired or was already used. If you already set up your account, sign in below. Forgot your password? Ask for a new one below.');
-    const p = readProfile(b, { required: true });
+    const p = readProfile(b, { required: true }), course = isCourse(s);
     // The dates and hours are the ones the admin set (locked). An invite from before 20 Dec 2026 without dates gets the next Monday.
-    if (!s.join_date) Object.assign(p, { join_date: nextMonday(tzOf(s)), end_date: endOf(nextMonday(tzOf(s))) });
-    Object.assign(p, { start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes });
+    // A course learner has none: only a name and a password.
+    if (!course) {
+      if (!s.join_date) Object.assign(p, { join_date: nextMonday(tzOf(s)), end_date: endOf(nextMonday(tzOf(s))) });
+      Object.assign(p, { start_time: DAY.start, end_time: DAY.end, lunch_minutes: DAY.lunchMinutes });
+    }
     const password = String(b.password || '');
     if (password.length < 10 || password.length > 200) fail(400, 'Choose a password of at least 10 characters.');
-    if (b.accept_terms !== true) fail(400, 'Read the internship terms and tick the box to accept them.');
+    if (!course && b.accept_terms !== true) fail(400, 'Read the internship terms and tick the box to accept them.');
     try { await kv.del('STUDENT_LINK', store.sha256(String(b.token)), [{ exists: true }]); }
     catch (e) { if (e instanceof ConditionFailed) fail(404, 'This invite link was already used.'); throw e; }
     const epoch = store.randomToken(9);
-    const saved = await updateStudent(s.id, { ...p, pass: await hashPassword(password), epoch, status: 'active', setup_at: nowIso(), terms_accepted_at: nowIso(), terms_version: TERMS_VERSION }, ['link_hash', 'link_expires_at']);
+    const saved = await updateStudent(s.id, { ...p, pass: await hashPassword(password), epoch, status: 'active', setup_at: nowIso(), ...(!course && { terms_accepted_at: nowIso(), terms_version: TERMS_VERSION }) }, ['link_hash', 'link_expires_at']);
     setSession(res, saved);
-    // Welcome on board: the offer letter with their pay, from their own dates and hours.
-    await issueOffer(req, saved, { updateStudent }).catch(e => console.error('student offer', e.message));
+    // Welcome on board: the offer letter with their pay, from their own dates and hours (interns only).
+    if (!course) await issueOffer(req, saved, { updateStudent }).catch(e => console.error('student offer', e.message));
     return { ok: true };
   }));
   app.post('/api/student/login', send(async (req, res) => {
@@ -1044,7 +1112,9 @@ export function installStudentRoutes({ app }) {
   }));
 
   app.get('/api/student/me', needStudent, send(async req => {
-    const s = req.student, payments = await listPayments(s.id);
+    const s = req.student;
+    if (isCourse(s)) return { ...(await studentOverview(s)), ...(req.viewing && { viewing: true }), documents: studentDocuments(req, s), stipend: null, payments: [] };
+    const payments = await listPayments(s.id);
     return { ...(await studentOverview(s)), ...(req.viewing && { viewing: true }), documents: studentDocuments(req, s), stipend: await stipendFor(s, { payments }), payments: payments.map(p => publicPayment(req, s, p)).reverse() };
   }));
   // "I received this": the student confirms a stipend payment reached them.
@@ -1134,16 +1204,25 @@ export function installStudentRoutes({ app }) {
 
   app.get('/api/student/readings/:rid', needStudent, send(async req => {
     const r = readingById(req.params.rid);
-    if (!r) fail(404, 'Unknown reading.');
+    if (!r || !readingFor(r, req.student.track) || (isCourse(req.student) && !r.tracks?.includes(req.student.track))) fail(404, 'Unknown reading.');
     return { reading: r };
   }));
 
   app.post('/api/student/videos/:vid/check', needStudent, send(async req => ({ check: await checkTurn(req.student, req.params.vid, req.body?.message) })));
+  // The free course: the test after a video (students-quizzes.js). Each answer comes back with the
+  // course's state, so the portal can say when the certificate is ready.
+  const courseState = async req => {
+    const s = await getStudent(req.student.id), rows = await quizRows(s.id), list = videosFor(s.track);
+    return { passed: list.filter(v => rows[v.id]?.passed_at).length, videos: list.length, done: !!s.course_completion, documents: studentDocuments(req, s) };
+  };
+  app.get('/api/student/videos/:vid/quiz', needStudent, send(async req => ({ quiz: await openQuiz(req.student, req.params.vid) })));
+  app.post('/api/student/videos/:vid/quiz', needStudent, send(async req => { const quiz = await takeQuiz(req, req.student, req.params.vid, req.body || {}); return { quiz, course: await courseState(req) }; }));
+  app.post('/api/student/videos/:vid/quiz/mark', needStudent, send(async req => { const quiz = await remarkQuiz(req, req.student, req.params.vid); return { quiz, course: await courseState(req) }; }));
 
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
     const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];
     if (!v) fail(404, 'Unknown video.');
-    if (videoLocked(i, await videoChecks(req.student.id), list)) fail(400, `First tell Rodo what you understood from “${list[i - 1].title}”.`);
+    if (videoLocked(i, await videoGates(req.student), list)) fail(400, isCourse(req.student) ? `First pass the test on “${list[i - 1].title}”.` : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const row = watchStep(v, cur, req.body || {});
     await kv.put({ pk: `ST#${req.student.id}`, sk: `VIDEO#${v.id}`, ...row });
@@ -1152,7 +1231,7 @@ export function installStudentRoutes({ app }) {
 }
 
 /* The student's documents, as private links (shown in the portal's Profile page). */
-export const studentDocuments = (req, s) => [
+export const studentDocuments = (req, s) => isCourse(s) ? (s.course_completion ? [{ kind: 'course', label: 'Course certificate', link: docLink(req, s.id, 'course') }] : []) : [
   { kind: 'offer', label: 'Internship letter', link: docLink(req, s.id, 'offer') },
   ...(s.completion ? [{ kind: 'certificate', label: 'Experience certificate', link: docLink(req, s.id, 'certificate') }, { kind: 'report', label: 'Contribution report', link: docLink(req, s.id, 'report') }] : []),
 ];

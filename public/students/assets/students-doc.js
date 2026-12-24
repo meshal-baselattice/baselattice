@@ -4,6 +4,7 @@
      offer        the internship letter: role, dates, hours, rate, estimated stipend and the terms the
                   student accepted. Given by the founder personally (BaseLattice is not yet registered).
      certificate  the experience certificate
+     course       the free course's certificate: every test passed, and the average mark
      report       the contribution report Rodo wrote from the student's standups, notes, tasks and log
      receipt      a stipend payment: amount, day, how, reference, the stipend so far, and whether the
                   student confirmed it reached them (or that the team cancelled it)
@@ -89,6 +90,31 @@
     </article>`;
   }
 
+  /* The free course (24 Dec 2026): passed the test after every video. */
+  function course(d) {
+    const c = d.course;
+    return `${bar('Course certificate', true)}
+    <article class="cert">
+      <div class="cert-frame">
+        <img class="cert-logo" src="${LOGO}" alt="Baselattice" width="1400" height="270">
+        <p class="cert-kicker">Certificate of completion</p>
+        <p class="cert-line">This is to certify that</p>
+        <p class="cert-name">${esc(d.name)}</p>
+        <p class="cert-line">has completed the BaseLattice course</p>
+        <p class="cert-role">${esc(c.course)}</p>
+        <p class="cert-line">passing the test after each of its ${esc(c.videos)} videos, with an average mark of ${esc(c.average)} out of ${esc(c.total)}.</p>
+        ${(c.skills || []).length ? `<p class="cert-skills">${c.skills.slice(0, 4).map(esc).join('<i>·</i>')}</p>` : ''}
+        <div class="cert-foot">
+          <div class="cert-meta"><span>Certificate no.</span><b>${esc(c.certificate_no)}</b><span>Issued ${esc(day(c.issued_at))}</span></div>
+          <img class="cert-seal" src="${MARK}" alt="" width="180" height="180">
+          ${sign(d)}
+        </div>
+        <p class="cert-check">Check this certificate at ${esc(d.site)}/students?verify=${esc(c.certificate_no)}</p>
+        ${d.issuer_status ? `<p class="cert-issuer">Issued by ${esc(d.signer.name)}, ${esc(d.signer.title)}. ${esc(d.issuer_status)}</p>` : ''}
+      </div>
+    </article>`;
+  }
+
   function report(d) {
     const c = d.completion, r = c.report, s = c.stats;
     const nums = [[s.days_present, 'Days present'], [hours(s.hours), 'Worked'], [s.notes, 'End-of-day notes'], [s.tasks_done, 'Tasks finished'], [s.log_entries, s.log_label]];
@@ -148,8 +174,8 @@
     root.hidden = false;
     root.innerHTML = `<div class="verify"><img class="verify-logo" src="${LOGO}" alt="BaseLattice" width="1400" height="270">
       <p class="eyebrow">Students programme</p><h1>Check a certificate</h1>
-      <p class="sub">Type the certificate number printed on a BaseLattice experience certificate, for example BL-INT-2026-ABC123.</p>
-      <form id="v-form" class="verify-form"><label class="sr" for="v-no">Certificate number</label><input id="v-no" name="no" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BL-INT-2026-…" required value="${esc(start || '')}"><button class="btn wine" type="submit">Check</button></form>
+      <p class="sub">Type the certificate number printed on a BaseLattice certificate, for example BL-INT-2026-ABC123 (an internship) or BL-CRS-2026-ABC123 (a course).</p>
+      <form id="v-form" class="verify-form"><label class="sr" for="v-no">Certificate number</label><input id="v-no" name="no" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BL-INT-2026-… or BL-CRS-2026-…" required value="${esc(start || '')}"><button class="btn wine" type="submit">Check</button></form>
       <div id="v-out" aria-live="polite"></div></div>`;
     const out = document.getElementById('v-out'), input = document.getElementById('v-no');
     const row = (k, v) => v ? `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '';
@@ -162,10 +188,16 @@
         const c = j.certificate;
         if (!c.valid) {
           out.innerHTML = `<div class="verify-res bad"><b>${c.reason === 'format' ? 'This is not a BaseLattice certificate number' : 'No certificate has this number'}</b>
-            <p>${c.reason === 'format' ? 'A certificate number looks like BL-INT-2026-ABC123. Check what you typed.' : `Check the number and try again. If it still does not match, the certificate is not one BaseLattice issued. Questions: hello@baselattice.com.`}</p></div>`;
+            <p>${c.reason === 'format' ? 'A certificate number looks like BL-INT-2026-ABC123 or BL-CRS-2026-ABC123. Check what you typed.' : `Check the number and try again. If it still does not match, the certificate is not one BaseLattice issued. Questions: hello@baselattice.com.`}</p></div>`;
           return;
         }
         TZ = 'UTC';
+        if (c.kind === 'course') {
+          out.innerHTML = `<div class="verify-res ok"><b>✓ Genuine certificate</b><p>BaseLattice issued this course certificate to ${esc(c.name)}.</p>
+            <dl>${row('Name', c.name)}${row('Course', c.course)}${row('Result', `Passed all ${c.videos} tests, average mark ${c.average} out of ${c.total}`)}${row('Issued', day(c.issued_at))}${row('Certificate no.', c.certificate_no)}</dl>
+            <p class="sub">Issued by ${esc(c.issuer.name)}, ${esc(c.issuer.title)}. ${esc(c.issuer_status || '')}</p></div>`;
+          return;
+        }
         out.innerHTML = `<div class="verify-res ok"><b>✓ Genuine certificate</b><p>BaseLattice issued this certificate to ${esc(c.name)}.</p>
           <dl>${row('Name', c.name)}${row('Role', c.role)}${row('Area', c.track)}${row('Dates', `${day(c.from)} to ${day(c.to)}`)}${c.hours ? row('Worked', `${hours(c.hours)} over ${c.days} working ${c.days === 1 ? 'day' : 'days'}`) : ''}${row('Issued', day(c.issued_at))}${row('Certificate no.', c.certificate_no)}</dl>
           <p class="sub">Issued by ${esc(c.issuer.name)}, ${esc(c.issuer.title)}. ${esc(c.issuer_status || '')}</p></div>`;
@@ -176,8 +208,8 @@
   }
   if (!token) return verifyPage(params.get('verify'));
 
-  const DRAW = { offer, certificate, report, receipt };
-  const NAMES = { offer: 'Internship letter', certificate: 'Experience certificate', report: 'Contribution report', receipt: 'Stipend receipt' };
+  const DRAW = { offer, certificate, course, report, receipt };
+  const NAMES = { offer: 'Internship letter', certificate: 'Experience certificate', course: 'Course certificate', report: 'Contribution report', receipt: 'Stipend receipt' };
   root.hidden = false;
   root.innerHTML = '<p class="doc-wait">Opening your document…</p>';
   fetch(`/api/student/doc/${encodeURIComponent(token)}`).then(async r => {
