@@ -442,7 +442,8 @@ answers in chat (`run_module_report`) use the same runner, so the chat and the p
   field's currency (its code, else the record's currency choice, else the workspace currency). A group with amounts
   in two currencies comes as one row per currency, and each row of a report that adds up money has `currencies`
   (one code per value; null for counts and numbers). A total in more than one currency is empty in `totals`, and
-  `totals_by_currency` gives one per currency: `[{ currency, values }]`. Renderers show every amount with its code.
+  `totals_by_currency` gives one per currency: `[{ currencies, values }]`, `currencies` as on a row. When each
+  total has one currency, `total_currencies` gives it (one code per total). Renderers show every amount with its code.
 - `covers.words`: the period as people say it ("Monday 21 to Sunday 27 December"), so every app says it the same way.
 - A report whose list or field is gone has `error` in words ("This report needs Store, which Sales no longer
   has.") and no figures. It stays until the owner removes it or asks Rodo to change it.
@@ -450,8 +451,10 @@ answers in chat (`run_module_report`) use the same runner, so the chat and the p
 **Reports Rodo makes with a module.** A module's design may carry `reports` (JSON text, like `rules`): up to 4
 definitions on its own lists, for what the owner will look at every week. Sales by month, by customer and by
 store; who owes you (unpaid invoices by customer); stock value (a book's item list, adding up its Stock value
-formula). When the version goes live, the server checks each one and saves it as a `report` record with `module`
-(the module's key) and `made_by: "rodo"`, unless the module already has a report of that name. A later change
+formula). While the module is live, the server checks each one and saves it as a `report` record with `module`
+(the module's key) and `made_by: "rodo"` the first time anyone opens Reports, unless the module already has a
+report of that name (one the owner removed stays removed). One that names something its lists do not have is
+left out. A later change
 adds a report only when it asks for one. The owner can remove any report, and removing a module removes its
 reports.
 
@@ -467,8 +470,9 @@ workspaces keep their Reports page, and their reports of Rodo's modules stay und
 - Teammates see the reports of the modules their role uses, read-only, and never one that adds up or shows a field
   their role does not receive (8a). Only the owner makes, changes, sends and removes reports.
 
-**Sent by itself (B106).** `send: { every: "day" | "week" | "month", day, hour }`. `day` is a weekday (`monday`
-to `sunday`) for a week and 1 to 28 for a month; `hour` is 0 to 23 in the workspace's time zone. The hourly worker
+**Sent by itself (B106).** `send: { every: "day" | "week" | "month", day, hour, tz }`. `day` is a weekday (`monday`
+to `sunday`) for a week and 1 to 28 for a month; `hour` is 0 to 23 in `tz`, the time zone of the owner's device
+when they set it (else the workspace's). The hourly worker
 sweep (10a) works out each report that is due, once per period, and posts it to the owner's Rodo chat and notices
 (and by email, when the owner gets notices by email): its name, the period in words, up to 8 rows, the total and a
 link to the report. It is plain code with no AI, so it costs nothing and needs no review. `last_sent` keeps when it
