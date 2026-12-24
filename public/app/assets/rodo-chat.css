@@ -44,3 +44,8 @@
 /* Pictures for Rodo: a small preview before sending, and the picture itself in the sent message while the page is open. */
 .rz-file .rz-thumb { width: 36px; height: 36px; flex: none; object-fit: cover; border-radius: 8px; }
 .ws .ws-ai-say.me .ws-ai-pic { display: block; max-width: min(240px, 100%); max-height: 280px; margin: 2px 0 6px; border-radius: 12px; object-fit: contain; }
+
+/* Rodo's quick answers sit under his message on the left, as buttons, so they never read as things the owner
+   said (case 02, row 38). */
+.ws .ws-ai-choices { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; }
+.ws .ws-ai-choice { max-width: 100%; min-height: 40px; border: 1px solid transparent; background: var(--wglass-fill, var(--panel)) padding-box, var(--wglass-edge, var(--rc-line)) border-box; box-shadow: var(--wglass-shadow, 0 1px 3px rgba(0,0,0,.08)); color: var(--ink); font-size: 14.5px; }

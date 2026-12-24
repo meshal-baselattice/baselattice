@@ -52,7 +52,7 @@ export const BASES = {
   invoice: ['in', 'out'], payment: ['in', 'out'], agreement: ['customer', 'vendor', 'other'], subscription: ['customer', 'vendor'],
   check: ['identity', 'quality', 'other'], note: ['note'], task: ['task'], other: ['other'],
 };
-export const ICONS = ['people', 'doc', 'money', 'calendar', 'note', 'shield', 'box', 'chart', 'clock', 'chat'];
+export const ICONS = ['people', 'doc', 'money', 'calendar', 'note', 'shield', 'box', 'chart', 'clock', 'chat', 'tools', 'leaf', 'truck', 'cart', 'home', 'repeat'];
 const LIMITS = { modules: 8, entities: 6, fields: 16, options: 12, template: 6000, records: 2000 };
 
 /* ---------- the spec ---------- */
@@ -943,7 +943,17 @@ export function numberFormat(raw) {
   if (/[^\p{L}\p{N}{}:\-\/._# ]/u.test(f)) return '';
   return f;
 }
-const initialsOf = business => String(business || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+// The business's short name for numbers: "AV Landscaping LLC" is AV, not ALL (case 02, row 44). Company endings
+// (LLC, Ltd, FZE…) are left out, and a short capital name at the start (AV, ABC) is used as it is.
+const LEGAL = /^(llc|l\.l\.c|ltd|limited|fze|fzco|fz|llp|inc|co|corp|company|est|establishment|wll|plc|gmbh|trading|group|the)$/i;
+export const initialsOf = business => {
+  const words = String(business || '').normalize('NFKD').split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  const kept = words.filter(w => !LEGAL.test(w));
+  const use = kept.length ? kept : words;
+  if (use[0] && /^[\p{Lu}\p{N}]{2,4}$/u.test(use[0])) return use[0].toUpperCase();
+  if (use.length === 1) { const caps = use[0].match(/\p{Lu}/gu) || []; if (caps.length >= 2) return caps.slice(0, 3).join(''); }
+  return use.map(w => w[0]).join('').slice(0, 3).toUpperCase();
+};
 const escapeRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function formatNumber(field, values, business, today) {
   const parts = { brand: initialsOf(business) || 'NO', yyyy: String(today.getUTCFullYear()), yy: String(today.getUTCFullYear()).slice(2), mm: String(today.getUTCMonth() + 1).padStart(2, '0') };
@@ -1023,7 +1033,7 @@ const DESIGN_SYSTEM = `You are Rodo, an expert who designs business software for
 The system runs the OWNER'S OWN business, never their clients' businesses.
 
 Building blocks:
-- A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}. why: one sentence on which requirement it serves.
+- A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}: the one that fits the work best (tools for jobs and projects, leaf for plants and gardens, truck for deliveries and vans, cart for purchases, home for sites and properties, repeat for contracts that renew), a different one from the owner's other modules where one fits. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
 - fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","columns","rows_from","book","rollup","private"}. It must parse as JSON: escape quotes inside words.

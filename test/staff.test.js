@@ -302,3 +302,11 @@ test('Rodo’s reply dates read the human way (case 02, row 82)', async () => {
   assert.equal(humanDates('Chase by 2026-12-09; contract ends 2027-01-31.', '2026-12-24'), 'Chase by 9 Dec; contract ends 31 Jan 2027.');
   assert.equal(humanDates('/api/x/2026-12-09', '2026-12-24'), '/api/x/2026-12-09');
 });
+
+test('record numbers use the business’s short name, not its legal ending (case 02, row 44)', async () => {
+  const { initialsOf } = await import('../server/made.js');
+  assert.equal(initialsOf('AV Landscaping LLC'), 'AV');
+  assert.equal(initialsOf('Amroud Perfume Trading LLC'), 'AP');
+  assert.equal(initialsOf('TerraBloom'), 'TB');
+  assert.equal(initialsOf('Sara Bakes'), 'SB');
+});

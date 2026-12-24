@@ -19,6 +19,12 @@
     chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 3',
     chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
+    tools: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
+    leaf: 'M5 21c0-9 5-15 15-16-1 10-7 15-15 16M5 21l8-8',
+    truck: 'M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+    cart: 'M3 4h2l2.4 11h10.2L20 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M17 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2',
+    home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',
+    repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
   };
   const svg = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name] || ICON.box}"/></svg>`;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -561,7 +567,7 @@
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
     const need = f.required && !(f.formula || f.book || f.rollup) && f.type !== 'yesno' ? ' <small class="mf-req">needed</small>' : '';
-    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}${need}</label>${el}${help}</div>`;
+    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}${need}</label>${f.type === 'lines' ? help + el : el + help}</div>`;
   }
   /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
   function bookView(b) {
@@ -671,7 +677,7 @@
       const sums = new Map();
       // An empty value is not known yet: it adds nothing, and when no record has one the tile says so (—), never 0.
       for (const r of rows) { const raw = r.values?.[t.field]; if (raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) continue; const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + Number(raw)); }
-      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : '0')) : rows.length.toLocaleString('en-GB');
+      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : f?.type === 'money' ? A.money(0, curOf(f, null) || undefined) : '0')) : rows.length.toLocaleString('en-GB');
       return [t.label, value]; });
   }
   /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
@@ -1230,6 +1236,8 @@
     if (d) return detail(d);
     if (!m) return designing() && !V.modules.length ? `<div class="mf">${loaderView()}</div>` : overview();
     const e = m.entities.find(x => x.key === p.get('e')) || m.entities[0];
+    // Any visit to a module counts as opening it, so its "New" tag goes (case 02, rows 57 and 101).
+    if (!openedSeen().includes(m.key)) store('bl-mf-opened', [...openedSeen(), m.key]);
     const doc = p.get('doc') && byId(p.get('doc'));
     if (doc && e.document && doc.entity === e.key) return docView(m, e, doc);
     if (leaving && location.hash !== leaving) leaving = '';
@@ -1737,8 +1745,16 @@
       }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      A.toast(`${file.name} is in your downloads.`);
+      // A computer: say where it went, with Open it and WhatsApp beside the record (case 02, row 78).
+      const head = btn?.closest('.mf-form-head') || document.querySelector('#mf-form-read .mf-form-head, #mf-form .mf-form-head');
+      if (head) {
+        head.parentElement.querySelector('.mf-shared')?.remove();
+        const wa = head.parentElement.querySelector('[data-mf-contact="whatsapp"]')?.getAttribute('href');
+        head.insertAdjacentHTML('afterend', `<div class="mf-shared" role="status"><p><b>PDF saved.</b> ${esc(file.name)} is in your downloads.${wa ? ' To send it, open the chat and attach the PDF.' : ''}</p><div class="mf-shared-acts"><a class="ws-btn small" href="${esc(a.href)}" target="_blank" rel="noopener">Open it</a>${wa ? `<a class="ws-btn small ghost" href="${esc(wa)}" target="_blank" rel="noopener">Send on WhatsApp</a>` : ''}<button type="button" class="mf-shared-x" aria-label="Close">${CLOSE}</button></div></div>`);
+        const box = head.parentElement.querySelector('.mf-shared');
+        box.querySelector('.mf-shared-x').addEventListener('click', () => box.remove());
+        setTimeout(() => URL.revokeObjectURL(a.href), 10 * 60e3);
+      } else { setTimeout(() => URL.revokeObjectURL(a.href), 5000); A.toast(`${file.name} is in your downloads.`); }
     } catch (x) { A.toast(x?.message || 'The PDF could not be made. Please try again.'); }
     finally { btn?.removeAttribute('aria-busy'); }
   }

@@ -1331,7 +1331,7 @@
     // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
     return journeyBanner() + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
       `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
-      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
+      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
   };
   PAGES.categories = () => {
     const prods = all('product');
@@ -1700,6 +1700,15 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     if ('logo' in d) out.logo = d.logo || null;
     return out;
   }
+  /* In Settings the logo is saved as soon as it is chosen or removed, and shows at once in the menu (case 02, row 35). */
+  async function saveLogo(form, url) {
+    S.profile = (await call('/api/ws/profile', { logo: url })).profile;
+    root.querySelectorAll('.ws-brand .ws-logo, .ws-top-brand .ws-logo').forEach(el => { el.outerHTML = brandMark(S.profile); });
+    root.querySelector('.ws-top-brand')?.classList.toggle('has-logo', !!S.profile.logo);
+    const slug = location.pathname.split('/')[2]; if (slug) try { if (S.profile.logo) localStorage.setItem(`bl-ws-logo:${slug}`, JSON.stringify({ src: S.profile.logo, name: S.profile.companyName || '' })); else localStorage.removeItem(`bl-ws-logo:${slug}`); } catch {}
+    const pick = form.querySelector('.ws-logo-pick'); pick?.querySelector('.ws-saved')?.remove();
+    pick?.insertAdjacentHTML('beforeend', `<span class="ws-saved" role="status">${url ? 'Logo saved.' : 'Logo removed.'}</span>`);
+  }
   function wireProfileFields(form, live) {
     const file = form.querySelector('#pf-logo');
     file?.addEventListener('change', async () => {
@@ -1709,10 +1718,11 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
         form.querySelector('[name=logo]').value = url;
         form.querySelector('.ws-logo-prev').innerHTML = `<img class="ws-logo ws-logo-img" src="${url}" alt="">`;
         form.querySelector('[data-logo-clear]').hidden = false;
+        if (live === true) await saveLogo(form, url);
       } catch (e) { ctx.toast(e.message); }
       file.value = '';
     });
-    form.querySelector('[data-logo-clear]')?.addEventListener('click', e => { form.querySelector('[name=logo]').value = ''; form.querySelector('.ws-logo-prev').innerHTML = brandMark({ companyName: form.querySelector('[name=companyName]')?.value || S?.profile?.companyName }); e.target.hidden = true; });
+    form.querySelector('[data-logo-clear]')?.addEventListener('click', e => { form.querySelector('[name=logo]').value = ''; if (live === true) saveLogo(form, null).catch(x => ctx.toast(x.message)); form.querySelector('.ws-logo-prev').innerHTML = brandMark({ companyName: form.querySelector('[name=companyName]')?.value || S?.profile?.companyName }); e.target.hidden = true; });
     if (live) form.addEventListener('change', e => { if (['theme', 'accent'].includes(e.target.name)) { const d = Object.fromEntries(new FormData(form)); applyTheme(live === true ? root : live, { theme: d.theme, accent: d.accent }); } });
   }
   function shrinkImage(file) {

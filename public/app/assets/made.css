@@ -638,3 +638,19 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-read-long { white-space: pre-wrap; }
 .mf-read-img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; }
 @media (max-width: 599px) { .mf-read-list { grid-template-columns: 1fr 1fr; gap: 12px 16px; } .mf-read .mf-form-head { flex-wrap: wrap; } }
+
+/* Tile figures are lighter, so they lead the eye without overpowering the page (case 02, row 60). */
+.ws .mf-tiles .ws-tile strong { font-weight: 550; letter-spacing: -.015em; }
+
+/* A photo or document box looks like a place to drop a file, not the browser's bare "Choose File" (case 02, row 74). */
+.mf-img input[type=file], .mf-file input[type=file] { width: 100%; box-sizing: border-box; padding: 12px; border: 1.5px dashed var(--line2, #d0d0d6); border-radius: 12px; background: var(--panel2, transparent); color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
+.mf-img input[type=file]:hover, .mf-file input[type=file]:hover { border-color: var(--faint, #999); }
+.mf-img input[type=file]::file-selector-button, .mf-file input[type=file]::file-selector-button { margin-right: 12px; padding: 8px 14px; border: 1px solid var(--line2, #d0d0d6); border-radius: 999px; background: var(--panel, #fff); color: var(--ink); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; }
+.mf-field-lines > small { display: block; margin: -2px 0 8px; }
+
+/* After Share on a computer: where the PDF went, with Open it and WhatsApp. */
+.mf-shared { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--good-soft, var(--panel2)); font-size: 14px; }
+.mf-shared p { margin: 0; min-width: 0; flex: 1 1 260px; }
+.mf-shared-acts { display: flex; align-items: center; gap: 8px; }
+.mf-shared-x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--mute); cursor: pointer; }
+.mf-shared-x svg { width: 16px; height: 16px; }
