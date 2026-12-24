@@ -372,7 +372,9 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-count { margin: 2px 4px 10px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
 /* In Rodo's chat: one tile under the request, and the import under the message that offered it. */
 .mf-chat-tiles { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-top: 10px; }
-.mf-paint-fail { margin-top: 8px; display: grid; gap: 8px; justify-items: start; }
+.mf-paint-fail { margin-top: 8px; display: grid; gap: 10px; justify-items: start; }
+/* Why Rodo could not make it yet, said calmly, like the other notes in a form (24 Dec 2026, B80). */
+.mf-paint-fail .mf-err { padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
 .ws-ai-paint:empty, .ws-ai-imp:empty { display: none; }
 .ws-ai-imp .mf-imp { margin-top: 10px; }
 .ws-ai-act .ws-ai-req-d { margin: 6px 0 0; color: var(--mute); font-size: 14px; line-height: 1.5; }

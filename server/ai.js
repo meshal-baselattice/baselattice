@@ -39,7 +39,7 @@ const estTokens = s => Math.ceil(String(s).length / 3.5);
 export function aiErrorMetadata(err) {
   const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null;
   let error = 'ai_request_failed';
-  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding'].includes(err.code)) error = `limit_${err.code}`;
+  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding', 'workspace'].includes(err.code)) error = `limit_${err.code}`;
   else if (err instanceof Anthropic.RateLimitError) error = 'provider_rate_limited';
   else if (err instanceof Anthropic.AuthenticationError) error = 'provider_authentication_failed';
   else if (err instanceof Anthropic.APIConnectionError) error = 'provider_connection_failed';
@@ -65,11 +65,14 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   const searchWorst = tools.reduce((n, t) => n + (String(t.type || '').startsWith('web_search') ? (t.max_uses || 5) : 0), 0) * WEB_SEARCH_USD;
   const worst = live ? costOf(model, { input_tokens: estTokens(inputChars), output_tokens: maxTokens }) + searchWorst : 0;
   const sessionUsd = invite?.budget_usd ?? L.perOnboardingUsd;
-  if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : 'daily', 'AI budget reached.');
+  // A workspace's own calls (not the admin's, not a student's) also stop at its daily budget (B24).
+  const workspaceId = !session && tag && tag !== 'admin' && !String(tag).startsWith('student:') ? String(tag) : null;
+  const workspaceUsd = workspaceId && Number.isFinite(Number(L.workspaceDailyUsd)) ? Number(L.workspaceDailyUsd) : Infinity;
+  if (worst > Math.min(L.monthlyUsd, L.dailyUsd, session ? sessionUsd : Infinity, workspaceUsd)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > Math.min(L.monthlyUsd, L.dailyUsd) ? 'daily' : 'workspace', 'AI budget reached.');
 
   if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
   try {
-    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats } }) : null;
+    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, workspaceId, limits: { monthlyUsd: L.monthlyUsd, dailyUsd: L.dailyUsd, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats, workspaceDailyUsd: workspaceUsd } }) : null;
     const started = Date.now();
     let searches = 0;
     const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, onboarding: session ? 1 : 0, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };
@@ -180,7 +183,7 @@ export async function runToolConversation({ messages, tools, executeTool, reques
   let rounds = 0, totalTools = 0, resultChars = 0, verifiedRead = false;
   // Lookups that failed and were not tried again successfully. A failed lookup tells Rodo why (the tool's own
   // words), so he can correct it in the next round; only a failure he did not recover from limits the answer.
-  const failed = new Set(); let anyFailed = false;
+  const failed = new Map(); let anyFailed = false;
   // Current 5.5 models reject forced `any`/`tool` selection (Claude API primer:
   // https://platform.claude.com/docs/en/claude_api_primer). Perform the
   // authenticated summary read ourselves, then give the provider its actual
@@ -222,8 +225,11 @@ export async function runToolConversation({ messages, tools, executeTool, reques
           failed.delete(call.name);
           results.push({ type: 'tool_result', tool_use_id: call.id, content });
         } catch (err) {
-          failed.add(call.name); anyFailed = true;
-          const why = err?.name === 'RodoToolError' && err.message ? `${String(err.message).slice(0, 300)} ` : '';
+          // B67: what could not be read, and why, so the answer can say so plainly; logged without the owner's data (B23).
+          const tooLong = err?.message === 'Lookup output exceeds limit';
+          failed.set(call.name, tooLong ? 'long' : 'failed'); anyFailed = true;
+          console.warn('Rodo lookup failed', call.name, tooLong ? 'too_long' : err?.name === 'RodoToolError' ? 'refused' : 'error');
+          const why = err?.name === 'RodoToolError' && err.message ? `${String(err.message).slice(0, 300)} ` : tooLong ? 'The result was too long to read in one go: ask again with a smaller limit, then the next offset. ' : '';
           results.push({ type: 'tool_result', tool_use_id: call.id, is_error: true, content: `${why}This lookup could not be verified. Use valid filters and a smaller page. Do not claim a change was made.` });
         }
       }
@@ -239,9 +245,18 @@ export async function runToolConversation({ messages, tools, executeTool, reques
     // A failed lookup never leads to a suggestion. An answer without suggestions (an explanation) is kept,
     // with a note that something could not be checked, instead of being lost.
     if (lookupFailed && out.actions.length) return { ...out, message: 'I couldn’t verify all the records needed for that, so I haven’t suggested any change. Please try again, or tell me which list or record you mean.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
-    if (lookupFailed) return { ...out, message: `${out.message.trim()}\n\nI couldn’t check everything I looked for, so some of this may be incomplete.`, ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    if (lookupFailed) return { ...out, message: `${out.message.trim()}\n\n${unreadNote(failed)}`, ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
     return out;
   }
+}
+
+/* B67: the line under an answer when a lookup could not be read: what it was and why, in the owner's words. */
+const LOOKUP_WORDS = { get_module_records: 'one of your lists', run_module_report: 'a report on one of your lists', get_sales_summary: 'your sales figures', get_profit_and_loss: 'your profit figures', search_workspace_records: 'your records', get_workspace_record: 'a record', search_business_history: 'your earlier chats', search_business_memory: 'your saved notes', get_business_facts: 'what is known about the business', get_business_plan: 'your plan', get_business_attention: 'what needs your attention', get_workspace_summary: 'the workspace summary' };
+export function unreadNote(failed) {
+  const what = [...new Set([...failed.keys()].map(n => LOOKUP_WORDS[n] || 'part of your workspace'))];
+  const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0];
+  const long = [...failed.values()].includes('long');
+  return `I couldn’t read all of ${list}${long ? ': it was too long to read in one go' : ''}, so this may leave something out. Ask me about a smaller part (one store, brand or month) and I’ll check it fully.`;
 }
 
 /* Tiny live check for the smoke test script. */

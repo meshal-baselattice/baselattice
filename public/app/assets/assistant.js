@@ -176,6 +176,7 @@
       const result = await activeApi.call(st.retryOperationId ? `/api/assistant/requests/${encodeURIComponent(st.retryOperationId)}` : '/api/assistant');
       if (epoch !== sessionEpoch) return;
       st.messages = result.messages || []; st.credits = result.credits; st.enabled = result.enabled;
+      if (result.chat != null) { st.chat = result.chat; st.nextChat = null; } if (result.chats) st.chats = result.chats;
       if (result.job?.status === 'failed') { st.retryOperationId = null; st.retryText = null; }
       const saved = result.job?.status === 'done';
       const activeJob = result.activeJob || (['queued','running'].includes(result.job?.status) ? result.job : null);
@@ -235,9 +236,25 @@
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
       st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      if (result.chat != null) { st.chat = result.chat; st.nextChat = null; } if (result.chats) st.chats = result.chats;
+      if (st.messages?.at(-1)?.added) window.BLMade?.refresh?.();
       loadAlerts();
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
+  }
+  /* B43: the chat as the server has it now. Called when a module Rodo was making is ready, so his "Done"
+     and the chat's name show without a reload. Never while a message is on its way. */
+  async function reloadChat() {
+    if (!st.messages || pending()) return;
+    const epoch = sessionEpoch, activeApi = api, fresh = Boolean(st.nextChat);
+    try {
+      const r = await activeApi.call(`/api/assistant${!fresh && st.chat != null ? `?chat=${encodeURIComponent(st.chat)}` : ''}`);
+      if (epoch !== sessionEpoch || pending()) return;
+      if (r.chats) st.chats = r.chats;
+      if (r.credits) st.credits = r.credits;
+      if (!fresh && r.messages && (r.chat ?? '') === (st.chat ?? '')) st.messages = r.messages;
+      paint();
+    } catch { /* the next visit loads it */ }
   }
   /* The chat lives on the Rodo screen only: anything that asks for it goes there. */
   function toRodo() {
@@ -378,7 +395,6 @@
   const rowsOf = (text, rows, cols, width) => String(text || '').split(/\r?\n/).filter(l => l.trim()).slice(0, rows)
     .map(l => (l.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || []).slice(0, cols).map(x => x.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').trim().slice(0, width)));
   const sheetHtml = rows => rows.length ? `<table>${rows.map((r, i) => `<tr>${r.map(x => i ? `<td>${esc(x)}</td>` : `<th>${esc(x)}</th>`).join('')}</tr>`).join('')}</table>` : '';
-  const miniSheet = text => sheetHtml(rowsOf(text, 5, 3, 16));
   const kindWord = n => /\.(csv|tsv|xlsx)$/i.test(n) ? 'Spreadsheet' : /\.(png|jpe?g|webp|gif|heic)$/i.test(n) ? 'Picture' : /\.pdf$/i.test(n) ? 'PDF' : 'Document';
   const sentFiles = new Map(); // name → the file as sent from this tab, so its card opens a preview (the server keeps only its name)
   function viewFile(name) {
@@ -393,17 +409,20 @@
     d.addEventListener('click', e => { if (e.target === d) d.close(); });
     d.showModal();
   }
+  /* The attached file in the message box, like its card in the chat (24 Dec 2026): an icon (or the picture), the
+     name, its size and cost in full (B25), a light remove button, and how much of a long sheet Rodo reads (B13). */
   function fileTile(f, c) {
-    return `<div class="rz-files"><div class="rz-file" role="group" aria-label="Attached file: ${esc(f.name)}"><div class="rz-prev" aria-hidden="true">${f.url ? `<img src="${esc(f.url)}" alt="">` : miniSheet(f.text)}</div>
-      <div class="rz-cap">${ICON_FILE}<span><b>${esc(f.name)}</b><small>${esc(String(f.label || '').replace(/^Spreadsheet · /, ''))} · ${c?.fileCost || 5} credits</small></span></div>
-      <button type="button" class="rz-x" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div></div>`;
+    const part = f.cut ? (Number.isInteger(f.rows) && Number.isInteger(f.kept) && f.kept < f.rows ? `${NAME} reads the first ${f.kept.toLocaleString('en-GB')} rows. Import brings in all ${f.rows.toLocaleString('en-GB')}.` : `${NAME} reads the first part. Import brings in every row.`) : '';
+    return `<div class="rz-files"><div class="rz-file${f.url ? ' is-pic' : ''}" role="group" aria-label="Attached file: ${esc(f.name)}">
+      <span class="ws-ai-att-ic k-${kindWord(f.name).toLowerCase()}" aria-hidden="true">${f.url ? `<img src="${esc(f.url)}" alt="">` : ICON_FILE}</span>
+      <span class="ws-ai-att-t"><b>${esc(f.name)}</b><small>${esc(String(f.label || '').replace(/^Spreadsheet · /, ''))} · ${c?.fileCost || 5} credits</small></span>
+      <button type="button" class="rz-x" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${part ? `<p class="rz-part">${esc(part)}</p>` : ''}</div>`;
   }
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
     if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
-        ${file?.cut ? '<p class="rz-note">Only part of this file fits. Rodo will review that extract. Send the remaining rows separately.</p>' : ''}
         <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask ${NAME} anything…`}" ${off ? 'disabled' : ''}></textarea>
         <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1">${attachMenu('ws-ai-menu', 'ws-ai-file', 'ws-ai-cam')}<span class="sp"></span>
         ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
@@ -423,15 +442,18 @@
       <div class="rd-row">${a.managed && a.proposalAvailable ? `<button type="button" class="rc-pill on" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : safeHref(a.link) ? `<a class="rc-pill on" href="${esc(safeHref(a.link))}" data-ai="nudge-show" data-i="${i}">Show me</a>` : `<button type="button" class="rc-pill on" data-ai="ask-about" data-i="${i}">Show me</button>`}<button type="button" class="rc-pill" data-ai="later" data-i="${i}" ${pending() ? 'disabled' : ''}>Later</button></div></div></section>`;
   }
   /* "Rodo ▾": new chat and earlier chats, as in ChatGPT (23 Dec 2026). */
+  // B17: Rodo's welcome is a fresh start, so it says "New chat" and no chat in the list is marked; inside a chat, that chat.
+  const freshChat = () => Boolean(st.nextChat) || !st.thread || !(st.messages || []).some(m => m.role === 'user');
   function chatsMenu() {
-    const cur = st.nextChat ? null : (st.chats || []).find(c => c.id === (st.chat ?? ''));
-    const label = st.nextChat ? 'New chat' : cur?.title || NAME;
+    const fresh = freshChat();
+    const cur = fresh ? null : (st.chats || []).find(c => c.id === (st.chat ?? ''));
+    const label = fresh ? 'New chat' : cur?.title || NAME;
     const list = (st.chats || []).filter(c => c.id !== '' || (st.chats || []).length);
     return `<div class="rd-chats">
       <button type="button" class="rd-chats-btn" data-ai="chats" aria-haspopup="menu" aria-expanded="${st.chatsOpen ? 'true' : 'false'}"><span>${esc(label)}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       ${st.chatsOpen ? `<div class="rd-chats-menu" role="menu">
         <button type="button" role="menuitem" class="rd-chats-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
-        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
+        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
   /* The chats in the side menu, under Rodo, as in ChatGPT: New chat, then each chat (23 Dec 2026). */
@@ -440,7 +462,7 @@
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
     const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
-    const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
     if (box.innerHTML !== html) box.innerHTML = html;
   }
   function homeView() {
@@ -650,7 +672,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? 'Agreed' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -718,6 +740,8 @@
     const epoch = sessionEpoch, activeApi = api;
     if (!attached && (st.retryText !== text || !st.retryOperationId)) { st.retryOperationId = window.crypto?.randomUUID?.() || `request-${Date.now()}-${Math.random().toString(36).slice(2)}`; st.retryText = text; }
     if (dictating) { R?.abort(); dictating = false; }
+    // B17: a message from Rodo's welcome opens a new chat, as the title there says, unless the chat on hand is new and empty.
+    if (!st.nextChat && !st.thread && (st.chat === '' || (st.messages || []).some(m => m.role === 'user'))) { st.nextChat = { page: null }; st.messages = []; st.local = []; }
     startThread();
     st.sending = true; st.sendingFile = Boolean(attached); st.draft = ''; st.jobError = ''; st.replyNotice = ''; st.slow = false;
     clearTimeout(slowTimer); slowTimer = setTimeout(() => { if (epoch === sessionEpoch && st.sending && !st.slow) { st.slow = true; paint(); } }, 4000);
@@ -730,13 +754,17 @@
     window.blLog?.(attached ? 'assistant_file' : voice ? 'assistant_voice' : 'assistant_message', { n: (st.credits?.used || 0) + 1, l: attached?.kind });
     try {
       const nc = st.nextChat, body = { text, now: nowLocal(), ...(!attached && { operationId: st.retryOperationId }), ...(nc ? { chat: 'new', ...(nc.page && { page: nc.page }) } : st.chat != null ? { chat: st.chat } : {}) };
-      if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text, cut: attached.cut === true } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
+      if (attached) body.file = attached.kind === 'table' ? { name: attached.name, kind: 'table', text: attached.text, cut: attached.cut === true, ...(Number.isInteger(attached.rows) && { rows: attached.rows }) } : { name: attached.name, kind: 'image', mediaType: attached.mediaType, data: attached.data };
       let r = await activeApi.call('/api/assistant', body);
       if (epoch !== sessionEpoch) return;
+      // B70: the chat this went to, as soon as Rodo takes it, so a follow-up never starts another chat.
+      if (r.chat != null) { st.chat = r.chat; st.nextChat = null; }
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
       if (attached?.url) { const mine = [...r.messages].reverse().find(m => m.role === 'user' && m.content === sent && m.key && !before.has(m.key)); if (mine) seen.set(mine.key, attached.url); }
       st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      // B39: records Rodo saved by himself show in their list at once.
+      if (st.messages.at(-1)?.added) window.BLMade?.refresh?.();
       const kind = !attached && guessKind(text), card = kind && window.BLWorkspace?.insight?.(kind);
       if (card) st.local.push({ at: st.messages.length, role: 'ai', content: '', html: card.html, attached: true });
       return st.messages.at(-1)?.content || '';
@@ -782,8 +810,10 @@
     for (let i = 1; i <= 30 && !sheet; i++) sheet = await read(`xl/worksheets/sheet${i}.xml`);
     if (!sheet) throw new Error('We could not find a sheet in that file.');
     const rows = [], sourceRows = [...xml(sheet).getElementsByTagName('row')];
-    let cut = false;
-    for (const [index, row] of sourceRows.entries()) {
+    let cut = false, total = 0;
+    for (const row of sourceRows) {
+      // Past what is read, rows are only counted, so the owner and Rodo hear the file's true size (B13).
+      if (rows.length >= 2000) { if (row.getElementsByTagName('v').length || row.getElementsByTagName('t').length) total++; continue; }
       const cells = [];
       for (const c of row.getElementsByTagName('c')) {
         const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent ?? '';
@@ -791,14 +821,20 @@
         const col = colIndex((c.getAttribute('r') || '').replace(/\d+/g, ''));
         cells[col >= 0 ? col : cells.length] = val;
       }
-      if (cells.some(v => String(v ?? '').trim())) rows.push(Array.from(cells, v => csvCell(v ?? '')).join(','));
-      if (rows.length >= 2000) { cut = index < sourceRows.length - 1; break; }
+      if (cells.some(v => String(v ?? '').trim())) { rows.push(Array.from(cells, v => csvCell(v ?? '')).join(',')); total++; }
     }
     const workbook = await read('xl/workbook.xml');
-    if (workbook && xml(workbook).getElementsByTagName('sheet').length > 1) cut = true;
-    const text = rows.join('\n');
-    return { text: text.slice(0, 40000), cut: cut || text.length > 40000, rows: rows.length };
+    if (total > rows.length || (workbook && xml(workbook).getElementsByTagName('sheet').length > 1)) cut = true;
+    return { ...fitRows(rows.join('\n'), cut), rows: Math.max(0, total - 1) };
   }
+  /* A whole row at a time, so Rodo never reads half a row; kept = the data rows that fit (the first row is the headings). */
+  function fitRows(all, cut = false) {
+    let text = all;
+    if (text.length > 40000) { const end = text.lastIndexOf('\n', 40000); text = text.slice(0, end > 0 ? end : 40000); cut = true; }
+    return { text, cut, kept: Math.max(0, text.split(/\r?\n/).filter(l => l.trim()).length - 1) };
+  }
+  // B13: a spreadsheet's true size on its chip ("Excel · 401 rows"), and how much of it Rodo reads.
+  const sizeLabel = (kind, t) => `${kind} · ${t.rows.toLocaleString('en-GB')} ${t.rows === 1 ? 'row' : 'rows'}`;
   function shrinkPicture(f) {
     return new Promise((resolve, reject) => {
       const img = new Image(), u = URL.createObjectURL(f);
@@ -824,8 +860,8 @@
     const name = f.name.slice(0, 120);
     try {
       if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) { const data = await shrinkPicture(f); return { name, kind: 'image', mediaType: 'image/jpeg', data, url: `data:image/jpeg;base64,${data}`, label: 'Picture' }; }
-      if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); return { name, kind: 'table', text: table.text, cut: table.cut, label: `Excel · ${table.cut ? 'Limited extract' : `${table.rows} rows`}` }; }
-      if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const cut = text.length > 40000; return { name, kind: 'table', text: text.slice(0, 40000), cut, label: cut ? 'Spreadsheet · Limited extract' : `Spreadsheet · ${text.split(/\r?\n/).filter(Boolean).length} rows` }; }
+      if (/\.xlsx$/i.test(name)) { const table = await xlsxToCsv(await f.arrayBuffer()); if (!table.text.trim()) throw new Error('No readable rows found. Check the file, or upload a CSV.'); return { name, kind: 'table', text: table.text, cut: table.cut, rows: table.rows, kept: table.kept, label: sizeLabel('Excel', table) }; }
+      if (/\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(f.type)) { let text = await f.text(); if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(csvCell).join(',')).join('\n'); if (!text.trim()) throw new Error('That file looks empty.'); const table = { ...fitRows(text), rows: Math.max(0, text.split(/\r?\n/).filter(l => l.trim()).length - 1) }; return { name, kind: 'table', text: table.text, cut: table.cut, rows: table.rows, kept: table.kept, label: sizeLabel('Spreadsheet', table) }; }
       if (pdf && (/\.pdf$/i.test(name) || f.type === 'application/pdf')) {
         if (f.size > 1.1e6) throw new Error('That PDF is too large. Attach one under 1 MB, or a photo of the page.');
         const bytes = new Uint8Array(await f.arrayBuffer()); let bin = '';
@@ -1119,5 +1155,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();
