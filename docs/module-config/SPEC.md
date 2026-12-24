@@ -359,6 +359,41 @@ matching record becomes one message: the alert's title and the record's name, op
 project over budget, a purchase waiting for the owner's OK, a payment overdue, papers expiring within
 30 days. Renderers need nothing new: Messages already draws attention items.
 
+## 5h. Connectors: where customers reach the business (24 Dec 2026)
+
+A **connector** is where messages from customers come in: WhatsApp and Instagram first. The owner connects it once
+for the business, links it to Rodo's modules, and gives each linked module an automation flow and the auto replies.
+On the web it is a place in the menu, after Rodo and before Modules (`#connectors`, owner only).
+
+```json
+{ "type": "connector", "id": "whatsapp", "status": "off | requested | connected", "modules": ["kitchen"],
+  "flows": { "kitchen": { "on": true, "check": "Is it an order?", "steps": [
+    { "do": "add", "entity": "order" }, { "do": "reply", "reply": "order" },
+    { "do": "notify", "who": "store", "text": "Cook {{items}}", "when": { "field": "status", "value": "Confirmed" } } ] } },
+  "replies": { "order": { "mode": "off | draft | auto", "text": "Thanks {{name}}!" }, "questions": {}, "after_hours": { "from": "09:00", "to": "21:00" } } }
+```
+
+- **Kinds:** `whatsapp`, `instagram`. More (email, website form, Messenger, online shop) are asked for as a request for
+  the team (`connector_request`, once per kind) until they are built.
+- **Connect** records a change request for the team, once (`status: requested`): the team connects the number or the
+  account with Meta (the WhatsApp Business Platform, Instagram messaging). Until `connected`, nothing is read or sent.
+- **Linked modules:** live modules only. A flow belongs to a linked module. Rodo's first flow for a module: make a
+  record in its first list, then the order reply (`on: false` until the owner switches it on).
+- **Steps** (closed list, at most 8): `add` (a record in a list of that module), `reply` (one of the auto replies),
+  `notify` (`who`: `owner`, `sales`, `store`, `accounts`; a message of at most 300 characters). A `reply` or `notify`
+  step may have `when`: a choice field and one of its options on the record an earlier `add` step made ("when the
+  order is Confirmed"). The server drops nothing silently: a step that does not check out refuses the save with why.
+- **Replies:** `order`, `questions`, `after_hours` (with opening hours). `mode` is `off`, `draft` (Rodo drafts, the
+  owner sends) or `auto` (sent by itself). Text at most 600 characters, with `{{name}}`, `{{number}}`, `{{items}}`,
+  `{{total}}`, `{{business}}`. Replies start as drafts. Rodo uses the business's own prices only, never promises
+  what is out of stock, and stops when a customer says stop.
+- **Routes:** `GET /api/ws/connectors`; `POST /api/ws/connectors/<kind>` with `modules`, `flow` (`module` and the flow)
+  or `replies`; `POST /api/ws/connectors/<kind>/connect`; `POST /api/ws/connectors-more/<kind>`. Owner only (403 for a
+  teammate).
+- **Still to build:** reading messages and sending replies once a connector is connected (the paid Meta services
+  of 13a), notifications to teammates and roles, and the iPhone app's Connectors screens (it links to the web until
+  then). The same blocks then cover any business: a kitchen's orders, a boutique's sales, a repair shop's questions.
+
 ## 6. Views and report blocks (closed list)
 
 List views (`types.<type>.view.kind`):

@@ -15,6 +15,7 @@ import { installAssistantRoutes } from './assistant.js';
 import { installRequirementRoutes } from './requirements.js';
 import { installDeliveryRoutes } from './delivery.js';
 import { installReportRoutes } from './reports.js';
+import { installConnectorRoutes } from './connectors.js';
 import { installTeamRoutes } from './team.js';
 import { installSiteRoutes, installStaticSite } from './site.js';
 import { installOnboardingRoutes, needSession } from './onboarding.js';
@@ -34,6 +35,7 @@ const INSTALL = {
     installRequirementRoutes({ app, wrap, needPilot, limited });
     installDeliveryRoutes({ app, wrap, needPilot, limited });
     installReportRoutes({ app, wrap, needPilot, limited });
+    installConnectorRoutes({ app, wrap, needPilot });
     installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, baseUrl });
   },
   admin: app => installAdminRoutes({ app }),
