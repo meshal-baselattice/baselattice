@@ -346,9 +346,9 @@ const MODULES_BEGINNERS = `
 </table>
 `;
 
-/* Paid marketing course: every term from the 9 videos, with the videos' own worked examples. */
+/* Paid marketing course: every term from the 10 videos, with the videos' own worked examples. */
 const PM_CHEAT_SHEET = `
-<p class="lead">Every term from the 9 course videos on one page: what it means, how to work it out, and the trap to avoid. Keep it open while you work.</p>
+<p class="lead">Every term from the 10 course videos on one page: what it means, how to work it out, and the trap to avoid. Keep it open while you work.</p>
 <p class="note">Every figure here is a training example, not any real shop’s results. Platforms change their definitions and names: check the platform’s own help pages (listed at the end), and always write down the definition you used.</p>
 
 <h2 id="rules">The 5 rules</h2>
@@ -494,20 +494,39 @@ const PM_CHEAT_SHEET = `
   <tr><td><b>Follow-up note</b></td><td>After the meeting: what you heard, what you can give now, what waits, the weak points in order, and a clear next step.</td></tr>
 </tbody></table>
 
+<h2 id="p10">10. From request to report</h2>
+<table class="tbl"><thead><tr><th>Term</th><th>What it means</th></tr></thead><tbody>
+  <tr><td><b>The decision behind it</b></td><td>What the business will decide with the report. Ask: “What decision will this help you make?”</td></tr>
+  <tr><td><b>Restate</b></td><td>Say the request back in one line: “Just to check I understood: you want …, to decide …. Is that right?”</td></tr>
+  <tr><td><b>The 6 questions</b></td><td>What decision will this help you make? · Which period, compared with what? · Which numbers: store orders or the ad platform? · One number, a table or a chart? · When do you need it? Would a first answer help? · Who else will read it?</td></tr>
+  <tr><td><b>Request note</b></td><td>Sent the same day, 5 lines: You asked · It will help you decide · Period and numbers (which tool) · Format and deadline · My questions and blockers.</td></tr>
+  <tr><td><b>Same day</b> · <b>within 1 working day</b> · <b>on the agreed day</b></td><td>Same day: write back what you understood, and when you will deliver. Within 1 working day: your questions and any blockers. On the agreed day: deliver. Running late? Say so before the deadline, not after.</td></tr>
+  <tr><td><b>Blocker</b></td><td>Something that stops the report: data, access or people. Say what is blocked, the impact, what you need, from whom, by when, and what you will give meanwhile.</td></tr>
+  <tr><td><b>Read-only access</b></td><td>Your own login with only what a report needs. GA4: the <b>Viewer</b> role (the roles are Administrator, Editor, Marketer, Analyst and Viewer). A store admin such as Shopify: a staff account with permissions such as <b>Reports</b> (Analytics) and <b>View</b> (Orders); exporting orders is a separate <b>Export</b> permission. Never ask for anyone’s password.</td></tr>
+  <tr><td><b>Data restrictions</b> (GA4)</td><td><b>No Cost Metrics</b> and <b>No Revenue Metrics</b> hide those numbers: they show as 0. Ask before you report 0 sales.</td></tr>
+  <tr><td><b>Export</b> (CSV)</td><td>When access is not possible: a file of the report from someone who has access, or a 15-minute screen-share.</td></tr>
+  <tr><td><b>“Ad platform numbers only”</b></td><td>The label on any report you could not check against the store’s orders.</td></tr>
+  <tr><td><b>BLUF</b></td><td>Bottom line up front: the answer first, then the numbers, what they show, what they don’t, and the next step.</td></tr>
+  <tr><td><b>Request list</b></td><td>Every request in one list: the request, who asked, the date asked, the date you replied and the date you delivered.</td></tr>
+  <tr><td><b>Weekly update</b></td><td>On the last working day, 4 lines: done · in progress · blocked · next week.</td></tr>
+</tbody></table>
+<p class="callout">Sentences to use: “Just to check I understood: you want …, to decide …. Is that right?” · “Do you mean store sales after returns, or the ad platform’s purchase value?” · “I will send my questions today, and the report by Wednesday.” · “I’m blocked on the store export. Could you help me get it by tomorrow?” · “I don’t know yet. I will check and come back to you by Thursday.” · “Here is the answer first. The details are below.”</p>
+
 <h2 id="sources">Where the definitions come from</h2>
 <p>Each platform defines its own metrics, and the names change over time. Before you quote a definition at work, check it on the platform’s own help pages:</p>
 <ul>
   <li><b>Meta Business Help Center</b> (<span class="mono">facebook.com/business/help</span>): search “reach”, “impressions”, “frequency”, “link clicks”, “outbound clicks”, “landing page views”.</li>
   <li><b>Google Ads Help</b> (<span class="mono">support.google.com/google-ads</span>): search “CTR”, “CPC”, “CPM”, “conversion rate”, “search terms report”, “negative keywords”.</li>
-  <li><b>Google Analytics Help</b> (<span class="mono">support.google.com/analytics</span>): search “users”, “sessions”, “key events”.</li>
+  <li><b>Google Analytics Help</b> (<span class="mono">support.google.com/analytics</span>): search “users”, “sessions”, “key events”, “access and data-restriction management”.</li>
+  <li><b>Shopify Help Center</b> (<span class="mono">help.shopify.com</span>): search “store permissions”, “export reports”, “exporting orders”.</li>
 </ul>
 <p><b>Free courses to go further:</b> Meta Blueprint (<span class="mono">facebook.com/business/learn</span>) and Google Skillshop (<span class="mono">skillshop.withgoogle.com</span>).</p>
 <p class="note">The tools above are examples. A business may use other ad platforms and analytics tools; the ideas are the same.</p>
 `;
 
-/* Paid marketing course: eight example reports filled in with the videos' training examples. */
+/* Paid marketing course: nine example reports filled in with the videos' training examples. */
 const PM_EXAMPLE_REPORTS = `
-<p class="lead">Eight reports a performance marketer makes, filled in with the course’s training examples. For each one: what it shows, how a business uses it to decide, and the mistakes to avoid.</p>
+<p class="lead">Nine reports a performance marketer makes, filled in with the course’s training examples. For each one: what it shows, how a business uses it to decide, and the mistakes to avoid.</p>
 <p class="note">Every figure here is a training example from the course videos, not Halamama’s or any real shop’s results. Halamama’s prices and policies are from its public website, seen on 24 December 2026. Competitor B is invented.</p>
 
 <p><b>The reports:</b></p>
@@ -520,6 +539,7 @@ const PM_EXAMPLE_REPORTS = `
   <li>The test record</li>
   <li>The competitor snapshot</li>
   <li>Discovery: reports needed, and the gap map</li>
+  <li>The request note, the answer and the request list</li>
 </ol>
 
 <h2 id="weekly">1. The weekly one-page report</h2>
@@ -666,6 +686,32 @@ const PM_EXAMPLE_REPORTS = `
 <p><b>How the business uses it.</b> The owner sees, in one page, what you can deliver now, what waits and for whom. The weak points go into the shared action tracker in order of impact and effort: quick wins first (the weekly search terms review, pausing ride-on ads with 4 days of stock), then the big projects (fixing purchase tracking, a new vs returning customer report).</p>
 <p><b>Mistakes to avoid.</b> Promising reports before you have the data · blaming a person (“your tracking is broken”) instead of showing the facts · a gap with no owner or date. Saying “I don’t know yet” is not a weakness when a plan comes with it.</p>
 
+<h2 id="request">9. The request note, the answer and the request list</h2>
+<p>What you send the same day a request comes in (Part 10), before you start the report:</p>
+<table class="tbl"><tbody>
+  <tr><td><b>You asked</b></td><td>“Send me last week’s sales.”</td></tr>
+  <tr><td><b>It will help you decide</b></td><td>next week’s ad budget</td></tr>
+  <tr><td><b>Period and numbers (which tool)</b></td><td>net sales and orders, last week against the week before, from the store’s orders report; ad spend from the ad platforms</td></tr>
+  <tr><td><b>Format and deadline</b></td><td>one table and a 3-line summary, by 12:00 tomorrow</td></tr>
+  <tr><td><b>My questions and blockers</b></td><td>Do you want it by category too? I can’t open the store reports yet: could someone share last week’s export?</td></tr>
+</tbody></table>
+<p>The report you deliver on the agreed day, with the answer first:</p>
+<table class="tbl"><thead><tr><th></th><th>The week before</th><th>Last week</th></tr></thead><tbody>
+  <tr><td>Net sales (store)</td><td>QAR 38,400</td><td>QAR 41,500 (+8%)</td></tr>
+  <tr><td>Orders (store)</td><td>300</td><td>310</td></tr>
+  <tr><td>Ad spend</td><td>QAR 6,600</td><td>QAR 6,200</td></tr>
+  <tr><td>Cost per order</td><td>6,600 ÷ 300 = QAR 22</td><td>6,200 ÷ 310 = QAR 20</td></tr>
+</tbody></table>
+<p class="callout"><b>Answer:</b> keep next week’s ad budget the same: net sales went up and cost per order went down. <b>Shows:</b> more orders for less ad spend. <b>Doesn’t show:</b> profit (that needs the contribution % from finance), and one week is not proof. <b>Next step:</b> keep the budget, and check again next week.</p>
+<p>And the request list, which your manager can check without asking:</p>
+<table class="tbl"><thead><tr><th>Request</th><th>Asked by</th><th>Asked</th><th>Replied</th><th>Delivered</th></tr></thead><tbody>
+  <tr><td>Last week’s sales</td><td>manager</td><td>Sun</td><td>Sun</td><td>Mon</td></tr>
+  <tr><td>Ads that are not working</td><td>manager</td><td>Mon</td><td>Mon</td><td>Wed</td></tr>
+  <tr><td>How did the toys offer do?</td><td>owner</td><td>Tue</td><td>Tue</td><td>due Thu</td></tr>
+</tbody></table>
+<p><b>How the business uses it.</b> The manager corrects a misunderstanding the same day, before any work is wasted, and sees where every request stands without asking. After a month, the request list shows how reliable you are.</p>
+<p><b>Mistakes to avoid.</b> Starting before you know the decision · mixing store sales and ad platform numbers without saying which · going quiet when you are blocked · saying a deadline is missed only after it has passed.</p>
+
 <h2 id="practise">Practise</h2>
 <p>Cover the “How the business uses it” lines. For each report, say which decision it helps the business make, then check your answer.</p>
 `;
@@ -694,8 +740,8 @@ export const READINGS = [
     id: 'pm-cheat-sheet',
     title: 'Paid marketing cheat sheet: every term from the course',
     short: 'Cheat sheet',
-    summary: 'Every term from the 9 videos on one page: what it means and how to work it out, with the course’s training examples, the 5 rules, and where the platforms define their metrics.',
-    minutes: 12,
+    summary: 'Every term from the 10 videos on one page: what it means and how to work it out, with the course’s training examples, the 5 rules, and where the platforms define their metrics.',
+    minutes: 14,
     published: '2026-12-24',
     tracks: ['marketing'],
     course: true,
@@ -705,8 +751,8 @@ export const READINGS = [
     id: 'pm-example-reports',
     title: 'Example reports, and how a business uses them',
     short: 'Reports',
-    summary: 'Eight reports filled in with the course’s training examples (weekly report, reach, funnel, categories, search terms, test record, competitor snapshot, discovery gap map), how a business uses each one, and the mistakes to avoid.',
-    minutes: 10,
+    summary: 'Nine reports filled in with the course’s training examples (weekly report, reach, funnel, categories, search terms, test record, competitor snapshot, discovery gap map, request note), how a business uses each one, and the mistakes to avoid.',
+    minutes: 12,
     published: '2026-12-24',
     tracks: ['marketing'],
     course: true,

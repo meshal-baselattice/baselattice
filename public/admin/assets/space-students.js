@@ -5,8 +5,9 @@
    Open a student to change their area, dates, hours and tasks, set the status of their bugs, reels
    or notes, read each day's standup and note, resend the invite or end access.
    The free course (24 Dec 2026, Paid marketing): choose the course as the area and only the email
-   goes (no first day or pay). Its learners show their tests: every try, Rodo's marks, a form to mark
-   a written answer or change Rodo's mark, the trainer's key and the certificate.
+   goes (no first day or pay). Its learners show their first chat with Rodo and its summary, their
+   tests (every try, Rodo's marks, a form to mark a written answer or change Rodo's mark, the trainer's
+   key), their assignments (every version, the same marking) and the certificate.
    Server: /api/admin/students in server/admin-students.js. */
 (() => {
   const S = { data: null, error: null, loading: false, q: '', show: 'current', last: null };
@@ -53,8 +54,43 @@
     <ol>${k.mcq.map(m => `<li>${c.esc(m.q)}<br><span class="sub">Right: ${c.esc(m.choices[m.answer])}</span></li>`).join('')}</ol>
     <p><b>Written task.</b> ${c.esc(k.written.q)}</p><p class="sub">One mark for each point:</p><ol>${k.written.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
     ${k.trainer_answer ? `<p class="sub"><b>A model answer:</b> ${c.esc(k.trainer_answer)}</p>` : ''}</details>`;
+  // One version of an assignment: the work, Rodo's marks on each part against the key, and the marking form (0 to 10).
+  function workHtml(c, wk, a, k) {
+    const id = `${wk.id}-${a.n}`;
+    const crit = (a.criteria || []).map((x, i) => `<li>${x.marks}/2 ${c.esc(k?.criteria?.[i] || `Part ${i + 1}`)}${x.note ? `<br><span class="sub">Rodo: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
+    const marks = a.status === 'marked' ? `${a.marks}/10 by ${a.by === 'team' ? 'the team' : 'Rodo'}${a.marks >= 8 ? ' · done' : ''}` : 'waiting: Rodo could not mark it';
+    return `<section class="cl-box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Version ${a.n} · ${c.esc(marks)}</b><span class="sub">${c.esc(c.when(a.at))}</span></div>
+      <p>${c.esc(a.text).replace(/\n/g, '<br>')}</p>
+      ${crit ? `<ul>${crit}</ul>` : ''}${a.feedback ? `<p class="sub">Rodo’s feedback: ${c.esc(a.feedback)}</p>` : ''}${a.team_note ? `<p class="sub">Your note: ${c.esc(a.team_note)}</p>` : ''}
+      <form class="formrow" data-st-work="${c.esc(wk.id)}" data-n="${a.n}"><div class="field"><label for="stw-m-${c.esc(id)}">Marks (0 to 10)</label><input id="stw-m-${c.esc(id)}" name="marks" type="number" min="0" max="10" step="1" inputmode="numeric" required value="${a.marks ?? ''}" style="width:96px"></div>
+        <div class="field" style="flex:1"><label for="stw-n-${c.esc(id)}">Note to the learner (optional)</label><input id="stw-n-${c.esc(id)}" name="note" maxlength="1000" value="${c.esc(a.team_note || '')}"></div><button class="btn sm" type="submit">${a.status === 'pending' ? 'Mark it' : 'Change the mark'}</button></form></section>`;
+  }
+  // The trainer's key of an assignment: its 5 parts (2 marks each) and a model answer.
+  const workKeyHtml = (c, k) => `<details><summary class="sub">The trainer’s key</summary>
+    <p class="sub">Two marks for each part:</p><ol>${k.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
+    ${k.model ? `<p class="sub"><b>${c.esc(k.model)}</b></p>` : ''}</details>`;
+  // The first chat with Rodo (24 Dec 2026): Rodo's summary for planning the training, then every message.
+  const AREA = { terms: 'Business terms', requests: 'Understanding requests', questions: 'Asking the right questions', access: 'Access to tools', data: 'Data', reports: 'Making reports', presenting: 'Explaining the numbers', time: 'Time and deadlines', communication: 'Communication', confidence: 'Confidence', english: 'English', other: 'Other' };
+  function interviewHtml(c, I, s) {
+    if (!I) return '';
+    const S = I.summary, list = xs => (xs.length ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="sub">—</p>');
+    const state = I.status === 'done' ? `Done ${c.when(I.done_at)} · ${I.answers} answers` : I.status === 'open' ? `In progress · ${I.answers} answers so far` : I.required ? 'Not started: video 1 waits for it' : 'Not started';
+    const block = (label, v) => `<p class="sub" style="margin:10px 0 2px">${c.esc(label)}</p><p style="margin:0">${c.esc(v || '—')}</p>`;
+    const sum = S ? `<section class="cl-box"><p><b>${c.esc(S.headline)}</b></p>${block('Work', S.work)}${block('Tools and access', S.tools)}${block('What the business asks for', S.requests)}
+        <p class="sub" style="margin:10px 0 2px">Where they struggle</p>${list(S.struggles.map(x => `<b>${c.esc(AREA[x.area] || x.area)}:</b> ${c.esc(x.what)}${x.quote ? `<br><span class="sub">“${c.esc(x.quote)}”</span>` : ''}`))}
+        <p class="sub" style="margin:10px 0 2px">Strengths</p>${list(S.strengths.map(x => c.esc(x)))}
+        <p class="sub" style="margin:10px 0 2px">Train first</p>${list(S.focus.map(x => `<b>${c.esc(x.what)}</b>${x.videos.length ? ` · video${x.videos.length > 1 ? 's' : ''} ${x.videos.join(', ')}` : ''}<br><span class="sub">${c.esc(x.why)}</span>`))}
+        ${block('Goal for the next 30 days', S.goal)}${block('Time each day', S.time)}${S.care ? block('Handle with care', S.care) : ''}
+        <p class="sub" style="margin-top:10px">Written by Rodo from the chat ${c.esc(c.when(S.written_at))}. Check it against the chat below.</p></section>`
+      : I.status === 'done' ? `<p class="sub">${I.summary_status === 'failed' ? 'Rodo could not write the summary (the AI was not available).' : 'Rodo has not written the summary yet.'}</p>` : '';
+    const msgs = I.messages.map(m => `<p><b>${m.role === 'user' ? c.esc(s.name || 'Learner') : 'Rodo'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set question: Rodo’s AI was not answering)</span>' : ''}</p>`).join('');
+    return `<h3 class="pil-sh" style="margin-top:18px">First chat with Rodo</h3>
+      <p class="sub">${c.esc(state)}. Before video 1, Rodo asks about their work, tools, requests, a hard task, feedback, weak points, strengths, time and goal. They were told that you read it.</p>
+      ${sum}${I.status === 'done' ? `<p class="adm-actions"><button class="btn sm" type="button" id="st-iv-sum">${S ? 'Write the summary again' : 'Write the summary'}</button> <span class="sub">One AI call.</span></p>` : ''}
+      ${I.messages.length ? `<details class="adm-detail"${S ? '' : ' open'}><summary>The whole chat (${I.messages.length} messages)</summary>${msgs}</details>` : ''}`;
+  }
   function courseDetailHtml(c, r) {
-    const s = r.student, tr = r.tracks[s.track], K = r.quiz_key || {}, done = s.course_completion;
+    const s = r.student, tr = r.tracks[s.track], K = r.quiz_key || {}, WK = r.assignment_key || {}, done = s.course_completion;
     const how = (p, secs) => p?.watched == null ? '' : [` · played ${mmss(p.watched)} of ${mmss(secs)}`, p.skips ? `${p.skips} skip${p.skips === 1 ? '' : 's'} stopped` : '', p.away ? `left the tab ${p.away}×` : ''].filter(Boolean).join(' · ');
     const tests = r.quizzes.map(qz => {
       const v = r.videos.find(x => x.id === qz.id), p = v?.progress, n = qz.attempts.length;
@@ -65,14 +101,25 @@
         ${qz.attempts.slice().reverse().map(a => attemptHtml(c, qz, a, K[qz.id])).join('') || '<p class="sub">No tries yet.</p>'}
         ${K[qz.id] ? keyHtml(c, K[qz.id]) : ''}</details>`;
     }).join('');
+    // The assignments: each with every version, newest first.
+    const works = (r.assignments || []).map(wk => {
+      const n = wk.attempts.length, pend = wk.attempts.some(a => a.status === 'pending'), open = r.quizzes.find(q => q.id === wk.after)?.passed_at;
+      const state = wk.done_at ? `✓ done · best ${wk.best}/10` : n ? `${n} version${n === 1 ? '' : 's'} · best ${wk.best ?? '—'}/10` : open ? 'open · not sent yet' : 'opens after its video’s test';
+      return `<details class="adm-detail"${pend ? ' open' : ''}><summary>${c.esc(wk.title)} · ${c.esc(state)}${pend ? ' · <b>to mark</b>' : ''}</summary>
+        ${wk.attempts.slice().reverse().map(a => workHtml(c, wk, a, WK[wk.id])).join('') || '<p class="sub">Nothing sent yet.</p>'}
+        ${WK[wk.id] ? workKeyHtml(c, WK[wk.id]) : ''}</details>`;
+    }).join('');
     return `<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(s.name || s.email)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
       <p class="cl-chips"><span class="tag">${c.esc(STATUS[s.status] || s.status)}</span><span class="tag">${c.esc(tr.name)}</span><span class="tag">Free course</span><span class="tag">${c.esc(s.email)}</span></p>
       ${s.status !== 'invited' ? '<p class="adm-actions"><button class="btn sm" type="button" id="st-view">Open their portal</button> <span class="sub">See it exactly as they do, read only.</span></p>' : ''}
       <p class="sub">Invited ${c.esc(c.when(s.invited_at))}${s.setup_at ? ` · set up ${c.esc(c.when(s.setup_at))}` : ''}${s.last_seen_at ? ` · last seen ${c.esc(c.when(s.last_seen_at))}` : ''}${s.delivery ? ` · invite email ${s.delivery.sent ? 'sent' : `not sent (${c.esc(s.delivery.reason || 'email off')})`}` : ''}</p>
-      <div class="stats">${c.stat('Tests passed', `${s.tests_passed}/${s.videos_total}`, s.tests_pending ? `${s.tests_pending} to mark` : '')}${c.stat('Videos watched', `${s.videos_done}/${s.videos_total}`)}${c.stat('Certificate', done ? 'Issued' : 'Not yet', done ? `average ${done.average}/10` : '')}</div>
+      <div class="stats">${c.stat('Tests passed', `${s.tests_passed}/${s.videos_total}`, s.tests_pending ? `${s.tests_pending} to mark` : '')}${c.stat('Videos watched', `${s.videos_done}/${s.videos_total}`)}${s.interview_first ? c.stat('First chat', s.interview_done_at ? 'Done' : 'Not yet', s.interview_done_at ? '' : 'video 1 waits') : ''}${s.assignments_total ? c.stat('Assignments done', `${s.assignments_done}/${s.assignments_total}`, s.assignments_pending ? `${s.assignments_pending} to mark` : '') : ''}${c.stat('Certificate', done ? 'Issued' : 'Not yet', done ? `average ${done.average}/10` : '')}</div>
       ${r.documents?.course ? `<p class="adm-actions"><a class="btn sm" href="${c.esc(r.documents.course)}" target="_blank" rel="noopener">Open the certificate</a> <span class="sub">${done ? `${c.esc(done.certificate_no)} · issued ${c.esc(c.when(done.issued_at))}${done.delivery ? ` · email ${done.delivery.sent ? 'sent' : 'not sent'}` : ''}` : ''}</span></p>` : ''}
+      ${interviewHtml(c, r.interview, s)}
+      <h3 class="pil-sh" style="margin-top:18px">Tests</h3>
       <p class="sub">Rodo marks each written answer out of 5. You can mark one he could not, or change his mark; the learner sees your mark and note. The certificate goes by itself when every test is passed.</p>
       ${tests}
+      ${works ? `<h3 class="pil-sh" style="margin-top:18px">Assignments</h3><p class="sub">Real work, marked by Rodo out of 10 (5 parts, 2 marks each); 8 marks it done. Each opens when the test on its video is passed. They are practice: the certificate does not wait for them. You can mark one Rodo could not, or change his mark.</p>${works}` : ''}
       <details class="adm-detail"><summary>Name and note</summary>
         <form id="st-edit"><div class="field"><label for="st-e-name">Name (as the certificate prints it)</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
@@ -81,9 +128,9 @@
         <button class="btn sm" type="button" id="st-resend">${s.status === 'active' ? 'Send a link to choose a new password' : 'Send a new invite link'}</button>
         ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
         ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
-        <p class="sub">Ending access signs the learner out everywhere; their videos, tests and certificate are kept.</p><div id="st-link"></div>
+        <p class="sub">Ending access signs the learner out everywhere; their videos, chat with Rodo, tests, assignments and certificate are kept.</p><div id="st-link"></div>
         <p class="adm-actions" style="margin-top:14px"><button class="btn sm adm-del" type="button" id="st-delete">Delete learner</button></p>
-        <p class="sub">Deleting removes the learner and everything stored for them: videos, tests and the certificate. It cannot be undone. You type their email to confirm.</p></details>`;
+        <p class="sub">Deleting removes the learner and everything stored for them: videos, the chat with Rodo, tests, assignments and the certificate. It cannot be undone. You type their email to confirm.</p></details>`;
   }
 
   /* ---------- one student ---------- */
@@ -185,7 +232,7 @@
       document.getElementById('ns-purpose').textContent = t.purpose;
       for (const k of ['ns-join-f', 'ns-pay']) document.getElementById(k).style.display = crs ? 'none' : '';
       if (crs) { const sel = document.getElementById('ns-country'); if (sel?.value) { sel.value = ''; sel.dispatchEvent(new Event('change')); } }
-      document.getElementById('ns-sub').textContent = crs ? `A free course: they get an email now with their link, then watch the ${t.videos} videos and take a test after each one. No dates, letter, tasks or stipend. Rodo marks the tests; the certificate goes by itself when every test is passed.` : intern;
+      document.getElementById('ns-sub').textContent = crs ? `A free course: they get an email now with their link. First a short chat with Rodo about their work (you read it here, with Rodo’s summary), then the ${t.videos} videos with a test after each one, and the assignments. No dates, letter, tasks or stipend. Rodo marks the tests and the assignments; the certificate goes by itself when every test is passed.` : intern;
       document.getElementById('ns-go').textContent = crs ? 'Send the course link' : 'Invite student';
     };
     track.addEventListener('change', sync); sync();
@@ -298,6 +345,14 @@
       li.innerHTML = `<form class="formrow" style="grid-column:1/-1"><div class="field"><label>Day</label><input name="day" type="number" min="1" max="400" value="${t.day}" style="width:80px"></div><div class="field" style="flex:1"><label>Title</label><input name="title" maxlength="200" value="${c.esc(t.title)}" required></div><div class="field" style="flex:1"><label>Detail</label><input name="detail" maxlength="2000" value="${c.esc(t.detail || '')}"></div><button class="btn sm" type="submit">Save</button></form>`;
       li.querySelector('form').addEventListener('submit', e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); c.action(`st-tedit-${t.id}`, e.target, async () => { await c.api(`${url}/tasks/${t.id}`, { ...f, day: Number(f.day) }); await again(); }, 'Task saved.'); });
     }));
+    // The free course: Rodo writes the summary of the first chat (again).
+    document.getElementById('st-iv-sum')?.addEventListener('click', e => c.action(`st-iv-${id}`, e.target, async () => { await c.api(`${url}/interview/summary`, {}); await again(); }, 'Summary written.', 'Writing…'));
+    // The free course: mark an assignment, or change Rodo's mark (0 to 10).
+    document.querySelectorAll('[data-st-work]').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(f), marks = Number(fd.get('marks'));
+      c.action(`st-work-${f.dataset.stWork}-${f.dataset.n}`, f, async () => { await c.api(`${url}/work/${encodeURIComponent(f.dataset.stWork)}/${f.dataset.n}`, { marks, note: fd.get('note') }); await again(); }, 'Mark saved. The learner sees it.');
+    }));
     // The free course: mark a written answer, or change Rodo's mark (0 to 5).
     document.querySelectorAll('[data-st-quiz]').forEach(f => f.addEventListener('submit', e => {
       e.preventDefault();
@@ -362,7 +417,7 @@
   const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
   const card = (c, x) => c.entityCard({
     kind: 'student', id: x.id, title: x.name || x.email,
-    text: [x.track_label, STATUS[x.status] || x.status, x.course && x.status !== 'invited' ? `${x.tests_passed} of ${x.videos_total} tests passed${x.tests_pending ? ` · ${x.tests_pending} to mark` : ''}` : x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
+    text: [x.track_label, STATUS[x.status] || x.status, x.course && x.status !== 'invited' ? `${x.interview_first && !x.interview_done_at ? 'first chat not done · ' : ''}${x.tests_passed} of ${x.videos_total} tests passed${x.assignments_total ? ` · ${x.assignments_done} of ${x.assignments_total} assignments done` : ''}${x.tests_pending + (x.assignments_pending || 0) ? ` · ${x.tests_pending + (x.assignments_pending || 0)} to mark` : ''}` : x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
       x.stipend?.ended && x.stipend.due > 0 ? `${x.stipend.due_label} stipend to pay by ${dateOf(x.stipend.pay_by)}` : ''].filter(Boolean).join(' · '),
     cost: x.course ? 'Free course' : x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
     note: x.offer ? 'offer' : '',
@@ -438,7 +493,7 @@
     return `<section class="cl-box lv-box" id="lv-box"><div class="lv-top"><h2 class="nt-h"><i class="lv-dot${on.length ? ' on' : ''}"></i>Live now</h2><span class="sub">${c.int(on.length)} online · updates every 15 s · their own time</span></div>
       ${list.length ? `<ul class="lv-list">${list.map(s => `<li class="${s.online ? 'on' : ''}"><div class="lv-h"><b><i class="lv-dot${s.online ? ' on' : ''}"></i>${c.esc(s.name)}</b><span class="sub">${c.esc(s.track_label || '')} · ${s.online ? 'online' : s.away ? `left the portal ${ago(s.seen_at)}` : `last seen ${ago(s.seen_at)}`}</span></div>
         <p class="lv-doing">${s.doing ? c.esc(s.doing) : '<span class="sub">Nothing reported yet</span>'}</p>
-        <p class="sub">${s.course ? `Free course · videos ${s.videos.done}/${s.videos.total} · tests passed ${s.tests.passed}/${s.tests.total}` : `${c.esc(dayLine(s))} · videos ${s.videos.done}/${s.videos.total} · ${c.int(s.logs)} logged`}</p>
+        <p class="sub">${s.course ? `Free course · videos ${s.videos.done}/${s.videos.total} · tests passed ${s.tests.passed}/${s.tests.total}${s.assignments?.total ? ` · assignments done ${s.assignments.done}/${s.assignments.total}` : ''}` : `${c.esc(dayLine(s))} · videos ${s.videos.done}/${s.videos.total} · ${c.int(s.logs)} logged`}</p>
         ${s.recent.length ? `<details class="lv-recent"><summary>Latest actions</summary><ul>${s.recent.map(x => `<li><span class="sub">${c.esc(t(x.at, s.zone))}</span> ${c.esc(x.text)}</li>`).join('')}</ul></details>` : ''}</li>`).join('')}</ul>` : '<p class="sub">No active students.</p>'}</section>`;
   }
   function wireLive(c) {

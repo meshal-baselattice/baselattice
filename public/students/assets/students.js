@@ -8,13 +8,14 @@
      history     attendance: clock times, hours, standups and notes
      profile     joining and end dates, daily hours, sign out
    The free course (D.mode 'course', 24 Dec 2026): only Course (the onboarding page: the course's
-   videos, with a test after each one), Reading and Profile.
+   videos, with a test after each one), Assignments (work: real work marked by Rodo), Reading and Profile.
+   Learners invited from 24 Dec 2026 start with a chat with Rodo on the Course page; video 1 opens after it.
    Server: /api/student/* in server/students.js. */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = s => esc(s).replace(/\n/g, '<br>');
-  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null;
+  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null, workOpen = null;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
@@ -167,7 +168,7 @@
   function showCourseSetup(token, inv) {
     const C = inv.course;
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(firstName(inv.name))}` : ''}</h1>
-      <p class="sub">Your free course: <b>${esc(inv.track)}</b>. ${C.videos} short videos in Malayalam, with every business term in English. Choose a password and start.</p>
+      <p class="sub">Your free course: <b>${esc(inv.track)}</b>. ${C.videos} short videos in Malayalam, with every business term in English. ${C.chat_first ? 'Choose a password, have a short chat with Rodo about your work, then start video 1.' : 'Choose a password and start.'}</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"><span class="hint">Your certificate shows this name.</span></div>
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
@@ -192,7 +193,7 @@
         await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value });
         history.replaceState(null, '', `${location.pathname}#onboarding`);
         await boot(); scrollTo(0, 0);
-        toast('You are all set. Start with video 1.');
+        toast(C.chat_first ? 'You are all set. First, a short chat with Rodo.' : 'You are all set. Start with video 1.');
       } catch (x) { err(x.message); } finally { btn.disabled = false; }
     });
   }
@@ -205,16 +206,17 @@
     ask: '<path d="M4 5h16v11H9l-5 4z"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4"/><path d="M12 14.5h.01"/>',
     suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
+    work: '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6v15h12V6h-2"/><path d="M9 11h6M9 15h4"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => course() ? [['onboarding', 'Course'], ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => course() ? [['onboarding', 'Course'], ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : course() ? 'onboarding' : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(vDone).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
-      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: (D.readings || []).some(r => r.own) ? `<span class="count">${D.readings.filter(r => r.own).length}</span>` : '', log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
+      onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, work: (D.work || []).length ? `<span class="count">${D.work.filter(w => w.done_at).length}/${D.work.length}</span>` : '', reading: (D.readings || []).some(r => r.own) ? `<span class="count">${D.readings.filter(r => r.own).length}</span>` : '', log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
@@ -352,7 +354,7 @@
   addEventListener('hashchange', () => setTimeout(report, 300));
   // While a video plays, tell the team every 20 seconds where it is.
   setInterval(() => { const lv = liveVideo(); if (lv?.playing && !document.hidden) report(); }, 20e3);
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; workOpen = null; workForm = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -609,6 +611,22 @@
         ${own.length ? `<div class="readings">${own.map(card).join('')}</div>` : `<p class="sub">No reading for your area yet.${other.length ? ' The one below is written for another area: read it if you are curious.' : ''}</p>`}
         ${other.length ? `<div class="row-h" style="margin-top:24px"><h2>From other areas</h2><span class="sub">Optional</span></div><div class="readings">${other.map(card).join('')}</div>` : ''}`;
     },
+    /* The free course's assignments: real work for the job, each open once the test of its video is
+       passed. The list, then one open at a time (workPage). Rodo's marks come from the server. */
+    work() {
+      if (workOpen) return workPage(workOpen);
+      const list = D.work || [], C = D.course.work, done = list.filter(w => w.done_at).length;
+      const state = w => w.locked ? `🔒 Opens after the test on video ${w.after.n}` : w.done_at ? `✓ Done · ${w.best} of ${C.total}`
+        : w.last?.status === 'pending' ? 'Waiting for Rodo’s marks' : w.last ? `${w.last.marks} of ${C.total} · send a new version` : `Open · about ${w.minutes} min`;
+      const card = (w, k) => `<button class="reading-card work-card${w.locked ? ' locked' : ''}" type="button" data-work="${esc(w.id)}">
+        <span class="sub">Assignment ${k + 1} · after video ${w.after.n}</span><b>${esc(w.title)}</b>
+        <span class="work-state${w.done_at ? ' ok' : w.last && !w.locked ? ' warn' : ''}">${esc(state(w))}</span></button>`;
+      return `${header('Assignments', `Real work for your job, such as the weekly report. Each one opens after the test on its video. Rodo marks it out of ${C.total}, and ${C.pass} marks it done.`)}
+        <div class="readings">${list.map(card).join('')}</div>
+        <section class="card" style="margin-top:22px"><div class="card-h"><h2>Your assignments</h2><span class="sub">${done} of ${list.length} done</span></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${done}" aria-label="Assignments done"><i style="width:${list.length ? Math.round(done / list.length * 100) : 0}%"></i></div>
+          <p class="sub" style="margin:12px 0 0">Use the numbers each assignment gives you: they are training examples. The two about your own work ask for no real figures, customer details or passwords. The assignments are practice for your job: your certificate needs the tests only.</p></section>`;
+    },
     log() {
       const L = D.track.log;
       return `${header(L.label, esc(D.track.purpose))}
@@ -677,8 +695,53 @@
      test result, then how the course works. The figures (passed, best, tries) come from the server. */
   const PLAY_ICON = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
   const TEST_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6v15h12V6h-2"/><path d="M9 14l2 2 4-4.5"/></svg>';
+  /* The first chat with Rodo (24 Dec 2026): before video 1, Rodo asks about the learner's work and
+     what feels hard; the team reads it. Each answer gets Rodo's reply (or the next set question). */
+  const ivFoot = I => I.can_finish ? `${I.answers} answers. Said what you wanted to say? <button class="linkbtn" type="button" id="iv-finish">That’s all for now: open video 1</button>`
+    : `${I.answers ? `${I.answers} of at least ${I.min} answers. ` : ''}Video 1 opens after this chat.`;
+  function interviewCard(I) {
+    return `<section class="card now iv-card" id="iv-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Before the videos: a chat with Rodo</h2><span class="sub">About 10 minutes · your work, what goes well and what feels hard</span></div></div></div>
+      <div class="chat iv-chat" id="iv-chat">${I.messages.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
+      <form class="chat-form" id="iv-form"><textarea id="iv-m" name="m" rows="2" maxlength="2000" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>
+      ${micRow('iv-m')}<p class="sub iv-foot" id="iv-foot">${ivFoot(I)}</p></section>`;
+  }
+  function wireInterview() {
+    const card = $('iv-card'), form = $('iv-form');
+    if (!form) return;
+    const box = $('iv-chat'), ta = form.elements.m, btn = form.querySelector('button');
+    box.scrollTop = box.scrollHeight;
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+    wireMic(card);
+    const foot = I => { $('iv-foot').innerHTML = ivFoot(I); $('iv-finish')?.addEventListener('click', e => act('interview-finish', e.currentTarget, async () => afterInterview((await api('/api/student/interview/finish', {})).interview)).catch(() => {})); };
+    foot(D.interview);
+    async function afterInterview(I) {
+      D.interview = I;
+      if (I.status === 'done') {
+        quiet(api('/api/student/interview/summary', {})); // Rodo writes the summary for the team; nobody waits for it
+        D = await api('/api/student/me'); TZ = D.time_zone;
+        render(); scrollTo(0, 0);
+        return toast('Thank you! Video 1 is open now.');
+      }
+      box.querySelector('.typing')?.remove();
+      box.insertAdjacentHTML('beforeend', `<div class="msg rodo">${esc(I.messages.at(-1).content)}</div>`); box.scrollTop = box.scrollHeight;
+      foot(I); ta.disabled = false; ta.focus({ preventScroll: true });
+    }
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const message = ta.value.trim();
+      if (!message) return;
+      if (micRec) micRec.stop();
+      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); box.scrollTop = box.scrollHeight;
+      ta.value = ''; ta.disabled = true;
+      act('interview', btn, async () => {
+        try { await afterInterview((await api('/api/student/interview', { message })).interview); }
+        catch (err) { box.querySelector('.typing')?.remove(); box.lastElementChild?.remove(); ta.disabled = false; ta.value = message; throw err; }
+      }).catch(() => {});
+    });
+  }
   function courseHome() {
     const C = D.course, total = D.videos.length, done = D.videos.filter(vDone).length, first = firstName(D.student.name);
+    const chatFirst = !!D.interview?.required && D.interview.status !== 'done';
     const cur = D.videos.find(v => !v.locked && !vDone(v)), i = cur ? D.videos.indexOf(cur) : -1;
     const due = !!cur?.progress?.done_at, last = cur?.quiz?.last || null, waiting = last?.status === 'pending';
     const started = cur && !due && (cur.progress?.seconds || 0) > 5;
@@ -689,7 +752,7 @@
       : last ? `Your last try: ${last.total} of ${C.total}. You need ${C.pass}. Watch the video again or let Rodo explain in Malayalam, then try again.`
         : `You watched it. Now the test: 5 questions and 1 short written answer. ${C.pass} of ${C.total} passes and opens the next video.`;
     const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
-    const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">${art}
+    const hero = chatFirst ? interviewCard(D.interview) : cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">${art}
         <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${esc(cap)}: ${esc(cur.title)}">${due ? TEST_ICON : PLAY_ICON}</button>
         <span class="hero-cap">${esc(cap)}</span>
         <div class="hero-in">
@@ -708,11 +771,11 @@
           ${C.done ? '<a class="btn wine sm" style="justify-self:start" href="#profile">Open my certificate</a>' : ''}
         </div>
       </section>`;
-    const status = v => v.locked ? '🔒 Locked' : v.quiz?.passed_at ? `✓ Passed · ${v.quiz.best} of ${C.total}`
+    const status = v => v.locked ? (chatFirst && v === D.videos[0] ? '🔒 After the chat' : '🔒 Locked') : v.quiz?.passed_at ? `✓ Passed · ${v.quiz.best} of ${C.total}`
       : v.progress?.done_at ? (v.quiz?.last?.status === 'pending' ? 'Test: waiting for marks' : v.quiz?.last ? `Test: ${v.quiz.last.total} of ${C.total} · try again` : 'Take the test')
         : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
     return `${hero}
-      <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})</span></div>
+      <div class="row-h"><h2>All videos</h2><span class="sub">${chatFirst ? 'Video 1 opens after your chat with Rodo' : `${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})`}</span></div>
       <div class="rail-wrap">
         <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v.locked ? ' locked' : ''}${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
@@ -724,8 +787,16 @@
         <section class="card"><div class="card-h"><h2>Your progress</h2><span class="sub">${done} of ${total} passed</span></div>
           <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Tests passed"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>
           <p class="sub" style="margin:12px 0 0">${C.done ? 'You passed every test. <a href="#profile">Your certificate</a> is on your Profile.' : `Pass all ${total} tests and your course certificate appears on your Profile, with a number anyone can check.`}</p>
+          ${workLine()}
           ${(D.readings || []).length ? '<p class="sub" style="margin:10px 0 0"><a href="#reading">Reading</a>: a cheat sheet of every term, and example reports with how a business uses them.</p>' : ''}</section>
       </div>`;
+  }
+  // The course page's line on the assignments: how many are done and the one to do now.
+  function workLine() {
+    const list = D.work || [];
+    if (!list.length) return '';
+    const done = list.filter(w => w.done_at).length, now = list.find(w => !w.locked && !w.done_at);
+    return `<p class="sub" style="margin:10px 0 0"><a href="#work">Assignments</a>: ${done} of ${list.length} done.${now ? ` Open now: <a href="#work" data-work-go="${esc(now.id)}">${esc(now.title)}</a>.` : list.every(w => w.locked) ? ' The first opens after the test on video ' + list[0].after.n + '.' : ''}</p>`;
   }
   /* The course learner's Profile: their name (as the certificate prints it), the course and the certificate. */
   function courseProfile() {
@@ -735,12 +806,120 @@
         <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required><span class="hint">Your certificate shows this name. Write it as you want it printed.</span></div>
         <button class="btn sm" type="submit">Save name</button></form></section>
         <section class="card"><div class="card-h"><h2>Your course</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">Free · ${C.videos} videos · ${C.passed} of ${C.videos} tests passed</p>
-        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. They also see your test answers and marks. Nothing else: no screen recording, and nothing you type until you send it.</p>
+        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. They also see your chat with Rodo, your test answers, your assignments and their marks. Nothing else: no screen recording, and nothing you type until you send it.</p>
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
       <section class="card" style="margin-top:18px"><div class="card-h"><h2>Your certificate</h2></div>
         ${cert ? `<p class="sub">You passed every test. Open, print or save it as a PDF.</p><div class="doc-links"><a class="btn wine" href="${esc(cert.link)}" target="_blank" rel="noopener">${esc(cert.label)}</a></div>`
           : `<p class="sub">Pass all ${C.videos} tests and your course certificate appears here, with a number anyone can check. ${C.passed} of ${C.videos} passed so far.</p>
             <div class="meter"><i style="width:${C.videos ? Math.round(C.passed / C.videos * 100) : 0}%"></i></div>`}</section>`;
+  }
+
+  /* One assignment, open: the brief, the practice numbers, what to hand in, then Rodo's marks on the
+     last version or the box to write it in. A draft stays in this browser until it is sent. */
+  let workForm = null; // the assignment whose "Send a new version" box is open
+  const workDraftKey = id => `bl-st-work-${D.student.id}-${id}`;
+  const workDraft = id => { try { return localStorage.getItem(workDraftKey(id)); } catch { return null; } };
+  const keepWorkDraft = (id, t) => { try { if (t.trim()) localStorage.setItem(workDraftKey(id), t); else localStorage.removeItem(workDraftKey(id)); } catch { /* private mode */ } };
+  function workResult(a, w) {
+    const pend = a.status === 'pending', title = a.done ? 'Done' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${w.pass}`;
+    const note = x => `<li class="${x.marks >= x.of ? 'ok-i' : x.marks > 0 ? 'part-i' : 'no-i'}">${esc(x.note)} <span class="sub">(${x.marks} of ${x.of})</span></li>`;
+    const marked = a.status === 'marked' ? `${a.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${a.marks} of ${w.total}.</b>${a.team_note ? ` ${esc(a.team_note)}` : ''}</p>` : ''}
+        ${a.notes.length ? `${a.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${a.notes.map(note).join('')}</ul>` : ''}
+        ${a.feedback ? `<p class="quiz-fb">${esc(a.feedback)}</p>` : ''}${a.feedback_ml ? `<p class="quiz-ml" lang="ml">${esc(a.feedback_ml)}</p>` : ''}`
+      : '<p class="note">Rodo could not mark this yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
+    return {
+      head: `<div class="quiz-res ${a.done ? 'ok' : pend ? '' : 'no'}"><div class="quiz-score"><b class="mono">${pend ? '…' : a.marks}</b><span>of ${w.total}</span></div>
+        <div><b>${title}</b><span class="sub">Version ${a.n} · ${esc(fmtDate(a.at.slice(0, 10)))}</span></div></div>`,
+      body: `<h3 class="quiz-h">Rodo’s notes</h3>${marked}<details class="quiz-old"><summary>What you sent</summary><p class="quiz-text">${nl(a.text)}</p></details>`,
+    };
+  }
+  function workPage(w) {
+    const list = D.work || [], k = list.findIndex(x => x.id === w.id), last = w.attempts.at(-1) || null;
+    const done = !!w.done_at, waiting = last?.status === 'pending';
+    const form = !w.locked && !done && !waiting && w.tries_left > 0 && (!last || workForm === w.id);
+    const ml = !form && !!last?.feedback_ml;
+    const after = list[k]?.after;
+    const acts = [];
+    if (waiting) acts.push('<button class="btn wine" type="button" id="wk-mark">Mark it again</button>');
+    if (last && !done && !waiting && !form && w.tries_left > 0) acts.push('<button class="btn wine" type="button" id="wk-again">Send a new version</button>');
+    if (ml) acts.push('<button class="btn ghost" type="button" id="wk-ml" aria-pressed="false">Explain in Malayalam</button>');
+    if (done) acts.push(`<button class="btn ${k + 1 < list.length && !list[k + 1].locked ? 'ghost' : 'wine'}" type="button" data-work-back>All assignments</button>`);
+    if (done && k + 1 < list.length && !list[k + 1].locked) acts.push(`<button class="btn wine" type="button" data-work="${esc(list[k + 1].id)}">Next: ${esc(list[k + 1].title)}</button>`);
+    const res = !form && last ? workResult(last, w) : null;
+    const limit = !done && !waiting && !w.locked && w.tries_left <= 0 ? `<p class="note">You have sent this assignment ${w.tries_per_day} times today. Read Rodo’s notes and send it again tomorrow.</p>` : '';
+    const d = w.data;
+    const table = d ? `<section class="card"><div class="card-h"><h2>The numbers</h2><span class="sub">${esc(d.caption)}</span></div>
+        <table class="tbl"><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.rows.map(r => `<tr>${r.map((c, i) => i ? `<td class="mono">${esc(c)}</td>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+        ${(d.notes || []).length ? `<ul class="work-notes">${d.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</section>` : '';
+    const old = w.attempts.length > (form ? 0 : 1) ? `<details class="quiz-old"><summary>Earlier versions (${w.attempts.length - (form ? 0 : 1)})</summary><ul>${w.attempts.slice(0, form ? undefined : -1).reverse().map(a => `<li>Version ${a.n} · ${esc(fmtDate(a.at.slice(0, 10)))} · ${a.marks ?? '…'} of ${w.total}${a.done ? ' · done' : ''}</li>`).join('')}</ul></details>` : '';
+    const text = workDraft(w.id) ?? (last && !done ? last.text : '');
+    const box = form ? `<form class="quiz-form" id="work-form" novalidate>
+        <div class="field quiz-w">
+          <textarea id="work-text" name="text" rows="14" maxlength="8000" aria-label="Your work" placeholder="Write in English. You can explain in Malayalam too, but keep the terms and the numbers in English.">${esc(text)}</textarea>
+          ${micRow('work-text')}<span class="sub" id="work-count"></span></div>
+        <p class="sub">${w.tries_left} of ${w.tries_per_day} tries left today. Your draft stays in this browser until you send it. Rodo marks it in a few seconds.</p>
+        <p class="err" id="work-err" hidden></p>
+        <div class="quiz-acts"><button class="btn wine" type="submit">Send to Rodo</button>${last ? '<button class="btn ghost" type="button" id="wk-cancel">Back to Rodo’s notes</button>' : ''}</div></form>` : '';
+    return `<div class="head"><div><p class="eyebrow">Assignment ${k + 1} of ${list.length} · about ${esc(w.minutes)} min${done ? ' · ✓ done' : ''}</p><h1>${esc(w.title)}</h1></div><button class="btn ghost sm" type="button" data-work-back>← All assignments</button></div>
+      <div class="stack work-page">
+        <section class="card"><div class="card-h"><h2>The task</h2>${done ? `<span class="chip ok">✓ Done · ${w.best} of ${w.total}</span>` : ''}</div><p class="work-brief">${esc(w.brief)}</p>
+          <h3 class="quiz-h">What to hand in</h3><ol class="course-notes">${w.hand_in.map(h => `<li>${esc(h)}</li>`).join('')}</ol></section>
+        ${table}
+        <section class="card"><div class="card-h"><h2>${form ? (last ? `Version ${w.attempts.length + 1}` : 'Your work') : 'Rodo’s marks'}</h2><span class="sub">${w.pass} of ${w.total} marks it done</span></div>
+          <div class="quiz" id="work">${w.locked ? `<p class="note">This assignment opens after you pass the test on video ${after?.n || ''}${after?.title ? `, “${esc(after.title)}”` : ''}. You can read it now.</p>` : ''}
+            ${res ? res.head : ''}${limit}${acts.length ? `<div class="quiz-acts">${acts.join('')}</div>` : ''}${res ? res.body : ''}${box}${old}</div></section>
+      </div>`;
+  }
+  /* The Assignments page's buttons: open one, back to the list, send, mark again, the Malayalam. */
+  async function openWorkPage(id, b) {
+    await act(`work-${id}`, b, async () => { const r = await api(`/api/student/work/${encodeURIComponent(id)}`); workOpen = r.work; workForm = null; render(); scrollTo(0, 0); }).catch(() => {});
+  }
+  function afterWork(r) {
+    const a = r.work.attempts.at(-1);
+    workOpen = r.work; D.work = r.list; workForm = null;
+    render(); $('work')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (a?.done) toast(`Done: ${a.marks} of ${r.work.total}. Well done!`);
+    else if (a?.status === 'pending') toast('Rodo could not mark it yet. Press “Mark it again”.');
+    else if (a) toast(`${a.marks} of ${r.work.total}. You need ${r.work.pass}. Read Rodo’s notes, then send a new version.`);
+  }
+  function wireWork() {
+    document.querySelectorAll('[data-work]').forEach(b => b.addEventListener('click', () => openWorkPage(b.dataset.work, b)));
+    document.querySelectorAll('[data-work-back]').forEach(b => b.addEventListener('click', () => { workOpen = null; workForm = null; render(); scrollTo(0, 0); }));
+    if (!workOpen) return;
+    const w = workOpen;
+    $('wk-again')?.addEventListener('click', () => { workForm = w.id; render(); $('work-text')?.focus(); });
+    $('wk-cancel')?.addEventListener('click', () => { workForm = null; render(); });
+    $('wk-ml')?.addEventListener('click', e => {
+      const on = $('work').classList.toggle('ml-on');
+      e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'Hide the Malayalam' : 'Explain in Malayalam';
+      if (on) $('work').querySelector('.quiz-ml')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    $('wk-mark')?.addEventListener('click', e => act('work-mark', e.currentTarget, async () => afterWork(await api(`/api/student/work/${encodeURIComponent(w.id)}/mark`, {}))).catch(() => {}));
+    const f = $('work-form');
+    if (!f) return;
+    const ta = f.elements.text, count = $('work-count');
+    const words = () => ta.value.trim().split(/\s+/).filter(Boolean).length;
+    const keep = () => { keepWorkDraft(w.id, ta.value); const n = words(); count.textContent = `${n} word${n === 1 ? '' : 's'} · at least ${w.min_words}`; };
+    f.addEventListener('input', keep); keep();
+    wireMic(f);
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = m => { $('work-err').textContent = m; $('work-err').hidden = false; };
+      $('work-err').hidden = true;
+      if (words() < w.min_words) { ta.focus(); return err(`Write a little more first: at least ${w.min_words} words. You have ${words()}.`); }
+      if (micRec) micRec.stop();
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Rodo is marking your work…';
+      try {
+        const r = await api(`/api/student/work/${encodeURIComponent(w.id)}`, { text: ta.value.trim() });
+        keepWorkDraft(w.id, ''); afterWork(r);
+      } catch (x) {
+        if (x.status === 401) return showLogin('Your session ended. Sign in again.');
+        btn.disabled = false; btn.textContent = 'Send to Rodo';
+        // Done, waiting or out of tries in another window: show it as it is now (the draft is kept).
+        if (x.status === 409 || x.status === 429) { toast(x.message, true); return openWorkPage(w.id); }
+        err(x.message);
+      }
+    });
   }
 
   /* ---------- stipend: earned, paid and each payment's receipt ----------
@@ -1131,10 +1310,13 @@
       cur.quiz = { passed_at: q.passed_at, best: q.best, tries: q.attempts.length, tries_today: q.tries_per_day - q.tries_left, last: a ? { total: a.total, passed: a.passed, status: a.written.status } : null };
       if (r.course) { Object.assign(D.course, { passed: r.course.passed, done: r.course.done }); D.documents = r.course.documents; }
       if (q.passed_at && n) n.locked = false;
+      // A passed test opens the assignments that follow its video.
+      const opened = q.passed_at ? (D.work || []).filter(w => w.after.id === cur.id && w.locked) : [];
+      opened.forEach(w => { w.locked = false; });
       if (cur === v) { paintQuiz(); nextLabel(); $('vcheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
-      const first = firstName(D.student.name);
-      if (D.course.done && !wasDone) toast(`You passed every test${first ? `, ${first}` : ''}! Your course certificate is on your Profile.`);
-      else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${n ? ' The next video is open.' : ''}`);
+      const first = firstName(D.student.name), more = opened.length ? ` New ${opened.length === 1 ? 'assignment' : 'assignments'} on the Assignments page: ${opened.map(w => `“${w.title}”`).join(' and ')}.` : '';
+      if (D.course.done && !wasDone) toast(`You passed every test${first ? `, ${first}` : ''}! Your course certificate is on your Profile.${more}`);
+      else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${n ? ' The next video is open.' : ''}${more}`);
       else if (a?.written.status === 'pending') toast('Rodo could not mark your written answer yet. Press “Mark it again”.');
       else if (a) toast(`${a.total} of ${q.total}. You need ${q.pass}. Read the explanations, then try again.`);
     }
@@ -1242,7 +1424,13 @@
   $('menu-btn').addEventListener('click', () => menu(!$('side').classList.contains('open')));
   $('side-x').addEventListener('click', () => menu(false));
   $('scrim').addEventListener('click', () => menu(false));
-  $('nav').addEventListener('click', e => { if (e.target.closest('a')) menu(false); });
+  // A choice closes the menu. The page already shown, with one reading or assignment open, goes back to its list.
+  $('nav').addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    menu(false);
+    if (a.getAttribute('href') === location.hash && (readingOpen || workOpen)) { readingOpen = null; workOpen = null; workForm = null; render(); scrollTo(0, 0); }
+  });
   addEventListener('keydown', e => { if (e.key === 'Escape' && $('side').classList.contains('open')) menu(false); });
   $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeDialog(); });
   addEventListener('keydown', e => {
@@ -1332,10 +1520,12 @@
     onboarding() {
       document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => {
         const i = Number(b.dataset.i), v = D.videos[i];
-        if (v.locked) return toast(course() ? `First pass the test on video ${i}.` : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
+        if (v.locked) return toast(course() ? (i === 0 ? 'First, the chat with Rodo above. Video 1 opens after it.' : `First pass the test on video ${i}.`) : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
         openVideo(b.dataset.video, 'play');
       }));
       document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openVideo(b.dataset.open, b.dataset.mode); }));
+      document.querySelectorAll('[data-work-go]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); location.hash = 'work'; openWorkPage(a.dataset.workGo); }));
+      if (course()) wireInterview();
       // The row scrolls a page at a time with ‹ ›, like a streaming service.
       const rail = $('vrail'), prev = document.querySelector('.rail-btn.prev'), next = document.querySelector('.rail-btn.next');
       const sync = () => { prev.hidden = rail.scrollLeft < 8; next.hidden = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 8; };
@@ -1352,6 +1542,7 @@
       })));
       ['reading-back', 'reading-back-2'].forEach(id => $(id)?.addEventListener('click', () => { readingOpen = null; render(); scrollTo(0, 0); }));
     },
+    work() { wireWork(); },
     log() {
       const form = $('log-form');
       showPending();
