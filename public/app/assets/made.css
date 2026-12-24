@@ -703,3 +703,14 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* B50: the page buttons never hide under the Ask Rodo bar: while the list scrolls they wait just above it, on a light
    glass pill, and settle under the last row at the end. */
 .mf-pager { position: sticky; bottom: calc(var(--mf-bar-room, 0px) + 8px); z-index: 3; width: fit-content; max-width: 100%; margin: 12px auto 4px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 94%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -10px rgba(0,0,0,.18); }
+
+/* Long forms: the rest folds under "More details"; a field's help shows while you are in it (case 02, row 60). */
+.mf-more-fields { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.mf-more-fields > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; color: var(--ink); padding: 6px 0; }
+.mf-more-fields > summary::-webkit-details-marker { display: none; }
+.mf-more-fields > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
+.mf-more-fields[open] > summary::before { transform: rotate(45deg); }
+.mf-more-fields > summary span { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--mute); font-size: 12px; font-weight: 600; text-align: center; }
+.mf-more-fields > .mf-fields { margin-top: 10px; }
+.mf-form .mf-field:not(.mf-field-lines) > small[id$="-h"] { display: none; }
+.mf-form .mf-field:not(.mf-field-lines):focus-within > small[id$="-h"] { display: block; }

@@ -631,13 +631,27 @@
   }
   /* Reaching a person (SPEC 5c): the phone's or computer's own apps send or call, and the owner taps Send. */
   const CONTACT = { whatsapp: 'WhatsApp', call: 'Call', email: 'Email' };
-  const message = (template, rec, e) => String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => fieldText(p, rec, e)).trim();
+  /* A message carries the record's items as lines people can read ("• Pergola · 1 · AED 5,600"), where the template
+     names the lines field, or at the end when it doesn't (case 02, row 78). */
+  const itemsText = (f, rec) => {
+    const rows = Array.isArray(rec.values?.[f.key]) ? rec.values[f.key] : [];
+    const cell = (c, row) => { const v = row?.[c.key]; if (v == null || v === '') return ''; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
+    const out = rows.map(row => (f.columns || []).map(c => cell(c, row)).filter(Boolean).join(' · ')).filter(Boolean);
+    return out.slice(0, 15).map(l => `• ${l}`).join('\n') + (out.length > 15 ? `\n…and ${out.length - 15} more` : '');
+  };
+  const message = (template, rec, e, withItems = false) => {
+    let used = false;
+    const text = String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => { const f = e.fields.find(x => x.key === p && x.type === 'lines'); if (f) { used = true; return `\n${itemsText(f, rec)}\n`; } return fieldText(p, rec, e); }).replace(/\n{3,}/g, '\n\n').trim();
+    if (!withItems || used || !text) return text;
+    const items = e.fields.filter(f => f.type === 'lines').map(f => itemsText(f, rec)).filter(Boolean).join('\n');
+    return items ? `${text}\n\n${items}` : text;
+  };
   function contactRow(rec, e, compact = false) {
     let written = false;
     const links = (Array.isArray(e.contact) ? e.contact : []).slice(0, 3).map(c => {
       const to = String(rec.values?.[c.to] ?? '').trim();
       if (!CONTACT[c.kind] || !to) return '';
-      const text = c.kind === 'call' ? '' : message(c.text, rec, e);
+      const text = c.kind === 'call' ? '' : message(c.text, rec, e, true);
       let href;
       if (c.kind === 'whatsapp') {
         // With a country code the person's chat opens; without one WhatsApp asks which chat.
@@ -675,6 +689,21 @@
     const open = (e.lock.open || []).map(k => e.fields.find(f => f.key === k)?.label).filter(Boolean);
     return `<p class="mf-lock" role="note">${teammate() ? `This ${esc(e.name.toLowerCase())} is ${esc(state)}, so only the owner can change it now.${open.length ? ` You can still change ${esc(open.join(', '))}.` : ''}` : `This ${esc(e.name.toLowerCase())} is ${esc(state)}: your teammates can no longer change it.`}</p>`;
   }
+  /* A long form shows what matters first: needed fields, filled ones, item rows and figures, and the first few
+     others; the rest of the empty, optional ones fold under "More details" (case 02, row 60: ~3 phone screens). */
+  function fieldsBlock(e, rec, fixed, only) {
+    const vals = rec ? rec.values : editing === 'new' ? copyFrom : null;
+    const all = e.fields.filter(f => !f.book || (rec && !rec.books?.length));
+    const one = f => input(f, vals?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null });
+    if (all.length <= 8) return `<div class="mf-fields">${all.map(one).join('')}</div>`;
+    const filled = f => { const v = vals?.[f.key]; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && v !== false; };
+    const keep = new Set(all.filter(f => f.required || filled(f) || f.type === 'lines' || f.formula || f.rollup || f.key === e.title || fixed.has(f.key)).map(f => f.key));
+    for (const f of all) { if (keep.size >= 6) break; keep.add(f.key); }
+    const later = all.filter(f => !keep.has(f.key));
+    if (later.length < 2) return `<div class="mf-fields">${all.map(one).join('')}</div>`;
+    return `<div class="mf-fields">${all.filter(f => keep.has(f.key)).map(one).join('')}</div>
+      <details class="mf-more-fields"><summary>More details <span>${later.length}</span></summary><div class="mf-fields">${later.map(one).join('')}</div></details>`;
+  }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
     if (rec && editFor !== rec.id) return readView(m, e, rec);
@@ -683,7 +712,7 @@
     const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
     return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
       ${rec && !rec.locked ? contactRow(rec, e) : ''}${lockNote(e, rec)}
-      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, (rec ? rec.values : editing === 'new' ? copyFrom : null)?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null })).join('')}</div>
+      ${fieldsBlock(e, rec, fixed, only)}
       ${(rec?.books || []).map(bookView).join('')}
       <p class="mf-short" data-mf-short role="status" hidden></p>
       ${errOnly()}
@@ -1391,7 +1420,7 @@
         if (f.type === 'lines') { vals[f.key] = (Array.isArray(v) ? v : []).map(row => Object.fromEntries((f.columns || []).filter(c => !c.formula && row?.[c.key] != null).map(c => [c.key, row[c.key]]))); continue; }
         vals[f.key] = f.type === 'date' && String(v) < today() ? today() : v;
       }
-      copyFrom = vals; editFor = null; err = '';
+      copyFrom = vals; editFor = null; err = ''; newFor = `${rec.app}.${rec.entity}`;
       if (openAs(en) === 'page') return toRecord('new');
       editing = 'new'; A.draw(); focusFirst(main);
     });
