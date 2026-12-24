@@ -168,7 +168,7 @@ export function generateFramework(session, history, map, previous, feedback) {
    but checked only against the monthly and daily limits: the owner's message credits cap each pilot. */
 /* serverTools: Anthropic-run tools (web search) in one call, no lookup loop. meter: an object that gets
    the call's real cost in US dollars (web searches included) and the number of searches. */
-export async function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock, tools = [], executeTool, maxToolRounds = 3, serverTools = [], meter = null }) {
+export async function assistantCall({ pilotId, purpose = 'assistant', system, schema, messages, mock, tools = [], executeTool, maxToolRounds = 3, serverTools = [], meter = null, keepIfUnread = null }) {
   const args = { session: null, tag: pilotId, purpose, system, schema, messages, mock, meter };
   if (serverTools.length) return callClaude({ ...args, tools: serverTools, serverTools: true });
   if (!tools.length) return callClaude(args);
@@ -181,7 +181,7 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
       return mock({ executeTool });
     } });
   }
-  return runToolConversation({ messages, tools, executeTool, maxToolRounds,
+  return runToolConversation({ messages, tools, executeTool, maxToolRounds, keepIfUnread,
     initialLookup: tools.some(tool => tool.name === 'get_workspace_summary') ? { name: 'get_workspace_summary', input: {} } : null,
     request: ({ messages: current, toolChoice }) => callClaude({ ...args, messages: current, tools, toolChoice, rawResponse: true }),
   });
@@ -190,7 +190,7 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
 /* Bounded read/observe loop. Only the final structured response may propose
    writes; the application still requires the owner's existing approval flow.
    request is injected so the actual provider protocol can be tested offline. */
-export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3, initialLookup = null }) {
+export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3, initialLookup = null, keepIfUnread = null }) {
   if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('Rodo lookup settings are not valid.');
   const names = new Set(tools.map(t => t.name));
   const transcript = [...messages], seen = new Set();
@@ -258,7 +258,13 @@ export async function runToolConversation({ messages, tools, executeTool, reques
     if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('Rodo returned an invalid answer.');
     // A failed lookup never leads to a suggestion. An answer without suggestions (an explanation) is kept,
     // with a note that something could not be checked, instead of being lost.
-    if (lookupFailed && out.actions.length) return { ...out, message: 'I couldn’t verify all the records needed for that, so I haven’t suggested any change. Please try again, or tell me which list or record you mean.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    if (lookupFailed && out.actions.length) {
+      // B114: what the caller says rests on no record (a card asking Rodo to change a module) is kept, with what could
+      // not be read said; every other suggestion is still dropped.
+      const kept = typeof keepIfUnread === 'function' ? out.actions.filter(a => { try { return keepIfUnread(a) === true; } catch { return false; } }) : [];
+      if (kept.length) return { ...out, actions: kept, message: `${out.message.trim()}\n\n${unreadNote(failed)}`, ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+      return { ...out, message: 'I couldn’t verify all the records needed for that, so I haven’t suggested any change. Please try again, or tell me which list or record you mean.', actions: [], ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
+    }
     if (lookupFailed) return { ...out, message: `${out.message.trim()}\n\n${unreadNote(failed)}`, ...(Object.hasOwn(out, 'alerts') && { alerts: [] }) };
     return out;
   }

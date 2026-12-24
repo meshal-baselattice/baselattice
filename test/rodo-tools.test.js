@@ -296,3 +296,19 @@ test('profit and loss matches the app report: net sales, cost of goods, expenses
   await t.execute('get_profit_and_loss', { period: 'this_month' });
   assert.equal(t.pnl().period.from, '2026-10-01', 'the card keeps the widest period looked up');
 });
+
+test('a failed lookup keeps only what the caller says rests on no record, and says what could not be read (B114)', async () => {
+  const t = tools();
+  const run = keepIfUnread => { let n = 0; return runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], keepIfUnread, request: async () => {
+    if (!n++) return use('not_a_lookup', {});
+    return answer('I’ll add a Condition choice. Tap Add.', [{ op: 'add', type: 'requirement' }, { op: 'add', type: 'task' }]);
+  } }); };
+  const kept = await run(a => a.type === 'requirement');
+  assert.deepEqual(kept.actions.map(a => a.type), ['requirement'], 'the module card stays; the task that may rest on what was not read goes');
+  assert.match(kept.message, /^I’ll add a Condition choice\. Tap Add\.\n\n/);
+  const strict = await run(null);
+  assert.deepEqual(strict.actions, []);
+  assert.match(strict.message, /^I couldn’t verify all the records needed for that/);
+  const thrown = await run(() => { throw new Error('x'); });
+  assert.deepEqual(thrown.actions, [], 'a predicate that fails keeps nothing');
+});
