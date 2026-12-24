@@ -13,7 +13,8 @@ const { app } = await import('../server/app.js');
 (await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const { renderSignInCode } = await import('../server/mail.js');
-const server = app.listen(0);
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 
@@ -176,4 +177,20 @@ test('an owner whose workspace came from an invitation, with no sign-in email sa
   assert.equal((await store.getPilotLogin(id)).email, 'omar@example.com');
   // Any other address still gets the same quiet answer and no code.
   assert.equal((await other('/api/session/signin/code', { email: 'someone-else@example.com' })).body.devCode, undefined);
+});
+
+test('case 02 row 13: the last part of the day is kept for interviews already going', async () => {
+  const { interviewReserve } = await import('../server/ai.js');
+  assert.equal(interviewReserve({ dailyUsd: 10 }), 2.5, 'a quarter of the day by default');
+  assert.equal(interviewReserve({ dailyUsd: 40 }), 3, 'at most US$3');
+  assert.equal(interviewReserve({ dailyUsd: 5, interviewReserveUsd: 1 }), 1, 'the admin’s own figure');
+  assert.equal(interviewReserve({ dailyUsd: 5, interviewReserveUsd: 0 }), 0, 'no reserve when set to 0');
+  // A new conversation needs room above the reserve, so it never starts only to stop at its first answer.
+  const limits = await store.getSetting('limits', {}), spent = (await store.spend()).today.usd;
+  try {
+    await store.setSetting('limits', { ...limits, onboardingDailyUsd: 1000, dailyUsd: spent + 1, interviewReserveUsd: 2 });
+    assert.equal((await client()('/api/session/start')).body.open, false, 'what is left of the day is the reserve');
+    await store.setSetting('limits', { ...limits, onboardingDailyUsd: 1000, dailyUsd: spent + 1, interviewReserveUsd: 0 });
+    assert.equal((await client()('/api/session/start')).body.open, true);
+  } finally { await store.setSetting('limits', limits); }
 });

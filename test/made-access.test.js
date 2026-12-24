@@ -16,7 +16,8 @@ const { app } = await import('../server/app.js');
 (await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
 const made = await import('../server/made.js');
-const server = app.listen(0);
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 
@@ -208,6 +209,11 @@ test('teammates get only their modules, never what their role may not see, and c
   const owner = ok(await p('/api/ws/made/m/shop/access', { roles: ['store', 'accounts'] }));
   assert.deepEqual(owner.modules.find(m => m.key === 'shop').access, { roles: ['store', 'accounts'], chosen: true });
   assert.equal(owner.roleWords.member, 'App teammates');
+  // Hanan (24 Dec 2026): the owner is told who now sees no module, by name and role.
+  const sana = owner.team.find(t => t.name === 'Sana');
+  assert.deepEqual([sana.role, sana.joined, sana.modules], ['sales', true, 0], JSON.stringify(owner.team));
+  assert.ok(owner.team.find(t => t.name === 'Amal').modules >= 1);
+  assert.equal(ok(await sales('/api/ws/made')).team, undefined, 'a teammate is never given the team list');
   assert.ok(!ok(await sales('/api/ws/made')).modules.some(m => m.key === 'shop'));
   assert.equal((await sales(`/api/ws/made/r/${draft.id}`, { values: { customer: 'Y' }, revision: edited.revision })).status, 404);
   assert.equal((await sales('/api/ws/made/m/shop/access', { roles: ['sales'] })).status, 403, 'only the owner decides');

@@ -334,6 +334,9 @@
     // Create a module: straight to Rodo, the message goes by itself, and Rodo asks what it should keep.
     if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
+    // B06: Try again on Modules: the same change, or the first modules from the interview; a refusal shows at once.
+    const give = e.target.closest?.('[data-mf-give]'); if (give && A && !busy) giveRole(give.dataset.mfGive);
+    if (e.target.closest?.('[data-mf-retry]') && A && !busy) { const j = V?.job; design(j?.change ? { change: j.change } : {}).finally(() => load({ quiet: true })); }
   });
   /* brief: on Modules, only the icon, the name and how many records (23 Dec 2026: "make it minimal"). */
   function tileOf(m, brief) {
@@ -448,12 +451,38 @@
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
     const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
+    // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
+    // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
+    const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
+    const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (f && !on) return '';
-    if (!on && !note && !making && !create) return '';
+    // Hanan (24 Dec 2026): a teammate saw only Tasks and the owner was never told. Teammates whose role uses no
+    // module are named here, with one tap to let that role use every module (each role still sees only what it may).
+    const blind = !teammate() && !f && V.modules.some(m => m.status === 'ACTIVE') ? teamGaps() : '';
+    if (!on && !note && !making && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
     setTimeout(typeIn, 0);
     // Create a module is always the first tile (23 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${blind}${note}${failed}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+  }
+
+  /* The teammates whose role uses no module yet, by role: "Staff member can’t see any module yet." */
+  function teamGaps() {
+    const words = V.roleWords || {}, gaps = (V.team || []).filter(p => !p.modules);
+    if (!gaps.length) return '';
+    const roles = [...new Set(gaps.map(p => p.role))];
+    return roles.map(r => {
+      const names = gaps.filter(p => p.role === r).map(p => p.name), w = words[r] || r;
+      return `<div class="mf-banner mf-team-gap" role="status">${A.avatar(30)}<span class="mf-gap-t"><b>${esc(andWords(names))} can’t see any module yet.</b> ${names.length === 1 ? 'They sign' : 'They all sign'} in as ${esc(w)}, and no module is given to ${esc(w)}. Inside each module ${esc(w)} still sees only what it may.</span>
+        <span class="mf-gap-acts"><button type="button" class="ws-btn small primary" data-mf-give="${esc(r)}" ${busy ? 'disabled' : ''}>${busy === `give:${r}` ? 'Saving…' : `Let ${esc(w)} use every module`}</button></span></div>`;
+    }).join('');
+  }
+  async function giveRole(role) {
+    const mods = V.modules.filter(m => m.status === 'ACTIVE' && m.access && !m.access.roles.includes(role));
+    await act(`give:${role}`, async () => {
+      for (const m of mods) V = await A.call(`/api/ws/made/m/${encodeURIComponent(m.key)}/access`, { roles: [...m.access.roles, role] });
+    });
+    if (!err) A.toast(`Saved. ${(V.roleWords || {})[role] || role} uses every module now.`);
   }
 
   /* ---------- #made: the cards ---------- */
@@ -496,9 +525,11 @@
   function accessView(m) {
     if (!m.access || m.status === 'RETIRED') return '';
     const words = V.roleWords || { sales: 'Sales', store: 'Store', accounts: 'Accounts', member: 'App teammates' }, on = new Set(m.access.roles);
+    // The people who sign in with each role, so the owner sees who a box leaves out (Hanan, 24 Dec 2026).
+    const who = k => andWords((V.team || []).filter(p => p.role === k).map(p => p.name));
     return `<form class="mf-sec mf-access" id="mf-access"><h3>Who in your team uses it</h3>
       <p class="ws-small">You can always use and change it. A teammate sees only the modules their role is ticked for, and only what their role may see inside them.</p>
-      <div class="mf-roles">${Object.entries(words).map(([k, w]) => `<label class="mf-role"><input type="checkbox" name="role" value="${esc(k)}"${on.has(k) ? ' checked' : ''}><span><b>${esc(w)}</b><small>${esc(ROLE_HINT[k] || '')}</small></span></label>`).join('')}</div>
+      <div class="mf-roles">${Object.entries(words).map(([k, w]) => `<label class="mf-role"><input type="checkbox" name="role" value="${esc(k)}"${on.has(k) ? ' checked' : ''}><span><b>${esc(w)}</b><small>${esc(ROLE_HINT[k] || '')}</small>${who(k) ? `<small class="mf-role-who">${on.has(k) ? '' : 'Can’t see it: '}${esc(who(k))}</small>` : ''}</span></label>`).join('')}</div>
       <div class="mf-acts"><button class="ws-btn" type="submit" ${busy ? 'disabled' : ''}>${busy === `access:${m.key}` ? 'Saving…' : 'Save'}</button></div></form>`;
   }
   /* A new version of a live module: what changes, and the step its level needs (instant, preview, team review). */
@@ -604,7 +635,7 @@
       <section class="mf-sec"><h3>What it keeps</h3>${shape(m)}</section>
       ${m.spec.rules?.length ? `<section class="mf-sec"><h3>How stock moves</h3><ul class="mf-checks">${m.spec.rules.map(r => `<li>${esc(m.spec.entities.find(x => x.key === r.entity)?.plural || r.entity)} ${r.sign === 'add' ? 'add to' : 'take from'} ${r.kind === 'reserved' ? 'reserved' : 'on hand'}${r.when ? ` while ${esc(m.spec.entities.find(x => x.key === r.entity)?.fields.find(f => f.key === r.when.field)?.label || r.when.field)} is ${esc(r.when.values.join(' or '))}` : ''}.</li>`).join('')}</ul><p class="mf-small">Stock is worked out from these records each time, so a changed status or a deleted record corrects it by itself.</p></section>` : ''}
       <section class="mf-sec"><h3>History</h3><ol class="mf-hist">${m.history.slice().reverse().map(h => `<li><small>${esc(A.date(String(h.at).slice(0, 10)))}</small> ${esc(h.note || h.to)}</li>`).join('')}</ol>
-        <p class="mf-small">Version ${m.version} · decided by the platform’s rules${d.ai_suggested ? `; Rodo suggested level ${d.ai_suggested}` : ''}.</p></section>
+        <p class="mf-small">Version ${m.version}.</p></section>
       <p>${m.status === 'RETIRED' ? '' : retire}</p>
     </div>`;
   }
@@ -2051,5 +2082,21 @@
     else run();
   }
 
-  window.BLMade = { page, after, launcher, title, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  /* Search from the side menu (24 Dec 2026): records of the modules in use with the words in a written value, and
+     where they are. Null while the modules load: the page is drawn again once they have. */
+  function find(q, api) {
+    if (api) A = api;
+    const t = String(q || '').trim().toLowerCase();
+    if (t.length < 2) return [];
+    if (!V) { if (A && !loading && !err) load(); return err ? [] : null; }
+    const out = [];
+    for (const m of listed(V.modules).filter(x => x.status === 'ACTIVE')) for (const e of m.spec?.entities || []) for (const r of records(m.key, e.key)) {
+      const text = Object.values(r.values || {}).filter(v => typeof v === 'string' || typeof v === 'number').join(' ').toLowerCase();
+      if (!text.includes(t)) continue;
+      out.push({ title: titleOf(r, e), where: `${m.name} · ${e.name}`, href: `#made?m=${encodeURIComponent(m.key)}&e=${encodeURIComponent(e.key)}&r=${encodeURIComponent(r.id)}` });
+      if (out.length >= 40) return out;
+    }
+    return out;
+  }
+  window.BLMade = { page, after, launcher, title, find, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

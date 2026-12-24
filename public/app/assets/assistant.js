@@ -11,7 +11,10 @@
     send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
-  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request' };
+  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request', report: 'Report' };
+  /* SPEC 7a: the browser's time zone, for a report card sent by itself; and a time as people say it. */
+  const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
+  const atWords = at => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(at || '')); if (!m) return String(at || ''); const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return `${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getUTCFullYear() !== new Date().getFullYear() && { year: 'numeric' }), timeZone: 'UTC' }).replace(',', '')}, ${Number(m[4])}:${m[5]}`; };
   /* Suggestions for a ready-made list that is off: the records save either way; one tap shows the list. */
   const TYPE_MODULE = { customer: 'sales', sales_order: 'sales', receipt: 'sales', supplier: 'purchasing', purchase_order: 'purchasing', product: 'catalog', contract: 'contracts' };
   const offModules = m => { const on = api?.profile?.()?.modules || []; return [...new Set((m.actions || []).map(a => TYPE_MODULE[a.type]).filter(x => x && api?.switchLabel?.[x] && !on.includes(x)))]; };
@@ -59,7 +62,7 @@
   const chipsFor = () => (coreOnly() ? CHIPS.filter(c => !MONEY_KINDS.includes(c[0])) : CHIPS);
   const guessKind = q => { const k = guessAny(q); return coreOnly() && MONEY_KINDS.includes(k) ? '' : k; };
   const guessAny = q => /profit|p\s*&\s*l|\bpnl\b|margin|\bloss\b|how (is|was|did) (the|this|last) month/i.test(q) ? 'pnl' : /cash|money|revenue|profit|expens|income|invoice|owe|bill|paid/i.test(q) ? 'cash' : /project|job|site/i.test(q) ? 'projects' : /on track|progress|plan|risk/i.test(q) ? 'track' : /today|brief|due|this week/i.test(q) ? 'brief' : '';
-  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more|made)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
+  const safeHref = value => typeof value === 'string' && /^#(?:now|memory|rodo|home|workspace|insights|strategy|tasks|reminders|projects|team|customers|sales-orders|money-in|receipts|suppliers|purchase-orders|money-out|products|contracts|pnl|risks|facts|decisions|plan|settings|more|made|modules|setup)(?:\?[a-zA-Z0-9_=&%.-]{0,240})?$/.test(value) ? value : '';
   const sourceRoute = { member: '#team', project: '#projects', task: '#tasks', invoice: '#money-in', bill: '#money-out', entry: '#pnl', risk: '#risks', reminder: '#reminders', customer: '#customers', supplier: '#suppliers', sales_order: '#sales-orders', purchase_order: '#purchase-orders', receipt: '#receipts', product: '#products', contract: '#contracts', plan: '#plan' };
   const safeRecordId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
   const partialAttention = () => Number(st.attention?.counts?.total ?? st.attention?.total ?? 0) > (st.attention?.alerts || []).length;
@@ -192,14 +195,20 @@
     const legacy = (st.legacyAlerts || []).filter(a => !st.attention || a.source === 'ai').map(a => ({ ...a, state: 'open' }));
     st.alerts = [...managed, ...legacy];
   }
+  /* The count shows on every Messages button: Rodo in the side menu on a computer, the top bar's on the phone. */
   function paintBadge() {
-    const n = api?.app?.querySelector('.ws-bell-n');
-    if (!n) return;
+    const all = [...(api?.app?.querySelectorAll('.ws-bell-n') || [])];
+    if (!all.length) return;
     const alerts = st.alerts.filter(a => !snoozed(a)), count = Number(st.attention?.counts?.open ?? alerts.filter(a => a.managed).length) + alerts.filter(a => !a.managed).length + (window.BLHelp?.count() || 0);
-    n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
-    n.closest('.ws-bell').setAttribute('aria-label', count ? `Messages from ${NAME}: ${count}` : `Messages from ${NAME}: none`);
-    n.closest('.ws-bell').classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
+    for (const n of all) {
+      n.hidden = !count; n.textContent = count > 9 ? '9+' : String(count);
+      const b = n.closest('[data-ai="alerts"]'); if (!b) continue;
+      b.setAttribute('aria-label', count ? `Messages from ${NAME}: ${count}` : `Messages from ${NAME}: none`);
+      b.classList.toggle('has-bad', alerts.some(a => a.level === 'bad'));
+    }
   }
+  // The Messages button you can see (the side menu's on a computer), for focus to come back to.
+  const shownBell = () => [...(api?.app?.querySelectorAll('[data-ai="alerts"]') || [])].find(b => b.offsetParent !== null) || api?.app?.querySelector('.ws-bell');
 
   async function loadChat() {
     if (st.messages || st.loadingChat) return;
@@ -285,7 +294,7 @@
   function trap() {
     focusScope = window.BLWorkspace.modal(panel(), {
       initial: () => panel()?.querySelector('.ws-ai-x'),
-      dismiss: close, fallback: () => api?.app?.querySelector('.ws-bell'),
+      dismiss: close, fallback: shownBell,
     });
   }
   function close() {
@@ -362,6 +371,7 @@
         ${list.length ? `<ul class="ws-ai-alerts">${list.map(([a, i]) => `<li class="lvl-${a.level === 'bad' ? 'bad' : 'warn'}" data-alert-id="${esc(a.id)}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI review' : a.level === 'bad' ? 'Act now' : 'To review'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
           ${a.owner ? `<p class="ws-small">Responsible: ${esc(a.owner)}</p>` : ''}${sourcesHtml(a.sources, { closePanel: true })}
+          ${a.reminder && filter === 'open' ? `<div class="ws-ai-row"><button type="button" class="ws-btn ghost small" data-ai="reminder-done" data-k="${esc(a.reminder.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.reminder.id}:done` ? 'Saving…' : 'Done'}</button>${a.reminder.repeat ? `<button type="button" class="ws-link" data-ai="reminder-stop" data-k="${esc(a.reminder.id)}" ${pending() ? 'disabled' : ''}>Stop repeating</button>` : ''}</div>` : ''}
           <div class="ws-ai-row">${safeHref(a.link) ? `<a class="ws-btn ghost small" href="${esc(safeHref(a.link))}" data-ai="go">Open records</a>` : ''}${a.managed && a.proposalAvailable && filter === 'open' ? `<button type="button" class="ws-btn primary small" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}" ${pending() ? 'disabled' : ''}>Review with ${NAME}</button></div>
           ${a.managed ? `<div class="ws-ai-row">${filter === 'open' ? `<button type="button" class="ws-link" data-ai="attention-snooze" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Snooze for a day</button><button type="button" class="ws-link" data-ai="attention-dismiss" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Dismiss</button>` : `<button type="button" class="ws-link" data-ai="attention-reopen" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Bring back</button>`}</div>` : ''}
           ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</li>`).join('')}</ul>`
@@ -425,7 +435,7 @@
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
         <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask ${NAME} anything…`}" ${off ? 'disabled' : ''}></textarea>
         <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1">${attachMenu('ws-ai-menu', 'ws-ai-file', 'ws-ai-cam')}<span class="sp"></span>
-        ${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
+        ${R?.canListen && R.langChip ? R.langChip() : ''}${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
         <button type="submit" class="rz-btn rz-go" aria-label="Send" ${off ? 'disabled' : ''}>${R ? R.ICONS.SEND : ICON.send}</button></div></div>
         ${dictating ? `<p class="rz-note" role="status">${R.PRIVACY}</p>` : ''}
@@ -456,15 +466,17 @@
         ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
-  /* The chats in the side menu, under Rodo, as in ChatGPT: New chat, then each chat (23 Dec 2026). */
+  /* The chats in the side menu, under Recents, as in ChatGPT (23 and 24 Dec 2026). New chat is the row at the top of
+     the menu, marked while the page is a new, empty chat (case 02, row 58). */
   function sideChats() {
     const box = api?.app?.querySelector('#ws-side-chats');
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
-    const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
-    // The empty page is a new chat, so "New chat" is the one marked (case 02, row 58).
-    const html = `<button type="button" class="ws-sc-new${onRodo && freshChat() ? ' on' : ''}" data-ai="chat-new"${onRodo && freshChat() ? ' aria-current="page"' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    const onRodo = (/^#rodo\b/.test(location.hash) || !location.hash) && !api?.searching?.(), fresh = onRodo && freshChat();
+    const html = (st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span></button>`).join('');
     if (box.innerHTML !== html) box.innerHTML = html;
+    const add = api.app.querySelector('.ws-nav-new');
+    if (add) { add.classList.toggle('on', fresh); if (fresh) add.setAttribute('aria-current', 'page'); else add.removeAttribute('aria-current'); }
   }
   // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.
   function firstWelcome() {
@@ -477,14 +489,11 @@
     return [
       biz ? `${biz}: here’s what I set up for you.` : 'Here’s what I set up for you.',
       ...(!m ? [] : m.names.length ? [`Ready to use: ${list(m.names.slice(0, 6))}${m.names.length > 6 ? ` and ${m.names.length - 6} more` : ''}.${m.making ? ' I’m making the rest now.' : ''}`] : [m.making ? 'I’m making your first modules now. It takes 1 to 3 minutes.' : 'Your Team and Tasks are ready.']),
-      'Open them from the grid below, or tell me what else your business needs.',
+      'Open them from Modules, or tell me what else your business needs.',
     ];
   }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
-    // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
-    const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    const n = (st.alerts || []).filter(a => !snoozed(a)).length;
     // While modules are being agreed or prepared, Rodo leads the setup conversation instead of daily priorities.
     const journey = window.BLWorkspace?.journey?.() || {}, setupStage = ['pilot', 'submitted', 'preparing', 'ready'].includes(journey.stage) ? journey.stage : '';
     const readyBy = journey.estimateReadyBy ? new Date(`${journey.estimateReadyBy}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
@@ -497,23 +506,32 @@
     const SETUP_CHIPS = [['ask', 'Help me work out what I need', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'], ['file', 'Send a sample file', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5'], ['setup', 'See my setup', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11']];
     const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
     // A new workspace, first visit: welcome by the business name with what Rodo set up (case 02, row 26).
-    const welcome = !setupLines && !hasHistory && coreOnly() ? firstWelcome() : null;
-    const lines = welcome || (setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
-      `${hello}! I’m ${NAME}.`,
-      'What can I help with?',
-    ]);
-    return `<div class="rd-home rd-talk">
+    // Only before the first chat: a new chat later is just the greeting (24 Dec 2026).
+    const welcome = st.messages !== null && !setupLines && !hasHistory && !(st.chats || []).length && coreOnly() ? firstWelcome() : null;
+    // As in ChatGPT (24 Dec 2026): a greeting by first name, the message box under it, and a few things to start
+    // with as rows. A first visit and an older workspace's setup say their lines under the greeting.
+    const first = api?.person?.()?.first || '';
+    const sub = welcome || setupLines || [];
+    const rows = [
+      ...(chips ? chips.map(([k, l, d]) => ['setup-quick', k, l, d]) : []),
+      ...(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => ['quick', k, l, d]),
+      ...(setupStage || !coreOnly() ? [] : [...SUGGEST.map(([t, l, d]) => ['suggest', t, l, d]), ['setup-quick', 'file', 'Send a file you use today', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5']]),
+    ];
+    return `<div class="rd-home rd-talk rd-start">
       <div class="rd-bar">${chatsMenu()}</div>
-      <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
-      <div class="rd-msgs">${lines.map((l, i) => `<div class="rd-say${i === 0 ? ' tail' : ''}"><p>${esc(l)}</p></div>`).join('')}</div>
-      <div class="rd-chips rd-quick" role="group" aria-label="Quick replies">${chips ? chips.map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="setup-quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('') : ''}${(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => `<button type="button" class="rd-chip" data-ai="quick" data-k="${k}" ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="rd-hello"><p class="rd-greet">${esc(first ? `Good to see you, ${first}.` : 'Good to see you.')}</p>${sub.length ? `<div class="rd-greet-sub">${sub.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>
+      <div class="ws-ai-foot">${composer(true)}</div>
+      <ul class="rd-suggest" aria-label="Things to start with">${rows.map(([a, k, l, d]) => `<li><button type="button" class="rd-sg" data-ai="${a}" ${a === 'suggest' ? `data-text="${esc(k)}"` : `data-k="${esc(k)}"`} ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${esc(l)}</span></button></li>`).join('')}</ul>
+      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
-      <span class="rd-grow"></span>
-      <div class="ws-ai-foot">${composer(true)}
-      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details></div>
     </div>`;
   }
+  // Rows on Rodo's home that start a message for the owner to finish: nothing is sent until they send it.
+  const SUGGEST = [
+    ['Make me a module for ', 'Make a module for something you keep or track', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6'],
+    ['Make me a report: ', 'Make a report from your records', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
+  ];
   const FIELD_NAMES = { title: 'Title', name: 'Name', customer: 'Customer', supplier: 'Supplier', amount: 'Amount', value: 'Agreed value', cost: 'Unit cost', price: 'Unit price', status: 'Status', due: 'Due date', issued: 'Issued date', date: 'Date', at: 'Reminder time', assignee: 'Responsible person', assigneeId: 'Responsible person', project: 'Project', notes: 'Notes', note: 'Note', priority: 'Priority', owner: 'Responsible person', start: 'Start date', end: 'End date' };
   function proposalValue(value, key, action) {
     if (value === null || value === undefined || value === '') return 'Not set';
@@ -530,7 +548,13 @@
     // A module request (22 Dec 2026, "it's hard to read"): what it keeps, in Rodo's words, not kind, status and title rows.
     if (action.type === 'requirement' || action.type === 'change_request') return action.fields?.details ? `<p class="ws-ai-req-d">${esc(action.fields.details)}</p>` : '';
     // A request for the team (case 02, row 111) reads the same way: a sentence, not details, kind, module and Status rows.
-    const fields = Object.entries(action.fields || {});
+    // A report card (SPEC 7a) shows what the report will add up, in words from the server, never its definition.
+    if (action.type === 'report') {
+      const rows = Array.isArray(action.review) ? action.review.filter(r => Array.isArray(r) && r[1]) : [];
+      return rows.length ? `<details class="ws-ai-review" open><summary>What the report shows</summary><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : '';
+    }
+    // Values a person can't read (a list or a group of settings) are not shown as rows.
+    const fields = Object.entries(action.fields || {}).filter(([, v]) => v === null || typeof v !== 'object' || (Array.isArray(v) && v.every(x => x === null || typeof x !== 'object')));
     const wl = action.wholesale?.lines || [];
     const linesHtml = wl.length ? `<div class="ws-ai-lines"><p class="ws-small"><b>Wholesale invoice · ${wl.length} line${wl.length === 1 ? '' : 's'} · stock goes down when you tap Add</b></p><table class="ws-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>${wl.map(l => `<tr><td>${esc(l.name)}${l.sku ? `<br><span class="ws-small">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.qty)}</td><td class="num">${esc(l.price)}</td><td class="num">${esc(Math.round(l.qty * l.price * 100) / 100)}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary>${linesHtml}<dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;
@@ -692,7 +716,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Send to the team' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? 'Sent to the team. You’ll see their reply in Messages.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Send to the team' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Sent to the team. It’s in Modules, under Requests for the team. Rodo will tell you in the chat when they answer.' : 'Sent to the team. It’s in Setup & requests. Rodo will tell you in the chat when they answer.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -942,6 +966,20 @@
     }
   }
 
+  /* SPEC 7a: Done on a due reminder closes it, or moves a repeating one on to its next time; Stop repeating closes it. */
+  async function reminderDone(id, stop = false) {
+    if (pending()) return;
+    const activeApi = api;
+    st.pendingAttention = `${id}:done`; paint();
+    try {
+      const r = await activeApi.call(`/api/ws/r/reminder/${encodeURIComponent(id)}`, { status: 'done', ...(stop && { repeat: '' }) });
+      if (r.record) activeApi.saved?.(r.record);
+      activeApi.toast(r.record?.status === 'open' ? `Done. Next time: ${atWords(r.record.at)}.` : 'Done.');
+      await loadAlerts();
+    } catch (error) { if (!error.quiet) activeApi.toast(error.message); }
+    finally { st.pendingAttention = null; paint(); }
+  }
+
   async function attentionAction(id, action) {
     if (pending()) return;
     const alert = st.alerts.find(a => a.managed && a.id === id);
@@ -1002,10 +1040,12 @@
     paint();
     let saved = false;
     try {
-      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
+      // A report sent by itself goes out at the hour the owner means, where they are (SPEC 7a).
+      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }) });
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.
         if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast('Saved.'); } }
+        else if (a.type === 'report') { window.BLReports?.refresh?.(); if (!bulk) api.toast('Saved. It’s on your Reports page.'); }
         else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
@@ -1034,6 +1074,7 @@
     if (k === 'open') open('chat');
     else if (k === 'retry') { st.loadError = false; loadChat(); }
     else if (k === 'quick') quick(t.dataset.k);
+    else if (k === 'suggest') { if (pending()) return; st.draft = t.dataset.text || ''; paint(); const ta = host()?.querySelector('#ws-ai-text'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
     else if (k === 'setup-quick') {
       if (t.dataset.k === 'ask') send('Help me work out which modules, reports and daily questions my business needs.');
       else if (t.dataset.k === 'file') host()?.querySelector('#ws-ai-file')?.click();
@@ -1059,6 +1100,7 @@
     else if (k === 'all') { st.showAll = true; paint(); }
     else if (k === 'ask-ai') { const l = st.local[+t.dataset.i]; if (l?.ask) send(`${l.ask} Please give me your advice, based on my workspace.`); }
     else if (k === 'later') { const a = st.alerts[+t.dataset.i]; if (a?.managed) attentionAction(a.id, 'snooze'); else if (a) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); try { localStorage.setItem(laterKey(a), String(d.getTime())); } catch { /* fine */ } api.toast('Hidden until tomorrow morning on this browser.'); paintBadge(); paint(); } }
+    else if (k === 'reminder-done' || k === 'reminder-stop') reminderDone(t.dataset.k, k === 'reminder-stop');
     else if (k.startsWith('attention-')) attentionAction(t.dataset.k, k.slice(10));
     else if (k === 'alert-filter') { st.alertFilter = t.dataset.k; paint(); }
     else if (k === 'refresh-alerts') loadAlerts();
@@ -1220,5 +1262,5 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { sideChats, readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  window.BLAssistant = { sideChats, chats: () => st.chats || [], readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

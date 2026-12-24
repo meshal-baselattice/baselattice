@@ -5,12 +5,12 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sessionIdFor, randomToken } from './store.js';
-import { interviewTurn, effectiveLimits, assistantCall, aiEnabled } from './ai.js';
-import { ownerError } from './errors.js';
+import { interviewTurn, effectiveLimits, assistantCall, aiEnabled, interviewReserve, LimitError } from './ai.js';
+import { ownerError, reopensAt } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION, firstNameOf } from './prompts.js';
 import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
-import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest } from './mail.js';
+import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest, notifyAdminOfLimit } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
 import { installAppleRoutes } from './apple.js';
@@ -109,8 +109,24 @@ async function finishSignIn(req, res, id) {
 async function startOpen() {
   if (!(await aiEnabled())) return false;
   const L = await effectiveLimits();
-  const { usd } = await store.onboardingSpend();
-  return Number.isFinite(L.onboardingDailyUsd) && usd < L.onboardingDailyUsd;
+  const [{ usd }, all] = await Promise.all([store.onboardingSpend(), store.spend()]);
+  // A new conversation also needs room above the part of the day kept for interviews already going (row 13),
+  // so it never starts only to stop at its first answer.
+  const reserve = interviewReserve(L);
+  return Number.isFinite(L.onboardingDailyUsd) && usd < L.onboardingDailyUsd && all.today.usd < L.dailyUsd - reserve && all.month.usd < L.monthlyUsd - reserve;
+}
+/* Case 02, row 13: an interview already going that an AI limit stops says when Rodo can go on, and the team is
+   told by email (at most once an hour, so a busy day sends one note, not one per answer). */
+async function interviewStopped(s, err, localNow) {
+  const code = err?.code, when = code === 'monthly' ? '' : reopensAt(localNow);
+  const answers = (s.turns || 0);
+  try {
+    const last = Number(await store.getSetting('limit_alert_at', 0)) || 0;
+    if (Date.now() - last > 3600e3) { await store.setSetting('limit_alert_at', Date.now()); await notifyAdminOfLimit({ business: s.business_name || '', code, answers, when: when || 'when the team raises the monthly limit' }); }
+  } catch (e) { console.error('limit alert', e?.message); }
+  return code === 'monthly'
+    ? 'Rodo needs a break. Your answers are saved, and our team has been told: we’ll email you as soon as Rodo can go on, right where you left off.'
+    : `Rodo needs a short break. Your answers are saved, and our team has been told. Rodo can go on ${when}, right where you left off.`;
 }
 const START_FULL = 'Rodo has met a lot of businesses today. Leave your details and we’ll get back to you, usually within a day.';
 
@@ -535,6 +551,7 @@ export function installOnboardingRoutes({ app }) {
       out = await interviewTurn(s, messages, getMap(s));
     } catch (err) {
       await store.deleteMessage(s.id, key); // keep history alternating; the owner can resend
+      if (err instanceof LimitError && ['daily', 'monthly', 'onboarding_day'].includes(err.code)) return res.status(503).json({ error: await interviewStopped(s, err, req.body?.now), keepText: true });
       const [code, msg] = ownerError(err);
       return res.status(code).json({ error: msg, keepText: true });
     }

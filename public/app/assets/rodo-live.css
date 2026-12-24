@@ -17,7 +17,7 @@
 
 /* Page loaders: opening your plan, opening your workspace, getting your workspace ready. */
 .rodo-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:60vh;min-height:60dvh;padding:20px;text-align:center}
-.rodo-loader p{margin:0;font-size:14px;line-height:1.4;color:#8a8a8a}
+.rodo-loader p{margin:0;font-size:var(--t-ui);line-height:1.4;color:#8a8a8a}
 .rodo-loader.fill{position:fixed;inset:0;z-index:95;min-height:0;background:#000;animation:rodo-loader-in .18s ease-out}
 @keyframes rodo-loader-in{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.rodo-loader.fill{animation:none}}

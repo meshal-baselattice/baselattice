@@ -23,6 +23,14 @@ const localDateTime = value => {
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
 const source = row => ({ type: row.type, id: row.id, label: text(row.title || row.name || row.number || row.customer || row.supplier || row.party || row.type) });
 const money = (value, currency) => `${currency} ${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+/* A local date and time as people say it (SPEC 7a, B106): "Monday 28 December, 9:00"; the year only when it is not this year's. */
+const atWords = (at, thisYear) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(at || ''));
+  if (!m) return String(at || '');
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(m[1] !== thisYear && { year: 'numeric' }), timeZone: 'UTC' }).replace(',', '');
+  return `${day}, ${Number(m[4])}:${m[5]}`;
+};
+const REPEAT_WORDS = { day: 'every day', week: 'every week', month: 'every month' };
 
 /**
  * today and now are dates in the owner's configured time zone. The caller owns
@@ -178,9 +186,12 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
   if (localNow) for (const reminder of of('reminder').filter(row => row.status !== 'done')) {
     const at = localDateTime(reminder.at);
     if (!at || at > localNow) continue;
+    // SPEC 7a: Done in Messages closes it, or moves a repeating one on (reminder); a new workspace has no Reminders page.
+    const repeat = REPEAT_WORDS[reminder.repeat] || '';
     add({ condition: 'reminder-due', record: reminder, level: 'warn', rank: 35, due: at,
-      title: text(reminder.title || 'Review your reminder'), detail: `Your reminder was set for ${at.replace('T', ' ')}.`,
-      next_step: 'Take the next step, or update the reminder if plans have changed.', link: '#reminders',
+      title: text(reminder.title || 'Review your reminder'), detail: `Due ${atWords(at, localToday.slice(0, 4))}${repeat ? `, ${repeat}` : ''}.`,
+      next_step: repeat ? 'Tap Done when it’s done, and it moves on to its next time.' : 'Take the next step, or update the reminder if plans have changed.',
+      link: profile.coreOnly ? '' : '#reminders', reminder: { id: reminder.id, repeat: reminder.repeat || '' },
       evidence: [reminder.title, reminder.at, reminder.status] });
   }
 

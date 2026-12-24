@@ -5,6 +5,7 @@ import * as store from './store.js';
 import { sendPilotAccess } from './mail.js';
 import { SESSION_COOKIE, cookieOpts as httpCookieOpts } from './http.js';
 import { STAFF_COOKIE, STAFF_SESSION_MS, staffFromCookie, staffRouteCheck, staffRecordCheck, staffReply, staffCookie } from './staff.js';
+import { firstNameOf } from './prompts.js';
 
 export const PILOT_LINK_MS = 5 * 60e3;
 export const PILOT_SESSION_MS = 12 * 3600e3;
@@ -339,7 +340,12 @@ export function installPilotRoutes({ app, wrap, needSession, baseUrl, limited, c
     res.clearCookie(SESSION_COOKIE, cookieOpts);
     res.json({ ok: true });
   }));
-  app.get('/api/pilot', needPilot, (req, res) => res.json({ pilot: pilotView(req.pilot), sessionExpiresAt: new Date(req.pilotExpiry).toISOString() }));
+  /* Who is signed in, for the workspace's greeting and its account row: the owner, or a teammate. */
+  const personOf = req => {
+    const name = String((req.staff ? req.staff.name : req.pilotOwner?.owner_name) || '').trim().slice(0, 80);
+    return { name, first: firstNameOf(name), owner: !req.staff };
+  };
+  app.get('/api/pilot', needPilot, (req, res) => res.json({ pilot: pilotView(req.pilot), person: personOf(req), sessionExpiresAt: new Date(req.pilotExpiry).toISOString() }));
   app.post('/api/pilot/setup', needPilot, wrap(async (req, res) => {
     const body = object(req.body, ['projectName', 'startDate', 'revision']);
     revision(body, req.pilot.revision);

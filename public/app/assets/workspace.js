@@ -29,6 +29,7 @@
     contract: { draft: 'Draft', active: 'Active', ended: 'Ended' },
     side: { customer: 'With a customer', supplier: 'With a supplier' },
     reminder: { open: 'Open', done: 'Done' },
+    repeat: { '': 'Does not repeat', day: 'Every day', week: 'Every week', month: 'Every month' },
   };
   const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder', category: 'category', price_list: 'price tier', requirement: 'setup item', change_request: 'change request' };
   // [key, label, kind, required, options, hint]
@@ -46,7 +47,7 @@
     receipt: [['customer', 'Received from', 'customer', 1], ['amount', 'Amount', 'money', 1], ['date', 'Date received', 'date', 1], ['method', 'How it was paid', 'select', 0, L.method], ['invoice_number', 'For invoice number', 'text', 0, null, 'Reference only. Update the invoice status separately once it is fully paid.'], ['project', 'Project', 'project'], ['notes', 'Note', 'text']],
     product: [['name', 'Product name', 'text', 1], ['price', 'Selling price', 'money'], ['cost', 'What it costs you', 'money'], ['stock', 'Recorded stock', 'number'], ['reorder_at', 'Reorder when stock is at', 'number'], ['unit', 'Unit', 'text', 0, null, 'For example piece, box, kg.'], ['sku', 'SKU or code', 'text'], ['status', 'Status', 'select', 0, L.product], ['notes', 'Notes', 'area']],
     contract: [['title', 'Contract', 'text', 1], ['party', 'With', 'party', 1, null, 'The customer or supplier.'], ['side', 'Type', 'select', 0, L.side], ['value', 'Contract value', 'money'], ['start', 'Starts', 'date'], ['end', 'Ends', 'date'], ['renew_by', 'Decide on renewal by', 'date'], ['payment_terms', 'Payment terms', 'text'], ['status', 'Status', 'select', 0, L.contract], ['notes', 'Notes', 'area']],
-    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
+    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['repeat', 'Repeats', 'select', 0, L.repeat, 'Done moves a repeating reminder on to its next time.'], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
     category: [['name', 'Category name', 'text', 1, null, 'For example Plush toys, Puzzles, Outdoor.'], ['notes', 'Notes', 'area']],
     price_list: [['name', 'Tier name', 'text', 1, null, 'For example Key accounts, Retail shops.'], ['discount', 'Discount off trade price (%)', 'number', 0, null, 'Use 0 for the plain trade price.'], ['notes', 'Notes', 'area']],
     risk: [['title', 'Risk', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'Next step', 'area'], ['owner', 'Responsible person', 'person'], ['likelihood', 'Likelihood', 'select', 0, LV], ['impact', 'Impact', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last occurrence', 'date'], ['notes', 'Notes', 'area']],
@@ -96,7 +97,11 @@
     ['rodo', 'Rodo', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+    // SPEC 5h (24 Dec 2026): where customers reach the business (WhatsApp, Instagram), linked to Rodo's modules. Owner only.
+    ['connectors', 'Connectors', 'M10.08 18.08a3.84 3.84 0 0 0 5.44 0L19.2 14.4l-9.6-9.6-3.68 3.68a3.84 3.84 0 0 0 0 5.44zM3.2 20.8l4.8-4.8M12 7.2L16 3.2M16.8 12L20.8 8'], // a plug at a slant (the owner's pick, 24 Dec 2026)
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+    // SPEC 7a (B106, B108): a new workspace's reports on Rodo's modules, after Modules (sideOn); older workspaces keep theirs under Modules.
+    ['reports', 'Reports', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
@@ -116,7 +121,13 @@
   /* The old plan's pages (the plan, its measures and responsibilities, Decisions & Plan B, Risks) are not part of a
      new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to Now. */
   const PLAN_PAGES = new Set(['plan', 'decisions', 'risks']);
+  /* B108: the old built-in lists and money pages read only the old built-in records. Opened by their address in a new
+     workspace, they go to Modules. Setup, Delivery & data and the interview stay reachable: links still lead there
+     (Set up its data). Reports opens the reports of Rodo's modules there (reports.js, SPEC 7a). */
+  const OLD_PAGES = new Set([...CORE_HIDDEN].filter(k => !PLAN_PAGES.has(k) && !['setup', 'delivery', 'interview', 'reports'].includes(k)));
   const builtInOn = k => coreOnly() ? !CORE_HIDDEN.has(k) : !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
+  // The menu: Reports is a place of its own only in a new workspace (SPEC 7a).
+  const sideOn = k => (k === 'reports' ? coreOnly() : builtInOn(k));
   /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
      way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
   const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -139,9 +150,10 @@
   const STAFF_LABEL = { sales: 'Sales', store: 'Store', accounts: 'Accounts' };
   const staff = () => S?.staff || null;
   // made: Rodo's modules, open to every role (staff.js MADE); the server trims them to the ones in use.
-  const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
+  // reports: in a new workspace every role reads the reports of the modules it uses (staff.js REPORTS; SPEC 7a).
+  const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (page === 'reports' && coreOnly()) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = [...SIDE.map(([key, label]) => [key, label]), ['settings', 'Settings']];
-  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : r === 'reports' && coreOnly() ? 'reports' : r === 'connectors' ? 'connectors' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => coreOnly() ? !CORE_HIDDEN.has(n[0]) : !n[3] || on.has(n[3])); };
@@ -316,31 +328,64 @@
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo ws-logo-img" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
   }
+  /* The side menu on a computer, laid out like ChatGPT (24 Dec 2026): the business and search at the top; New
+     chat, Rodo (his messages, with their count), then the main pages (Connectors, Modules, Reports); the chats under Recents; and who is
+     signed in at the bottom, with Settings and Sign out. A teammate keeps Rodo, Modules and Reports. */
+  const SIDE_ICON = {
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3',
+    panel: 'M4 4h16v16H4zM9.5 4v16',
+    new: 'M12 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-6M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8 8.5 15.5l.7-3.5z',
+  };
+  const personName = () => (staff() ? staff().name : ctx?.person?.name) || '';
+  function sideMenu(p) {
+    const owner = !staff();
+    const pages = (owner ? SIDE.filter(([k]) => sideOn(k) && k !== 'now' && k !== 'rodo') : SIDE.filter(([k]) => k === 'modules' || (k === 'reports' && coreOnly())));
+    const who = personName(), sub = owner ? 'Owner' : STAFF_LABEL[staff().role] || 'Teammate';
+    return `<div class="ws-side-head">
+        <a class="ws-brand" href="#rodo">${brandMark(p)}<strong>${esc(p.companyName)}</strong></a>
+        <button type="button" class="ws-side-btn" data-act="side-search" aria-label="Search your workspace" title="Search">${icon(SIDE_ICON.search, 20)}</button>
+        <button type="button" class="ws-side-btn" data-act="side-close" aria-label="Close the side menu" title="Close the side menu">${icon(SIDE_ICON.panel, 20)}</button>
+      </div>
+      <nav class="ws-nav ws-nav-main" aria-label="Main">
+        ${owner ? `<button type="button" class="ws-nav-item ws-nav-new" data-ai="chat-new">${icon(SIDE_ICON.new)}<span>New chat</span></button>
+        <button type="button" class="ws-nav-item ws-side-rodo" data-ai="alerts" aria-label="Messages from Rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span><span class="ws-bell-n" hidden></span></button>` : `<a href="#rodo" data-nav="rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span></a>`}
+        ${pages.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${icon(d)}<span>${label}</span></a>`).join('')}
+      </nav>
+      ${owner ? '<section class="ws-side-sec" aria-label="Recent chats"><h2 class="ws-side-h">Recents</h2><div class="ws-side-chats" id="ws-side-chats"></div></section>' : ''}
+      <div class="ws-side-foot">
+        <button type="button" class="ws-me" data-act="me" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-me-menu"><span class="ws-me-av" aria-hidden="true">${esc(initials(who || p.companyName))}</span><span class="ws-me-t"><b>${esc(who || p.companyName)}</b><small>${esc(sub)}</small></span></button>
+        <div class="ws-me-menu" id="ws-me-menu" role="menu" hidden>
+          <a role="menuitem" href="#${owner ? 'settings' : 'account'}" data-nav="${owner ? 'settings' : 'account'}">${icon(iconOf('settings'))}<span>${owner ? 'Settings' : 'My account'}</span></a>
+          <button type="button" role="menuitem" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button>
+        </div>
+      </div>`;
+  }
   function shell() {
     const p = S.profile;
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
-      <aside class="ws-side" aria-label="Workspace menu">
-        <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules') : SIDE.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>${k === 'rodo' && !staff() ? '<div class="ws-side-chats" id="ws-side-chats"></div>' : ''}`).join('')}</nav>
-        <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
-      </aside>
+      <aside class="ws-side" aria-label="Workspace menu">${sideMenu(p)}</aside>
       <div class="ws-body">
         <header class="ws-top">
           <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <span class="ws-top-side"><button type="button" class="ws-side-btn" data-act="side-open" aria-label="Open the side menu" title="Open the side menu">${icon(SIDE_ICON.panel, 20)}</button>${staff() ? '' : `<button type="button" class="ws-side-btn" data-ai="chat-new" aria-label="New chat" title="New chat">${icon(SIDE_ICON.new, 20)}</button>`}</span>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['rodo', 'Rodo'], ['modules', 'Modules'], ['account', 'Account']] : TABS.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['rodo', 'Rodo'], ['modules', 'Modules'], ...(coreOnly() ? [['reports', 'Reports']] : []), ['account', 'Account']] : TABS.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
     applyTheme(root, p);
     root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
+    { const input = root.querySelector('#ws-search'), app = root.querySelector('.ws-app');
+      input.addEventListener('keydown', e => { if (e.key !== 'Escape') return; input.value = ''; searchQ = ''; app.classList.remove('searching'); draw(); root.querySelector('[data-act="side-search"]')?.focus(); });
+      input.addEventListener('blur', () => { if (!input.value.trim()) app.classList.remove('searching'); });
+      try { if (localStorage.getItem('bl-ws-side') === 'closed') app.classList.add('side-closed'); } catch {} }
     if (!staff()) window.BLAssistant?.attach({
-      app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast,
+      app: root.querySelector('.ws-app'), call, pilotId: ctx.pilot.id, toast: ctx.toast, person: () => ctx.person || null, searching: () => searchQ.length >= 2,
       profile: () => S.profile, records: () => S.records, switchOn: m => switchOn(m, 'rodo'), switchLabel: SWITCH_LABEL,
       saved: rec => { const i = S.records.findIndex(r => r.type === rec.type && r.id === rec.id); if (i >= 0) S.records[i] = rec; else S.records.push(rec); memoryState.items = null; draw(); },
     });
@@ -348,7 +393,7 @@
     if (!staff()) window.BLMade?.use?.(madeApi());
     root.querySelector('.ws-app').addEventListener('bl-attention', () => { if (route === 'now' && root.querySelector('#ws-main')) draw(); });
   }
-  const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', expenses: 'Expenses' };
+  const TITLES = { account: 'My account', now: 'Now', memory: 'Memory', rodo: 'Rodo', workspace: 'Records', insights: 'Insights', strategy: 'Your plan', home: 'Now', tasks: 'Tasks', reminders: 'Reminders', projects: 'Projects', team: 'People & roles', customers: 'Customers', 'sales-orders': 'Sales orders', receipts: 'Payments received', suppliers: 'Suppliers', 'purchase-orders': 'Purchase orders', products: 'Product catalogue', wholesale: 'Wholesale', contracts: 'Contracts', 'money-in': 'Customer invoices', 'money-out': 'Supplier bills', pnl: 'Revenue & costs', risks: 'Risks', decisions: 'Decisions', facts: 'What Rodo knows', plan: 'Your plan', settings: 'Settings', more: 'More', modules: 'Modules', setup: 'Your setup', interview: 'Your system', made: 'Made for you', delivery: 'Delivery & data', categories: 'Categories', consignment: 'Consignment', dashboard: 'Dashboard', reports: 'Reports', connectors: 'Connectors', expenses: 'Expenses' };
   const RECORD_ROUTE_TYPES = { tasks: 'task', reminders: 'reminder', projects: 'project', team: 'member', customers: 'customer', 'sales-orders': 'sales_order', receipts: 'receipt', suppliers: 'supplier', 'purchase-orders': 'purchase_order', products: 'product', categories: 'category', contracts: 'contract', 'money-in': 'invoice', 'money-out': 'bill', pnl: 'entry', risks: 'risk' };
   function draw() {
     const main = root.querySelector('#ws-main');
@@ -361,7 +406,8 @@
     root.querySelector('.ws-app').dataset.route = route;
     window.BLAssistant?.sideChats?.();
     root.querySelector('.ws-app').dataset.staff = staff() ? '1' : '';
-    root.querySelectorAll('[data-nav]').forEach(a => { const on = a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+    // While search results show, the side menu marks no page: the page is Search (24 Dec 2026).
+    root.querySelectorAll('[data-nav]').forEach(a => { const on = r !== 'search' && a.dataset.nav === g; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     main.innerHTML = (PAGES[r] || PAGES.now)();
@@ -379,6 +425,7 @@
     route = TITLES[h] ? h : 'now';
     if (!staffMay(route)) route = 'now';
     if (coreOnly() && PLAN_PAGES.has(route)) route = 'now';
+    if (coreOnly() && OLD_PAGES.has(route)) route = 'modules';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     // B94: the Team page reads who has joined each time it opens, not only the first time.
     if (route === 'team' && wasRoute !== 'team' && teamAccess && !staff()) call('/api/pilot/team').then(t => { const moved = JSON.stringify(t) !== JSON.stringify(teamAccess); teamAccess = t; if (moved && route === 'team') draw(); }).catch(() => {});
@@ -431,8 +478,10 @@
     if (Array.isArray(shared?.alerts)) {
       const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
         const refs = alert.sources || [];
-        const record = refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
-        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+        // A new workspace has no Reminders page: a due reminder opens Messages, where Done is (SPEC 7a).
+        const viaMessages = coreOnly() && !!alert.reminder;
+        const record = viaMessages ? null : refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
+        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: viaMessages ? '' : safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
       });
       items.total = shared.counts?.open ?? items.length;
       items.shared = true;
@@ -898,10 +947,12 @@
     // A first pick from the person's role, said beside it so it is never a silent guess (B85). A manager sees every
     // figure without settings or team: the Accounts access.
     const guess = m => { if (only) return only; const r = String(m.role || '').toLowerCase(); return /store|stock|warehouse|ware|driver|deliver/.test(r) ? 'store' : /account|financ|book|cash|manager|director|head|partner|admin/.test(r) ? 'accounts' : 'sales'; };
+    // Hanan (24 Dec 2026): a role that uses no module yet sees only Tasks; said beside each person who has it.
+    const blind = r => coreOnly() && !!r && /^Tasks only/.test(roles[r]?.summary || '');
     const opts = sel => Object.entries(roles).map(([k, r]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
     return `<section class="ws-card" id="staff-access"><div class="ws-card-head"><h3>Staff sign-in</h3>${chip(`${teamAccess.members.filter(m => m.staffRole && m.access === 'joined').length} signed up`)}</div>
       <p class="ws-small">Give someone their own sign-in to this workspace.${only ? '' : ' They see only what their access allows.'}</p>${only ? '' : `<ul class="ws-role-sum">${Object.values(roles).map(r => `<li><b>${esc(r.label)}</b> ${esc(r.summary)}</li>`).join('')}</ul>`}
-      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : `${m.role ? `${esc(m.role)} · ` : ''}No sign-in yet${only || a.staffRole ? '' : m.role ? `. The access below was picked from “${esc(m.role)}”: change it before you invite if it isn’t right.` : '. Pick their access before you invite them.'}`}</small><div class="ws-staff-link" hidden></div></div>
+      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : `${m.role ? `${esc(m.role)} · ` : ''}No sign-in yet${only || a.staffRole ? '' : m.role ? `. The access below was picked from “${esc(m.role)}”: change it before you invite if it isn’t right.` : '. Pick their access before you invite them.'}`}</small>${(joined || a.access === 'invited') && blind(a.staffRole) ? `<small class="ws-staff-blind">Sees no module yet: none is given to ${esc(roles[a.staffRole]?.label || '')}. <a href="#modules">Choose in Modules</a></small>` : ''}<div class="ws-staff-link" hidden></div></div>
         <div class="ws-row"><select aria-label="Role for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess(m))}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-small">Add a person with their name first.</p>'}</section>`;
   }
   after.team = main => main.querySelectorAll('[data-staff-act]').forEach(b => b.addEventListener('click', async () => {
@@ -1038,9 +1089,16 @@
   const insightsApi = () => ({ S, call, draw, money, cur: curApi, toast: ctx.toast, openForm, icon, tile });
   const insightsMissing = '<p class="ws-muted">This page could not load. Reload the page.</p>';
   PAGES.dashboard = () => window.BLInsights ? BLInsights.dashboard(insightsApi()) : insightsMissing;
-  PAGES.reports = () => window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
+  // A new workspace's Reports are the reports of Rodo's modules (reports.js, SPEC 7a); an older one keeps its own.
+  const reportsApi = () => ({ call, draw, toast: m => ctx.toast(m), owner: () => !staff() });
+  PAGES.reports = () => coreOnly() ? (window.BLReports ? BLReports.page(reportsApi()) : lede('This page could not load. Reload the page.')) : window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
   PAGES.expenses = () => window.BLInsights ? BLInsights.expenses(insightsApi()) : insightsMissing;
-  after.dashboard = after.reports = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+  after.dashboard = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+  // SPEC 5h: Connectors (connectors.js), the owner's only.
+  const connectorsApi = () => ({ call, draw, toast: m => ctx.toast(m), business: () => S?.profile?.companyName || '' });
+  PAGES.connectors = () => (window.BLConnectors ? BLConnectors.page(connectorsApi()) : lede('This page could not load. Reload the page.'));
+  after.connectors = main => window.BLConnectors?.after(main, connectorsApi());
+  after.reports = main => (coreOnly() ? window.BLReports?.after(main, reportsApi()) : window.BLInsights?.after(main, insightsApi()));
 
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
   after.decisions = main => window.BLDecisions?.after(main, decisionApi());
@@ -1358,8 +1416,22 @@
     const built = groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('');
     // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
     return journeyBanner() + (find ? `<div class="ws-tools ws-mod-find">${listSearch('modules', 'Find a module')}</div>` : '') +
-      made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : ''));
+      made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : '')) + (q ? '' : requestsHere());
   };
+  /* Requests for the team (Hanan, 23 Dec 2026): what Rodo cannot make himself (a WhatsApp link, a connection to
+     another system) he sends to the team as a change request. New workspaces have no Setup page, so the owner's
+     requests and the team's answers are listed at the bottom of Modules. Older workspaces keep Setup & requests. */
+  const REQ_KIND = { limit: 'Usage limit', help: 'Question for the team' };
+  function requestsHere() {
+    if (staff() || !coreOnly()) return '';
+    const crs = S.journey?.changeRequests || [];
+    if (!crs.length) return '';
+    return `<section class="ws-mod-group ws-mod-reqs" id="requests"><p class="ws-mod-h">Requests for the team</p>
+      <p class="ws-small">What Rodo can’t make himself goes to the team. Their answer shows here, and Rodo tells you in the chat.</p>
+      <ul class="ws-req-list">${crs.map(c => { const [l, tone] = CR_STATUS[c.status] || [c.status, '']; return `<li><div><strong>${esc(c.title)}</strong><small>${esc([REQ_KIND[c.kind] || 'Feature', c.created_at && `Sent ${fmtDate(String(c.created_at).slice(0, 10))}`, c.estimate && `Estimate: ${c.estimate}`, c.credit_impact && `Credits: ${c.credit_impact}`].filter(Boolean).join(' · '))}</small></div>${chip(l, tone)}</li>`; }).join('')}</ul></section>`;
+  }
+  // "See it in Modules" in Rodo's chat opens #modules?requests and lands on the list.
+  after.modules = main => { if (/[?&]requests\b/.test(location.hash)) setTimeout(() => main.querySelector('#requests')?.scrollIntoView({ block: 'start' }), 0); };
   PAGES.categories = () => {
     const prods = all('product');
     const names = [...new Set([...all('category').map(c => c.name), ...prods.map(p => p.category)].filter(Boolean))];
@@ -1500,7 +1572,13 @@
     const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
     const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
     const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
-    return hits.length ? `<ul class="ws-results">${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
+    // Also Rodo's chats (as ChatGPT's search) and, in any workspace, the records of Rodo's modules (24 Dec 2026).
+    const chats = staff() ? [] : (window.BLAssistant?.chats?.() || []).filter(c => String(c.title || '').toLowerCase().includes(q)).slice(0, 8);
+    const made = window.BLMade?.find?.(raw, madeApi());
+    const rows = chats.map(c => `<li><button type="button" data-ai="chat-open" data-id="${esc(c.id)}"><span class="ws-chip">Chat with Rodo</span><span class="t">${esc(c.title)}</span></button></li>`).join('')
+      + (made || []).map(h => `<li><a href="${esc(h.href)}"><span class="ws-chip">${esc(h.where)}</span><span class="t">${esc(h.title)}</span></a></li>`).join('')
+      + `${hits.map(r => `<li><button type="button" data-edit="${r.id}"><span class="ws-chip">${where[r.type]}</span><span class="t">${esc(title(r))}</span>${r.amount != null ? `<small>${money(r.amount, r.currency)}</small>` : ''}</button></li>`).join('')}`;
+    return rows ? `<ul class="ws-results">${rows}</ul>${made === null ? '<p class="ws-muted">Looking in your modules…</p>' : ''}` : made === null ? '<p class="ws-muted" role="status">Looking in your modules…</p>' : `<p class="ws-muted">Nothing found for “${esc(searchQ)}”.</p>`;
   };
 
   /* ---------- forms ---------- */
@@ -1879,6 +1957,26 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
 
   /* ---------- start ---------- */
   let wired = false;
+  /* The account menu at the foot of the side menu: Settings (My account for a teammate) and Sign out. */
+  function meMenu(open) {
+    const menu = root.querySelector('#ws-me-menu'), btn = root.querySelector('[data-act="me"]');
+    if (!menu || !btn) return;
+    menu.hidden = !open; btn.setAttribute('aria-expanded', String(Boolean(open)));
+    if (open) menu.querySelector('[role="menuitem"]')?.focus();
+  }
+  // Closing the side menu on a computer gives the page the whole width; it stays closed next time.
+  function sideOpen(open) {
+    const app = root.querySelector('.ws-app'); if (!app) return;
+    app.classList.toggle('side-closed', !open);
+    try { if (open) localStorage.removeItem('bl-ws-side'); else localStorage.setItem('bl-ws-side', 'closed'); } catch {}
+    root.querySelector(open ? '[data-act="side-close"]' : '[data-act="side-open"]')?.focus();
+  }
+  // Search opens in the top bar; Escape, or leaving it empty, closes it again.
+  function searchOpen() {
+    const app = root.querySelector('.ws-app'), input = root.querySelector('#ws-search');
+    if (!app || !input) return;
+    app.classList.add('searching'); input.focus();
+  }
   async function start(c) {
     ctx = c;
     root = c.mount;
@@ -1886,7 +1984,7 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
-    window.BLMade?.reset(); window.BLDelivery?.reset();
+    window.BLMade?.reset(); window.BLDelivery?.reset(); window.BLReports?.reset(); window.BLConnectors?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {
@@ -1915,15 +2013,23 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     if (!wired) {
       wired = true;
       // B101: a form with typed work is asked about first (made.js); kept, the page is not drawn again.
-      window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
+      window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; root.querySelector('.ws-app')?.classList.remove('searching'); meMenu(false); go(); } });
+      root.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden) { meMenu(false); root.querySelector('[data-act="me"]')?.focus(); } });
       root.addEventListener('click', e => {
         const done = e.target.closest('[data-rem-done]');
         if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
+        // A chat chosen from search opens on the Rodo page: search closes.
+        if (e.target.closest('.ws-results [data-ai="chat-open"]')) { const input = root.querySelector('#ws-search'); if (input) input.value = ''; searchQ = ''; root.querySelector('.ws-app')?.classList.remove('searching'); draw(); }
+        // The account menu closes on any other click, and once one of its links is chosen.
+        { const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden && (e.target.closest('#ws-me-menu a') || !e.target.closest('#ws-me-menu, [data-act="me"]'))) meMenu(false); }
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
         if (!t || !root.contains(t)) return;
         if (t.dataset.new) { e.preventDefault(); openForm(t.dataset.new, null, t.dataset.preset ? JSON.parse(t.dataset.preset) : {}); }
         else if (t.dataset.edit) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); }
         else if (t.dataset.act === 'signout') ctx.signOut();
+        else if (t.dataset.act === 'me') meMenu(root.querySelector('#ws-me-menu')?.hidden);
+        else if (t.dataset.act === 'side-close' || t.dataset.act === 'side-open') sideOpen(t.dataset.act === 'side-open');
+        else if (t.dataset.act === 'side-search') searchOpen();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();

@@ -14,13 +14,14 @@ import { assistantCall, aiEnabled, LimitError, aiErrorMetadata } from './ai.js';
 import { limitWords } from './errors.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
+import { reportProposal, reportFromSuggestion, validZone } from './reports.js';
 import { rodoWholesaleInvoice } from './wholesale.js';
 import { needSession } from './onboarding.js';
 import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded } from './made.js';
+import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
 const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -72,15 +73,18 @@ async function synthesize(text) {
 }
 
 // Frozen text, kept identical between calls so prompt caching works.
+// 24 Dec 2026, Time House B02/B28/B38 (records already there), B35 (work that comes back), B72 (offer the missing list),
+// B81/B106 (nothing offered as a setting that isn't one), B100/B103 (read before assuming).
+// Fix check the same day: B100 (read every name at once), B103 (stock in a change), B110 (a card again), B112 (access per module).
 export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: people and roles, projects, tasks, customer invoices, supplier bills, other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
 
 Your job:
 - A short reply answers your last question ("When they pick up" after "pay at drop-off or at pickup?"). Never say a message stopped, was cut off or was unclear when it fits your question; take it and move on.
 - Use short, natural language. Lead with the useful next step or outcome. Stay calm and respectful; avoid jargon, motivational slogans, rhetorical questions and claims of continuous monitoring or guaranteed results. Your replies may be read aloud, so write short sentences that sound natural when spoken. Keep replies under 80 words unless they ask for detail.
 - Amounts look the same as in the owner's lists: thousands separators, two decimals for money, and the currency code when there is one ("AED 20,000.00", "USD 3,984.00", "1,250 units"), never "AED 20000" or "3984 total".
-- Times: say every time in the owner's local time (their clock is in each message), never in UTC, unless they ask for UTC.
+- Times: say every time in the owner's local time (their clock is in each message), never in UTC, unless they ask for UTC. Say dates and times as people say them: "Monday 28 December, 9:00", "tomorrow at 9:00", never "2026-12-28" or "09:00 UTC" (only fields_json uses YYYY-MM-DD).
 - Language: reply in the language the owner writes in (for example English, Arabic or Malayalam). Keep record field values in the owner's own words, and keep dates, amounts and the JSON keys as they are.
-- Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before.
+- Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before. When they ask to be reminded every day, week or month ("every Friday at 6, remind me to pay the cleaner"), give the reminder "repeat": "day", "week" or "month", with "at" the first time: Done then moves it on to the next time by itself.
 - Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice, a delivery note, a receipt), first work out what it is and say so in one line, for example "This looks like a sales order from Toy Town Doha: 3 items, total 948." Kinds to recognise: sales order, customer invoice, supplier bill or purchase invoice, purchase order, payment receipt, delivery or consignment note, price list, product or stock list, customer list, supplier list, task or to-do list.
   Lists of master data (products, customers, suppliers, price lists, tasks): propose the records straight away. Mention useful details that are missing (for example category or trade price for products) in one short sentence, without blocking.
   Transactions (sales order, invoice, bill, purchase order, receipt, delivery or consignment note): do not propose records yet. Write out the details you read (party, document number, date, each item with quantity and price, total) in your message, because the file is not available in later turns. Then ask the questions needed to record it correctly, at most two per reply, in this order as they apply: should I record it, and as what (for a sales order: record it as a sales order, or invoice it now); is it already paid, part paid or not paid; how will it be paid (ready cash, or credit of 30, 60 or 90 days, or the customer's usual terms) so you can set the due date; for a supplier document, has the stock arrived. Skip a question when the document or the workspace data already answers it. When the owner has answered, propose the records with those answers applied (status, due date worked out from the terms, paid_on when paid) and, if the party is not yet a customer or supplier in the workspace, also propose adding them.
@@ -93,7 +97,15 @@ Your job:
   Propose at most ${MAX_ACTIONS} per reply. State how many records you can propose from the supplied content. If more rows are needed, ask for those rows to be attached again. Skip rows that are empty or unclear rather than guessing.
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
 - Modules designed for this business (their own lists such as clients, contracts, subscriptions, checks): use get_module_records for questions about them and run_module_report for counts and totals; never answer about them from memory. Say the date or period the answer covers, give the "open" link so the owner can see the records behind it, and say when a value is empty (unknown) rather than treating it as zero. If two records have similar names, ask which one they mean. If a list has no due rule, say nothing can be overdue there.
+- Reports: when the owner wants to see a figure again, or to have it sent by itself ("every Monday, give me last week's sales by store", "on the 1st, who owes me"), give the figure now (run_module_report) and propose ONE report record: op "add", type "report", list "", id "", lines_json "", fields_json {"name":"Sales by store","source":"<module>.<list>","rows":"","measures":[{"kind":"sum","field":"<a money field>","label":"Sales"},{"kind":"count","field":"","label":"Invoices"}],"group_by":"<field>","date_field":"<date field>","range":"last_week","filters":[{"field":"<field>","op":"is_not","value":"Cancelled"}],"chart":"bar","send":{"every":"week","day":"monday","hour":9}}, with the keys exactly as run_module_report takes them (rows for the rows of a lines field, such as sales by product; filters with op is, is_not, >, <, empty, not_empty). Ranges: yesterday, this_week, last_week (Monday to Sunday), this_month, last_month, last_30, this_quarter, this_year, last_year, all. Leave out send when they only want to see it again; send every is day, week (day monday to sunday) or month (day 1 to 28), hour 0 to 23. Say: "Tap Add and it's on your Reports page", and when it is sent, "and I'll post it here every Monday at 9:00". A question answered once gets no card.
 - Connecting new information: when the owner tells you something new (a delay, a cancelled order, a price change), look up the records it touches in every list, say which ones are affected and what else depends on them, and propose the next step. Ask when the link is uncertain. Never change a commitment or contact anyone until the owner confirms.
+- Records the lists already have: before proposing a record for one of the lists made for this business, look it up with get_module_records by its code or name (several codes in one search are fine), propose only what is not there yet, and say which ones are already there. Before saying something is missing from a list, look it up by its code too. When a file's codes do not match the list (the list keeps names, the file codes), ask which is which before proposing any.
+- Work that comes back (every shipment, every order, each month): offer a module that keeps it first (propose the requirement), then give the one-off answer beside it.
+- A question that needs a list the business does not keep (a cash and cheques list for "what will my cash be tomorrow"): say what is missing and offer to make that list (propose the requirement), then answer once it has data; never only "add invoices first".
+- Never offer a note, a rule or a reminder as if it were a setting. When something is not possible yet (a teammate who sees only one store's records, messages sent by themselves), say so plainly, say what is possible today (for teammates: choosing which roles use each module), and offer to send the request to the team. Access is per module: a role is ticked for a whole module with all its lists, and some roles never see money; it cannot be set per list, per record or per store yet, so never suggest keeping one list from a role.
+- Read before assuming: before saying what the owner's records are (that every product is a watch) or how something should work (how stock moves for a damaged return), read the records or ask. To count, sort or group a long list by name, read every name at once (get_module_records with names true) and give the counts with the names to check; never count by trying search words. Never assume and leave it to the owner to correct you.
+- Stock in a change: before proposing a rule that adds stock or takes it away, read the module's stock rules (what already adds, what takes away). Never take off stock that never came in (a damaged return that was never put back) and never add it twice. When the owner's words would do either, say why in one sentence and ask what they want, for example keeping Damaged as a condition beside the status and leaving stock alone, or moving damaged items to a place of their own. A condition (Good, Damaged) is a choice beside the status, not one of its steps.
+- Asked for something you proposed before: when the earlier card is in another chat or no longer there, propose it again here. Never send the owner to an earlier card or chat; when what became of it matters (built, removed, discarded), say so in a few words.
 - Reports they need that you cannot produce from their records: say so plainly, never estimate, and point them to Reports, where the request is recorded with a reference.
 - Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. When they only say they need a new module and not what for, ask in one short line what it should keep or track, with two or three examples from their business, and propose nothing yet. Otherwise ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It usually appears in Modules in 1 to 3 minutes." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount. A card not added yet: when the owner adds to or corrects a module card from earlier in this chat that is still waiting (its state is new), propose ONE new card for that module that keeps everything on the earlier card and adds the change; never drop what was agreed, and never add what they did not say (roles, people or items they never named). Start the reply with what changed ("Added: rates for 3 roles."). The earlier card is put away by itself. Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never turned into an hourly rate; when they use something they already said in the interview or earlier in this chat (how they bill, what is included), put it on the card instead of asking or assuming. Put on the card only what a module can really do: lists, fields, worked-out totals, dates and status, documents. An approval rule ("over AED 2,000 needs the owner's OK") can be built: new ones start as Waiting approval, only the owner can set Approved, and the owner gets a message; a teammate can still save the purchase itself. A figure from other lists (a project's spent on purchases) is added up by itself, cost prices, margins and profit are never shown to Sales or app teammates, and a module can be just for the owner: put these on the card when the owner asks. Several asks in one message: end the reply with one short line per ask saying what happens to it (made now, card below, noted for the team, or not possible), so none is lost.
   PDF documents: Rodo's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template Rodo writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
@@ -160,7 +172,7 @@ const ASSISTANT_SCHEMA = {
         type: 'object',
         properties: {
           op: { type: 'string', enum: ['add', 'update'] },
-          type: { type: 'string', enum: [...Object.keys(TYPES), 'made'] },
+          type: { type: 'string', enum: [...Object.keys(TYPES), 'made', 'report'] },
           list: { type: 'string', description: 'for type made: the list as "<module>.<list>"; else ""' },
           id: { type: 'string' },
           summary: { type: 'string' },
@@ -284,14 +296,47 @@ ${steps.slice(0, 4).map((s, i) => `${i + 1}. ${s}`).join('\n')}
 Just tell me what you need, by typing or talking. For example: “${profile?.coreOnly ? 'Remind me to call the supplier on Thursday at 9.' : 'Remind me about the site visit tomorrow at 9.'}”`;
 }
 
+/* A date and time as people say them (B106): "Monday 28 December, 9:00"; the year only when it is not this year. */
+export function atWords(at, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(at || ''));
+  if (!m) return String(at || '');
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  const words = day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(+m[1] !== now.getUTCFullYear() && { year: 'numeric' }), timeZone: 'UTC' }).replace(',', '');
+  return m[4] ? `${words}, ${Number(m[4])}:${m[5]}` : words;
+}
+const ordinal = n => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+/* A reminder card in words: "Reminder: Pay the cleaner, Friday 25 December, 18:00, every Friday". */
+export function reminderWords(data) {
+  const at = String(data.at || ''), day = /^\d{4}-\d{2}-\d{2}/.test(at) ? new Date(`${at.slice(0, 10)}T12:00:00Z`) : null;
+  const repeat = !day || !data.repeat ? '' : data.repeat === 'day' ? 'every day' : data.repeat === 'week' ? `every ${day.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}` : `on the ${ordinal(day.getUTCDate())} of every month`;
+  return clip(`Reminder: ${clip(data.title, 80)}, ${atWords(at)}${repeat ? `, ${repeat}` : ''}`, 200);
+}
+
 /* Turn the AI's proposals into validated, ready-to-save actions. Anything invalid is dropped. */
 export function cleanActions(raw, records, profile = {}) {
   const refs = refsOf(records);
   const ids = new Set(records.map(r => `${r.type}:${r.id}`));
-  const out = [];
+  const out = [], skipped = [], batch = [];
   for (const a of (Array.isArray(raw) ? raw : []).slice(0, MAX_ACTIONS)) {
-    // A record for one of the lists made for this business (an order, a customer): checked like a saved one.
-    if (a?.type === 'made') { const p = madeProposal(records, a, profile); if (p) out.push(p); continue; }
+    // A record for one of the lists made for this business (an order, a customer): checked like a saved one. One the
+    // list already has, or that this reply already offers, is not offered (B02/B28); the reply says so instead.
+    if (a?.type === 'made') {
+      const p = madeProposal(records, a, profile);
+      if (p?.op === 'skip') { skipped.push(p); continue; }
+      if (!p) continue;
+      const [app, entity] = p.list.split('.');
+      if (twinIn(records, p.list, p.values, batch)) { skipped.push({ op: 'skip', why: 'twice', list: p.list, plural: '', title: '' }); continue; }
+      batch.push({ type: 'made', app, entity, values: p.values });
+      out.push(p);
+      continue;
+    }
+    // SPEC 7a: a report to see again or to be sent by itself, checked against the live lists like a saved one.
+    if (a?.type === 'report') {
+      const p = a.op === 'add' ? reportProposal(records, a) : null;
+      if (p?.refused) skipped.push({ op: 'skip', why: 'report', title: p.name, reason: p.refused });
+      else if (p) out.push({ ...p, expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), state: 'new' });
+      continue;
+    }
     if (!a || !Object.hasOwn(TYPES, a.type) || !['add', 'update'].includes(a.op)) continue;
     if (a.type === 'consignment') continue; // consignment notes move stock: made in Wholesale → Consignment
     if (a.type === 'quote' || a.type === 'credit_note') continue; // bids and credit notes carry lines: made in Wholesale
@@ -308,10 +353,30 @@ export function cleanActions(raw, records, profile = {}) {
       const monetary = ['amount', 'value', 'price', 'cost'].some(key => Object.hasOwn(data, key));
       const wholesale = a.type === 'invoice' && a.op === 'add' && (profile.modules || []).includes('wholesale') ? wholesaleLines(a.lines_json, records) : null;
       if (wholesale) { data.amount = Math.round(wholesale.reduce((s, l) => s + l.qty * l.price, 0) * 100) / 100; data.notes = clip(wholesale.map(l => `${l.qty} x ${l.sku || l.name} at ${l.price}`).join('; '), 1000); }
-      out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || currencyFor(a.type, profile) }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
+      out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || currencyFor(a.type, profile) }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: (a.type === 'reminder' && a.op === 'add' && data.at ? reminderWords(data) : '') || clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
     } catch { /* invalid proposal: leave it out */ }
   }
+  Object.defineProperty(out, 'skipped', { value: skipped });
   return out;
+}
+/* When none of Rodo's proposals can be offered, what he says instead, in plain words and with the reason when it is
+   known (B100: "I couldn't verify a valid change for that request" read like a robot and left no way forward). */
+export function nothingMade(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.some(a => a?.type === 'made' && a.op === 'update')) return 'I can’t change saved records in your lists from chat yet, so nothing has changed. You can change them on the list (open a record, then Edit), or ask me to change the list itself, for example its choices.';
+  return 'I couldn’t turn that into a change I can make, so nothing has changed. Tell me which list it is about and what should change, and I’ll try again.';
+}
+/* "3 of these are already in Products, so I didn’t add them again: …" (B02/B28), and a report card the lists cannot
+   make, with the reason (SPEC 7a). */
+export function knownText(skipped) {
+  const by = {};
+  for (const s of skipped || []) if (s?.why === 'exists') (by[s.plural || 'the list'] ||= []).push(s.title);
+  const reports = (skipped || []).filter(s => s?.why === 'report').map(s => `I couldn’t save ${s.title ? `“${s.title}”` : 'that'} as a report: ${s.reason} Shall I note it for the team?`);
+  return [...reports, ...Object.entries(by).map(([plural, titles]) => {
+    const named = [...new Set(titles.filter(Boolean))];
+    if (titles.length === 1) return `${named[0] || 'One of these'} is already in ${plural}, so I didn’t add it again.`;
+    return `${titles.length} of these are already in ${plural}, so I didn’t add them again${named.length ? `: ${named.slice(0, 6).join(', ')}${named.length > 6 ? ` and ${named.length - 6} more` : ''}` : ''}.`;
+  })].join(' ');
 }
 
 /* Rodo's invoice lines matched to the catalogue by SKU (then by exact name). All lines must match,
@@ -487,12 +552,33 @@ async function mockReply(text, records, file, executeTool) {
     return { message: `(Test mode) I found ${rows.length} rows in ${file.name}. Tap Add, or Add all.`, actions };
   }
   if (file?.kind === 'image') return { message: `(Test mode) I looked at ${file.name}. In live mode I would list what I can read in it.`, actions: [{ op: 'add', type: 'task', id: '', summary: 'Task: Check the items in the photo', fields_json: JSON.stringify({ title: 'Check the items in the photo', status: 'todo', priority: 'medium' }) }] };
+  // Test mode (SPEC 7a): "every Monday, give me last week's sales" is a report card sent by itself.
+  const every = t.match(/\bevery (day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i)?.[1]?.toLowerCase();
+  if (every && !/remind me/i.test(t) && /\b(report|sales|owes?|figures|totals?)\b/i.test(t)) {
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE' && r.spec)) {
+      const e = m.spec.entities.find(x => x.fields.some(f => f.type === 'money') && x.fields.some(f => f.type === 'date')) || m.spec.entities.find(x => x.fields.some(f => f.type === 'money'));
+      if (!e) continue;
+      const by = t.match(/\bby (\w+)/i)?.[1]?.toLowerCase(), groups = e.fields.filter(f => ['ref', 'select'].includes(f.type));
+      const money = e.fields.find(f => f.type === 'money'), date = e.fields.find(f => f.type === 'date');
+      const group = groups.find(f => by && f.label.toLowerCase().includes(by)) || groups.find(f => f.type === 'ref') || groups[0];
+      const how = ['day', 'month'].includes(every) ? every : 'week', sales = /\bsales\b/i.test(t);
+      const cancelled = e.fields.find(f => f.type === 'select' && (f.options || []).some(o => /^cancel/i.test(o)));
+      const send = { every: how, ...(how === 'week' && { day: every === 'week' ? 'monday' : every }), ...(how === 'month' && { day: 1 }), hour: 9 };
+      actions.push({ op: 'add', type: 'report', list: '', id: '', summary: '', lines_json: '', fields_json: JSON.stringify({ name: `${sales ? 'Sales' : e.plural} by ${group ? group.label.toLowerCase() : 'month'}`, source: `${m.key}.${e.key}`, rows: '', measures: [{ kind: 'sum', field: money.key, label: sales ? 'Sales' : money.label }, { kind: 'count', field: '', label: e.plural }], group_by: group?.key || '', date_field: date?.key || '', range: how === 'month' ? 'last_month' : how === 'day' ? 'yesterday' : 'last_week', filters: cancelled ? [{ field: cancelled.key, op: 'is_not', value: cancelled.options.find(o => /^cancel/i.test(o)) }] : [], chart: 'bar', send }) });
+      return { message: '(Test mode) Here is the figure now. Tap Add and it’s on your Reports page, and I’ll post it here each time.', actions };
+    }
+  }
   const rem = t.match(/remind me (?:to )?(.+?)(?: at (\d{1,2})(?::(\d{2}))? ?(am|pm)?)?$/i);
   if (rem) {
     let h = Number(rem[2] || 9); if (rem[4]?.toLowerCase() === 'pm' && h < 12) h += 12;
-    const day = new Date(Date.now() + DAY).toISOString().slice(0, 10);
+    // Test mode: "every Friday … remind me" repeats (SPEC 7a); the first time is the next such day.
+    const repeat = !every ? '' : every === 'day' ? 'day' : every === 'month' ? 'month' : 'week';
+    const want = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].indexOf(every);
+    const ahead = want < 0 ? 1 : ((want + 1) % 7 - new Date().getUTCDay() + 7) % 7 || 7;
+    const day = new Date(Date.now() + ahead * DAY).toISOString().slice(0, 10);
     const at = `${day}T${String(h).padStart(2, '0')}:${rem[3] || '00'}`;
-    actions.push({ op: 'add', type: 'reminder', id: '', summary: `Reminder: ${rem[1].slice(0, 80)}, ${at.replace('T', ' ')}`, fields_json: JSON.stringify({ title: rem[1].slice(0, 200), at, status: 'open' }) });
+    const title = rem[1].replace(/\s*\bevery (day|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b\s*/i, ' ').trim();
+    actions.push({ op: 'add', type: 'reminder', id: '', summary: `Reminder: ${title.slice(0, 80)}`, fields_json: JSON.stringify({ title: title.slice(0, 200), at, status: 'open', ...(repeat && { repeat }) }) });
   }
   const m = t.match(/add (?:a )?task[:\s]+(.+)/i);
   if (m) actions.push({ op: 'add', type: 'task', id: '', summary: `Task: ${m[1].slice(0, 80)}`, fields_json: JSON.stringify({ title: m[1].slice(0, 200), status: 'todo', priority: 'medium' }) });
@@ -599,7 +685,9 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     { role: 'user', content: (page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : '') + turnContent(text, file, now || data.localTime, earlier) + (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)') },
   ];
   const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: file ? FILE_SCHEMA : ASSISTANT_SCHEMA, messages,
-    tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool) });
+    tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool),
+    // B114: a module card rests on no record (the design reads the module again), so a failed lookup does not drop it.
+    keepIfUnread: action => action?.type === 'requirement' && action?.op === 'add' });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
   for (const action of actions.filter(action => action.op === 'update')) {
@@ -609,7 +697,8 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     const status = action.fields.status && ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', paid: 'Paid', unpaid: 'Unpaid' }[action.fields.status] || action.fields.status);
     action.summary = clip(`${label}${project ? ` (${project.name})` : ''}: ${status ? `set status to ${status}` : action.summary}`, 200);
   }
-  const content = humanDates((out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.', data.today);
+  const known = knownText(actions.skipped);
+  const content = humanDates([(out.actions || []).length && !actions.length && !known ? nothingMade(out.actions) : clip(out.message, 3000) || (known ? '' : 'Review the suggested next step.'), known].filter(Boolean).join('\n\n'), data.today);
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile).map(d => d && d.text ? { ...d, text: humanDates(d.text, data.today) } : d);
@@ -713,13 +802,14 @@ async function autoAddMade(pilotId, messages, seed) {
   for (const m of messages) {
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
-    const per = {}, rows = {}, notes = []; let failed = 0, why = '';
+    const per = {}, rows = {}, notes = [], known = []; let failed = 0, why = '';
     const actions = [];
     for (const [i, a] of m.actions.entries()) {
       if (a.type !== 'made' || a.op !== 'add' || a.state !== 'new') { actions.push(a); continue; }
       try {
         await startFreshIfNeeded(pilotId, String(a.list || '').split('.')[0]);
-        const { entity, data } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        const { entity, data, twin, twinTitle } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        if (twin) { known.push({ why: 'exists', plural: entity.plural, title: twinTitle }); continue; }
         const record = await store.wsCreate(pilotId, { type: 'made', ...data });
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
         actions.push({ ...a, state: 'done', result: record, auto: true });
@@ -731,7 +821,7 @@ async function autoAddMade(pilotId, messages, seed) {
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
     const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}${rows[l] ? ` (${rows[l]} ${rows[l] === 1 ? 'row' : 'rows'})` : ''}.`).join(' ');
-    const summary = [said, ...notes, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
+    const summary = [said, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
     out.push({ ...m, actions, content: [summary, m.content].filter(Boolean).join('\n\n'), ...(said && { added: per }) });
   }
   return out;
@@ -895,10 +985,11 @@ async function chatFor(id, asked, page) {
 /* The chat a Rodo request went to (B70), for the page; nothing for a request made before chats. */
 const chatOf = job => (job?.request && job.request.chat !== undefined ? { chat: job.request.chat } : {});
 async function chatsView(id) {
-  const [chats, legacy] = await Promise.all([store.assistantChats(id), store.chatMessages(id, '', 1)]);
+  const [chats, legacy] = await Promise.all([store.assistantChats(id), store.chatMessages(id, '')]);
   const list = chats.map(c => ({ id: c.id, title: c.title || 'New chat', at: c.created_at, ...(c.page?.label && { page: c.page.label }) }));
-  // Messages from before chats existed read as one earlier chat.
-  return legacy.length ? [...list, { id: '', title: 'Earlier chat', at: null }] : list;
+  // Messages from before chats existed read as one earlier chat, once the owner wrote in it: Rodo's first welcome
+  // alone is no chat to list (it opens as a new chat), so a new workspace's Recents start empty (24 Dec 2026).
+  return legacy.some(m => m.role === 'user') ? [...list, { id: '', title: 'Earlier chat', at: null }] : list;
 }
 
 export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
@@ -1054,8 +1145,9 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   // Load the stored suggestion, never client-supplied record fields. The store
   // commits its record and saved state together; a lost response is safe to retry.
   app.post('/api/assistant/action', needPilot, wrap(async (req, res) => {
-    const body = req.body || {}, { key, index, action } = body;
-    if (Object.keys(body).some(k => !['key', 'index', 'action'].includes(k)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
+    // tz: the browser's time zone, for a report card sent by itself (SPEC 7a).
+    const body = req.body || {}, { key, index, action, tz } = body;
+    if (Object.keys(body).some(k => !['key', 'index', 'action', 'tz'].includes(k)) || (tz !== undefined && !validZone(tz)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
     const message = await store.getAssistantMessage(req.pilot.id, key), suggestion = message?.actions?.[index];
     if (message?.role !== 'assistant' || !suggestion) fail(404, 'That suggestion was not found.');
     try {
@@ -1064,12 +1156,22 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         if (message.team_note && (await store.teamNote(req.pilot.id, message.team_note.id))?.status !== 'added') await store.updateTeamNote(req.pilot.id, message.team_note.id, { status: 'dismissed' });
         return res.json(dismissed);
       }
+      if (suggestion.type === 'report') {
+        // SPEC 7a: a report card, checked again against the lists as they are now, saved once.
+        if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'report', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
+        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
+        const data = reportFromSuggestion(await store.wsList(req.pilot.id), suggestion, { tz: tz || (await store.wsProfile(req.pilot.id))?.watchTimeZone || null });
+        const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'report', data });
+        if (data.send && !result.existing) await store.setMadeRunIndex(req.pilot.id, true);
+        return res.json({ record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
+      }
       if (suggestion.type === 'made') {
         // A record for a list made for this business: new linked names first, then the record, once (a second tap
         // finds the suggestion done and returns the same record).
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
         if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
-        const { entity, data } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        const { entity, data, twin, twinTitle } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        if (twin) fail(409, `${twinTitle || 'This one'} is already in ${entity.plural}, so it wasn’t added again.`);
         const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data });
         if (!result.existing && result.record) await afterMadeAdd(req.pilot.id, entity, result.record).catch(e => console.error('copy after chat add failed', e?.message));
         return res.json({ record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });

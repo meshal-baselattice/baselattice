@@ -13,7 +13,8 @@ const store = await import('../server/store.js');
 const { designSpec, smokeTest } = await import('../server/made.js');
 const { decide } = await import('../server/policy.js');
 const runs = await import('../server/made-runs.js');
-const server = app.listen(0);
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 

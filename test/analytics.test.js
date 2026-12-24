@@ -11,7 +11,8 @@ Object.assign(process.env, {
 const { app } = await import('../server/app.js');
 const { cleanEvents, buildReport } = await import('../server/analytics.js');
 const store = await import('../server/store.js');
-const server = app.listen(0);
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 const visit = c => c.repeat(32);
