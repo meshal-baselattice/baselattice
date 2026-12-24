@@ -94,7 +94,9 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
         detail: `${project ? `${project}. ` : ''}The task is ${days} day${days === 1 ? '' : 's'} past its due date (${due}).`,
         next_step: `${owner ? `Ask ${owner} to` : 'Review the task and'} confirm progress and agree a next step.`, owner,
         link: '#tasks', evidence: [task.title, task.project, task.status, due, task.assigneeId, task.assignee] });
-    } else if (!owner || !due) {
+    } else if ((!owner || !due) && !(date(task.created_at?.slice?.(0, 10)) && dayGap(date(task.created_at.slice(0, 10)), localToday) < 3)) {
+      // A task made in the last 3 days (often by Rodo from the interview) gets time before a nudge: a new owner's
+      // first messages were six "Set a due date" reminders for tasks Rodo had just made (case 02, row 36).
       const missing = !owner && !due ? 'an owner and a due date' : !owner ? 'an owner' : 'a due date';
       add({ condition: 'task-details', record: task, level: 'warn', rank: 85, due,
         title: !owner && !due ? 'Agree an owner and due date' : !owner ? 'Agree who owns this task' : 'Set a due date for this task',

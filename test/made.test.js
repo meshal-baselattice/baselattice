@@ -856,3 +856,9 @@ test('case 02: a changed module keeps every field and column that holds saved va
   assert.ok(!f.some(x => x.key === 'empty'), 'an empty field may go');
   assert.deepEqual(f.find(x => x.key === 'items').columns.map(c => c.key), ['item', 'category'], 'a column with saved values is kept');
 });
+
+test('case 02: teammate Rodo is never given what people earn', async () => {
+  const { withoutPay } = await import('../server/team-rodo.js');
+  const fields = [{ key: 'person', label: 'Person', type: 'text' }, { key: 'rate', label: 'Day rate', type: 'money' }, { key: 'pay', label: 'Pay', type: 'money' }, { key: 'hours', label: 'Hours', type: 'number' }, { key: 'paid', label: 'Paid', type: 'yesno' }];
+  assert.deepEqual(withoutPay({ person: 'Raju', rate: 120, pay: 1240, hours: 9, paid: true }, fields), { person: 'Raju', hours: 9, paid: true });
+});

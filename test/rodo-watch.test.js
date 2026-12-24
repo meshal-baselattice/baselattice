@@ -204,3 +204,9 @@ test('stock alerts say stock updates itself when wholesale is on', () => {
   const p = [{ type: 'product', id: 's', name: 'Kite', stock: 1, reorder_at: 5, status: 'active' }];
   assert.match(find(p, 'stock-low-s', { profile: { currency: 'QAR', modules: ['wholesale'] } }).detail, /updates as you invoice/);
 });
+
+test('case 02: a task made in the last 3 days gets no "set a due date" nudge yet', () => {
+  const task = { type: 'task', id: 'fresh', title: 'Agree the handover date', status: 'todo' };
+  assert.equal(check([{ ...task, created_at: '2026-12-09T08:00:00Z' }]).alerts.filter(a => a.id === 'task-details-fresh').length, 0);
+  assert.equal(check([{ ...task, created_at: '2026-12-01T08:00:00Z' }]).alerts.filter(a => a.id === 'task-details-fresh').length, 1);
+});
