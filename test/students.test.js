@@ -1111,6 +1111,8 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const V1 = 'pm-01-reach-frequency', Q1 = QUIZZES[V1];
   const open = JSON.stringify((await s(`/api/student/videos/${V1}/quiz`)).body.quiz);
   assert.ok(open.includes(Q1.mcq[0].q) && !open.includes('"answer"') && !open.includes(Q1.written.criteria[0]) && !open.includes(Q1.trainer_answer.slice(0, 40)), 'answers, criteria and model answer stay on the server');
+  assert.ok(PM.every(v => QUIZZES[v.id].written.cover?.length === QUIZZES[v.id].written.criteria.length), 'each written task names the points it is marked on, one for each criterion');
+  assert.deepEqual(JSON.parse(open).written.cover, Q1.written.cover, 'the learner sees them with the task');
   const right = Q1.mcq.map(m => m.answer), wrong = right.map(x => (x + 1) % 4);
   const long = 'In the last 7 days the ad was shown 30,000 times to about 12,000 people, so the average frequency is 2.5. It got 600 link clicks, a CTR of 2 percent. We cannot add the Google reach to the Meta reach, because people overlap. These numbers do not show sales; next I will check the visits and orders.';
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: right, text: long })).status, 400, 'watch the video first');

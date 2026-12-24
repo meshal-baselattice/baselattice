@@ -6,9 +6,11 @@
      a day (a UTC day) until it is passed.
    - Fewer than 3 questions right cannot pass, so Rodo does not mark that written answer (no AI cost):
      the learner is told to watch the video again.
-   - The answers, the marking criteria and the model answer stay on the server. After an attempt the
-     learner sees which questions were wrong, the right answer and its explanation in Malayalam, and
-     Rodo's notes and feedback (in English and in Malayalam), never the criteria themselves.
+   - The answers, the marking criteria and the model answer stay on the server. With the written task
+     the learner sees the 5 points it is marked on (written.cover: one for each criterion, in the same
+     order, without the answers). After an attempt the learner sees which questions were wrong, the
+     right answer and its explanation in Malayalam, and Rodo's notes and feedback (in English and in
+     Malayalam) under each point, never the criteria themselves.
    - If Rodo cannot mark (the AI is down or over its limit) the written answer waits as "pending":
      the learner presses "Mark it again" (no new try), or the team marks it in the admin. The team
      can change any written mark there too (teamMarkQuiz).
@@ -76,7 +78,7 @@ export function quizView(row, vid) {
   const Q = QUIZZES[vid];
   return {
     video: vid, pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, tries_left: Math.max(0, COURSE.triesPerDay - triesToday(row)), min_words: COURSE.minWords,
-    questions: Q.mcq.map(m => ({ q: m.q, choices: m.choices })), written: { q: Q.written.q, marks: Q.written.marks },
+    questions: Q.mcq.map(m => ({ q: m.q, choices: m.choices })), written: { q: Q.written.q, marks: Q.written.marks, cover: Q.written.cover || [] },
     passed_at: row.passed_at || null, best: row.best ?? null, attempts: row.attempts.map(a => attemptView(a, Q)),
   };
 }
@@ -99,7 +101,10 @@ function markSystem(v, Q) {
 
 The written task:
 ${Q.written.q}
-
+${Q.written.cover?.length ? `
+The learner was shown these points with the task, 1 mark each, in the same order as the criteria below:
+${Q.written.cover.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+` : ''}
 Mark it against these ${n} criteria, 1 mark each:
 ${Q.written.criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}
 

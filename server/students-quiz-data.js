@@ -3,7 +3,9 @@
    Each test: 5 questions (answer = the index of the right choice; why_ml = the explanation in
    Malayalam, every term in English) and one written task with 5 criteria of 1 mark each, plus the
    trainer’s model answer. Server only: the answers, criteria and model answer never go to a learner’s
-   browser before they answer (students-quizzes.js). */
+   browser before they answer (students-quizzes.js). The written task’s cover is what the learner sees
+   with the task: the 5 points it is marked on, one for each criterion and in the same order, without
+   the answers (24 Dec 2026: a task that only said "write a note" was marked on points it never named). */
 export const QUIZZES = {
  "pm-01-reach-frequency": {
   "mcq": [
@@ -66,10 +68,17 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. A toy campaign ran on Meta for the last 7 days: 30,000 impressions, 12,000 reach and 600 link clicks. In the same 7 days, Google Ads showed reach 9,000. Write a short note to your manager (English or Malayalam, 4 to 8 sentences): what happened, in plain words, and what you will check next.",
    "marks": 5,
+   "cover": [
+    "How many times each person saw the Meta ad, on average, worked out from the numbers",
+    "How many people saw the Meta ad, and how many times it was shown",
+    "Whether the Meta and Google reach can be added together",
+    "What the 600 link clicks tell you (how many people clicked, or the CTR)",
+    "The period, what these numbers cannot show yet, and what you will check next"
+   ],
    "criteria": [
     "Gives the Meta average frequency correctly: 30,000 ÷ 12,000 = 2.5 times per person on average.",
     "Uses reach as people and impressions as times shown (about 12,000 people saw the Meta ad).",
-    "Does not add Meta and Google reach into 21,000 different people, and says why (the same person may have seen both).",
+    "Keeps the Meta and Google reach as two separate numbers and does not add them into 21,000 different people. Saying why (the same person may have seen both) is good, but not needed for this mark.",
     "Reads the clicks correctly: at most 600 different people clicked, or CTR = 600 ÷ 30,000 = 2%, with no wrong claim such as 600 buyers.",
     "Says these numbers do not show sales, names the 7-day period, and says the next check (website visits and orders)."
    ]
@@ -137,6 +146,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Last week a Halamama toy campaign had 800 link clicks and 680 landing page views. GA4 shows 640 sessions from the campaign, and there were 16 purchases. This week the session conversion rate rose to 3.75%. Write a short note to your manager (English or Malayalam, 4 to 8 sentences).",
    "marks": 5,
+   "cover": [
+    "What happened between the 800 link clicks and the 680 landing page views, and at least two possible causes to check",
+    "The purchase rate out of the link clicks",
+    "Last week’s session conversion rate",
+    "How much the session conversion rate changed this week, in percentage points and in percent",
+    "For every rate, what it is out of (link clicks, landing page views or sessions), keeping the three apart"
+   ],
    "criteria": [
     "Says that 120 link clicks did not become landing page views (800 − 680) and lists at least two causes to check, without claiming one certain cause.",
     "Gives the click-based purchase rate correctly: 16 ÷ 800 = 2% of link clicks.",
@@ -208,6 +224,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Halamama tests a craft bundle. Without the bundle: 300 orders, product revenue QAR 54,000, variable costs QAR 36,000. With the bundle: 300 orders, product revenue QAR 66,000, variable costs QAR 51,000. Product revenue is after discounts, with no tax and no delivery fee. Write a short note to your manager (English or Malayalam, 4 to 8 sentences): should the bundle stay?",
    "marks": 5,
+   "cover": [
+    "The AOV without the bundle and with it",
+    "The contribution before advertising without the bundle and with it, in total and per order",
+    "Whether the bundle should stay as it is, and why",
+    "One likely reason for the result, as something to check",
+    "Which revenue you used for your sums, and a next step"
+   ],
    "criteria": [
     "Calculates both AOVs correctly on the stated basis: QAR 180 without and QAR 220 with the bundle.",
     "Calculates contribution before advertising correctly: QAR 18,000 (QAR 60 per order) without and QAR 15,000 (QAR 50 per order) with the bundle.",
@@ -279,6 +302,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. One week: ad spend QAR 6,000, 75 orders from ads, 50 of them new customers. Net sales credited to ads QAR 18,000. COGS QAR 10,800. Delivery, payment and packing QAR 900. Write a short note to a non-technical manager (English or Malayalam, 4 to 8 sentences) explaining these numbers.",
    "marks": 5,
+   "cover": [
+    "The cost per order and the CAC for new customers, and how the two differ",
+    "The ROAS",
+    "The contribution before advertising and after advertising",
+    "What ROAS and contribution do not tell you about profit",
+    "Whether all the sales credited to ads really came from the ads, in plain words a manager can follow"
+   ],
    "criteria": [
     "Gives cost per order (QAR 80) and new-customer CAC (QAR 120) correctly and says they are not the same thing.",
     "Gives ROAS correctly: 18,000 ÷ 6,000 = 3.",
@@ -350,6 +380,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. This week Ads Manager shows 90 purchases, but the store recorded 60 orders in total. The ride-on car you advertise has 40 units in stock, sells 5 a day, and new stock takes 20 days to arrive. In the search terms report, “ride on toy repair” and “used ride on car” used QAR 300 with 0 orders. Write your plan in order (4 to 8 sentences, English or Malayalam): what you check or do first, second and so on, and one controlled test you would run.",
    "marks": 5,
+   "cover": [
+    "First: what 90 purchases against 60 store orders tells you, and what you check before any budget change",
+    "The ride-on car’s stock cover, and what it means for its ads",
+    "What you do about the two search terms that used QAR 300 with 0 orders",
+    "One controlled test, with a control group and at least 5 of the 7 test record fields from the video",
+    "How you will decide after the test, and which number you judge it by"
+   ],
    "criteria": [
     "Starts with measurement: 90 purchases cannot be more than 60 total orders, so checks for duplicate purchase events (or another tracking cause) before any budget decision.",
     "Works out stock cover: 40 ÷ 5 = 8 days, less than the 20 days new stock needs, so does not push more ad spend on the ride-on car (or lowers it) until stock is safe.",
@@ -421,6 +458,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Three categories, with cost per order from ads about QAR 25 for each. Learning toys: contribution per order QAR 35 before ads, stock cover 45 days, replenishment 10 days, returns low. Trampolines: contribution per order QAR 120, stock cover 5 days, replenishment 40 days, delivered and installed. Clearance plush toys: contribution per order QAR 6, stock cover 120 days. This week the learning-toys campaign had the same impressions, frequency went from 2 to 6, CTR fell from 1.4% to 0.7%, and all later steps did not change. Write a short plan for your manager (4 to 8 sentences, English or Malayalam): which category you investigate first and why, what you do with the other two, what the funnel shows, and one test with a spending boundary and a decision rule.",
    "marks": 5,
+   "cover": [
+    "The contribution after ads for each of the three categories",
+    "Which category you investigate first, and why",
+    "What you do with the other two categories, and why",
+    "What the funnel shows: the first step that changed, the likely cause and the fix",
+    "One test with a spending boundary and a decision rule agreed before it starts"
+   ],
    "criteria": [
     "Works out contribution after ads correctly: learning toys 35 − 25 = QAR 10, trampolines 120 − 25 = QAR 95, clearance plush toys 6 − 25 = −QAR 19.",
     "Chooses learning toys first, because contribution after ads is positive and stock cover (45 days) is longer than replenishment (10 days).",
@@ -492,6 +536,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Your manager forwards a competitor ad: “Creative kits from QAR 49!”. You check on 24 December. The same 4M Tea Set Painting Kit costs QR 75 at Halamama (free delivery from QR 100, delivery today, returns within 14 days) and QAR 70 at Shop C (delivery QAR 15 below QAR 120, delivery in 3 days, returns within 7 days). The customer buys the tea set and a mini plate painting kit: QR 35 at Halamama, QAR 32 at Shop C. Write a short note to your manager (4 to 8 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "Whether the “from QAR 49” ad is a fair comparison, and what you compare instead",
+    "The total cost of the same basket at Halamama and at Shop C, with delivery",
+    "At least two other points from the competitor checklist, besides price",
+    "What the competitor’s ad cannot tell you, and whether to copy their discount",
+    "Where and when you checked, and your recommendation or next step"
+   ],
    "criteria": [
     "Compares the exact same product and basket, not the “from QAR 49” headline, which is a different, cheaper kit.",
     "Works out the basket totals correctly: Halamama 75 + 35 = QR 110 with free delivery; Shop C 70 + 32 + 15 = QAR 117.",
@@ -563,6 +614,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. This week: spend QAR 6,000, attributed orders 80, attributed product revenue QAR 19,200. Contribution before advertising = 35% of product revenue. Creative kits: contribution before ads QAR 45 per order, stock cover 50 days, replenishment 14 days. Ride-on toys: contribution before ads QAR 90 per order, stock cover 5 days, replenishment 30 days. Write the results, next action and decision part of this week's report (6 to 10 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "The cost per order and the ROAS",
+    "The contribution before and after advertising, what it leaves out, and which number is an assumption",
+    "Which category comes first, which you hold back, and why",
+    "One measurable next action, with a spending boundary and a stop rule",
+    "An owner, a review date, at least one uncertainty, and a clear decision you ask for"
+   ],
    "criteria": [
     "Works out cost per order = 6,000 ÷ 80 = QAR 75 and ROAS = 19,200 ÷ 6,000 = 3.2.",
     "Works out contribution before advertising = 35% × 19,200 = QAR 6,720 and after advertising = 6,720 − 6,000 = QAR 720, and says it is before fixed overheads (not final profit) and that 35% is an assumption.",
@@ -634,6 +692,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. You have finished your first week at a toy shop. You found: (a) the ad platform counts 90 purchases, but the store has 60 orders; (b) the manager wants a weekly report with contribution after advertising, but finance has not given you a contribution percentage; (c) ride-on toy ads are running with only 4 days of stock cover, and replenishment takes 30 days; (d) nobody reviews the search terms. Write a follow-up note to your manager (6 to 10 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "What you heard, what you can give now, and what has to wait for data",
+    "The data or access you need and from whom, with your own login and only the access you need",
+    "The weak points in order of impact and effort, each with a solution, an owner and a date",
+    "A team tone: facts, not blame, an offer to help, and a request to correct you if you misunderstood",
+    "A clear next step"
+   ],
    "criteria": [
     "Says what you heard, what you can give now (for example a weekly report with spend, orders, cost per order and ROAS) and what stays pending until the data arrives (contribution after advertising).",
     "Asks for specific data or access from the right people: the contribution % from finance, a weekly stock list from operations, a purchase event check with the web team; with your own login and only the access you need.",
@@ -705,6 +770,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. On Thursday at 17:00 your manager writes: “How did the toys offer do? I need it for the meeting with the owner.” You cannot open the store reports yet. Write your reply to the manager, sent the same day (5 to 8 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "The request in your own words, and the decision behind it (or a question about it)",
+    "The period and the numbers you will use, and where they come from",
+    "The format, and when you will send it so it is ready for the meeting",
+    "Your blocker: what you need and from whom, and what you can give meanwhile",
+    "At least one useful question, in a calm team tone, with no guessed numbers"
+   ],
    "criteria": [
     "Restates the request and names the decision behind it, or asks for it (for example: whether to extend the offer or stop it).",
     "Agrees the period and the numbers, with where they come from: for example net sales and orders of the toys in the offer, during the offer against the weeks before, from the store’s orders report, and the ad spend from the ad platforms.",

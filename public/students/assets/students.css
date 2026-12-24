@@ -631,6 +631,8 @@ body.viewing #logout{display:none}
 .quiz-c input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--wine)}
 .quiz-w label{font-weight:600;font-size:15px;line-height:1.45}
 .quiz-w textarea{min-height:150px}
+.quiz-cover{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.quiz-cover ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:14.5px;line-height:1.45}
 .quiz-old{margin-top:10px;font-size:13.5px;color:var(--mute)}
 .quiz-old summary{cursor:pointer}
 .quiz-old ul{margin:6px 0 0;padding-left:18px}

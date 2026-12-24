@@ -1210,7 +1210,7 @@
       paintQuiz();
     }
     const quizResult = (a, q) => {
-      const w = a.written, pend = w.status === 'pending', skip = w.status === 'skipped';
+      const w = a.written, pend = w.status === 'pending', skip = w.status === 'skipped', cover = q.written.cover || [];
       const title = a.passed ? 'Passed' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${q.pass}`;
       const marks = w.status === 'marked' ? `${w.marks} of ${q.written.marks}` : skip ? 'not marked' : 'waiting';
       const qs = a.mcq.map((m, i) => {
@@ -1218,7 +1218,7 @@
         return m.right ? `<li class="ok-i">${head}</li>` : `<li class="no-i">${head}<span class="ans">Your answer: ${esc(Q.choices[m.chosen])}</span><span class="ans"><b>The right answer:</b> ${esc(Q.choices[m.answer])}</span>${m.why_ml ? `<span class="quiz-ml" lang="ml">${esc(m.why_ml)}</span>` : ''}</li>`;
       }).join('');
       const written = w.status === 'marked' ? `${w.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${w.marks} of ${q.written.marks}.</b>${w.team_note ? ` ${esc(w.team_note)}` : ''}</p>` : ''}
-          ${w.notes.length ? `${w.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${w.notes.map(x => `<li class="${x.met ? 'ok-i' : 'no-i'}">${esc(x.note)}</li>`).join('')}</ul>` : ''}
+          ${w.notes.length ? `${w.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${w.notes.map((x, i) => `<li class="${x.met ? 'ok-i' : 'no-i'}">${cover[i] ? `<b>${esc(cover[i])}</b><br>` : ''}${esc(x.note)}</li>`).join('')}</ul>` : ''}
           ${w.feedback ? `<p class="quiz-fb">${esc(w.feedback)}</p>` : ''}${w.feedback_ml ? `<p class="quiz-ml" lang="ml">${esc(w.feedback_ml)}</p>` : ''}`
         : skip ? `<p class="note">Rodo did not mark the written answer this time: with fewer than 3 questions right, ${q.pass} of ${q.total} is not possible. Watch the video again, then try again.</p>`
           : '<p class="note">Rodo could not mark your written answer yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
@@ -1230,12 +1230,13 @@
       };
     };
     const quizFormHtml = q => {
-      const d = drafts[v.id] || {};
+      const d = drafts[v.id] || {}, cover = q.written.cover || [];
       return `<form class="quiz-form" id="quiz-form" novalidate>
         ${q.questions.map((x, i) => `<fieldset class="quiz-q"><legend><span class="quiz-n">${i + 1}</span>${esc(x.q)}</legend>
           ${x.choices.map((c, k) => `<label class="quiz-c"><input type="radio" name="q${i}" value="${k}"${d.answers?.[i] === k ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')}</fieldset>`).join('')}
         <div class="field quiz-w"><label for="quiz-text"><span class="quiz-n">${q.questions.length + 1}</span>${esc(q.written.q)} <span class="sub">(${q.written.marks} marks)</span></label>
-          <textarea id="quiz-text" name="text" rows="6" maxlength="4000" placeholder="Write in English, Malayalam or both. Use the English terms from the video.">${esc(d.text || '')}</textarea>
+          ${cover.length ? `<div class="quiz-cover" id="quiz-cover"><span class="sub">Cover these points, 1 mark each:</span><ol>${cover.map(c => `<li>${esc(c)}</li>`).join('')}</ol></div>` : ''}
+          <textarea id="quiz-text" name="text" rows="6" maxlength="4000"${cover.length ? ' aria-describedby="quiz-cover"' : ''} placeholder="Write in English, Malayalam or both. Use the English terms from the video.">${esc(d.text || '')}</textarea>
           ${micRow('quiz-text')}<span class="sub" id="quiz-count"></span></div>
         <p class="sub">${q.tries_left} of ${q.tries_per_day} tries left today. Rodo marks the written answer; it takes a few seconds.</p>
         <p class="err" id="quiz-err" hidden></p>
