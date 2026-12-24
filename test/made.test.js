@@ -599,6 +599,32 @@ test('a price comes from the chosen product and the total is worked out by the s
   assert.equal(got[2].formula, undefined, 'unknown fields are refused');
 });
 
+test('period, due, document and tiles come from Rodo as JSON text, and from older designs as objects (24 Dec 2026)', async () => {
+  const { designSpec } = await import('../server/made.js');
+  const f = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', ...extra });
+  const ent = extra => ({ key: 'sub', base: 'record', role: 'main', name: 'Subscription', plural: 'Subscriptions', intro: '', empty: '', add: '', title: 'name',
+    fields: JSON.stringify([f('name', 'Name', 'text', { required: true }), f('start', 'Start', 'date'), f('end', 'End', 'date'), f('amount', 'Amount', 'money'), f('paid', 'Paid', 'yesno')]),
+    contact: '[]', copy_to: '', open: '', lock: '', steps: '', alerts: '', ...extra });
+  const one = extra => designSpec({ intro: '', modules: [{ key: 'subs', name: 'Subscriptions', purpose: 'x', icon: 'box', why: '', level_hint: 1, needs: [], books: '[]', rules: '[]', moves: '[]', roles: [], reports: '[]', entities: [ent(extra)] }] }).modules[0].entities[0];
+  const asText = one({
+    period: JSON.stringify({ on: true, start: 'start', end: 'end', soon_days: 10, active: 'Active', soon: 'Ending soon', ended: 'Ended' }),
+    due: JSON.stringify({ on: true, field: 'end', done: 'paid', label: 'Overdue' }),
+    document: JSON.stringify({ on: true, name: 'Receipt', template: '# Receipt\n\n{{name}}: {{amount}}', color: '' }),
+    tiles: JSON.stringify([{ label: 'Unpaid', kind: 'sum', field: 'amount', where_field: 'paid', where_op: 'is', where_value: 'no' }]),
+  });
+  assert.deepEqual(asText.period, { start: 'start', end: 'end', soon_days: 10, active: 'Active', soon: 'Ending soon', ended: 'Ended' });
+  assert.deepEqual(asText.due, { field: 'end', done: 'paid', label: 'Overdue' });
+  assert.equal(asText.document.name, 'Receipt'); assert.match(asText.document.template, /\{\{amount\}\}/);
+  assert.deepEqual(asText.tiles, [{ label: 'Unpaid', kind: 'sum', field: 'amount', where_field: 'paid', where_value: 'no' }]);
+  const asObjects = one({ period: { on: true, start: 'start', end: 'end', soon_days: 10, active: 'Active', soon: 'Ending soon', ended: 'Ended' }, due: { on: false, field: '', done: '', label: '' }, document: { on: false, name: '', template: '', color: '' }, tiles: [] });
+  assert.deepEqual(asObjects.period, asText.period, 'older designs and the mock still read');
+  assert.equal(asObjects.due, null); assert.equal(asObjects.document, null);
+  const off = one({ period: '', due: '', document: '', tiles: '[]' });
+  assert.deepEqual([off.period, off.due, off.document, off.tiles], [null, null, null, []]);
+  assert.equal(one({ period: '{"on": "false", "start": "start", "end": "end"}' }).period, null, 'a written "false" is off');
+  assert.equal(one({ period: '{not json' }).period, null, 'text that is not JSON is off');
+});
+
 test('the design format stays small enough for the AI service to compile', async () => {
   // Nested field and column objects inside every entity made the live AI refuse the format (400 "The compiled
   // grammar is too large", Dec 2026). Fields and columns now travel as JSON text; keep the rest this small.
@@ -607,9 +633,16 @@ test('the design format stays small enough for the AI service to compile', async
   const walk = (s, d) => { if (!s || typeof s !== 'object') return; depth = Math.max(depth, d); if (s.type === 'object') objects++; if (s.enum) enums += s.enum.length;
     for (const v of Object.values(s.properties || {})) walk(v, d + 1); if (s.items) walk(s.items, d + 1); };
   walk(DESIGN_SCHEMA, 0);
+  // 24 Dec 2026: at 9 objects and 64 properties, adding reports made the live AI refuse it again, although these
+  // checks passed. Period, due, document and tiles went to JSON text; keep well under where it broke, and check a new
+  // property against the live AI before shipping it.
+  let props = 0;
+  const count = s => { if (!s || typeof s !== 'object') return; props += Object.keys(s.properties || {}).length; for (const v of Object.values(s.properties || {})) count(v); if (s.items) count(s.items); };
+  count(DESIGN_SCHEMA);
   assert.ok(depth <= 7, `design format is ${depth} levels deep (at most 7)`);
-  assert.ok(objects <= 9, `design format has ${objects} objects (at most 9)`);
-  assert.ok(enums <= 20, `design format has ${enums} fixed choices (at most 20)`);
+  assert.ok(objects <= 5, `design format has ${objects} objects (at most 5)`);
+  assert.ok(enums <= 15, `design format has ${enums} fixed choices (at most 15)`);
+  assert.ok(props <= 50, `design format has ${props} properties (at most 50)`);
   const { designSpec } = await import('../server/made.js');
   const cols = '[{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","formula":""},{"key":"price","label":"Price","type":"money","options":[],"ref":"","fill_from":"","formula":""},{"key":"amount","label":"Amount","type":"money","options":[],"ref":"","fill_from":"","formula":"qty * price"}]';
   const f = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: false, options: [], ref: '', help: '', number_format: '', number_reset: 'never', fill_from: '', formula: '', columns: '', ...extra });
