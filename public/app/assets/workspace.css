@@ -1506,6 +1506,11 @@ a.ws-card:hover, a.ws-tile:hover, button.ws-card:hover { transform: translateY(-
 .ws .tr-send { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #141416; border: 1px solid transparent;
   background: linear-gradient(180deg, #fff, rgba(244,244,247,.9)) padding-box, linear-gradient(180deg, #fff, rgba(0,0,0,.1)) border-box; box-shadow: inset 0 1px 0 #fff, 0 6px 16px -8px rgba(0,0,0,.3); }
 .ws .tr-send:disabled { opacity: .5; }
+/* Dark look (24 Dec 2026, Hanan): the box was white glass with the theme's white words, so typing could not be seen. */
+.ws[data-theme="dark"] .tr-compose { background: rgba(38,38,42,.88); border-color: rgba(255,255,255,.12); box-shadow: 0 10px 30px -12px rgba(0,0,0,.7), 0 0 0 .5px rgba(255,255,255,.06); }
+.ws[data-theme="dark"] .tr-compose textarea { color: var(--ink); caret-color: var(--ink); }
+.ws[data-theme="dark"] .tr-compose textarea::placeholder { color: var(--mute); }
+.ws[data-theme="dark"] .tr-me p, .ws[data-theme="dark"] .tr-menu button:hover, .ws[data-theme="dark"] .tr-menu button[aria-current] { background: rgba(255,255,255,.08); }
 @media (max-width: 899px) { .ws .tr { min-height: calc(100dvh - 190px); } .ws .tr-compose { bottom: calc(86px + env(safe-area-inset-bottom)); } }
 
 /* "Rodo" reads as plain text inside the app, in the same font as the words around it (23 Dec). */

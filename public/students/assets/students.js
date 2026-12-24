@@ -837,7 +837,9 @@
     }
     throw new Error('This picture is too large. Try a smaller screenshot.');
   }
-  const shotUrl = (id, n) => `/api/student/logs/${encodeURIComponent(id)}/shots/${n}`;
+  /* The time a shot was added is in its link: a removed shot's number is used again, and the browser keeps
+     pictures for a day, so without it a new screenshot showed as the old one (Hanan, 24 Dec 2026). */
+  const shotUrl = (id, n, at) => `/api/student/logs/${encodeURIComponent(id)}/shots/${n}${at ? `?v=${encodeURIComponent(at)}` : ''}`;
   function showPending() {
     const box = $('shot-prev'); if (!box) return;
     box.innerHTML = pendingShots.map((u, i) => `<span class="shot"><img src="${u}" alt="Screenshot ${i + 1}"><button type="button" class="shot-rm" data-pend-rm="${i}" aria-label="Remove screenshot ${i + 1}">×</button></span>`).join('');
@@ -859,7 +861,7 @@
       <span class="sub">${esc(fmtDate(e.date))}${e.spoken ? ' · spoken' : ''}</span>
       <dl>${rest.filter(fd => f[fd.key]).map(fd => `<dt>${esc(fd.label)}</dt><dd>${fd.key === 'link' ? link(f[fd.key]) : esc(val(fd, f[fd.key]))}</dd>`).join('')}
       ${e.english ? `<dt>In English</dt><dd><b>${esc(e.english.title)}</b>\n${esc(e.english.detail)}</dd>` : ''}</dl>
-      ${L.kind === 'suggestion' ? '' : `<div class="shots">${(e.shots || []).map(x => `<span class="shot"><a href="${shotUrl(e.id, x.n)}" target="_blank" rel="noopener"><img src="${shotUrl(e.id, x.n)}" alt="Screenshot ${x.n}" loading="lazy"></a><button type="button" class="shot-rm" data-shot-rm="${esc(e.id)}:${x.n}" aria-label="Remove screenshot ${x.n}">×</button></span>`).join('')}
+      ${L.kind === 'suggestion' ? '' : `<div class="shots">${(e.shots || []).map(x => `<span class="shot"><a href="${shotUrl(e.id, x.n, x.at)}" target="_blank" rel="noopener"><img src="${shotUrl(e.id, x.n, x.at)}" alt="Screenshot ${x.n}" loading="lazy"></a><button type="button" class="shot-rm" data-shot-rm="${esc(e.id)}:${x.n}" aria-label="Remove screenshot ${x.n}">×</button></span>`).join('')}
         ${(e.shots || []).length < SHOTS_MAX ? `<label class="linkbtn shot-more"><input type="file" accept="image/*" data-shot-add="${esc(e.id)}" hidden>Add screenshot</label>` : ''}</div>`}
       ${e.admin_note ? `<p class="note admin-note"><b>From the team:</b> ${nl(e.admin_note)}</p>` : ''}</article>`;
   }
