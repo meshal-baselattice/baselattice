@@ -558,7 +558,7 @@ export const unlockSession = id => kv.update('SESSION', id, { remove: ['busy_unt
 /* Before a call: add its worst-case cost to today's, this month's and the session's spend,
    but only if none of them would go over its limit. All three change together or not at all,
    so parallel calls on different servers can never overspend. */
-export async function reserveSpend({ worst, sessionId, onboarding = false, limits }) {
+export async function reserveSpend({ worst, sessionId, onboarding = false, workspaceId = null, limits }) {
   const r = { worst, day: `D#${day()}`, month: `M#${month()}`, sessionId };
   const list = [
     { pk: 'SPEND', sk: r.month, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.monthlyUsd - worst }] },
@@ -571,12 +571,18 @@ export async function reserveSpend({ worst, sessionId, onboarding = false, limit
     list.push({ pk: 'SPEND', sk: r.onboardingDay, add: { usd: worst }, cond: [{ attr: 'usd', missingOrLte: limits.onboardingDailyUsd - worst }] });
     codes.push('onboarding_day');
   }
+  // One workspace's Rodo per day (UTC), so a busy workspace can't use up everyone's budget.
+  if (workspaceId && Number.isFinite(limits.workspaceDailyUsd)) {
+    r.workspaceDay = `WD#${workspaceId}#${day()}`;
+    list.push({ pk: 'SPEND', sk: r.workspaceDay, add: { usd: worst }, set: { ttl: ttlIn(40 * 86400) }, cond: [{ attr: 'usd', missingOrLte: limits.workspaceDailyUsd - worst }] });
+    codes.push('workspace');
+  }
   if (sessionId) { list.push({ pk: 'SESSION', sk: sessionId, add: { spent_usd: worst }, cond: [{ exists: true }, { attr: 'spent_usd', missingOrLte: limits.sessionUsd - worst }] }); codes.push('onboarding'); }
   try { await kv.transact(list); }
   catch (e) {
     if (!(e instanceof ConditionFailed)) throw e;
     const code = codes[e.index] || 'onboarding';
-    throw new LimitError(code, { monthly: 'Monthly AI budget reached.', daily: 'Daily AI budget reached.', onboarding_day: 'Today’s onboarding AI budget reached.' }[code] || 'This onboarding has reached its AI budget.');
+    throw new LimitError(code, { monthly: 'Monthly AI budget reached.', daily: 'Daily AI budget reached.', onboarding_day: 'Today’s onboarding AI budget reached.', workspace: 'This workspace has reached today’s AI budget.' }[code] || 'This onboarding has reached its AI budget.');
   }
   return r;
 }
@@ -584,6 +590,12 @@ export async function reserveSpend({ worst, sessionId, onboarding = false, limit
 /* What onboarding conversations cost today (UTC), all together: the daily onboarding limit and the admin read it. */
 export async function onboardingSpend(d = day()) {
   const it = await kv.get('SPEND', `OD#${d}`, { consistent: true });
+  return { day: d, usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0 };
+}
+
+/* What one workspace's Rodo spent today (UTC): its daily budget is held against it. */
+export async function workspaceSpend(id, d = day()) {
+  const it = await kv.get('SPEND', `WD#${id}#${d}`, { consistent: true });
   return { day: d, usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0 };
 }
 
@@ -606,6 +618,7 @@ export async function logCall(row, reservation) {
     kv.update('SPEND', 'ALL', { add: { usd: row.cost_usd, ...counts } }),
     // Onboarding spend per day, kept whether or not the daily onboarding limit holds chats.
     row.onboarding && kv.update('SPEND', reservation?.onboardingDay || `OD#${dayKey.slice(2)}`, { add: { usd: reservation?.onboardingDay ? fix : row.cost_usd, ...counts } }),
+    reservation?.workspaceDay && kv.update('SPEND', reservation.workspaceDay, { add: { usd: fix, ...counts } }),
     row.session_id && kv.transact([
       { pk: `S#${row.session_id}`, sk: `C#${sk}`, set: item },
       { pk: 'SESSION', sk: row.session_id, add: { ...sessionCost, calls: 1, tin: row.input_tokens + row.cache_write_tokens + row.cache_read_tokens, tout: row.output_tokens }, cond: [{ exists: true }, { attr: 'deleting', ne: true }] },
@@ -1005,6 +1018,7 @@ export async function wsFileParts(id, fid, n) {
   for (let i = 0; i < n; i++) out += (await kv.get(`S#${id}`, `W#FPART#${fid}#${String(i).padStart(3, '0')}`, { consistent: true }))?.data || '';
   return out;
 }
+export async function wsFilePartsDrop(id, fid, n) { for (let i = 0; i < n; i++) await kv.del(`S#${id}`, `W#FPART#${fid}#${String(i).padStart(3, '0')}`); }
 export const wsFileGet = async (id, fid) => { const it = await kv.get(`S#${id}`, `W#FILE#${fid}`, { consistent: true }); return it && strip(it); };
 export const wsFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
 export async function putIncident(id, inc) {
