@@ -1114,8 +1114,52 @@
     if (ta) { ta.value = ''; grow(ta); ta.closest('form')?.classList.remove('has-text'); }
     // A question from another page starts a new chat, and Rodo is told which page and module it came from.
     const hash = location.hash.slice(1), title = api?.app?.querySelector('#ws-title')?.textContent?.trim() || '';
+    // On a module page a typed question is answered over the page, so the owner keeps their place (case 02, row 50).
+    if (/^made\?m=/.test(hash) && text && !file && st.enabled && st.messages !== null && !(st.credits?.left <= 0) && !pending()) {
+      const rec = api?.app?.querySelector('#mf-form-h')?.textContent?.trim() || '';
+      askOver(text, { route: hash.slice(0, 120), label: (rec ? `${title} · ${rec}` : title).slice(0, 120), module: title.slice(0, 120) });
+      return;
+    }
     if (!/^rodo\b/.test(hash)) { st.nextChat = { page: { route: hash.slice(0, 120), label: title.slice(0, 120), ...(/^made\?m=/.test(hash) && { module: title.slice(0, 120) }) } }; st.messages = []; st.local = []; st.thread = true; st.from = 0; st.showAll = true; }
     st.sendOnDock = text; location.hash = '#rodo';
+  }
+  /* The answer sheet over a module page: the question, Rodo's answer, and "Open in chat" for follow-ups or anything
+     to review. The chat is saved like any other, and a question about one record shows in its story. */
+  async function askOver(text, page) {
+    document.querySelector('.rz-over')?.remove();
+    const box = document.createElement('div');
+    box.className = 'rz-over'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', `${NAME}’s answer`);
+    const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const draw = (answer, { busy = false, review = false, error = '' } = {}) => {
+      box.innerHTML = `<div class="rz-over-scrim" data-over-close></div><section class="rz-over-sheet">
+        <button type="button" class="rz-over-x" data-over-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <h2 class="rz-over-h">${esc(NAME)}</h2>
+        <p class="rz-over-q">${esc(text)}</p>
+        <div class="rz-over-a" aria-live="polite">${busy ? `<p class="rz-over-wait"><span class="rz-over-dot" aria-hidden="true"></span>${NAME} is looking at your records…</p>` : error ? `<p class="mf-err">${esc(error)}</p>` : `<p>${esc(answer).replace(/\n/g, '<br>')}</p>`}</div>
+        ${review ? `<p class="rz-over-note">${NAME} has something for you to review in the chat.</p>` : ''}
+        <div class="rz-over-acts">${busy ? '' : `<button type="button" class="ws-btn${review ? ' primary' : ''}" data-over-chat>${error ? 'Try in the chat' : 'Open in chat'}</button><button type="button" class="ws-btn ghost" data-over-close>Close</button>`}</div></section>`;
+      box.querySelectorAll('[data-over-close]').forEach(b => b.addEventListener('click', close));
+      box.querySelector('[data-over-chat]')?.addEventListener('click', () => { close(); if (error) { st.nextChat = { page }; st.messages = []; st.local = []; st.thread = true; st.from = 0; st.showAll = true; st.sendOnDock = text; } location.hash = '#rodo'; });
+    };
+    document.addEventListener('keydown', onKey);
+    (api?.app || document.body).appendChild(box); draw('', { busy: true });
+    const epoch = sessionEpoch, activeApi = api;
+    st.sending = true;
+    try {
+      let r = await activeApi.call('/api/assistant', { text, now: nowLocal(), chat: 'new', page });
+      if (r.chat != null) st.chat = r.chat;
+      if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
+      if (epoch !== sessionEpoch) return;
+      st.messages = r.messages; st.credits = r.credits; st.local = []; st.thread = true; st.from = 0; st.showAll = true; st.nextChat = null;
+      if (r.chat != null) st.chat = r.chat; if (r.chats) st.chats = r.chats;
+      window.BLMade?.refresh?.();
+      const last = [...(r.messages || [])].reverse().find(m => m.role !== 'user') || {};
+      const review = (last.actions || []).some(a => a.state === 'new') || (last.drafts || []).length > 0 || (last.choices || []).length > 0 || Boolean(last.import || last.insight);
+      if (box.isConnected) draw(last.content || '', { review });
+    } catch (e) {
+      if (box.isConnected && !e.quiet) draw('', { error: e.message || 'Rodo couldn’t answer just now.' });
+    } finally { st.sending = false; st.jobId = null; }
   }
   const bar = text => {
     const ta = api?.app?.querySelector('#ws-bar-text'); if (!ta) { if (text) draft(text); toRodo(); return; }

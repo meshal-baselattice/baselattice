@@ -49,3 +49,19 @@
    said (case 02, row 38). */
 .ws .ws-ai-choices { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; }
 .ws .ws-ai-choice { max-width: 100%; min-height: 40px; border: 1px solid transparent; background: var(--wglass-fill, var(--panel)) padding-box, var(--wglass-edge, var(--rc-line)) border-box; box-shadow: var(--wglass-shadow, 0 1px 3px rgba(0,0,0,.08)); color: var(--ink); font-size: 14.5px; }
+
+/* Rodo's answer over a module page (case 02, row 50): a sheet from the bottom on phones, a panel on the right on computers. */
+.rz-over { position: fixed; inset: 0; z-index: 80; }
+.rz-over-scrim { position: absolute; inset: 0; background: rgba(0,0,0,.28); }
+.rz-over-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 82vh; overflow: auto; padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--panel, #fff); color: var(--ink); box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
+@media (min-width: 900px) { .rz-over-sheet { left: auto; top: 12px; right: 12px; bottom: 12px; width: 480px; max-height: none; border-radius: 22px; } }
+.rz-over-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--ink); cursor: pointer; }
+.rz-over-h { margin: 2px 44px 16px 0; font-size: 17px; font-weight: 600; }
+.rz-over-q { width: fit-content; max-width: 85%; margin: 0 0 14px auto; padding: 10px 14px; border-radius: 16px; background: var(--panel2); font-size: 15px; overflow-wrap: anywhere; }
+.rz-over-a { font-size: 15.5px; line-height: 1.55; }
+.rz-over-a p { margin: 0; }
+.rz-over-wait { display: flex; align-items: center; gap: 10px; color: var(--mute); }
+.rz-over-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent, #7a1f3d); animation: rz-over-pulse 1.1s ease-in-out infinite; }
+@keyframes rz-over-pulse { 50% { opacity: .3; transform: scale(.7); } }
+.rz-over-note { margin: 14px 0 0; color: var(--mute); font-size: 14px; }
+.rz-over-acts { display: flex; gap: 10px; margin-top: 18px; }
