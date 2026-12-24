@@ -561,9 +561,10 @@ async function mockReply(text, records, file, executeTool) {
       const by = t.match(/\bby (\w+)/i)?.[1]?.toLowerCase(), groups = e.fields.filter(f => ['ref', 'select'].includes(f.type));
       const money = e.fields.find(f => f.type === 'money'), date = e.fields.find(f => f.type === 'date');
       const group = groups.find(f => by && f.label.toLowerCase().includes(by)) || groups.find(f => f.type === 'ref') || groups[0];
-      const how = ['day', 'month'].includes(every) ? every : 'week';
+      const how = ['day', 'month'].includes(every) ? every : 'week', sales = /\bsales\b/i.test(t);
+      const cancelled = e.fields.find(f => f.type === 'select' && (f.options || []).some(o => /^cancel/i.test(o)));
       const send = { every: how, ...(how === 'week' && { day: every === 'week' ? 'monday' : every }), ...(how === 'month' && { day: 1 }), hour: 9 };
-      actions.push({ op: 'add', type: 'report', list: '', id: '', summary: '', lines_json: '', fields_json: JSON.stringify({ name: `${/\bsales\b/i.test(t) ? 'Sales' : e.plural} by ${group ? group.label.toLowerCase() : 'month'}`, source: `${m.key}.${e.key}`, rows: '', measures: [{ kind: 'sum', field: money.key, label: money.label }, { kind: 'count', field: '', label: e.plural }], group_by: group?.key || '', date_field: date?.key || '', range: how === 'month' ? 'last_month' : how === 'day' ? 'yesterday' : 'last_week', filters: [], chart: 'bar', send }) });
+      actions.push({ op: 'add', type: 'report', list: '', id: '', summary: '', lines_json: '', fields_json: JSON.stringify({ name: `${sales ? 'Sales' : e.plural} by ${group ? group.label.toLowerCase() : 'month'}`, source: `${m.key}.${e.key}`, rows: '', measures: [{ kind: 'sum', field: money.key, label: sales ? 'Sales' : money.label }, { kind: 'count', field: '', label: e.plural }], group_by: group?.key || '', date_field: date?.key || '', range: how === 'month' ? 'last_month' : how === 'day' ? 'yesterday' : 'last_week', filters: cancelled ? [{ field: cancelled.key, op: 'is_not', value: cancelled.options.find(o => /^cancel/i.test(o)) }] : [], chart: 'bar', send }) });
       return { message: '(Test mode) Here is the figure now. Tap Add and it’s on your Reports page, and I’ll post it here each time.', actions };
     }
   }

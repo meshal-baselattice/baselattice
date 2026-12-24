@@ -11,7 +11,10 @@
     send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
-  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request' };
+  const TYPE_LABEL = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder', requirement: 'Add to your setup', change_request: 'Change request', report: 'Report' };
+  /* SPEC 7a: the browser's time zone, for a report card sent by itself; and a time as people say it. */
+  const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
+  const atWords = at => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(at || '')); if (!m) return String(at || ''); const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return `${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getUTCFullYear() !== new Date().getFullYear() && { year: 'numeric' }), timeZone: 'UTC' }).replace(',', '')}, ${Number(m[4])}:${m[5]}`; };
   /* Suggestions for a ready-made list that is off: the records save either way; one tap shows the list. */
   const TYPE_MODULE = { customer: 'sales', sales_order: 'sales', receipt: 'sales', supplier: 'purchasing', purchase_order: 'purchasing', product: 'catalog', contract: 'contracts' };
   const offModules = m => { const on = api?.profile?.()?.modules || []; return [...new Set((m.actions || []).map(a => TYPE_MODULE[a.type]).filter(x => x && api?.switchLabel?.[x] && !on.includes(x)))]; };
@@ -362,6 +365,7 @@
         ${list.length ? `<ul class="ws-ai-alerts">${list.map(([a, i]) => `<li class="lvl-${a.level === 'bad' ? 'bad' : 'warn'}" data-alert-id="${esc(a.id)}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI review' : a.level === 'bad' ? 'Act now' : 'To review'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
           ${a.owner ? `<p class="ws-small">Responsible: ${esc(a.owner)}</p>` : ''}${sourcesHtml(a.sources, { closePanel: true })}
+          ${a.reminder && filter === 'open' ? `<div class="ws-ai-row"><button type="button" class="ws-btn ghost small" data-ai="reminder-done" data-k="${esc(a.reminder.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.reminder.id}:done` ? 'Saving…' : 'Done'}</button>${a.reminder.repeat ? `<button type="button" class="ws-link" data-ai="reminder-stop" data-k="${esc(a.reminder.id)}" ${pending() ? 'disabled' : ''}>Stop repeating</button>` : ''}</div>` : ''}
           <div class="ws-ai-row">${safeHref(a.link) ? `<a class="ws-btn ghost small" href="${esc(safeHref(a.link))}" data-ai="go">Open records</a>` : ''}${a.managed && a.proposalAvailable && filter === 'open' ? `<button type="button" class="ws-btn primary small" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}" ${pending() ? 'disabled' : ''}>Review with ${NAME}</button></div>
           ${a.managed ? `<div class="ws-ai-row">${filter === 'open' ? `<button type="button" class="ws-link" data-ai="attention-snooze" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Snooze for a day</button><button type="button" class="ws-link" data-ai="attention-dismiss" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Dismiss</button>` : `<button type="button" class="ws-link" data-ai="attention-reopen" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Bring back</button>`}</div>` : ''}
           ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</li>`).join('')}</ul>`
@@ -692,7 +696,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Send to the team' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Sent to the team. It’s in Modules, under Requests for the team. Rodo will tell you in the chat when they answer.' : 'Sent to the team. It’s in Setup & requests. Rodo will tell you in the chat when they answer.') : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Send to the team' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Sent to the team. It’s in Modules, under Requests for the team. Rodo will tell you in the chat when they answer.' : 'Sent to the team. It’s in Setup & requests. Rodo will tell you in the chat when they answer.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -942,6 +946,20 @@
     }
   }
 
+  /* SPEC 7a: Done on a due reminder closes it, or moves a repeating one on to its next time; Stop repeating closes it. */
+  async function reminderDone(id, stop = false) {
+    if (pending()) return;
+    const activeApi = api;
+    st.pendingAttention = `${id}:done`; paint();
+    try {
+      const r = await activeApi.call(`/api/ws/r/reminder/${encodeURIComponent(id)}`, { status: 'done', ...(stop && { repeat: '' }) });
+      if (r.record) activeApi.saved?.(r.record);
+      activeApi.toast(r.record?.status === 'open' ? `Done. Next time: ${atWords(r.record.at)}.` : 'Done.');
+      await loadAlerts();
+    } catch (error) { if (!error.quiet) activeApi.toast(error.message); }
+    finally { st.pendingAttention = null; paint(); }
+  }
+
   async function attentionAction(id, action) {
     if (pending()) return;
     const alert = st.alerts.find(a => a.managed && a.id === id);
@@ -1002,10 +1020,12 @@
     paint();
     let saved = false;
     try {
-      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss' });
+      // A report sent by itself goes out at the hour the owner means, where they are (SPEC 7a).
+      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }) });
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.
         if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast('Saved.'); } }
+        else if (a.type === 'report') { window.BLReports?.refresh?.(); if (!bulk) api.toast('Saved. It’s on your Reports page.'); }
         else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');
         window.blLog?.('assistant_action_saved', { l: a.type });
@@ -1059,6 +1079,7 @@
     else if (k === 'all') { st.showAll = true; paint(); }
     else if (k === 'ask-ai') { const l = st.local[+t.dataset.i]; if (l?.ask) send(`${l.ask} Please give me your advice, based on my workspace.`); }
     else if (k === 'later') { const a = st.alerts[+t.dataset.i]; if (a?.managed) attentionAction(a.id, 'snooze'); else if (a) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); try { localStorage.setItem(laterKey(a), String(d.getTime())); } catch { /* fine */ } api.toast('Hidden until tomorrow morning on this browser.'); paintBadge(); paint(); } }
+    else if (k === 'reminder-done' || k === 'reminder-stop') reminderDone(t.dataset.k, k === 'reminder-stop');
     else if (k.startsWith('attention-')) attentionAction(t.dataset.k, k.slice(10));
     else if (k === 'alert-filter') { st.alertFilter = t.dataset.k; paint(); }
     else if (k === 'refresh-alerts') loadAlerts();

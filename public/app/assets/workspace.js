@@ -29,6 +29,7 @@
     contract: { draft: 'Draft', active: 'Active', ended: 'Ended' },
     side: { customer: 'With a customer', supplier: 'With a supplier' },
     reminder: { open: 'Open', done: 'Done' },
+    repeat: { '': 'Does not repeat', day: 'Every day', week: 'Every week', month: 'Every month' },
   };
   const NAMES = { member: 'person', project: 'project', task: 'task', invoice: 'invoice', bill: 'bill', entry: 'income or cost', risk: 'risk', customer: 'customer', supplier: 'supplier', sales_order: 'sales order', purchase_order: 'purchase order', receipt: 'payment received', product: 'product', contract: 'contract', reminder: 'reminder', category: 'category', price_list: 'price tier', requirement: 'setup item', change_request: 'change request' };
   // [key, label, kind, required, options, hint]
@@ -46,7 +47,7 @@
     receipt: [['customer', 'Received from', 'customer', 1], ['amount', 'Amount', 'money', 1], ['date', 'Date received', 'date', 1], ['method', 'How it was paid', 'select', 0, L.method], ['invoice_number', 'For invoice number', 'text', 0, null, 'Reference only. Update the invoice status separately once it is fully paid.'], ['project', 'Project', 'project'], ['notes', 'Note', 'text']],
     product: [['name', 'Product name', 'text', 1], ['price', 'Selling price', 'money'], ['cost', 'What it costs you', 'money'], ['stock', 'Recorded stock', 'number'], ['reorder_at', 'Reorder when stock is at', 'number'], ['unit', 'Unit', 'text', 0, null, 'For example piece, box, kg.'], ['sku', 'SKU or code', 'text'], ['status', 'Status', 'select', 0, L.product], ['notes', 'Notes', 'area']],
     contract: [['title', 'Contract', 'text', 1], ['party', 'With', 'party', 1, null, 'The customer or supplier.'], ['side', 'Type', 'select', 0, L.side], ['value', 'Contract value', 'money'], ['start', 'Starts', 'date'], ['end', 'Ends', 'date'], ['renew_by', 'Decide on renewal by', 'date'], ['payment_terms', 'Payment terms', 'text'], ['status', 'Status', 'select', 0, L.contract], ['notes', 'Notes', 'area']],
-    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
+    reminder: [['title', 'Remind me to', 'text', 1], ['at', 'When', 'datetime', 1], ['repeat', 'Repeats', 'select', 0, L.repeat, 'Done moves a repeating reminder on to its next time.'], ['status', 'Status', 'select', 0, L.reminder], ['notes', 'Notes', 'area']],
     category: [['name', 'Category name', 'text', 1, null, 'For example Plush toys, Puzzles, Outdoor.'], ['notes', 'Notes', 'area']],
     price_list: [['name', 'Tier name', 'text', 1, null, 'For example Key accounts, Retail shops.'], ['discount', 'Discount off trade price (%)', 'number', 0, null, 'Use 0 for the plain trade price.'], ['notes', 'Notes', 'area']],
     risk: [['title', 'Risk', 'text', 1], ['watch_for', 'Early sign to watch for', 'area'], ['act_when', 'Act when', 'text'], ['next_step', 'Next step', 'area'], ['owner', 'Responsible person', 'person'], ['likelihood', 'Likelihood', 'select', 0, LV], ['impact', 'Impact', 'select', 0, LV], ['status', 'Status', 'select', 0, L.risk], ['last_seen', 'Last occurrence', 'date'], ['notes', 'Notes', 'area']],
@@ -97,6 +98,8 @@
     ['now', 'Now', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2'],
     ['dashboard', 'Dashboard', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
     ['modules', 'Modules', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+    // SPEC 7a (B106, B108): a new workspace's reports on Rodo's modules, after Modules (sideOn); older workspaces keep theirs under Modules.
+    ['reports', 'Reports', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2'],
   ];
   // ERP-style module launcher: every list is reachable by hand, without Rodo.
   const MODULE_GROUPS = [
@@ -116,11 +119,13 @@
   /* The old plan's pages (the plan, its measures and responsibilities, Decisions & Plan B, Risks) are not part of a
      new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to Now. */
   const PLAN_PAGES = new Set(['plan', 'decisions', 'risks']);
-  /* B108: the old built-in lists, money pages and Reports read only the old built-in records, so in a new workspace
-     "#reports" said "Nothing to show" beside a module with an issued invoice. Opened by their address, they go to
-     Modules. Setup, Delivery & data and the interview stay reachable: links still lead there (Set up its data). */
-  const OLD_PAGES = new Set([...CORE_HIDDEN].filter(k => !PLAN_PAGES.has(k) && !['setup', 'delivery', 'interview'].includes(k)));
+  /* B108: the old built-in lists and money pages read only the old built-in records. Opened by their address in a new
+     workspace, they go to Modules. Setup, Delivery & data and the interview stay reachable: links still lead there
+     (Set up its data). Reports opens the reports of Rodo's modules there (reports.js, SPEC 7a). */
+  const OLD_PAGES = new Set([...CORE_HIDDEN].filter(k => !PLAN_PAGES.has(k) && !['setup', 'delivery', 'interview', 'reports'].includes(k)));
   const builtInOn = k => coreOnly() ? !CORE_HIDDEN.has(k) : !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
+  // The menu: Reports is a place of its own only in a new workspace (SPEC 7a).
+  const sideOn = k => (k === 'reports' ? coreOnly() : builtInOn(k));
   /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
      way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
   const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -143,9 +148,10 @@
   const STAFF_LABEL = { sales: 'Sales', store: 'Store', accounts: 'Accounts' };
   const staff = () => S?.staff || null;
   // made: Rodo's modules, open to every role (staff.js MADE); the server trims them to the ones in use.
-  const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (STAFF_PAGES[staff().role] || []).includes(page);
+  // reports: in a new workspace every role reads the reports of the modules it uses (staff.js REPORTS; SPEC 7a).
+  const staffMay = page => !staff() || ['rodo', 'now', 'modules', 'account', 'search', 'made'].includes(page) || (page === 'reports' && coreOnly()) || (STAFF_PAGES[staff().role] || []).includes(page);
   const TABS = [...SIDE.map(([key, label]) => [key, label]), ['settings', 'Settings']];
-  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
+  const groupOf = r => r === 'account' ? 'account' : ['now', 'home', 'interview'].includes(r) ? 'now' : r === 'rodo' ? 'rodo' : r === 'dashboard' ? 'dashboard' : r === 'settings' ? 'settings' : r === 'reports' && coreOnly() ? 'reports' : (r === 'modules' || r === 'made' || MODULE_KEYS.has(r)) ? 'modules' : 'settings';
   const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
   const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const navList = () => { const on = new Set(S?.profile?.modules || []); return NAV_ALL.filter(n => coreOnly() ? !CORE_HIDDEN.has(n[0]) : !n[3] || on.has(n[3])); };
@@ -325,7 +331,7 @@
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
       <aside class="ws-side" aria-label="Workspace menu">
         <div class="ws-brand">${brandMark(p)}<div><strong>${esc(p.companyName)}</strong><small>Workspace</small></div></div>
-        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules') : SIDE.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>${k === 'rodo' && !staff() ? '<div class="ws-side-chats" id="ws-side-chats"></div>' : ''}`).join('')}</nav>
+        <nav class="ws-nav">${(staff() ? SIDE.filter(([k]) => k === 'rodo' || k === 'modules' || (k === 'reports' && coreOnly())) : SIDE.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(d)}<span>${label}</span></a>${k === 'rodo' && !staff() ? '<div class="ws-side-chats" id="ws-side-chats"></div>' : ''}`).join('')}</nav>
         <div class="ws-side-foot"><nav class="ws-nav" aria-label="Account">${staff() ? `<a href="#account" data-nav="account">${icon(iconOf('settings'))}<span>My account</span></a>` : `<a href="#settings" data-nav="settings">${icon(iconOf('settings'))}<span>Settings</span></a>`}</nav><span class="ws-privacy">${icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z', 16)}${staff() ? `${esc(staff().name)} · ${esc(STAFF_LABEL[staff().role] || '')}` : 'Owner workspace'}</span><button type="button" class="ws-side-out" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button></div>
       </aside>
       <div class="ws-body">
@@ -336,7 +342,7 @@
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
-      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['rodo', 'Rodo'], ['modules', 'Modules'], ['account', 'Account']] : TABS.filter(([k]) => builtInOn(k) && k !== 'now')).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
+      <nav class="ws-tabs" aria-label="Main sections">${(staff() ? [['rodo', 'Rodo'], ['modules', 'Modules'], ...(coreOnly() ? [['reports', 'Reports']] : []), ['account', 'Account']] : TABS.filter(([k]) => sideOn(k) && k !== 'now')).map(([k, label]) => `<a href="#${k}" data-tab="${k}">${k === 'rodo' && window.Voice ? Voice.avatar(26, 'idle') : icon(k === 'more' ? MORE_ICON : iconOf(k), 22)}<span>${label}</span></a>`).join('')}</nav>
       <div class="ws-sheet-wrap" id="ws-sheet" hidden></div>
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
@@ -436,8 +442,10 @@
     if (Array.isArray(shared?.alerts)) {
       const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
         const refs = alert.sources || [];
-        const record = refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
-        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+        // A new workspace has no Reminders page: a due reminder opens Messages, where Done is (SPEC 7a).
+        const viaMessages = coreOnly() && !!alert.reminder;
+        const record = viaMessages ? null : refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
+        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: viaMessages ? '' : safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
       });
       items.total = shared.counts?.open ?? items.length;
       items.shared = true;
@@ -1045,9 +1053,12 @@
   const insightsApi = () => ({ S, call, draw, money, cur: curApi, toast: ctx.toast, openForm, icon, tile });
   const insightsMissing = '<p class="ws-muted">This page could not load. Reload the page.</p>';
   PAGES.dashboard = () => window.BLInsights ? BLInsights.dashboard(insightsApi()) : insightsMissing;
-  PAGES.reports = () => window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
+  // A new workspace's Reports are the reports of Rodo's modules (reports.js, SPEC 7a); an older one keeps its own.
+  const reportsApi = () => ({ call, draw, toast: m => ctx.toast(m), owner: () => !staff() });
+  PAGES.reports = () => coreOnly() ? (window.BLReports ? BLReports.page(reportsApi()) : lede('This page could not load. Reload the page.')) : window.BLInsights ? BLInsights.reports(insightsApi()) : insightsMissing;
   PAGES.expenses = () => window.BLInsights ? BLInsights.expenses(insightsApi()) : insightsMissing;
-  after.dashboard = after.reports = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+  after.dashboard = after.expenses = main => window.BLInsights?.after(main, insightsApi());
+  after.reports = main => (coreOnly() ? window.BLReports?.after(main, reportsApi()) : window.BLInsights?.after(main, insightsApi()));
 
   PAGES.decisions = () => stratTabs() + (window.BLDecisions ? BLDecisions.page(decisionApi()) : '<p class="ws-muted">Decisions could not load. Reload the page.</p>');
   after.decisions = main => window.BLDecisions?.after(main, decisionApi());
@@ -1907,7 +1918,7 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     window.BLAssistant?.reset();
     window.BLBrief?.reset();
     window.BLInterview?.reset();
-    window.BLMade?.reset(); window.BLDelivery?.reset();
+    window.BLMade?.reset(); window.BLDelivery?.reset(); window.BLReports?.reset();
     memoryState.epoch++; memoryState.items = null; memoryState.loading = false; memoryState.error = ''; memoryState.query = '';
     captureDraft = ''; captureOperationId = null;
     try {
