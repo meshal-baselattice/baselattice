@@ -444,6 +444,48 @@ ${signoff}` });
 }
 export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStudentInvite(rest) });
 
+/* The free course (24 Dec 2026, Paid marketing): the only email a course learner gets before they
+   start. No dates, letter or tasks: the single-use link opens the portal, they choose a password
+   and press play on video 1. */
+export function renderStudentCourseInvite({ name, link, expiresAt, course, videos = 9, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const until = expiryLabel(expiresAt);
+  const title = first ? `Your free course is ready, ${first}` : 'Your free course is ready';
+  const intro = `You are invited to a free course from BaseLattice: ${course}. It is ${videos} short videos, explained in Malayalam with every business term in English.`;
+  const how = `After each video there is a short test: 5 questions and one written answer, which Rodo, our AI teammate, marks. 8 out of 10 passes and opens the next video. Pass all ${videos} and you get a certificate.`;
+  const steps = ['Open the link on your phone or computer.', 'Choose a password.', 'Press play on video 1. Watch at your own pace, as often as you like.'];
+  const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
+  const free = 'The course is free. It is not an internship, and there is nothing to pay.';
+  const text = `${hi}
+
+${intro}
+
+${how}
+
+To start:
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Open the course: ${link}
+${linkNote} Keep it private.
+
+${free}
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Free course', preheader: `${videos} videos, a short test after each, and a certificate at the end.`, body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+<p class="tx" style="${P}">${esc(how).replace('Rodo', rodo)}</p>
+<p class="tx" style="${P};margin-bottom:8px">${strong('To start:')}</p>
+<ol class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+${btn(link, 'Open the course', '8px 0 18px')}
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(linkNote)} Keep it private.</p>
+<p class="tx" style="${P}">${esc(free)}</p>
+${signoff}` });
+  return { subject: first ? `${first}, your free course is ready: ${course.split(' · ')[0]}` : `Your free course is ready: ${course.split(' · ')[0]}`, text, html };
+}
+export const sendStudentCourseInvite = ({ to, ...rest }) => send({ to, ...renderStudentCourseInvite(rest) });
+
 /* A student forgot their password (or the team sent a reset): a one-use link to choose a new one. */
 export function renderStudentReset({ name, link, expiresAt, site = SITE() }) {
   const first = firstName(name);
@@ -645,6 +687,38 @@ ${signoff}` });
   return { subject: `Congratulations${first ? `, ${first}` : ''}: your BaseLattice internship certificate`, text, html };
 }
 export const sendStudentCompletion = ({ to, ...rest }) => send({ to, ...renderStudentCompletion(rest) });
+
+/* The free course is passed (every test): the certificate link, sent by itself with the last pass. */
+export function renderStudentCourseDone({ name, course, videos, average, total = 10, no, certificate, portal, site = SITE() }) {
+  const first = firstName(name);
+  const hi = first ? `Hi ${first},` : 'Hi there,';
+  const title = first ? `Congratulations, ${first}!` : 'Congratulations!';
+  const intro = `You passed all ${videos} tests of the free course ${course}, with an average score of ${average} out of ${total}.`;
+  const check = `The certificate number is ${no}. Anyone can check it at ${site}/students?verify=${no}.`;
+  const text = `${hi}
+
+${intro}
+
+Your course certificate: ${certificate}
+
+${check}
+
+You can watch the videos again any time in the portal: ${portal}
+
+Well done.
+
+The BaseLattice team${textFooter(site)}`;
+  const html = wrap({ site, title, eyebrow: 'Course complete', preheader: 'Your course certificate is ready.', body: `
+<p class="tx" style="${P}">${esc(hi)}</p>
+<p class="tx" style="${P}">${esc(intro)}</p>
+${btn(certificate, 'View your certificate', '8px 0 12px')}
+<p class="mu" style="${P};font-size:12.5px;color:${MUTE}">It opens on any device. Print it or save it as a PDF for your records. ${esc(check)}</p>
+<p class="tx" style="${P}">You can watch the videos again any time in <a href="${esc(portal)}" class="lnk" style="color:${ACCENT};font-weight:600">the portal</a>.</p>
+<p class="tx" style="${P}">Well done.</p>
+${signoff}` });
+  return { subject: `Congratulations${first ? `, ${first}` : ''}: your course certificate`, text, html };
+}
+export const sendStudentCourseDone = ({ to, ...rest }) => send({ to, ...renderStudentCourseDone(rest) });
 
 /* A stipend payment: what was paid, when and how, and the private link to the receipt. */
 export function renderStudentReceipt({ name, amount, paid_on, method, reference, no, link, portal, site = SITE() }) {
