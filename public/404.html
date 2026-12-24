@@ -16,12 +16,13 @@
     .nf{min-height:calc(100svh - 64px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 20px 64px;gap:0}
     .nf .rodo{display:block;width:140px;aspect-ratio:1;margin:0 0 20px}
     .nf h1{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.08;letter-spacing:-.03em}
-    .nf p{max-width:34ch;margin:14px auto 28px;color:#a9a9a9;font-size:16px;line-height:1.5}
+    .nf p{max-width:34ch;margin:14px auto 28px;color:#5f5f5f;font-size:16px;line-height:1.5}
     .nf .row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
-    .nf .row a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;font-weight:500;text-decoration:none}
-    .nf .home{background:#f2f2f2;color:#050505}
-    .nf .more{border:1px solid #333;color:#e6e6e6}
-    .nf .row a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+    /* The site's own buttons on today's white site (B83): the white glass one with dark text, and the site's .btn. */
+    .nf .row a{display:inline-flex;align-items:center;justify-content:center;min-height:50px;text-decoration:none}
+    .nf .home{padding:0 22px;border:1px solid #e2ded8;border-radius:10px;background:linear-gradient(180deg,#fff,#f7f6f4);color:#181818;font-size:15px;font-weight:500;box-shadow:inset 0 1px 0 #fff,0 10px 28px rgba(0,0,0,.09),0 2px 6px rgba(0,0,0,.05)}
+    .nf .home:hover{background:#fff;border-color:#d5d0c8}
+    .nf .row a:focus-visible{outline:2px solid #181818;outline-offset:3px}
   </style>
   <script src="/assets/magic-round.js" defer></script>
 </head>
@@ -35,7 +36,7 @@
   <span class="rodo magic-round" aria-hidden="true"></span>
   <h1>We can't find that page.</h1>
   <p>The link may be old or mistyped. Rodo is still here: start from the homepage or request free access.</p>
-  <div class="row"><a class="home" href="/">Go to the homepage</a><a class="more" href="/start">Request free access</a></div>
+  <div class="row"><a class="home" href="/">Go to the homepage</a><a class="btn" href="/start">Request free access</a></div>
 </main>
 </body>
 </html>
