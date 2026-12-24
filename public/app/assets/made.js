@@ -264,7 +264,9 @@
   const sameAsk = (a, b) => String(a || '').replace(/\s+/g, ' ').trim().slice(0, 590) === String(b || '').replace(/\s+/g, ' ').trim().slice(0, 590);
   let building = '', buildErr = null, paintTicker = null;
   function askedFor(change) {
-    const t = String(change || '').replace(/^Build what I just agreed:\s*/i, '').replace(/\s+/g, ' ').trim();
+    let t = String(change || '').replace(/^Build what I just agreed:\s*/i, '').replace(/\s+/g, ' ').trim();
+    // The next module of a whole design made in parts (server nextInQueue): "…of this business: <name>: <what>".
+    const next = t.match(/^Make the next module of this business:\s*([^:]+):/i); if (next) t = next[1].trim();
     const changing = /^change\b/i.test(t);
     let name = changing ? t.replace(/^change\s+/i, '').split(':')[0] : t.replace(/^(?:please\s+)?(?:make|create|build|add|set up)\s+(?:me\s+)?(?:an?\s+|the\s+)?/i, '').replace(/\s+(?:module|list|tracker)s?$/i, '');
     name = name.replace(/[.!]+$/, '').trim();
@@ -1494,7 +1496,9 @@
     const isNew = editing === 'new';
     if (!calc && !isNew) return;
     let timer = null, seq = 0;
-    const hint = (el, f, v) => { if (el && el.tagName === 'INPUT' && !['date', 'checkbox', 'hidden', 'file'].includes(el.type)) el.placeholder = v == null || v === '' ? '' : show(f, v, null); };
+    // A copied value reads as filled in (ink, not grey), so the client name taken from the project doesn't look empty
+    // (case 02, rows 76, 102); it is saved as it shows unless the owner types their own.
+    const hint = (el, f, v) => { if (el && el.tagName === 'INPUT' && !['date', 'checkbox', 'hidden', 'file'].includes(el.type)) { el.placeholder = v == null || v === '' ? '' : show(f, v, null); el.classList.toggle('mf-copied', Boolean(el.placeholder)); } };
     const paintOut = (out, trs) => {
       for (const f of en.fields) {
         if (!Object.hasOwn(out, f.key)) continue;

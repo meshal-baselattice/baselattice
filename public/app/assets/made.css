@@ -552,3 +552,6 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* Available or not, from the stock the server works out: a green dot, or a grey one. */
 .mf-avail { flex: none; width: 8px; height: 8px; margin: 0 8px; border-radius: 50%; background: #b9b9b9; box-shadow: 0 0 0 4px rgba(128,128,128,.18); }
 .mf-avail.on { background: #3f8f4a; box-shadow: 0 0 0 4px rgba(63,143,74,.28); }
+
+/* A value copied from the linked record (fill_from) shows as filled in, not as a grey hint. */
+.mf input.mf-copied::placeholder, .mf-form input.mf-copied::placeholder { color: var(--ink, #121212); opacity: 1; }
