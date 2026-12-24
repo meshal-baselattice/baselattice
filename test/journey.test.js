@@ -15,7 +15,8 @@ const { app } = await import('../server/app.js');
 const store = await import('../server/store.js');
 const { creditPeriod } = await import('../server/assistant.js');
 const { setJourneyStage, journeyOf } = await import('../server/journey.js');
-const server = app.listen(0);
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 
