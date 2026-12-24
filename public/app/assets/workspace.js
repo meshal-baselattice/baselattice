@@ -1363,8 +1363,22 @@
     const built = groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('');
     // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
     return journeyBanner() + (find ? `<div class="ws-tools ws-mod-find">${listSearch('modules', 'Find a module')}</div>` : '') +
-      made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : ''));
+      made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : '')) + (q ? '' : requestsHere());
   };
+  /* Requests for the team (Hanan, 23 Dec 2026): what Rodo cannot make himself (a WhatsApp link, a connection to
+     another system) he sends to the team as a change request. New workspaces have no Setup page, so the owner's
+     requests and the team's answers are listed at the bottom of Modules. Older workspaces keep Setup & requests. */
+  const REQ_KIND = { limit: 'Usage limit', help: 'Question for the team' };
+  function requestsHere() {
+    if (staff() || !coreOnly()) return '';
+    const crs = S.journey?.changeRequests || [];
+    if (!crs.length) return '';
+    return `<section class="ws-mod-group ws-mod-reqs" id="requests"><p class="ws-mod-h">Requests for the team</p>
+      <p class="ws-small">What Rodo can’t make himself goes to the team. Their answer shows here, and Rodo tells you in the chat.</p>
+      <ul class="ws-req-list">${crs.map(c => { const [l, tone] = CR_STATUS[c.status] || [c.status, '']; return `<li><div><strong>${esc(c.title)}</strong><small>${esc([REQ_KIND[c.kind] || 'Feature', c.created_at && `Sent ${fmtDate(String(c.created_at).slice(0, 10))}`, c.estimate && `Estimate: ${c.estimate}`, c.credit_impact && `Credits: ${c.credit_impact}`].filter(Boolean).join(' · '))}</small></div>${chip(l, tone)}</li>`; }).join('')}</ul></section>`;
+  }
+  // "See it in Modules" in Rodo's chat opens #modules?requests and lands on the list.
+  after.modules = main => { if (/[?&]requests\b/.test(location.hash)) setTimeout(() => main.querySelector('#requests')?.scrollIntoView({ block: 'start' }), 0); };
   PAGES.categories = () => {
     const prods = all('product');
     const names = [...new Set([...all('category').map(c => c.name), ...prods.map(p => p.category)].filter(Boolean))];
