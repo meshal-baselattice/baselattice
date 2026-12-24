@@ -30,7 +30,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 
-  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, editFor = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
+  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, editFor = null, copyFrom = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
 
   const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
   const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
@@ -559,7 +559,7 @@
         return `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
       };
       // A new record that started with every item of a list (rows_from) says so once.
-      const from = f.rows_from && editing === 'new' && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
+      const from = f.rows_from && editing === 'new' && !copyFrom && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
       el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
     }
     else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
@@ -632,7 +632,7 @@
     const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
     return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
       ${rec && !rec.locked ? contactRow(rec, e) : ''}${lockNote(e, rec)}
-      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null })).join('')}</div>
+      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, (rec ? rec.values : editing === 'new' ? copyFrom : null)?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null })).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
       <p class="mf-short" data-mf-short role="status" hidden></p>
       ${errOnly()}
@@ -658,7 +658,7 @@
       <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(f.label)}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
       ${(rec.books || []).map(bookView).join('')}
       ${errOnly()}
-      <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button>
+      <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button><button type="button" class="ws-btn ghost" data-mf-copy="${esc(rec.id)}" title="A new ${esc(e.name.toLowerCase())} with the same details, dated today">Make a copy</button>
         ${!teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></div>`;
   }
   function recordPage(m, e) {
@@ -743,7 +743,7 @@
   /* Closing the record panel also takes its &r= out of the address (a link from a chat or a story opens a record that
      way); otherwise the next draw would open it again. */
   const closeSheet = () => {
-    editing = null; editFor = null; story = null;
+    editing = null; editFor = null; copyFrom = null; story = null;
     const p = query();
     if (!p.has('r')) return;
     if (pagePushed && document.querySelector('.mf-recpage')) { pagePushed = false; leaving = location.hash; history.back(); return; }
@@ -1296,6 +1296,7 @@
       const open = () => {
         err = '';
         const en = modOf(query().get('m'))?.spec?.entities?.find(x => x.key === query().get('e')) || modOf(query().get('m'))?.spec?.entities?.[0];
+        copyFrom = null;
         if (openAs(en) === 'page') return toRecord('new');
         editing = 'new'; A.draw(); focusFirst(main);
       };
@@ -1311,6 +1312,22 @@
     if (imp?.pending && imp.app === query().get('m')) { const f = imp.pending; delete imp.pending; importRead(f); }
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
+    // "Make a copy": a new record with this one's details, so today's day sheet starts from yesterday's (case 02, row 88).
+    // Worked-out figures, numbers, photos and documents are not copied; a past date becomes today.
+    on('[data-mf-copy]', ev => {
+      const rec = byId(ev.currentTarget.dataset.mfCopy), en = rec && entityOfRec(rec);
+      if (!rec || !en) return;
+      const vals = {};
+      for (const f of en.fields) {
+        const v = rec.values?.[f.key];
+        if (v == null || v === '' || f.formula || f.book || f.rollup || f.number_format || ['image', 'file'].includes(f.type)) continue;
+        if (f.type === 'lines') { vals[f.key] = (Array.isArray(v) ? v : []).map(row => Object.fromEntries((f.columns || []).filter(c => !c.formula && row?.[c.key] != null).map(c => [c.key, row[c.key]]))); continue; }
+        vals[f.key] = f.type === 'date' && String(v) < today() ? today() : v;
+      }
+      copyFrom = vals; editFor = null; err = '';
+      if (openAs(en) === 'page') return toRecord('new');
+      editing = 'new'; A.draw(); focusFirst(main);
+    });
     on('[data-mf-editrec]', e => { editFor = e.currentTarget.dataset.mfEditrec; A.draw(); focusFirst(main); });
     on('[data-mf-read]', () => { if (dirtyFor && dirtyFor === editing && !confirm('Discard your unsaved changes?')) return; editFor = null; dirtyFor = null; err = ''; A.draw(); });
     on('[data-mf-edit]', e => {
@@ -1555,7 +1572,7 @@
         // B92: taking stock below zero is asked first; the server says what is short.
         try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
         upsert(out.record); if (out.copy) upsert(out.copy);
-        dirtyFor = null; editFor = null;
+        dirtyFor = null; editFor = null; copyFrom = null;
         if (openAs(en) === 'page') {
           const p2 = query();
           if (!rec) { p2.set('r', out.record.id); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p2}`); }
