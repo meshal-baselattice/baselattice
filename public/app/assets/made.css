@@ -717,3 +717,14 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-wait-t { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
 .mf-wait-t span { display: block; width: 70%; height: 13px; border-radius: 7px; background: var(--panel2); }
 .mf-wait-t span + span { width: 40%; height: 10px; }
+
+/* Long forms: the rest folds under "More details"; a field's help shows while you are in it (case 02, row 60). */
+.mf-more-fields { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.mf-more-fields > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; color: var(--ink); padding: 6px 0; }
+.mf-more-fields > summary::-webkit-details-marker { display: none; }
+.mf-more-fields > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
+.mf-more-fields[open] > summary::before { transform: rotate(45deg); }
+.mf-more-fields > summary span { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--panel2); color: var(--mute); font-size: 12px; font-weight: 600; text-align: center; }
+.mf-more-fields > .mf-fields { margin-top: 10px; }
+.mf-form .mf-field:not(.mf-field-lines) > small[id$="-h"] { display: none; }
+.mf-form .mf-field:not(.mf-field-lines):focus-within > small[id$="-h"] { display: block; }
