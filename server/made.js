@@ -239,10 +239,10 @@ function lockedChange(entity, before, after) {
    [{ entity, field, from, to }], field being a choice field or "<lines key>.<choice column>". Only a move to one of the
    new choices is kept. A value with no move stays on its records and shows as "no longer a choice" until someone
    changes it: nothing is emptied. */
-export function cleanMoves(raw, entities) {
+export function cleanMoves(raw, entities, alias = k => k) {
   const out = [];
   for (const mv of jsonList(raw).slice(0, 60)) {
-    const e = entities.find(x => x.key === keyOf(mv?.entity));
+    const e = entities.find(x => x.key === alias(keyOf(mv?.entity)));
     const [fk, ck] = String(mv?.field ?? '').split('.').map(k => keyOf(k));
     const f = e?.fields.find(x => x.key === fk);
     const target = ck ? (f?.type === 'lines' ? (f.columns || []).find(c => c.key === ck && c.type === 'select') : null) : (f?.type === 'select' ? f : null);
@@ -477,13 +477,29 @@ function staffValues(staff, records, appKey, entKey, raw, saved = null) {
 export function designSpec(raw, others = []) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.modules)) fail(400, 'That design is not valid.');
   const modules = [], seen = new Set();
+  /* A change keeps the module and the lists it changes (B102/B105, 24 Dec 2026): asked to add "Damaged" to Returns and
+     repairs (key repairs), the design came back as a new module "returns" with the same name, which then waited with
+     the team as a name clash and blocked every later change; a reminder rebuilt its list under a new key, which would
+     have hidden the saved tickets. A module named like one the owner has takes that module's key, a list named like one
+     of its lists takes that list's key, and every link, book, stock rule and value move written with the new keys is
+     read with the old ones. */
+  const rawKey = x => keyOf(x?.key || x?.name), low = x => String(x ?? '').trim().toLowerCase();
+  const modAlias = {}, entAlias = {};
+  const unalias = (a, b) => { const mk = modAlias[a] || a; return [mk, b === undefined ? undefined : entAlias[`${mk}.${b}`] || b]; };
   for (const m of raw.modules.slice(0, LIMITS.modules)) {
-    const key = keyOf(m?.key || m?.name);
+    let key = rawKey(m);
+    const named = key && !others.some(o => o.key === key) && others.find(o => low(o.name) && low(o.name) === low(clip(m?.name, 40)) && !raw.modules.some(x => rawKey(x) === o.key));
+    if (named && !seen.has(named.key)) { modAlias[key] = named.key; key = named.key; }
     if (!key || seen.has(key)) continue;
     seen.add(key);
+    const old = others.find(o => o.key === key);
     const entities = [], eSeen = new Set();
     for (const e of (Array.isArray(m.entities) ? m.entities : []).slice(0, LIMITS.entities)) {
-      const ek = keyOf(e?.key || e?.name);
+      let ek = rawKey(e);
+      if (ek && old && !old.entities.some(o => o.key === ek)) {
+        const same = old.entities.find(o => [o.name, o.plural].some(w => low(w) && [e?.name, e?.plural].some(x => low(x) === low(w))) && !(m.entities || []).some(x => rawKey(x) === o.key) && !eSeen.has(o.key));
+        if (same) { entAlias[`${key}.${ek}`] = same.key; ek = same.key; }
+      }
       if (!ek || eSeen.has(ek)) continue;
       const fields = [], fSeen = new Set();
       for (const f of jsonList(e.fields).slice(0, LIMITS.fields)) {
@@ -556,12 +572,12 @@ export function designSpec(raw, others = []) {
     if (!entities.length) continue;
     // What it needs beyond the record blocks. An id not in the registry is kept as "other" (unsupported).
     const needs = (Array.isArray(m.needs) ? m.needs : []).slice(0, 8).map(n => ({ capability: capability(n?.capability) ? n.capability : 'other', what: clip(n?.what, 160), essential: n?.essential !== false })).filter(n => n.what || n.capability !== 'other');
-    const moves = cleanMoves(m.moves, entities);
+    const moves = cleanMoves(m.moves, entities, k => unalias(key, k)[1]);
     const roles = cleanRoles(m.roles);
     modules.push({ key, name: clip(m.name, 40) || key, purpose: clip(m.purpose, 200), icon: ICONS.includes(m.icon) ? m.icon : 'box', why: clip(m.why, 240), entities, needs, ai_level: [1, 2, 3].includes(m.level_hint) ? m.level_hint : null, _books: m.books, _rules: m.rules, ...(moves.length && { moves }), ...(roles && { roles }) });
   }
   // A ref names an entity in the same module ("client") or another one ("clients.client"); a broken one becomes text.
-  const target = (mod, ref) => { const [a, b] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const m = modules.find(x => x.key === keyOf(a)) || others.find(x => x.key === keyOf(a)); const e = m?.entities.find(x => x.key === keyOf(b)); return e ? `${m.key}.${e.key}` : ''; };
+  const target = (mod, ref) => { const [ra, rb] = ref.includes('.') ? ref.split('.') : [mod.key, ref]; const [a, b] = unalias(keyOf(ra), keyOf(rb)); const m = modules.find(x => x.key === a) || others.find(x => x.key === a); const e = m?.entities.find(x => x.key === b); return e ? `${m.key}.${e.key}` : ''; };
   for (const m of modules) for (const e of m.entities) for (const f of e.fields) {
     if (f.type === 'ref') { f.ref = target(m, f.ref); if (!f.ref) f.type = 'text'; }
     for (const c of f.columns || []) if (c.type === 'ref') { c.ref = target(m, c.ref); if (!c.ref) { c.type = 'text'; delete c.fill_from; } }
@@ -584,7 +600,7 @@ export function designSpec(raw, others = []) {
     delete f._rollup;
     if (r) { f.rollup = r; delete f.formula; delete f.fill_from; delete f.fill_by; }
   }
-  cleanBooks(modules, others);
+  cleanBooks(modules, others, unalias);
   return { intro: clip(raw.intro, 300), modules, cannot: (Array.isArray(raw.cannot) ? raw.cannot : []).map(c => ({ need: clip(c?.need, 200), why: clip(c?.why, 200) })).filter(c => c.need).slice(0, 12) };
 }
 
@@ -1029,7 +1045,9 @@ export function recordValues(entity, body, { partial = false, refs = new Map(), 
   return out;
 }
 
-/* ---------- Rodo designs the modules ---------- */
+/* ---------- Rodo designs the modules ----------
+   24 Dec 2026, Time House: codes kept on lists (B02), links not text (B09), currencies (B37), walk-in customers' phone
+   (B63), what a step list shows (B66), condition beside status and stock that really moves (B103). */
 const DESIGN_SYSTEM = `You are Rodo, an expert who designs business software for small businesses. The owner has told you what they need (one request at a time, or a list agreed earlier). Design the modules their workspace needs, as data, using only the building blocks below. The workspace draws every screen from your design, so every word the owner sees comes from you: write it plainly, for this owner, in their terms.
 
 The system runs the OWNER'S OWN business, never their clients' businesses.
@@ -1078,6 +1096,12 @@ Rules:
 - title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
 - Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
 - A value that comes from a linked record (the client name and phone of the chosen project) is a fill_from from that link, never a field left to type again.
+- Codes: a list of things or people (products, places, customers, suppliers) keeps the code the owner's files and other systems use (SKU, item code, warehouse code, customer code) as its own text field named after it, beside the name, so files and chats find records by it.
+- Links, not text: a field that names something the business keeps as a list, in this design or in the modules they have (a supplier on a product, a customer on a ticket, a store on a cost), is a ref to that list, never a text box.
+- Currencies: fill_from copies a value as it is, so a cost in the supplier's currency never fills from a price kept in another currency, and a copied amount is never multiplied by a rate again. Every money field shows its currency (the code in its label, or the record's currency choice).
+- People who may not be in a list (shop customers, walk-ins): the record keeps their name and phone (or a link to the customer list when there is one). When the owner wants them told something, the list keeps the phone or email to send to. A date that decides something (a purchase date for a warranty) is a field of its own.
+- A list that moves through steps (repairs, orders, jobs) shows on each row its status, what it is about (the item or the customer) and the promised date (list true), not only its number.
+- A condition (good, damaged) is its own choice beside the status, never a status step. Stock rules move only what really moves: a return adds back to stock only when it goes back on the shelf, and an item that never came back into stock is not taken off again. When how stock should move is not clear, say so in "cannot" rather than assume.
 - more (JSON text, an array of {"name","what"}): "[]" unless the request below says to name the others there.
 - Planned against real (quoted against real cost, budget against spent, ordered against received): on lines, give each row its own difference column (real minus planned) and add that column up with sum(), instead of taking one total from the other. A row not filled in yet then counts as nothing, never as a saving or a loss.
 - Finding and reaching customers (leads, prospects, outreach): a list of leads with a stage choice whose first option is where a new lead starts (Found) and one for those who decline (Not interested), the business name, phone (help: with the country code), email, website, why they may buy and a drafted first message (long text); contact buttons for WhatsApp, call and email that use that message; copy_to into the customers list when the stage reaches the customer stage; need ai_recurring (essential false) so Rodo finds new leads every morning. Rodo never sends a message or calls by himself: say so in "cannot".
@@ -1570,8 +1594,14 @@ async function migrate(pilotId) {
 }
 
 /* Put one designed module in place: new, a new version of a module that is not live, or an update of a live one. */
-/* Two modules with the same name would confuse the owner and the navigation. */
-const clashOf = (records, spec) => { const other = modulesOf(records).find(r => r.key !== spec.key && r.status !== 'RETIRED' && r.spec.name.toLowerCase() === spec.name.toLowerCase()); return other ? `Another module is already called ${other.spec.name}.` : null; };
+/* Two modules with the same name would confuse the owner and the navigation. A copy that never went live (one waiting
+   with the team) does not stop the live module it copies from changing (B105). */
+const IN_USE = ['ACTIVE', 'DISABLED'];
+export const clashOf = (records, spec) => {
+  const live = IN_USE.includes(moduleRec(records, spec.key)?.status);
+  const other = modulesOf(records).find(r => r.key !== spec.key && r.status !== 'RETIRED' && r.spec.name.toLowerCase() === spec.name.toLowerCase() && (IN_USE.includes(r.status) || !live));
+  return other ? `Another module is already called ${other.spec.name}.` : null;
+};
 async function place(pilotId, records, spec, design, { direct = false, moves = [], differs = '' } = {}) {
   const decision = decide(spec, { smoke: smokeTest(spec, design), conflict: clashOf(records, spec) });
   // A workspace opened straight from the interview (profile.coreOnly) has no preview to approve: what
@@ -1973,6 +2003,33 @@ function stockAsk(records, specs, candidate, answer) {
    owner's own Orders list, saved only when the owner taps Add. Rodo writes values by field key; a link takes the
    linked record's name: an existing one is used, a new name is added to its list on Add (the customer Aisha). */
 const CHAT_KINDS = ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno', 'ref'];
+/* The record a list already has for these values (B02/B28): Rodo offered 20 new products whose SKUs were all in
+   Products, and he now saves what he offers at once. Things and people (products, places, customers, suppliers) are the
+   same when a code matches (SKU, code, barcode, the list's own number), in any of those fields, so a file's "WH-QZ"
+   finds the place whose code is WH-QZ; or when the name matches and no code says they differ. Events (orders, costs,
+   jobs) only by their own number: two "Shop rent" costs are two costs. */
+const CODE_LABEL = /\b(?:sku|code|barcode|bar code|ean|upc|serial|ref|reference|number|no\.?|id)\s*$/i;
+export function twinOf(records, entity, appKey, entKey, values) {
+  const things = ['party', 'item'].includes(entity.base) || ((entity.base || 'other') === 'other' && !entity.fields.some(f => f.type === 'date'));
+  const codes = [...new Set([numberField(entity), ...(things ? entity.fields.filter(f => f.type === 'text' && (f.number_format || CODE_LABEL.test(f.label.trim()) || /^(sku|code|barcode|ean|upc)$/i.test(f.key)) && !/phone|mobile|tax|vat|trn|iban|account/i.test(f.label)) : [])].filter(Boolean))];
+  const title = things ? entity.fields.find(f => f.key === entity.title && ['text', 'email'].includes(f.type)) : null;
+  const norm = v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().toLowerCase().replace(/\s+/g, ' ') : '');
+  const mine = [...new Set([...codes, title].filter(Boolean).map(f => norm(values?.[f.key])).filter(Boolean))];
+  if (!mine.length) return null;
+  return records.find(r => {
+    if (r.type !== 'made' || r.app !== appKey || r.entity !== entKey || r.deleting || r.sandbox || r.locked) return false;
+    if (codes.some(f => { const v = norm(r.values?.[f.key]); return v && mine.includes(v); })) return true;
+    return !!title && norm(r.values?.[title.key]) === norm(values?.[title.key]) && !!norm(values?.[title.key])
+      && !codes.some(f => { const a = norm(values?.[f.key]), b = norm(r.values?.[f.key]); return a && b && a !== b; });
+  }) || null;
+}
+/* The same, for a list named "module.entity" (Rodo's cards); pool is where to look (records, or this reply's own). */
+export function twinIn(records, list, values, pool = records) {
+  const [appKey, entKey] = String(list || '').split('.');
+  const entity = entityOf(rodoSpecs(records), appKey, entKey);
+  return entity ? twinOf(pool, entity, appKey, entKey, values) : null;
+}
+const twinTitle = (records, twin) => { const e = entityOf(rodoSpecs(records), twin.app, twin.entity); return clip(String(twin.values?.[e?.title] ?? ''), 80); };
 /* A record of another list named by the owner: its id, its title, or any of its text fields (a product's name or its
    code). Records of the list only; trial and deleted ones never. */
 function findNamed(records, live, ref, v) {
@@ -2059,6 +2116,8 @@ export function madeProposal(records, a, profile = {}) {
   const loose = { ...entity, fields: entity.fields.map(f => (Object.hasOwn(newRefs, f.key) ? { ...f, required: false } : f)) };
   let checked;
   try { checked = madeValues(loose, appKey, entKey, values, records, profile); } catch { return null; }
+  const twin = twinOf(records, entity, appKey, entKey, checked);
+  if (twin) return { op: 'skip', why: 'exists', list: `${appKey}.${entKey}`, plural: entity.plural, title: twinTitle(records, twin) || clip(String(checked[entity.title] ?? ''), 80), id: twin.id };
   const typed = entity.fields.filter(f => (CHAT_KINDS.includes(f.type) || (f.type === 'lines' && Object.hasOwn(values, f.key))) && !f.book && (Object.hasOwn(newRefs, f.key) || (checked[f.key] !== null && checked[f.key] !== undefined && checked[f.key] !== '')));
   if (!typed.length) return null;
   const cur = profile?.currency || 'AED', money = n => `${cur} ${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -2085,6 +2144,10 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
   if (!entity) fail(409, 'That list is not on any more. Ask Rodo again.');
   if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) fail(409, 'This list is full.');
   const values = { ...(suggestion.values || {}) };
+  // B02/B28: the list has this record already (added since the card was made, or twice in one reply): it is returned
+  // as it is, and nothing new is made for it, not even a linked name.
+  const twin = twinOf(records, entity, appKey, entKey, values);
+  if (twin) return { entity, twin, twinTitle: twinTitle(records, twin) };
   for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
     const f = entity.fields.find(x => x.key === key && x.type === 'ref');
     if (!f) continue;
@@ -2593,6 +2656,8 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
       let optional = null;
       if (role) { const h = roleLens(role, liveSpecs(records)).hidden(appKey, entKey); for (const k of h.fields) delete given[k]; for (const [lk, set] of h.columns) if (Array.isArray(given[lk])) given[lk] = given[lk].map(row => Object.fromEntries(Object.entries(row || {}).filter(([k]) => !set.has(k)))); optional = h.fields; }
       const values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
+      const twin = twinOf(records, entity, appKey, entKey, values);
+      if (twin) { out.results[out.results.length - 1] = twin.id; out.notes.push(`${twinTitle(records, twin) || 'One'} is already in ${entity.plural}, so it wasn’t added again.`); continue; }
       numberFree(entity, records, appKey, entKey, values);
       const trail = applySteps(entity, null, values, { teammate: !!by, by });
       // Stock below zero (B92): refused when the rule blocks it; else saved, and said.

@@ -334,6 +334,8 @@
     // Create a module: straight to Rodo, the message goes by itself, and Rodo asks what it should keep.
     if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
+    // B06: Try again on Modules: the same change, or the first modules from the interview; a refusal shows at once.
+    if (e.target.closest?.('[data-mf-retry]') && A && !busy) { const j = V?.job; design(j?.change ? { change: j.change } : {}).finally(() => load({ quiet: true })); }
   });
   /* brief: on Modules, only the icon, the name and how many records (23 Dec 2026: "make it minimal"). */
   function tileOf(m, brief) {
@@ -448,12 +450,16 @@
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
     const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
+    // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
+    // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
+    const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
+    const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (f && !on) return '';
-    if (!on && !note && !making && !create) return '';
+    if (!on && !note && !making && !create && !failed) return '';
     setTimeout(typeIn, 0);
     // Create a module is always the first tile (23 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}${failed}<div class="mf-tiles">${create}${making}${on}</div></section>`;
   }
 
   /* ---------- #made: the cards ---------- */
@@ -604,7 +610,7 @@
       <section class="mf-sec"><h3>What it keeps</h3>${shape(m)}</section>
       ${m.spec.rules?.length ? `<section class="mf-sec"><h3>How stock moves</h3><ul class="mf-checks">${m.spec.rules.map(r => `<li>${esc(m.spec.entities.find(x => x.key === r.entity)?.plural || r.entity)} ${r.sign === 'add' ? 'add to' : 'take from'} ${r.kind === 'reserved' ? 'reserved' : 'on hand'}${r.when ? ` while ${esc(m.spec.entities.find(x => x.key === r.entity)?.fields.find(f => f.key === r.when.field)?.label || r.when.field)} is ${esc(r.when.values.join(' or '))}` : ''}.</li>`).join('')}</ul><p class="mf-small">Stock is worked out from these records each time, so a changed status or a deleted record corrects it by itself.</p></section>` : ''}
       <section class="mf-sec"><h3>History</h3><ol class="mf-hist">${m.history.slice().reverse().map(h => `<li><small>${esc(A.date(String(h.at).slice(0, 10)))}</small> ${esc(h.note || h.to)}</li>`).join('')}</ol>
-        <p class="mf-small">Version ${m.version} · decided by the platform’s rules${d.ai_suggested ? `; Rodo suggested level ${d.ai_suggested}` : ''}.</p></section>
+        <p class="mf-small">Version ${m.version}.</p></section>
       <p>${m.status === 'RETIRED' ? '' : retire}</p>
     </div>`;
   }

@@ -728,3 +728,5 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-more-fields > .mf-fields { margin-top: 10px; }
 .mf-form .mf-field:not(.mf-field-lines) > small[id$="-h"] { display: none; }
 .mf-form .mf-field:not(.mf-field-lines):focus-within > small[id$="-h"] { display: block; }
+/* B06: a design that could not be made, on Modules, above the tiles. */
+.mf-fail-note { margin: 0 0 14px; }

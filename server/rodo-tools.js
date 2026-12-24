@@ -373,7 +373,16 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     const show = r => Object.fromEntries(entity.fields.map(f => [f.label, f.type === 'ref' ? madeTitle(r.values?.[f.key]) || null : r.values?.[f.key] ?? null]));
     // The owner's notes on a record (its story, SPEC 5d): the latest five, and found by a search too.
     const notesOf = r => (Array.isArray(r.story_notes) ? r.story_notes : []).slice(-5).map(n => clipped(n?.text, 300)).filter(Boolean);
-    if (v.query) { const words = norm(text(v.query, 'search')).split(/\s+/).filter(Boolean); rows = rows.filter(r => words.every(w => norm(`${JSON.stringify(show(r))} ${notesOf(r).join(' ')}`).includes(w))); }
+    // B38: several codes in one search ("MTP-1375D-7AVDF, GA-B2100C-9ADR") match no single record, and Rodo said the
+    // products were missing. When no record has every word, the records with any of its codes are found instead.
+    let anyOf = null;
+    if (v.query) {
+      const words = norm(text(v.query, 'search')).split(/[\s,;]+/).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+      const hay = r => norm(`${JSON.stringify(show(r))} ${notesOf(r).join(' ')}`);
+      const all = rows.filter(r => words.every(w => hay(r).includes(w)));
+      const codes = words.filter(w => w.length >= 3 && /\d/.test(w));
+      if (!all.length && codes.length > 1) { anyOf = codes; rows = rows.filter(r => codes.some(w => hay(r).includes(w))); } else rows = all;
+    }
     if (v.overdue === true) {
       if (!entity.due) return { records: [], total: 0, message: `${entity.plural} have no due date rule, so nothing can be overdue.`, asOf: localTime || today };
       rows = rows.filter(r => { const d = r.values?.[entity.due.field]; return d && d < today && !(entity.due.done && r.values?.[entity.due.done] === true); });
@@ -387,7 +396,8 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
       const known = rows.filter(r => typeof r.values?.[f.key] === 'number').length, keys = Object.keys(by);
       return { field: f.label, ...(keys.length <= 1 ? { total: number(by[keys[0]] || 0), ...(keys[0] && keys[0] !== 'workspace currency' && { currency: keys[0] }) } : { totals_by_currency: Object.fromEntries(keys.map(k => [k, number(by[k])])), note: 'Different currencies: never add them together without a rate.' }), known, unknown: rows.length - known };
     });
-    const base = { list: `${mod.name}: ${entity.plural}`, total: rows.length, offset, money, open: `#made?m=${mod.key}&e=${entity.key}`, asOf: localTime || today };
+    const base = { list: `${mod.name}: ${entity.plural}`, total: rows.length, offset, money, open: `#made?m=${mod.key}&e=${entity.key}`, asOf: localTime || today,
+      ...(anyOf && { matched: `No record has all of the codes, so these are the records with any of them (${anyOf.length} codes asked). A code not in any record shown here is not in the list.` }) };
     let picked = rows.slice(offset, offset + limit);
     const asked = picked.length;
     const listed = rs => rs.map(r => ({ id: r.id, ...show(r), ...(notesOf(r).length && { notes: notesOf(r) }), open: `#made?m=${mod.key}&e=${entity.key}&r=${r.id}` }));

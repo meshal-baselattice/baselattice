@@ -116,6 +116,10 @@
   /* The old plan's pages (the plan, its measures and responsibilities, Decisions & Plan B, Risks) are not part of a
      new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to Now. */
   const PLAN_PAGES = new Set(['plan', 'decisions', 'risks']);
+  /* B108: the old built-in lists, money pages and Reports read only the old built-in records, so in a new workspace
+     "#reports" said "Nothing to show" beside a module with an issued invoice. Opened by their address, they go to
+     Modules. Setup, Delivery & data and the interview stay reachable: links still lead there (Set up its data). */
+  const OLD_PAGES = new Set([...CORE_HIDDEN].filter(k => !PLAN_PAGES.has(k) && !['setup', 'delivery', 'interview'].includes(k)));
   const builtInOn = k => coreOnly() ? !CORE_HIDDEN.has(k) : !PAGE_MODULE[k] || (S?.profile?.modules || []).includes(PAGE_MODULE[k]);
   /* Ready-made lists the owner can switch on with one tap (from Rodo's suggestions or Modules). Records save either
      way; switching on only shows the list. Wholesale stays a request: it changes how invoices and stock work. */
@@ -379,6 +383,7 @@
     route = TITLES[h] ? h : 'now';
     if (!staffMay(route)) route = 'now';
     if (coreOnly() && PLAN_PAGES.has(route)) route = 'now';
+    if (coreOnly() && OLD_PAGES.has(route)) route = 'modules';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     // B94: the Team page reads who has joined each time it opens, not only the first time.
     if (route === 'team' && wasRoute !== 'team' && teamAccess && !staff()) call('/api/pilot/team').then(t => { const moved = JSON.stringify(t) !== JSON.stringify(teamAccess); teamAccess = t; if (moved && route === 'team') draw(); }).catch(() => {});

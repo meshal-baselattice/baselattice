@@ -27,12 +27,13 @@ export function parseBookField(raw) {
 
 /* Check books, rules and book fields once every module's refs are resolved ("module.entity").
    modules: the new design's modules (each with _books, _rules from the raw design); others: the live specs. */
-export function cleanBooks(modules, others = []) {
+export function cleanBooks(modules, others = [], unalias = (a, b) => [a, b]) {
   const all = [...modules, ...others.filter(o => !modules.some(m => m.key === o.key))];
-  // "warehouse" (this module) or "inventory.warehouse": the entity's full name, or '' when there is none.
+  // "warehouse" (this module) or "inventory.warehouse": the entity's full name, or '' when there is none. Keys a change
+  // wrote anew for a module or list the owner has are read as theirs (B102/B105).
   const resolve = (mod, ref) => {
     const parts = String(ref ?? '').split('.').map(x => keyOf(x));
-    const [a, b] = parts.length > 1 ? parts : [mod.key, parts[0]];
+    const [a, b] = unalias(...(parts.length > 1 ? parts : [mod.key, parts[0]]));
     const m = all.find(x => x.key === a), e = m?.entities.find(x => x.key === b);
     return e ? `${m.key}.${e.key}` : '';
   };
@@ -49,14 +50,14 @@ export function cleanBooks(modules, others = []) {
   }
   const bookOf = (mod, ref) => {
     const [a, b] = String(ref ?? '').includes('.') ? String(ref).split('.') : [mod.key, ref];
-    const m = all.find(x => x.key === keyOf(a));
+    const m = all.find(x => x.key === unalias(keyOf(a))[0]);
     const book = (m?.books || []).find(x => x.key === keyOf(b));
     return book ? { ...book, full: `${m.key}.${book.key}` } : null;
   };
   for (const m of modules) {
     const rules = [];
     for (const r of list(m._rules).slice(0, 12)) {
-      const e = m.entities.find(x => x.key === keyOf(r?.entity));
+      const e = m.entities.find(x => x.key === unalias(m.key, keyOf(r?.entity))[1]);
       const book = e && bookOf(m, r?.book);
       if (!book || !['on_hand', 'reserved'].includes(r?.kind) || !['add', 'remove'].includes(r?.sign)) continue;
       // A path is a field of the record ("warehouse") or a column of one of its lines fields ("items.product").

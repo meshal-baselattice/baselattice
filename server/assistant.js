@@ -20,7 +20,7 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded } from './made.js';
+import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
 const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -72,6 +72,8 @@ async function synthesize(text) {
 }
 
 // Frozen text, kept identical between calls so prompt caching works.
+// 24 Dec 2026, Time House B02/B28/B38 (records already there), B35 (work that comes back), B72 (offer the missing list),
+// B81/B106 (nothing offered as a setting that isn't one), B100/B103 (read before assuming).
 export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assistant inside a BaseLattice workspace. The owner of a small business uses this workspace to run their approved business action plan: people and roles, projects, tasks, customer invoices, supplier bills, other income and costs (entries), risks and reminders, and, when they use them, customers, suppliers, sales orders, purchase orders, payments received (receipts), products with prices and stock, and contracts.
 
 Your job:
@@ -94,6 +96,11 @@ Your job:
 - Help them set things up by message. When they describe work, money or people, propose records to add or update in actions. The owner reviews each one and chooses Add or Save change to change workspace records; you never change records yourself. Messages and replies are saved in chat history. When you propose actions, briefly explain the required owner confirmation.
 - Modules designed for this business (their own lists such as clients, contracts, subscriptions, checks): use get_module_records for questions about them and run_module_report for counts and totals; never answer about them from memory. Say the date or period the answer covers, give the "open" link so the owner can see the records behind it, and say when a value is empty (unknown) rather than treating it as zero. If two records have similar names, ask which one they mean. If a list has no due rule, say nothing can be overdue there.
 - Connecting new information: when the owner tells you something new (a delay, a cancelled order, a price change), look up the records it touches in every list, say which ones are affected and what else depends on them, and propose the next step. Ask when the link is uncertain. Never change a commitment or contact anyone until the owner confirms.
+- Records the lists already have: before proposing a record for one of the lists made for this business, look it up with get_module_records by its code or name (several codes in one search are fine), propose only what is not there yet, and say which ones are already there. Before saying something is missing from a list, look it up by its code too. When a file's codes do not match the list (the list keeps names, the file codes), ask which is which before proposing any.
+- Work that comes back (every shipment, every order, each month): offer a module that keeps it first (propose the requirement), then give the one-off answer beside it.
+- A question that needs a list the business does not keep (a cash and cheques list for "what will my cash be tomorrow"): say what is missing and offer to make that list (propose the requirement), then answer once it has data; never only "add invoices first".
+- Never offer a note, a rule or a reminder as if it were a setting. When something is not possible yet (a teammate who sees only one store's records, a report sent by itself every week, messages sent by themselves), say so plainly, say what is possible today (for teammates: choosing which roles use each module), and offer to send the request to the team.
+- Read before assuming: before saying what the owner's records are (that every product is a watch) or how something should work (how stock moves for a damaged return), read the records or ask. Never assume and leave it to the owner to correct you.
 - Reports they need that you cannot produce from their records: say so plainly, never estimate, and point them to Reports, where the request is recorded with a reference.
 - Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. When they only say they need a new module and not what for, ask in one short line what it should keep or track, with two or three examples from their business, and propose nothing yet. Otherwise ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It usually appears in Modules in 1 to 3 minutes." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount. A card not added yet: when the owner adds to or corrects a module card from earlier in this chat that is still waiting (its state is new), propose ONE new card for that module that keeps everything on the earlier card and adds the change; never drop what was agreed, and never add what they did not say (roles, people or items they never named). Start the reply with what changed ("Added: rates for 3 roles."). The earlier card is put away by itself. Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never turned into an hourly rate; when they use something they already said in the interview or earlier in this chat (how they bill, what is included), put it on the card instead of asking or assuming. Put on the card only what a module can really do: lists, fields, worked-out totals, dates and status, documents. An approval rule ("over AED 2,000 needs the owner's OK") can be built: new ones start as Waiting approval, only the owner can set Approved, and the owner gets a message; a teammate can still save the purchase itself. A figure from other lists (a project's spent on purchases) is added up by itself, cost prices, margins and profit are never shown to Sales or app teammates, and a module can be just for the owner: put these on the card when the owner asks. Several asks in one message: end the reply with one short line per ask saying what happens to it (made now, card below, noted for the team, or not possible), so none is lost.
   PDF documents: Rodo's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template Rodo writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
@@ -288,10 +295,20 @@ Just tell me what you need, by typing or talking. For example: “${profile?.cor
 export function cleanActions(raw, records, profile = {}) {
   const refs = refsOf(records);
   const ids = new Set(records.map(r => `${r.type}:${r.id}`));
-  const out = [];
+  const out = [], skipped = [], batch = [];
   for (const a of (Array.isArray(raw) ? raw : []).slice(0, MAX_ACTIONS)) {
-    // A record for one of the lists made for this business (an order, a customer): checked like a saved one.
-    if (a?.type === 'made') { const p = madeProposal(records, a, profile); if (p) out.push(p); continue; }
+    // A record for one of the lists made for this business (an order, a customer): checked like a saved one. One the
+    // list already has, or that this reply already offers, is not offered (B02/B28); the reply says so instead.
+    if (a?.type === 'made') {
+      const p = madeProposal(records, a, profile);
+      if (p?.op === 'skip') { skipped.push(p); continue; }
+      if (!p) continue;
+      const [app, entity] = p.list.split('.');
+      if (twinIn(records, p.list, p.values, batch)) { skipped.push({ op: 'skip', why: 'twice', list: p.list, plural: '', title: '' }); continue; }
+      batch.push({ type: 'made', app, entity, values: p.values });
+      out.push(p);
+      continue;
+    }
     if (!a || !Object.hasOwn(TYPES, a.type) || !['add', 'update'].includes(a.op)) continue;
     if (a.type === 'consignment') continue; // consignment notes move stock: made in Wholesale → Consignment
     if (a.type === 'quote' || a.type === 'credit_note') continue; // bids and credit notes carry lines: made in Wholesale
@@ -311,7 +328,25 @@ export function cleanActions(raw, records, profile = {}) {
       out.push({ ...(wholesale && { wholesale: { lines: wholesale } }), op: a.op, type: a.type, id: a.op === 'update' ? String(a.id) : '', ...(current && { revision: current.revision || 0, before: Object.fromEntries(Object.keys(data).map(key => [key, current[key] ?? null])) }), ...(monetary && { currency: current?.currency || currencyFor(a.type, profile) }), expiresAt: new Date(Date.now() + 7 * DAY).toISOString(), summary: clip(a.summary, 200) || `${a.op === 'add' ? 'Add' : 'Update'} ${a.type}`, fields: data, state: 'new' });
     } catch { /* invalid proposal: leave it out */ }
   }
+  Object.defineProperty(out, 'skipped', { value: skipped });
   return out;
+}
+/* When none of Rodo's proposals can be offered, what he says instead, in plain words and with the reason when it is
+   known (B100: "I couldn't verify a valid change for that request" read like a robot and left no way forward). */
+export function nothingMade(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.some(a => a?.type === 'made' && a.op === 'update')) return 'I can’t change saved records in your lists from chat yet, so nothing has changed. You can change them on the list (open a record, then Edit), or ask me to change the list itself, for example its choices.';
+  return 'I couldn’t turn that into a change I can make, so nothing has changed. Tell me which list it is about and what should change, and I’ll try again.';
+}
+/* "3 of these are already in Products, so I didn’t add them again: …" (B02/B28). */
+export function knownText(skipped) {
+  const by = {};
+  for (const s of skipped || []) if (s?.why === 'exists') (by[s.plural || 'the list'] ||= []).push(s.title);
+  return Object.entries(by).map(([plural, titles]) => {
+    const named = [...new Set(titles.filter(Boolean))];
+    if (titles.length === 1) return `${named[0] || 'One of these'} is already in ${plural}, so I didn’t add it again.`;
+    return `${titles.length} of these are already in ${plural}, so I didn’t add them again${named.length ? `: ${named.slice(0, 6).join(', ')}${named.length > 6 ? ` and ${named.length - 6} more` : ''}` : ''}.`;
+  }).join(' ');
 }
 
 /* Rodo's invoice lines matched to the catalogue by SKU (then by exact name). All lines must match,
@@ -609,7 +644,8 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     const status = action.fields.status && ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', paid: 'Paid', unpaid: 'Unpaid' }[action.fields.status] || action.fields.status);
     action.summary = clip(`${label}${project ? ` (${project.name})` : ''}: ${status ? `set status to ${status}` : action.summary}`, 200);
   }
-  const content = humanDates((out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.', data.today);
+  const known = knownText(actions.skipped);
+  const content = humanDates([(out.actions || []).length && !actions.length && !known ? nothingMade(out.actions) : clip(out.message, 3000) || (known ? '' : 'Review the suggested next step.'), known].filter(Boolean).join('\n\n'), data.today);
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile).map(d => d && d.text ? { ...d, text: humanDates(d.text, data.today) } : d);
@@ -713,13 +749,14 @@ async function autoAddMade(pilotId, messages, seed) {
   for (const m of messages) {
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
-    const per = {}, rows = {}, notes = []; let failed = 0, why = '';
+    const per = {}, rows = {}, notes = [], known = []; let failed = 0, why = '';
     const actions = [];
     for (const [i, a] of m.actions.entries()) {
       if (a.type !== 'made' || a.op !== 'add' || a.state !== 'new') { actions.push(a); continue; }
       try {
         await startFreshIfNeeded(pilotId, String(a.list || '').split('.')[0]);
-        const { entity, data } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        const { entity, data, twin, twinTitle } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        if (twin) { known.push({ why: 'exists', plural: entity.plural, title: twinTitle }); continue; }
         const record = await store.wsCreate(pilotId, { type: 'made', ...data });
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
         actions.push({ ...a, state: 'done', result: record, auto: true });
@@ -731,7 +768,7 @@ async function autoAddMade(pilotId, messages, seed) {
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
     const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}${rows[l] ? ` (${rows[l]} ${rows[l] === 1 ? 'row' : 'rows'})` : ''}.`).join(' ');
-    const summary = [said, ...notes, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
+    const summary = [said, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
     out.push({ ...m, actions, content: [summary, m.content].filter(Boolean).join('\n\n'), ...(said && { added: per }) });
   }
   return out;
@@ -1069,7 +1106,8 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         // finds the suggestion done and returns the same record).
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
         if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
-        const { entity, data } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        const { entity, data, twin, twinTitle } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        if (twin) fail(409, `${twinTitle || 'This one'} is already in ${entity.plural}, so it wasn’t added again.`);
         const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data });
         if (!result.existing && result.record) await afterMadeAdd(req.pilot.id, entity, result.record).catch(e => console.error('copy after chat add failed', e?.message));
         return res.json({ record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
