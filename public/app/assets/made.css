@@ -730,3 +730,9 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-form .mf-field:not(.mf-field-lines):focus-within > small[id$="-h"] { display: block; }
 /* B06: a design that could not be made, on Modules, above the tiles. */
 .mf-fail-note { margin: 0 0 14px; }
+/* Hanan (24 Dec 2026): a teammate whose role uses no module, said on the owner's Modules page. */
+.mf-team-gap { flex-wrap: wrap; }
+.mf-team-gap .mf-gap-t { flex: 1 1 240px; }
+.mf-gap-acts { flex: 0 0 auto; margin-left: auto; }
+.mf-role-who { display: block; color: var(--ink); opacity: .75; }
+.mf-none { margin: 0; }
