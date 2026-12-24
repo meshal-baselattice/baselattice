@@ -1401,7 +1401,8 @@ export function changeOf(entity, before, after) {
   return fields.length || rows.length ? { fields: fields.slice(0, 40), rows: rows.slice(0, 10) } : null;
 }
 export function changeText(entity, what, see = () => true) {
-  const label = k => entity?.fields.find(f => f.key === k)?.label;
+  // A money field's name without its currency code: "Freight", not "Freight AED" (B48).
+  const label = k => { const f = entity?.fields.find(x => x.key === k); return f && (f.type === 'money' ? String(f.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || f.label : f.label); };
   const n = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
   const parts = (what?.rows || []).filter(r => see(r.key) && label(r.key)).map(r => `${label(r.key)}: ${r.added ? `${n(r.added, 'row')} added` : r.removed ? `${n(r.removed, 'row')} removed` : 'rows changed'}`);
   const names = (what?.fields || []).filter(see).map(label).filter(Boolean);
@@ -1421,12 +1422,16 @@ export function storyOf(record, { records = [], specs = [], messages = [], see =
     const copyOf = !via && (r.from?.id === mine || record.from?.id === r.id);
     if (via || copyOf) items.push({ kind: 'link', at: (copyOf && record.from?.id === r.id ? record.created_at : r.created_at) || null, title: nameOf(r), list: clip(e?.name, 60) || 'Record', field: via ? clip(via.label, 40) : record.from?.id === r.id ? 'Made from' : 'Copied to', open: { app: r.app, entity: r.entity, id: r.id } });
   }
-  // A chat belongs here when Rodo used the record (its sources) or either side named it, as a whole word.
+  // A chat belongs here when Rodo used the record (its sources) or either side named it, as a whole word. A chat from
+  // before the record was added is not about it, even when it names it (B95: "Number invoices TH-INV-2612-0001 and
+  // start again each month" set the numbering before that invoice existed).
+  const since = String(record.created_at || '');
   const named = title.length >= 3 && /\p{L}/u.test(title) && title !== 'Record' ? new RegExp(`(^|[^\\p{L}\\p{N}])${reEscape(folded(title))}($|[^\\p{L}\\p{N}])`, 'u') : null;
   let chats = 0;
   for (const m of [...messages].reverse()) {
     if (chats >= STORY_CHATS) break;
     if (!['user', 'assistant'].includes(m.role)) continue;
+    if (since && m.created_at && String(m.created_at) < since) continue;
     const text = String(m.content || '').replace(/\s+/g, ' ').trim();
     const used = (m.sources || []).some(s => s?.type === 'made' && s.id === mine);
     const hit = named?.exec(folded(text));
@@ -2465,7 +2470,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     let record;
     const at = new Date().toISOString(), what = changeOf(entity, current.values || {}, values);
     const log = what ? { change_log: [...(Array.isArray(current.change_log) ? current.change_log : []).slice(-19), { at, by: byOf(req)?.name ? clip(byOf(req).name, 60) : '', what }] } : {};
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: at, changed_by: byOf(req), ...log, ...(trail && { steps_trail: trail }) }, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, ...(what && { values_at: at, changed_by: byOf(req) }), ...log, ...(trail && { steps_trail: trail }) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const after = records.map(r => (r.id === record.id && r.type === 'made' ? record : r));
     const out = await copyOver(req.pilot.id, after, entity, record);

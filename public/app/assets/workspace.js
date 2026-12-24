@@ -375,10 +375,13 @@
     if (h === 'insights') h = 'pnl';
     if (h === 'strategy') h = 'decisions';
     if (h === 'consignment') { window.BLWholesale?.setTab?.('consign'); h = 'wholesale'; }
+    const wasRoute = route;
     route = TITLES[h] ? h : 'now';
     if (!staffMay(route)) route = 'now';
     if (coreOnly() && PLAN_PAGES.has(route)) route = 'now';
     ui.fullQueue = h === 'now' && query.get('all') === '1';
+    // B94: the Team page reads who has joined each time it opens, not only the first time.
+    if (route === 'team' && wasRoute !== 'team' && teamAccess && !staff()) call('/api/pilot/team').then(t => { const moved = JSON.stringify(t) !== JSON.stringify(teamAccess); teamAccess = t; if (moved && route === 'team') draw(); }).catch(() => {});
     window.blLog?.('ws_view', { s: route });
     draw();
     // Setup changes from Rodo's Add cards and from the team, so pages that show it fetch the latest.
@@ -1911,7 +1914,8 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     shell();
     if (!wired) {
       wired = true;
-      window.addEventListener('hashchange', () => { if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
+      // B101: a form with typed work is asked about first (made.js); kept, the page is not drawn again.
+      window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; go(); } });
       root.addEventListener('click', e => {
         const done = e.target.closest('[data-rem-done]');
         if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }

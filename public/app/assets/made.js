@@ -37,6 +37,28 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 
+  /* A list's name in the middle of a sentence (B76): "Search Doha costs", "1 Doha cost", not "doha costs". A word is
+     lowered only when Rodo's own wording in this workspace writes it in lowercase somewhere ("Add product" makes
+     Products "products"); a place or brand keeps its capital, and so do AED, VAT and iPhone. */
+  let lowFor = null, lowSet = new Set();
+  function lowWords() {
+    if (lowFor === V) return lowSet;
+    lowFor = V; lowSet = new Set();
+    const add = t => { for (const w of String(t || '').match(/\p{L}+/gu) || []) if (w === w.toLowerCase()) lowSet.add(w); };
+    for (const m of V?.modules || []) {
+      add(m.name); add(m.purpose);
+      for (const e of m.spec?.entities || []) {
+        [e.name, e.plural, e.intro, e.empty, e.add].forEach(add);
+        for (const f of e.fields || []) { add(f.label); add(f.help); (f.columns || []).forEach(c => add(c.label)); }
+      }
+    }
+    return lowSet;
+  }
+  const low = t => String(t ?? '').split(/(\s+)/).map(w => {
+    if (!/^\p{Lu}\p{Ll}+$/u.test(w)) return w;
+    const set = lowWords(), l = w.toLowerCase();
+    return [l, l.replace(/(es|s)$/, ''), `${l}s`, `${l}es`].some(x => set.has(x)) ? l : w;
+  }).join('');
   let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, editFor = null, copyFrom = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
 
   const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -68,6 +90,24 @@
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
   const NEW_REF = '__new__'; // the "+ New …" choice in a link field
   let dirtyFor = null; // the record whose form has typed work not saved yet
+  let dirtyHref = ''; // where that form is
+  /* B101: every way out of a form with typed work asks first, as its own Back and Cancel do: the tab bar, the sidebar,
+     any link, the browser's Back (and a phone's swipe back), and closing or reloading the tab. Kept, the form stays as
+     it was, with what was typed. The router (workspace.js) and this page both ask holdNav, which asks once a change. */
+  const unsaved = () => !!dirtyFor && dirtyFor === editing && !!document.getElementById('mf-form');
+  let navAnswer = null, navBack = '', navLen = history.length;
+  function holdNav() {
+    if (navAnswer !== null) return navAnswer;
+    const settle = v => { navAnswer = v; setTimeout(() => { navAnswer = null; }, 0); return v; };
+    if (navBack) { const back = location.href === navBack; navBack = ''; if (back) { navLen = history.length; return settle(true); } }
+    if (!unsaved() || location.href === dirtyHref) { navLen = history.length; return false; }
+    if (confirm('Discard your unsaved changes?')) { dirtyFor = null; navLen = history.length; return settle(false); }
+    // Kept: back to the form's address without drawing the page again (a link moved forward, Back moved back).
+    navBack = dirtyHref;
+    if (history.length > navLen) history.back(); else history.forward();
+    setTimeout(() => { if (navBack && location.href !== navBack) { history.replaceState(history.state, '', navBack); navBack = ''; } }, 400);
+    return settle(true);
+  }
 
   /* A money field's currency: fixed by its label (currency_code), or the record's own currency choice (currency_field). */
   const curOf = (f, rec) => f.currency_code || (f.currency_field && /^[A-Z]{3}$/.test(rec?.values?.[f.currency_field] || '') ? rec.values[f.currency_field] : undefined);
@@ -400,7 +440,9 @@
   const homeHash = () => (teammate() || A?.profile?.()?.coreOnly ? '#modules' : '#made');
   function launcher(api, find = '') {
     A = api;
-    if (!V) { if (!loading) load(); return ''; }
+    // B104: while Rodo's modules load (a second or more after a reload), their place shows waiting tiles, so nothing
+    // looks gone.
+    if (!V) { if (!loading) load(); return find ? '' : `<section class="ws-mod-group mf-group" aria-busy="true"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div><div class="mf-tiles">${'<div class="mf-tile mf-tile-wait" aria-hidden="true"><span class="mf-wait-ic"></span><span class="mf-wait-t"><span></span><span></span></span></div>'.repeat(3)}</div><p class="vh" role="status">Loading your modules…</p></section>`; }
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
     const f = String(find || '').trim().toLowerCase();
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
@@ -595,7 +637,7 @@
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
     else if (f.type === 'select') { const opts = only || f.options; el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}>${only ? '' : '<option value="">Choose…</option>'}${opts.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${oldChoice(opts, v)}</select>`; }
     else if (f.type === 'yesno') el = `<label class="mf-switch"><input id="${id}" type="checkbox" role="switch" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><i aria-hidden="true"></i><span class="mf-sw-y">Yes</span><span class="mf-sw-n">No</span></label>`;
-    else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
+    else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<label class="mf-pick"><input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><span>${v ? 'Change photo' : 'Choose a photo'}</span></label><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
     else if (f.type === 'lines') {
       const cols = f.columns || [], rows = Array.isArray(v) && v.length ? v : [{}];
       const cellOf = (c, row, i) => {
@@ -609,10 +651,10 @@
       };
       // A new record that started with every item of a list (rows_from) says so once.
       const from = f.rows_from && editing === 'new' && !copyFrom && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
-      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.formula ? moneyLabel(c, null) : c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.formula ? moneyLabel(c, null) : c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
+      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(low(from.name))} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.formula ? moneyLabel(c, null) : c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.formula ? moneyLabel(c, null) : c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
     }
-    else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
-    else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(t.name.toLowerCase())}…</option>` : ''}</select>`; }
+    else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<label class="mf-pick"><input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><span>${v?.id ? 'Replace the file' : 'Choose a file'}</span></label><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
+    else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(low(t.name))}…</option>` : ''}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
     const rec = editing && editing !== 'new' ? byId(editing) : null, label = moneyLabel(f, rec);
@@ -673,7 +715,7 @@
     if (!lockedNow(e, rec)) return '';
     const lf = e.fields.find(f => f.key === e.lock.field), state = lf?.type === 'yesno' ? `marked ${lf.label}` : stateNow(e, rec);
     const open = (e.lock.open || []).map(k => e.fields.find(f => f.key === k)?.label).filter(Boolean);
-    return `<p class="mf-lock" role="note">${teammate() ? `This ${esc(e.name.toLowerCase())} is ${esc(state)}, so only the owner can change it now.${open.length ? ` You can still change ${esc(open.join(', '))}.` : ''}` : `This ${esc(e.name.toLowerCase())} is ${esc(state)}: your teammates can no longer change it.`}</p>`;
+    return `<p class="mf-lock" role="note">${teammate() ? `This ${esc(low(e.name))} is ${esc(state)}, so only the owner can change it now.${open.length ? ` You can still change ${esc(open.join(', '))}.` : ''}` : `This ${esc(low(e.name))} is ${esc(state)}: your teammates can no longer change it.`}</p>`;
   }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
@@ -709,7 +751,7 @@
       <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(moneyLabel(f, rec))}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
       ${(rec.books || []).map(bookView).join('')}
       ${errOnly()}
-      <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button><button type="button" class="ws-btn ghost" data-mf-copy="${esc(rec.id)}" title="A new ${esc(e.name.toLowerCase())} with the same details, dated today">Make a copy</button>
+      <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button><button type="button" class="ws-btn ghost" data-mf-copy="${esc(rec.id)}" title="A new ${esc(low(e.name))} with the same details, dated today">Make a copy</button>
         ${!teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></div>`;
   }
   function recordPage(m, e) {
@@ -762,7 +804,8 @@
   const toRecord = id => { const p = query(); p.set('r', id); pagePushed = true; focusForm = id === 'new'; location.hash = `${location.hash.split('?')[0]}?${p}`; };
   const STORY_IC = { link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z', note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', event: 'M12 8v4l2.5 1.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' };
   const storyIc = k => `<span class="mf-si-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${STORY_IC[k] || STORY_IC.event}"/></svg></span>`;
-  const storyWhen = (at, time) => { const d = new Date(at); return at && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', time ? { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(d) : ''; };
+  // Every line says when to the minute (B95): "23 Dec, 21:58", with the year only when it is not this one.
+  const storyWhen = at => { const d = new Date(at); if (!at || !Number.isFinite(d.getTime())) return ''; const year = d.getFullYear() !== new Date().getFullYear(); return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), ...(String(at).length > 10 && { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }).format(d); };
   // Links in a note open in a new tab; a post on a known site says which (an Instagram post, a TikTok video).
   const SITES = [[/instagram\.com\/(?:p|reel|reels|tv)\//i, 'Instagram post'], [/instagram\.com/i, 'Instagram'], [/tiktok\.com/i, 'TikTok'], [/youtube\.com|youtu\.be/i, 'YouTube'], [/facebook\.com|fb\.watch/i, 'Facebook'], [/(?:^|\/\/)(?:www\.)?(?:x|twitter)\.com/i, 'X post'], [/linkedin\.com/i, 'LinkedIn'], [/wa\.me|whatsapp\.com/i, 'WhatsApp']];
   const linkify = text => String(text ?? '').split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
@@ -772,7 +815,7 @@
     return `<a class="mf-si-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(site || url.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '').slice(0, 48))}</a>${esc(tail)}`;
   }).join('');
   function storyItem(it) {
-    const when = storyWhen(it.at, it.kind === 'chat' || it.kind === 'note');
+    const when = storyWhen(it.at);
     if (it.kind === 'link' && it.open) return `<li class="mf-si k-link">${storyIc('link')}<a class="mf-si-b" href="#made?m=${encodeURIComponent(it.open.app)}&e=${encodeURIComponent(it.open.entity)}&r=${encodeURIComponent(it.open.id)}"><b>${esc(it.title)}</b><small>${esc(it.list)}${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
     if (it.kind === 'chat') return `<li class="mf-si k-chat">${storyIc('chat')}<a class="mf-si-b" href="#rodo"><span><b>${esc(it.who)}:</b> ${esc(it.text)}</span><small>Rodo chat${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
     if (it.kind === 'note') return `<li class="mf-si k-note">${storyIc('note')}<div class="mf-si-b"><span class="mf-si-t">${linkify(it.text)}</span><small>${it.who ? `Note by ${esc(it.who)}` : 'Note'}${when ? ` · ${esc(when)}` : ''}</small></div>${teammate() && !it.mine ? '' : `<button type="button" class="mf-si-x" data-mf-note-del="${esc(it.id)}" aria-label="Remove this note">${CLOSE}</button>`}</li>`;
@@ -823,7 +866,7 @@
   const nfi = n => Number(n || 0).toLocaleString('en-GB');
   function importView(m, e) {
     if (!imp || imp.app !== m.key || imp.entity !== e.key) return '';
-    const plural = e.plural.toLowerCase(), one = (e.name || e.plural).toLowerCase();
+    const plural = low(e.plural), one = low(e.name || e.plural);
     const head = `<div class="mf-imp-h"><h3>Import ${esc(plural)}</h3><button type="button" class="ws-link" data-mf-imp="close">${imp.step === 'done' ? 'Close' : 'Cancel'}</button></div>`;
     const bad = imp.error ? `<p class="mf-err" role="alert">${esc(imp.error)}</p>` : '';
     if (imp.step === 'done') {
@@ -1116,6 +1159,9 @@
   // In a list the amount already shows its currency: "Day pay · AED 140", not "Day pay AED · AED 140" (case 02, row 67).
   const listLabel = f => (f.type === 'money' ? String(f.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || f.label : f.label);
   const photoOf = e => e.fields.find((f, i) => f.type === 'image' && (f.list || i < 3));
+  // A catalogue: an item list (products and the like), or one of no set kind that has no date. Only a catalogue shows
+  // as photo tiles without intro and figures; costs, jobs or returns with a photo keep their rows and figures (B75).
+  const catalogueOf = e => e.base === 'item' || ((!e.base || e.base === 'other') && !e.fields.some(f => f.type === 'date'));
   const codeOf = e => e.fields.find(f => f.auto && f.key !== e.title)
     || e.fields.find(f => f.key !== e.title && f.type === 'text' && /sku|code|number|\bno\b|\bref|barcode|\bid\b/i.test(`${f.key} ${f.label}`))
     || e.fields.find(f => f.key !== e.title && f.list && f.type === 'text');
@@ -1206,14 +1252,14 @@
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const sorted = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     // One screen at a time: this page of the list, and the page buttons under it.
-    const photo = photoOf(e), pkey = `${m.key}.${e.key}`, per = perPage(photo ? 'tiles' : 'rows', pkey);
+    const photo = catalogueOf(e) && photoOf(e), pkey = `${m.key}.${e.key}`, per = perPage(photo ? 'tiles' : 'rows', pkey);
     const everyRec = records(m.key, e.key), F = everyRec.length >= 6 ? filtersOf(e, everyRec) : [], fon = filt[pkey] || {};
     const picked = sorted.filter(r => F.every(x => fon[x.key] == null || x.test(r, fon[x.key])));
     const pages = Math.max(1, Math.ceil(picked.length / per)), at = Math.min(Math.max(0, pageAt[pkey] || 0), pages - 1);
     const rows = picked.slice(at * per, (at + 1) * per), pages_ = pager(pkey, at, pages);
     // What this page shows, on top of the list: "1 — 12 of 102", or "8 suppliers" when it is all on one page.
     const nf = n => n.toLocaleString('en-GB'), many = picked.length;
-    const shownLine = !rows.length ? '' : `<p class="mf-count">${pages > 1 ? `${nf(at * per + 1)} — ${nf(at * per + rows.length)} of ${nf(many)}` : `${nf(many)} ${esc((many === 1 ? e.name : e.plural).toLowerCase())}`}</p>`;
+    const shownLine = !rows.length ? '' : `<p class="mf-count">${pages > 1 ? `${nf(at * per + 1)} — ${nf(at * per + rows.length)} of ${nf(many)}` : `${nf(many)} ${esc(low(many === 1 ? e.name : e.plural))}`}</p>`;
     // A list with photos (products and the like): only the tabs, search, the count, the list and the page buttons
     // (23 Dec 2026: "products 102 and watches on hand no need to mention").
     const lean = photo && records(m.key, e.key).length;
@@ -1233,10 +1279,10 @@
     return `<div class="mf">${banner}${tabRow}${lean ? '' : `${e.intro ? `<div class="mf-head"><p class="ws-lede">${esc(e.intro)}</p>${none ? more(false) : ''}</div>` : ''}${counts}`}
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(low(e.plural))}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
         : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
-        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
   }
@@ -1438,7 +1484,18 @@
       // Leaving the list closes its record panel, so it is not still open over the chat bar on the way back.
       const listNow = () => { const q_ = query(), k = q_.get('m') || ''; return `${location.hash.split('?')[0]}|${k}|${k ? q_.get('e') || modOf(k)?.spec?.entities?.[0]?.key || '' : q_.get('d') || ''}`; };
       let lastList = listNow();
-      addEventListener('hashchange', () => { const now = listNow(); if (now !== lastList && editing && !busy) { editing = null; editFor = null; story = null; } lastList = now; });
+      addEventListener('hashchange', () => { if (holdNav()) return; const now = listNow(); if (now !== lastList && editing && !busy) { editing = null; editFor = null; story = null; } lastList = now; });
+      // B101: a link out of a form with typed work asks first; closing or reloading the tab gets the browser's question.
+      document.addEventListener('click', ev => {
+        if (!unsaved() || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        const a = ev.target.closest?.('a[href]');
+        if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+        const to = new URL(a.href, location.href);
+        if (!/^https?:$/.test(to.protocol) || to.href === location.href) return;
+        if (confirm('Discard your unsaved changes?')) { dirtyFor = null; return; }
+        ev.preventDefault(); ev.stopPropagation();
+      }, true);
+      addEventListener('beforeunload', ev => { if (unsaved()) { ev.preventDefault(); ev.returnValue = ''; } });
       let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.mf-plist, .mf-rows')) A?.draw(); }, 250); });
       // A photo the server was too busy to send (many asked for at once) is asked for again, twice at most.
       document.addEventListener('error', ev => {
@@ -1562,6 +1619,7 @@
         hidden.value = JSON.stringify(out.file);
         box.querySelector('a')?.remove();
         box.insertAdjacentHTML('afterbegin', `<a href="/api/ws/made/file/${esc(out.file.id)}" target="_blank" rel="noopener">${esc(out.file.name)}</a>`);
+        const say = box.querySelector('.mf-pick span'); if (say) say.textContent = 'Replace the file';
       } catch (e) { A.toast(e?.message || 'That file could not be added. Please try again.'); input.value = ''; }
     });
     formEl?.addEventListener('change', async ev => {
@@ -1579,11 +1637,12 @@
         hidden.value = id;
         box.querySelector('img')?.remove();
         box.insertAdjacentHTML('afterbegin', `<img src="/api/ws/made/image/${esc(id)}" alt="">`);
+        const say = box.querySelector('.mf-pick span'); if (say) say.textContent = 'Change photo';
       } catch (e) { A.toast(e?.message || 'That photo could not be added. Please try another.'); input.value = ''; }
     });
     const formOf = () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); return en ? { m, en } : null; };
     if (formEl && formOf()) figures(formEl, formOf().m, formOf().en);
-    formEl?.addEventListener('input', () => { dirtyFor = editing; });
+    formEl?.addEventListener('input', () => { if (dirtyFor !== editing) dirtyHref = location.href; dirtyFor = editing; });
     /* A linked record that does not exist yet (the order's customer) is added right here, from its name, without
        leaving the form: what the owner typed stays. Any list Rodo makes works the same way. */
     formEl?.addEventListener('focusin', ev => { if (ev.target instanceof HTMLSelectElement && ev.target.value !== NEW_REF) ev.target.dataset.was = ev.target.value; });
@@ -1596,7 +1655,7 @@
       const box = sel.closest('.mf-field');
       box.querySelector('.mf-quick')?.remove();
       const label = t.fields.find(x => x.key === t.title)?.label || 'Name';
-      box.insertAdjacentHTML('beforeend', `<div class="mf-quick" role="group" aria-label="New ${esc(t.name.toLowerCase())}"><input type="text" maxlength="200" placeholder="${esc(`New ${t.name.toLowerCase()}: ${label.toLowerCase()}`)}" aria-label="${esc(`New ${t.name.toLowerCase()}: ${label}`)}"><button type="button" class="ws-btn" data-mf-quick-add>Add</button><button type="button" class="ws-btn ghost" data-mf-quick-cancel>Cancel</button></div>`);
+      box.insertAdjacentHTML('beforeend', `<div class="mf-quick" role="group" aria-label="New ${esc(low(t.name))}"><input type="text" maxlength="200" placeholder="${esc(`New ${low(t.name)}: ${label.toLowerCase()}`)}" aria-label="${esc(`New ${low(t.name)}: ${label}`)}"><button type="button" class="ws-btn" data-mf-quick-add>Add</button><button type="button" class="ws-btn ghost" data-mf-quick-cancel>Cancel</button></div>`);
       const q = box.querySelector('.mf-quick'), input = q.querySelector('input');
       input.focus();
       const add = async () => {
@@ -1608,10 +1667,10 @@
           const out = await A.call('/api/ws/made/r', { app, entity, values: { [t.title]: name } });
           upsert(out.record);
           sel.querySelector(`option[value="${NEW_REF}"]`).insertAdjacentHTML('beforebegin', `<option value="${esc(out.record.id)}">${esc(titleOf(out.record, t))}</option>`);
-          sel.value = out.record.id; sel.dataset.was = out.record.id; dirtyFor = editing;
+          sel.value = out.record.id; sel.dataset.was = out.record.id; if (dirtyFor !== editing) dirtyHref = location.href; dirtyFor = editing;
           q.remove(); sel.focus();
           A.toast(`${t.name} added.`);
-        } catch (x) { q.querySelector('[data-mf-quick-add]').disabled = false; A.toast(x?.message || `That ${t.name.toLowerCase()} could not be added. Please try again.`); }
+        } catch (x) { q.querySelector('[data-mf-quick-add]').disabled = false; A.toast(x?.message || `That ${low(t.name)} could not be added. Please try again.`); }
       };
       q.querySelector('[data-mf-quick-add]').addEventListener('click', add);
       q.querySelector('[data-mf-quick-cancel]').addEventListener('click', () => { q.remove(); sel.focus(); });
@@ -1646,6 +1705,8 @@
         try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
         upsert(out.record); if (out.copy) upsert(out.copy);
         dirtyFor = null; editFor = null; copyFrom = null;
+        // The story says what this save changed at once, not after a reload (B95).
+        if (rec && story?.id === rec.id) loadStory(rec.id);
         if (openAs(en) === 'page') {
           const p2 = query();
           if (!rec) { p2.set('r', out.record.id); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p2}`); }
@@ -1961,5 +2022,5 @@
     else run();
   }
 
-  window.BLMade = { page, after, launcher, title, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

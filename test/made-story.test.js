@@ -107,6 +107,17 @@ test('a change says what it touched, by field and rows, never the values; a team
   assert.ok(!texts.join(' ').includes('250'), 'no values in the story');
 });
 
+test('a chat from before a record was added is not in its story, even when it names it (B95)', () => {
+  const specs = [{ key: 'sales', entities: [{ key: 'invoice', name: 'Invoice', title: 'number', fields: [{ key: 'number', label: 'Number', type: 'text' }] }] }];
+  const inv = { type: 'made', id: 'v1', app: 'sales', entity: 'invoice', values: { number: 'TH-INV-2612-0001' }, created_at: '2026-12-23T18:00:00Z' };
+  const messages = [
+    { role: 'user', content: 'Number invoices TH-INV-2612-0001 and start again each month', created_at: '2026-12-23T17:40:00Z' },
+    { role: 'user', content: 'Al Noor paid TH-INV-2612-0001 today', created_at: '2026-12-23T19:00:00Z' },
+  ];
+  const s = storyOf(inv, { records: [inv], specs, messages });
+  assert.deepEqual(s.items.filter(i => i.kind === 'chat').map(i => i.text), ['Al Noor paid TH-INV-2612-0001 today']);
+});
+
 test('a record shows its story in the workspace; notes and links are added and removed', async () => {
   const { p, id } = await pilotClient();
   ok(await p('/api/ws/setup', { companyName: 'Story Co', teamSize: '2-5', currency: 'QAR', theme: 'light', accent: 'mono' }));
@@ -141,10 +152,12 @@ test('a record shows its story in the workspace; notes and links are added and r
   // The list sends the notes with the record, and saving with the revision from before the note is refused.
   assert.equal(ok(await p('/api/ws/made')).records.find(r => r.id === faisal.id).story_notes.length, 1);
   assert.equal((await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: faisal.revision })).status, 409);
-  ok(await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: noted.revision }));
+  const saved = ok(await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: noted.revision })).record;
+  // Saving again with nothing changed adds nothing to the story.
+  ok(await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: saved.revision }));
   s = ok(await p(`/api/ws/made/r/${faisal.id}/story`)).story;
   // B41: the change says what it touched.
-  assert.deepEqual(s.items.filter(i => i.kind === 'event' && i.text.startsWith('Changed')).map(i => i.text), ['Changed · Email'], 'a saved change is in the story');
+  assert.deepEqual(s.items.filter(i => i.kind === 'event' && i.text.startsWith('Changed')).map(i => i.text), ['Changed · Email'], 'a saved change is in the story, a save with nothing changed is not');
   assert.equal(s.items.find(i => i.kind === 'note').id, noted.story_notes[0].id, 'saving keeps the notes');
 
   const gone = ok(await p(`/api/ws/made/r/${faisal.id}/note/${noted.story_notes[0].id}/delete`, {})).record;

@@ -703,3 +703,17 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* B50: the page buttons never hide under the Ask Rodo bar: while the list scrolls they wait just above it, on a light
    glass pill, and settle under the last row at the end. */
 .mf-pager { position: sticky; bottom: calc(var(--mf-bar-room, 0px) + 8px); z-index: 3; width: fit-content; max-width: 100%; margin: 12px auto 4px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 94%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -10px rgba(0,0,0,.18); }
+/* B40: a photo or document field has the app's own button ("Choose a photo", "Change photo"), never the browser's
+   "Choose File / No file chosen" under a photo that is there; the real picker lies over it, invisible, so a tap or a
+   dropped file still works. */
+.mf-pick { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 14px; border: 1.5px dashed var(--line2, #d0d0d6); border-radius: 12px; background: var(--panel2); color: var(--ink); font-size: 15px; font-weight: 500; cursor: pointer; }
+.mf-pick:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { .mf-pick:hover { border-color: var(--faint, #999); } }
+.ws .mf-field .mf-pick > input[type=file][data-mf-img], .ws .mf-field .mf-pick > input[type=file][data-mf-doc] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.mf-img img + .mf-pick, .mf-file a + .mf-pick { margin-top: 8px; }
+/* B104: while Rodo's modules load, waiting tiles hold their place: a tile's shape in quiet grey, without motion. */
+.mf-tile-wait { pointer-events: none; }
+.mf-wait-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--panel2); }
+.mf-wait-t { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
+.mf-wait-t span { display: block; width: 70%; height: 13px; border-radius: 7px; background: var(--panel2); }
+.mf-wait-t span + span { width: 40%; height: 10px; }

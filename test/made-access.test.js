@@ -130,6 +130,8 @@ test('teammates get only their modules, never what their role may not see, and c
   assert.equal(roles.store.summary, 'Shop, Buying and tasks. No prices or money.');
   assert.equal(ok(await sales('/api/pilot/staff/me')).staff.roleSummary, roles.sales.summary);
 
+  // B07: a new workspace has nothing left to do before Rodo makes modules: no "Start the interview" step.
+  assert.deepEqual(ok(await p('/api/ws/made')).steps, { business: true, interview: 'done', agreed: true });
   const view = ok(await sales('/api/ws/made'));
   assert.deepEqual(view.modules.filter(m => !m.linked).map(m => m.key), ['shop'], 'not the owner’s People, not Buying');
   const stub = view.modules.find(m => m.linked);
