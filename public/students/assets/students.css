@@ -634,3 +634,20 @@ body.viewing #logout{display:none}
 .quiz-old{margin-top:10px;font-size:13.5px;color:var(--mute)}
 .quiz-old summary{cursor:pointer}
 .quiz-old ul{margin:6px 0 0;padding-left:18px}
+
+/* The free course's assignments (24 Dec 2026): the list, then one open at a time */
+.work-card.locked{opacity:.72}
+.work-card .work-state{font-size:13px;color:var(--mute)}
+.work-card .work-state.ok{color:var(--ok)}
+.work-card .work-state.warn{color:var(--warn)}
+.work-page{display:grid;gap:18px}
+.work-brief{font-size:15.5px;line-height:1.6;margin:0 0 4px}
+.work-notes{margin:12px 0 0;padding-left:18px;font-size:13.5px;color:var(--mute);display:grid;gap:4px}
+.quiz-list .part-i::before{content:"•";color:var(--warn)}
+#work-text{min-height:300px}
+
+/* The free course's first chat with Rodo (24 Dec 2026): before video 1, on the Course page */
+.iv-card{margin-bottom:8px}
+.iv-card .chat.iv-chat{max-height:min(560px,62vh)}
+.iv-card .mic-row{margin-top:8px}
+.iv-foot{margin:10px 0 0}

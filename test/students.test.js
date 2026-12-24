@@ -1071,6 +1071,9 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   await adminLogin(a);
   const st = await import('../server/students.js'), store = await import('../server/store.js');
   const { QUIZZES } = await import('../server/students-quiz-data.js');
+  const PM = (await import('../server/students-videos.js')).COURSES.marketing;
+  assert.equal(PM.length, 10, 'the course has 10 videos');
+  assert.ok(PM.every(v => QUIZZES[v.id]?.mcq.length === 5), 'each with its test');
   const watched = (id, video, seconds) => store.studentsKV.put({ pk: `ST#${id}`, sk: `VIDEO#${video}`, video, seconds, furthest: seconds, watched: seconds, done_at: new Date().toISOString() });
 
   // The admin gives the email and the area only: no dates, pay or tasks, and the email goes at once.
@@ -1084,11 +1087,13 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   // Set up with a name and a password only: no terms to accept and no internship letter.
   const s = client(IPHONE, '198.51.100.201');
   const look = (await s(`/api/student/invite?token=${token}`)).body;
-  assert.deepEqual([look.course.videos, look.course.pass, look.terms.length], [9, 8, 0]);
+  assert.deepEqual([look.course.videos, look.course.pass, look.terms.length], [PM.length, 8, 0]);
   assert.equal((await s('/api/student/setup', { token, name: 'Anil Kumar', password: 'a-long-password' })).status, 200);
   const me = (await s('/api/student/me')).body;
   assert.equal(me.mode, 'course');
-  assert.equal(me.videos.length, 9, 'the 9 course videos only');
+  assert.deepEqual([me.interview.required, me.interview.status, me.videos[0].locked], [true, 'open', true], 'first a chat with Rodo (its own test below)');
+  await st.updateStudent(id, { interview_done_at: new Date().toISOString() });
+  assert.equal(me.videos.length, PM.length, 'the course videos only');
   assert.equal(me.videos[0].id, 'pm-01-reach-frequency');
   assert.deepEqual([me.tasks.length, me.terms.length, me.documents.length, me.stipend, me.student.offer], [0, 0, 0, null, undefined], 'no tasks, terms, letter or stipend');
   assert.deepEqual(me.readings.map(r => r.id), ['pm-cheat-sheet', 'pm-example-reports'], 'only the course readings');
@@ -1146,7 +1151,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
 
   // The team sees every attempt and the trainer's key, and can mark a written answer.
   const detail = (await a(`/api/admin/students/${id}`)).body;
-  assert.equal(detail.quizzes.length, 9);
+  assert.equal(detail.quizzes.length, PM.length);
   assert.equal(detail.quizzes[0].attempts.length, 3);
   assert.equal(detail.quizzes[0].attempts[1].written.text, short);
   assert.equal(detail.quiz_key[V1].mcq[0].answer, Q1.mcq[0].answer);
@@ -1156,7 +1161,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const marked = (await a(`/api/admin/students/${id}/quiz/${V1}/2`, { marks: 3, note: 'Clear enough' })).body;
   assert.deepEqual([marked.quizzes[0].attempts[1].total, marked.quizzes[0].attempts[1].written.by, marked.student.tests_passed], [8, 'team', 2]);
   const row = (await a('/api/admin/students')).body.students.find(x => x.id === id);
-  assert.deepEqual([row.course, row.tests_passed, row.videos_total], [true, 2, 9]);
+  assert.deepEqual([row.course, row.tests_passed, row.videos_total], [true, 2, PM.length]);
 
   // A message to everyone is for the interns; one sent to the learner reaches them.
   const all = (await a('/api/admin/student-notices', { title: 'Standup moves to 11', hours: '1h' })).body.notice;
@@ -1165,20 +1170,170 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.ok(!notes.includes(all.id) && notes.includes(one.id));
 
   // The last test passed: the course certificate, once, with a number anyone can check.
-  for (const v of ['pm-02-clicks-conversion', 'pm-04-business-terms', 'pm-05-wasted-spend', 'pm-06-toy-frameworks', 'pm-07-competitors', 'pm-08-weekly-report'])
+  for (const v of ['pm-02-clicks-conversion', 'pm-04-business-terms', 'pm-05-wasted-spend', 'pm-06-toy-frameworks', 'pm-07-competitors', 'pm-08-weekly-report', 'pm-09-discovery'])
     await store.studentsKV.put({ pk: `ST#${id}`, sk: `QUIZ#${v}`, video: v, rev: 9, best: 8, passed_at: new Date().toISOString(), attempts: [{ n: 1, at: '2026-12-01T10:00:00.000Z', answers: [0, 0, 0, 0, 0], mcq_marks: 4, written: { text: long, status: 'marked', marks: 4, by: 'rodo' }, total: 8, passed: true, passed_at: new Date().toISOString() }] });
-  const V9 = 'pm-09-discovery';
-  await watched(id, V9, 691);
-  r = (await s(`/api/student/videos/${V9}/quiz`, { answers: QUIZZES[V9].mcq.map(m => m.answer), text: long })).body;
-  assert.deepEqual([r.course.passed, r.course.done, r.course.documents.map(d => d.kind)], [9, true, ['course']]);
+  const before = (await s('/api/student/me')).body.course;
+  assert.deepEqual([before.passed, before.done], [PM.length - 1, false], 'one test still to pass: no certificate yet');
+  const last = PM.at(-1);
+  assert.equal(last.id, 'pm-10-request-to-report');
+  await watched(id, last.id, last.seconds);
+  r = (await s(`/api/student/videos/${last.id}/quiz`, { answers: QUIZZES[last.id].mcq.map(m => m.answer), text: long })).body;
+  assert.deepEqual([r.course.passed, r.course.done, r.course.documents.map(d => d.kind)], [PM.length, true, ['course']]);
   const cert = (await client(MAC, '198.51.100.202')(`/api/student/doc/${encodeURIComponent(new URL(r.course.documents[0].link).searchParams.get('doc'))}`)).body.document;
-  assert.deepEqual([cert.kind, cert.name, cert.course.videos, cert.course.average], ['course', 'Anil Kumar', 9, 8.3]);
+  assert.deepEqual([cert.kind, cert.name, cert.course.videos, cert.course.average], ['course', 'Anil Kumar', PM.length, 8.3]);
   assert.match(cert.course.certificate_no, /^BL-CRS-\d{4}-[A-Z0-9]{6}$/);
   assert.ok(!JSON.stringify(cert).includes('@'), 'never the email');
   const ok = (await client(MAC, '198.51.100.203')(`/api/student/verify/${cert.course.certificate_no}`)).body.certificate;
-  assert.deepEqual([ok.valid, ok.kind, ok.name, ok.videos], [true, 'course', 'Anil Kumar', 9]);
+  assert.deepEqual([ok.valid, ok.kind, ok.name, ok.videos], [true, 'course', 'Anil Kumar', PM.length]);
   const { completeCourse } = await import('../server/students-docs.js');
   assert.equal(await completeCourse(null, await st.getStudent(id), { scores: [9] }), null, 'issued once');
   assert.equal((await st.getStudent(id)).course_completion.delivery.sent, false, 'email off in tests');
   assert.deepEqual((await s('/api/student/me')).body.documents.map(d => d.kind), ['course']);
+});
+
+test('students: the free course starts with a chat with Rodo; the team reads it and Rodo\'s summary', async () => {
+  const a = client(MAC, '198.51.100.220');
+  await adminLogin(a);
+  const st = await import('../server/students.js'), iv = await import('../server/students-interview.js');
+  const inv = (await a('/api/admin/students/invite', { email: 'chandra@example.com', name: 'chandra', track: 'marketing' })).body;
+  assert.equal(inv.student.interview_first, true, 'a new learner starts with the chat');
+  const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
+  const s = client(IPHONE, '198.51.100.221');
+  const look = (await s(`/api/student/invite?token=${token}`)).body;
+  assert.equal(look.course.chat_first, true);
+  assert.match(look.course.notes[0], /^First, a short chat with Rodo/);
+  assert.equal((await s('/api/student/setup', { token, name: 'Chandra Das', password: 'a-long-password' })).status, 200);
+  let me = (await s('/api/student/me')).body;
+  assert.deepEqual([me.interview.required, me.interview.status, me.interview.answers, me.interview.can_finish], [true, 'open', 0, false]);
+  const hi = me.interview.messages[0].content;
+  assert.match(hi, /^Hi Chandra! I’m Rodo/);
+  assert.match(hi, /Meshal and the BaseLattice team read this chat and a short summary/, 'told who reads it');
+  assert.match(hi, /don’t write passwords, customer details or your company’s real figures/);
+  assert.ok(me.videos.every(v => v.locked), 'video 1 waits for the chat');
+  assert.equal((await s('/api/student/videos/pm-01-reach-frequency', { seconds: 10 })).status, 400);
+  assert.equal((await s('/api/student/interview', { message: '   ' })).status, 400);
+  assert.equal((await s('/api/student/interview/finish', {})).status, 400, 'a few answers first');
+
+  // Each answer gets Rodo's reply (mock AI: the next set question).
+  const said = ['I run the Meta and Google ads for an online toy shop.', 'Meta Ads Manager and the store admin; no GA4 access yet.', 'Weekly sales, and which ads work.',
+    'Last week my manager asked why sales fell. I sent screenshots and he was not happy.', 'He said my reports are hard to follow.'];
+  let r;
+  for (const m of said) r = (await s('/api/student/interview', { message: m })).body.interview;
+  assert.deepEqual([r.answers, r.status, r.can_finish], [5, 'open', true]);
+  assert.match(r.messages.at(-1).content, /Which of these feels hardest for you/);
+  // "That's all for now": done; video 1 opens; the portal asks Rodo for the summary.
+  r = (await s('/api/student/interview/finish', {})).body.interview;
+  assert.deepEqual([r.status, !!r.done_at], ['done', true]);
+  assert.match(r.messages.at(-1).content, /Your first video is open now/);
+  assert.equal((await s('/api/student/interview', { message: 'One more thing' })).status, 409);
+  me = (await s('/api/student/me')).body;
+  assert.deepEqual([me.videos[0].locked, me.videos[1].locked, me.interview.status], [false, true, 'done']);
+  assert.equal((await s('/api/student/videos/pm-01-reach-frequency', { seconds: 10 })).status, 200);
+  assert.equal((await s('/api/student/interview/summary', {})).status, 200);
+
+  // The team reads every message and Rodo's summary, and can ask for the summary again.
+  const detail = (await a(`/api/admin/students/${id}`)).body, I = detail.interview;
+  assert.deepEqual([I.status, I.answers, I.messages[1].content, I.summary_status], ['done', 5, said[0], 'ready']);
+  assert.ok(I.summary.headline && I.summary.focus.length && I.summary.focus.every(f => f.videos.every(v => v >= 1 && v <= 10)));
+  assert.equal(detail.student.interview_done_at, r.done_at);
+  assert.equal((await a(`/api/admin/students/${id}/interview/summary`, {})).body.interview.summary_status, 'ready');
+  const card = (await a('/api/admin/feed')).body.cards.find(c => c.id === `student-chat-${id}`);
+  assert.match(card.title, /First chat with Rodo done: Chandra Das/, 'the team hears about it');
+
+  // Rodo closes the chat once every topic is covered; older learners keep their videos as they were.
+  const inv2 = (await a('/api/admin/students/invite', { email: 'devi@example.com', name: 'Devi', track: 'marketing' })).body;
+  const s2 = client(MAC, '198.51.100.222'), t2 = new URL(inv2.link).searchParams.get('invite');
+  assert.equal((await s2('/api/student/setup', { token: t2, name: 'Devi', password: 'a-long-password' })).status, 200);
+  for (let i = 0; i < 9; i++) r = (await s2('/api/student/interview', { message: `Answer ${i + 1}: about my work.` })).body.interview;
+  assert.deepEqual([r.status, r.answers], ['done', 9]);
+  await st.updateStudent(inv2.student.id, {}, ['interview_first', 'interview_done_at']);
+  me = (await s2('/api/student/me')).body;
+  assert.deepEqual([me.interview.required, me.videos[0].locked], [false, false]);
+  await assert.rejects(iv.openInterview({ id: 'x', track: 'qa' }), /Not found/, 'interns have no first chat');
+});
+
+test('students: the free course\'s assignments: real work, open after the test, marked by Rodo out of 10', async () => {
+  const a = client(MAC, '198.51.100.210');
+  await adminLogin(a);
+  const store = await import('../server/store.js'), mail = await import('../server/mail.js');
+  const { ASSIGNMENTS } = await import('../server/students-assignment-data.js');
+  const { assignmentsFor } = await import('../server/students-assignments.js');
+  const AS = ASSIGNMENTS.marketing, passTest = (id, video) => store.studentsKV.put({ pk: `ST#${id}`, sk: `QUIZ#${video}`, video, rev: 9, best: 9, passed_at: new Date().toISOString(), attempts: [{ n: 1, at: new Date().toISOString(), answers: [0, 0, 0, 0, 0], mcq_marks: 5, written: { text: 'x', status: 'marked', marks: 4, by: 'rodo' }, total: 9, passed: true, passed_at: new Date().toISOString() }] });
+  assert.equal(AS.length, 5);
+  assert.ok(AS.every(x => x.criteria.length === 5 && x.hand_in.length && x.model && x.min_words >= 60), 'each with 5 parts, what to hand in and a model answer');
+  assert.deepEqual(assignmentsFor({ track: 'marketing' }), [], 'interns have none');
+  const videos = (await import('../server/students-videos.js')).COURSES.marketing.map(v => v.id);
+  assert.ok(AS.every(x => videos.includes(x.after)), 'each opens after a course video');
+
+  // The invite email: the link to the students portal, the username, a password, and all the best.
+  const e = mail.renderStudentCourseInvite({ name: 'bina', email: 'bina@example.com', link: 'https://s/?invite=t', expiresAt: Date.now() + 864e5, course: 'Paid marketing · performance marketing for e-commerce', videos: 10, assignments: 5, chatFirst: true });
+  assert.match(e.text, /your own link to the BaseLattice students portal/);
+  assert.match(e.text, /Your username is your email address: bina@example\.com/);
+  assert.match(e.text, /choose a password/);
+  assert.match(e.text, /There are also 5 assignments: real work for your job, such as making a report/);
+  assert.match(e.text, /All the best, Bina!/);
+  assert.match(e.html, /Open the students portal/);
+  assert.match(e.text, /Have a short chat with Rodo about your work/, 'the first chat, then video 1');
+
+  const inv = (await a('/api/admin/students/invite', { email: 'bina@example.com', name: 'Bina', track: 'marketing' })).body;
+  const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');
+  const s = client(MAC, '198.51.100.211');
+  assert.equal((await s('/api/student/setup', { token, name: 'Bina Joseph', password: 'a-long-password' })).status, 200);
+  let me = (await s('/api/student/me')).body;
+  assert.deepEqual([me.work.length, me.course.assignments, me.course.assignments_done, me.course.work.pass], [5, 5, 0, 8]);
+  assert.ok(me.work.every(w => w.locked), 'all wait for their video\'s test');
+  assert.ok(me.course.notes.some(n => /5 assignments/.test(n)), 'how the course works says so');
+
+  // The brief and the practice numbers come without the criteria or the model answer.
+  const A1 = AS[0], open = (await s(`/api/student/work/${A1.id}`)).body.work;
+  assert.deepEqual([open.locked, open.title, open.data.rows.length, open.min_words], [true, A1.title, A1.data.rows.length, A1.min_words]);
+  const json = JSON.stringify(open);
+  assert.ok(!json.includes(A1.criteria[0]) && !json.includes(A1.model.slice(0, 40)) && !('criteria' in open), 'the criteria and the model answer stay on the server');
+  assert.equal((await s('/api/student/work/pm-a9-none')).status, 404);
+  const words = n => Array.from({ length: n }, (_, i) => (i % 10 ? 'reach' : 'CTR')).join(' ');
+  assert.equal((await s(`/api/student/work/${A1.id}`, { text: words(120) })).status, 400, 'opens after the test on its video');
+
+  // The test passed: it opens. Too short is refused; a short version gets 4 of 10, with notes and feedback.
+  await passTest(id, A1.after);
+  me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.work.map(w => w.locked), [false, true, true, true, true]);
+  assert.equal((await s(`/api/student/work/${A1.id}`, { text: words(20) })).status, 400, 'at least the minimum words');
+  let r = (await s(`/api/student/work/${A1.id}`, { text: words(70) })).body, at = r.work.attempts.at(-1);
+  assert.deepEqual([at.marks, at.done, at.status, r.work.tries_left, r.work.done_at], [4, false, 'marked', 2, null]);
+  assert.ok(at.notes.length === 5 && at.notes.every(x => x.of === 2 && typeof x.note === 'string') && at.feedback && at.feedback_ml);
+  // A fuller version: 8 of 10, done; sending it again is refused.
+  r = (await s(`/api/student/work/${A1.id}`, { text: words(130) })).body; at = r.work.attempts.at(-1);
+  assert.deepEqual([at.marks, at.done, !!r.work.done_at, r.work.best, r.list[0].done_at != null], [8, true, true, 8, true]);
+  assert.equal((await s(`/api/student/work/${A1.id}`, { text: words(130) })).status, 409, 'done once is enough');
+
+  // Three versions a day.
+  const A2 = AS[1];
+  await passTest(id, A2.after);
+  for (let i = 0; i < 3; i++) assert.equal((await s(`/api/student/work/${A2.id}`, { text: words(130) })).status, 200);
+  assert.equal((await s(`/api/student/work/${A2.id}`, { text: words(200) })).status, 429);
+
+  // Rodo could not mark it: it waits; "Mark it again" marks it without a new try.
+  const A4 = AS[3];
+  await passTest(id, A4.after);
+  await store.studentsKV.put({ pk: `ST#${id}`, sk: `WORK#${A4.id}`, assignment: A4.id, rev: 1, best: null, attempts: [{ n: 1, at: new Date().toISOString(), text: words(160), status: 'pending', marks: null }] });
+  assert.equal((await s(`/api/student/work/${A4.id}`, { text: words(160) })).status, 409, 'the waiting one first');
+  r = (await s(`/api/student/work/${A4.id}/mark`, {})).body;
+  assert.deepEqual([r.work.attempts[0].status, r.work.attempts[0].marks, r.work.tries_left], ['marked', 8, 2]);
+  assert.equal((await s(`/api/student/work/${A4.id}/mark`, {})).status, 409, 'nothing waits now');
+
+  // The team sees every version and the key, and can mark one (0 to 10).
+  const detail = (await a(`/api/admin/students/${id}`)).body;
+  assert.equal(detail.assignments.length, 5);
+  assert.equal(detail.assignments[0].attempts.length, 2);
+  assert.ok(detail.assignment_key[A1.id].criteria.length === 5 && detail.assignment_key[A1.id].model);
+  assert.equal((await a(`/api/admin/students/${id}/work/${A2.id}/1`, { marks: 11 })).status, 400, '0 to 10');
+  assert.equal((await a(`/api/admin/students/${id}/work/${A2.id}/9`, { marks: 8 })).status, 404);
+  const marked = (await a(`/api/admin/students/${id}/work/${A2.id}/3`, { marks: 9, note: 'Clear and complete' })).body;
+  const v3 = marked.assignments[1].attempts[2];
+  assert.deepEqual([v3.marks, v3.by, v3.team_note, !!marked.assignments[1].done_at, marked.student.assignments_done], [9, 'team', 'Clear and complete', true, 3]);
+  const row = (await a('/api/admin/students')).body.students.find(x => x.id === id);
+  assert.deepEqual([row.assignments_done, row.assignments_total], [3, 5]);
+  assert.equal((await s(`/api/student/work/${A2.id}`)).body.work.attempts[2].team_note, 'Clear and complete', 'the learner sees the team\'s mark and note');
+  // The assignments are practice: the certificate needs the tests only.
+  assert.equal((await s('/api/student/me')).body.course.done, false);
 });

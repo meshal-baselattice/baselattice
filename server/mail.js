@@ -447,44 +447,54 @@ export const sendStudentInvite = ({ to, ...rest }) => send({ to, ...renderStuden
 /* The free course (24 Dec 2026, Paid marketing): the only email a course learner gets before they
    start. No dates, letter or tasks: the single-use link opens the portal, they choose a password
    and press play on video 1. */
-export function renderStudentCourseInvite({ name, link, expiresAt, course, videos = 9, site = SITE() }) {
+export function renderStudentCourseInvite({ name, email = '', link, expiresAt, course, videos = 9, assignments = 0, chatFirst = false, site = SITE() }) {
   const first = firstName(name);
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const until = expiryLabel(expiresAt);
   const title = first ? `Your free course is ready, ${first}` : 'Your free course is ready';
-  const intro = `You are invited to a free course from BaseLattice: ${course}. It is ${videos} short videos, explained in Malayalam with every business term in English.`;
-  const how = `After each video there is a short test: 5 questions and one written answer, which Rodo, our AI teammate, marks. 8 out of 10 passes and opens the next video. Pass all ${videos} and you get a certificate.`;
-  const steps = ['Open the link on your phone or computer.', 'Choose a password.', 'Press play on video 1. Watch at your own pace, as often as you like.'];
+  const intro = `You are invited to a free course from BaseLattice: ${course}. Here is your own link to the BaseLattice students portal, where the course is.`;
+  const about = `It is ${videos} short videos, explained in Malayalam with every business term in English. After each video there is a short test: 5 questions and one written answer, which Rodo, our AI teammate, marks. 8 out of 10 passes and opens the next video.${assignments ? ` There are also ${assignments} assignments: real work for your job, such as making a report, which Rodo marks too.` : ''} Pass all ${videos} tests and you get a certificate.`;
+  const steps = [
+    'Open the students portal with the link below, on your phone or computer.',
+    email ? `Your username is your email address: ${email}` : 'Your username is your email address, the one this email came to.',
+    'Check your name and choose a password. After that, sign in with your email and that password, any time.',
+    chatFirst ? 'Have a short chat with Rodo about your work: what goes well and what feels hard. Then press play on video 1, and watch at your own pace, as often as you like.'
+      : 'Press play on video 1. Watch at your own pace, as often as you like.',
+  ];
   const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
   const free = 'The course is free. It is not an internship, and there is nothing to pay.';
+  const best = first ? `All the best, ${first}!` : 'All the best!';
   const text = `${hi}
 
 ${intro}
 
-${how}
+${about}
 
 To start:
 ${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-Open the course: ${link}
+Open the students portal: ${link}
 ${linkNote} Keep it private.
 
 ${free}
 
+${best}
+
 The BaseLattice team${textFooter(site)}`;
-  const html = wrap({ site, title, eyebrow: 'Free course', preheader: `${videos} videos, a short test after each, and a certificate at the end.`, body: `
+  const html = wrap({ site, title, eyebrow: 'Free course', preheader: 'Your link to the students portal: set your password and start.', body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">${esc(intro)}</p>
-<p class="tx" style="${P}">${esc(how).replace('Rodo', rodo)}</p>
+<p class="tx" style="${P}">${esc(about).replace('Rodo', rodo)}</p>
 <p class="tx" style="${P};margin-bottom:8px">${strong('To start:')}</p>
 <ol class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-${btn(link, 'Open the course', '8px 0 18px')}
+${btn(link, 'Open the students portal', '8px 0 18px')}
 <p class="mu" style="${P};font-size:12.5px;color:${MUTE}">${esc(linkNote)} Keep it private.</p>
 <p class="tx" style="${P}">${esc(free)}</p>
+<p class="tx" style="${P}">${strong(best)}</p>
 ${signoff}` });
   return { subject: first ? `${first}, your free course is ready: ${course.split(' · ')[0]}` : `Your free course is ready: ${course.split(' · ')[0]}`, text, html };
 }
-export const sendStudentCourseInvite = ({ to, ...rest }) => send({ to, ...renderStudentCourseInvite(rest) });
+export const sendStudentCourseInvite = ({ to, ...rest }) => send({ to, ...renderStudentCourseInvite({ email: to, ...rest }) });
 
 /* A student forgot their password (or the team sent a reset): a one-use link to choose a new one. */
 export function renderStudentReset({ name, link, expiresAt, site = SITE() }) {
