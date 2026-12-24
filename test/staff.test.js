@@ -181,7 +181,8 @@ test('every role adds and changes records in Rodo’s modules; the modules thems
   const story = ok(await s(`/api/ws/made/r/${rec.id}/story`)).story;
   assert.ok(!story.items.some(i => i.kind === 'chat'));
   assert.deepEqual(story.items.filter(i => i.kind === 'note').map(i => [i.text, i.who, i.mine]).sort(), [['Owner note', undefined, false], ['Prefers WhatsApp', 'Ali Hassan', true]]);
-  assert.ok(story.items.some(i => i.text === 'Added by Ali Hassan') && story.items.some(i => i.text === 'Changed by Sam Store'));
+  // B41: a change says who made it and what it touched.
+  assert.ok(story.items.some(i => i.text === 'Added by Ali Hassan') && story.items.some(i => /^Changed by Sam Store · \S/.test(i.text)));
   assert.equal((await s(`/api/ws/made/r/${rec.id}/note/${theirs.id}/delete`, {})).status, 403);
   ok(await s(`/api/ws/made/r/${rec.id}/note/${mine.id}/delete`, {}));
   assert.equal(ok(await p(`/api/ws/made/r/${rec.id}/story`)).story.items.find(i => i.kind === 'note').text, 'Owner note');

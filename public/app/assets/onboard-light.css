@@ -228,9 +228,9 @@ body:not(.ws-mode) .topics>summary .tc{color:#8d8d8d}
 }
 body:not(.ws-mode).interview-page .chat-pane .typing-say .typing-dots{background:#ececec}
 body:not(.ws-mode).interview-page .chat-pane .typing-say .typing-dots i{background:#737373}
-body:not(.ws-mode) .gate-brand img,body:not(.ws-mode) .gate-brand .gate-initials{background:#181818}
+body:not(.ws-mode) .gate-brand img,body:not(.ws-mode) .gate-brand .gate-initials{background:#fff;box-shadow:0 0 0 1px #e3e3e3}
 body:not(.ws-mode) .gate-brand .gate-initials{background:var(--line2, #e6e6e6)}
-body:not(.ws-mode) .pilot-brand img,body:not(.ws-mode) .pilot-brand .gate-initials{background:#181818}
+body:not(.ws-mode) .pilot-brand img,body:not(.ws-mode) .pilot-brand .gate-initials{background:#fff;box-shadow:0 0 0 1px #e3e3e3}
 body:not(.ws-mode) .pilot-brand .gate-initials{background:var(--line2, #e6e6e6)}
 /* lattice-background.css */
 body:not(.ws-mode) .lattice-background__cell{border:1px solid rgba(24,24,24,25%);background:rgba(24,24,24,3%)}

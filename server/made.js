@@ -52,7 +52,9 @@ export const BASES = {
   invoice: ['in', 'out'], payment: ['in', 'out'], agreement: ['customer', 'vendor', 'other'], subscription: ['customer', 'vendor'],
   check: ['identity', 'quality', 'other'], note: ['note'], task: ['task'], other: ['other'],
 };
-export const ICONS = ['people', 'doc', 'money', 'calendar', 'note', 'shield', 'box', 'chart', 'clock', 'chat', 'tools', 'leaf', 'truck', 'cart', 'home', 'repeat'];
+// Icons for what a module is: case 02's tools, leaf, truck, cart, home and repeat, and products (tag) and shops and
+// branches (store) (B58), so modules don't all show the box. Apps draw an unknown name as the box.
+export const ICONS = ['people', 'doc', 'money', 'calendar', 'note', 'shield', 'box', 'chart', 'clock', 'chat', 'tools', 'leaf', 'truck', 'cart', 'home', 'repeat', 'tag', 'store'];
 const LIMITS = { modules: 8, entities: 6, fields: 16, options: 12, template: 6000, records: 2000 };
 
 /* ---------- the spec ---------- */
@@ -1033,7 +1035,7 @@ const DESIGN_SYSTEM = `You are Rodo, an expert who designs business software for
 The system runs the OWNER'S OWN business, never their clients' businesses.
 
 Building blocks:
-- A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}: the one that fits the work best (tools for jobs and projects, leaf for plants and gardens, truck for deliveries and vans, cart for purchases, home for sites and properties, repeat for contracts that renew), a different one from the owner's other modules where one fits. why: one sentence on which requirement it serves.
+- A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}: the one that fits the work best (tools for jobs, projects and repairs, leaf for plants and gardens, truck for deliveries, shipments and vans, cart for orders and purchases, home for sites and properties, repeat for contracts that renew, tag for products, store for shops and branches; box only when nothing fits), a different one from the owner's other modules where one fits. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
 - fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","columns","rows_from","book","rollup","private"}. It must parse as JSON: escape quotes inside words.
@@ -1384,7 +1386,28 @@ export const NOTE_MAX = 100;
 const STORY_MAX = 80, STORY_CHATS = 20;
 const folded = v => String(v ?? '').normalize('NFKC').toLocaleLowerCase();
 const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-export function storyOf(record, { records = [], specs = [], messages = [] } = {}) {
+/* B41: what a change touched, kept on the record (its last 20 changes) so its story can say it: the fields by key and
+   the rows added or removed, never the values. A teammate's story leaves out the fields their role may not see. */
+export function changeOf(entity, before, after) {
+  const fields = [], rows = [];
+  for (const f of entity?.fields || []) {
+    if (f.formula || f.book || f.rollup || f.auto) continue;
+    const a = before?.[f.key], b = after?.[f.key];
+    if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue;
+    if (f.type === 'lines') { const n0 = Array.isArray(a) ? a.length : 0, n1 = Array.isArray(b) ? b.length : 0; rows.push({ key: f.key, added: Math.max(0, n1 - n0), removed: Math.max(0, n0 - n1) }); }
+    else fields.push(f.key);
+  }
+  return fields.length || rows.length ? { fields: fields.slice(0, 40), rows: rows.slice(0, 10) } : null;
+}
+export function changeText(entity, what, see = () => true) {
+  const label = k => entity?.fields.find(f => f.key === k)?.label;
+  const n = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
+  const parts = (what?.rows || []).filter(r => see(r.key) && label(r.key)).map(r => `${label(r.key)}: ${r.added ? `${n(r.added, 'row')} added` : r.removed ? `${n(r.removed, 'row')} removed` : 'rows changed'}`);
+  const names = (what?.fields || []).filter(see).map(label).filter(Boolean);
+  if (names.length) parts.push(names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : listWords(names));
+  return parts.join(' · ');
+}
+export function storyOf(record, { records = [], specs = [], messages = [], see = () => true } = {}) {
   const entityAt = (app, key) => specs.find(m => m.key === app)?.entities.find(x => x.key === key) || null;
   const nameOf = r => { const e = entityAt(r.app, r.entity); return clip(e && r.values?.[e.title], 120) || clip(e?.name, 60) || 'Record'; };
   const mine = record.id, title = nameOf(record), items = [];
@@ -1417,7 +1440,10 @@ export function storyOf(record, { records = [], specs = [], messages = [] } = {}
   const madeBy = imports.find(i => (i.created || []).some(c => c.id === mine));
   items.push({ kind: 'event', at: record.created_at || null, text: madeBy ? `Imported from ${fileOf(madeBy)}` : record.added_by?.name ? `Added by ${clip(record.added_by.name, 60)}` : 'Added' });
   for (const i of imports) if ((i.updated || []).some(u => u.id === mine)) items.push({ kind: 'event', at: i.created_at || null, text: `Updated from ${fileOf(i)}` });
-  if (record.values_at && record.values_at !== record.created_at) items.push({ kind: 'event', at: record.values_at, text: record.changed_by?.name ? `Changed by ${clip(record.changed_by.name, 60)}` : 'Changed' });
+  // Each change says what it touched (B41); an older change, kept before that, says only that it happened.
+  const log = Array.isArray(record.change_log) ? record.change_log : [], ent = entityAt(record.app, record.entity);
+  for (const c of log) { const t = changeText(ent, c.what, see); items.push({ kind: 'event', at: c.at || null, text: `${c.by ? `Changed by ${clip(c.by, 60)}` : 'Changed'}${t ? ` · ${t}` : ''}` }); }
+  if (record.values_at && record.values_at !== record.created_at && !log.some(c => c.at === record.values_at)) items.push({ kind: 'event', at: record.values_at, text: record.changed_by?.name ? `Changed by ${clip(record.changed_by.name, 60)}` : 'Changed' });
   // Each move of its steps (SPEC 5f): "Approved by Owner".
   for (const t of Array.isArray(record.steps_trail) ? record.steps_trail : []) items.push({ kind: 'event', at: t.at || null, text: `${clip(t.to, 30)} · set by ${clip(t.by, 60) || 'Owner'}` });
   items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
@@ -2436,7 +2462,9 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     if (ask) return res.status(409).json(ask);
     const trail = applySteps(entity, current, values, { teammate: !!req.staff, by: byOf(req) });
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: new Date().toISOString(), changed_by: byOf(req), ...(trail && { steps_trail: trail }) }, req.body?.revision); }
+    const at = new Date().toISOString(), what = changeOf(entity, current.values || {}, values);
+    const log = what ? { change_log: [...(Array.isArray(current.change_log) ? current.change_log : []).slice(-19), { at, by: byOf(req)?.name ? clip(byOf(req).name, 60) : '', what }] } : {};
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, { values, values_at: at, changed_by: byOf(req), ...log, ...(trail && { steps_trail: trail }) }, req.body?.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const after = records.map(r => (r.id === record.id && r.type === 'made' ? record : r));
     const out = await copyOver(req.pilot.id, after, entity, record);
@@ -2460,7 +2488,10 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const [records, messages] = await Promise.all([store.wsList(req.pilot.id), req.staff ? [] : store.assistantMessages(req.pilot.id, 300)]);
     const record = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40) && !r.deleting);
     if (!record || (req.staff && (record.sandbox || !staffUses(req, records, record.app)))) fail(404, 'That record was not found. It may have been deleted in another window.');
-    const story = storyOf(record, { records, specs: modulesOf(records).map(r => r.spec), messages });
+    const specs = modulesOf(records).map(r => r.spec);
+    // A teammate's story names only the fields their role may see (B41, B82).
+    const hid = req.staff ? roleLens(req.staff.role, specs).hidden(record.app, record.entity) : null;
+    const story = storyOf(record, { records, specs, messages, see: k => !hid?.fields?.has(k) });
     // mine: a teammate may remove this note (their own); the owner may remove any.
     if (req.staff) story.items = story.items.map(({ by_id, ...it }) => (it.kind === 'note' ? { ...it, mine: by_id === req.staff.memberId } : it));
     res.json({ story });

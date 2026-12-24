@@ -12,7 +12,7 @@ const { app } = await import('../server/app.js');
 // The same older workspace as made.test.js (plan review first), so Rodo's mock design gives clients and subscriptions.
 (await import('../server/open-workspace.js')).straight.on = false;
 const store = await import('../server/store.js');
-const { storyOf, NOTE_MAX } = await import('../server/made.js');
+const { storyOf, NOTE_MAX, changeOf, changeText } = await import('../server/made.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -88,6 +88,25 @@ test('a story is worked out from links, chats, notes, imports and changes, newes
   assert.deepEqual(copy.items.map(i => [i.kind, i.field || i.text, i.title]), [['link', 'Made from', 'Noor'], ['event', 'Added', undefined]]);
 });
 
+test('a change says what it touched, by field and rows, never the values; a teammate sees only their fields (B41)', () => {
+  const entity = { key: 'shipment', name: 'Shipment', title: 'ref', fields: [
+    { key: 'ref', label: 'Shipment', type: 'text' }, { key: 'freight', label: 'Freight', type: 'money' }, { key: 'cost', label: 'Cost', type: 'money' },
+    { key: 'items', label: 'Watches', type: 'lines', columns: [{ key: 'qty', label: 'Quantity', type: 'number' }] },
+    { key: 'total', label: 'Total', type: 'money', formula: 'freight + cost' }] };
+  const before = { ref: 'LC-1', freight: 100, cost: 5, items: [{ qty: 1 }], total: 105 };
+  const after = { ref: 'LC-1', freight: 250, cost: 9, items: [{ qty: 1 }, { qty: 2 }, { qty: 3 }], total: 259 };
+  const what = changeOf(entity, before, after);
+  assert.deepEqual(what, { fields: ['freight', 'cost'], rows: [{ key: 'items', added: 2, removed: 0 }] });
+  assert.equal(changeOf(entity, before, { ...before }), null, 'nothing changed, nothing kept');
+  assert.equal(changeText(entity, what), 'Watches: 2 rows added · Freight and Cost');
+  assert.equal(changeText(entity, what, k => k !== 'cost'), 'Watches: 2 rows added · Freight', 'a hidden field is not named');
+  const rec = { type: 'made', id: 'r1', app: 'ship', entity: 'shipment', values: after, created_at: '2026-12-01T10:00:00Z', values_at: '2026-12-03T10:00:00Z',
+    change_log: [{ at: '2026-12-02T10:00:00Z', by: '', what: { fields: ['freight'], rows: [] } }, { at: '2026-12-03T10:00:00Z', by: 'Rashid Test', what }] };
+  const texts = storyOf(rec, { records: [rec], specs: [{ key: 'ship', entities: [entity] }] }).items.filter(i => i.kind === 'event').map(i => i.text);
+  assert.deepEqual(texts, ['Changed by Rashid Test · Watches: 2 rows added · Freight and Cost', 'Changed · Freight', 'Added']);
+  assert.ok(!texts.join(' ').includes('250'), 'no values in the story');
+});
+
 test('a record shows its story in the workspace; notes and links are added and removed', async () => {
   const { p, id } = await pilotClient();
   ok(await p('/api/ws/setup', { companyName: 'Story Co', teamSize: '2-5', currency: 'QAR', theme: 'light', accent: 'mono' }));
@@ -124,7 +143,8 @@ test('a record shows its story in the workspace; notes and links are added and r
   assert.equal((await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: faisal.revision })).status, 409);
   ok(await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: noted.revision }));
   s = ok(await p(`/api/ws/made/r/${faisal.id}/story`)).story;
-  assert.equal(s.items.filter(i => i.text === 'Changed').length, 1, 'a saved change is in the story');
+  // B41: the change says what it touched.
+  assert.deepEqual(s.items.filter(i => i.kind === 'event' && i.text.startsWith('Changed')).map(i => i.text), ['Changed · Email'], 'a saved change is in the story');
   assert.equal(s.items.find(i => i.kind === 'note').id, noted.story_notes[0].id, 'saving keeps the notes');
 
   const gone = ok(await p(`/api/ws/made/r/${faisal.id}/note/${noted.story_notes[0].id}/delete`, {})).record;

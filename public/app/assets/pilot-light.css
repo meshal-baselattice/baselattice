@@ -228,9 +228,9 @@ body:not(.ws-mode) .topics>summary .tc{color:#8d8d8d}
 }
 body:not(.ws-mode).interview-page .chat-pane .typing-say .typing-dots{background:#ececec}
 body:not(.ws-mode).interview-page .chat-pane .typing-say .typing-dots i{background:#737373}
-body:not(.ws-mode) .gate-brand img,body:not(.ws-mode) .gate-brand .gate-initials{background:#181818}
+body:not(.ws-mode) .gate-brand img,body:not(.ws-mode) .gate-brand .gate-initials{background:#fff;box-shadow:0 0 0 1px #e3e3e3}
 body:not(.ws-mode) .gate-brand .gate-initials{background:var(--line2, #e6e6e6)}
-body:not(.ws-mode) .pilot-brand img,body:not(.ws-mode) .pilot-brand .gate-initials{background:#181818}
+body:not(.ws-mode) .pilot-brand img,body:not(.ws-mode) .pilot-brand .gate-initials{background:#fff;box-shadow:0 0 0 1px #e3e3e3}
 body:not(.ws-mode) .pilot-brand .gate-initials{background:var(--line2, #e6e6e6)}
 /* workspace.css */
 body:not(.ws-mode) .sw-dark{background:#ffffff}
@@ -335,3 +335,14 @@ body:not(.ws-mode) .rodo-loader.fill{background:#ffffff}
 /* One simple focus ring on sign-in and other light pages (23 Dec 2026, "why too border?"): no outline plus border. */
 body:not(.ws-mode) input:focus,body:not(.ws-mode) input:focus-visible,body:not(.ws-mode) textarea:focus,body:not(.ws-mode) textarea:focus-visible,body:not(.ws-mode) select:focus,body:not(.ws-mode) select:focus-visible,
 body:not(.ws-mode).onboarding-page input:focus,body:not(.ws-mode).onboarding-page textarea:focus,body:not(.ws-mode).onboarding-page select:focus{outline:none!important;border-color:#3a3a3a!important;box-shadow:0 0 0 3px rgba(0,0,0,.08)!important}
+/* B91 (24 Dec 2026): on the light sign-in and join cards, everything a person reads or agrees to is easy to read (at
+   least 4.5:1 on #f3f3f3), links are the page's ink and underlined, and the business's logo shows once: in the header,
+   on white. */
+body:not(.ws-mode) .access-gate>p,body:not(.ws-mode) .access-gate .join-agree span{color:#555}
+body:not(.ws-mode) .access-gate .join-hint,body:not(.ws-mode) .access-gate .gate-powered{color:#5f5f5f}
+body:not(.ws-mode) .access-gate .join-agree a,body:not(.ws-mode) .access-gate>p a{color:#181818;text-decoration:underline;text-underline-offset:3px}
+body:not(.ws-mode) .access-gate.branded .gate-brand{display:none}
+
+/* With the business's logo only in the header (B91), Rodo's small circle sits above the title instead of over it. */
+body:not(.ws-mode) .access-gate.branded .gate-rodo{position:static;width:56px;height:56px;margin:0 0 10px}
+body:not(.ws-mode) .access-gate.branded .gate-rodo>*{transform:scale(.66);transform-origin:top left}

@@ -37,8 +37,6 @@
    rule (.onboarding-page input: #101010) reached them, so typed text was dark on dark in the light look. */
 .ws .mf-field input:not([type=checkbox]):not([type=radio]), .ws .mf-field select, .ws .mf-field textarea, .ws .mf-run-form input[type=number], .ws .mf-run-form select, .ws .mf-run-form textarea { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; padding: 10px 12px; box-shadow: none; }
 .ws .mf-field input:focus, .ws .mf-field select:focus, .ws .mf-field textarea:focus, .ws .mf-run-form input:focus, .ws .mf-run-form select:focus, .ws .mf-run-form textarea:focus { border-color: var(--accent); outline: none; }
-.ws .mf-field input[type=date] { color-scheme: dark; }
-.ws[data-theme="light"] .mf-field input[type=date] { color-scheme: light; }
 .mf-field textarea { min-height: 96px; }
 .mf-check { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; padding-top: 22px; }
 .mf-check input { width: auto; }
@@ -202,7 +200,7 @@
 .mf-min .mf-bar textarea { flex: 1; min-height: 42px; max-height: 160px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 22px; resize: none; box-shadow: none; outline: 0; }
 .mf-min .mf-go { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--ink); color: var(--bg); cursor: pointer; }
 .mf-min .mf-go:disabled { opacity: .4; cursor: default; }
-.mf-min .mf-small { margin: 0; font-size: 12.5px; color: var(--faint); }
+.mf-min .mf-small { margin: 0; font-size: 13px; color: var(--faint); }
 .mf-min .mf-change .mf-small { margin-left: 16px; }
 .mf-min .mf-cannot { padding: 0; border: 0; background: none; }
 .mf-min .mf-cannot summary { cursor: pointer; font-size: 14px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
@@ -268,7 +266,6 @@
 .ws .mf-imp-pill input,.ws .mf-imp-keep input{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--ink);box-shadow:none}
 .ws .mf-imp-pill span{display:inline;white-space:nowrap}
 .mf-imp-pill:has(input:focus-visible),.mf-imp-keep:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.ws[data-theme="light"] .mf-imp input{color-scheme:light}
 .mf-imp-keep{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer}
 @media (min-width:600px){.mf-imp-f>select,.mf-imp-f>input{width:calc(56.5% - 5px);justify-self:end}}
 @media (max-width:599px){.mf-imp-match li{grid-template-columns:1fr;gap:4px}}
@@ -330,7 +327,7 @@
 .mf-story { display: grid; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .mf-story-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mf-story-head h4 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
-.ws .mf-story-ask, .ws .mf-story-ask:hover { min-height: 36px; padding: 0 14px 0 12px; font-size: 13.5px; gap: 6px; }
+.ws .mf-story-ask, .ws .mf-story-ask:hover { min-height: 36px; padding: 0 14px 0 12px; font-size: 13px; gap: 6px; }
 .ws .mf-story-ask .mg-ico { flex-basis: 14px; width: 14px; height: 14px; }
 .mf-note { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 14px; border: 1px solid var(--line2); border-radius: 999px; background: var(--bg); }
 .mf-note:focus-within { border-color: var(--mute); }
@@ -394,7 +391,7 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-pimg { flex: none; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--mute); font-weight: 600; }
 .mf-pimg img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .mf-ptxt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mf-ptxt b { overflow: hidden; font-size: 15px; font-weight: 550; line-height: 1.3; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.mf-ptxt b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 550; line-height: 1.3; color: var(--ink); white-space: normal; } /* two lines (B49) */
 .mf-ptxt small { overflow: hidden; font-size: 13px; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
 .ws .mf-pmore .mf-icon { width: 44px; height: 44px; background: none; border-color: transparent; box-shadow: none; color: var(--mute); }
 .ws .mf-pmore .mf-icon:hover, .ws .mf-pmore[open] .mf-icon { color: var(--ink); background: rgba(0,0,0,.05); }
@@ -444,7 +441,8 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* Modern and minimal forms (22 Dec 2026): soft boxes without borders until used, no "(optional)" notes, a figure
    the server works out reads as a figure, an empty date says what to do. */
 .ws .mf-field input:not([type=checkbox]):not([type=radio]), .ws .mf-field select, .ws .mf-field textarea { min-height: 46px; border-radius: 12px; border: 1px solid transparent; background: var(--panel2); transition: border-color .15s, background-color .15s, box-shadow .15s; }
-.ws .mf-field input:not([readonly]):not([type=checkbox]):hover, .ws .mf-field select:hover, .ws .mf-field textarea:hover { border-color: var(--line2); }
+/* A border on hover only where there is a mouse: on a phone a tap left it on, so Supplier looked unlike the others (B55). */
+@media (hover: hover) { .ws .mf-field input:not([readonly]):not([type=checkbox]):hover, .ws .mf-field select:hover, .ws .mf-field textarea:hover { border-color: var(--line2); } }
 .ws .mf-field input:not([readonly]):focus, .ws .mf-field select:focus, .ws .mf-field textarea:focus { border-color: var(--ink); background: var(--panel); box-shadow: 0 0 0 4px var(--line); }
 .mf-field label { font-size: 13px; font-weight: 600; color: var(--mute); }
 .ws .mf-field.mf-figure input[readonly]:not([type=checkbox]) { min-height: 0; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; font-size: 22px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; cursor: default; }
@@ -454,7 +452,7 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .ws .mf-date[data-empty] input:not(:focus) { color: transparent; }
 .ws .mf-date[data-empty] input:not(:focus)::-webkit-datetime-edit { color: transparent; }
 /* Rows: a soft box is a value to type, a bold one the server worked out. */
-.ws .mf-field .mf-lines td input:not([data-calc]), .ws .mf-field .mf-lines td select { min-height: 40px; padding: 8px 10px; font-size: 15px; }
+.ws .mf-field .mf-lines td input:not([data-calc]), .ws .mf-field .mf-lines td select { min-height: 46px; padding: 8px 10px; font-size: 15px; } /* one field height (B55) */
 /* Each row's cells are wide enough for what they hold: an amount (AED 1,100.00) and an item's full name are never cut. */
 .ws .mf-field .mf-lines td[data-type="money"] input:not([data-calc]) { min-width: calc(9ch + 20px); }
 .ws .mf-field .mf-lines td[data-type="number"] input:not([data-calc]) { min-width: calc(6ch + 22px); }
@@ -476,6 +474,7 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-recpage:has(.mf-lines) { max-width: none; }
 .mf-back { display: inline-flex; align-items: center; gap: 2px; margin: 0 0 10px -6px; padding: 6px 10px 6px 4px; border: 0; border-radius: 999px; background: transparent; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
 .mf-back:hover { background: var(--panel2); color: var(--ink); }
+.mf-recpage > .mf-back { align-self: flex-start; }
 .mf-recpage .mf-form { padding: 28px 28px 0; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); gap: 18px; }
 .mf-recpage .mf-form h3 { margin: 0 0 4px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
 .mf-recpage .mf-acts { position: sticky; bottom: 0; z-index: 2; margin: 0 -28px; padding: 14px 28px 18px; border-top: 1px solid var(--line); border-radius: 0 0 24px 24px; background: var(--panel); }
@@ -571,13 +570,17 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 @media (max-width: 520px) {
   .mf-group .mf-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
   .mf-group .mf-tile { flex-direction: column; align-items: flex-start; padding: 14px; }
-  .mf-group .mf-tile:not(.mf-paint) .mf-new-tag { position: absolute; top: 12px; right: 12px; }
 }
+/* The "New" tag sits in the tile's corner at every width, so the names line up (B57). */
+.mf-group .mf-tile:not(.mf-paint) .mf-new-tag { position: absolute; top: 12px; right: 12px; }
+@media (min-width: 521px) { .mf-group .mf-new:not(.mf-paint) .mf-tile-txt { padding-right: 58px; } }
+/* Three tiles on a phone: the third takes the whole row instead of leaving a hole (B89). */
+@media (max-width: 520px) { .mf-tiles .ws-tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* Filters under the search (23 Dec 2026): flat chips from the list's own fields. On a phone they scroll
    sideways and a chip opens its choices as a sheet at the bottom. */
 .mf-filters { display: flex; gap: 8px; margin: 0 0 10px; }
-.ws .mf-fchip { display: inline-flex; align-items: center; gap: 6px; height: 40px; max-width: 260px; padding: 0 12px 0 14px; border: 1px solid transparent; border-radius: 12px; list-style: none; cursor: pointer; white-space: nowrap; font-size: 14px; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ws .mf-fchip { display: inline-flex; align-items: center; gap: 6px; height: 44px; max-width: 260px; padding: 0 12px 0 14px; border: 1px solid transparent; border-radius: 12px; list-style: none; cursor: pointer; white-space: nowrap; font-size: 14px; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .ws .mf-fchip::-webkit-details-marker { display: none; }
 .ws .mf-fchip span { overflow: hidden; text-overflow: ellipsis; }
 .ws .mf-fchip svg { flex: none; color: var(--mute); }
@@ -603,6 +606,7 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-lock { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--panel2); font-size: 14px; line-height: 1.5; color: var(--mute); }
 .ws .mf-field.mf-fixed input[readonly]:not([type=checkbox]) { min-height: 0; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; font-size: 16px; cursor: default; }
 .mf-lines-fixed td { padding: 6px; font-size: 14px; }
+.mf-lines-fixed td:last-child { width: auto; }
 @media (max-width: 600px) {
   .mf-lines-fixed td:last-child { position: static; }
   .mf-lines-fixed td:first-child { padding-right: 0; }
@@ -616,7 +620,6 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-role { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
 .mf-role:has(input:checked) { border-color: var(--ink); }
 .ws .mf-role input { width: 18px; height: 18px; min-height: 0; flex: none; margin: 1px 0 0; padding: 0; accent-color: var(--ink); }
-.ws[data-theme="light"] .mf-role input, .ws[data-theme="light"] .mf-run-on input { color-scheme: light; }
 .mf-role span { display: grid; gap: 2px; min-width: 0; }
 .mf-role b { font-size: 14px; font-weight: 600; line-height: 1.3; }
 .mf-role small { font-size: 12px; line-height: 1.35; color: var(--mute); }
@@ -654,3 +657,49 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-shared-acts { display: flex; align-items: center; gap: 8px; }
 .mf-shared-x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--mute); cursor: pointer; }
 .mf-shared-x svg { width: 16px; height: 16px; }
+/* ---- Screens (Time House fixes, 24 Dec 2026) ---- */
+/* B55: one field height, 46 px: the date was 48. (The story's note is a 46 px pill around a 36 px input.) */
+.ws .mf-field input[type=date] { box-sizing: border-box; height: 46px; }
+/* B62: a typed figure reads as a figure while nobody is typing in it: drawn over the field (the field keeps the plain
+   number that is saved). Money shows its currency there; an empty money field shows the currency faintly at its end. */
+.mf-num { position: relative; display: block; min-width: 0; }
+.ws .mf-num:not([data-show=""]):not(:focus-within) input { color: transparent; }
+.mf-num:not([data-show=""]):not(:focus-within)::before { content: attr(data-show); position: absolute; left: 13px; right: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-lines .mf-num:not([data-show=""]):not(:focus-within)::before { left: 11px; right: 6px; font-size: 15px; }
+.mf-num[data-cur][data-show=""]::after, .mf-num[data-cur]:focus-within::after { content: attr(data-cur); position: absolute; right: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--faint); font-size: 14px; }
+.ws .mf-num[data-cur] input { padding-right: 52px; }
+.ws .mf-num input::-webkit-inner-spin-button, .ws .mf-num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ws .mf-num input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+/* B54 on a phone (here, after the rules they grow): a record page's way back, Share, Add a row, Delete, Ask Rodo about … and the story's note
+   reach 44 px; Remove row keeps its 34 px circle with a 44 px tap area. Elsewhere: the sheet's ✕, the sign-in access
+   menus and tick-box rows. */
+@media (max-width: 899px) {
+  .ws .mf-recpage .mf-share, .ws .mf-line-add, .ws .mf-story-ask, .ws .mf-story-ask:hover { min-height: 44px; }
+  .ws .mf-del { min-height: 44px; min-width: 44px; }
+  .ws .mf-recpage > .mf-back { min-height: 44px; }
+  .ws .mf-line-del { position: relative; }
+  .ws .mf-line-del::before { content: ''; position: absolute; inset: -5px; }
+  .ws .mf-note { padding: 0 4px 0 14px; }
+  .ws .mf-note input { min-height: 44px; }
+  .ws .mf-note .ws-btn { position: relative; }
+  .ws .mf-note .ws-btn::before { content: ''; position: absolute; inset: -4px 0; }
+  .ws .ws-x { min-width: 44px; min-height: 44px; place-items: center; }
+  .ws #staff-access select { min-height: 44px; }
+  .ws .ws-priv .ws-check { min-height: 44px; }
+}
+/* B53: figures that shrink to fit their tile do so in whole pixels. */
+.mf-tiles .ws-tile strong { font-size: round(down, clamp(16px, 13cqi, 28px), 1px); }
+/* B89: the odd tile that takes a phone's whole row keeps its neighbours' figure size: 13% of a half tile's width
+   (half the row, less half the 12 px gap and the 36 px of padding), not of its own. */
+@media (max-width: 520px) { .mf-tiles .ws-tile:last-child:nth-child(odd) strong { font-size: clamp(16px, calc((50cqi - 24px) * .13), 28px); font-size: round(down, clamp(16px, calc((50cqi - 24px) * .13), 28px), 1px); } }
+/* B51: on a computer a rows table fits its box, and when many columns still make it scroll, each row's Remove stays in
+   view, pinned at the right. */
+@media (min-width: 601px) {
+  .mf-lines:not(.mf-lines-fixed) td:last-child { position: sticky; right: 0; z-index: 1; background: var(--panel); }
+  .mf-lines th, .mf-lines td { padding-left: 4px; padding-right: 4px; }
+  .ws .mf-field .mf-lines td[data-type="ref"] select { min-width: calc(14ch + 28px); }
+  .mf-lines td:first-child { min-width: 0; }
+}
+/* B50: the page buttons never hide under the Ask Rodo bar: while the list scrolls they wait just above it, on a light
+   glass pill, and settle under the last row at the end. */
+.mf-pager { position: sticky; bottom: calc(var(--mf-bar-room, 0px) + 8px); z-index: 3; width: fit-content; max-width: 100%; margin: 12px auto 4px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 94%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -10px rgba(0,0,0,.18); }

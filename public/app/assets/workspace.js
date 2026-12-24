@@ -329,7 +329,6 @@
           <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
-          ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : ''}
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
@@ -355,7 +354,8 @@
     const main = root.querySelector('#ws-main');
     if (!main) return;
     const r = searchQ.length >= 2 ? 'search' : route;
-    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : staff() && route === 'now' ? 'Home' : TITLES[route] || 'Now';
+    // A teammate's home (Rodo) carries the business's name, with its logo beside it on the phone (B90).
+    root.querySelector('#ws-title').textContent = r === 'search' ? 'Search' : staff() && (route === 'now' || route === 'rodo') ? S.profile?.companyName || 'Home' : TITLES[route] || 'Now';
     const g = groupOf(route);
     { const back = root.querySelector('#ws-top-back'); if (back) back.hidden = !(r !== 'search' && g === 'modules' && route !== 'modules'); }
     root.querySelector('.ws-app').dataset.route = route;
@@ -876,12 +876,12 @@
 
   PAGES.team = () => {
     const q = ui.listQ.member || '';
-    const list = all('member').filter(m => matchQ(m, q));
+    const list = all('member').filter(m => matchQ(m, q)), contact = list.some(m => m.email || m.phone);
     if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Adding a person does not give them a sign-in; you can invite them once they are added.') + empty('No one added yet.', 'member');
-    return lede(`${coreOnly() ? 'The roles you told Rodo about.' : 'Your plan’s roles are ready.'} Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.`) + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
-      <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th><th class="hide-s">Contact</th></tr></thead><tbody>${list.map(m => {
+    return lede(`${coreOnly() ? 'Rodo set up these roles from your interview.' : 'Your plan’s roles are ready.'} Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.`) + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
+      <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th>${contact ? '<th class="hide-s">Contact</th>' : ''}</tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
-        return `<tr data-edit="${m.id}" tabindex="0"><td>${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span>${esc(m.name)}`}</td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td><td class="hide-s">${esc(m.email || m.phone || '')}</td></tr>`;
+        return `<tr data-edit="${m.id}" tabindex="0"><td><span class="ws-who-cell">${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span><span>${esc(m.name)}</span>`}</span></td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td>${contact ? `<td class="hide-s">${esc(m.email || m.phone || '')}</td>` : ''}</tr>`;
       }).join('')}</tbody></table></div>` + staffAccessCard();
   };
   /* Owner: give a person a sign-in with a role. Loaded on demand from /api/pilot/team. */
@@ -892,12 +892,14 @@
     const roles = teamAccess.roles || {}, byId = new Map(teamAccess.members.map(m => [m.id, m]));
     const people = all('member').filter(m => !roleOnly(m));
     const labels = teamAccess.roleLabels || {}, only = Object.keys(roles).length === 1 ? Object.keys(roles)[0] : null;
-    const guess = m => { if (only) return only; const r = String(m.role || '').toLowerCase(); return /store|stock|warehouse|ware|driver|deliver/.test(r) ? 'store' : /account|financ|book|cash/.test(r) ? 'accounts' : 'sales'; };
+    // A first pick from the person's role, said beside it so it is never a silent guess (B85). A manager sees every
+    // figure without settings or team: the Accounts access.
+    const guess = m => { if (only) return only; const r = String(m.role || '').toLowerCase(); return /store|stock|warehouse|ware|driver|deliver/.test(r) ? 'store' : /account|financ|book|cash|manager|director|head|partner|admin/.test(r) ? 'accounts' : 'sales'; };
     const opts = sel => Object.entries(roles).map(([k, r]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
     return `<section class="ws-card" id="staff-access"><div class="ws-card-head"><h3>Staff sign-in</h3>${chip(`${teamAccess.members.filter(m => m.staffRole && m.access === 'joined').length} signed up`)}</div>
-      <p class="ws-small">Give someone their own sign-in to this workspace.${only ? '' : ' They see only what their role needs.'} ${Object.values(roles).map(r => `<b>${esc(r.label)}</b>: ${esc(r.summary)}`).join(' ')}</p>
-      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : 'No sign-in'}</small><div class="ws-staff-link" hidden></div></div>
-        <div class="ws-row"><select aria-label="Role for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess(m))}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-muted">Add a person with their name first.</p>'}</section>`;
+      <p class="ws-small">Give someone their own sign-in to this workspace.${only ? '' : ' They see only what their access allows.'}</p>${only ? '' : `<ul class="ws-role-sum">${Object.values(roles).map(r => `<li><b>${esc(r.label)}</b> ${esc(r.summary)}</li>`).join('')}</ul>`}
+      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : `${m.role ? `${esc(m.role)} · ` : ''}No sign-in yet${only || a.staffRole ? '' : m.role ? `. The access below was picked from “${esc(m.role)}”: change it before you invite if it isn’t right.` : '. Pick their access before you invite them.'}`}</small><div class="ws-staff-link" hidden></div></div>
+        <div class="ws-row"><select aria-label="Role for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess(m))}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-small">Add a person with their name first.</p>'}</section>`;
   }
   after.team = main => main.querySelectorAll('[data-staff-act]').forEach(b => b.addEventListener('click', async () => {
     const li = b.closest('[data-staff]'), id = li.dataset.staff, role = li.querySelector('[data-staff-role]').value, name = li.querySelector('strong').textContent;
@@ -1072,17 +1074,34 @@
     const memory = `<section class="ws-card" id="memory-link"><h3>Memory</h3><p class="ws-muted">What you told Rodo, your saved records and every change to them.</p><div class="ws-row"><a class="ws-btn" href="#memory">Open memory</a></div></section>`;
     const helpCard = `<section class="ws-card" id="help-link"><h3>Need a person?</h3><p class="ws-muted">If a module isn’t right or something doesn’t work, tell the BaseLattice team. A person replies within one working day, and it never uses Rodo credits.</p><div class="ws-row"><button type="button" class="ws-btn" data-hp-open="other">Tell the team</button></div></section>`;
     // A new workspace keeps Settings short: Rodo's reviews, the AI review and what is private from AI sit together
-    // under one "Rodo and your data", closed until opened (case 02, row 33).
-    const rodoData = coreOnly() ? `<details class="ws-card ws-group" id="rodo-data"><summary><h3>Rodo and your data</h3><span class="ws-muted">When Rodo reviews your records, the optional AI review, and what stays private from AI.</span></summary><div class="ws-group-in">${watch + ai + privacy}</div></details>` : watch + ai + privacy;
-    return (L && !L.hasPassword ? signin + business : business + signin) + memory + helpCard + modules + rodoData + `
-      <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.</p>
+    // under one "Rodo and your data" (case 02, row 33), now one of the parts below (B60).
+    const rodoData = watch + ai + privacy;
+    // B46: in a new workspace each list brings in its own file (Import from a file), so this card says that first and
+    // keeps the request for a big move from another system.
+    const importIntro = coreOnly() ? 'Every list has <b>Import from a file</b> in its ⋯ menu: bring in a spreadsheet or CSV and see what fits before anything is added. Moving a whole system, or many files at once? Tell the team here and we’ll agree the steps with you by email.'
+      : 'Tell us where your records are and what you want to bring across. We’ll review your request and agree the next steps by email. This form does not import data.';
+    const importCard = `
+      <section class="ws-card" id="import"><h3>Bring your records with you</h3><p class="ws-muted">${importIntro}</p>
         <form id="ws-import" class="ws-form"><div class="ws-f"><label for="im-sys">Current system or file</label><input id="im-sys" name="systems" maxlength="300" placeholder="For example Excel and Zoho Books" required></div>
         <div class="ws-f"><label for="im-what">Records to bring across</label><input id="im-what" name="what" maxlength="300" placeholder="For example customers, unpaid invoices, open tasks"></div>
         <div class="ws-f"><label for="im-size">Approximate record count</label><select id="im-size" name="size"><option value="">Not sure</option><option>Under 100</option><option>100 to 1,000</option><option>1,000 to 10,000</option><option>More than 10,000</option></select></div>
         <div class="ws-f"><label for="im-det">Additional details</label><textarea id="im-det" name="details" maxlength="2000" rows="3"></textarea></div>
-        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>
+        <div class="ws-row"><button class="ws-btn primary" type="submit">Send request</button></div><p class="ws-small" id="im-done" role="status" hidden></p></form><h4>Your requests</h4><ul id="owner-import-requests">${imports || '<li class="ws-small" id="owner-import-empty">No import requests yet.</li>'}</ul><p class="ws-small">These statuses track the help request. They do not confirm that data has been imported or checked. File transfer, a preview and your approval must be agreed separately before data is added.</p></section>`;
+    const dataCard = `<section class="ws-card" id="your-data"><h3>Your data</h3><p class="ws-muted">Download your business memory, workspace records, onboarding conversations${coreOnly() ? '' : ', plans'} and Rodo history in one file. Original notes and saved actions are included. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Export my business memory</a><a class="ws-btn" href="/onboard">${coreOnly() ? 'Data controls' : 'Plan and data controls'}</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+    // B60: a new workspace's Settings is a short list. Each part opens in place with its own Save, so nothing is
+    // seven screens down. Older workspaces keep the long page.
+    if (coreOnly()) {
+      const grp = (id, title, line, inner, open = false) => `<details class="ws-card ws-group ws-set" id="${id}"${open ? ' open' : ''}><summary><h3>${title}</h3><span class="ws-muted">${line}</span></summary><div class="ws-group-in">${inner}</div></details>`;
+      return grp('set-business', 'Your business', 'Its name, logo and the workspace’s look.', business)
+        + (L ? grp('set-signin', 'Sign-in', 'Your workspace address and password.', signin, !L.hasPassword) : '')
+        + grp('rodo-data', 'Rodo and your data', 'Memory, when Rodo reviews your records, the optional AI review, and what stays private from AI.', memory + watch + ai + privacy)
+        + grp('set-import', 'Bring your records', 'Import from a file, or ask the team for a big move.', importCard)
+        + grp('set-data', 'Your data', 'Download everything, data controls and sign out.', dataCard)
+        + helpCard;
+    }
+    return (L && !L.hasPassword ? signin + business : business + signin) + memory + helpCard + modules + rodoData + importCard + `
       ${coreOnly() ? '' : `<section class="ws-card"><h3>Know what the figures include</h3><p class="ws-muted">This is a management tracker. It does not calculate VAT/GST or reconcile bank transactions. Part-payments are recorded by you on each invoice or bill. Keep your accounting records for those details. Revenue and cost views include unpaid invoices and bills; they do not show your bank balance.</p></section>`}
-      <section class="ws-card"><h3>Your data</h3><p class="ws-muted">Download your business memory, workspace records, onboarding conversations${coreOnly() ? '' : ', plans'} and Rodo history in one file. Original notes and saved actions are included. Deleting your onboarding removes the workspace; separate access, service-request and usage records are retained as described in the privacy notice.</p><div class="ws-row"><a class="ws-btn" href="/api/ws/export" download>Export my business memory</a><a class="ws-btn" href="/onboard">${coreOnly() ? 'Data controls' : 'Plan and data controls'}</a><a class="ws-btn ghost" href="/privacy">Privacy notice</a><button type="button" class="ws-btn ghost" data-act="signout">Sign out</button></div></section>`;
+      ${dataCard}`;
   };
   after.settings = main => {
     main.querySelectorAll('[data-ai-allow]').forEach(b => b.addEventListener('click', async () => {
@@ -1156,7 +1175,7 @@
       catch (err) { if (!err.quiet) ctx.toast(err.message); } finally { busy = false; if (b.isConnected) { b.disabled = false; b.textContent = S.login.hasPassword ? 'Change password' : 'Save password'; } }
     });
     const passkeys = main.querySelector('#ws-passkeys'); if (passkeys) window.BLPasskeys.panel(passkeys, ctx.toast);
-    if (location.hash.includes('import') || ui.jumpImport) { ui.jumpImport = false; main.querySelector('#import').scrollIntoView({ block: 'start' }); }
+    if (location.hash.includes('import') || ui.jumpImport) { ui.jumpImport = false; const im = main.querySelector('#import'); im?.closest('details')?.setAttribute('open', ''); im?.scrollIntoView({ block: 'start' }); }
   };
 
   /* ---------- optional modules: sales, purchasing, catalog, contracts; and reminders ---------- */
@@ -1216,7 +1235,8 @@
   };
   function journeyBanner() {
     const j = J();
-    if (j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
+    // B07: a new workspace has no plan steps after the interview, so it never offers "Start the interview" again.
+    if (coreOnly() || j.legacy || j.stage === 'live' || !STAGE_TEXT[j.stage]) return '';
     const iv = S.journey?.interview?.status || 'new';
     // Before sending, the words follow the interview: "Rodo interviews you" is wrong once it is done.
     const [title, text] = j.stage === 'pilot' && iv === 'review' ? ['Pilot', 'You finished the interview with Rodo. Check what he noted, then send it to the team for anything Rodo cannot build himself.']
@@ -1312,7 +1332,7 @@
   /* Your system: Rodo's requirements interview (requirements.js). */
   const interviewApi = () => ({ call, draw, upsert, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), readFile: f => window.BLAssistant.readAttachment(f, { pdf: true }), refreshJourney: async () => { S.journey = await call('/api/ws/journey'); } });
   // Modules Rodo designed for this business (made.js): drawn from his design, with its own wording.
-  const madeApi = () => ({ call, draw, owner: () => !staff(), upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: v => money(v), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
+  const madeApi = () => ({ call, draw, owner: () => !staff(), upsert, remove: id => { S.records = S.records.filter(r => r.id !== id); }, records: () => S.records, profile: () => S.profile, toast: m => ctx.toast(m), avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), money: (v, currency) => money(v, currency), date: (v, long) => (long ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${v}T12:00:00`)) : fmtDate(v)) });
   PAGES.made = () => { const html = window.BLMade ? BLMade.page(madeApi()) : lede('This page could not load. Reload the page.'); const t = root.querySelector('#ws-title'); if (t && window.BLMade) t.textContent = BLMade.title(); return html; };
   after.made = main => window.BLMade?.after(main, madeApi());
   const deliveryApi = () => ({ call, draw, avatar: size => (window.Voice ? Voice.avatar(size, 'idle') : ''), profile: () => S.profile, toast: m => ctx.toast(m), money: v => money(v), readFile: f => window.BLAssistant.readAttachment(f, { pdf: false }) });
@@ -1327,11 +1347,15 @@
     // Built-in business screens show only when their module is on; Rodo's own modules come first (made.js).
     // Only the screens that are on (21 Dec 2026): greyed "Switch on" and "Request" tiles made Modules hard to read.
     // Anything else, the owner asks Rodo for and he makes it as a module.
-    const groups = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k, l]) => staffMay(k) && builtInOn(k) && (!q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q)))]).filter(([, items]) => items.length);
+    const mine = MODULE_GROUPS.map(([g, items]) => [g, items.filter(([k]) => staffMay(k) && builtInOn(k))]);
+    const groups = mine.map(([g, items]) => [g, items.filter(([, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
+    // B59: the search sits on top, and only once there are enough modules to need it (8 or more), or while it holds a word.
+    const find = q || mine.reduce((n, [, items]) => n + items.length, 0) + (window.BLMade?.count?.() || 0) >= 8;
+    const made = window.BLMade ? BLMade.launcher(madeApi(), find ? q : '') : '';
+    const built = groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('');
     // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
-    return journeyBanner() + (window.BLMade ? BLMade.launcher(madeApi()) : '') +
-      `<div class="ws-tools">${listSearch('modules', 'Find a module')}</div>` +
-      (groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('') || '<p class="ws-muted">No module matches your search.</p>');
+    return journeyBanner() + (find ? `<div class="ws-tools ws-mod-find">${listSearch('modules', 'Find a module')}</div>` : '') +
+      made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : ''));
   };
   PAGES.categories = () => {
     const prods = all('product');
@@ -1480,7 +1504,7 @@
   function fieldHtml(type, [key, label, kind, req, opts, hint], rec) {
     const v = rec?.[key] ?? DEFAULTS[type]?.[key] ?? '';
     const id = `f-${key}`, r = req ? 'required' : '';
-    const lab = `<label for="${id}">${label}${req ? '' : ' <span class="opt">optional</span>'}</label>`;
+    const lab = `<label for="${id}">${label}</label>`; // no "optional" tags, as in the iPhone app (B86)
     let input;
     if (kind === 'area') input = `<textarea id="${id}" name="${key}" rows="3" ${r}>${esc(v)}</textarea>`;
     else if (kind === 'select') input = `<select id="${id}" name="${key}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -1508,7 +1532,7 @@
       ${left > 0 && !manual ? `<div class="ws-pay-new"><div class="ws-f"><label for="pay-amt">Amount ${type === 'invoice' ? 'received' : 'paid'}</label><input id="pay-amt" inputmode="decimal" value="${left}" autocomplete="off"></div>
         <div class="ws-f"><label for="pay-date">Date</label><input id="pay-date" type="date" value="${today()}" max="${today()}"></div>
         <div class="ws-f"><label for="pay-method">How</label><select id="pay-method">${Object.entries(L.method || { bank: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', other: 'Other' }).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
-        <div class="ws-f wide"><label for="pay-note">Note <span class="opt">optional</span></label><input id="pay-note" maxlength="300" placeholder="For example: first instalment"></div>
+        <div class="ws-f wide"><label for="pay-note">Note</label><input id="pay-note" maxlength="300" placeholder="For example: first instalment"></div>
         <label class="ws-row ws-check wide"><input type="checkbox" id="pay-writeoff"> Write off whatever is left after this payment (a discount or bank fee)</label>
         <div class="ws-row wide"><button type="button" class="ws-btn primary small" data-pay-save>Save payment</button><small class="ws-small">Only record money that has actually ${type === 'invoice' ? 'arrived' : 'left'}.</small></div></div>` : ''}
     </section>`;
@@ -1525,7 +1549,7 @@
       <header><h2 id="ws-sheet-title">${rec ? 'Edit' : 'Add'} ${NAMES[type]}</h2><button type="button" class="ws-x" data-close aria-label="Close">${icon('M6 6l12 12M18 6L6 18')}</button></header>
       <div class="ws-sheet-body">${fieldsFor(type).map(f => fieldHtml(type, f, data)).join('')}
         ${type === 'invoice' && rec && wholesaleOn() && window.BLWholesale ? BLWholesale.invoiceExtra(rec) : ''}
-        ${statusOnly ? '<p class="ws-small wide">You can change the status of your task. The owner changes the rest.</p>' : ''}<div class="ws-f wide ws-priv"${staff() ? ' hidden' : ''}><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : ['customer', 'supplier', 'member'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
+        ${statusOnly ? '<p class="ws-small wide">You can change the status of your task. The owner changes the rest.</p>' : ''}<div class="ws-f wide ws-priv"${staff() ? ' hidden' : ''}><label class="ws-row ws-check"><input type="checkbox" name="ai_private" ${data.ai_private === true ? 'checked' : ''} aria-describedby="ws-priv-hint"> Keep private from Rodo (AI)</label><small id="ws-priv-hint">Stays in your workspace; not sent to our AI provider.${type === 'project' ? ' Its tasks are kept private too.' : type === 'member' ? ' Their name is hidden where other records mention them.' : ['customer', 'supplier'].includes(type) ? ' Its name is hidden where other records mention it.' : ''}</small></div>
         ${paymentsHtml(type, rec)}
         <p class="ws-err" role="alert" hidden></p></div>
       <datalist id="ws-people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist><datalist id="ws-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>

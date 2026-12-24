@@ -6,7 +6,7 @@ body.chat-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,1
 
 /* Progress: shows how far along the conversation is and when it is done. */
 .iv-progress{flex:0 0 auto;width:100%;max-width:760px;margin:0 auto;padding:10px 20px 6px;box-sizing:border-box}
-.iv-prog-t{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:#9a9a9a;margin-bottom:6px}
+.iv-prog-t{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#9a9a9a;margin-bottom:6px}
 .iv-prog-t span:last-child{font-variant-numeric:tabular-nums;color:#cfcfcf}
 .iv-prog-bar{height:4px;border-radius:2px;background:#222;overflow:hidden}
 .iv-prog-bar i{display:block;height:100%;border-radius:2px;background:#f2f2f2;transition:width .6s cubic-bezier(.2,.8,.2,1)}
@@ -28,7 +28,7 @@ body.chat-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,1
 .interview-page .iv .chat-foot{gap:8px;padding-top:6px}
 .iv-ready{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border:1px solid #2a2a2a;border-radius:18px;background:#111;animation:iv-ready-in .3s ease-out}
 .iv-ready.is-done{border-color:#4a4a4a}
-.iv-ready p{flex:1;min-width:0;margin:0;font-size:13.5px;line-height:1.4;color:#b5b5b5}
+.iv-ready p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.4;color:#b5b5b5}
 .iv-ready p b{color:#f2f2f2;font-weight:600}
 .iv-create{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 16px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
 .iv-create:hover{background:#fff}.iv-create:disabled{opacity:.5;cursor:default}
@@ -37,7 +37,7 @@ body.chat-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,1
 .interview-page .iv .iv-under{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:0;margin:0;font-size:12px;color:#7a7a7a}
 .interview-page .iv .iv-under:has(.discovery-choices:empty){justify-content:flex-end}
 .interview-page .iv .discovery-choices{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto}
-.interview-page .iv .skip-q{flex:0 0 auto;height:34px;padding:0 14px;border:1px solid #2e2e2e;border-radius:999px;background:transparent;color:#dcdcdc;font:inherit;font-size:13.5px;text-decoration:none;cursor:pointer}
+.interview-page .iv .skip-q{flex:0 0 auto;height:34px;padding:0 14px;border:1px solid #2e2e2e;border-radius:999px;background:transparent;color:#dcdcdc;font:inherit;font-size:13px;text-decoration:none;cursor:pointer}
 .interview-page .iv .skip-q:hover{border-color:#555;color:#fff}.interview-page .iv .skip-q:disabled{opacity:.4}
 .interview-page .iv .iv-under .iv-priv,.interview-page .iv .iv-under .iv-saved{margin:0;font-size:12px}
 .interview-page .iv .composer .rz{border-radius:24px;background:#141414;border-color:#2a2a2a}
@@ -50,7 +50,7 @@ body.chat-mode{position:fixed;left:0;right:0;top:var(--vvt,0);height:var(--vvh,1
 @media(max-width:599px){
   .iv-ready{padding:8px 8px 8px 12px}
   .iv-ready p{font-size:13px}
-  .iv-create{padding:0 14px;font-size:14.5px}
+  .iv-create{padding:0 14px;font-size:15px}
   .interview-page .iv .thread{padding-left:12px;padding-right:12px}
   .interview-page .iv .chat-foot{padding-left:12px;padding-right:12px}
   .iv-progress{padding-left:14px;padding-right:14px}
@@ -65,7 +65,7 @@ body.iv-compact .iv-prog-t{display:none}
 .interview-page .iv .composer .rz.rz-multi textarea~.rz-btn:not([hidden])~.rz-btn{margin-left:0}
 
 /* One chat thread from the first message */
-.iv-sys{display:flex;align-items:flex-start;justify-content:center;gap:6px;max-width:330px;margin:4px auto 14px;padding:8px 12px;border-radius:12px;background:#111;color:#8f8f8f;font-size:12.5px;line-height:1.45;text-align:center}
+.iv-sys{display:flex;align-items:flex-start;justify-content:center;gap:6px;max-width:330px;margin:4px auto 14px;padding:8px 12px;border-radius:12px;background:#111;color:#8f8f8f;font-size:13px;line-height:1.45;text-align:center}
 .iv-sys svg{flex:0 0 auto;margin-top:3px}
 .interview-page .iv .say.ai .say-play{flex:0 0 auto;align-self:center;display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #2a2a2a;border-radius:50%;background:transparent;color:#cfcfcf;cursor:pointer}
 .interview-page .iv .say.ai .say-play:hover{border-color:#555;color:#fff}
@@ -98,7 +98,7 @@ body.iv-compact .iv-prog-t{display:none}
 .iv-head-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .iv-head-t b{font-size:16px;font-weight:600;color:#f4f4f4}
 .iv-head-t span{font-size:13px;color:#8f8f8f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.iv-pct{flex:0 0 auto;padding:4px 10px;border:1px solid #2a2a2a;border-radius:999px;font-size:12.5px;color:#cfcfcf;font-variant-numeric:tabular-nums}
+.iv-pct{flex:0 0 auto;padding:4px 10px;border:1px solid #2a2a2a;border-radius:999px;font-size:13px;color:#cfcfcf;font-variant-numeric:tabular-nums}
 .interview-page .iv .iv-prog-bar{flex:0 0 auto;width:calc(100% - 40px);max-width:720px;margin:0 auto 4px;height:3px}
 .iv-progress{display:none}
 /* voice message */
@@ -108,11 +108,11 @@ body.iv-compact .iv-prog-t{display:none}
 .vn-wave{display:flex;align-items:center;gap:2px;height:30px;min-width:0}
 .vn-wave i{flex:1;min-width:2px;max-width:4px;border-radius:2px;background:#6a6a6a;transition:background .1s}
 .vn-wave i.on{background:#f2f2f2}
-.vn-dur{font-size:12.5px;color:#a9a9a9;font-variant-numeric:tabular-nums}
+.vn-dur{font-size:13px;color:#a9a9a9;font-variant-numeric:tabular-nums}
 .vn-tx{grid-column:1/-1;margin:0 0 0 4px;font-size:13px;color:#a9a9a9}
 .vn-tx summary{cursor:pointer;width:max-content;list-style:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#555}
 .vn-tx summary::-webkit-details-marker{display:none}
-.vn-tx p{margin:6px 0 2px;color:#dcdcdc;font-size:14.5px;line-height:1.45}
+.vn-tx p{margin:6px 0 2px;color:#dcdcdc;font-size:15px;line-height:1.45}
 @media(max-width:599px){.iv-head{padding:8px 14px}.interview-page .iv .iv-prog-bar{width:calc(100% - 28px)}}
 body.iv-compact .iv-head{padding-top:4px;padding-bottom:4px}
 
@@ -130,12 +130,12 @@ body.chat-mode .where,body.chat-mode .stepper{display:none}
 .iv-act{position:relative;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#ededed;cursor:pointer}
 .iv-act:hover,.iv-act[aria-expanded="true"]{background:#242424}
 .iv-act:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.iv-act .nb{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:10.5px;font-weight:700;line-height:16px;text-align:center}
+.iv-act .nb{position:absolute;top:3px;right:3px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:11px;font-weight:700;line-height:16px;text-align:center}
 .iv-ring{position:relative;display:grid;place-items:center;width:40px;height:40px}
 .iv-ring svg{position:absolute;inset:3px;width:34px;height:34px;transform:rotate(-90deg)}
 .iv-ring circle{fill:none;stroke:#2c2c2c;stroke-width:2.6}
 .iv-ring circle.on{stroke:#f2f2f2;stroke-linecap:round;transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1)}
-.iv-ring span{position:relative;font-size:10.5px;font-weight:600;color:#ededed;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.iv-ring span{position:relative;font-size:11px;font-weight:600;color:#ededed;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .interview-page .iv .iv-prog-bar{display:none}
 
 /* bubbles: Rodo left, you right, tail on the first of each group */
@@ -158,7 +158,7 @@ body.chat-mode .where,body.chat-mode .stepper{display:none}
 .interview-page .iv .say.ai .say-play.on{background:#f2f2f2;color:#0a0a0a}
 .interview-page .iv .say.ai .say-play svg{width:12px;height:12px}
 .say-chips{clear:both;display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
-.interview-page .iv .say-chips .skip-q{height:auto;padding:9px 14px;border:1px dashed #4a4a4a;border-radius:12px;background:transparent;color:#ececec;font-size:14.5px;text-align:left}
+.interview-page .iv .say-chips .skip-q{height:auto;padding:9px 14px;border:1px dashed #4a4a4a;border-radius:12px;background:transparent;color:#ececec;font-size:15px;text-align:left}
 .interview-page .iv .say-chips .skip-q:hover{border-color:#8a8a8a;background:#262626}
 .interview-page .iv .typing-say{margin-left:8px;padding:12px 16px;border:0;border-radius:16px;background:#1e1e1e}
 .interview-page .iv .typing-say.tail{border-top-left-radius:4px}
@@ -175,9 +175,9 @@ body.chat-mode .where,body.chat-mode .stepper{display:none}
 .interview-page .iv .vn-wave i{background:#8a8a8a}
 .interview-page .iv .vn-wave i.on{background:#fff}
 .vn-dot{position:absolute;left:0;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#f2f2f2;z-index:1}
-.interview-page .iv .vn-dur{grid-row:2;grid-column:2/3;font-size:11.5px;color:#b0b0b0}
+.interview-page .iv .vn-dur{grid-row:2;grid-column:2/3;font-size:12px;color:#b0b0b0}
 .interview-page .iv .say.me.vn .say-meta{grid-row:2;grid-column:3;justify-self:end;float:none;margin:0}
-.interview-page .iv .vn-tx{grid-column:1/-1;grid-row:3;margin:6px 0 2px 4px;font-size:12.5px}
+.interview-page .iv .vn-tx{grid-column:1/-1;grid-row:3;margin:6px 0 2px 4px;font-size:13px}
 
 /* message box: pill + round mic/send outside it, like WhatsApp */
 .interview-page .iv .chat-foot{background:#0b0b0b;padding-top:8px}
@@ -210,9 +210,9 @@ body.chat-mode .where,body.chat-mode .stepper{display:none}
 .iv-ring.is-done circle.on{stroke-dasharray:97.4 97.4}
 /* At 100%: one clear, full-width Create my plan */
 .interview-page .iv .iv-ready.is-done{flex-direction:column;align-items:stretch;gap:10px;padding:14px;border-color:#3a3a3a}
-.interview-page .iv .iv-ready.is-done p{font-size:14.5px;text-align:center}
-.interview-page .iv .iv-ready.is-done .iv-create{justify-content:center;height:52px;font-size:16.5px}
-.interview-page .iv .iv-ready.is-done .iv-create{align-self:center;height:46px;padding:0 22px;font-size:15.5px}
+.interview-page .iv .iv-ready.is-done p{font-size:15px;text-align:center}
+.interview-page .iv .iv-ready.is-done .iv-create{justify-content:center;height:52px;font-size:17px}
+.interview-page .iv .iv-ready.is-done .iv-create{align-self:center;height:46px;padding:0 22px;font-size:15px}
 .interview-page .iv .iv-ready.is-done{padding:12px 14px 14px;gap:10px}
 .iv-ring.is-done{color:#fff}
 .iv-ring.is-done>.vh{position:absolute}
@@ -250,26 +250,26 @@ body.deck-mode #view{height:100%}
 .dk-list>li{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-top:1px solid #232323}
 .dk-list>li:first-child{border-top:0;padding-top:4px}
 .dk-list b{font-size:16px;font-weight:600;color:#f2f2f2;line-height:1.4}
-.dk-list span{font-size:14.5px;line-height:1.5;color:#9e9e9e}
+.dk-list span{font-size:15px;line-height:1.5;color:#9e9e9e}
 .dk-num{counter-reset:dk}
 .dk-num>li{position:relative;padding-left:36px}
-.dk-num>li::before{counter-increment:dk;content:counter(dk);position:absolute;left:0;top:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#262626;color:#e6e6e6;font-size:12.5px;font-weight:600}
+.dk-num>li::before{counter-increment:dk;content:counter(dk);position:absolute;left:0;top:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#262626;color:#e6e6e6;font-size:13px;font-weight:600}
 .dk-num>li:first-child::before{top:4px}
 .dk-todo label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
 .dk-todo input{flex:0 0 auto;width:22px;height:22px;margin:1px 0 0;accent-color:#9cbdb7}
-.dk-todo label span{color:#e4e4e4;font-size:15.5px}
+.dk-todo label span{color:#e4e4e4;font-size:15px}
 .dk-more{margin-top:12px}
 .dk-more summary{cursor:pointer;width:max-content;color:#bdbdbd;font-size:14px;list-style:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#555}
 .dk-more summary::-webkit-details-marker{display:none}
 .dk-more p{margin:8px 0 0;font-size:15px;line-height:1.5;color:#d6d6d6}
-.dk-meta{color:#8f8f8f!important;font-size:13.5px!important}
+.dk-meta{color:#8f8f8f!important;font-size:13px!important}
 .dk-ticks li{padding:0;border-top:1px solid #232323}
 .dk-ticks button{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 0;border:0;background:none;color:#dcdcdc;font:inherit;font-size:15px;line-height:1.45;text-align:left;cursor:pointer}
 .dk-ticks i{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border:1.5px solid #4a4a4a;border-radius:7px}
 .dk-ticks .ok i{border-color:#34c779;background:#34c779;color:#04140b}
 .dk-ticks .chg i{border-color:#e6b450;color:#e6b450}
 .dk-ticks .ok span{color:#a9a9a9}
-.dk-note{margin:14px 0 0;font-size:14.5px;line-height:1.5;color:#b5b5b5}
+.dk-note{margin:14px 0 0;font-size:15px;line-height:1.5;color:#b5b5b5}
 .dk-note a{color:#fff}
 .dk-foot{display:flex;align-items:flex-end;gap:10px;padding:10px 16px calc(14px + env(safe-area-inset-bottom))}
 .dk-back{flex:0 0 auto;width:48px;height:48px;border:1px solid #2e2e2e;border-radius:50%;background:#141414;color:#e6e6e6;font-size:26px;line-height:1;cursor:pointer}
@@ -324,14 +324,14 @@ body.deck-mode #view{height:100%}
 .dk-top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .dk-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:rgba(156,189,183,.12);color:#9cbdb7}
 .dk-label{margin:0;flex:1;font-size:14px;font-weight:500;color:#cfcfcf}
-.dk-count{font-size:12.5px;color:#7a7a7a;font-variant-numeric:tabular-nums}
+.dk-count{font-size:13px;color:#7a7a7a;font-variant-numeric:tabular-nums}
 .dk-title{font-size:27px;line-height:1.18;font-weight:650;letter-spacing:-.025em;margin-bottom:14px}
-.dk-lead{font-size:16.5px;color:#bdbdbd}
+.dk-lead{font-size:17px;color:#bdbdbd}
 .dk-list>li{border-top-color:rgba(255,255,255,.06)}
 .dk-num>li::before{background:rgba(156,189,183,.14);color:#9cbdb7}
 .dk-quote{margin:6px 0 0;padding:0 0 0 18px;border-left:2px solid #9cbdb7;border-radius:0;background:none;font-size:21px;line-height:1.4;font-weight:500;letter-spacing:-.01em;color:#f5f5f5}
 .dk-check .dk-title{font-size:15px;font-weight:500;color:#8f8f8f;letter-spacing:0;margin-bottom:12px}
-.dk-go{height:54px;font-size:16.5px;letter-spacing:-.01em;box-shadow:0 8px 24px -8px rgba(255,255,255,.25)}
+.dk-go{height:54px;font-size:17px;letter-spacing:-.01em;box-shadow:0 8px 24px -8px rgba(255,255,255,.25)}
 .dk-go:active,.dk-alt:active{transform:scale(.98)}
 .dk-seg{padding:12px 18px 2px;gap:5px}
 .dk-seg i{height:3px;border-radius:3px}
@@ -354,7 +354,7 @@ body.deck-mode #view{height:100%}
 .dk-comp.recording textarea{visibility:hidden}
 .dk-rec{left:0;right:56px;top:0;bottom:0}
 .dk-mine{margin-top:16px;margin-left:auto;max-width:88%;padding:10px 12px 8px 14px;border-radius:16px 16px 4px 16px;background:#3a3a3a}
-.dk-mine p{margin:0;font-size:15.5px;line-height:1.45;color:#f5f5f5}
+.dk-mine p{margin:0;font-size:15px;line-height:1.45;color:#f5f5f5}
 .dk-mine span{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:#b5b5b5}
 .dk-mine .linkbtn{font-size:12px;color:#d6d6d6}
 .dk-ticks em{display:block;margin-top:4px;font-style:normal;color:#e6b450;font-size:14px}
@@ -379,23 +379,23 @@ body.deck-mode #view{height:100%}
 .dk-attach .dk-ico svg{width:18px;height:18px}
 .dk-attach .dk-label{font-size:13px}
 .dk-attach .dk-title{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
-.dk-attach .dk-lead{font-size:15.5px;margin-bottom:10px}
+.dk-attach .dk-lead{font-size:15px;margin-bottom:10px}
 .dk-attach .dk-list b{font-size:15px}
 .dk-attach .dk-list span{font-size:14px}
 .dk-attach .dk-quote{margin:0;font-size:18px}
 .dk-attach.dk-check{padding:16px 16px 16px 14px}
 .dk-attach.dk-final{padding:6px 14px}
-.dk-attach .dk-ticks button{font-size:14.5px}
+.dk-attach .dk-ticks button{font-size:15px}
 .interview-page .dk-chat .say-chips{display:flex;gap:8px;padding-top:12px}
 .interview-page .dk-chat .say-chips .skip-q,.dk-after .skip-q{display:inline-flex;align-items:center;gap:6px;height:auto;padding:10px 16px;border:1px dashed #555;border-radius:12px;background:transparent;color:#f2f2f2;font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .interview-page .dk-chat .say-chips .skip-q:hover,.dk-after .skip-q:hover{border-color:#9a9a9a;background:#262626}
 .dk-cta{display:block;padding-top:12px}
 .dk-cta .dk-go{width:100%;height:50px}
-.dk-edit{margin-left:6px;padding:0;border:0;background:none;color:#a9a9a9;font:inherit;font-size:12.5px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.dk-edit{margin-left:6px;padding:0;border:0;background:none;color:#a9a9a9;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .dk-after{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin:8px 8px 0}
 .dk-after .linkbtn{font-size:13px;color:#a9a9a9}
 .dk-earlier{align-self:center;width:100%;margin-bottom:10px}
-.dk-earlier>summary{width:max-content;margin:0 auto;padding:6px 12px;border-radius:12px;background:rgba(24,24,24,.92);color:#a0a0a0;font-size:12.5px;cursor:pointer;list-style:none}
+.dk-earlier>summary{width:max-content;margin:0 auto;padding:6px 12px;border-radius:12px;background:rgba(24,24,24,.92);color:#a0a0a0;font-size:13px;cursor:pointer;list-style:none}
 .dk-earlier>summary::-webkit-details-marker{display:none}
 .dk-earlier[open]{display:flex;flex-direction:column;gap:3px}
 .dk-earlier[open]>summary{margin-bottom:8px}
@@ -411,7 +411,7 @@ body.deck-mode #view{height:100%}
 
 /* Rodo's plan messages: a bubble that can hold a card */
 .interview-page .dk-chat .say.dk-say{display:block;align-self:flex-start;max-width:min(560px,92%);margin-left:8px;padding:0;background:none;border:0}
-.dk-b{position:relative;padding:9px 12px 12px;border-radius:4px 16px 16px 16px;background:#1e1e1e;color:#f2f2f2;font-size:15.5px;line-height:1.45}
+.dk-b{position:relative;padding:9px 12px 12px;border-radius:4px 16px 16px 16px;background:#1e1e1e;color:#f2f2f2;font-size:15px;line-height:1.45}
 .dk-b::before{content:"";position:absolute;top:0;left:-8px;width:10px;height:12px;background:#1e1e1e;clip-path:polygon(0 0,100% 0,100% 100%)}
 .dk-t{display:block}
 .dk-chat .typing-say{align-self:flex-start}
@@ -420,16 +420,16 @@ body.deck-mode #view{height:100%}
 .interview-page .iv .chat-pane,.interview-page .deck.dk-chat,.interview-page .deck{background-color:#0a0a0a;background-image:linear-gradient(to bottom,#0a0a0a 0%,rgba(10,10,10,.7) 40%,rgba(10,10,10,0) 100%),conic-gradient(rgba(255,255,255,.028) 25%,transparent 0 50%,rgba(255,255,255,.028) 0 75%,transparent 0);background-size:100% 100%,128px 128px;background-position:0 0,center bottom}
 
 /* Type scale: a touch smaller and finer */
-.interview-page .iv .say,.interview-page .iv .say.ai>p,.interview-page .iv .say.me{font-size:15.5px;line-height:1.45}
-.iv-head-t b{font-size:15.5px}
-.iv-head-t span,.dk-head .iv-head-t span{font-size:12.5px}
-.dk-attach .dk-title{font-size:17.5px;line-height:1.3;margin-bottom:6px}
-.dk-attach .dk-lead{font-size:14.5px;line-height:1.5;color:#b8b8b8}
-.dk-attach .dk-list b{font-size:14.5px}
-.dk-attach .dk-list span{font-size:13.5px}
-.dk-attach .dk-label{font-size:12.5px;color:#9a9a9a}
-.dk-attach .dk-count{font-size:11.5px}
-.dk-attach .dk-quote{font-size:16.5px;line-height:1.45}
+.interview-page .iv .say,.interview-page .iv .say.ai>p,.interview-page .iv .say.me{font-size:15px;line-height:1.45}
+.iv-head-t b{font-size:15px}
+.iv-head-t span,.dk-head .iv-head-t span{font-size:13px}
+.dk-attach .dk-title{font-size:17px;line-height:1.3;margin-bottom:6px}
+.dk-attach .dk-lead{font-size:15px;line-height:1.5;color:#b8b8b8}
+.dk-attach .dk-list b{font-size:15px}
+.dk-attach .dk-list span{font-size:13px}
+.dk-attach .dk-label{font-size:13px;color:#9a9a9a}
+.dk-attach .dk-count{font-size:12px}
+.dk-attach .dk-quote{font-size:17px;line-height:1.45}
 .dk-attach .dk-more summary{font-size:13px}
 .dk-attach .dk-ticks button{font-size:14px}
 .interview-page .dk-chat .say-chips .skip-q,.dk-after .skip-q,.interview-page .iv .say-chips .skip-q{font-size:14px;padding:8px 14px}
@@ -444,7 +444,7 @@ body.deck-mode #view{height:100%}
 .dk-mini .dk-ico svg{width:18px;height:18px}
 .dk-mini span{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .dk-mini small{font-size:12px;color:#9a9a9a}
-.dk-mini b{font-size:14.5px;font-weight:600;line-height:1.3;color:#f2f2f2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dk-mini b{font-size:15px;font-weight:600;line-height:1.3;color:#f2f2f2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .dk-mini>i{font-style:normal;font-size:20px;color:#6f6f6f}
 .dk-mini.is-now{box-shadow:inset 0 0 0 1px rgba(156,189,183,.35)}
 
@@ -464,21 +464,21 @@ body.deck-mode #view{height:100%}
 .dk-sheet .dk-lead{margin:0 0 4px;font-size:16px;line-height:1.5;color:#d8d8d8}
 .dk-sheet .dk-list{margin:14px -22px 0;padding:14px 22px 0;border-top:1px solid #2e2e2e}
 .dk-sheet .dk-list li+li{margin-top:12px}
-.dk-sheet .dk-list b{display:block;font-size:15.5px;font-weight:600;color:#f2f2f2}
-.dk-sheet .dk-list span{font-size:14.5px;line-height:1.45;color:#9e9e9e}
+.dk-sheet .dk-list b{display:block;font-size:15px;font-weight:600;color:#f2f2f2}
+.dk-sheet .dk-list span{font-size:15px;line-height:1.45;color:#9e9e9e}
 .dk-sheet .dk-more{margin-top:14px}
 .dk-sheet .dk-more .dk-list{margin:8px 0 0;padding:0;border:0}
 .dk-sheet .dk-final .dk-ticks{margin-top:4px}
 .dk-yours{display:flex;align-items:flex-start;gap:12px;margin:16px 0 4px;padding:12px 14px;border-radius:14px;background:rgba(156,189,183,.1)}
 .dk-yours p{flex:1;margin:0;font-size:15px;line-height:1.45;color:#e6e6e6}
-.dk-yours b{display:block;font-size:12.5px;font-weight:600;color:#9cbdb7;margin-bottom:2px}
+.dk-yours b{display:block;font-size:13px;font-weight:600;color:#9cbdb7;margin-bottom:2px}
 .dk-acts{display:flex;align-items:center;gap:12px;padding:12px 18px 14px}
 .dk-dots{flex:0 0 52px;width:52px;height:52px;border:0;border-radius:50%;background:#2e2e2e;color:#eaeaea;display:grid;place-items:center;cursor:pointer}
 .dk-dots svg{width:22px;height:22px}
-.dk-acts .dk-go{flex:1;height:52px;margin:0;border:0;border-radius:26px;background:#9cbdb7;color:#0b1513;font:inherit;font-size:16.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.dk-acts .dk-go{flex:1;height:52px;margin:0;border:0;border-radius:26px;background:#9cbdb7;color:#0b1513;font:inherit;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .dk-acts .dk-go svg{width:18px;height:18px}
 .dk-acts .dk-go:disabled{opacity:.5}
-.dk-acts .dk-note{flex:1;font-size:13.5px;color:#a0a0a0}
+.dk-acts .dk-note{flex:1;font-size:13px;color:#a0a0a0}
 .dk-pop{position:absolute;left:18px;bottom:76px;min-width:210px;padding:6px;border-radius:16px;background:#2a2a2a;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .dk-pop button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px;border:0;border-radius:10px;background:none;color:#f2f2f2;font:inherit;font-size:15px;text-align:left;cursor:pointer}
 .dk-pop button:hover{background:#353535}
@@ -503,8 +503,8 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .interview-page .iv .composer .rz textarea{max-height:140px;overflow-y:auto;scroll-padding:13px}
 /* Create my plan: one calm pill, centred. Icon | gradient words ›, with a soft gradient outline. */
 .interview-page .iv .iv-ready,.interview-page .iv .iv-ready.is-done{flex-direction:column;align-items:center;gap:6px;padding:2px 0 4px;border:0;background:none;box-shadow:none}
-.interview-page .iv .iv-ready .iv-ready-t{flex:none;font-size:12.5px;line-height:1.4;color:#8a8a8a;text-align:center}
-.interview-page .iv .iv-create.iv-magic{align-self:center;display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 16px 0 14px;border:1px solid transparent;border-radius:999px;color:#9a9a9a;font-size:15.5px;font-weight:600;letter-spacing:-.01em;
+.interview-page .iv .iv-ready .iv-ready-t{flex:none;font-size:13px;line-height:1.4;color:#8a8a8a;text-align:center}
+.interview-page .iv .iv-create.iv-magic{align-self:center;display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 16px 0 14px;border:1px solid transparent;border-radius:999px;color:#9a9a9a;font-size:15px;font-weight:600;letter-spacing:-.01em;
   background:linear-gradient(#151716,#151716) padding-box,linear-gradient(100deg,#e3b7a8,#9cbdb7 50%,#b3a6e8) border-box;box-shadow:0 6px 24px -10px rgba(156,189,183,.45)}
 .iv-magic .mg-ico{font-size:18px;line-height:1}
 .iv-magic .mg-bar{width:1px;height:18px;background:#5a5a5a}
@@ -520,7 +520,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .iv-magic .mg-t{background:none;color:inherit;animation:none;-webkit-background-clip:border-box;background-clip:border-box}
 .iv-magic .mg-chev{color:#7a7a7a}
 /* Like the reference: small, light, soft gradient outline and words; no glow, no bold. */
-.interview-page .iv .iv-create.iv-magic{gap:9px;height:38px;padding:0 12px 0 14px;border:1px solid transparent;color:#8a8a8a;font-size:14.5px;font-weight:450;letter-spacing:0;box-shadow:none;
+.interview-page .iv .iv-create.iv-magic{gap:9px;height:38px;padding:0 12px 0 14px;border:1px solid transparent;color:#8a8a8a;font-size:15px;font-weight:450;letter-spacing:0;box-shadow:none;
   background:linear-gradient(#121313,#121313) padding-box,linear-gradient(90deg,rgba(201,160,190,.55),rgba(236,178,130,.55)) border-box}
 .interview-page .iv .iv-create.iv-magic:hover{background:linear-gradient(#171818,#171818) padding-box,linear-gradient(90deg,rgba(201,160,190,.8),rgba(236,178,130,.8)) border-box}
 .iv-magic .mg-ico{font-size:15px}
@@ -540,7 +540,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .dk-ready .pr-sheet{display:flex;flex-direction:column;min-height:0;flex:1;margin:0;padding:0;border:0;background:none;box-shadow:none}
 .dk-ready{margin-bottom:0;border-radius:30px 30px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 .dk-ready .dk-sheet-in{padding-top:18px}
-.dk-ready .pilot-delivery{margin:12px 0 0;font-size:14.5px;color:#c8c8c8}
+.dk-ready .pilot-delivery{margin:12px 0 0;font-size:15px;color:#c8c8c8}
 .dk-ready .dk-more summary{font-size:14px;color:#a8a8a8;cursor:pointer}
 .dk-ready .discovery-receipt{margin:10px 0 0}
 .dk-ready .discovery-receipt dt{font-size:12px;color:#8a8a8a}
@@ -563,7 +563,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .sp-list li::before{content:"";position:absolute;left:2px;top:6px;width:12px;height:7px;border-left:2px solid #9cbdb7;border-bottom:2px solid #9cbdb7;transform:rotate(-45deg)}
 .sp-list b{color:#f0f0f0;font-weight:600}
 .sp-list a,.sp-agree a{color:#e6e6e6}
-.sp-agree{display:flex;align-items:flex-start;gap:12px;margin:6px 0 4px;padding:14px;border-radius:14px;background:rgba(255,255,255,.04);font-size:14.5px;line-height:1.45;color:#dcdcdc}
+.sp-agree{display:flex;align-items:flex-start;gap:12px;margin:6px 0 4px;padding:14px;border-radius:14px;background:rgba(255,255,255,.04);font-size:15px;line-height:1.45;color:#dcdcdc}
 .sp-agree input{flex:none;width:22px!important;height:22px!important;min-height:0!important;margin:0;accent-color:#9cbdb7}
 @media (max-height:700px){.sp-hero{min-height:120px;padding:12px}.sp-hero img,.sp-hero svg{max-height:96px}}
 /* Approve my plan: black and white, compact, centred. */
@@ -587,7 +587,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .sp-go:disabled{opacity:.6}
 .sp-hero{gap:4px;padding:56px 24px 14px;min-height:0}
 .sp-hi{font-size:20px;margin-top:6px}
-.sp-sub{font-size:14.5px}
+.sp-sub{font-size:15px}
 .sp-hero>*:first-child{filter:none}
 .sp-hero{flex:1 0 auto;padding-top:48px}
 .sp-sheet{flex:0 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column}
@@ -602,16 +602,16 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 @keyframes pr-pop{from{transform:scale(.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.pr-check{animation:none}}
 .pr-title{margin:0;font-size:22px;font-weight:650;letter-spacing:-.015em;color:#f5f5f5}
-.pr-sub{max-width:300px;margin:6px auto 0;font-size:14.5px;line-height:1.45;color:#9a9a9a}
+.pr-sub{max-width:300px;margin:6px auto 0;font-size:15px;line-height:1.45;color:#9a9a9a}
 .pr-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin:18px 0 0}
 .pr-stats div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px;border-radius:16px;background:rgba(255,255,255,.06)}
 .pr-stats b{font-size:24px;font-weight:650;color:#f5f5f5;line-height:1.1}
-.pr-stats span{font-size:12.5px;color:#9a9a9a}
-.dk-ready .pilot-delivery{margin-top:14px;font-size:13.5px;color:#a8a8a8}
+.pr-stats span{font-size:13px;color:#9a9a9a}
+.dk-ready .pilot-delivery{margin-top:14px;font-size:13px;color:#a8a8a8}
 .dk-ready .dk-more{margin-top:12px}
 .dk-ready .dk-more[open]{text-align:left;width:100%}
 .dk-ready .dk-acts .dk-go{background:#f2f2f2;color:#0a0a0a}
-.dk-ready .pilot-access-note{font-size:12.5px}
+.dk-ready .pilot-access-note{font-size:13px}
 /* Phones: plain black background, no lines. */
 @media (max-width:640px){body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:none}}
 .pr-burst{height:156px;background:none;-webkit-mask-image:none;mask-image:none}
@@ -630,7 +630,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .pr-title{font-size:24px;letter-spacing:-.02em;margin-top:2px}
 .pr-stats div{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);padding:16px 8px}
 .pr-stats b{font-size:28px;letter-spacing:-.02em}
-.dk-ready .pilot-delivery{font-size:12.5px;color:#8a8a8a}
+.dk-ready .pilot-delivery{font-size:13px;color:#8a8a8a}
 @media (prefers-reduced-motion:reduce){.pr-burst::before,.pr-hero,.pr-hero .pr-check{animation:none}}
 .dk-ready{max-height:calc(100% - 96px)}
 .dk-chat:has(.dk-ready) .dk-thread{flex:0 1 auto;min-height:0}
@@ -655,28 +655,28 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 /* The ring around Rodo lives in rodo-live.css, shared with the page loaders. */
 .wait-box p{margin:0;font-size:14px;color:#8a8a8a}
 /* Sheets: smaller, calmer type, buttons and icons. */
-.dk-sheet .dk-title{font-size:18.5px}
-.dk-sheet .dk-lead{font-size:14.5px}
-.dk-sheet .dk-list b{font-size:14.5px}.dk-sheet .dk-list span{font-size:13.5px}
+.dk-sheet .dk-title{font-size:18px}
+.dk-sheet .dk-lead{font-size:15px}
+.dk-sheet .dk-list b{font-size:15px}.dk-sheet .dk-list span{font-size:13px}
 .dk-sheet .dk-ico{width:26px;height:26px;border-radius:8px}.dk-sheet .dk-ico svg{width:14px;height:14px}
-.dk-sheet .dk-label{font-size:12.5px}
+.dk-sheet .dk-label{font-size:13px}
 .dk-acts{padding:10px 16px 12px;gap:10px}
 .dk-acts .dk-go,.sp-go{height:46px;font-size:15px}
 .dk-dots{flex-basis:46px;width:46px;height:46px}.dk-dots svg{width:18px;height:18px}
 .pr-burst{height:150px}.pr-hero{width:92px}.pr-hero .pr-check{width:28px;height:28px;bottom:10px}.pr-hero .pr-check svg{width:14px;height:14px}
 .pr-burst::before{transform-origin:center;scale:.85}
-.pr-title{font-size:19.5px}.pr-sub{font-size:13.5px;max-width:280px}
+.pr-title{font-size:20px}.pr-sub{font-size:13px;max-width:280px}
 .pr-stats{margin-top:14px}.pr-stats div{padding:12px 8px;border-radius:14px}.pr-stats b{font-size:22px}.pr-stats span{font-size:12px}
 .dk-ready .dk-more summary{font-size:13px}
 .sp-hero .rodo-avatar,.sp-hero>span:first-child{transform:scale(.85)}
-.sp-hi{font-size:18px}.sp-sub{font-size:13.5px}
-.sp-sheet .dk-title{font-size:18.5px}
-.sp-list li{font-size:13.5px}
-.sp-agree{font-size:13.5px}
-.dk-ready .pr-title,.interview-page .dk-ready h2.pr-title{font-size:19.5px!important;line-height:1.25}
+.sp-hi{font-size:18px}.sp-sub{font-size:13px}
+.sp-sheet .dk-title{font-size:18px}
+.sp-list li{font-size:13px}
+.sp-agree{font-size:13px}
+.dk-ready .pr-title,.interview-page .dk-ready h2.pr-title{font-size:20px!important;line-height:1.25}
 .dk-ticks .ok i{border-color:#f2f2f2;background:#f2f2f2;color:#000;width:22px;height:22px}
 .dk-ticks .ok i svg{width:13px;height:13px}
-.dk-sheet .dk-ticks button{font-size:13.5px}
+.dk-sheet .dk-ticks button{font-size:13px}
 /* Writing your plan: a bottom sheet with Rodo in the middle and one thin arc turning around him.
    Honest wait: no invented steps, just the usual time, the time so far and a way to check. */
 .gw-sheet .dk-sheet-in{display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px 24px 4px}
@@ -687,7 +687,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .gw-ring img{width:66px}
 .gw-ring::after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(255,255,255,.08)}
 .gw-title{margin:22px 0 0;font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.015em;color:#f5f5f5}
-.gw-sub{max-width:30ch;margin:8px 0 0;font-size:14.5px;line-height:1.55;color:#9e9e9e;text-wrap:pretty}
+.gw-sub{max-width:30ch;margin:8px 0 0;font-size:15px;line-height:1.55;color:#9e9e9e;text-wrap:pretty}
 .gw-time{display:inline-flex;align-items:center;gap:8px;margin:18px 0 0;padding:7px 14px;border-radius:999px;background:#111;border:1px solid #232323;font:500 13px/1 "Geist Mono",ui-monospace,monospace;color:#bdbdbd;font-variant-numeric:tabular-nums}
 .gw-dot{width:6px;height:6px;border-radius:50%;background:#f2f2f2;animation:gw-pulse 1.6s ease-in-out infinite}
 @keyframes gw-pulse{50%{opacity:.25}}
@@ -700,23 +700,23 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 /* Plan check: two clear answers on every part, black and white only.
    "Yes" is the white main button; "No, change it" sits beside it, never hidden in a menu. */
 .dk-sheet .dk-acts{display:flex;flex-direction:row;align-items:stretch;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
-.dk-sheet .dk-acts .dk-go.dk-yes{flex:1.35;width:auto;height:50px;padding:0 16px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:15.5px;font-weight:600;box-shadow:none;white-space:nowrap}
+.dk-sheet .dk-acts .dk-go.dk-yes{flex:1.35;width:auto;height:50px;padding:0 16px;border:0;border-radius:999px;background:#f2f2f2;color:#0a0a0a;font-size:15px;font-weight:600;box-shadow:none;white-space:nowrap}
 .dk-sheet .dk-acts .dk-go.dk-yes:hover{background:#fff}
 .dk-sheet .dk-acts .dk-go.dk-yes svg{width:17px;height:17px}
-.dk-no{flex:1;height:50px;padding:0 14px;border:1px solid #333;border-radius:999px;background:#0d0d0d;color:#ededed;font:inherit;font-size:15.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.dk-no{flex:1;height:50px;padding:0 14px;border:1px solid #333;border-radius:999px;background:#0d0d0d;color:#ededed;font:inherit;font-size:15px;font-weight:500;cursor:pointer;white-space:nowrap}
 .dk-no:hover{border-color:#555;background:#151515}
 .dk-no:active,.dk-sheet .dk-acts .dk-go.dk-yes:active{transform:scale(.98)}
 .dk-no:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .dk-sheet .dk-acts .dk-go:not(.dk-magic):not(.dk-yes){flex:1;width:100%;height:50px;background:#f2f2f2;color:#0a0a0a;border-radius:999px}
-@media (max-width:360px){.dk-no,.dk-sheet .dk-acts .dk-go.dk-yes{font-size:14.5px;padding:0 10px}}
+@media (max-width:360px){.dk-no,.dk-sheet .dk-acts .dk-go.dk-yes{font-size:15px;padding:0 10px}}
 /* Rodo's guesses: a plain quote, no coloured bar. */
 .dk-sheet .dk-check .dk-title{padding-left:14px;border-left:2px solid #f2f2f2}
 .dk-quote{border-left-color:#f2f2f2}
 /* Approve step: what happens next, in two short lines. */
 .dk-next{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:10px}
-.dk-next li{display:flex;align-items:flex-start;gap:12px;font-size:14.5px;line-height:1.45;color:#d6d6d6}
-.dk-next b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f2f2f2;color:#0a0a0a;font-size:12.5px;font-weight:700}
-.dk-sheet .dk-sub{margin:18px 0 0;font-size:12.5px;letter-spacing:.02em;color:#8a8a8a}
+.dk-next li{display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.45;color:#d6d6d6}
+.dk-next b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f2f2f2;color:#0a0a0a;font-size:13px;font-weight:700}
+.dk-sheet .dk-sub{margin:18px 0 0;font-size:13px;letter-spacing:.02em;color:#8a8a8a}
 .dk-sheet .dk-sub+.dk-list{margin-top:6px}
 /* After "No, change it": the message box lights up so the next step is obvious. */
 .dk-comp.is-asking textarea{border-color:#f2f2f2!important;box-shadow:0 0 0 3px rgba(255,255,255,.12)}
@@ -733,7 +733,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .dk-sheet .dk-acts .dk-go.dk-yes svg,.dk-magic .mg-ico,.dk-magic .mg-bar,.dk-magic .mg-chev,.iv-magic .mg-ico,.iv-magic .mg-bar,.iv-magic .mg-chev{display:none}
 .dk-magic .mg-t,.iv-magic .mg-t{background:none!important;color:inherit!important;animation:none!important;-webkit-background-clip:border-box;background-clip:border-box}
 /* "Create my plan" in the chat: the same white button, sized to its words. */
-.interview-page .iv .iv-create.iv-magic,.interview-page .iv .iv-create.iv-magic:hover{height:46px;padding:0 26px;border:0;border-radius:14px;background:#fff!important;color:#000;font-size:15.5px;font-weight:600}
+.interview-page .iv .iv-create.iv-magic,.interview-page .iv .iv-create.iv-magic:hover{height:46px;padding:0 26px;border:0;border-radius:14px;background:#fff!important;color:#000;font-size:15px;font-weight:600}
 .interview-page .iv .iv-create.iv-magic:hover{box-shadow:0 0 0 4px rgba(255,255,255,.12)}
 /* Workspace ready: a bottom sheet on the bottom edge. Rodo, one line, one button, two quiet links. */
 .dk-chat:has(.dk-ready) .dk-thread{flex:1 1 auto;min-height:0}
@@ -820,7 +820,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 
 /* Plan possible but Rodo is not done yet: encourage more answers; creating early is a quiet choice. */
 .interview-page .iv .iv-ready.is-early{gap:8px;padding:4px 0 6px}
-.interview-page .iv .iv-ready.is-early .iv-ready-t{max-width:520px;font-size:13.5px;color:#9a9a9a}
+.interview-page .iv .iv-ready.is-early .iv-ready-t{max-width:520px;font-size:13px;color:#9a9a9a}
 .interview-page .iv .iv-ready.is-early .iv-ready-t b{color:#f2f2f2;font-weight:600}
 .iv-early{border:0;background:none;padding:6px 10px;color:#9a9a9a;font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;border-radius:8px}
 .iv-early:hover{color:#f2f2f2}.iv-early:disabled{opacity:.5;cursor:default}
@@ -831,7 +831,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 
 /* Writing your plan: set a sign-in while waiting, and a few reads Rodo picked. */
 .gw-login{display:grid;gap:8px;width:100%;max-width:380px;margin:18px auto 0;text-align:left}
-.gw-login p{margin:0;font-size:13.5px;line-height:1.5;color:#9e9e9e}
+.gw-login p{margin:0;font-size:13px;line-height:1.5;color:#9e9e9e}
 .gw-login p b{color:#f2f2f2;font-weight:600}
 .gw-login input{height:44px;padding:0 14px;border:1px solid #2e2e2e;border-radius:12px;background:#0d0d0d;color:#f2f2f2;font:inherit;font-size:15px}
 .gw-login input[readonly]{color:#9e9e9e}
@@ -844,7 +844,7 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .gw-read>*{animation:gw-read-in .4s ease-out both}
 .gw-read-k{display:block;font:500 11px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#8fb8b0}
 .gw-read h3{margin:8px 0 4px;font-size:15px;line-height:1.35;font-weight:600;color:#f2f2f2}
-.gw-read p{margin:0;font-size:13.5px;line-height:1.55;color:#a8a8a8}
+.gw-read p{margin:0;font-size:13px;line-height:1.55;color:#a8a8a8}
 .gw-dots{display:flex;justify-content:center;gap:6px;margin-top:8px}
 .gw-dots button{width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer;position:relative}
 .gw-dots button::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#3a3a3a}

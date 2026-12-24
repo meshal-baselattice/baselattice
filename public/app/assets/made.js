@@ -25,7 +25,14 @@
     cart: 'M3 4h2l2.4 11h10.2L20 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M17 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2',
     home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',
     repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
+    tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
+    store: 'M3 9l1.5-5h15L21 9v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 13v8h14v-8M10 21v-5h4v5',
   };
+  // Each module's icon says what it is (B58): Rodo picks one; one he gave the plain box gets one by its name, then its purpose.
+  const ICON_WORDS = [[/ship|deliver|freight|courier|transport|logistic/i, 'truck'], [/product|item|catalog|stock|inventor/i, 'tag'], [/purchas|supplier|buying|procure/i, 'cart'],
+    [/wholesale|shop|store|retail|branch/i, 'store'], [/repair|service|maintenance|warrant|job|project/i, 'tools'], [/plant|garden|landscap|nursery|farm/i, 'leaf'], [/propert|villa|apartment|building/i, 'home'], [/subscri|renew|recurr/i, 'repeat'], [/invoice|bill|payment|expense|cash|money|budget/i, 'money'],
+    [/contract|document|agreement|policy/i, 'doc'], [/customer|client|people|staff|member|contact|partner/i, 'people'], [/booking|appointment|schedule|calendar/i, 'calendar']];
+  const iconOf = m => (m?.icon && m.icon !== 'box' && ICON[m.icon] ? m.icon : ICON_WORDS.find(([re]) => re.test(m?.name || ''))?.[1] || ICON_WORDS.find(([re]) => re.test(m?.purpose || ''))?.[1] || 'box');
   const svg = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name] || ICON.box}"/></svg>`;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
@@ -64,6 +71,23 @@
 
   /* A money field's currency: fixed by its label (currency_code), or the record's own currency choice (currency_field). */
   const curOf = (f, rec) => f.currency_code || (f.currency_field && /^[A-Z]{3}$/.test(rec?.values?.[f.currency_field] || '') ? rec.values[f.currency_field] : undefined);
+  /* B62 and B48: how a typed figure reads when nobody is typing in it (28,969.60, not 28969.6). Money says its currency
+     once, in the field, so the label drops a code at its end ("Freight AED" → "Freight"), unless that code names
+     another currency than the field's: then the figure shows without one and the label keeps it. */
+  const numLook = (f, rec) => {
+    if (f.type !== 'money') return { kind: 'number' };
+    const code = (A.money(0, curOf(f, rec)).match(/[A-Z]{3}/) || [''])[0], said = (String(f.label).match(/\s\(?([A-Z]{3})\)?$/) || [])[1];
+    return said && said !== code ? { kind: 'amount' } : { kind: 'money', code, strip: !!said };
+  };
+  const numShow = (kind, code, v) => {
+    if (v == null || v === '' || !Number.isFinite(Number(v))) return '';
+    const x = Number(v);
+    if (kind === 'money') return A.money(x, code || undefined);
+    if (kind === 'amount') return x.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return x !== 0 && Math.abs(x) < 1 ? x.toLocaleString('en-GB', { maximumSignificantDigits: 4 }) : x.toLocaleString('en-GB', { maximumFractionDigits: 6 });
+  };
+  const moneyLabel = (f, rec) => (f.type === 'money' && numLook(f, rec).strip ? listLabel(f) : f.label);
+  const numWrap = (el, kind, code, v) => `<span class="mf-num" data-kind="${kind}"${code ? ` data-cur="${esc(code)}"` : ''} data-show="${esc(numShow(kind, code, v))}">${el}</span>`;
   // A worked-out figure in a row is as wide as its value, so AED 1,100.00 is never cut.
   const calcWidth = t => `${Math.max(5, String(t).length + 1)}ch`;
   function show(f, v, rec) {
@@ -241,7 +265,19 @@
   const typedSeen = () => store('bl-mf-typed') || [];
   const openedSeen = () => store('bl-mf-opened') || [];
   const madeAt = m => [...(m.history || [])].reverse().find(h => h.to === 'ACTIVE')?.at;
-  const isNew = m => { const at = Date.parse(madeAt(m) || ''); return !openedSeen().includes(m.key) && (!at || Date.now() - at < 7 * 864e5); };
+  /* B90: for a teammate "New" means made since their last visit. On their first visit every module is new to them, so
+     none is marked (a tag on every tile says nothing). */
+  let visitBefore = null;
+  const lastVisit = () => {
+    if (visitBefore === null) { try { visitBefore = Number(localStorage.getItem('bl-mf-visit')) || 0; localStorage.setItem('bl-mf-visit', String(Date.now())); } catch { visitBefore = 0; } }
+    return visitBefore;
+  };
+  const isNew = m => {
+    const at = Date.parse(madeAt(m) || '');
+    if (openedSeen().includes(m.key)) return false;
+    if (teammate()) { const before = lastVisit(); return !!before && !!at && at > before; }
+    return !at || Date.now() - at < 7 * 864e5;
+  };
   function typeIn() {
     const els = [...document.querySelectorAll('[data-mf-type]')];
     if (!els.length) return;
@@ -263,9 +299,9 @@
   function tileOf(m, brief) {
     const n = m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0);
     const lists = m.spec.entities.map(e => e.plural).join(' · ');
-    if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
+    if (m.gate?.length && !startsEmpty(m)) return `<a class="mf-tile mf-off" href="#delivery?tab=data" aria-label="${esc(m.name)}: data setup needed"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(m.gate[0])}</span><small>Set up its data first</small></span></a>`;
     const fresh = isNew(m), typed = !typedSeen().includes(m.key);
-    return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span>${brief ? '' : `<span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span>`}<small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${!brief && m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
+    return `<a class="mf-tile mf-ai${fresh ? ' mf-new' : ''}" href="#made?m=${esc(m.key)}" data-mf-open="${esc(m.key)}" title="${esc(m.purpose)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong>${fresh ? '<span class="mf-new-tag"><i aria-hidden="true"></i>New</span>' : ''}</span>${brief ? '' : `<span class="mf-tile-p"${typed && !reduceMotion() ? ` data-mf-type="${esc(m.key)}"` : ''}>${esc(m.purpose)}</span>`}<small>${n ? `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}` : 'No records yet'}${!brief && m.spec.entities.length > 1 ? ` · ${esc(lists)}` : ''}</small></span></a>`;
   }
 
   /* ---------- Rodo paints a module in while he makes it (22 Dec 2026) ----------
@@ -293,7 +329,8 @@
   function paintTile(change) {
     const many = !change, { name, changing } = many ? { name: 'Your modules', changing: false } : askedFor(change), { pct, step } = paintAt();
     if (!paintTicker) setTimeout(() => { if (!paintTicker) paintTicker = setInterval(tickPaint, 900); }, 0);
-    return `<a class="mf-tile mf-paint" href="#made" data-mf-paint-tile style="--p:${pct}" aria-label="Rodo is ${changing ? 'changing' : 'making'} ${esc(name)}. Open Made for you to follow along.">
+    const home = homeHash() === '#modules';
+    return `<a class="mf-tile mf-paint" href="${home ? '#modules' : '#made'}" data-mf-paint-tile style="--p:${pct}" aria-label="Rodo is ${changing ? 'changing' : 'making'} ${esc(name)}. ${home ? 'It opens here when it is ready.' : 'Open Made for you to follow along.'}">
       <span class="ws-mod-ic mf-paint-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z"/></svg></span>
       <span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(name)}</strong><span class="mf-new-tag mf-paint-tag"><i aria-hidden="true"></i>${changing ? 'Changing' : 'Making'}</span></span>
       <span class="mf-paint-lines" aria-hidden="true"><i></i><i></i></span><small class="mf-paint-step">${esc(step)}</small></span></a>`;
@@ -329,7 +366,7 @@
     if (j.status === 'running') return [`running:${j.id}`, paintTile(ask)];
     if (j.status === 'failed') return [`failed:${j.id}`, `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(j.error || 'Rodo could not make it just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
     const made = (j.placed || []).map(modOf).filter(Boolean);
-    return [`done:${j.id}:${made.map(m => m.status).join(',')}`, made.map(m => m.status === 'ACTIVE' ? tileOf(m) : `<a class="mf-tile" href="#made?d=${esc(m.key)}"><span class="ws-mod-ic">${svg(m.icon)}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(state(m).line)}</span><small>${esc(state(m).word)}</small></span></a>`).join('')];
+    return [`done:${j.id}:${made.map(m => m.status).join(',')}`, made.map(m => m.status === 'ACTIVE' ? tileOf(m) : `<a class="mf-tile" href="#made?d=${esc(m.key)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(state(m).line)}</span><small>${esc(state(m).word)}</small></span></a>`).join('')];
   }
   /* Fills the module cards and the import that Rodo's chat leaves room for. Only a card whose state changed is
      redrawn, so a painting tile keeps moving while the chat checks back. */
@@ -359,24 +396,28 @@
   // A teammate (staff.js) uses the modules: adds and changes records. Designing, changing and removing modules,
   // deleting records, imports, data setup and Rodo's chat stay with the owner, and are not shown to them.
   const teammate = () => A?.owner?.() === false;
-  function launcher(api) {
+  // B45: new workspaces (and teammates) have one modules page, the Modules home; older ones keep Made for you.
+  const homeHash = () => (teammate() || A?.profile?.()?.coreOnly ? '#modules' : '#made');
+  function launcher(api, find = '') {
     A = api;
     if (!V) { if (!loading) load(); return ''; }
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
-    const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE')).map(m => tileOf(m, true)).join('');
+    const f = String(find || '').trim().toLowerCase();
+    const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
     const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
+    if (f && !on) return '';
     if (!on && !note && !making && !create) return '';
     setTimeout(typeIn, 0);
     // Create a module is always the first tile (23 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Modules' : 'Made for you'}</p>${teammate() ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${note}<div class="mf-tiles">${create}${making}${on}</div></section>`;
   }
 
   /* ---------- #made: the cards ---------- */
   function card(m) {
     const s = state(m);
-    return `<article class="mf-card"><div class="mf-card-h"><span class="ws-mod-ic">${svg(m.icon)}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
+    return `<article class="mf-card"><div class="mf-card-h"><span class="ws-mod-ic">${svg(iconOf(m))}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
       <p>${esc(s.line)}</p>${m.status === 'ACTIVE' && m.features.some(f => !f.active) ? `<p class="mf-small">${m.features.filter(f => !f.active).length === 1 ? 'One extra waits' : 'Some extras wait'} for the team. The rest works now.</p>` : ''}${m.next ? `<p class="mf-small">A new version is ready to look at.</p>` : ''}
       <a class="ws-btn ${m.status === 'ACTIVE' ? 'primary' : ''} mf-wide" href="${esc(s.href)}">${esc(s.action)}</a></article>`;
   }
@@ -501,8 +542,8 @@
       ? `<span class="mf-confirm">Remove ${esc(m.name)}? Its records are kept. ${btn('retire', 'Remove')}<button type="button" class="ws-link" data-mf="keep">Keep it</button></span>`
       : `<button type="button" class="ws-link" data-mf-retire="${esc(m.key)}">Remove this module</button>`;
     return `<div class="mf mf-detail">
-      <p><a class="ws-link" href="#made">← All modules</a></p>
-      <div class="mf-card mf-card-big"><div class="mf-card-h"><span class="ws-mod-ic">${svg(m.icon)}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
+      <p><a class="ws-link" href="${homeHash()}">← All modules</a></p>
+      <div class="mf-card mf-card-big"><div class="mf-card-h"><span class="ws-mod-ic">${svg(iconOf(m))}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
         <p>${esc(m.purpose)}</p>${m.why ? `<p class="mf-why">${A.avatar(22)}<span>${esc(m.why)}</span></p>` : ''}
         <ul class="mf-checks">${checks}${essential.map(n => { const c = V.registry?.capabilities.find(x => x.id === n.capability); const ok = c?.availability === 'approved'; return `<li class="${ok ? 'ok' : 'wait'}"><span aria-hidden="true">${ok ? '✓' : '◌'}</span><div><b>${esc(n.what || capName(n.capability))}</b><small>${esc(c ? `${c.name}: ${c.availability === 'approved' ? 'available' : c.availability === 'setup' ? 'a provider exists; connecting it and approving its use come first' : c.availability === 'discoverable' ? 'possible providers exist, none approved yet' : 'not available yet'}` : 'Not something the platform knows yet.')}</small></div></li>`; }).join('')}</ul>
         <div class="mf-cost"><b>Cost</b><span>${costOk ? 'Included. It uses only what your workspace already has.' : 'To be confirmed by the team before anything is switched on. Nothing is charged meanwhile.'}</span></div>
@@ -529,6 +570,15 @@
   /* ---------- #made?m=…: a module's records ---------- */
   /* A saved value that a later version no longer offers stays on the record and in its box (B98): never "Choose…". */
   const oldChoice = (options, v) => (v != null && v !== '' && !options.includes(v) ? `<option value="${esc(v)}" selected>${esc(v)} (no longer a choice)</option>` : '');
+  // A record's rows as text: what a person may not change, and the read view (B61).
+  function linesTable(f, v) {
+    const cols = f.columns || [], rows = Array.isArray(v) ? v : [];
+    // As in the form: a typed amount in a row shows no currency (a row's can differ from the workspace's, B62), and a
+    // worked-out one does, so only its heading drops the code (B48).
+    const cell = (c, row) => { const cv = row?.[c.key]; if (c.type === 'ref') { const r = byId(cv); return r ? titleOf(r, findEntity(c.ref)) : ''; } return c.type === 'money' && !c.formula ? numShow('amount', '', cv) : show(c, cv, null); };
+    const head = c => (c.formula ? moneyLabel(c, null) : c.label);
+    return rows.length ? `<div class="mf-lines mf-lines-fixed"><table><thead><tr>${cols.map(c => `<th>${esc(head(c))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td data-label="${esc(head(c))}" data-type="${esc(c.type)}">${esc(cell(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="ws-small">No rows.</p>';
+  }
   function input(f, v, { fixed = false, only = null } = {}) {
     const id = `mf-f-${esc(f.key)}`, req = f.required ? ' required' : '';
     const help = f.help ? `<small id="${id}-h">${esc(f.help)}</small>` : '';
@@ -537,11 +587,9 @@
     // B93/B97: what this person may no longer change is shown, not sent (no name, so Save never sends it).
     if (fixed) {
       if (f.type === 'lines') {
-        const cols = f.columns || [], rows = Array.isArray(v) ? v : [];
-        const cell = (c, row) => { const cv = row?.[c.key]; if (c.type === 'ref') { const r = byId(cv); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, cv, null); };
-        el = rows.length ? `<div class="mf-lines mf-lines-fixed"><table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}" data-type="${esc(c.type)}">${esc(cell(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="ws-small">No rows.</p>';
+        el = linesTable(f, v);
       } else el = `<input id="${id}" type="text" value="${esc(v == null || v === '' ? '' : f.type === 'ref' ? titleOf(byId(v), findEntity(f.ref)) : show(f, v))}" readonly${desc}>`;
-      return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''} mf-fixed"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
+      return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''} mf-fixed"><label for="${id}">${esc(moneyLabel(f, editing && editing !== 'new' ? byId(editing) : null))}</label>${el}${help}</div>`;
     }
     if (f.formula || f.book || f.rollup) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book || f.rollup ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
@@ -556,18 +604,21 @@
         if (c.type === 'ref') { const t = findEntity(c.ref), [m, e] = c.ref.split('.'); return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === cv ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
         if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}${oldChoice(c.options, cv)}</select>`;
         const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
-        return `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
+        const cin = `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
+        return c.type === 'money' || c.type === 'number' ? numWrap(cin, c.type === 'money' ? 'amount' : 'number', '', cv) : cin;
       };
       // A new record that started with every item of a list (rows_from) says so once.
       const from = f.rows_from && editing === 'new' && Array.isArray(v) && v.length > 1 && findEntity((cols.find(c => c.key === f.rows_from) || {}).ref || '');
-      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
+      el = `<div class="mf-lines" data-mf-lines="${esc(f.key)}">${from ? `<p class="mf-small mf-lines-from">Every ${esc(from.name.toLowerCase())} is here to start. Remove the ones you don’t need this time.</p>` : ''}<table><thead><tr>${cols.map(c => `<th>${esc(c.formula ? moneyLabel(c, null) : c.label)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row, i) => `<tr>${cols.map(c => `<td data-label="${esc(c.formula ? moneyLabel(c, null) : c.label)}" data-type="${esc(c.type)}">${cellOf(c, row, i)}</td>`).join('')}<td><button type="button" class="mf-line-del" data-mf-line-del="${i}" aria-label="Remove row">${CLOSE}</button></td></tr>`).join('')}</tbody></table><button type="button" class="mf-line-add" data-mf-line-add><span aria-hidden="true">+</span> Add a row</button><input type="hidden" name="${esc(f.key)}" value="${esc(JSON.stringify(Array.isArray(v) ? v : []))}"></div>`;
     }
     else if (f.type === 'file') el = `<div class="mf-file">${v?.id ? `<a href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : ''}<input id="${id}" type="file" data-mf-doc="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v?.id ? JSON.stringify(v) : '')}"></div>`;
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(t.name.toLowerCase())}…</option>` : ''}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
+    const rec = editing && editing !== 'new' ? byId(editing) : null, label = moneyLabel(f, rec);
+    if ((f.type === 'number' || f.type === 'money') && !f.formula && !f.book && !f.rollup) { const n = numLook(f, rec); el = numWrap(el, n.kind, n.code, v); }
     const need = f.required && !(f.formula || f.book || f.rollup) && f.type !== 'yesno' ? ' <small class="mf-req">needed</small>' : '';
-    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}${need}</label>${f.type === 'lines' ? help + el : el + help}</div>`;
+    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(label)}${need}</label>${f.type === 'lines' ? help + el : el + help}</div>`;
   }
   /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
   function bookView(b) {
@@ -655,7 +706,7 @@
     const fields = e.fields.filter(f => (!f.book || !rec.books?.length) && !(f.key === e.title && f.type !== 'date')).map(f => [f, val(f)]);
     return `<div class="mf-form mf-read" id="mf-form-read"><div class="mf-form-head"><h3 id="mf-form-h">${esc(titleOf(rec, e))}</h3><div class="mf-read-tools">${c.links}${rec.locked ? '' : `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>`}</div></div>
       ${c.handed}${lockNote(e, rec)}
-      <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(f.label)}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
+      <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(moneyLabel(f, rec))}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
       ${(rec.books || []).map(bookView).join('')}
       ${errOnly()}
       <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button>
@@ -677,8 +728,10 @@
       const sums = new Map();
       // An empty value is not known yet: it adds nothing, and when no record has one the tile says so (—), never 0.
       for (const r of rows) { const raw = r.values?.[t.field]; if (raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) continue; const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + Number(raw)); }
-      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (f.type === 'money' ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : f?.type === 'money' ? A.money(0, curOf(f, null) || undefined) : '0')) : rows.length.toLocaleString('en-GB');
-      return [t.label, value]; });
+      const money = t.kind === 'sum' && f?.type === 'money';
+      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (money ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : money ? A.money(0, curOf(f, null) || undefined) : '0')) : rows.length.toLocaleString('en-GB');
+      // The figure says the currency, so the label doesn't too: "Charges" over "AED 5,333", not "Charges AED" (B48).
+      return [money ? String(t.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || t.label : t.label, value]; });
   }
   /* A spreadsheet of the list as shown, made in the browser: nothing new leaves the workspace. */
   function csv(m, e) {
@@ -699,6 +752,7 @@
      was added, imported or changed. The server works it out; the panel loads it when the record opens and puts
      it in place, so a form being filled in is never redrawn. */
   let story = null, sheetFor = null; // story: { id, items, loading, err }; sheetFor: the record whose panel has had the focus
+  let newFor = ''; // the list ("module.entity") a new record's form was opened in (B87)
   /* How a record opens (SPEC 5, the list's option open, 22 Dec 2026): Rodo's choice. Without one, a record with item
      rows or many fields gets a full page with room to work, a short one a panel beside its list. A full page follows
      the address (&r=new or &r=<id>), so Back returns to the list. */
@@ -1117,7 +1171,7 @@
   }
   /* As many as fit on one screen, on a phone or a computer: measured from the drawn list, between its top and the
      message bar (and the tab bar on a phone), with room for the page buttons. Measured again when the window changes.
-     At least five in a one-column list (a phone), where a short scroll then shows the page buttons. */
+     At least three. B50: no longer five on a phone, which pushed the page buttons under the Ask Rodo bar. */
   function fitPage(main) {
     const list = main.querySelector('.mf-ptiles, .mf-rows tbody'), item = list?.querySelector('.mf-ptile, tr[data-mf-edit]');
     const key = list?.closest('[data-mf-list]')?.dataset.mfList;
@@ -1129,7 +1183,7 @@
     const h = item.getBoundingClientRect().height + (parseFloat(st.rowGap) || 0);
     const bars = [...document.querySelectorAll('.ws-chatbar, .ws-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top);
     const pg = main.querySelector('.mf-pager'), room = Math.min(innerHeight, ...bars) - list.getBoundingClientRect().top - (pg ? pg.getBoundingClientRect().height + 20 : 84);
-    const per = cols * Math.max(kind === 'tiles' && cols === 1 ? 5 : 3, Math.floor(room / h));
+    const per = cols * Math.max(3, Math.floor(room / h));
     const was = perPage(kind, key); fit[k] = per;
     if (per !== was) A.draw();
   }
@@ -1173,13 +1227,16 @@
     const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
-    return `<div class="mf">${banner}${tabs}${lean ? '' : `<div class="mf-head">${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : '<span></span>'}${records(m.key, e.key).length ? '' : more(false)}</div>${counts}`}
+    // An empty list's "⋯" goes beside the tabs, or into the empty card, never alone on its own row (B89).
+    const none = !records(m.key, e.key).length, moreBy = none && !e.intro ? (tabs ? 'tabs' : 'card') : '';
+    const tabRow = moreBy === 'tabs' ? `<div class="mf-tabrow">${tabs}${more(false)}</div>` : tabs;
+    return `<div class="mf">${banner}${tabRow}${lean ? '' : `${e.intro ? `<div class="mf-head"><p class="ws-lede">${esc(e.intro)}</p>${none ? more(false) : ''}</div>` : ''}${counts}`}
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
         : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
-        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
   }
@@ -1236,6 +1293,10 @@
     if (d) return detail(d);
     if (!m) return designing() && !V.modules.length ? `<div class="mf">${loaderView()}</div>` : overview();
     const e = m.entities.find(x => x.key === p.get('e')) || m.entities[0];
+    // What is open belongs to this list: a record of another list, or another list's new form, is never drawn in this
+    // one's panel (B87: Products › a product › Modules › Wholesale showed the product in the customer form).
+    const cur = editing && editing !== 'new' ? byId(editing) : null;
+    if ((cur && (cur.app !== m.key || cur.entity !== e.key)) || (editing === 'new' && newFor !== `${m.key}.${e.key}`)) { editing = null; editFor = null; story = null; }
     // Any visit to a module counts as opening it, so its "New" tag goes (case 02, rows 57 and 101).
     if (!openedSeen().includes(m.key)) store('bl-mf-opened', [...openedSeen(), m.key]);
     const doc = p.get('doc') && byId(p.get('doc'));
@@ -1244,7 +1305,7 @@
     const open = leaving ? null : p.get('r');
     if (openAs(e) === 'page') {
       const want = open === 'new' || (open && byId(open)) ? open : null;
-      if (!busy) editing = want;
+      if (!busy) { editing = want; if (want === 'new') newFor = `${m.key}.${e.key}`; }
       if (editing) return recordPage(m, e);
       return modulePage(m, e);
     }
@@ -1256,6 +1317,8 @@
   function after(main, api) {
     A = api;
     const on = (sel, fn) => main.querySelectorAll(sel).forEach(el => el.addEventListener('click', fn));
+    // B62: a typed figure's shown form follows what is typed (drawn over the field while it is not being typed in).
+    main.addEventListener('input', ev => { const w = ev.target.closest?.('.mf-num'); if (w) w.dataset.show = numShow(w.dataset.kind, w.dataset.cur || '', ev.target.value); });
     on('[data-mf-filt]', ev => {
       const b = ev.currentTarget, key = b.closest('[data-mf-fkey]')?.dataset.mfFkey;
       if (!key) return;
@@ -1270,7 +1333,7 @@
     const key = () => query().get('d');
     // An earlier version, from the module's own page too (case 02, row 72): the change before it comes back.
     on('[data-mf-back]', e => { const k = e.currentTarget.dataset.mfBack, v = modOf(k)?.previous?.version; post(k, 'rollback').then(() => { if (!err) A.toast(`Back to version ${v}.`); }); });
-    on('[data-mf-act]', e => { const what = e.currentTarget.dataset.mfAct; confirmRetire = ''; post(key(), what).then(() => { if (!err && what === 'retire') location.hash = '#made'; }); });
+    on('[data-mf-act]', e => { const what = e.currentTarget.dataset.mfAct; confirmRetire = ''; post(key(), what).then(() => { if (!err && what === 'retire') location.hash = homeHash(); }); });
     on('[data-mf-feature]', e => post(key(), 'request', { capability: e.currentTarget.dataset.mfFeature }));
     const runForm = main.querySelector('#mf-run');
     runForm?.addEventListener('submit', ev => {
@@ -1297,14 +1360,18 @@
         err = '';
         const en = modOf(query().get('m'))?.spec?.entities?.find(x => x.key === query().get('e')) || modOf(query().get('m'))?.spec?.entities?.[0];
         if (openAs(en) === 'page') return toRecord('new');
-        editing = 'new'; A.draw(); focusFirst(main);
+        editing = 'new'; newFor = `${query().get('m')}.${en?.key}`; A.draw(); focusFirst(main);
       };
       const k = query().get('m');
       if (!startsEmpty(modOf(k))) return open();
       // A new module starts with an empty list first (the server's "start fresh"), as in the iPhone app; then the form opens.
       act(`data:${k}`, async () => { await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' }); V = await A.call('/api/ws/made'); window.BLDelivery?.reset(); }).then(() => { if (!err) open(); });
     });
-    on('[data-mf=cancel]', () => { if (dirtyFor && dirtyFor === editing && !confirm('Discard your unsaved changes?')) return; dirtyFor = null; closeSheet(); err = ''; A.draw(); });
+    on('[data-mf=cancel]', ev => {
+      if (dirtyFor && dirtyFor === editing && !confirm('Discard your unsaved changes?')) return;
+      dirtyFor = null; err = '';
+      closeSheet(); A.draw();
+    });
     // Import a file into this list (made.js "import a file into a list").
     on('[data-mf=import]', () => { const p = query(); imp = { app: p.get('m'), entity: p.get('e') || modOf(p.get('m'))?.spec?.entities?.[0]?.key, step: 'pick' }; editing = null; A.draw(); main.querySelector('#mf-imp')?.scrollIntoView({ block: 'nearest' }); });
     wireImp(main);
@@ -1352,8 +1419,9 @@
         if (document.querySelector('.mf-sheet') && !ev.target.closest?.('.mf-sheet') && !ev.defaultPrevented && !document.querySelector('dialog[open]')) { closeSheet(); err = ''; A?.draw(); }
       });
       // Leaving the list closes its record panel, so it is not still open over the chat bar on the way back.
-      let lastList = location.hash.split('?')[0] + (query().get('e') || '');
-      addEventListener('hashchange', () => { const now = location.hash.split('?')[0] + (query().get('e') || ''); if (now !== lastList && editing && !document.querySelector('.mf-recpage')) { editing = null; story = null; } lastList = now; });
+      const listNow = () => { const q_ = query(), k = q_.get('m') || ''; return `${location.hash.split('?')[0]}|${k}|${k ? q_.get('e') || modOf(k)?.spec?.entities?.[0]?.key || '' : q_.get('d') || ''}`; };
+      let lastList = listNow();
+      addEventListener('hashchange', () => { const now = listNow(); if (now !== lastList && editing && !busy) { editing = null; editFor = null; story = null; } lastList = now; });
       let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.mf-plist, .mf-rows')) A?.draw(); }, 250); });
       // A photo the server was too busy to send (many asked for at once) is asked for again, twice at most.
       document.addEventListener('error', ev => {
@@ -1366,6 +1434,11 @@
       }, true);
     }
     requestAnimationFrame(() => fitPage(main));
+    // B50: the page buttons stay in view just above the Ask Rodo bar (and the tab bar on a phone) while the list scrolls.
+    if (main.querySelector('.mf-pager')) {
+      const tops = [...document.querySelectorAll('.ws-chatbar, .ws-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top);
+      main.style.setProperty('--mf-bar-room', `${Math.round(Math.max(0, innerHeight - Math.min(innerHeight, ...tops)))}px`);
+    }
     on('[data-mf-share]', ev => {
       const id = ev.currentTarget.dataset.mfShare, f = main.querySelector('#mf-form');
       if (f?.dataset.dirty) { shareAfter = id; f.requestSubmit(); return; }
@@ -1431,7 +1504,7 @@
       ev.preventDefault();
       const text = main.querySelector('#mf-mod-text').value.trim(), m = modOf(key());
       if (!text || !m) return;
-      design({ change: `Change the ${m.name} module (key ${m.key}): ${text}`.slice(0, 600) }).then(() => { if (!err) location.hash = '#made'; });
+      design({ change: `Change the ${m.name} module (key ${m.key}): ${text}`.slice(0, 600) }).then(() => { if (!err) location.hash = homeHash(); });
     });
     const change = main.querySelector('#mf-change');
     change?.addEventListener('submit', ev => {
@@ -1871,5 +1944,5 @@
     else run();
   }
 
-  window.BLMade = { page, after, launcher, title, asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();
