@@ -435,7 +435,26 @@ export function reportProposal(records, a) {
   let spec;
   try { spec = strictSpec(raw, liveModules(records)); } catch (e) { return { refused: e instanceof PilotError ? e.message : 'It does not fit your lists.', name: clip(raw.name, 80) }; }
   const send = cleanSend(raw.send);
-  return { op: 'add', type: 'report', id: '', summary: `Report: ${reportSummary(spec, send)}`, fields: { spec, ...(send && { send }) } };
+  return { op: 'add', type: 'report', id: '', summary: `Report: ${reportSummary(spec, send)}`, fields: { spec, ...(send && { send }) }, review: reportReview(spec, send, liveModules(records)) };
+}
+/* What a report card will show, in the owner's words, for the card's review: never the definition itself. */
+const OP_WORDS = { '>': 'over', '>=': 'at least', '<': 'under', '<=': 'at most', empty: 'is empty', not_empty: 'is filled in', before_today: 'is before today', within_days: 'is within' };
+export function reportReview(spec, send, specs) {
+  const [mk, ek] = String(spec?.source || '').split('.');
+  const entity = specs.find(m => m.key === mk)?.entities.find(e => e.key === ek);
+  if (!entity) return [];
+  const lines = spec.rows ? entity.fields.find(f => f.type === 'lines' && f.key === spec.rows) : null;
+  const label = k => { const f = fieldIn(entity, lines, k); return f ? (f.row && lines ? `${lines.label}: ${f.label}` : f.label) : keyWords(k); };
+  const value = (k, v) => { const f = fieldIn(entity, lines, k); return f?.type === 'yesno' ? (v === 'yes' || v === true ? 'Yes' : 'No') : String(v ?? ''); };
+  const cap = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  const out = [['Shows', (spec.measures || []).map(m => m.label || (m.kind === 'count' ? entity.plural : label(m.field))).join(', ')]];
+  if (spec.group_by) out.push(['For each', label(spec.group_by)]);
+  if (spec.date_field) { const d = label(spec.date_field); out.push(['Period', `${cap(RANGE_WORDS[spec.range] || 'all dates')}, by ${(/date/i.test(d) ? d : `${d} date`).toLowerCase()}`]); }
+  const leave = (spec.filters || []).filter(f => f.op === 'is_not'), only = (spec.filters || []).filter(f => f.op !== 'is_not');
+  if (leave.length) out.push(['Leaves out', leave.map(f => `${label(f.field)}: ${value(f.field, f.value)}`).join('; ')]);
+  if (only.length) out.push(['Only', only.map(f => (f.op === 'is' ? `${label(f.field)}: ${value(f.field, f.value)}` : `${label(f.field)} ${OP_WORDS[f.op] || f.op}${['empty', 'not_empty', 'before_today'].includes(f.op) ? '' : ` ${f.value}${f.op === 'within_days' ? ' days' : ''}`}`)).join('; ')]);
+  if (send) out.push(['Sent to you', cap(sendWords(send))]);
+  return out.filter(([, v]) => v);
 }
 /* Saving a report card when the owner taps Add: checked again against the lists as they are now. */
 export function reportFromSuggestion(records, suggestion, { tz = null, at = new Date() } = {}) {

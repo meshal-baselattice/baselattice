@@ -534,7 +534,13 @@
     // A module request (22 Dec 2026, "it's hard to read"): what it keeps, in Rodo's words, not kind, status and title rows.
     if (action.type === 'requirement' || action.type === 'change_request') return action.fields?.details ? `<p class="ws-ai-req-d">${esc(action.fields.details)}</p>` : '';
     // A request for the team (case 02, row 111) reads the same way: a sentence, not details, kind, module and Status rows.
-    const fields = Object.entries(action.fields || {});
+    // A report card (SPEC 7a) shows what the report will add up, in words from the server, never its definition.
+    if (action.type === 'report') {
+      const rows = Array.isArray(action.review) ? action.review.filter(r => Array.isArray(r) && r[1]) : [];
+      return rows.length ? `<details class="ws-ai-review" open><summary>What the report shows</summary><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : '';
+    }
+    // Values a person can't read (a list or a group of settings) are not shown as rows.
+    const fields = Object.entries(action.fields || {}).filter(([, v]) => v === null || typeof v !== 'object' || (Array.isArray(v) && v.every(x => x === null || typeof x !== 'object')));
     const wl = action.wholesale?.lines || [];
     const linesHtml = wl.length ? `<div class="ws-ai-lines"><p class="ws-small"><b>Wholesale invoice · ${wl.length} line${wl.length === 1 ? '' : 's'} · stock goes down when you tap Add</b></p><table class="ws-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Total</th></tr></thead><tbody>${wl.map(l => `<tr><td>${esc(l.name)}${l.sku ? `<br><span class="ws-small">${esc(l.sku)}</span>` : ''}</td><td class="num">${esc(l.qty)}</td><td class="num">${esc(l.price)}</td><td class="num">${esc(Math.round(l.qty * l.price * 100) / 100)}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<details class="ws-ai-review" open><summary>Review ${fields.length} field${fields.length === 1 ? '' : 's'} before saving</summary>${linesHtml}<dl>${fields.map(([key, value]) => `<div><dt>${esc(FIELD_NAMES[key] || key.replace(/_/g, ' '))}</dt><dd>${action.op === 'update' && action.before && key in action.before ? `<del>${esc(proposalValue(action.before[key], key, action))}</del> → ` : ''}${esc(proposalValue(value, key, action))}</dd></div>`).join('')}</dl><p class="ws-small">${action.op === 'update' ? `Current stored revision ${Number(action.revision) || 0}. ` : ''}This proposal has not changed a business record.${action.expiresAt ? ` Review by ${esc(timeLabel(action.expiresAt))}.` : ''}</p></details>`;

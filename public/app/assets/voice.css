@@ -42,22 +42,22 @@ body.voice-on{overflow:hidden}
 .voice-layer{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:16px;padding:max(24px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background:#000;color:#f4f4f4;animation:rv-in .25s ease-out}
 @keyframes rv-in{from{opacity:0}}
 .rv-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;max-width:560px;width:100%}
-.rv-name{font-size:20px;font-weight:600;margin:0}
-.rv-state{min-height:22px;margin:0;color:#a6a6a6;font-size:15px}
-.rv-heard{min-height:22px;margin:4px 0 0;font-size:15px;line-height:1.45;color:#a8a8a8;max-height:14vh;overflow:auto}
-.rv-reply{margin:4px 0 0;font-size:18px;line-height:1.5;color:#f0f0f0;max-height:28vh;overflow:auto;white-space:pre-line;overscroll-behavior:contain}
+.rv-name{font-size:var(--t-title);font-weight:600;margin:0}
+.rv-state{min-height:22px;margin:0;color:#a6a6a6;font-size:var(--t-body)}
+.rv-heard{min-height:22px;margin:4px 0 0;font-size:var(--t-body);line-height:1.45;color:#a8a8a8;max-height:14vh;overflow:auto}
+.rv-reply{margin:4px 0 0;font-size:var(--t-title);line-height:1.5;color:#f0f0f0;max-height:28vh;overflow:auto;white-space:pre-line;overscroll-behavior:contain}
 .rv-reply:empty{display:none}
-.rv-extra{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font-size:14px;color:#d9d9d9}
+.rv-extra{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font-size:var(--t-ui);color:#d9d9d9}
 .rv-extra:empty{display:none}
-.rv-pill{height:36px;padding:0 16px;border:1px solid #3a3a3a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:14px;cursor:pointer}
+.rv-pill{height:36px;padding:0 16px;border:1px solid #3a3a3a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:var(--t-ui);cursor:pointer}
 .rv-pill:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-bar{display:flex;align-items:center;gap:6px;width:min(560px,100%);margin:0;padding:6px 6px 6px 18px;border-radius:999px;background:#171717;border:1px solid #2c2c2c}
 .rv-bar:focus-within{border-color:#555}
-.voice-layer .rv-input{flex:1;min-width:0;min-height:0;width:auto;height:44px;color:#f4f4f4;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:#f4f4f4;font:inherit;font-size:16px;outline:none}
+.voice-layer .rv-input{flex:1;min-width:0;min-height:0;width:auto;height:44px;color:#f4f4f4;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:#f4f4f4;font:inherit;font-size:var(--t-body);outline:none}
 .voice-layer .rv-input::placeholder{color:#8a8a8a}
 .voice-layer .rv-input:disabled{opacity:.6}
 .voice-layer .rv-input:focus,.voice-layer .rv-input:focus-visible{outline:none;box-shadow:none;border:0}
-.rv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;min-width:44px;border:0;border-radius:999px;background:transparent;color:#e8e8e8;font:inherit;font-size:15px;cursor:pointer;padding:0 14px;flex:0 0 auto}
+.rv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;min-width:44px;border:0;border-radius:999px;background:transparent;color:#e8e8e8;font:inherit;font-size:var(--t-body);cursor:pointer;padding:0 14px;flex:0 0 auto}
 .rv-btn:hover{background:#222}
 .rv-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-icon{padding:0;width:44px}
@@ -65,12 +65,12 @@ body.voice-on{overflow:hidden}
 .rv-send{background:#f4f4f4;color:#0a0a0a}.rv-send:hover{background:#fff}.rv-send:disabled{background:#2a2a2a;color:#666;cursor:default}
 .rv-end{background:#2a2a2a}
 @media (max-height:700px){.voice-layer .rv-orb .rodo{--s:130px!important}}
-.rv-note{margin:0;max-width:560px;text-align:center;font-size:12px;line-height:1.5;color:#7d7d7d}
+.rv-note{margin:0;max-width:560px;text-align:center;font-size:var(--t-xs);line-height:1.5;color:#7d7d7d}
 
 /* Chat composer: a rounded bar with attach, microphone, and send or talk. */
 .rz{display:flex;align-items:flex-end;gap:4px;padding:6px;border:1px solid #2c2c2c;border-radius:26px;background:#141414;transition:border-color .15s}
 .rz:focus-within{border-color:#4a4a4a}
-.rz textarea{flex:1;min-width:0;min-height:40px;max-height:168px;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:16px;line-height:1.45;padding:9px 6px 9px 10px}
+.rz textarea{flex:1;min-width:0;min-height:40px;max-height:168px;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:var(--t-body);line-height:1.45;padding:9px 6px 9px 10px}
 .rz textarea::placeholder{color:#7a7a7a}
 .rz-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#cfcfcf;cursor:pointer;padding:0}
 .rz-btn:hover{background:#222;color:#fff}
@@ -80,11 +80,11 @@ body.voice-on{overflow:hidden}
 @keyframes rz-pulse{50%{box-shadow:0 0 0 6px rgba(255,157,138,.12)}}
 .rz-go{background:#f2f2f2;color:#0a0a0a}.rz-go:hover{background:#fff;color:#000}
 .rz-go:disabled{background:#2a2a2a;color:#777;opacity:1}
-.rz-file{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border:1px solid #2c2c2c;border-radius:14px;background:#141414;font-size:13px;color:#d6d6d6}
+.rz-file{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border:1px solid #2c2c2c;border-radius:14px;background:#141414;font-size:var(--t-sm);color:#d6d6d6}
 .rz-file b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .rz-file small{color:#8a8a8a}
 .rz-file button{border:0;background:transparent;color:#aaa;cursor:pointer;padding:4px;border-radius:6px}
-.rz-note{margin:6px 4px 0;font-size:12px;line-height:1.45;color:#8a8a8a}
+.rz-note{margin:6px 4px 0;font-size:var(--t-xs);line-height:1.45;color:#8a8a8a}
 
 /* Rodo in the voice view: only his head moves, slowly. */
 .rv-orb{display:grid;place-items:center;margin-bottom:4px}
@@ -92,9 +92,9 @@ body.voice-on{overflow:hidden}
 .voice-layer .rodo img{filter:none}
 
 /* Voice language picker, top right of the voice view */
-.rv-lang{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#d9d9d9;font-size:14px}
+.rv-lang{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#d9d9d9;font-size:var(--t-ui)}
 .rv-lang:focus-within{border-color:#555}
-.rv-lang select{appearance:none;-webkit-appearance:none;height:34px;min-height:0;width:auto;margin:0;padding:0 22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center;color:#f4f4f4;font:inherit;font-size:14px;cursor:pointer}
+.rv-lang select{appearance:none;-webkit-appearance:none;height:34px;min-height:0;width:auto;margin:0;padding:0 22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 4px center;color:#f4f4f4;font:inherit;font-size:var(--t-ui);cursor:pointer}
 .rv-lang select:focus{outline:none}
 .rv-lang option{background:#171717;color:#f4f4f4}
 .voice-layer .vh,.rv-lang .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -102,7 +102,7 @@ body.voice-on{overflow:hidden}
 /* Touch screens: composer tools are 44px targets with 8px between them. */
 @media (pointer:coarse){.rz{gap:8px}.rz-btn{width:44px;height:44px}}
 /* Stop speaking: visible while Rodo is speaking, reachable by touch and keyboard. Stops the voice, keeps the text. */
-.rv-stop{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin:10px auto 0;padding:0 18px;border:1px solid #4a4a4a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:15px;font-weight:550;cursor:pointer}
+.rv-stop{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin:10px auto 0;padding:0 18px;border:1px solid #4a4a4a;border-radius:999px;background:#1a1a1a;color:#f4f4f4;font:inherit;font-size:var(--t-body);font-weight:600;cursor:pointer}
 .rv-stop[hidden]{display:none}
 .rv-stop:hover{background:#242424}
 .rv-stop:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -119,11 +119,11 @@ html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .
 @keyframes rv-tap{0%,100%{box-shadow:0 0 0 0 rgb(156 189 183 / 55%)}50%{box-shadow:0 0 0 8px rgb(156 189 183 / 0%)}}
 @media(prefers-reduced-motion:reduce){.rv-btn.rv-tap{animation:none}}
 /* Voice mode, 2026-12 refresh: a clear way back, a message box that grows to several lines. */
-.rv-back{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;z-index:2;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px 0 8px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#f0f0f0;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.rv-back{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;z-index:2;display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px 0 8px;border:1px solid #2c2c2c;border-radius:999px;background:rgba(23,23,23,.8);color:#f0f0f0;font:inherit;font-size:var(--t-ui);font-weight:500;cursor:pointer}
 .rv-back:hover{border-color:#555}.rv-back:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-bar{align-items:flex-end;border-radius:26px;padding:6px 6px 6px 18px}
-.voice-layer .rv-input{display:block;height:44px;max-height:132px;padding:11px 0;line-height:22px;resize:none;overflow-y:auto;font-size:16px}
-.rv-reply{font-size:17px;line-height:1.55}
+.voice-layer .rv-input{display:block;height:44px;max-height:132px;padding:11px 0;line-height:22px;resize:none;overflow-y:auto;font-size:var(--t-body)}
+.rv-reply{font-size:var(--t-body);line-height:1.55}
 .rv-bar.rv-multi{flex-wrap:wrap;padding:8px 6px 6px 18px;row-gap:2px}
 .rv-bar.rv-multi .rv-input{flex:1 1 100%;padding-right:12px}
 .rv-bar.rv-multi .rv-input+.rv-btn{margin-left:auto}
@@ -136,10 +136,10 @@ html.kb-open .rd-live,html.kb-open .rd-hero-return .rodo-portrait,html.kb-open .
 @media (prefers-reduced-motion:reduce){.rodo-round img{animation:none!important}}
 
 /* The microphone's language, beside every microphone: the short name, and the picker over it (Hanan, 24 Dec 2026). */
-.v-lang{position:relative;width:auto;min-width:40px;gap:4px;padding:0 10px;border-radius:999px;font-size:14px;font-weight:600;letter-spacing:.02em}
+.v-lang{position:relative;width:auto;min-width:40px;gap:4px;padding:0 10px;border-radius:999px;font-size:var(--t-ui);font-weight:600;letter-spacing:.02em}
 .rz-btn.v-lang{width:auto!important;min-width:44px;flex:0 0 auto}
 .v-lang svg{flex:0 0 15px}
 .v-lang:hover{background:rgba(127,127,127,.12)}
-.v-lang select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;appearance:none;-webkit-appearance:none;border:0}
+.v-lang select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:var(--t-body);appearance:none;-webkit-appearance:none;border:0}
 .v-lang:focus-within{outline:2px solid currentColor;outline-offset:-2px}
 .rz.recording .v-lang{display:none}

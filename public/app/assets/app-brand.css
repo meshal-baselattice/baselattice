@@ -79,7 +79,7 @@ body:not(.ws-mode) .dk-b::before{display:none}
 /* Magic button (Create my workspace / Update my plan), as on the iPhone: white pill, a twinkling sparkle
    and a thin burgundy-to-violet border that slowly turns. Still with Reduce Motion on. */
 @property --mg-a{syntax:"<angle>";inherits:false;initial-value:0deg}
-body:not(.ws-mode).interview-page .iv .iv-create.iv-magic,body:not(.ws-mode).interview-page .iv .iv-create.iv-magic:hover{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px 0 16px;border:1.5px solid transparent!important;border-radius:999px;color:#121212!important;font-size:15px;font-weight:600;box-shadow:0 6px 22px -12px rgba(109,74,232,.45);background:linear-gradient(#fff,#fff) padding-box,conic-gradient(from var(--mg-a),#7a0f2e,#b0305a,#6d4ae8,#7a0f2e) border-box!important;animation:mg-turn 6s linear infinite}
+body:not(.ws-mode).interview-page .iv .iv-create.iv-magic,body:not(.ws-mode).interview-page .iv .iv-create.iv-magic:hover{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px 0 16px;border:1.5px solid transparent!important;border-radius:999px;color:#121212!important;font-size:var(--t-body);font-weight:600;box-shadow:0 6px 22px -12px rgba(109,74,232,.45);background:linear-gradient(#fff,#fff) padding-box,conic-gradient(from var(--mg-a),#7a0f2e,#b0305a,#6d4ae8,#7a0f2e) border-box!important;animation:mg-turn 6s linear infinite}
 body:not(.ws-mode).interview-page .iv .iv-create.iv-magic:hover{box-shadow:0 8px 26px -10px rgba(109,74,232,.55)}
 body:not(.ws-mode).interview-page .iv .iv-create.iv-magic:disabled{opacity:.45;animation:none}
 body:not(.ws-mode).interview-page .iv .iv-create.iv-magic .mg-ico{display:block;flex:0 0 16px;width:16px;height:16px;font-size:0;background:linear-gradient(90deg,#7a0f2e,#b0305a,#6d4ae8);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 2l1.9 5.6L17.5 9.5l-5.6 1.9L10 17l-1.9-5.6L2.5 9.5l5.6-1.9z'/%3E%3Cpath d='M18.5 13l.95 2.55L22 16.5l-2.55.95L18.5 20l-.95-2.55L15 16.5l2.55-.95z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 2l1.9 5.6L17.5 9.5l-5.6 1.9L10 17l-1.9-5.6L2.5 9.5l5.6-1.9z'/%3E%3Cpath d='M18.5 13l.95 2.55L22 16.5l-2.55.95L18.5 20l-.95-2.55L15 16.5l2.55-.95z'/%3E%3C/svg%3E") center/contain no-repeat;animation:mg-twinkle 2.4s ease-in-out infinite}
@@ -90,7 +90,7 @@ body:not(.ws-mode).interview-page .iv .iv-create.iv-magic .mg-t{color:#121212!im
 
 /* The bar above the message box: no grey card, a short line and the magic button. */
 body:not(.ws-mode).interview-page .iv .iv-ready{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0 10px;gap:10px}
-body:not(.ws-mode).interview-page .iv .iv-ready .iv-ready-t{font-size:13.5px;color:#6b6b6b}
+body:not(.ws-mode).interview-page .iv .iv-ready .iv-ready-t{font-size:var(--t-sm);color:#6b6b6b}
 
 /* Business notes on the left, like a chat app's sidebar: beside the chat on a computer, a drawer from
    the left on a phone. */
@@ -122,7 +122,7 @@ body:not(.ws-mode).interview-page .iv .composer .rz .rz-send:disabled{background
 
 /* Rodo's magic button in the workspace, as the iPhone's .magic style (22 Dec 2026): a plain pill with a
    turning gradient edge and a sparkle. Used where Rodo hands the owner a one-tap step, such as "Import into …". */
-.ws-magic,.ws-magic:hover{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px 0 16px;border:1.5px solid transparent;border-radius:999px;color:var(--ink,#121212);font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 22px -12px rgba(109,74,232,.45);background:linear-gradient(var(--panel,#fff),var(--panel,#fff)) padding-box,conic-gradient(from var(--mg-a),#7a0f2e,#b0305a,#6d4ae8,#7a0f2e) border-box;animation:mg-turn 6s linear infinite}
+.ws-magic,.ws-magic:hover{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px 0 16px;border:1.5px solid transparent;border-radius:999px;color:var(--ink,#121212);font:inherit;font-size:var(--t-body);font-weight:600;cursor:pointer;box-shadow:0 6px 22px -12px rgba(109,74,232,.45);background:linear-gradient(var(--panel,#fff),var(--panel,#fff)) padding-box,conic-gradient(from var(--mg-a),#7a0f2e,#b0305a,#6d4ae8,#7a0f2e) border-box;animation:mg-turn 6s linear infinite}
 .ws-magic:hover{box-shadow:0 8px 26px -10px rgba(109,74,232,.55)}
 .ws-magic:focus-visible{outline:2px solid #6d4ae8;outline-offset:3px}
 .ws-magic:disabled{opacity:.45;animation:none;cursor:default}
@@ -203,7 +203,7 @@ body:not(.ws-mode).interview-page .iv .iv-q.iv-q-own{max-width:24ch;font-size:cl
 .ws .ws-chatbar { position: fixed; z-index: 29; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); padding: 18px 14px 10px; background: linear-gradient(to top, var(--bg) 55%, transparent); pointer-events: none; }
 .ws .ws-chatbar-in { pointer-events: auto; display: flex; align-items: flex-end; gap: 4px; width: 100%; max-width: 760px; margin: 0 auto; padding: 6px; border: 1px solid var(--line); border-radius: 28px; background: var(--panel); box-shadow: 0 6px 24px -14px rgba(0,0,0,.25); transition: border-color .15s, box-shadow .15s; }
 .ws .ws-chatbar-in:focus-within { border-color: var(--line2); box-shadow: 0 10px 30px -14px rgba(0,0,0,.3); }
-.ws .ws-chatbar textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; resize: none; padding: 11px 4px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 22px; box-shadow: none; }
+.ws .ws-chatbar textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; resize: none; padding: 11px 4px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); line-height: 22px; box-shadow: none; }
 .ws .ws-chatbar textarea::placeholder { color: var(--faint); }
 .ws .ws-chatbar-plus { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
 .ws .ws-chatbar-plus:hover { background: var(--panel2); }

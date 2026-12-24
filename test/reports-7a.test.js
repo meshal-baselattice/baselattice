@@ -260,6 +260,10 @@ test('Rodo proposes a report card in chat, saved with its schedule when the owne
   const action = card.actions.find(a => a.type === 'report');
   assert.ok(action, 'a report card');
   assert.equal(action.summary, 'Report: Sales by store, last week, sent every Monday at 9:00');
+  assert.deepEqual(action.review, [['Shows', 'Sales, Invoices'], ['For each', 'Store'], ['Period', 'Last week, by issued date'], ['Leaves out', 'Status: Cancelled'], ['Sent to you', 'Every Monday at 9:00']], 'the card says what the report adds up, in words');
+  const specs = design().modules;
+  assert.deepEqual(reports.reportReview(reports.checkSpec({ ...SHOP_REPORTS[2], source: 'shop.invoice' }, specs), null, specs), [['Shows', 'Owed'], ['For each', 'Customer'], ['Leaves out', 'Status: Cancelled'], ['Only', 'Paid: No']]);
+  assert.deepEqual(reports.reportReview(reports.checkSpec({ ...SHOP_REPORTS[1], source: 'shop.invoice' }, specs), null, specs).slice(0, 2), [['Shows', 'Sales, Pieces'], ['For each', 'Items: Product']]);
   assert.equal((await p('/api/assistant/action', { key: card.key, index: card.actions.indexOf(action), action: 'apply', tz: 'Not/AZone' })).status, 400, 'a time zone that does not exist');
   const applied = ok(await p('/api/assistant/action', { key: card.key, index: card.actions.indexOf(action), action: 'apply', tz: 'Asia/Dubai' }));
   assert.equal(applied.record.type, 'report');
