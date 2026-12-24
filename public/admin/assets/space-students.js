@@ -4,6 +4,9 @@
    today (clocked in, standup, end-of-day note by 4:30), their tasks, onboarding videos and log.
    Open a student to change their area, dates, hours and tasks, set the status of their bugs, reels
    or notes, read each day's standup and note, resend the invite or end access.
+   The free course (24 Dec 2026, Paid marketing): choose the course as the area and only the email
+   goes (no first day or pay). Its learners show their tests: every try, Rodo's marks, a form to mark
+   a written answer or change Rodo's mark, the trainer's key and the certificate.
    Server: /api/admin/students in server/admin-students.js. */
 (() => {
   const S = { data: null, error: null, loading: false, q: '', show: 'current', last: null };
@@ -23,10 +26,69 @@
     return (S.data?.students || []).filter(s => (S.show === 'all' || (S.show === 'current' ? s.status !== 'ended' : s.status === S.show))
       && (!q || [s.name, s.email, s.track_label].join(' ').toLowerCase().includes(q)));
   };
-  const trackOpts = (c, cur) => Object.values(S.data.tracks).map(t => `<option value="${t.key}"${cur === t.key ? ' selected' : ''}>${c.esc(t.name)}</option>`).join('');
+  // courses: false for an intern's area (an intern cannot be moved onto the free course).
+  const trackOpts = (c, cur, { courses = true } = {}) => Object.values(S.data.tracks).filter(t => courses || !t.course).map(t => `<option value="${t.key}"${cur === t.key ? ' selected' : ''}>${c.esc(t.course ? `${t.label} · free course` : t.name)}</option>`).join('');
+
+  /* ---------- a learner on the free course ---------- */
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  // One try: the 5 answers against the key, the written answer with Rodo's notes, and the marking form.
+  function attemptHtml(c, qz, a, k) {
+    const w = a.written, id = `${qz.id}-${a.n}`;
+    const mcq = a.answers.map((ch, i) => {
+      const m = k?.mcq?.[i], right = !!m && ch === m.answer;
+      return `<li>${right ? '✓' : '✗'} ${c.esc(m?.q || `Question ${i + 1}`)}<br><span class="sub">Chose: ${c.esc(m?.choices?.[ch] ?? ch)}${right || !m ? '' : ` · right: ${c.esc(m.choices[m.answer])}`}</span></li>`;
+    }).join('');
+    const crit = (w.criteria || []).map((x, i) => `<li>${x.met ? '✓' : '✗'} ${c.esc(k?.written?.criteria?.[i] || `Point ${i + 1}`)}${x.note ? `<br><span class="sub">Rodo: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
+    const marks = w.status === 'marked' ? `${w.marks}/5 by ${w.by === 'team' ? 'the team' : 'Rodo'}` : w.status === 'pending' ? 'waiting: Rodo could not mark it' : 'not marked (too few questions right to pass)';
+    return `<section class="cl-box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Try ${a.n} · ${a.total ?? '…'}/10${a.passed ? ' · passed' : ''}</b><span class="sub">${c.esc(c.when(a.at))}</span></div>
+      <p class="sub">Questions ${a.mcq_marks}/5 · written ${c.esc(marks)}</p>
+      <details><summary class="sub">The 5 questions</summary><ul>${mcq}</ul></details>
+      <p><b class="sub" style="display:block;font-weight:500">Written answer</b>${c.esc(w.text).replace(/\n/g, '<br>')}</p>
+      ${crit ? `<ul>${crit}</ul>` : ''}${w.feedback ? `<p class="sub">Rodo’s feedback: ${c.esc(w.feedback)}</p>` : ''}${w.team_note ? `<p class="sub">Your note: ${c.esc(w.team_note)}</p>` : ''}
+      ${w.status === 'skipped' ? '' : `<form class="formrow" data-st-quiz="${c.esc(qz.id)}" data-n="${a.n}"><div class="field"><label for="stq-m-${c.esc(id)}">Written marks (0 to 5)</label><input id="stq-m-${c.esc(id)}" name="marks" type="number" min="0" max="5" step="1" inputmode="numeric" required value="${w.marks ?? ''}" style="width:96px"></div>
+        <div class="field" style="flex:1"><label for="stq-n-${c.esc(id)}">Note to the learner (optional)</label><input id="stq-n-${c.esc(id)}" name="note" maxlength="1000" value="${c.esc(w.team_note || '')}"></div><button class="btn sm" type="submit">${w.status === 'pending' ? 'Mark it' : 'Change the mark'}</button></form>`}</section>`;
+  }
+  // The trainer's key: the right answers, the 5 points of the written answer and a model answer.
+  const keyHtml = (c, k) => `<details><summary class="sub">The trainer’s key</summary>
+    <ol>${k.mcq.map(m => `<li>${c.esc(m.q)}<br><span class="sub">Right: ${c.esc(m.choices[m.answer])}</span></li>`).join('')}</ol>
+    <p><b>Written task.</b> ${c.esc(k.written.q)}</p><p class="sub">One mark for each point:</p><ol>${k.written.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
+    ${k.trainer_answer ? `<p class="sub"><b>A model answer:</b> ${c.esc(k.trainer_answer)}</p>` : ''}</details>`;
+  function courseDetailHtml(c, r) {
+    const s = r.student, tr = r.tracks[s.track], K = r.quiz_key || {}, done = s.course_completion;
+    const how = (p, secs) => p?.watched == null ? '' : [` · played ${mmss(p.watched)} of ${mmss(secs)}`, p.skips ? `${p.skips} skip${p.skips === 1 ? '' : 's'} stopped` : '', p.away ? `left the tab ${p.away}×` : ''].filter(Boolean).join(' · ');
+    const tests = r.quizzes.map(qz => {
+      const v = r.videos.find(x => x.id === qz.id), p = v?.progress, n = qz.attempts.length;
+      const pend = qz.attempts.some(a => a.written.status === 'pending');
+      const state = qz.passed_at ? `✓ passed · best ${qz.best}/10` : n ? `${n} ${n === 1 ? 'try' : 'tries'} · best ${qz.best ?? '—'}/10` : p?.done_at ? 'watched · no test yet' : p?.furthest || p?.seconds ? `reached ${Math.round((p.furthest ?? p.seconds) / v.seconds * 100)}%` : 'not started';
+      return `<details class="adm-detail"${pend ? ' open' : ''}><summary>${c.esc(qz.title)} · ${c.esc(state)}${pend ? ' · <b>to mark</b>' : ''}</summary>
+        <p class="sub">${p?.done_at ? `Watched ${c.esc(c.when(p.done_at))}` : 'Not watched to the end yet'}${c.esc(how(p, v?.seconds || 0))}</p>
+        ${qz.attempts.slice().reverse().map(a => attemptHtml(c, qz, a, K[qz.id])).join('') || '<p class="sub">No tries yet.</p>'}
+        ${K[qz.id] ? keyHtml(c, K[qz.id]) : ''}</details>`;
+    }).join('');
+    return `<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(s.name || s.email)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
+      <p class="cl-chips"><span class="tag">${c.esc(STATUS[s.status] || s.status)}</span><span class="tag">${c.esc(tr.name)}</span><span class="tag">Free course</span><span class="tag">${c.esc(s.email)}</span></p>
+      ${s.status !== 'invited' ? '<p class="adm-actions"><button class="btn sm" type="button" id="st-view">Open their portal</button> <span class="sub">See it exactly as they do, read only.</span></p>' : ''}
+      <p class="sub">Invited ${c.esc(c.when(s.invited_at))}${s.setup_at ? ` · set up ${c.esc(c.when(s.setup_at))}` : ''}${s.last_seen_at ? ` · last seen ${c.esc(c.when(s.last_seen_at))}` : ''}${s.delivery ? ` · invite email ${s.delivery.sent ? 'sent' : `not sent (${c.esc(s.delivery.reason || 'email off')})`}` : ''}</p>
+      <div class="stats">${c.stat('Tests passed', `${s.tests_passed}/${s.videos_total}`, s.tests_pending ? `${s.tests_pending} to mark` : '')}${c.stat('Videos watched', `${s.videos_done}/${s.videos_total}`)}${c.stat('Certificate', done ? 'Issued' : 'Not yet', done ? `average ${done.average}/10` : '')}</div>
+      ${r.documents?.course ? `<p class="adm-actions"><a class="btn sm" href="${c.esc(r.documents.course)}" target="_blank" rel="noopener">Open the certificate</a> <span class="sub">${done ? `${c.esc(done.certificate_no)} · issued ${c.esc(c.when(done.issued_at))}${done.delivery ? ` · email ${done.delivery.sent ? 'sent' : 'not sent'}` : ''}` : ''}</span></p>` : ''}
+      <p class="sub">Rodo marks each written answer out of 5. You can mark one he could not, or change his mark; the learner sees your mark and note. The certificate goes by itself when every test is passed.</p>
+      ${tests}
+      <details class="adm-detail"><summary>Name and note</summary>
+        <form id="st-edit"><div class="field"><label for="st-e-name">Name (as the certificate prints it)</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
+          <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
+          <button class="btn sm" type="submit">Save</button></form></details>
+      <details class="adm-detail"><summary>Access</summary><p class="adm-actions">
+        <button class="btn sm" type="button" id="st-resend">${s.status === 'active' ? 'Send a link to choose a new password' : 'Send a new invite link'}</button>
+        ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
+        ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
+        <p class="sub">Ending access signs the learner out everywhere; their videos, tests and certificate are kept.</p><div id="st-link"></div>
+        <p class="adm-actions" style="margin-top:14px"><button class="btn sm adm-del" type="button" id="st-delete">Delete learner</button></p>
+        <p class="sub">Deleting removes the learner and everything stored for them: videos, tests and the certificate. It cannot be undone. You type their email to confirm.</p></details>`;
+  }
 
   /* ---------- one student ---------- */
   function detailHtml(c, r) {
+    if (r.student.course) return courseDetailHtml(c, r);
     const s = r.student, tz = r.time_zone, tr = r.tracks[s.track], L = tr.log;
     const block = (label, v) => `<p><b class="sub" style="display:block;font-weight:500">${c.esc(label)}</b>${v ? c.esc(v).replace(/\n/g, '<br>') : '<span class="sub">—</span>'}</p>`;
     const days = r.days.map(d => `<details class="adm-detail"><summary>${c.esc(dateOf(d.date))} · ${d.clock_in ? `${timeOf(d.clock_in, tz)}–${timeOf(d.clock_out, tz)}` : 'no clock-in'} · ${hm(d.worked_minutes)}${d.lunch_minutes ? ` · lunch ${d.lunch_minutes} min` : ''} · ${d.standup?.submitted_at ? 'standup ✓' : 'no standup'} · ${d.eod?.submitted_at ? `note ✓${d.eod.late ? ' (late)' : ''}` : 'no note'}</summary>
@@ -71,7 +133,7 @@
       <details class="adm-detail"><summary>Area, dates and hours</summary>
         <form id="st-edit"><div class="adm-grid">
           <div class="field"><label for="st-e-name">Name</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
-          <div class="field"><label for="st-e-track">Area</label><select id="st-e-track">${trackOpts(c, s.track)}</select></div>
+          <div class="field"><label for="st-e-track">Area</label><select id="st-e-track">${trackOpts(c, s.track, { courses: false })}</select></div>
           <div class="field"><label for="st-e-join">First day (a Monday)</label><input id="st-e-join" type="date" value="${c.esc(s.join_date || '')}"></div></div>
           <p class="sub" style="margin:-4px 0 12px">${s.join_date ? `Runs ${c.esc(dateOf(s.join_date))} to ${c.esc(dateOf(s.end_date))}, ${c.esc(s.start_time || '10:00')} to ${c.esc(s.end_time || '17:00')} their time. ` : ''}The end date and hours follow from the first day: the week runs Monday to Friday, 10:00 to 17:00, with an hour for lunch at 1.</p>
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
@@ -104,22 +166,32 @@
     const d = S.data;
     c.openDialog(`<form class="nc" id="ns-form">
       <div class="inv-head"><h2 id="dialog-title">New student</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
-      <p class="nc-sub">They get an email now saying their account is ready. The welcome email with their link goes on their first Monday at 9:55 am, their time. The week is Monday to Friday, 10:00 to 17:00.</p>
+      <p class="nc-sub" id="ns-sub">They get an email now saying their account is ready. The welcome email with their link goes on their first Monday at 9:55 am, their time. The week is Monday to Friday, 10:00 to 17:00.</p>
       <label class="nc-f"><span>Email</span><input id="ns-email" type="email" required maxlength="254" placeholder="student@example.com" autocomplete="off"></label>
       <label class="nc-f"><span>Name</span><input id="ns-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
-      <label class="nc-f"><span>First day</span><select id="ns-join">${mondays().map(m => `<option value="${m}">${c.esc(dayName(m))} to ${c.esc(dayName(plusDays(m, 4)))}</option>`).join('')}</select></label>
+      <label class="nc-f" id="ns-join-f"><span>First day</span><select id="ns-join">${mondays().map(m => `<option value="${m}">${c.esc(dayName(m))} to ${c.esc(dayName(plusDays(m, 4)))}</option>`).join('')}</select></label>
       <label class="nc-f"><span>Area</span><select id="ns-track">${trackOpts(c, 'qa')}</select></label>
       <p class="sub" id="ns-purpose" style="margin:-4px 0 12px">${c.esc(d.tracks.qa.purpose)}</p>
-      <div class="formrow ns-pay">${payFields(c, d.countries, null, 'ns')}</div>
-      <button class="hm-btn nc-go" type="submit">Invite student</button>
+      <div class="formrow ns-pay" id="ns-pay">${payFields(c, d.countries, null, 'ns')}</div>
+      <button class="hm-btn nc-go" type="submit" id="ns-go">Invite student</button>
     </form>`, trigger);
     document.getElementById('ns-email').focus();
-    const track = document.getElementById('ns-track');
-    track.addEventListener('change', () => { document.getElementById('ns-purpose').textContent = d.tracks[track.value].purpose; });
+    const track = document.getElementById('ns-track'), intern = document.getElementById('ns-sub').textContent;
     const pay = wirePay(c, d.countries || [], 'ns');
+    // The free course: only the email goes now. No first day, pay, letter, tasks or stipend.
+    const isCourse = () => !!d.tracks[track.value].course;
+    const sync = () => {
+      const t = d.tracks[track.value], crs = isCourse();
+      document.getElementById('ns-purpose').textContent = t.purpose;
+      for (const k of ['ns-join-f', 'ns-pay']) document.getElementById(k).style.display = crs ? 'none' : '';
+      if (crs) { const sel = document.getElementById('ns-country'); if (sel?.value) { sel.value = ''; sel.dispatchEvent(new Event('change')); } }
+      document.getElementById('ns-sub').textContent = crs ? `A free course: they get an email now with their link, then watch the ${t.videos} videos and take a test after each one. No dates, letter, tasks or stipend. Rodo marks the tests; the certificate goes by itself when every test is passed.` : intern;
+      document.getElementById('ns-go').textContent = crs ? 'Send the course link' : 'Invite student';
+    };
+    track.addEventListener('change', sync); sync();
     document.getElementById('ns-form').addEventListener('submit', e => {
       e.preventDefault();
-      const p = pay(), body = { email: document.getElementById('ns-email').value.trim(), name: document.getElementById('ns-name').value.trim(), track: track.value, join_date: document.getElementById('ns-join').value, ...(p.country && p) };
+      const p = pay(), body = { email: document.getElementById('ns-email').value.trim(), name: document.getElementById('ns-name').value.trim(), track: track.value, ...(!isCourse() && { join_date: document.getElementById('ns-join').value, ...(p.country && p) }) };
       c.action('st-invite', e.target, async () => {
         const r = await c.api('/api/admin/students/invite', body);
         S.last = r;
@@ -211,11 +283,12 @@
     document.getElementById('close').addEventListener('click', () => c.closeDialog());
     document.getElementById('st-edit').addEventListener('submit', e => {
       e.preventDefault();
-      const v = k => document.getElementById(`st-e-${k}`).value;
-      const body = { name: v('name'), track: v('track'), admin_note: v('note'), ...(v('join') && { join_date: v('join') }) };
+      const v = k => document.getElementById(`st-e-${k}`)?.value;
+      // A course learner's page has only the name and the note.
+      const body = { name: v('name'), admin_note: v('note'), ...(v('track') && { track: v('track') }), ...(v('join') && { join_date: v('join') }) };
       c.action(`st-edit-${id}`, e.target, async () => { await c.api(url, body); await again(); }, 'Saved.');
     });
-    document.getElementById('st-task-add').addEventListener('submit', e => {
+    document.getElementById('st-task-add')?.addEventListener('submit', e => {
       e.preventDefault();
       c.action(`st-task-${id}`, e.target, async () => { await c.api(`${url}/tasks`, { day: Number(document.getElementById('st-ta-day').value), title: document.getElementById('st-ta-title').value, detail: document.getElementById('st-ta-detail').value }); await again(); }, 'Task added.');
     });
@@ -224,6 +297,12 @@
       const t = r.tasks.find(x => x.id === b.dataset.stTaskEdit), li = b.closest('li');
       li.innerHTML = `<form class="formrow" style="grid-column:1/-1"><div class="field"><label>Day</label><input name="day" type="number" min="1" max="400" value="${t.day}" style="width:80px"></div><div class="field" style="flex:1"><label>Title</label><input name="title" maxlength="200" value="${c.esc(t.title)}" required></div><div class="field" style="flex:1"><label>Detail</label><input name="detail" maxlength="2000" value="${c.esc(t.detail || '')}"></div><button class="btn sm" type="submit">Save</button></form>`;
       li.querySelector('form').addEventListener('submit', e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); c.action(`st-tedit-${t.id}`, e.target, async () => { await c.api(`${url}/tasks/${t.id}`, { ...f, day: Number(f.day) }); await again(); }, 'Task saved.'); });
+    }));
+    // The free course: mark a written answer, or change Rodo's mark (0 to 5).
+    document.querySelectorAll('[data-st-quiz]').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(f), marks = Number(fd.get('marks'));
+      c.action(`st-quiz-${f.dataset.stQuiz}-${f.dataset.n}`, f, async () => { await c.api(`${url}/quiz/${encodeURIComponent(f.dataset.stQuiz)}/${f.dataset.n}`, { marks, note: fd.get('note') }); await again(); }, 'Mark saved. The learner sees it.');
     }));
     document.querySelectorAll('[data-st-log]').forEach(f => f.addEventListener('submit', e => {
       e.preventDefault();
@@ -283,9 +362,9 @@
   const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
   const card = (c, x) => c.entityCard({
     kind: 'student', id: x.id, title: x.name || x.email,
-    text: [x.track_label, STATUS[x.status] || x.status, x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
+    text: [x.track_label, STATUS[x.status] || x.status, x.course && x.status !== 'invited' ? `${x.tests_passed} of ${x.videos_total} tests passed${x.tests_pending ? ` · ${x.tests_pending} to mark` : ''}` : x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
       x.stipend?.ended && x.stipend.due > 0 ? `${x.stipend.due_label} stipend to pay by ${dateOf(x.stipend.pay_by)}` : ''].filter(Boolean).join(' · '),
-    cost: x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
+    cost: x.course ? 'Free course' : x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
     note: x.offer ? 'offer' : '',
   });
   const grid = (c, list) => `<div class="ec-grid">${list.map(x => card(c, x)).join('')}</div>`;
@@ -308,14 +387,16 @@
       if (act === 'delete' && x) return deleteStudentFlow(c, id, x.name || x.email, x.email, trigger);
     },
     key: 'students', label: 'Students', order: 24,
-    badge() { return (S.data?.students || []).filter(x => x.status === 'active' && x.logs_new).length || 0; },
+    badge() { return (S.data?.students || []).filter(x => x.status === 'active' && (x.logs_new || x.tests_pending)).length || 0; },
     render(c) {
       const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at baselattice.com/students, on a phone or a computer. You pick the Monday they start; the week runs Monday to Friday, 10:00 to 17:00 their time. Each day they clock in, do standup with Rodo, take a 1-hour lunch at 1 and send an end-of-day note by 4:30.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load students: ${c.esc(S.error)} <button class="linkbtn" type="button" data-st-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const all = S.data.students, active = all.filter(x => x.status === 'active'), list = shown();
+      // The day's figures are for interns; learners on the free course have no days.
+      const interns = active.filter(x => !x.course), learners = all.filter(x => x.course && x.status !== 'ended');
       return `${head}
-        <div class="stats">${c.stat('Active', c.int(active.length), `${all.filter(x => x.status === 'invited').length} invited`)}${c.stat('Clocked in today', c.int(active.filter(x => x.today.clock_in).length))}${c.stat('Standups today', `${active.filter(x => x.today.standup).length}/${active.length}`)}${c.stat('Notes today', `${active.filter(x => x.today.eod).length}/${active.length}`, `due ${c.esc(S.data.rhythm.eodDue)} UAE`)}</div>
+        <div class="stats">${c.stat('Active', c.int(active.length), `${all.filter(x => x.status === 'invited').length} invited`)}${c.stat('Clocked in today', c.int(interns.filter(x => x.today.clock_in).length))}${c.stat('Standups today', `${interns.filter(x => x.today.standup).length}/${interns.length}`)}${c.stat('Notes today', `${interns.filter(x => x.today.eod).length}/${interns.length}`, `due ${c.esc(S.data.rhythm.eodDue)} UAE`)}${learners.length ? c.stat('Free course', c.int(learners.length), `${learners.reduce((n, x) => n + (x.tests_pending || 0), 0)} answers to mark`) : ''}</div>
 
         ${liveHtml(c)}
         ${noticesHtml(c)}
@@ -357,7 +438,7 @@
     return `<section class="cl-box lv-box" id="lv-box"><div class="lv-top"><h2 class="nt-h"><i class="lv-dot${on.length ? ' on' : ''}"></i>Live now</h2><span class="sub">${c.int(on.length)} online · updates every 15 s · their own time</span></div>
       ${list.length ? `<ul class="lv-list">${list.map(s => `<li class="${s.online ? 'on' : ''}"><div class="lv-h"><b><i class="lv-dot${s.online ? ' on' : ''}"></i>${c.esc(s.name)}</b><span class="sub">${c.esc(s.track_label || '')} · ${s.online ? 'online' : s.away ? `left the portal ${ago(s.seen_at)}` : `last seen ${ago(s.seen_at)}`}</span></div>
         <p class="lv-doing">${s.doing ? c.esc(s.doing) : '<span class="sub">Nothing reported yet</span>'}</p>
-        <p class="sub">${c.esc(dayLine(s))} · videos ${s.videos.done}/${s.videos.total} · ${c.int(s.logs)} logged</p>
+        <p class="sub">${s.course ? `Free course · videos ${s.videos.done}/${s.videos.total} · tests passed ${s.tests.passed}/${s.tests.total}` : `${c.esc(dayLine(s))} · videos ${s.videos.done}/${s.videos.total} · ${c.int(s.logs)} logged`}</p>
         ${s.recent.length ? `<details class="lv-recent"><summary>Latest actions</summary><ul>${s.recent.map(x => `<li><span class="sub">${c.esc(t(x.at, s.zone))}</span> ${c.esc(x.text)}</li>`).join('')}</ul></details>` : ''}</li>`).join('')}</ul>` : '<p class="sub">No active students.</p>'}</section>`;
   }
   function wireLive(c) {

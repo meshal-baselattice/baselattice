@@ -11,15 +11,19 @@
    (phones too): the token is signed with the session secret, so it needs no sign-in and cannot be
    guessed. GET /api/student/doc/:token returns what the page draws.
    - Receipt: one for each stipend payment the admin records (students.js addPayment). Its link
-     names the payment too: receipt.<student id>_<payment id>.<signature>. */
+     names the payment too: receipt.<student id>_<payment id>.<signature>.
+   - Course certificate (24 Dec 2026): a learner on the free course gets it by themselves when they
+     pass the last test (students-quizzes.js): completeCourse, kind 'course'. */
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { assistantCall } from './ai.js';
-import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion, sendStudentReceipt } from './mail.js';
+import * as store from './store.js';
+import { ConditionFailed } from './kv.js';
+import { sendStudentWelcome, sendStudentDayThanks, sendStudentCompletion, sendStudentReceipt, sendStudentCourseDone } from './mail.js';
 import { baseUrl } from './http.js';
-import { TRACKS, PAY, CURRENCY_LOCALE, ISSUER, termsFor, TERMS_VERSION, PAY_COUNTRIES, PAY_METHODS, DEFAULT_STUDENT_TZ } from './students-plan.js';
+import { TRACKS, PAY, CURRENCY_LOCALE, ISSUER, termsFor, TERMS_VERSION, PAY_COUNTRIES, PAY_METHODS, DEFAULT_STUDENT_TZ, COURSE } from './students-plan.js';
 
-const DOC_KINDS = ['offer', 'certificate', 'report', 'receipt'];
+const DOC_KINDS = ['offer', 'certificate', 'report', 'receipt', 'course'];
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const nowIso = () => new Date().toISOString();
 const mins = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + m; };
@@ -173,6 +177,26 @@ export async function completeInternship(req, s, { listDays, listTasks, listLogs
   return saved.completion;
 }
 
+/* ---------- the free course: the certificate (24 Dec 2026) ----------
+   Issued by itself when the learner passes the last test: a certificate number (BL-CRS-<year>-<6>)
+   and the average score, kept on the student row (course_completion), and an email with the link.
+   The claim (course_claim) makes sure it is issued and emailed once, even if two tests finish at
+   the same moment. Returns the completion, or null when it was issued already. */
+export async function completeCourse(req, s, { scores }) {
+  const kv = store.studentsKV, t = TRACKS[s.track], at = nowIso(), got = scores.filter(x => x != null);
+  const completion = {
+    course: t.name, label: t.label, videos: scores.length, average: Math.round(got.reduce((a, b) => a + b, 0) / (got.length || 1) * 10) / 10,
+    pass: COURSE.pass, total: COURSE.total, issued_at: at, certificate_no: `BL-CRS-${at.slice(0, 4)}-${s.id.slice(-6).toUpperCase()}`,
+  };
+  try { await kv.update('STUDENT', s.id, { set: { course_completion: completion, course_claim: 1, updated_at: at } }, [{ exists: true }, { attr: 'course_claim', missingOrLte: 0 }]); }
+  catch (e) { if (e instanceof ConditionFailed) return null; throw e; }
+  const r = await sendStudentCourseDone({ to: s.email, name: s.name, course: t.name, videos: completion.videos, average: completion.average, total: COURSE.total, no: completion.certificate_no, certificate: docLink(req, s.id, 'course'), portal: portalUrl(req), site: siteUrl(req) })
+    .catch(e => ({ sent: false, reason: e.message }));
+  const delivery = { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() };
+  await kv.update('STUDENT', s.id, { set: { course_completion: { ...completion, delivery } } }, [{ exists: true }]).catch(() => {});
+  return { ...completion, delivery };
+}
+
 /* What a document page draws. Only the student's name, role and dates, never the email. */
 export function documentFor(s, kind, { payment } = {}) {
   // Signed by the founder personally: BaseLattice is not yet a registered company (ISSUER).
@@ -197,6 +221,11 @@ export function documentFor(s, kind, { payment } = {}) {
         due: money(Math.max(0, round2(p.earned_then.amount - total)), c) },
       due: Math.max(0, round2(p.earned_then.amount - total)), first: !p.paid_before,
     } };
+  }
+  if (kind === 'course') {
+    if (!s.course_completion) return null;
+    const c = s.course_completion;
+    return { ...base, course: { course: c.course, videos: c.videos, average: c.average, pass: c.pass, total: c.total, issued_at: c.issued_at, certificate_no: c.certificate_no, skills: TRACKS[s.track]?.skills || [] } };
   }
   if (!s.completion) return null;
   const c = s.completion;
