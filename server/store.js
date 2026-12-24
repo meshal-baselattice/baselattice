@@ -1021,6 +1021,9 @@ export async function wsFileParts(id, fid, n) {
 export async function wsFilePartsDrop(id, fid, n) { for (let i = 0; i < n; i++) await kv.del(`S#${id}`, `W#FPART#${fid}#${String(i).padStart(3, '0')}`); }
 export const wsFileGet = async (id, fid) => { const it = await kv.get(`S#${id}`, `W#FILE#${fid}`, { consistent: true }); return it && strip(it); };
 export const wsFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
+/* Only the owner's data files (f-…, since 13 Dec 2026), never the photos (img-…) or documents (doc-…) kept beside them:
+   listing the files for an import read every photo's bytes only to drop them (Time House B15). */
+export const wsDataFileList = async id => (await kv.query(`S#${id}`, { begins: 'W#FILE#f-', consistent: true })).map(strip).map(({ text, data, ...meta }) => meta);
 export async function putIncident(id, inc) {
   await kv.put({ pk: 'INCIDENT', sk: `${inc.created_at}#${inc.id}`, session_id: id, ...inc });
   return inc;

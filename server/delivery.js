@@ -893,7 +893,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
 
 /* The owner's data files. A record's photo (W#FILE#img-…, with no name) and a record's document (W#FILE#doc-…) are
    kept beside them, so they are left out: once a list had a photo, every import failed on it (23 Dec 2026). */
-async function dataFiles(pilotId) { return (await store.wsFileList(pilotId)).filter(f => f.name && !/^(img|doc)-/.test(f.id || '')); }
+async function dataFiles(pilotId) { return (await store.wsDataFileList(pilotId)).filter(f => f.name); }
 export async function saveFile(pilotId, body, source) {
   const name = clip(body.name, 120);
   if (!name) fail(400, 'Give the file a name.');

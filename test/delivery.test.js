@@ -93,6 +93,10 @@ test('ROD-038/040..046 data setup and imports: preview, duplicates, accept, retr
   const file = ok(await p('/api/ws/data/files', { name: 'clients.xlsx', kind: 'table', text: csv })).file;
   assert.equal(file.version, 1);
   assert.equal(file.rows, 4);
+  // B15: the file list reads only data files, never a photo's bytes.
+  await store.wsFilePut(id, { id: 'img-b15photo', kind: 'image', media_type: 'image/jpeg', data: 'AAAA', bytes: 3 });
+  assert.deepEqual((await store.wsDataFileList(id)).map(f => f.id), [file.id]);
+  assert.deepEqual(ok(await p('/api/ws/data/files')).files.map(f => f.id), [file.id]);
   ok(await p('/api/ws/data/setup/clients', { mode: 'import' }));
   assert.equal((await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'Early' } })).status, 404, 'pending until the import is accepted');
   const pv = ok(await p('/api/ws/data/preview', { file: file.id, app: 'clients', entity: 'client' }));
