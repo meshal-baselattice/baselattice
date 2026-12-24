@@ -852,3 +852,11 @@ body.chat-mode .lattice-background,body.deck-mode .lattice-background{display:bl
 .gw-dots button:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:50%}
 @keyframes gw-read-in{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){.gw-read>*{animation:none}}
+/* While the sign-in email is still needed it comes first: a small ring, a taller sheet, the whole form in view,
+   and no "Check now" (it keeps checking by itself). Rodo's picks follow once the email is in (case 02, row 22). */
+.gw-sheet.gw-ask{max-height:min(84dvh,720px)}
+.gw-sheet.gw-ask .dk-sheet-in{padding-top:20px}
+.gw-sheet.gw-ask .gw-ring{width:72px;height:72px}
+.gw-sheet.gw-ask .gw-ring img,.gw-sheet.gw-ask .gw-ring .rodo-live{width:40px}
+.gw-sheet.gw-ask .gw-title{margin-top:12px;font-size:20px}
+.gw-sheet.gw-ask .gw-acts{display:none}

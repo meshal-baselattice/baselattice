@@ -23,7 +23,7 @@ import { fail } from './pilot.js';
 import { validate, refsOf, MAX_PER_TYPE } from './workspace.js';
 import { readFile, teamNoteToRodo } from './assistant.js';
 import { hashPassword, checkPassword, ensurePilotLogin } from './pilot.js';
-import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie, rolesFor, chooseRolesText } from './staff.js';
+import { STAFF_ROLES, STAFF_COOKIE, STAFF_SESSION_MS, staffCookie, rolesFor, chooseRolesText, roleLabelOf } from './staff.js';
 
 const COOKIE = 'bl_m';
 const MEMBER_SESSION_MS = 30 * 864e5;
@@ -179,7 +179,7 @@ export function installTeamRoutes({ app, wrap, needPilot, limited, cookieOpts, b
     if (await limited(req, 'team-code-check', 20, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');
     const found = await staffLookUp(codeOf(req.query?.code));
     if (found.state !== 'ok') return res.json({ state: found.state });
-    res.json({ state: 'ok', business: await businessName(found.pilot), name: firstName(found.member.name), role: found.role, roleLabel: STAFF_ROLES[found.role].label, roleSummary: STAFF_ROLES[found.role].summary });
+    res.json({ state: 'ok', business: await businessName(found.pilot), name: firstName(found.member.name), role: found.role, roleLabel: roleLabelOf(found.role, found.member), roleSummary: STAFF_ROLES[found.role].summary });
   }));
   app.post('/api/pilot/staff/join', wrap(async (req, res) => {
     if (await limited(req, 'team-code', 10, 600e3)) fail(429, 'Too many attempts. Please wait a few minutes.');

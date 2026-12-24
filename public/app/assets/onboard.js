@@ -127,10 +127,10 @@ function genLoginHtml() {
   const L = S.login || {};
   // Begun from Start (no invitation): the email, confirmed with a code, is the sign-in. No password.
   if (needsDetails()) return detailsHtml();
-  if (L.verified && !L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p>I’ll email <b>${esc(L.email)}</b> when your plan is ready. Sign in any time with a code sent there.</p></div>`;
-  if (L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p><b>Your sign-in is set.</b> We’ll email ${esc(L.email)} when your plan is ready. Come back any time and sign in with your email and password. You can close this page.</p></div>`;
+  if (L.verified && !L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p>I’ll email <b>${esc(L.email)}</b> when your workspace is ready. Sign in any time with a code sent there.</p></div>`;
+  if (L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p><b>Your sign-in is set.</b> We’ll email ${esc(L.email)} when your workspace is ready. Come back any time and sign in with your email and password. You can close this page.</p></div>`;
   return `<form class="gw-login" id="gen-login" novalidate>
-      <p class="gw-login-t"><b>Set your sign-in while you wait.</b> We’ll email you when your plan is ready, and you can come back any time with this email and password.</p>
+      <p class="gw-login-t"><b>Set your sign-in while you wait.</b> We’ll email you when your workspace is ready, and you can come back any time with this email and password.</p>
       <label class="vh" for="gl-email">Email</label>
       <input id="gl-email" type="email" autocomplete="username" placeholder="Your email" value="${esc(L.email || '')}" ${L.emailLocked ? 'readonly aria-describedby="gl-email-note"' : 'required'}>
       ${L.emailLocked ? '<span class="vh" id="gl-email-note">This is the email you registered with.</span>' : ''}
@@ -262,7 +262,7 @@ function renderGenerating() {
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead(redraft ? 'writing your plan…' : 'setting up your workspace…')}
     <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m setting up your workspace now.'}</p></div></div>
-    <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
+    <section class="dk-sheet dk-in gw-sheet${needsDetails() ? ' gw-ask' : ''}" aria-labelledby="gen-h">
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
         <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Setting up your workspace'}</h2>
@@ -343,10 +343,10 @@ function renderConsent() {
       <div class="dk-sheet-in">
         <h1 class="dk-title" id="consent-title">Your answers stay yours</h1>
         <ul class="sp-list">
-          <li><b>AI helps, you decide.</b> An AI service reads your answers so I can ask questions and write your plan. It does not learn from them.</li>
+          <li><b>AI helps, you decide.</b> An AI service reads your answers so I can ask questions and set up your workspace. It does not learn from them.</li>
           <li><b>Never sold.</b> We don’t sell your business information.</li>
           <li><b>No names, please.</b> Say “a customer” or “my manager”. Leave out names, phone numbers and emails.</li>
-          <li><b>Delete any time.</b> Download or delete your plan and workspace whenever you like.</li>
+          <li><b>Delete any time.</b> Download or delete your workspace whenever you like.</li>
           <li><b>Who can see it.</b> The <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> explains who at BaseLattice and which services can see it, and what we keep.</li>
         </ul>
       </div>
@@ -530,18 +530,19 @@ function renderInterview() {
   // Before Rodo has the full picture the owner may still create the plan, but the bar says plainly that
   // more answers make a stronger plan and names what is still open; the early button is quiet, and
   // tapping it first asks once ("Keep chatting" is the main choice).
-  const open = S.sections.filter(x => x.status !== 'done').map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
+  // A topic counts as covered once its notes hold a real summary, even before Rodo marks it done (case 02, rows 10, 16).
+  const open = S.sections.filter(x => x.status !== 'done' && String(x.summary || '').length < 140).map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
   const openList = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.length > 1 ? `${open.slice(0, -1).join(', ')} and ${open.at(-1)}` : open[0] || '';
   // Back in the chat after "Go back and add more detail": the draft stays, and the new detail goes
   // to Rodo as a revision (the server makes a first plan only once).
   const redo = !!S.framework;
   const early = S.canGenerate && !finished && !redo ? (earlyAsk
     ? `<div class="iv-ready is-early is-ask" role="status">
-        <p class="iv-ready-t"><b>${openList ? `Your plan will be thin on ${esc(openList)}.` : 'Your plan will have less detail.'}</b> A few more answers now make it sharper and let ${Voice.NAME} take on more for you.</p>
+        <p class="iv-ready-t"><b>${openList ? `Your workspace will be thin on ${esc(openList)}.` : 'Your workspace will have less detail.'}</b> A few more answers now let ${Voice.NAME} set up more for you.</p>
         <div class="iv-ready-acts"><button class="iv-keep" id="keep-chatting" type="button">Keep chatting</button><button class="iv-early" id="generate" type="button" ${sending ? 'disabled' : ''}>Create it anyway</button></div>
       </div>`
     : `<div class="iv-ready is-early">
-        <p class="iv-ready-t"><b>Keep going for a stronger plan.</b> The more ${Voice.NAME} knows about your business, the more he can take on for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
+        <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more he can set up for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
         <button class="iv-create iv-magic" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
@@ -549,9 +550,9 @@ function renderInterview() {
       <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Update my plan (${S.revisionsLeft} left)</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>` : `<p class="msg">No automatic updates remain. Email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> to discuss the change.</p>`)
     : early || (S.canGenerate ? `<div class="iv-ready${finished ? ' is-done' : ''}">
-      <p class="iv-ready-t">${finished ? 'All set. Your workspace is ready to create.' : 'You can create your plan now, or keep chatting to add detail.'}</p>
+      <p class="iv-ready-t">${finished ? 'All set. Your workspace is ready to create.' : 'You can create your workspace now, or keep chatting to add detail.'}</p>
       <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-    </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful plan, and the question limit has been reached. Keep your planning link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
+    </div>` : S.turnsLeft === 0 ? `<p class="msg">Your sent answers are saved. More business context is needed for a useful workspace, and the question limit has been reached. Keep your link and <a href="mailto:hello@baselattice.com">contact BaseLattice for help</a>.</p>` : '');
   const canVoice = Voice.canListen && canType;
   const name = (S.messages[0]?.content.match(/^(?:Hi|Welcome) ([^,.]+)[,.]/) || [])[1] || '';
   const hello = `<div class="iv-hello">
@@ -565,12 +566,12 @@ function renderInterview() {
   // Progress: how much of the business picture Rodo has, so the conversation has a visible end.
   const answered = S.messages.filter(m => m.role === 'user').length;
   const pct = finished ? 100 : Math.min(S.canGenerate ? 95 : 85, Math.max(6, answered * 8, Math.round((done + started * 0.5) / (S.sections.length || 1) * 100)));
-  const idleLine = finished ? 'ready for your plan' : S.canGenerate ? 'more answers, a stronger plan' : welcome ? 'here to help you plan' : 'learning your business';
+  const idleLine = finished ? 'ready to set up' : S.canGenerate ? 'still learning' : welcome ? 'here to set you up' : 'learning your business';
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
   // One chat header, like a messenger: Rodo and his status on the left; progress, notes and close on the right.
   const ring = welcome ? '' : `<span class="iv-ring${finished ? ' is-done' : ''}" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" title="How much ${Voice.NAME} knows about your business"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle class="on" cx="18" cy="18" r="15.5" stroke-dasharray="${(pct / 100 * 97.4).toFixed(1)} 97.4"/></svg>${finished ? `<span class="vh">100%</span>${CHECK}` : `<span>${pct}%</span>`}</span>`;
   const progress = `<header class="iv-head"><span class="iv-head-ava">${Voice.portrait(40)}</span><div class="iv-head-t"><b>${Voice.NAME}</b><span id="iv-line" data-idle="${idleLine}">${sending ? 'typing…' : idleLine}</span></div>
-    <div class="iv-acts">${ring}<button class="iv-act" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}" aria-label="${welcome ? 'Topics' : 'Business notes'}">${NOTES_ICON}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">${newNotes}</span>` : ''}</button><button class="iv-act" id="iv-close" type="button" aria-label="Save and exit">${CLOSE_ICON}</button></div></header>`;
+    <div class="iv-acts">${ring}<button class="iv-act" id="map-open" type="button" aria-controls="chat-side" aria-expanded="${mapPanel}" aria-label="${welcome ? 'Topics' : 'Business notes'}">${NOTES_ICON}${!mapPanel && !freshSeen && newNotes ? `<span class="nb" aria-label="${newNotes} new">+${newNotes}</span>` : ''}</button><button class="iv-act" id="iv-close" type="button" aria-label="Save and exit">${CLOSE_ICON}</button></div></header>`;
   $('nav-tools')?.remove();
 
   view.innerHTML = `<div class="chat-app iv iv-chat${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">

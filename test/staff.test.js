@@ -294,3 +294,17 @@ test('case 02 (SPEC 5, 5f): totals of linked records, owner-only figures, the ow
   const titles = buildAttention({ ...data, now: data.localTime, includeAll: true, limit: 200 }).alerts.map(a => a.title);
   assert.ok(titles.includes('Over budget: Dubai Hills Villa'), titles.join(' | '));
 });
+
+test('case 02 rows 2, 96: initials are not a first name, and a teammate is called by their own role', async () => {
+  const { firstNameOf } = await import('../server/prompts.js');
+  const { roleLabelOf } = await import('../server/staff.js');
+  assert.equal(firstNameOf('AV'), '');
+  assert.equal(firstNameOf('TB Group'), '');
+  assert.equal(firstNameOf('Ahmed Saleh'), 'Ahmed');
+  assert.equal(firstNameOf('Al'), 'Al');
+  assert.equal(firstNameOf(''), '');
+  assert.equal(roleLabelOf('team', { role: 'Site engineer' }), 'Site engineer');
+  assert.equal(roleLabelOf('team', { role: 'Gardener × 3' }), 'Gardener');
+  assert.equal(roleLabelOf('team', {}), 'Teammate');
+  assert.equal(roleLabelOf('store', { role: 'Site engineer' }), 'Store', 'older roles keep their access name');
+});

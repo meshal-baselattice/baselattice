@@ -224,3 +224,7 @@ body:not(.ws-mode).interview-page .iv .iv-q.iv-q-own{max-width:24ch;font-size:cl
 /* Arabic (Rodo answers in it, and owners type it) in a face that sits with Geist; Latin stays Geist. Google sends
    the Arabic file only when Arabic is on the screen (case 02, row 109). */
 .ws { font-family: Geist, "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* Listen is a small speaker in the corner of Rodo's latest message, not a row of its own (case 02, row 6). */
+.interview-page .iv .say.ai>p{position:relative}
+.interview-page .iv .say.ai>p .say-chips:not(:has(.skip-q)){position:absolute;right:6px;bottom:6px;padding:0}
+.interview-page .iv .say.ai>p:has(.say-chips:not(:has(.skip-q))){padding-right:44px}

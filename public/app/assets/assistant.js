@@ -443,6 +443,20 @@
     const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !st.nextChat && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
     if (box.innerHTML !== html) box.innerHTML = html;
   }
+  // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.
+  function firstWelcome() {
+    if (st.firstMade === undefined) {
+      st.firstMade = null;
+      api.call('/api/ws/made').then(v => { st.firstMade = { names: (v.modules || []).filter(m => m.status === 'ACTIVE').map(m => m.name).filter(Boolean), making: v.job?.status === 'running' }; paint(); }).catch(() => { st.firstMade = { names: [], making: false }; });
+    }
+    const biz = api?.profile?.()?.companyName || '';
+    const m = st.firstMade, list = n => n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0];
+    return [
+      biz ? `${biz}: here’s what I set up for you.` : 'Here’s what I set up for you.',
+      ...(!m ? [] : m.names.length ? [`Ready to use: ${list(m.names.slice(0, 6))}${m.names.length > 6 ? ` and ${m.names.length - 6} more` : ''}.${m.making ? ' I’m making the rest now.' : ''}`] : [m.making ? 'I’m making your first modules now. It takes 1 to 3 minutes.' : 'Your Team and Tasks are ready.']),
+      'Open them from the grid below, or tell me what else your business needs.',
+    ];
+  }
   function homeView() {
     const hasHistory = (st.messages || []).some(m => m.role === 'user');
     // A chat, like the interview: Rodo greets you in short bubbles, quick replies, message box at the bottom.
@@ -459,10 +473,12 @@
     }[setupStage];
     const SETUP_CHIPS = [['ask', 'Help me work out what I need', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'], ['file', 'Send a sample file', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5'], ['setup', 'See my setup', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11']];
     const chips = setupStage === 'pilot' ? SETUP_CHIPS : setupStage ? SETUP_CHIPS.filter(c => c[0] === 'setup') : null;
-    const lines = setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
+    // A new workspace, first visit: welcome by the business name with what Rodo set up (case 02, row 26).
+    const welcome = !setupLines && !hasHistory && coreOnly() ? firstWelcome() : null;
+    const lines = welcome || (setupLines ? [`${hello}! I’m ${NAME}.`, ...setupLines] : [
       `${hello}! I’m ${NAME}.`,
       'What can I help with?',
-    ];
+    ]);
     return `<div class="rd-home rd-talk">
       <div class="rd-bar">${chatsMenu()}</div>
       <header class="rd-mhead">${R ? R.portrait(40) : ''}<div><b>${NAME}</b><span>your business companion</span></div></header>

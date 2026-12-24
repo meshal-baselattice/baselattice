@@ -117,7 +117,10 @@ test('confirmation prepares the real workflow without fabricating project result
   assert.ok(!JSON.stringify(state).includes(accessToken(result.body)), 'ordinary state does not expose access secret');
   const repeat = (await f.owner('/api/session/confirm', {})).body;
   assert.equal(repeat.pilot.createdAt, result.body.pilot.createdAt);
-  assert.equal(repeat.pilot.actions.length, result.body.pilot.actions.length);
+  // The workspace opens with the first workflow as one task to agree with the team, its steps in the notes (case 02, row 27).
+  assert.equal(repeat.pilot.actions.length, 1);
+  assert.match(repeat.pilot.actions[0].title, /^Agree “Client changes” with the team$/);
+  assert.equal(repeat.pilot.actions[0].notes.split('\n').length, result.body.pilot.actions.length);
   assert.ok(!repeat.access, 'repeat confirmation does not resend or replace an existing access link');
 });
 
