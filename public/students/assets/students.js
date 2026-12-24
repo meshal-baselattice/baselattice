@@ -7,6 +7,8 @@
      log         bugs (QA), reels (Content) or tech notes (Tech)
      history     attendance: clock times, hours, standups and notes
      profile     joining and end dates, daily hours, sign out
+   The free course (D.mode 'course', 24 Dec 2026): only Course (the onboarding page: the course's
+   videos, with a test after each one), Reading and Profile.
    Server: /api/student/* in server/students.js. */
 (() => {
   const $ = id => document.getElementById(id);
@@ -40,6 +42,9 @@
     finally { busy.delete(key); if (control) control.disabled = false; }
   }
   const quiet = p => p.catch(() => {});
+  /* A course learner (only an email, no internship): a video is done when its test is passed. */
+  const course = () => D?.mode === 'course';
+  const vDone = v => course() ? !!v.quiz?.passed_at : !!(v.progress?.done_at && v.check?.done_at);
 
   /* ---------- time ---------- */
   const fmtTime = iso => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '—';
@@ -124,6 +129,7 @@
     let inv;
     try { inv = await api(`/api/student/invite?token=${encodeURIComponent(token)}`); }
     catch (e) { history.replaceState(null, '', location.pathname); return showLogin(e.message); }
+    if (inv.course) return showCourseSetup(token, inv);
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(firstName(inv.name))}` : ''}</h1>
       <p class="sub">You are joining the students programme in <b>${esc(inv.track)}</b>. Check your week, read the terms and choose a password.</p>
       <form id="setup">
@@ -157,6 +163,40 @@
     });
   }
 
+  /* The free course: a name and a password, then straight to the first video. No dates, terms or letter. */
+  function showCourseSetup(token, inv) {
+    const C = inv.course;
+    showAuth(`<h1>Welcome${inv.name ? `, ${esc(firstName(inv.name))}` : ''}</h1>
+      <p class="sub">Your free course: <b>${esc(inv.track)}</b>. ${C.videos} short videos in Malayalam, with every business term in English. Choose a password and start.</p>
+      <form id="setup">
+        <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"><span class="hint">Your certificate shows this name.</span></div>
+        <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
+        <div class="grid2">
+          <div class="field"><label for="s-pw">Password</label><input id="s-pw" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
+          <div class="field"><label for="s-pw2">Password again</label><input id="s-pw2" type="password" data-pw autocomplete="new-password" minlength="10" required></div>
+        </div>
+        <p class="sub" style="margin:-6px 0 14px">At least 10 characters.</p>
+        ${SHOW_PW}
+        <details class="terms" open><summary>How the course works</summary><ol>${(C.notes || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>
+        <p class="err" id="s-err" hidden></p>
+        <button class="btn wine block" type="submit">Start the course</button>
+      </form>`);
+    const eb = document.querySelector('.auth-card .eyebrow'); if (eb) eb.textContent = 'Free course';
+    $('setup').addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = m => { $('s-err').textContent = m; $('s-err').hidden = false; };
+      $('s-err').hidden = true;
+      if ($('s-pw').value !== $('s-pw2').value) return err('The two passwords are not the same.');
+      const btn = e.submitter; btn.disabled = true;
+      try {
+        await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value });
+        history.replaceState(null, '', `${location.pathname}#onboarding`);
+        await boot(); scrollTo(0, 0);
+        toast('You are all set. Start with video 1.');
+      } catch (x) { err(x.message); } finally { btn.disabled = false; }
+    });
+  }
+
   /* ---------- shell ---------- */
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', week: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -167,18 +207,18 @@
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
-  const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : 'today'; };
+  const PAGES = () => course() ? [['onboarding', 'Course'], ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : course() ? 'onboarding' : 'today'; };
 
   function nav() {
-    const t = D.today, vids = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
+    const t = D.today, vids = D.videos.filter(vDone).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
       onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, reading: (D.readings || []).some(r => r.own) ? `<span class="count">${D.readings.filter(r => r.own).length}</span>` : '', log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
     const s = D.student;
-    $('side-foot').innerHTML = `<b>${esc(s.name || s.email)}</b><span>${esc(D.track.name)}</span>${D.programme.day ? `<span>Day ${D.programme.day} · Week ${D.programme.week}</span>` : ''}`;
+    $('side-foot').innerHTML = `<b>${esc(s.name || s.email)}</b><span>${esc(D.track.name)}</span>${course() ? `<span>Free course · ${vids} of ${D.videos.length} tests passed</span>` : D.programme.day ? `<span>Day ${D.programme.day} · Week ${D.programme.week}</span>` : ''}`;
   }
   function render() {
     if (!D) return;
@@ -511,6 +551,7 @@
         }).join('')}</div>`;
     },
     onboarding() {
+      if (course()) return courseHome();
       // Netflix-style: the video to watch now as a banner, then every video in a row.
       const isDone = v => v.progress?.done_at && v.check?.done_at;
       const done = D.videos.filter(isDone).length, total = D.videos.length;
@@ -564,7 +605,7 @@
       }
       const card = r => `<button class="reading-card" type="button" data-reading="${esc(r.id)}"><span class="sub">${esc(r.short || 'Reading')} · ${esc(r.minutes)} min</span><b>${esc(r.title)}</b><span>${esc(r.summary)}</span></button>`;
       const own = list.filter(r => r.own), other = list.filter(r => !r.own);
-      return `${header('Reading', 'Documents from the BaseLattice team. Read them at your own pace.')}
+      return `${header('Reading', course() ? 'The course’s cheat sheet of every term, and example reports with how a business uses them. Read them at your own pace.' : 'Documents from the BaseLattice team. Read them at your own pace.')}
         ${own.length ? `<div class="readings">${own.map(card).join('')}</div>` : `<p class="sub">No reading for your area yet.${other.length ? ' The one below is written for another area: read it if you are curious.' : ''}</p>`}
         ${other.length ? `<div class="row-h" style="margin-top:24px"><h2>From other areas</h2><span class="sub">Optional</span></div><div class="readings">${other.map(card).join('')}</div>` : ''}`;
     },
@@ -613,6 +654,7 @@
         </tbody></table></section>`;
     },
     profile() {
+      if (course()) return courseProfile();
       const s = D.student;
       return `${header('Profile', esc(s.email))}
         <div class="cols"><section class="card"><div class="card-h"><h2>You and your week</h2></div>
@@ -628,6 +670,78 @@
           <p class="sub">Open, print or save as a PDF.</p><div class="doc-links">${D.documents.map(d => `<a class="btn ghost" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('')}</div></section>` : ''}`;
     },
   };
+
+
+  /* ---------- the free course ---------- */
+  /* The course page: the video to watch now (or its test) as a banner, every video in a row with its
+     test result, then how the course works. The figures (passed, best, tries) come from the server. */
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+  const TEST_ICON = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6v15h12V6h-2"/><path d="M9 14l2 2 4-4.5"/></svg>';
+  function courseHome() {
+    const C = D.course, total = D.videos.length, done = D.videos.filter(vDone).length, first = firstName(D.student.name);
+    const cur = D.videos.find(v => !v.locked && !vDone(v)), i = cur ? D.videos.indexOf(cur) : -1;
+    const due = !!cur?.progress?.done_at, last = cur?.quiz?.last || null, waiting = last?.status === 'pending';
+    const started = cur && !due && (cur.progress?.seconds || 0) > 5;
+    const left = cur ? Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60)) : 0;
+    const mode = due ? 'quiz' : 'play';
+    const cap = !cur ? '' : due ? (waiting ? 'See your test' : last ? 'Try the test again' : 'Take the test') : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`;
+    const sub = !cur ? '' : !due ? cur.summary : waiting ? 'Rodo has not marked your written answer yet. Open the test and press “Mark it again”.'
+      : last ? `Your last try: ${last.total} of ${C.total}. You need ${C.pass}. Watch the video again or let Rodo explain in Malayalam, then try again.`
+        : `You watched it. Now the test: 5 questions and 1 short written answer. ${C.pass} of ${C.total} passes and opens the next video.`;
+    const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
+    const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">${art}
+        <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${esc(cap)}: ${esc(cur.title)}">${due ? TEST_ICON : PLAY_ICON}</button>
+        <span class="hero-cap">${esc(cap)}</span>
+        <div class="hero-in">
+          <p class="hero-k">${due ? 'Your test' : started ? 'Continue watching' : i === 0 ? 'Start here' : 'Up next'} · Video ${i + 1} of ${total} · ${esc(cur.short || '')}</p>
+          <h2 class="hero-t">${esc(cur.title)}</h2>
+          <p class="hero-s">${esc(sub)}</p>
+          ${due ? `<button class="linkbtn hero-again" type="button" data-open="${esc(cur.id)}" data-mode="play">Watch it again</button>` : ''}
+        </div>
+        ${started ? `<div class="hero-bar"><i style="width:${Math.round(cur.progress.seconds / cur.seconds * 100)}%"></i></div>` : ''}
+      </section>`
+      : `<section class="hero screen">${art}
+        <div class="hero-in">
+          <p class="hero-k">The course · ${done} of ${total} passed</p>
+          <h2 class="hero-t">You passed every test</h2>
+          <p class="hero-s">Well done${first ? `, ${esc(first)}` : ''}. ${C.done ? 'Your course certificate is on your Profile.' : 'Your certificate will be on your Profile.'} You can watch any video again below.</p>
+          ${C.done ? '<a class="btn wine sm" style="justify-self:start" href="#profile">Open my certificate</a>' : ''}
+        </div>
+      </section>`;
+    const status = v => v.locked ? '🔒 Locked' : v.quiz?.passed_at ? `✓ Passed · ${v.quiz.best} of ${C.total}`
+      : v.progress?.done_at ? (v.quiz?.last?.status === 'pending' ? 'Test: waiting for marks' : v.quiz?.last ? `Test: ${v.quiz.last.total} of ${C.total} · try again` : 'Take the test')
+        : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
+    return `${hero}
+      <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})</span></div>
+      <div class="rail-wrap">
+        <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v.locked ? ' locked' : ''}${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
+          ${thumb(v)}<span class="vt-t">${esc(v.title)}</span><span class="vt-s${v.quiz?.passed_at ? ' ok' : v.progress?.done_at ? ' warn' : ''}">${esc(status(v))}</span></button>`).join('')}</div>
+        <button class="rail-btn next" type="button" aria-label="More videos"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="cols course-info">
+        <section class="card"><div class="card-h"><h2>How the course works</h2></div><ol class="course-notes">${(C.notes || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></section>
+        <section class="card"><div class="card-h"><h2>Your progress</h2><span class="sub">${done} of ${total} passed</span></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Tests passed"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>
+          <p class="sub" style="margin:12px 0 0">${C.done ? 'You passed every test. <a href="#profile">Your certificate</a> is on your Profile.' : `Pass all ${total} tests and your course certificate appears on your Profile, with a number anyone can check.`}</p>
+          ${(D.readings || []).length ? '<p class="sub" style="margin:10px 0 0"><a href="#reading">Reading</a>: a cheat sheet of every term, and example reports with how a business uses them.</p>' : ''}</section>
+      </div>`;
+  }
+  /* The course learner's Profile: their name (as the certificate prints it), the course and the certificate. */
+  function courseProfile() {
+    const s = D.student, C = D.course, cert = (D.documents || []).find(d => d.kind === 'course');
+    return `${header('Profile', esc(s.email))}
+      <div class="cols"><section class="card"><div class="card-h"><h2>You</h2></div>
+        <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required><span class="hint">Your certificate shows this name. Write it as you want it printed.</span></div>
+        <button class="btn sm" type="submit">Save name</button></form></section>
+        <section class="card"><div class="card-h"><h2>Your course</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">Free · ${C.videos} videos · ${C.passed} of ${C.videos} tests passed</p>
+        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. They also see your test answers and marks. Nothing else: no screen recording, and nothing you type until you send it.</p>
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
+      <section class="card" style="margin-top:18px"><div class="card-h"><h2>Your certificate</h2></div>
+        ${cert ? `<p class="sub">You passed every test. Open, print or save it as a PDF.</p><div class="doc-links"><a class="btn wine" href="${esc(cert.link)}" target="_blank" rel="noopener">${esc(cert.label)}</a></div>`
+          : `<p class="sub">Pass all ${C.videos} tests and your course certificate appears here, with a number anyone can check. ${C.passed} of ${C.videos} passed so far.</p>
+            <div class="meter"><i style="width:${C.videos ? Math.round(C.passed / C.videos * 100) : 0}%"></i></div>`}</section>`;
+  }
 
   /* ---------- stipend: earned, paid and each payment's receipt ----------
      The server works every figure out (stipendFor); the portal only shows them. */
@@ -756,7 +870,7 @@
     return `<span class="vth${small ? ' sm' : ''}"><img class="vth-logo" src="/students/assets/bl-wordmark.webp" alt="">
       <span class="vth-n">${String(i + 1).padStart(2, '0')}</span><span class="vth-k">${esc(v.short || '')}</span>
       ${small ? '' : `<span class="vth-d">${clock(v.seconds)}</span>`}${lock ? '<span class="vth-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>' : ''}
-      ${v.progress?.done_at && v.check?.done_at ? '<span class="vth-ok">✓</span>' : ''}${pct && !small ? `<span class="vth-bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
+      ${vDone(v) ? '<span class="vth-ok">✓</span>' : ''}${pct && !small ? `<span class="vth-bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
   }
 
   /* ---------- videos ----------
@@ -768,6 +882,7 @@
      corrects the rest. The next video opens only after that (the server enforces it too). */
   const UP_NEXT = 10;
   let stopVideo = null;
+  const quizDrafts = {}; // the free course: a test's answers while typing, kept if the player is closed
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function openVideo(id, mode) {
     $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow" id="v-eyebrow"></p><h2 id="dialog-title"></h2></div><button class="x-btn" type="button" id="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -787,7 +902,7 @@
     let furthest = 0, watchedAdd = 0, awayAdd = 0, skipsAdd = 0, lastT = null, lastSaveAt = 0, askAt = null, askedFlag = false, askedAt = 0, answeredMs = null;
     const isDone = () => !!v?.progress?.done_at;
     const nextOf = cur => D.videos[D.videos.indexOf(cur) + 1] || null;
-    const checked = x => !!x?.check?.done_at;
+    const checked = x => !!x && (course() ? !!x.quiz?.passed_at : !!x.check?.done_at);
 
     const save = (force = false) => {
       if (!v || (!force && Date.now() - lastSaveAt < 10e3)) return Promise.resolve();
@@ -812,16 +927,19 @@
       if (!card.hidden) return;
       const n = nextOf(v);
       if (!checked(v)) {
+        const T = course();
         card.innerHTML = `${n ? `<span class="un-thumb">${thumb(n, true, true)}</span>` : ''}
-          <div class="un-b"><span class="un-k">${n ? 'Before the next video' : 'One last step'}</span><b>Tell Rodo what you understood from this video</b>
-            <div class="un-acts"><button class="btn sm un-play" type="button" id="un-talk"><span>Talk to Rodo</span></button><button class="btn sm un-ghost" type="button" id="un-x">Not now</button></div></div>`;
+          <div class="un-b"><span class="un-k">${n ? 'Before the next video' : 'One last step'}</span><b>${T ? 'Take the test on this video: 5 questions and 1 short answer' : 'Tell Rodo what you understood from this video'}</b>
+            <div class="un-acts"><button class="btn sm un-play" type="button" id="un-talk"><span>${T ? 'Take the test' : 'Talk to Rodo'}</span></button><button class="btn sm un-ghost" type="button" id="un-x">Not now</button></div></div>`;
         card.hidden = false;
         $('un-talk').addEventListener('click', () => openCheck());
         $('un-x').addEventListener('click', () => { cancelled = true; hideCard(); });
         return;
       }
       if (!n) {
-        card.innerHTML = `<div class="un-b"><span class="un-k">All done</span><b>That was the last onboarding video</b><span class="un-s">${D.videos.filter(x => x.progress?.done_at || x === v).length} of ${D.videos.length} watched</span>
+        card.innerHTML = course() ? `<div class="un-b"><span class="un-k">All done</span><b>That was the last video</b><span class="un-s">${D.videos.filter(vDone).length} of ${D.videos.length} tests passed</span>
+          <div class="un-acts"><button class="btn wine sm" type="button" id="un-back">Back to the course</button><button class="btn sm un-ghost" type="button" id="un-x">Stay here</button></div></div>`
+          : `<div class="un-b"><span class="un-k">All done</span><b>That was the last onboarding video</b><span class="un-s">${D.videos.filter(x => x.progress?.done_at || x === v).length} of ${D.videos.length} watched</span>
           <div class="un-acts"><button class="btn wine sm" type="button" id="un-back">Back to onboarding</button><button class="btn sm un-ghost" type="button" id="un-x">Stay here</button></div></div>`;
         card.hidden = false;
         $('un-back').addEventListener('click', () => { save(true); closeDialog(); });
@@ -853,6 +971,7 @@
     }
     // The check-in with Rodo, under the player.
     function drawCheck(open) {
+      if (course()) return drawQuiz(open);
       const box = $('vcheck'), c = v.check;
       if (!open && !c && !v.progress?.done_at) { box.hidden = true; box.innerHTML = ''; return; }
       const msgs = c?.messages || [{ role: 'assistant', content: v.check_opener }];
@@ -892,12 +1011,137 @@
       });
       if (open) ta.focus({ preventScroll: true });
     }
+    /* The free course: the test under the player. 5 questions (1 mark each) and one written answer
+       (5 marks, by Rodo); pass of total opens the next video. The server keeps the right answers: a
+       result shows the right one only for a question answered wrong, with why in Malayalam. */
+    const quizzes = {}, fetching = {}, drafts = quizDrafts;
+    let quizForm = null; // the video whose "Try the test again" form is open
+    async function drawQuiz(open) {
+      const box = $('vcheck'), cur = v;
+      if (!open && !cur.quiz && !cur.progress?.done_at) { box.hidden = true; box.innerHTML = ''; return; }
+      box.hidden = false;
+      if (!quizzes[cur.id]) {
+        if (!box.querySelector('.quiz')) box.innerHTML = '<p class="sub">Opening the test…</p>';
+        try { quizzes[cur.id] = await (fetching[cur.id] ||= api(`/api/student/videos/${encodeURIComponent(cur.id)}/quiz`).then(r => r.quiz).finally(() => { delete fetching[cur.id]; })); }
+        catch (e) { if (e.status === 401) return showLogin('Your session ended. Sign in again.'); if (cur === v) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+        if (cur !== v) return;
+      }
+      paintQuiz();
+    }
+    const quizResult = (a, q) => {
+      const w = a.written, pend = w.status === 'pending', skip = w.status === 'skipped';
+      const title = a.passed ? 'Passed' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${q.pass}`;
+      const marks = w.status === 'marked' ? `${w.marks} of ${q.written.marks}` : skip ? 'not marked' : 'waiting';
+      const qs = a.mcq.map((m, i) => {
+        const Q = q.questions[i], head = `<b>${i + 1}.</b> ${esc(Q.q)}`;
+        return m.right ? `<li class="ok-i">${head}</li>` : `<li class="no-i">${head}<span class="ans">Your answer: ${esc(Q.choices[m.chosen])}</span><span class="ans"><b>The right answer:</b> ${esc(Q.choices[m.answer])}</span>${m.why_ml ? `<span class="quiz-ml" lang="ml">${esc(m.why_ml)}</span>` : ''}</li>`;
+      }).join('');
+      const written = w.status === 'marked' ? `${w.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${w.marks} of ${q.written.marks}.</b>${w.team_note ? ` ${esc(w.team_note)}` : ''}</p>` : ''}
+          ${w.notes.length ? `${w.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${w.notes.map(x => `<li class="${x.met ? 'ok-i' : 'no-i'}">${esc(x.note)}</li>`).join('')}</ul>` : ''}
+          ${w.feedback ? `<p class="quiz-fb">${esc(w.feedback)}</p>` : ''}${w.feedback_ml ? `<p class="quiz-ml" lang="ml">${esc(w.feedback_ml)}</p>` : ''}`
+        : skip ? `<p class="note">Rodo did not mark the written answer this time: with fewer than 3 questions right, ${q.pass} of ${q.total} is not possible. Watch the video again, then try again.</p>`
+          : '<p class="note">Rodo could not mark your written answer yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
+      return {
+        head: `<div class="quiz-res ${a.passed ? 'ok' : pend ? '' : 'no'}"><div class="quiz-score"><b class="mono">${pend ? '…' : a.total}</b><span>of ${q.total}</span></div>
+          <div><b>${title}</b><span class="sub">Questions ${a.mcq_marks} of ${q.questions.length} · Written ${marks} · Try ${a.n}</span></div></div>`,
+        body: `<h3 class="quiz-h">The questions</h3><ul class="quiz-list">${qs}</ul>
+          <h3 class="quiz-h">Your written answer</h3><p class="quiz-text">${nl(w.text)}</p>${written}`,
+      };
+    };
+    const quizFormHtml = q => {
+      const d = drafts[v.id] || {};
+      return `<form class="quiz-form" id="quiz-form" novalidate>
+        ${q.questions.map((x, i) => `<fieldset class="quiz-q"><legend><span class="quiz-n">${i + 1}</span>${esc(x.q)}</legend>
+          ${x.choices.map((c, k) => `<label class="quiz-c"><input type="radio" name="q${i}" value="${k}"${d.answers?.[i] === k ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')}</fieldset>`).join('')}
+        <div class="field quiz-w"><label for="quiz-text"><span class="quiz-n">${q.questions.length + 1}</span>${esc(q.written.q)} <span class="sub">(${q.written.marks} marks)</span></label>
+          <textarea id="quiz-text" name="text" rows="6" maxlength="4000" placeholder="Write in English, Malayalam or both. Use the English terms from the video.">${esc(d.text || '')}</textarea>
+          ${micRow('quiz-text')}<span class="sub" id="quiz-count"></span></div>
+        <p class="sub">${q.tries_left} of ${q.tries_per_day} tries left today. Rodo marks the written answer; it takes a few seconds.</p>
+        <p class="err" id="quiz-err" hidden></p>
+        <button class="btn wine" type="submit">Send my answers</button></form>`;
+    };
+    function paintQuiz() {
+      const box = $('vcheck'), cur = v, q = quizzes[cur.id], n = nextOf(cur);
+      const last = q.attempts.at(-1) || null, passed = !!q.passed_at, waiting = last?.written.status === 'pending';
+      const form = !passed && !waiting && q.tries_left > 0 && (!last || quizForm === cur.id);
+      const ml = !form && last && (last.mcq.some(m => !m.right && m.why_ml) || !!last.written.feedback_ml);
+      const acts = [];
+      if (passed) acts.push(n ? `<button class="btn wine" type="button" id="qz-next">▶ Play next: ${esc(n.title)}</button>` : D.course.done ? '<button class="btn wine" type="button" id="qz-cert">Open my certificate</button>' : '<button class="btn wine" type="button" id="qz-back">Back to the course</button>');
+      if (waiting) acts.push('<button class="btn wine" type="button" id="qz-mark">Mark it again</button>');
+      if (last && !passed && !waiting && !form && q.tries_left > 0) acts.push('<button class="btn wine" type="button" id="qz-again">Try the test again</button>');
+      if (last && !passed && !form) acts.push('<button class="btn ghost" type="button" id="qz-watch">Watch the video again</button>');
+      if (ml) acts.push('<button class="btn ghost" type="button" id="qz-ml" aria-pressed="false">Explain in Malayalam</button>');
+      const res = !form && last ? quizResult(last, q) : null;
+      const limit = !passed && !waiting && q.tries_left <= 0 ? `<p class="note">You have taken this test ${q.tries_per_day} times today. Watch the video again, read the explanations, and try again tomorrow.</p>` : '';
+      const old = q.attempts.length > (form ? 0 : 1) ? `<details class="quiz-old"><summary>Earlier tries (${q.attempts.length - (form ? 0 : 1)})</summary><ul>${q.attempts.slice(0, form ? undefined : -1).reverse().map(a => `<li>Try ${a.n} · ${esc(fmtDate(a.at.slice(0, 10)))} · ${a.total ?? '…'} of ${q.total}${a.passed ? ' · passed' : ''}</li>`).join('')}</ul></details>` : '';
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="" width="48" height="48"><div><b>The test · video ${D.videos.indexOf(cur) + 1}</b><span class="sub">${q.questions.length} questions and 1 written answer · ${q.pass} of ${q.total} passes</span></div>${passed ? '<span class="chip ok">✓ Passed</span>' : ''}</div>
+        <div class="quiz" id="quiz">${form ? (last ? `<p class="sub">Try ${q.attempts.length + 1}. Your last try: ${last.total ?? '…'} of ${q.total}.</p>` : '') : res ? res.head : ''}${limit}
+          ${acts.length ? `<div class="quiz-acts">${acts.join('')}</div>` : ''}${res ? res.body : ''}${form ? quizFormHtml(q) : ''}${old}</div>`;
+      $('qz-next')?.addEventListener('click', () => go(n, false));
+      $('qz-back')?.addEventListener('click', closeDialog);
+      $('qz-cert')?.addEventListener('click', () => { closeDialog(); location.hash = 'profile'; });
+      $('qz-again')?.addEventListener('click', () => { quizForm = cur.id; paintQuiz(); $('quiz-form')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      $('qz-watch')?.addEventListener('click', () => { el.currentTime = 0; el.play().catch(() => {}); stage.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      $('qz-ml')?.addEventListener('click', e => {
+        const on = $('quiz').classList.toggle('ml-on');
+        e.currentTarget.setAttribute('aria-pressed', String(on)); e.currentTarget.textContent = on ? 'Hide the Malayalam' : 'Explain in Malayalam';
+        if (on) $('quiz').querySelector('.quiz-ml')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+      $('qz-mark')?.addEventListener('click', e => act('quiz-mark', e.currentTarget, async () => {
+        afterQuiz(cur, await api(`/api/student/videos/${encodeURIComponent(cur.id)}/quiz/mark`, {}));
+      }).catch(() => {}));
+      const f = $('quiz-form');
+      if (!f) return;
+      const ta = f.elements.text, count = $('quiz-count');
+      const words = () => ta.value.trim().split(/\s+/).filter(Boolean).length;
+      const keep = () => {
+        drafts[cur.id] = { answers: q.questions.map((_, i) => { const c = f.querySelector(`input[name="q${i}"]:checked`); return c ? Number(c.value) : null; }), text: ta.value };
+        const w = words(); count.textContent = `${w} word${w === 1 ? '' : 's'} · at least ${q.min_words}`;
+      };
+      f.addEventListener('input', keep); f.addEventListener('change', keep); keep();
+      wireMic(f);
+      f.addEventListener('submit', async e => {
+        e.preventDefault(); keep();
+        const d = drafts[cur.id], err = m => { $('quiz-err').textContent = m; $('quiz-err').hidden = false; };
+        $('quiz-err').hidden = true;
+        const missing = d.answers.findIndex(a => a == null);
+        if (missing >= 0) { f.querySelectorAll('.quiz-q')[missing].scrollIntoView({ block: 'center', behavior: 'smooth' }); return err(`Answer question ${missing + 1} first. Every question needs an answer.`); }
+        if (words() < q.min_words) { ta.focus(); return err(`Write a little more first: at least ${q.min_words} words. You have ${words()}.`); }
+        if (micRec) micRec.stop();
+        const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Rodo is marking your answer…';
+        try {
+          await saving;
+          const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/quiz`, { answers: d.answers, text: d.text.trim() });
+          drafts[cur.id] = null; quizForm = null;
+          afterQuiz(cur, r);
+        } catch (x) {
+          if (x.status === 401) return showLogin('Your session ended. Sign in again.');
+          btn.disabled = false; btn.textContent = 'Send my answers';
+          // Passed, waiting or out of tries in another window: show the test as it is now.
+          if (x.status === 409 || x.status === 429) { delete quizzes[cur.id]; quizForm = null; toast(x.message, true); return drawQuiz(true); }
+          err(x.message);
+        }
+      });
+    }
+    function afterQuiz(cur, r) {
+      const q = r.quiz, a = q.attempts.at(-1), wasDone = D.course.done, n = nextOf(cur);
+      quizzes[cur.id] = q;
+      cur.quiz = { passed_at: q.passed_at, best: q.best, tries: q.attempts.length, tries_today: q.tries_per_day - q.tries_left, last: a ? { total: a.total, passed: a.passed, status: a.written.status } : null };
+      if (r.course) { Object.assign(D.course, { passed: r.course.passed, done: r.course.done }); D.documents = r.course.documents; }
+      if (q.passed_at && n) n.locked = false;
+      if (cur === v) { paintQuiz(); nextLabel(); $('vcheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      const first = firstName(D.student.name);
+      if (D.course.done && !wasDone) toast(`You passed every test${first ? `, ${first}` : ''}! Your course certificate is on your Profile.`);
+      else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${n ? ' The next video is open.' : ''}`);
+      else if (a?.written.status === 'pending') toast('Rodo could not mark your written answer yet. Press “Mark it again”.');
+      else if (a) toast(`${a.total} of ${q.total}. You need ${q.pass}. Read the explanations, then try again.`);
+    }
     // Opens on the spot: the "watched" save runs in the background and sending waits for it.
     function openCheck() {
       const nearEnd = el.ended || ((el.duration || v.seconds) - el.currentTime) <= UP_NEXT + 1;
-      if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = 'Watch this video to the end first, then tell Rodo what you understood.'; return; }
+      if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = course() ? 'Watch this video to the end first, then take the test.' : 'Watch this video to the end first, then tell Rodo what you understood.'; return; }
       const seen = (v.progress?.watched || 0) + watchedAdd;
-      if (!v.progress?.done_at && seen < v.seconds * 0.9) { hideCard(); $('vid-msg').textContent = `You have watched ${clock(seen)} of ${clock(v.seconds)}. Go back and watch the parts you missed; then Rodo’s check-in opens.`; return; }
+      if (!v.progress?.done_at && seen < v.seconds * 0.9) { hideCard(); $('vid-msg').textContent = `You have watched ${clock(seen)} of ${clock(v.seconds)}. Go back and watch the parts you missed; then ${course() ? 'the test' : 'Rodo’s check-in'} opens.`; return; }
       hideCard(); el.pause();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       stage.classList.remove('pl-max');
@@ -914,7 +1158,7 @@
       askedFlag = !!v.progress?.asked; answeredMs = null;
       askAt = !isDone() && !askedFlag && v.seconds > 60 ? Math.max(furthest + 20, v.seconds * (0.35 + Math.random() * 0.4)) : null;
       const resume = Math.min(v.progress?.seconds || 0, furthest);
-      $('v-eyebrow').textContent = `${v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
+      $('v-eyebrow').textContent = `${course() ? 'Course' : v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
       $('dialog-title').textContent = v.title;
       $('v-summary').textContent = v.summary;
       $('v-chapters').innerHTML = (v.chapters || []).map(c => `<li><button type="button" data-at="${c.start}">${clock(c.start)} ${esc(c.title)}</button></li>`).join('');
@@ -925,8 +1169,8 @@
       el.querySelectorAll('track').forEach(t => t.remove());
       el.removeAttribute('poster');
       el.src = `${src}/${v.id}.mp4`;
-      const tr = Object.assign(document.createElement('track'), { kind: 'captions', src: `${src}/captions.vtt`, srclang: 'en', label: 'English', default: true });
-      el.appendChild(tr);
+      // The course's captions are in the picture already (burned in): no second set on top.
+      if (v.captions !== 'burned') el.appendChild(Object.assign(document.createElement('track'), { kind: 'captions', src: `${src}/captions.vtt`, srclang: 'en', label: 'English', default: true }));
       el.addEventListener('loadedmetadata', () => {
         if (resume > 5 && !isDone() && resume < v.seconds - 10) el.currentTime = resume;
         if (el.textTracks[0]) el.textTracks[0].mode = 'showing';
@@ -982,13 +1226,13 @@
       if (!n) return;
       if (checked(v)) return go(n, false);
       if (v.progress?.done_at) return openCheck();
-      $('vid-msg').textContent = 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
+      $('vid-msg').textContent = course() ? 'Watch this video to the end, then pass its test. The next video opens after that.' : 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
     });
     $('close').addEventListener('click', closeDialog);
     stopVideo = () => { save(true); liveVideo = () => null; setTimeout(report, 100); hideCard(); document.removeEventListener('visibilitychange', onHide); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 
     load(D.videos.find(x => x.id === id), mode === 'play');
-    if (mode === 'check') openCheck();
+    if (mode === 'check' || mode === 'quiz') openCheck();
   }
   function closeDialog() { const el = $('player'); if (el) el.pause(); if (stopVideo) { stopVideo(); stopVideo = null; } $('overlay').hidden = true; $('dialog').innerHTML = ''; render(); }
   // The menu: opens from the top bar, closes on a choice, the scrim, ✕ or Esc.
@@ -1086,7 +1330,7 @@
     onboarding() {
       document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => {
         const i = Number(b.dataset.i), v = D.videos[i];
-        if (v.locked) return toast(`Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
+        if (v.locked) return toast(course() ? `First pass the test on video ${i}.` : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
         openVideo(b.dataset.video, 'play');
       }));
       document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openVideo(b.dataset.open, b.dataset.mode); }));
@@ -1209,7 +1453,7 @@
     try {
       await reload();
       // Start here opens by itself until the student has seen it (not when the team is viewing).
-      if (!D.viewing && !D.student.welcome_seen_at && !location.hash) { history.replaceState(null, '', `${location.pathname}${location.search}#start`); render(); }
+      if (!D.viewing && !course() && !D.student.welcome_seen_at && !location.hash) { history.replaceState(null, '', `${location.pathname}${location.search}#start`); render(); }
       $('auth').hidden = true; $('app').hidden = false;
     }
     catch (e) { if (e.status === 401) return showLogin(); showLogin(e.message); }
