@@ -462,7 +462,8 @@
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
     const onRodo = /^#rodo\b/.test(location.hash) || !location.hash;
-    const html = `<button type="button" class="ws-sc-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
+    // The empty page is a new chat, so "New chat" is the one marked (case 02, row 58).
+    const html = `<button type="button" class="ws-sc-new${onRodo && freshChat() ? ' on' : ''}" data-ai="chat-new"${onRodo && freshChat() ? ' aria-current="page"' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New chat</span></button>${(st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span></button>`).join('')}`;
     if (box.innerHTML !== html) box.innerHTML = html;
   }
   // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.

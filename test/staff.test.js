@@ -296,3 +296,9 @@ test('case 02 row 2: initials are not a first name', async () => {
   assert.equal(firstNameOf('Al'), 'Al');
   assert.equal(firstNameOf(''), '');
 });
+
+test('Rodo’s reply dates read the human way (case 02, row 82)', async () => {
+  const { humanDates } = await import('../server/assistant.js');
+  assert.equal(humanDates('Chase by 2026-12-09; contract ends 2027-01-31.', '2026-12-24'), 'Chase by 9 Dec; contract ends 31 Jan 2027.');
+  assert.equal(humanDates('/api/x/2026-12-09', '2026-12-24'), '/api/x/2026-12-09');
+});

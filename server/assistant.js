@@ -609,10 +609,10 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     const status = action.fields.status && ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', paid: 'Paid', unpaid: 'Unpaid' }[action.fields.status] || action.fields.status);
     action.summary = clip(`${label}${project ? ` (${project.name})` : ''}: ${status ? `set status to ${status}` : action.summary}`, 200);
   }
-  const content = (out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.';
+  const content = humanDates((out.actions || []).length && !actions.length ? 'I couldn’t verify a valid change for that request. Please clarify the task or missing details. No workspace records were changed.' : clip(out.message, 3000) || 'Review the suggested next step.', data.today);
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
-  const drafts = draftsOf(out.drafts, data.records, data.profile);
+  const drafts = draftsOf(out.drafts, data.records, data.profile).map(d => d && d.text ? { ...d, text: humanDates(d.text, data.today) } : d);
   const importTo = file ? importTarget(out.import_to, data.records) : null;
   // B77: figures from a file, kept in Memory once the reply is saved; the owner is told.
   const facts = file ? (Array.isArray(out.facts) ? out.facts : []).map(f => clip(f, 200)).filter(Boolean).slice(0, 5) : [];
@@ -624,6 +624,17 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
   // The new chat's name: Rodo's own, or the first words of the question when he gave none (test mode, files).
   reply.title = chatTitle(out.title, file ? `${file.name}` : text);
   return reply;
+}
+/* Dates in Rodo's words read the way people say them: 2026-12-09 is "9 Dec", with the year when it isn't this
+   year (case 02, row 82). A date inside a link or a longer number is left alone. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function humanDates(text, today) {
+  const year = String(today || new Date().toISOString()).slice(0, 4);
+  return String(text ?? '').replace(/(^|[^\w\/.:=-])(\d{4})-(\d{2})-(\d{2})(?![\w\/:-]|\.\d)/g, (all, pre, y, m, d) => {
+    const mi = Number(m) - 1, di = Number(d);
+    if (mi < 0 || mi > 11 || di < 1 || di > 31) return all;
+    return `${pre}${di} ${MONTHS[mi]}${y === year ? '' : ` ${y}`}`;
+  });
 }
 function chatTitle(given, text) {
   const t = String(given || '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();

@@ -1604,3 +1604,13 @@ a.ws-card:hover, a.ws-tile:hover, button.ws-card:hover { transform: translateY(-
 .ws .ws-group > summary::after { content: ""; grid-column: 2; grid-row: 1 / span 2; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: .55; transition: transform .2s; }
 .ws .ws-group[open] > summary::after { transform: rotate(-135deg); }
 .ws .ws-group-in > .ws-card { margin: 16px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
+
+/* A business logo keeps its own shape: no square tile, at most 32px high (case 02, rows 34 and 59). */
+.ws img.ws-logo-img { width: auto; height: 32px; max-width: 150px; border-radius: 4px; background: none; object-fit: contain; }
+.ws .ws-brand img.ws-logo-img { height: 32px; max-width: 160px; }
+.ws .ws-brand:has(img.ws-logo-img) { flex-direction: column; align-items: flex-start; gap: 8px; }
+.ws .ws-logo-pick img.ws-logo-img { height: 48px; max-width: 220px; border-radius: 6px; }
+.ws .ws-top-brand.has-logo { display: flex; align-items: center; flex: none; }
+.ws .ws-top-brand.has-logo img.ws-logo-img { height: 28px; max-width: 96px; }
+@media (min-width: 900px) { .ws .ws-top-brand.has-logo { display: none; } }
+.ws-saved { color: var(--good, var(--accent)); font-size: 14px; align-self: center; }
