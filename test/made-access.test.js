@@ -288,3 +288,27 @@ test('a change that is not what the agreed card said waits for the owner, and Ro
   const after = ok(await p(`/api/ws/made/m/shop/${shop.next.level === 'test' ? 'approve-update' : 'apply-update'}`, {}));
   assert.ok(after.modules.find(m => m.key === 'shop').spec.entities.find(e => e.key === 'product').fields.some(f => f.key === 'certificate'), 'the owner can still use it');
 });
+
+test('B116: tapping Add agrees a card Rodo marked "proposed", and the build reads that card, not only its name', async () => {
+  const { cleanActions } = await import('../server/assistant.js');
+  const card = (title, details, status) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind: 'module', title, details, status }) });
+  assert.equal(cleanActions([card('Make Consignment stock', 'Fields: Model, Serial number.', 'proposed')], [])[0].fields.status, 'agreed', 'a new card is agreed once added');
+  assert.equal(cleanActions([card('Make Consignment stock', 'Later.', 'deferred')], [])[0].fields.status, 'deferred', 'a card for later stays for later');
+  // A card that waited in chat from before the fix still says "proposed"; Add saves it agreed.
+  const { p, id } = await workspace();
+  const waiting = cleanActions([card('Product certificates', 'Add a PDF certificate to products. New options: Watches, Sunglasses.', 'agreed')], [])[0];
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Here is the card.', actions: [{ ...waiting, fields: { ...waiting.fields, status: 'proposed' } }] });
+  assert.equal(ok(await p('/api/assistant/action', { key, index: 0, action: 'apply' })).record.status, 'agreed');
+  // One already saved as "proposed" (Time House, 24 Dec) is still the card the build reads: its choices are checked.
+  const old = (await store.wsList(id)).find(r => r.type === 'requirement');
+  await store.wsUpdate(id, 'requirement', old.id, { status: 'proposed' }, old.revision);
+  ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
+  assert.equal(ok(await p('/api/ws/made')).modules.find(m => m.key === 'shop').next?.differs, 'Watches and Sunglasses are not choices', 'the card was read');
+});
+
+test('B116: a note the interview proposed is not a card the owner agreed', async () => {
+  const { p, id } = await workspace();
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Product certificates', details: 'New options: Watches, Sunglasses.', module: '', status: 'proposed', source: 'interview' });
+  ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
+  assert.ok(!ok(await p('/api/ws/made')).modules.find(m => m.key === 'shop').next?.differs, 'no card to check against');
+});

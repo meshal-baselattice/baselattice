@@ -1828,7 +1828,9 @@ export async function runMadeDesign(pilotId, jobId) {
     const records = await store.wsList(pilotId);
     const agreed = records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting);
     const change = job.change || '';
-    const card = justAgreed(agreed, change);
+    // B116: cards added in chat before 25 Dec were saved as "proposed" (Rodo's word), so only their name reached
+    // the design. They were agreed all the same: the owner tapped Add. Notes from the interview or QA stay out.
+    const card = justAgreed(records.filter(r => r.type === 'requirement' && !r.deleting && ((r.status || 'agreed') === 'agreed' || (r.status === 'proposed' && !['interview', 'qa'].includes(r.source)))), change);
     const direct = profile?.coreOnly === true;
     const current = modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => r.spec);
     const shown = modulesForDesign(current, [change, card && `${card.title}. ${card.details || ''}`].filter(Boolean).join(' '));

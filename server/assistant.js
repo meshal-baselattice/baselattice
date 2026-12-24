@@ -344,6 +344,8 @@ export function cleanActions(raw, records, profile = {}) {
     try { fields = JSON.parse(a.fields_json || '{}'); } catch { continue; }
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) continue;
     delete fields.source; delete fields.id; delete fields.type;
+    // B116: the owner's Add is what agrees a card, so a card Rodo marks "proposed" is saved as agreed, and built from.
+    if (a.type === 'requirement' && a.op === 'add' && fields.status === 'proposed') delete fields.status;
     try {
       if (a.op === 'update' && !ids.has(`${a.type}:${a.id}`)) continue;
       const data = validate(a.type, fields, { partial: a.op === 'update', refs });
@@ -1189,6 +1191,8 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         const records = await store.wsList(req.pilot.id);
         if (suggestion.op === 'add' && records.filter(r => r.type === suggestion.type).length >= MAX_PER_TYPE) fail(409, 'This type of record has reached the workspace limit.');
         data = validate(suggestion.type, suggestion.fields, { partial: suggestion.op === 'update', refs: refsOf(records) });
+        // B116: a card waiting since before 25 Dec can still say "proposed"; tapping Add agrees it.
+        if (suggestion.type === 'requirement' && suggestion.op === 'add' && data.status === 'proposed') data.status = 'agreed';
         if (suggestion.type === 'task') data = resolveAssignee(data, records, suggestion.op === 'update' ? records.find(r => r.type === 'task' && r.id === suggestion.id) : null);
         if (!Object.keys(data).length) fail(400, 'There are no changes to save.');
         if (suggestion.currency) data.currency = suggestion.currency;
