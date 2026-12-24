@@ -421,7 +421,8 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     const v = input(value, ['source', 'measure', 'field', 'group_by', 'date_field', 'range', 'from', 'to', 'filters', 'overdue_only']);
     let spec;
     try { spec = checkSpec({ name: 'Answer', about: '', source: v.source, measures: [{ kind: v.measure || 'count', field: v.field || '', label: v.measure === 'count' || !v.measure ? 'Count' : `${v.measure} ${v.field}` }], group_by: v.group_by || '', date_field: v.date_field || '', range: v.range || 'all', from: v.from || '', to: v.to || '', filters: Object.entries(plain(v.filters) ? v.filters : {}).map(([field, value]) => ({ field, value: String(value) })), overdue_only: v.overdue_only === true, chart: 'table' }, madeSpecs); }
-    catch (e) { throw new RodoToolError(e.message); }
+    // B114: a list that is not on is answered with the lists that are, so Rodo can ask again in the same answer.
+    catch (e) { throw new RodoToolError(/not switched on/.test(e.message) ? `${e.message} The lists that are on: ${madeSpecs.flatMap(m => m.entities.map(en => `${m.key}.${en.key} (${m.name}: ${en.plural})`)).join(', ').slice(0, 1500)}.` : e.message); }
     return runReport(spec, [...records.filter(r => r.type !== 'made'), ...madeRows], madeSpecs, new Date(`${today}T12:00:00Z`));
   };
   const execute = async (name, value = {}) => {

@@ -1809,6 +1809,7 @@ export async function runMadeDesign(pilotId, jobId) {
     const left = leaveUnseen(design, shown.part, current);
     if (!design.modules.length) return failed(left.length ? `Rodo left ${left.join(', ')} as it is: ask for that change on its own, naming the module.` : 'Rodo could not design usable modules. Please try again.');
     keepSavedFields(design, current, records);
+    keepAsAsked(design, current, card ? `${card.title}. ${card.details || ''}` : change);
     // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
     const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
     const differs = gaps.length ? gapWords(gaps) : '';
@@ -1903,6 +1904,42 @@ export function keepSavedFields(design, current, records) {
     }
   }
   return design;
+}
+
+/* B113 (24 Dec 2026, Time House fix check): asked only to add a Condition field, the change also took Returns and
+   repairs away from Accounts and App teammates (the design came with its own suggested roles, and a module made
+   before roles existed is used by every role) and dropped an empty "Photo of condition" field. A change keeps who
+   uses the module as it was: the owner changes that on the module page. A field or a list of the module as it is now,
+   left out of the new design, is put back where it was (never as a must-fill, so it blocks no save) unless the request
+   asks to take it away (remove, drop, delete, take out, replace, no longer, without) or the design keeps it in another
+   form. Mutates design; gives what was put back. */
+export function keepAsAsked(design, current, ask = '') {
+  const text = String(ask || '').toLowerCase().replace(/\s+/g, ' ');
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const away = label => { const l = String(label || '').trim().toLowerCase(); return !!l && new RegExp(`\\b(?:remov\\w*|drop\\w*|delet\\w*|take (?:out|away|off)|replac\\w*|no longer|without|get rid of)\\b[^.;:]{0,60}\\b${esc(l)}`).test(text); };
+  // Kept in another form: the same key or label, or a column of item lines (one Product became many items).
+  const label = x => String(x?.label || '').trim().toLowerCase();
+  const covered = (now, f) => now.fields.some(x => x.key === f.key || label(x) === label(f) || (x.type === 'lines' && (x.columns || []).some(c => c.key === f.key || label(c) === label(f))));
+  const back = [];
+  for (const mod of design.modules) {
+    const before = current.find(c => c.key === mod.key);
+    if (!before) continue;
+    if (Array.isArray(before.roles)) mod.roles = [...before.roles]; else delete mod.roles;
+    for (const old of before.entities || []) {
+      const now = mod.entities.find(e => e.key === old.key);
+      if (!now) {
+        if (!away(old.plural) && !away(old.name) && mod.entities.length < LIMITS.entities) { mod.entities.splice(Math.min((before.entities || []).indexOf(old), mod.entities.length), 0, old); back.push(old.plural); }
+        continue;
+      }
+      (old.fields || []).forEach((f, i) => {
+        if (covered(now, f) || away(f.label) || now.fields.length >= LIMITS.fields + 4) return;
+        const prev = (old.fields || []).slice(0, i).reverse().map(p => now.fields.findIndex(x => x.key === p.key)).find(at => at >= 0);
+        now.fields.splice(prev === undefined ? 0 : prev + 1, 0, f.required ? { ...f, required: false } : f);
+        back.push(f.label);
+      });
+    }
+  }
+  return back;
 }
 
 /* B64/B99/B42 (24 Dec 2026): what the card the owner agreed promises that the built modules lack. The choices it names

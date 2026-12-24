@@ -95,3 +95,36 @@ test('a module the designer saw only in part is left as it is, and the owner is 
   assert.deepEqual(design.cannot, [{ need: 'Changing Returns and repairs', why: 'only part of it was in front of me, so I left it as it is. Ask me for that change on its own' }]);
   assert.deepEqual(made.leaveUnseen(design, [], []), []);
 });
+
+test('a change keeps who uses the module and every field and list it did not ask to take away (B113)', () => {
+  const before = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [
+    E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text'), F('status', 'Status', 'select', { options: ['Received', 'Refunded'] }), F('photo', 'Photo of condition', 'image'), F('notes', 'Notes', 'longtext')]),
+    E('part', 'other', 'Spare part', 'Spare parts', 'what', [F('what', 'What', 'text')]),
+  ])] }).modules;
+  const change = () => made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [
+    E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text'), F('condition', 'Condition', 'select', { options: ['Good', 'Damaged'] }), F('status', 'Status', 'select', { options: ['Received', 'Refunded'] }), F('notes_2', 'Notes', 'longtext')]),
+  ], { roles: ['sales', 'store'] })] }, before);
+  // Made before roles existed: every role used it, and still does after the change.
+  const d1 = change();
+  const back = made.keepAsAsked(d1, before, 'Change Returns and repairs: add a Condition field (Good or Damaged).');
+  assert.equal(d1.modules[0].roles, undefined, 'every role, as before');
+  assert.deepEqual(d1.modules[0].entities.map(e => e.key), ['ticket', 'part'], 'the empty list is put back');
+  assert.deepEqual(d1.modules[0].entities[0].fields.map(f => f.key), ['number', 'condition', 'status', 'photo', 'notes_2'], 'the photo field back after Status; Notes not twice');
+  assert.deepEqual(back, ['Photo of condition', 'Spare parts']);
+  // One Product became many items: kept in another form, not put back; a field put back never blocks a save.
+  const one = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text'), F('product', 'Watch', 'ref', { ref: 'ticket', required: true }), F('serial', 'Serial number', 'text', { required: true })])])] }).modules;
+  const many = made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [E('ticket', 'other', 'Return or repair', 'Returns and repairs', 'number', [F('number', 'Ticket number', 'text'), F('items', 'Watches', 'lines', { columns: [F('product', 'Watch', 'ref', { ref: 'ticket' }), F('qty', 'Qty', 'number')] })])])] }, one);
+  assert.deepEqual(made.keepAsAsked(many, one, 'Change Returns and repairs: several watches on one ticket'), ['Serial number']);
+  assert.deepEqual(many.modules[0].entities[0].fields.map(f => [f.key, f.required]), [['number', false], ['serial', false], ['items', false]]);
+  // Roles the module had stay as they were; what the request takes away stays away.
+  const withRoles = [{ ...before[0], roles: ['sales', 'store', 'accounts'] }];
+  const d2 = change();
+  made.keepAsAsked(d2, withRoles, 'Replace the Photo of condition with a Condition choice, and remove the Spare parts list.');
+  assert.deepEqual(d2.modules[0].roles, ['sales', 'store', 'accounts']);
+  assert.deepEqual(d2.modules[0].entities.map(e => e.key), ['ticket']);
+  assert.ok(!d2.modules[0].entities[0].fields.some(f => f.key === 'photo'));
+  // A new module keeps the roles Rodo suggests.
+  const fresh = made.designSpec({ intro: '', cannot: [], modules: [{ ...M('warranty', [E('claim', 'other', 'Claim', 'Claims', 'what', [F('what', 'What', 'text')])], { roles: ['store'] }), name: 'Warranty claims' }] }, before);
+  made.keepAsAsked(fresh, before, 'Make Warranty claims');
+  assert.deepEqual(fresh.modules[0].roles, ['store']);
+});

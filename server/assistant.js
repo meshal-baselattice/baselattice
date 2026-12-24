@@ -637,7 +637,9 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     { role: 'user', content: (page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : '') + turnContent(text, file, now || data.localTime, earlier) + (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)') },
   ];
   const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: file ? FILE_SCHEMA : ASSISTANT_SCHEMA, messages,
-    tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool) });
+    tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool),
+    // B114: a module card rests on no record (the design reads the module again), so a failed lookup does not drop it.
+    keepIfUnread: action => action?.type === 'requirement' && action?.op === 'add' });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
   for (const action of actions.filter(action => action.op === 'update')) {

@@ -142,3 +142,12 @@ test('a long list is read by name in one go, so Rodo counts by every name (B100)
   const some = await tools.execute('get_module_records', { source: 'stock.product', names: true, query: 'sunglasses' });
   assert.equal(some.total, 150, 'a search still narrows it');
 });
+
+test('a report on a list that is not on is answered with the lists that are, so Rodo can ask again (B114)', async () => {
+  const { id } = await workspace();
+  const tools = createRodoTools({ pilot: { id }, records: await store.wsList(id) });
+  await assert.rejects(tools.execute('run_module_report', { source: 'returns.return', measure: 'count' }), err => {
+    assert.match(err.message, /^That report needs a list that is not switched on\. The lists that are on: stock\.product \(Stock: Products\), stock\.place \(Stock: Locations\), stock\.cost \(Stock: Costs\)\.$/);
+    return true;
+  });
+});
