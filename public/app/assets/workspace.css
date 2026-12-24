@@ -1614,3 +1614,24 @@ a.ws-card:hover, a.ws-tile:hover, button.ws-card:hover { transform: translateY(-
 .ws .ws-top-brand.has-logo img.ws-logo-img { height: 28px; max-width: 96px; }
 @media (min-width: 900px) { .ws .ws-top-brand.has-logo { display: none; } }
 .ws-saved { color: var(--good, var(--accent)); font-size: 14px; align-self: center; }
+
+/* Desktop: a module list is a table you can scan (name, the list fields, status), one glass panel; phones keep
+   the cards (case 02, row 55). */
+@media (min-width: 900px) {
+  .ws .mf .mf-cards-wrap { background: var(--lg) !important; border: 1px solid var(--lg-edge) !important; box-shadow: var(--lg-shadow) !important; border-radius: 18px; overflow-x: auto; }
+  .ws .mf .mf-rows { display: table !important; width: 100%; border-collapse: collapse; }
+  .ws .mf .mf-rows thead { display: table-header-group !important; }
+  .ws .mf .mf-rows tbody { display: table-row-group !important; }
+  .ws .mf .mf-rows tr { display: table-row !important; position: static; padding: 0; border-radius: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: none !important; }
+  .ws .mf .mf-rows tbody tr:hover { background: var(--panel2) !important; box-shadow: none; }
+  .ws .mf .mf-rows th { text-align: left; font-size: 12px; font-weight: 600; color: var(--faint); padding: 12px 14px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .ws .mf .mf-rows td { display: table-cell !important; width: auto; padding: 12px 14px !important; border-bottom: 1px solid var(--line) !important; font-size: 14px; vertical-align: middle; margin: 0; }
+  .ws .mf .mf-rows tbody tr:last-child td { border-bottom: 0 !important; }
+  .ws .mf .mf-rows td:first-child { font-size: 14.5px; margin: 0; }
+  .ws .mf .mf-rows td[data-l]:not(:first-child)::before { content: none; }
+  .ws .mf .mf-rows td.mf-meta, .ws .mf .mf-rows th.mf-meta { display: none !important; }
+  .ws .mf .mf-rows td.mf-st { order: 0; margin: 0; white-space: nowrap; }
+  .ws .mf .mf-rows td.mf-chev { position: static; transform: none; width: 36px !important; text-align: right !important; }
+}
+/* One back control on a record page: the "< Projects" button, not the header's as well (case 02, row 56). */
+.ws:has(.mf-recpage) #ws-top-back { display: none !important; }

@@ -24,7 +24,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 
-  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
+  let A = null, V = null, loading = false, busy = '', err = '', change = '', editing = null, editFor = null, q = '', autoDesigned = false, confirmRetire = '', designStart = 0, designAsk = '', ticker = null, poll = null, ask = null;
 
   const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
   const PREVIEW = ['TEST_MODE', 'TESTING', 'AWAITING_CUSTOMER'];
@@ -575,7 +575,7 @@
   /* Reaching a person (SPEC 5c): the phone's or computer's own apps send or call, and the owner taps Send. */
   const CONTACT = { whatsapp: 'WhatsApp', call: 'Call', email: 'Email' };
   const message = (template, rec, e) => String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => fieldText(p, rec, e)).trim();
-  function contactRow(rec, e) {
+  function contactRow(rec, e, compact = false) {
     let written = false;
     const links = (Array.isArray(e.contact) ? e.contact : []).slice(0, 3).map(c => {
       const to = String(rec.values?.[c.to] ?? '').trim();
@@ -592,10 +592,12 @@
         href = `mailto:${encodeURIComponent(to).replace(/%40/g, '@')}${parts.length ? `?${parts.join('&')}` : ''}`;
       }
       if (text) written = true;
-      return `<a class="ws-btn ghost" href="${esc(href)}"${c.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''} data-mf-contact="${c.kind}">${CONTACT[c.kind]}</a>`;
+      const tip = compact && text ? ' title="The message is written for you. Nothing is sent until you tap Send."' : '';
+      return `<a class="ws-btn ghost${compact ? ' small' : ''}" href="${esc(href)}"${c.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''}${tip} data-mf-contact="${c.kind}">${CONTACT[c.kind]}</a>`;
     }).filter(Boolean);
     const copied = rec.copied && findEntity(rec.copied.to);
     const handed = rec.copied ? `<p class="mf-small">Added to ${copied ? `<a class="ws-link" href="#made?m=${esc(rec.copied.to.split('.')[0])}&e=${esc(rec.copied.to.split('.')[1])}&r=${esc(rec.copied.id)}">${esc(copied.plural)}</a>` : 'the other list'}${rec.copied.at ? ` on ${esc(A.date(String(rec.copied.at).slice(0, 10)))}` : ''}.</p>` : '';
+    if (compact) return { links: links.length ? `<span class="mf-contact-in" role="group" aria-label="Reach ${esc(titleOf(rec, e))}">${links.join('')}</span>` : '', handed };
     return (links.length ? `<div class="mf-acts mf-contact" role="group" aria-label="Reach ${esc(titleOf(rec, e))}">${links.join('')}</div>${written ? '<p class="mf-small">The message is written for you. Nothing is sent until you tap Send.</p>' : ''}` : '') + handed;
   }
   /* B93/B97 (24 Dec 2026): a record in a final state (an issued invoice) is locked for teammates: they may change only
@@ -618,6 +620,7 @@
   }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
+    if (rec && editFor !== rec.id) return readView(m, e, rec);
     // On a full page the figure that adds the rows up (a total) stays in view beside Save.
     const sumF = openAs(e) === 'page' ? e.fields.find(f => f.formula && /sum\(/.test(f.formula)) : null;
     const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
@@ -627,9 +630,30 @@
       ${(rec?.books || []).map(bookView).join('')}
       <p class="mf-short" data-mf-short role="status" hidden></p>
       ${errOnly()}
-      <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
+      <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" ${rec ? 'data-mf-read' : 'data-mf="cancel"'}>Cancel</button>
         ${rec && !teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
         ${sumF ? `<div class="mf-acts-sum" aria-live="polite"><span>${esc(sumF.label)}</span><strong data-mf-sum="${esc(sumF.key)}">${esc(show(sumF, rec?.values?.[sumF.key], rec) || '–')}</strong></div>` : ''}</div></form>`;
+  }
+  /* A saved record opens to read (case 02, rows 47 and 56): its values as people read them (AED 85,000, 9 Dec),
+     Share and the contact buttons in the head, and Edit for the form. */
+  function readView(m, e, rec) {
+    const c = rec.locked ? { links: '', handed: '' } : contactRow(rec, e, true);
+    const val = f => {
+      const v = rec.values?.[f.key];
+      if (f.type === 'lines') return Array.isArray(v) && v.length ? input(f, v, { fixed: true }).replace(/^<div class="mf-field[^"]*"><label[^>]*>.*?<\/label>/, '').replace(/<\/div>$/, '') : '';
+      if (f.type === 'image') return v ? `<img class="mf-read-img" src="/api/ws/made/image/${esc(v)}" alt="">` : '';
+      if (f.type === 'file') return v?.id ? `<a class="ws-link" href="/api/ws/made/file/${esc(v.id)}" target="_blank" rel="noopener">${esc(v.name || 'Document')}</a>` : '';
+      if (f.type === 'longtext') return v ? `<span class="mf-read-long">${esc(v)}</span>` : '';
+      const t = show(f, v, rec); return t ? esc(t) : '';
+    };
+    const fields = e.fields.filter(f => (!f.book || !rec.books?.length) && !(f.key === e.title && f.type !== 'date')).map(f => [f, val(f)]);
+    return `<div class="mf-form mf-read" id="mf-form-read"><div class="mf-form-head"><h3 id="mf-form-h">${esc(titleOf(rec, e))}</h3><div class="mf-read-tools">${c.links}${rec.locked ? '' : `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>`}</div></div>
+      ${c.handed}${lockNote(e, rec)}
+      <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(f.label)}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
+      ${(rec.books || []).map(bookView).join('')}
+      ${errOnly()}
+      <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button>
+        ${!teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}</div></div>`;
   }
   function recordPage(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
@@ -713,7 +737,7 @@
   /* Closing the record panel also takes its &r= out of the address (a link from a chat or a story opens a record that
      way); otherwise the next draw would open it again. */
   const closeSheet = () => {
-    editing = null; story = null;
+    editing = null; editFor = null; story = null;
     const p = query();
     if (!p.has('r')) return;
     if (pagePushed && document.querySelector('.mf-recpage')) { pagePushed = false; leaving = location.hash; history.back(); return; }
@@ -1279,6 +1303,8 @@
     if (imp?.pending && imp.app === query().get('m')) { const f = imp.pending; delete imp.pending; importRead(f); }
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
+    on('[data-mf-editrec]', e => { editFor = e.currentTarget.dataset.mfEditrec; A.draw(); focusFirst(main); });
+    on('[data-mf-read]', () => { if (dirtyFor && dirtyFor === editing && !confirm('Discard your unsaved changes?')) return; editFor = null; dirtyFor = null; err = ''; A.draw(); });
     on('[data-mf-edit]', e => {
       const id = e.currentTarget.dataset.mfEdit, en = entityOfRec(byId(id));
       err = '';
@@ -1521,7 +1547,7 @@
         // B92: taking stock below zero is asked first; the server says what is short.
         try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
         upsert(out.record); if (out.copy) upsert(out.copy);
-        dirtyFor = null;
+        dirtyFor = null; editFor = null;
         if (openAs(en) === 'page') {
           const p2 = query();
           if (!rec) { p2.set('r', out.record.id); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p2}`); }

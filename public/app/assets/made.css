@@ -625,3 +625,16 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-field .mf-req { font-weight: 500; color: var(--faint); margin-left: 4px; font-size: 12px; }
 .mf-field .mf-need { color: var(--bad, #c0392b); font-size: 13px; }
 .mf-field [aria-invalid="true"] { border-color: var(--bad, #c0392b); }
+
+/* A saved record opens to read (case 02, rows 47 and 56). */
+.mf-read .mf-read-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.mf-read .mf-contact-in { display: inline-flex; gap: 8px; }
+.mf-read-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; margin: 18px 0; }
+.mf-read-row { min-width: 0; }
+.mf-read-row.wide { grid-column: 1 / -1; }
+.mf-read-row dt { font-size: 13px; font-weight: 600; color: var(--mute); margin-bottom: 3px; }
+.mf-read-row dd { margin: 0; font-size: 15px; color: var(--ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mf-read-row dd.none { color: var(--faint); }
+.mf-read-long { white-space: pre-wrap; }
+.mf-read-img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; }
+@media (max-width: 599px) { .mf-read-list { grid-template-columns: 1fr 1fr; gap: 12px 16px; } .mf-read .mf-form-head { flex-wrap: wrap; } }
