@@ -729,7 +729,13 @@
   }
 
   let imp = null; // { app, entity, step: 'pick'|'preview'|'done', busy, error, fileId, said, preview, done, pending }
-  const STATUS_WORD = { new: ['New', 'ok'], update: ['Update', 'warn'], same: ['Already here', ''], invalid: ['Problem', 'bad'], duplicate: ['Repeated', ''] };
+  const STATUS_WORD = { new: ['New', 'ok'], update: ['Update', 'warn'], same: ['Already here', ''], invalid: ['Problem', 'bad'], duplicate: ['Repeated', ''], likely: ['Left out', ''] };
+  /* What an import does besides its columns (24 Dec 2026, SPEC 11 "imports that fit the file"): one value for every row,
+     the file's words matched to choices or linked records, only the rows of one kind, one record from the rows of one
+     document or place (group, lines), and rows that look like duplicates kept or not. The preview answers with what it used. */
+  const planOf = p => ({ mapping: p?.mapping || {}, values: p?.values || {}, group: p?.group ?? null, lines: p?.lines || {}, choices: p?.choices || {}, only: p?.only || null, keepLikely: !!p?.keepLikely });
+  const importable = f => !['lines', 'image', 'file'].includes(f.type) && !f.formula && !f.book && !f.rollup;
+  const nfi = n => Number(n || 0).toLocaleString('en-GB');
   function importView(m, e) {
     if (!imp || imp.app !== m.key || imp.entity !== e.key) return '';
     const plural = e.plural.toLowerCase(), one = (e.name || e.plural).toLowerCase();
@@ -737,25 +743,77 @@
     const bad = imp.error ? `<p class="mf-err" role="alert">${esc(imp.error)}</p>` : '';
     if (imp.step === 'done') {
       const n = imp.done?.import?.counts?.saved ?? 0, next = nextPart(imp);
+      const rest = otherKind(imp), lists = rest ? otherLists(m.key, e.key, imp.preview?.header || []) : [];
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}<p class="mf-imp-said"><b>${n} ${n === 1 ? esc(one) : esc(plural)} imported.</b>${imp.done?.say ? ` ${esc(imp.done.say)}` : ''}</p>${bad}
+        ${rest && lists.length ? `<div class="mf-imp-kinds"><p>${nfi(rest.rows)} row${rest.rows === 1 ? '' : 's'} with ${esc(rest.heading)} ${esc(rest.values.join(' or '))} ${rest.rows === 1 ? 'was' : 'were'} left out. Bring ${rest.rows === 1 ? 'it' : 'them'} into another list:</p><div class="ws-row"><select data-mf-imp-to aria-label="List to bring them into">${lists.map(([a, x]) => `<option value="${esc(a)}|${esc(x.key)}">${esc(x.plural)}</option>`).join('')}</select><button type="button" class="ws-btn ghost" data-mf-imp="other" ${imp.busy ? 'disabled' : ''}>Import into it</button></div></div>` : ''}
         ${next ? `<p class="mf-imp-said">${esc(next.said)}</p>` : ''}
         <div class="ws-row">${next ? `<button type="button" class="ws-btn primary" data-mf-imp="next" ${imp.busy ? 'disabled' : ''}>${esc(next.label)}</button>` : imp.chat ? `<a class="ws-btn primary" href="#made?m=${esc(m.key)}&e=${esc(e.key)}" data-mf-imp="open">Open ${esc(plural)}</a>` : '<button type="button" class="ws-btn primary" data-mf-imp="close">Done</button>'}<button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
     }
     if (imp.step === 'preview' && imp.preview) {
-      const p = imp.preview, c = p.counts || {}, go = (c.new || 0) + (c.update || 0);
-      const fields = p.entity?.fields?.length ? p.entity.fields : e.fields;
-      const cols = fields.slice(0, 4);
-      const parts = [c.new && `${c.new} new`, c.update && `${c.update} to update`, c.same && `${c.same} already here`, c.duplicate && `${c.duplicate} repeated`, c.invalid && `${c.invalid} with a problem`].filter(Boolean);
-      const pick = f => `<select data-mf-map="${esc(f.key)}" aria-label="Column for ${esc(f.label)}"><option value="">Not imported</option>${(p.header || []).map((h, i) => `<option value="${i}" ${p.mapping?.[f.key] === i ? 'selected' : ''}>${esc(h || `Column ${i + 1}`)}</option>`).join('')}</select>`;
+      const p = imp.preview, c = p.counts || {}, go = (c.new || 0) + (c.update || 0), plan = planOf(p), header = p.header || [];
+      const fields = e.fields, want = imp.want || (imp.want = new Set());
+      const colOpts = (sel, none) => `<option value="">${esc(none)}</option>${header.map((h, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${esc(h || `Column ${i + 1}`)}</option>`).join('')}`;
+      const refList = ref => { const [ra, re] = String(ref || '').split('.'), en = findEntity(ref); return records(ra, re).map(r => [r.id, titleOf(r, en)]); };
+      // One value for every row (B30): a choice, a linked record, a date, a number or words.
+      const constant = f => {
+        const cur = plan.values[f.key] ?? '', attrs = `data-mf-val="${esc(f.key)}" aria-label="${esc(f.label)} for every row"`;
+        const choose = list => `<select ${attrs}><option value="">Choose…</option>${list.map(([v, t]) => `<option value="${esc(v)}" ${v === cur || String(t).toLowerCase() === String(cur).toLowerCase() ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+        if (f.type === 'select') return choose((f.options || []).map(o => [o, o]));
+        if (f.type === 'ref') return choose(refList(f.ref));
+        if (f.type === 'yesno') return choose([['yes', 'Yes'], ['no', 'No']]);
+        const type = f.type === 'date' ? 'date' : ['number', 'money'].includes(f.type) ? 'number' : 'text';
+        return `<input ${attrs} type="${type}" value="${esc(cur)}"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}>`;
+      };
+      const pick = f => {
+        const one4all = !Number.isInteger(plan.mapping[f.key]) && (plan.values[f.key] !== undefined || want.has(f.key));
+        return `<div class="mf-imp-f"><label><span>${esc(f.label)}${f.required ? ' <small>needed</small>' : ''}</span><select data-mf-map="${esc(f.key)}" aria-label="Column for ${esc(f.label)}"><option value="">Not imported</option><option value="v" ${one4all ? 'selected' : ''}>One value for every row</option>${header.map((h, i) => `<option value="${i}" ${plan.mapping[f.key] === i ? 'selected' : ''}>${esc(h || `Column ${i + 1}`)}</option>`).join('')}</select></label>${one4all ? constant(f) : ''}</div>`;
+      };
+      // A record with rows (an order's watches, a stock move's products): which rows make one record, and their columns (B01, B03).
+      const rowFields = fields.filter(f => f.type === 'lines' && (f.columns || []).some(x => !x.formula));
+      const groupPick = rowFields.length ? `<div class="mf-imp-f"><label><span>One ${esc(one)} for</span><select data-mf-group aria-label="Rows that make one ${esc(one)}"><option value="">Each row</option>${header.map((h, i) => `<option value="${i}" ${plan.group === i ? 'selected' : ''}>Rows with the same ${esc(h || `Column ${i + 1}`)}</option>`).join('')}</select></label></div>` : '';
+      const linesPick = f => `<fieldset class="mf-imp-lines"><legend>${esc(f.label)}</legend>${(f.columns || []).filter(x => !x.formula).map(x => `<div class="mf-imp-f"><label><span>${esc(x.label)}</span><select data-mf-line="${esc(f.key)}.${esc(x.key)}" aria-label="Column for ${esc(x.label)}">${colOpts((plan.lines[f.key] || {})[x.key], 'Not imported')}</select></label></div>`).join('')}</fieldset>`;
+      // The file's own words that are not choices or names yet, each with what it could be (B31, B32).
+      const fieldOf = k => { const [a, b] = k.split('.'), f = fields.find(y => y.key === a); return b ? f?.columns?.find(y => y.key === b) : f; };
+      const labelOf = k => { const [a, b] = k.split('.'); return b ? `${fields.find(y => y.key === a)?.label || a} · ${fieldOf(k)?.label || b}` : fieldOf(k)?.label || a; };
+      const matchKeys = [...new Set([...(p.unmatched || []).map(u => u.field), ...Object.keys(plan.choices)])].filter(fieldOf);
+      const matches = matchKeys.map(k => {
+        const f = fieldOf(k), u = (p.unmatched || []).find(x => x.field === k);
+        const opts = f.type === 'select' ? (f.options || []).map(o => [o, o]) : u?.options?.length ? u.options.map(o => [o.id, o.title]) : refList(f.ref);
+        const line = (from, rows, to) => { const sel = opts.find(([v, t]) => v === to || String(t).toLowerCase() === String(to || '').toLowerCase())?.[0] || ''; return `<li><span>${esc(from)}${rows ? ` <small>${nfi(rows)} ${rows === 1 ? 'row' : 'rows'}</small>` : ''}</span><select data-mf-choice="${esc(k)}" data-from="${esc(from)}" aria-label="${esc(labelOf(k))}: ${esc(from)}"><option value="">Not matched</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></li>`; };
+        return `<div class="mf-imp-match"><p>${esc(labelOf(k))}</p><ul>${Object.entries(plan.choices[k] || {}).map(([from, to]) => line(from, 0, to)).join('')}${(u?.values || []).map(v => line(v.value, v.rows, '')).join('')}</ul></div>`;
+      }).join('');
+      const unmatchedRows = (p.unmatched || []).reduce((t, u) => t + u.values.length, 0);
+      // A file with rows of several kinds (B10): only the kind this list keeps.
+      const k = p.kinds, oc = plan.only?.column ?? k?.column, onlyVals = plan.only?.values || [];
+      const kindVals = k && k.column === oc ? k.values : onlyVals.map(v => ({ value: v }));
+      const kinds = Number.isInteger(oc) && kindVals.length ? `<div class="mf-imp-kinds" data-mf-kinds="${oc}"><p>${onlyVals.length ? `Only rows with ${esc(header[oc] || 'this column')} ${esc(onlyVals.join(' or '))} come in here.` : `This file has ${kindVals.length} kinds of rows by ${esc(header[oc] || k.heading)}. Bring in only:`}</p><div class="mf-imp-pills">${kindVals.map(v => `<label class="mf-imp-pill"><input type="checkbox" data-mf-only="${esc(v.value)}" ${onlyVals.some(o => o.toLowerCase() === String(v.value).toLowerCase()) ? 'checked' : ''}><span>${esc(v.value)}${v.rows ? ` <small>${nfi(v.rows)} ${v.rows === 1 ? 'row' : 'rows'}</small>` : ''}</span></label>`).join('')}</div></div>` : '';
+      // Rows that look like duplicates stay out unless the owner keeps them (B10).
+      const likely = p.likely || [];
+      const likelyNote = likely.length ? `<div class="mf-imp-likely"><p>${likely.length === 1 ? '1 row looks like a duplicate' : `${nfi(likely.length)} rows look like duplicates`}${plan.keepLikely ? '' : `, so ${likely.length === 1 ? 'it stays' : 'they stay'} out`}:</p><ul>${likely.slice(0, 5).map(r => `<li><b>${esc(r.label)}</b> ${esc(r.why)}</li>`).join('')}</ul><label class="mf-imp-keep"><input type="checkbox" data-mf-keep ${plan.keepLikely ? 'checked' : ''}><span>Bring ${likely.length === 1 ? 'it' : 'them'} in anyway</span></label></div>` : '';
+      // Each record says what it is, and why it cannot come in (B11).
+      const about = r => {
+        if (r.why && r.status !== 'likely') return `<small class="mf-imp-why">${esc(r.why)}</small>`;
+        const bits = fields.filter(f => f.key !== e.title && importable(f) && (Number.isInteger(plan.mapping[f.key]) || plan.values[f.key] !== undefined)).slice(0, 3)
+          .map(f => (f.type === 'ref' ? r.shown?.[f.key] || '' : show(f, r.values?.[f.key], r))).filter(Boolean);
+        if (!p.grouped) for (const f of rowFields) { const nl = Array.isArray(r.values?.[f.key]) ? r.values[f.key].length : 0; if (nl) bits.push(`${nl} ${nl === 1 ? 'row' : 'rows'} of ${f.label.toLowerCase()}`); }
+        return bits.length ? `<small>${esc(bits.join(' · '))}</small>` : '';
+      };
+      const list = `<ul class="mf-imp-list">${(p.sample || []).slice(0, 6).map(r => `<li class="mf-imp-row"><div><b>${esc(r.label || `Row ${r.row}`)}</b>${about(r)}</div>${chip(STATUS_WORD[r.status] || [r.status, ''])}</li>`).join('')}</ul>`;
+      const parts = [c.new && `${nfi(c.new)} new`, c.update && `${nfi(c.update)} to update`, c.same && `${nfi(c.same)} already here`, c.duplicate && `${nfi(c.duplicate)} repeated`, c.invalid && `${nfi(c.invalid)} with a problem`, c.likely && `${nfi(c.likely)} left out`].filter(Boolean);
+      const count = `<p class="mf-imp-count"><b>${nfi(c.rows)} row${c.rows === 1 ? '' : 's'}</b> in ${esc(p.file?.name || 'your file')}${c.other ? ` (${nfi(c.other)} of another kind left out)` : ''}${p.grouped ? ` make ${nfi(c.records)} ${c.records === 1 ? esc(one) : esc(plural)}` : ''}${parts.length ? `: ${parts.join(' · ')}` : ''}.</p>`;
+      const probs = (p.problems || []).filter(x => x.status !== 'likely');
+      // A part the owner opened stays open while the preview redraws after each change.
+      const opened = (k, first) => ((imp.open ||= {})[k] ?? first ? 'open' : '');
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
         ${imp.said || p.rodo ? `<p class="mf-imp-said">${esc(imp.said || p.rodo)}</p>` : ''}
-        <p class="mf-imp-count"><b>${c.rows || 0} row${c.rows === 1 ? '' : 's'}</b> in ${esc(p.file?.name || 'your file')}${parts.length ? `: ${parts.join(' · ')}` : ''}.</p>
-        <div class="ws-table-wrap"><table class="ws-table mf-imp-rows"><thead><tr>${cols.map(f => `<th>${esc(f.label)}</th>`).join('')}<th class="mf-imp-m"></th><th></th></tr></thead><tbody>${(p.sample || []).slice(0, 6).map(r => { const cells = cols.map(f => show(f, r.values?.[f.key], r)); return `<tr>${cells.map(c => `<td>${esc(c)}</td>`).join('')}<td class="mf-imp-m">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td>${chip(STATUS_WORD[r.status] || [r.status, ''])}</td></tr>`; }).join('')}</tbody></table></div>
-        <details class="mf-imp-more"><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.map(f => `<label><span>${esc(f.label)}${f.required ? ' <small>needed</small>' : ''}</span>${pick(f)}</label>`).join('')}</div></details>
+        ${kinds}${count}${list}
+        ${matches ? `<details class="mf-imp-more" data-mf-open="match" ${opened('match', true)}><summary>Match your file’s words${unmatchedRows ? ` <small>${nfi(unmatchedRows)}</small>` : ''}</summary><p class="mf-imp-hint">These words aren’t choices or names in this list yet. Match each one, or leave it.</p>${matches}</details>` : ''}
+        ${likelyNote}
+        <details class="mf-imp-more" data-mf-open="map" ${opened('map', !go && !!c.invalid)}><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.filter(importable).map(pick).join('')}${groupPick}${rowFields.map(linesPick).join('')}</div></details>
         ${leftOut(p).length ? `<p class="mf-imp-left">Not kept from your file: ${esc(leftOut(p).join(', '))}. <button type="button" class="ws-link" data-mf-imp="ask">Ask Rodo to add ${leftOut(p).length === 1 ? 'a field for it' : 'fields for them'}</button></p>` : ''}
-        ${p.problems?.length ? `<details class="mf-imp-more"><summary>${p.problems.length} row${p.problems.length === 1 ? '' : 's'} with a problem</summary><ul class="mf-imp-prob">${p.problems.slice(0, 30).map(x => `<li>Row ${esc(x.row)}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
+        ${probs.length ? `<details class="mf-imp-more" data-mf-open="probs" ${opened('probs', false)}><summary>${probs.length} row${probs.length === 1 ? '' : 's'} with a problem</summary><ul class="mf-imp-prob">${probs.slice(0, 30).map(x => `<li>Row ${esc(x.row)}${x.label ? ` · ${esc(x.label)}` : ''}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
         ${p.sameFile ? '<p class="mf-small">This exact file was imported here before. Import it again only if you mean to.</p>' : ''}${bad}
-        <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="run" ${!go || imp.busy ? 'disabled' : ''}>${imp.busy ? 'Importing…' : go ? `Import ${go} ${go === 1 ? esc(one) : esc(plural)}` : 'Nothing new to import'}</button></div></section>`;
+        <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="run" ${!go || imp.busy ? 'disabled' : ''}>${imp.busy ? (imp.step === 'preview' && imp.running ? 'Importing…' : 'One moment…') : go ? `Import ${nfi(go)} ${go === 1 ? esc(one) : esc(plural)}` : 'Nothing new to import'}</button></div></section>`;
     }
     return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
       <p class="mf-sub">A spreadsheet (CSV or Excel), a PDF or a photo of your book. Rodo matches the columns, and you see every row before anything is saved.</p>
@@ -783,14 +841,19 @@
     it.busy = true; it.error = ''; drawImp();
     try {
       const f = src instanceof Blob ? await importSource(src) : src;
-      const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.parts && f.total > 1 ? f.name.replace(/(\.\w+)?$/, ` (part ${f.total - f.parts.length} of ${f.total})$1`) : f.name, kind: 'table', text: f.text })
-        : await A.call('/api/ws/data/convert', { app: it.app, entity: it.entity, name: f.name, kind: f.kind, data: f.data, mediaType: f.mediaType || '', ...(f.from && { from: f.from }) });
-      it.fileId = saved.file.id; it.said = saved.say || '';
-      // What is left of a long file: an Excel file by its next row, a CSV file by its next part.
-      it.src = f.kind === 'xlsx' ? f : f.kind === 'table' && f.parts?.length ? f : null;
-      it.part = saved.part || (f.kind === 'table' && f.total > 1 ? { n: f.total - f.parts.length, of: f.total } : null);
-      if (f.kind === 'table' && f.total > 1 && !it.said) it.said = `Your file is long, so it comes in ${f.total} parts. This is part ${it.part.n}; after you import it, you can bring in the next one.`;
-      const p = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId });
+      if (f.fileId) {
+        // A file the owner already gave, for the rows of another kind (B10).
+        it.fileId = f.fileId; it.said = ''; it.src = null; it.part = null;
+      } else {
+        const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.parts && f.total > 1 ? f.name.replace(/(\.\w+)?$/, ` (part ${f.total - f.parts.length} of ${f.total})$1`) : f.name, kind: 'table', text: f.text })
+          : await A.call('/api/ws/data/convert', { app: it.app, entity: it.entity, name: f.name, kind: f.kind, data: f.data, mediaType: f.mediaType || '', ...(f.from && { from: f.from }) });
+        it.fileId = saved.file.id; it.said = saved.say || '';
+        // What is left of a long file: an Excel file by its next row, a CSV file by its next part.
+        it.src = f.kind === 'xlsx' ? f : f.kind === 'table' && f.parts?.length ? f : null;
+        it.part = saved.part || (f.kind === 'table' && f.total > 1 ? { n: f.total - f.parts.length, of: f.total } : null);
+        if (f.kind === 'table' && f.total > 1 && !it.said) it.said = `Your file is long, so it comes in ${f.total} parts. This is part ${it.part.n}; after you import it, you can bring in the next one.`;
+      }
+      const p = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId, ...(f.only && { only: f.only }) });
       if (p.say && !p.counts) it.error = p.say; else { it.preview = p; it.step = 'preview'; }
     } catch (x) { if (!x.quiet) it.error = x.message || 'That file could not be read.'; }
     it.busy = false; if (imp === it) drawImp();
@@ -826,27 +889,67 @@
     return parts.length ? parts : [text];
   }
   /* Columns of the file that fill no field: the owner sees them before importing (B04). */
-  const leftOut = p => { const used = new Set(Object.values(p?.mapping || {})); return (p?.header || []).map((h, i) => [String(h || '').trim(), i]).filter(([h, i]) => h && !used.has(i)).map(([h]) => h).slice(0, 20); };
-  async function importRemap(mapping) {
+  const leftOut = p => { const used = new Set([...Object.values(p?.mapping || {}), ...Object.values(p?.lines || {}).flatMap(c => Object.values(c || {}))]); return (p?.header || []).map((h, i) => [String(h || '').trim(), i]).filter(([h, i]) => h && !used.has(i)).map(([h]) => h).slice(0, 20); };
+  async function importRemap(plan) {
     const it = imp; if (!it?.fileId) return;
-    it.busy = true; drawImp();
-    try { it.preview = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId, mapping }); }
-    catch (x) { if (!x.quiet) it.error = x.message; }
-    it.busy = false; if (imp === it) drawImp();
+    // The screen stays as the owner set it until the answer comes (only the Import button waits), and only the
+    // newest answer is shown: an older one that comes back later does not undo a newer choice.
+    const seq = it.seq = (it.seq || 0) + 1;
+    it.busy = true; it.error = '';
+    const run = document.querySelector('#mf-imp [data-mf-imp="run"]'); if (run) { run.disabled = true; run.textContent = 'One moment…'; }
+    let got = null, error = '';
+    try { got = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId, ...plan }); }
+    catch (x) { if (!x.quiet) error = x.message; }
+    if (seq !== it.seq) return;
+    if (got) it.preview = got;
+    it.error = error; it.busy = false; if (imp === it) drawImp();
   }
+  /* The plan as the owner set it on the screen: columns, one value for every row, rows of one record, matches, kinds. */
+  function readPlan(root) {
+    const it = imp, plan = { mapping: {}, values: {}, group: null, lines: {}, choices: {}, only: null, keepLikely: false };
+    const want = it.want || (it.want = new Set());
+    root.querySelectorAll('[data-mf-map]').forEach(sel => {
+      const k = sel.dataset.mfMap;
+      if (/^\d+$/.test(sel.value)) { plan.mapping[k] = Number(sel.value); want.delete(k); }
+      else if (sel.value === 'v') { want.add(k); const v = root.querySelector(`[data-mf-val="${CSS.escape(k)}"]`)?.value ?? ''; if (v !== '') plan.values[k] = v; }
+      else want.delete(k);
+    });
+    const g = root.querySelector('[data-mf-group]');
+    plan.group = g && /^\d+$/.test(g.value) ? Number(g.value) : null;
+    root.querySelectorAll('[data-mf-line]').forEach(sel => { if (/^\d+$/.test(sel.value)) { const [a, b] = sel.dataset.mfLine.split('.'); (plan.lines[a] ||= {})[b] = Number(sel.value); } });
+    root.querySelectorAll('[data-mf-choice]').forEach(sel => { if (sel.value) (plan.choices[sel.dataset.mfChoice] ||= {})[sel.dataset.from] = sel.value; });
+    const box = root.querySelector('[data-mf-kinds]'), on = [...root.querySelectorAll('[data-mf-only]')].filter(x => x.checked).map(x => x.dataset.mfOnly);
+    if (box && on.length) plan.only = { column: Number(box.dataset.mfKinds), values: on };
+    plan.keepLikely = !!root.querySelector('[data-mf-keep]')?.checked;
+    return plan;
+  }
+  /* After importing the rows of one kind: the rest of the file, and the lists it could go to (B10). */
+  function otherKind(it) {
+    const p = it?.preview, k = p?.kinds, only = p?.only, rows = it?.done?.import?.counts?.other || 0;
+    if (!rows || !k || !only || only.column !== k.column) return null;
+    const values = k.values.map(v => v.value).filter(v => !only.values.some(o => o.toLowerCase() === String(v).toLowerCase()));
+    return values.length ? { rows, values, heading: k.heading, column: k.column } : null;
+  }
+  // The lists the rest of the file could go to: the one whose fields fit the file's headings best comes first.
+  const fitOf = (en, header) => {
+    const n = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, ''), hs = header.map(n).filter(Boolean);
+    return (en.fields || []).filter(f => [n(f.label), n(f.key)].some(w => w.length > 2 && hs.some(h => h === w || h.includes(w)))).length;
+  };
+  const otherLists = (app, entity, header = []) => (V?.modules || []).filter(x => usable(x)).flatMap(x => x.spec.entities.map(en => [x.key, en])).filter(([a, en]) => !(a === app && en.key === entity))
+    .map((x, i) => [x, fitOf(x[1], header), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([x]) => x);
   async function importRun() {
     const it = imp, p = it?.preview; if (!p) return;
-    it.busy = true; it.error = ''; drawImp();
+    it.busy = true; it.running = true; it.error = ''; drawImp();
     try {
       const sum = modOf(it.app);
       if (sum?.gate?.length && (sum.data?.status ?? 'needed') === 'needed') await A.call(`/api/ws/data/setup/${encodeURIComponent(it.app)}`, { mode: 'import' });
-      const done = await A.call('/api/ws/data/import', { app: it.app, entity: it.entity, file: it.fileId, ...(p.mapping && { mapping: p.mapping }), ...(p.sameFile && { again: true }) });
+      const done = await A.call('/api/ws/data/import', { app: it.app, entity: it.entity, file: it.fileId, ...planOf(p), ...(p.sameFile && { again: true }) });
       // The owner saw the rows with problems before tapping Import, so the totals are accepted (as on the iPhone).
       if (done.import?.id) await A.call(`/api/ws/data/import/${encodeURIComponent(done.import.id)}/accept`, { acceptDifferences: true }).catch(() => {});
       it.done = done; it.step = 'done';
       V = await A.call('/api/ws/made'); window.BLDelivery?.reset();
     } catch (x) { if (!x.quiet) it.error = x.message; }
-    it.busy = false; if (imp === it) drawImp();
+    it.busy = false; it.running = false; if (imp === it) drawImp();
   }
   async function importUndo() {
     const it = imp, id = it?.done?.import?.id; if (!id) return;
@@ -879,16 +982,31 @@
       const what = b.dataset.mfImp;
       if (what === 'close' || what === 'open') { imp = null; if (what === 'close') drawImp(); }
       else if (what === 'run') importRun(); else if (what === 'undo') importUndo(); else if (what === 'next') importNext();
+      else if (what === 'other') {
+        const it = imp, rest = otherKind(it), [a, en] = String(root.querySelector('[data-mf-imp-to]')?.value || '').split('|');
+        if (!rest || !a || !en) return;
+        const src = { fileId: it.fileId, only: { column: rest.column, values: rest.values } };
+        if (it.chat) { imp = { app: a, entity: en, step: 'pick', chat: it.chat, pending: src }; drawImp(); } else importFile(a, en, src);
+      }
       else if (what === 'ask') {
         const p = imp?.preview, e = modOf(imp?.app)?.spec.entities.find(x => x.key === imp?.entity);
         if (p && e) window.BLAssistant?.ask(`Add fields to ${e.plural} for these columns of my file ${p.file?.name || ''}: ${leftOut(p).join(', ')}. Keep what is there.`);
       }
     }));
     root.querySelector('#mf-imp-file')?.addEventListener('change', ev => { const f = ev.target.files?.[0]; if (f) importRead(f); });
-    root.querySelectorAll('[data-mf-map]').forEach(sel => sel.addEventListener('change', () => {
-      const mapping = {};
-      root.querySelectorAll('[data-mf-map]').forEach(x => { if (x.value !== '') mapping[x.dataset.mfMap] = Number(x.value); });
-      importRemap(mapping);
+    root.querySelectorAll('[data-mf-open]').forEach(el => el.addEventListener('toggle', () => { if (imp) (imp.open ||= {})[el.dataset.mfOpen] = el.open; }));
+    // A value typed for every row counts when the owner leaves its box or presses Enter: a date's change comes while
+    // it is still being typed, and drawing the preview again then would take the box away (B30).
+    root.querySelectorAll('input[data-mf-val]').forEach(el => {
+      const send = () => { if (el.isConnected && el.value !== (el.dataset.sent ?? el.defaultValue)) { el.dataset.sent = el.value; importRemap(readPlan(root)); } };
+      el.addEventListener('blur', send);
+      el.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); send(); } });
+      el.addEventListener('change', () => { if (document.activeElement !== el) send(); });
+    });
+    root.querySelectorAll('[data-mf-map], select[data-mf-val], [data-mf-group], [data-mf-line], [data-mf-choice], [data-mf-only], [data-mf-keep]').forEach(el => el.addEventListener('change', () => {
+      // Choosing "One value for every row" first shows its box; the preview waits for the value.
+      if (el.matches('[data-mf-map]') && el.value === 'v') { (imp.want ||= new Set()).add(el.dataset.mfMap); drawImp(); return; }
+      importRemap(readPlan(root));
     }));
   }
   /* From Rodo's chat: the owner sent a list that one of their modules keeps. Opens the import with that file. */
@@ -1027,7 +1145,7 @@
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(e.plural.toLowerCase())}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
         : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
-        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport && !imp ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${e.plural.toLowerCase()} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}</div>${canAdd ? `<p class="mf-empty-hint">Have a list? Paste it to Rodo below and add it all at once.</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
   }

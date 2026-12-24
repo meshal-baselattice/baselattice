@@ -614,6 +614,31 @@ the reply says which rows it holds and how many the file has), and a long CSV is
 renderer; after each part, the import offers the next one. The columns of the file that no field keeps are named
 ("Not kept from your file: …"), with a way to ask Rodo to add them.
 
+**Imports that fit the file (24 Dec 2026, made modules).** An import reads a file as the business keeps it. Besides
+a column for each field (`mapping`: field key → column number, unchanged), `POST /api/ws/data/preview` and
+`/api/ws/data/import` take:
+- `values`: one value for every row, for a field the file has no column for (a choice, a linked record by id or
+  name, a date, a number or words).
+- `choices`: the file's own words matched to a field's choices or to linked records,
+  `{ "<field>": { "<file value>": "<choice or record id>" } }`; the key is the field's key, or
+  `<lines key>.<column key>` for a column of rows. A match ignores capitals.
+- `only`: `{ column, values }`, only the rows whose column holds one of the values (a partners file: C for
+  customers, S for suppliers). After importing them, the renderer offers the rest of the file to another list.
+- `group` and `lines`: the rows with the same value in the `group` column make one record (the rows of one order;
+  opening stock by place), and `lines: { "<lines key>": { "<column key>": column } }` gives each column of rows its
+  file column. The record's other fields come from the group's first row; a group longer than one record holds
+  (100 rows) makes several records. Each record is filled and worked out as a form saves it, so its totals come
+  from its rows, and saved records are found again by their name only when the rows are grouped by it.
+- `keepLikely`: rows whose name is marked as an old copy ("Al Futtaim (OLD)") are named and left out unless true.
+
+Rodo proposes all of these when he matches the columns. What he proposed is kept with the file for that list, and a
+request that leaves a key out uses it, so an app that sends back only `mapping` imports what its preview showed.
+The preview answers with what it used (the same keys), `kinds` (a type column with two to four values),
+`unmatched` (for each field, the file's words that matched nothing, with what they could be: its choices or the
+linked list's records), `likely`, and for each record its `label` (what it is: its name, else its group or its
+first values), `shown` (a link's name) and, when it cannot come in, `why`. `counts` adds `records`, `other` and
+`likely`. Rodo's note on the import is at most two short sentences and is never cut mid-word.
+
 ## 12. Who builds what
 
 | Part | App and folder |
