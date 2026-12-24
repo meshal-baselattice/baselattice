@@ -404,6 +404,93 @@ Questions the owner asks every day ("Which customers have payments due?") are an
 its tools at runtime, under the asker's permissions. A question becomes a report only when the owner
 wants to see it without asking.
 
+## 7a. Reports on Rodo's modules (24 Dec 2026, made modules)
+
+Built 13 Dec 2026 in `server/reports.js`, and widened here so a new workspace (`profile.coreOnly`) has the
+reports a business looks at every week, from the modules Rodo made (Time House B106, B108). A report is a
+`report` record holding a definition: data, never code. The server checks it against the live modules and works
+it out each time it is read, so a figure is never invented and no data means no figure (empty, not zero). Rodo's
+answers in chat (`run_module_report`) use the same runner, so the chat and the page always agree.
+
+```json
+{ "name": "Sales by store", "source": "sales.invoice", "rows": "",
+  "measures": [{ "kind": "sum", "field": "total", "label": "Sales" }, { "kind": "count", "field": "", "label": "Invoices" }],
+  "group_by": "store", "date_field": "date", "range": "last_week",
+  "filters": [{ "field": "status", "op": "is_not", "value": "Cancelled" }],
+  "chart": "bar", "send": { "every": "week", "day": "monday", "hour": 9 } }
+```
+
+**The definition.**
+- `source`: `<module>.<list>`. `rows` (optional): one of its `lines` fields; the report then counts and adds up
+  rows (sales by product, from the items of every invoice), and a field is named as the record's (`date`,
+  `store`) or as the row's (`items.product`, `items.qty`).
+- `measures`: up to 4: `count`, or `sum`, `avg`, `min`, `max` of a number or money field. Worked-out fields count
+  too (rollups, formulas, a book's figures): they are worked out first, as the list shows them, and a formula that
+  uses a book's figure (Stock value = on hand × cost) is worked out after the book.
+- `group_by`: a choice, yes/no, link (by the linked record's name), text or date field (by month), or empty.
+- `filters`: up to 4 `{ field, op, value }`, with the conditions of alerts (5g): `is`, `is_not`, `>`, `>=`, `<`,
+  `<=`, `empty`, `not_empty`, `before_today`, `within_days`. A filter without `op` is `is`, so older reports keep
+  working.
+- `date_field` and `range`: `all`, `yesterday`, `this_week`, `last_week` (Monday to Sunday), `this_month`,
+  `last_month`, `last_30`, `this_quarter`, `this_year`, `last_year`, or `custom` with `from` and `to`. Every
+  period is worked out in the workspace's own time zone.
+- `overdue_only` (lists with a due rule) and `chart` (`table` or `bar`) stay as they were.
+
+**The result** (`result` on each report, and what `run_module_report` returns) keeps `columns`, `money`,
+`rows: [{ group, values, ids }]`, `totals`, `count`, `covers`, `asOf` and `link`, and adds:
+- **Money in its own currency.** Amounts in different currencies are never added together. A money value is in the
+  field's currency (its code, else the record's currency choice, else the workspace currency). A group with amounts
+  in two currencies comes as one row per currency, and each row of a report that adds up money has `currencies`
+  (one code per value; null for counts and numbers). A total in more than one currency is empty in `totals`, and
+  `totals_by_currency` gives one per currency: `[{ currency, values }]`. Renderers show every amount with its code.
+- `covers.words`: the period as people say it ("Monday 21 to Sunday 27 December"), so every app says it the same way.
+- A report whose list or field is gone has `error` in words ("This report needs Store, which Sales no longer
+  has.") and no figures. It stays until the owner removes it or asks Rodo to change it.
+
+**Reports Rodo makes with a module.** A module's design may carry `reports` (JSON text, like `rules`): up to 4
+definitions on its own lists, for what the owner will look at every week. Sales by month, by customer and by
+store; who owes you (unpaid invoices by customer); stock value (a book's item list, adding up its Stock value
+formula). When the version goes live, the server checks each one and saves it as a `report` record with `module`
+(the module's key) and `made_by: "rodo"`, unless the module already has a report of that name. A later change
+adds a report only when it asks for one. The owner can remove any report, and removing a module removes its
+reports.
+
+**Where reports are.** In a new workspace, Reports is in the menu after Modules (web: `#reports`, which no longer
+goes to Modules; the iPhone app later). The page lists every report, each module's first, with its table or bars,
+the period in words, as of, Open the records, a period choice (This week, Last week, This month, Last month, This
+year, All) that changes only what is shown, Export to Excel, Send it to me, and Ask Rodo for a report. Older
+workspaces keep their Reports page, and their reports of Rodo's modules stay under Delivery & data.
+- `GET /api/ws/reports` gives every report with its `result`. `GET /api/ws/reports/<id>?range=<range>` works one
+  out for another period without saving it.
+- `GET /api/ws/reports/<id>/export?range=<range>` gives the figures as shown, as a CSV file that opens in Excel
+  (UTF-8 with a byte-order mark): the name, the period and as of, a header row, a row per group, then the totals.
+- Teammates see the reports of the modules their role uses, read-only, and never one that adds up or shows a field
+  their role does not receive (8a). Only the owner makes, changes, sends and removes reports.
+
+**Sent by itself (B106).** `send: { every: "day" | "week" | "month", day, hour }`. `day` is a weekday (`monday`
+to `sunday`) for a week and 1 to 28 for a month; `hour` is 0 to 23 in the workspace's time zone. The hourly worker
+sweep (10a) works out each report that is due, once per period, and posts it to the owner's Rodo chat and notices
+(and by email, when the owner gets notices by email): its name, the period in words, up to 8 rows, the total and a
+link to the report. It is plain code with no AI, so it costs nothing and needs no review. `last_sent` keeps when it
+was last sent. A report sent every Monday usually covers `last_week`; Rodo chooses the range that fits the owner's
+words. At most 10 reports a workspace are sent.
+
+**Asked in chat.** When the owner asks for a figure, Rodo answers at once (`run_module_report`), with the period
+in words. When they want to see it again or have it sent ("Every Monday, give me last week's sales by store"), he
+also proposes a report card, `{ op: "add", type: "report", fields_json }`, holding the definition and its `send`
+and summed up in words ("Sales by store, last week, sent every Monday at 9:00"). Add saves it, checked like any
+report. One the lists cannot make is refused with the reason, and Rodo offers to note it for the team.
+
+**Repeating reminders (13a piece 6, the first step).** A `reminder` may have `repeat`: `day`, `week` or `month`
+(each month on the same date; the 29th to the 31st fall on a shorter month's last day). It is due and shows in
+Messages as before. Done moves it on to its next time instead of closing it, and Stop repeating closes it. Rodo
+sets `repeat` when the owner asks to be reminded every day, week or month ("Remind me every Friday at 6 to pay the
+cleaner"). Copying a record on a schedule (a monthly invoice, a weekly checklist) comes later, with the same
+`repeat` on a list.
+
+**Dates in words.** Rodo and every card say dates and times as people say them, in the workspace's time zone:
+"Monday 28 December, 9:00", never "2026-12-28 09:00".
+
 ## 8. Access
 
 Roles: `owner` and `member` today (see `server/team.js`); more can be added later through this
@@ -675,8 +762,8 @@ new servers, queues or paid services. In order of how many requests each makes p
 | 2 | `rollup` field | a figure across records, worked out by the server when read: `{ from: "<module.entity>", via: "<ref field there>", op: sum/count/min/max, field }` with a filter and a period (built 24 Dec 2026, section 5; `latest` and rows later) | stock on hand, what a customer owes, cost per branch, commission |
 | 3 | `steps` on an entity | a status field with allowed moves, who may make each (`owner`, `member`, a role), and a trail on the record; built 24 Dec 2026 for owner-only values over a limit, with the trail (5g) | approvals, job cards, post reviewer, complaints with escalation |
 | 4 | `scope` on an entity | a ref or select field (branch, salesman) that limits what a teammate sees to their own values | branches, each salesman's own customers |
-| 5 | report blocks | section 7, run by the server: sum or count grouped by a field or month, drawn as bar, line or table | sales by month and branch, profit per product |
-| 6 | `repeat` on an entity | the daily job copies a record on a schedule (monthly invoice, weekly checklist) and reminders reach the owner in Rodo's chat | recurring invoices, maintenance schedules, weekly summaries |
+| 5 | report blocks | section 7, run by the server: sum or count grouped by a field or month, drawn as bar, line or table; for Rodo's modules, section 7a (24 Dec 2026): reports made with a module, totals per currency, rows of `lines`, sent by themselves | sales by month and branch, profit per product |
+| 6 | `repeat` on an entity | the daily job copies a record on a schedule (monthly invoice, weekly checklist) and reminders reach the owner in Rodo's chat; first step in 7a (24 Dec 2026): repeating reminders, and reports sent every day, week or month | recurring invoices, maintenance schedules, weekly summaries |
 | 7 | share links | a signed link to one record or a filtered list (a customer sees their invoices), and a public form that adds a record (lead, booking request, complaint) | customer and supplier portals, website contact forms, bookings |
 | 8 | `signature` field | a signature drawn on the screen, kept as an image with the time | delivery proof, simple sign-offs |
 | 9 | `ai` field | Rodo writes the field from the record on request (a caption, a description, a reply), within the owner's credits | content maker, descriptions, reply drafts |
