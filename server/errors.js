@@ -13,3 +13,27 @@ export function ownerError(err) {
   }
   return [502, err.message || 'Something went wrong. Please try again.'];
 }
+
+/* A moment (ms, UTC) in the owner's own clock: localNow is the time their page sent ("2026-12-24T20:10"),
+   so a Dubai owner reads "from 04:00 tomorrow" for midnight UTC. Without it the time is given in UTC. */
+export function localClock(ts, localNow, at = Date.now()) {
+  const local = typeof localNow === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localNow) ? Date.parse(`${localNow}:00Z`) : NaN;
+  const offset = Number.isFinite(local) && Math.abs(local - at) < 15 * 3600e3 ? Math.round((local - at) / 900e3) * 900e3 : null;
+  const then = new Date(ts + (offset ?? 0)), hm = `${String(then.getUTCHours()).padStart(2, '0')}:${String(then.getUTCMinutes()).padStart(2, '0')}`;
+  const day = then.toISOString().slice(0, 10) === new Date(at + (offset ?? 0)).toISOString().slice(0, 10) ? 'today' : 'tomorrow';
+  return offset === null ? `from ${hm} UTC ${day}` : `from ${hm} ${day}`;
+}
+/* When the day's AI budget opens again: 00:00 UTC, in the owner's clock. */
+export const reopensAt = (localNow, at = Date.now()) => { const d = new Date(at); return localClock(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1), localNow, at); };
+
+/* B22: what the owner reads when Rodo can't answer because of an AI limit: which one, when he can again,
+   and that nothing else stops. Budget figures are never shown. credits: what the request took, now returned. */
+export function limitWords(err, localNow, { credits = 1, again = 'answer again' } = {}) {
+  const rest = `${credits > 1 ? 'Your credits were returned, and e' : credits ? 'Your credit was returned, and e' : 'E'}verything that needs no AI keeps working.`;
+  if (err?.code === 'paused') return `Rodo is paused just now. ${rest}`;
+  if (err?.code === 'busy') return 'Rodo is busy just now. Please try again in a minute.';
+  if (err?.code === 'monthly') return `Rodo has reached this month’s AI limit. ${rest} Write to hello@baselattice.com and we’ll help.`;
+  const when = reopensAt(localNow);
+  if (err?.code === 'workspace') return `Rodo has used today’s AI allowance for this workspace. He can ${again} ${when}. ${rest}`;
+  return `Rodo has reached today’s AI limit. He can ${again} ${when}. ${rest}`;
+}

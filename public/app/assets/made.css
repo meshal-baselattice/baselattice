@@ -217,6 +217,9 @@
 .mf-imp-said{margin:0;color:var(--ink);line-height:1.5}
 .mf-imp-count{margin:0;color:var(--mute)}
 .mf-imp-count b{color:var(--ink);font-weight:600}
+/* Columns of the file that fill no field (B04): said before importing, with a way to add them. */
+.mf-imp-left{margin:0;color:var(--mute);font-size:14px;line-height:1.5}
+.mf-imp-left .ws-link{font-size:inherit}
 .mf-imp-pick{display:flex;align-items:center;justify-content:center;min-height:92px;border:1.5px dashed var(--line2);border-radius:14px;cursor:pointer;color:var(--ink);font-weight:600}
 .mf-imp-pick:hover{background:var(--panel2)}
 .mf-imp-pick.busy{cursor:progress;color:var(--mute)}
@@ -369,7 +372,9 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-count { margin: 2px 4px 10px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
 /* In Rodo's chat: one tile under the request, and the import under the message that offered it. */
 .mf-chat-tiles { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-top: 10px; }
-.mf-paint-fail { margin-top: 8px; display: grid; gap: 8px; justify-items: start; }
+.mf-paint-fail { margin-top: 8px; display: grid; gap: 10px; justify-items: start; }
+/* Why Rodo could not make it yet, said calmly, like the other notes in a form (24 Dec 2026, B80). */
+.mf-paint-fail .mf-err { padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
 .ws-ai-paint:empty, .ws-ai-imp:empty { display: none; }
 .ws-ai-imp .mf-imp { margin-top: 10px; }
 .ws-ai-act .ws-ai-req-d { margin: 6px 0 0; color: var(--mute); font-size: 14px; line-height: 1.5; }
@@ -555,3 +560,24 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 
 /* A value copied from the linked record (fill_from) shows as filled in, not as a grey hint. */
 .mf input.mf-copied::placeholder, .mf-form input.mf-copied::placeholder { color: var(--ink, #121212); opacity: 1; }
+/* Locked and read-only (B93/B97, 24 Dec 2026): what a teammate may no longer change reads as text, and a note says why. */
+.mf-lock { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--panel2); font-size: 14px; line-height: 1.5; color: var(--mute); }
+.ws .mf-field.mf-fixed input[readonly]:not([type=checkbox]) { min-height: 0; padding: 2px 0 0; border: 0; background: transparent; box-shadow: none; font-size: 16px; cursor: default; }
+.mf-lines-fixed td { padding: 6px; font-size: 14px; }
+@media (max-width: 600px) {
+  .mf-lines-fixed td:last-child { position: static; }
+  .mf-lines-fixed td:first-child { padding-right: 0; }
+}
+/* Stock below zero (B92) said before Save, and a waiting change that is not what the card said (B99). */
+.mf-short, .mf-warn { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.mf-next .mf-warn { margin: 0 0 10px; }
+.mf-next .mf-acts, .mf-access .mf-acts { margin-top: 14px; }
+/* Who in the team uses a module (B82). */
+.mf-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.mf-role { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.mf-role:has(input:checked) { border-color: var(--ink); }
+.ws .mf-role input { width: 18px; height: 18px; min-height: 0; flex: none; margin: 1px 0 0; padding: 0; accent-color: var(--ink); }
+.ws[data-theme="light"] .mf-role input, .ws[data-theme="light"] .mf-run-on input { color-scheme: light; }
+.mf-role span { display: grid; gap: 2px; min-width: 0; }
+.mf-role b { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.mf-role small { font-size: 12px; line-height: 1.35; color: var(--mute); }

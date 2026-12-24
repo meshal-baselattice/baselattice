@@ -85,6 +85,9 @@ export const config = {
     // contact form instead of a new conversation. 1 = conversations already going stop too; 0 = they finish.
     onboardingDailyUsd: num('BUDGET_ONBOARDING_DAILY_USD', 5),
     onboardingCapStopsChats: num('ONBOARDING_CAP_STOPS_CHATS', 0),
+    // Each workspace's Rodo, per day (UTC), so one busy workspace can't use up everyone's daily budget.
+    // The site-wide daily limit above stays as the backstop.
+    workspaceDailyUsd: num('BUDGET_WORKSPACE_DAILY_USD', 2),
     maxInterviewTurns: num('MAX_INTERVIEW_TURNS', 30),
     maxFrameworkVersions: num('MAX_FRAMEWORK_VERSIONS', 3),
     maxAnswerChars: num('MAX_ANSWER_CHARS', 3000),

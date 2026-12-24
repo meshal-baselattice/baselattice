@@ -28,9 +28,9 @@ export async function loadRodoContext(pilot, at = new Date()) {
     store.assistantMessages(pilot.id, null), store.planningHistory(pilot.id), store.wsMemoryList(pilot.id),
   ]);
   const clock = businessClock(profile, at);
-  // The alerts Rodo set on the owner's own lists (SPEC 5f), with their totals worked out, for the Messages list.
+  // The alerts Rodo set on the owner's own lists (SPEC 5g), with their totals worked out, for the Messages list.
   let madeHits = [];
-  try { madeHits = madeAlertHits(records, clock.today); } catch (err) { console.error('module alerts failed', err?.message); }
+  try { madeHits = madeAlertHits(records, clock.today, profile); } catch (err) { console.error('module alerts failed', err?.message); }
   return { pilot, profile: profile || {}, records, framework, memory, history: [...planning, ...chat], madeHits, ...clock };
 }
 

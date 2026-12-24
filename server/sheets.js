@@ -27,8 +27,10 @@ function unzip(buf) {
   };
 }
 
-/** Returns { text, rows } or throws an Error with a message for the owner. */
-export function xlsxToCsv(buf, { maxRows = 5000 } = {}) {
+/** Returns { text, rows, total } or throws an Error with a message for the owner. text holds the heading row and the
+    rows after the first `from` data rows, up to maxRows in all; total counts every row of the sheet, heading included,
+    so a file that is longer than one import is never cut without a word (B05). */
+export function xlsxToCsv(buf, { maxRows = 5000, from = 0 } = {}) {
   let read;
   try { read = unzip(buf); } catch { throw new Error('That Excel file could not be opened. Save it again in Excel, or send it as CSV.'); }
   const shared = [];
@@ -38,7 +40,10 @@ export function xlsxToCsv(buf, { maxRows = 5000 } = {}) {
   for (let i = 1; i <= 30 && !sheet; i++) sheet = read(`xl/worksheets/sheet${i}.xml`);
   if (!sheet) throw new Error('No sheet was found in that Excel file.');
   const rows = [];
+  let total = 0;
   for (const rm of sheet.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    // Past what this part keeps: only counted, so the owner hears how many rows are left.
+    if (rows.length > maxRows) { if (/<v>|<is>/.test(rm[1])) total++; continue; }
     const cells = [];
     for (const cm of rm[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1], body = cm[2] || '';
@@ -48,9 +53,11 @@ export function xlsxToCsv(buf, { maxRows = 5000 } = {}) {
       const col = r ? colIndex(r) : cells.length;
       cells[col >= 0 ? col : cells.length] = val;
     }
-    if (cells.some(v => String(v ?? '').trim())) rows.push(Array.from(cells, v => csvCell(v ?? '')).join(','));
-    if (rows.length >= maxRows) break;
+    if (!cells.some(v => String(v ?? '').trim())) continue;
+    total++;
+    // The heading row always; data rows from `from` on.
+    if (total === 1 || total - 1 > from) rows.push(Array.from(cells, v => csvCell(v ?? '')).join(','));
   }
   if (!rows.length) throw new Error('No rows were found in that Excel file.');
-  return { text: rows.join('\n'), rows: rows.length };
+  return { text: rows.join('\n'), rows: rows.length, total };
 }

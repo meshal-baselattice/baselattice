@@ -20,44 +20,30 @@ export const STAFF_ROLES = {
   sales: { label: 'Sales', summary: 'Customers, bids, sales orders, invoices and consignment. No cost prices, profit or supplier bills.' },
   store: { label: 'Store', summary: 'Products, categories, stock counts, suppliers and purchase orders. No prices or money.' },
   accounts: { label: 'Accounts', summary: 'Invoices, payments received, supplier bills, expenses and reports. No settings or team.' },
-  /* A new workspace (profile.coreOnly) has no ready-made lists, so Sales, Store and Accounts would all mean the
-     same thing there and their summaries named lists it doesn't have (case 02, rows 31, 95-97). */
-  team: { label: 'Teammate', summary: 'Sees, adds and changes records in the lists Rodo made for your business, except figures and lists you keep to yourself, and their own tasks. No settings, team or sign-ins.' },
 };
-const OLD_ROLES = ['sales', 'store', 'accounts'];
-/* The roles the owner may pick: Teammate in a new workspace, the three retail roles in an older one. A role
-   already given stays valid in both, so nobody is signed out when a workspace changes. */
-/* What the person is called on their join page and in their workspace: for a Teammate, their own role from People
-   ("Site engineer", without a head count like "× 3"); otherwise the access role (case 02, row 96). */
-export const roleLabelOf = (role, member) => (role === 'team' && String(member?.role || member?.title || '').replace(/\s*[×x]\s*\d+$/u, '').trim().slice(0, 60)) || STAFF_ROLES[role]?.label || '';
-export const rolesFor = profile => Object.fromEntries(Object.entries(STAFF_ROLES).filter(([k]) => (profile?.coreOnly === true ? k === 'team' : OLD_ROLES.includes(k))));
-export const chooseRolesText = profile => `Choose ${Object.values(rolesFor(profile)).map(r => r.label).join(', ').replace(/, ([^,]*)$/, ' or $1')}.`;
 
 /* What each role may read. member is always shown as name and role only, so tasks show who does them.
-   made: the records of the modules Rodo made (made.js). Every role may read, add and edit them (23 Dec 2026):
-   in a new workspace they are the whole business, so a teammate without them could do nothing. */
+   made: the records of the modules Rodo made (made.js): since 24 Dec 2026 (B82) only those of the modules the owner
+   gives the role, without the costs or prices it may not see (made.js roleLens). */
 const SEE = {
   sales: ['made', 'customer', 'product', 'category', 'price_list', 'invoice', 'quote', 'consignment', 'credit_note', 'sales_order', 'receipt', 'reminder', 'task'],
   store: ['made', 'product', 'category', 'supplier', 'purchase_order', 'reminder', 'task'],
   member: ['made', 'task'],
-  team: ['made', 'reminder', 'task'],
   accounts: ['made', 'customer', 'supplier', 'product', 'category', 'price_list', 'invoice', 'bill', 'entry', 'receipt', 'credit_note', 'quote', 'consignment', 'sales_order', 'purchase_order', 'contract', 'reminder', 'task'],
 };
 /* Record types each role may add or change through /api/ws/r. Tasks: only the status of their own. */
 const EDIT = {
   member: [],
-  team: ['reminder'],
   sales: ['customer', 'sales_order', 'reminder'],
   store: ['product', 'category', 'supplier', 'purchase_order', 'reminder'],
   accounts: ['invoice', 'bill', 'entry', 'receipt', 'customer', 'supplier', 'reminder'],
 };
-const DELETE = { sales: ['reminder'], store: ['reminder'], accounts: ['reminder'], team: ['reminder'], member: [] };
+const DELETE = { sales: ['reminder'], store: ['reminder'], accounts: ['reminder'], member: [] };
 /* Fields a role never receives. Line prices and costs sit inside lines. */
 const HIDE = {
   sales: { product: ['cost'], invoice: ['line:cost'], credit_note: ['line:cost'], consignment: ['line:cost'] },
   store: { product: ['price', 'cost', 'retail_price'], purchase_order: ['amount'] },
   accounts: {},
-  team: {},
   member: {},
 };
 /* Other routes, by role. Exact paths or prefixes ending in /. */
@@ -65,7 +51,6 @@ const HIDE = {
    here they get only Rodo's modules (MADE below), as every staff role does. Not a role the owner picks. */
 const ROUTES = {
   member: [],
-  team: [],
   sales: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/consignments', 'POST /api/ws/wholesale/consignments/:id/settle', 'POST /api/ws/wholesale/quotes'],
   store: ['POST /api/ws/wholesale/stock'],
   accounts: ['POST /api/ws/wholesale/invoices', 'POST /api/ws/wholesale/invoices/:id/credit', 'POST /api/ws/wholesale/invoices/:id/cancel', 'POST /api/ws/wholesale/receive', 'POST /api/ws/payments/:type', 'POST /api/ws/payments/:type/:id'],
@@ -123,10 +108,14 @@ const hideFields = (role, r) => {
   }
   return out;
 };
+/* Records of Rodo's modules reach a teammate only as made.js's roleLens trimmed them for their role (B82: the modules
+   their role uses, without the costs or prices it may not see). Any other route that lists them drops them. */
+export const LENSED = Symbol('lensed');
 /* One record as this role may see it, or null. */
 export function staffRecord(staff, r) {
   if (!r || typeof r !== 'object' || typeof r.type !== 'string') return r;
   if (r.type === 'member') return { type: 'member', id: r.id, name: r.name, role: r.role || '' };
+  if (r.type === 'made') return r[LENSED] ? r : null;
   if (!SEE[staff.role].includes(r.type)) return null;
   if (r.type === 'task' && r.assigneeId !== staff.memberId) return null;
   return hideFields(staff.role, r);

@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
-import { recordValues, gateOf } from './made.js';
+import { recordValues, gateOf, canUse } from './made.js';
 import { mailEnabled, sendOwnerNotice, notifyAdminOfIncident } from './mail.js';
 import { config } from './config.js';
 import { xlsxToCsv } from './sheets.js';
@@ -77,9 +77,10 @@ const KIND_ORDER = Object.keys(KIND_LABELS);
 const live = r => r.type === 'requirement' && !r.deleting;
 
 /* ---------- notices: the owner's notification inbox ---------- */
-export async function notifyOwner(pilotId, { title, text, link = '#delivery', chat = true, email = true }) {
+export async function notifyOwner(pilotId, { title, text, link = '#delivery', chat = true, email = true, chatId }) {
   const notice = await store.wsCreate(pilotId, { type: 'notice', title: clip(title, 120), text: clip(text, 600), link: clip(link, 200), read: false }).catch(e => { console.error('notice failed', e?.message); return null; });
-  if (chat) await store.addAssistantMessage(pilotId, { role: 'assistant', content: clip(text, 600), kind: 'setup' }).catch(() => {});
+  // chatId: the chat the owner asked from (B43); otherwise the chat open now.
+  if (chat) await store.addAssistantMessage(pilotId, { role: 'assistant', content: clip(text, 600), kind: 'setup', ...(typeof chatId === 'string' && { chat: chatId }) }).catch(() => {});
   if (email && mailEnabled) {
     try {
       const [pilot, profile] = await Promise.all([store.getPilot(pilotId), store.wsProfile(pilotId)]);
@@ -354,10 +355,20 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     if (!entity) fail(404, 'Choose a module that is switched on, and one of its lists.');
     const tableName = name.replace(/\.(xlsx|pdf|jpe?g|png|heic|webp|gif)$/i, '') + '.csv';
     if (kind === 'xlsx') {
+      // A long file comes in parts (B05, 24 Dec 2026): up to 5,000 rows or 320,000 characters each, cut between rows,
+      // and the owner is told which rows this part holds and how many are left. `from` = data rows already imported.
+      const from = Math.max(0, Math.min(1e6, Math.floor(Number(b.from) || 0)));
       let table;
-      try { table = xlsxToCsv(Buffer.from(data, 'base64')); } catch (e) { fail(400, e.message); }
-      const file = await saveFile(req.pilot.id, { name: tableName, kind: 'table', text: table.text.slice(0, 320000) }, 'upload');
-      return res.json({ file: { id: file.id, name: file.name }, rows: Math.max(0, table.rows - 1), say: '' });
+      try { table = xlsxToCsv(Buffer.from(data, 'base64'), { from }); } catch (e) { fail(400, e.message); }
+      const lines = table.text.split('\n');
+      let text = lines[0], kept = 0;
+      for (const line of lines.slice(1)) { if (text.length + 1 + line.length > 320000) break; text += `\n${line}`; kept++; }
+      const total = Math.max(0, table.total - 1);
+      if (!kept) fail(400, from ? 'There are no more rows in that file.' : 'No rows were found in that Excel file.');
+      const part = { from, to: from + kept, total };
+      const file = await saveFile(req.pilot.id, { name: from ? tableName.replace(/\.csv$/, ` (rows ${from + 1}-${from + kept}).csv`) : tableName, kind: 'table', text }, 'upload');
+      const say = part.to < total ? `This file has ${total.toLocaleString('en-GB')} rows. These are rows ${(from + 1).toLocaleString('en-GB')} to ${part.to.toLocaleString('en-GB')}; after you import them, you can bring in the next ones.` : from ? `These are the last rows of the file, ${(from + 1).toLocaleString('en-GB')} to ${total.toLocaleString('en-GB')}.` : '';
+      return res.json({ file: { id: file.id, name: file.name }, rows: kept, part, say });
     }
     if (await limited(req, `data-convert:${req.pilot.id}`, 30, 3600e3)) fail(429, 'That is a lot of files in an hour. Please wait a little.');
     const fields = entity.fields.map(f => ({ label: f.label, type: f.type, ...(f.options?.length && { options: f.options }), ...(f.help && { help: f.help }) }));
@@ -401,7 +412,8 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/ws/data/setup/:key', needPilot, wrap(async (req, res) => {
     const records = await store.wsList(req.pilot.id);
     const rec = records.find(r => r.type === 'made_module' && r.key === keyOf(req.params.key) && !r.deleting);
-    if (!rec) fail(404, 'That module was not found.');
+    // A teammate reaches only the modules their role uses (B82).
+    if (!rec || (req.staff && !canUse(rec, req.staff.role))) fail(404, 'That module was not found.');
     const mode = req.body?.mode;
     // A teammate adding the first record of a new module starts it fresh, as the owner's Add does. Nothing else.
     if (req.staff && !(mode === 'fresh' && rec.status === 'ACTIVE' && rec.data?.status === 'needed')) fail(403, 'Only the owner can do this.');

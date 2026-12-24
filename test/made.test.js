@@ -310,6 +310,27 @@ test('any file goes into a list: Excel without AI, a photo read by Rodo, and Rod
   assert.equal(last.actions.length, 0);
 });
 
+test('a long Excel file comes in parts, said plainly, and a file over 64 KB is accepted (B05, B33)', async () => {
+  const { p } = await pilotClient();
+  ok(await setup(p));
+  const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
+  for (const m of d.modules) ok(await p(`/api/ws/data/setup/${m.key}`, { mode: 'fresh' }));
+  const crypto = await import('node:crypto');
+  const rows = [['Name', 'City'], ...Array.from({ length: 6200 }, (_, i) => [`Client ${i + 1} ${crypto.randomBytes(6).toString('hex')}`, crypto.randomBytes(5).toString('hex')])];
+  const data = await xlsx(rows);
+  assert.ok(data.length > 64000, `bigger than the old 64 KB request limit (${data.length})`);
+  const one = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'Clients.xlsx', data }));
+  assert.deepEqual(one.part, { from: 0, to: 5000, total: 6200 });
+  assert.equal(one.rows, 5000);
+  assert.match(one.say, /This file has 6,200 rows\. These are rows 1 to 5,000/);
+  const two = ok(await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'Clients.xlsx', data, from: 5000 }));
+  assert.deepEqual(two.part, { from: 5000, to: 6200, total: 6200 });
+  assert.equal(two.rows, 1200);
+  assert.match(two.file.name, /rows 5001-6200/);
+  assert.match(two.say, /last rows of the file, 5,001 to 6,200/);
+  assert.equal((await p('/api/ws/data/convert', { app: 'clients', entity: 'client', kind: 'xlsx', name: 'Clients.xlsx', data, from: 6200 })).status, 400, 'nothing left: said, not an empty import');
+});
+
 test('a review request is recorded once, however many times it is sent', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
@@ -765,8 +786,9 @@ test('the same items on every record: a new one starts with them all, and a row 
       F('items', 'Items', 'lines', { rows_from: 'ingredient', columns: [
         { key: 'ingredient', label: 'Ingredient', type: 'ref', ref: 'ingredient' }, { key: 'per_person', label: 'Per person', type: 'number', fill_from: 'ingredient.per_person' },
         { key: 'qty', label: 'To buy', type: 'number', formula: 'per_person * people' }, { key: 'price', label: 'Price', type: 'money', fill_from: 'ingredient.price' },
-        { key: 'cost', label: 'Cost', type: 'money', formula: 'qty * price' }, { key: 'loop', label: 'Loop', type: 'number', formula: 'cost * total' }] }),
-      F('total', 'Total', 'money', { formula: 'sum(items.cost)' })]) },
+        { key: 'cost', label: 'Cost', type: 'money', formula: 'qty * price' }, { key: 'share', label: 'Share', type: 'number', formula: 'cost / total' },
+        { key: 'early', label: 'Early', type: 'number', formula: 'loop * 2' }, { key: 'loop', label: 'Loop', type: 'number', formula: 'cost * looped' }] }),
+      F('total', 'Total', 'money', { formula: 'sum(items.cost)' }), F('looped', 'Looped', 'number', { formula: 'sum(items.loop)' })]) },
     { key: 'other', base: 'other', role: 'other', name: 'Other', plural: 'Others', title: 'name', open: 'popup', fields: JSON.stringify([F('name', 'Name', 'text'), F('rows', 'Rows', 'lines', { rows_from: 'name', columns: [{ key: 'name', label: 'Name', type: 'text' }] })]) }] }] };
   const mod = designSpec(raw).modules[0];
   const [ing, list, other] = mod.entities;
@@ -774,7 +796,9 @@ test('the same items on every record: a new one starts with them all, and a row 
   assert.equal(items.rows_from, 'ingredient');
   assert.equal(items.columns.find(c => c.key === 'qty').formula, 'per_person * people', 'a row may use the record’s own number');
   assert.equal(items.columns.find(c => c.key === 'cost').formula, 'qty * price', 'and a figure worked out before it in the row');
-  assert.equal(items.columns.find(c => c.key === 'loop').formula, undefined, 'never one worked out after it, nor the record’s total');
+  assert.equal(items.columns.find(c => c.key === 'share').formula, 'cost / total', 'and the record’s total, when the total does not add it up (B34)');
+  assert.equal(items.columns.find(c => c.key === 'early').formula, undefined, 'never one worked out after it');
+  assert.equal(items.columns.find(c => c.key === 'loop').formula, undefined, 'nor a record figure that adds the row up: a circle');
   assert.deepEqual([list.open, ing.open, other.open], ['page', 'sheet', undefined], 'a record opens as a page or a panel, nothing else');
   assert.equal(other.fields.find(f => f.key === 'rows').rows_from, undefined, 'rows start only from a link column');
 
@@ -787,6 +811,7 @@ test('the same items on every record: a new one starts with them all, and a row 
   const out = deriveValues(list, start, records);
   assert.deepEqual(out.items.map(r => [r.per_person, r.qty, r.price, r.cost]), [[0.25, 10, 9, 90], [0.3, 12, 22, 264]]);
   assert.equal(out.total, 354);
+  assert.deepEqual(out.items.map(r => Math.round(r.share * 1000) / 1000), [0.254, 0.746], 'worked out again once the total is known');
   assert.deepEqual(startRows(list, { items: [{ ingredient: 'i1' }] }, records).items, [{ ingredient: 'i1' }], 'rows the owner kept stay as they are');
   const changed = specChanges(mod, { ...mod, entities: mod.entities.map(e => (e.key !== 'list' ? e : { ...e, open: 'sheet', fields: e.fields.map(f => (f.key === 'items' ? { ...f, rows_from: undefined } : f)) })) });
   assert.ok(changed.some(c => /opens in a panel/.test(c)) && changed.some(c => /starts empty/.test(c)), JSON.stringify(changed));

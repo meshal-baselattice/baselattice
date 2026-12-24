@@ -252,7 +252,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
       proposal: followup(`Review ${text(contract.title || 'the contract')}`, `Review the contract with ${text(contract.party || 'the other party', 160)}. ${renew ? `Renewal decision: ${renew}. ` : ''}${end ? `End date: ${end}.` : ''}`, past ? 'high' : 'medium') });
   }
 
-  // Alerts Rodo set on the owner's own lists (SPEC 5f, made.js madeAlertHits): a project over budget, a purchase
+  // Alerts Rodo set on the owner's own lists (SPEC 5g, made.js madeAlertHits): a project over budget, a purchase
   // waiting for the owner's OK, papers expiring. The real news, ahead of chores (case 02, row 99).
   for (const hit of Array.isArray(madeHits) ? madeHits : []) {
     if (!hit?.record?.id) continue;

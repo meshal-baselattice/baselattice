@@ -379,6 +379,8 @@ body.ws-mode .pilot-toast { bottom: calc(76px + env(safe-area-inset-bottom)); z-
 .ws-ai-act .b { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
 .ws-ai-act .s { font-size: 13px; color: var(--mute); }
 .ws-ai-act.done .s { color: var(--good); }
+/* A module Rodo could not start or make yet: said plainly, not in the "saved" green (B80). */
+.ws-ai-act.done .s[data-mf="failed"], .ws-ai-act.done .s[data-mf="error"] { color: var(--mute); }
 .ws-ai-act.dismissed { opacity: .6; }
 .ws-ai-foot { border-top: 1px solid var(--line); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
 .ws-ai-form { display: flex; align-items: flex-end; gap: 8px; }
@@ -1118,27 +1120,21 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 .ws .rodo-dock .rd-big .rz-go { width: 42px; height: 42px; }
 .ws .rodo-dock .rz-talk { display: none !important; }
 .ws .rodo-dock .ws-ai-form:not(.has-text) .rz-go { display: none; }
-/* The attached file sits inside the message box as a tile, as in ChatGPT (22 Dec 2026):
-   a small preview (the picture, or the sheet's first rows), the name and cost, and a remove button. */
+/* The attached file sits inside the message box as a compact card, like its card in the chat (24 Dec 2026):
+   an icon (or the picture), the name, its size and cost in full, and a light remove button. */
 .ws .rz.has-file { flex-wrap: wrap; }
-.ws .rz-files { order: -1; flex: 1 0 100%; display: flex; gap: 8px; padding: 4px 4px 2px; }
-.ws .rz-files .rz-file { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 176px; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); font-size: 13px; }
-.ws .rz-prev { position: relative; height: 78px; overflow: hidden; background: var(--panel2); }
-.ws .rz-prev img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ws .rz-prev table { width: calc(100% - 20px); margin: 9px 10px 0; border-collapse: collapse; table-layout: fixed; font-size: 9.5px; line-height: 1.55; color: var(--mute); }
-.ws .rz-prev th { color: var(--ink); font-weight: 650; text-align: left; }
-.ws .rz-prev th, .ws .rz-prev td { padding: 0 6px 0 0; border: 0; overflow: hidden; font-size: 9.5px; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
-.ws .rz-prev::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, var(--panel2)); }
-.ws .rz-prev:has(img)::after { display: none; }
-.ws .rz-cap { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px 9px; border-top: 1px solid var(--line); }
-.ws .rz-cap > svg { flex: none; color: var(--mute); }
-.ws .rz-cap span { display: grid; min-width: 0; }
-.ws .rz-cap b { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ws .rz-cap small { overflow: hidden; font-size: 11.5px; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
-.ws .rz-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(28,28,30,.78); color: #fff; cursor: pointer; }
+.ws .rz-files { order: -1; flex: 1 0 100%; display: grid; justify-items: start; gap: 6px; padding: 4px 4px 2px; }
+.ws .rz-files .rz-file { position: relative; display: flex; align-items: center; gap: 12px; width: auto; max-width: min(100%, 340px); margin: 0; padding: 10px 48px 10px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); }
+.ws .rz-file .ws-ai-att-ic { overflow: hidden; }
+.ws .rz-file.is-pic .ws-ai-att-ic { background: var(--panel2); }
+.ws .rz-file .ws-ai-att-ic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ws .rz-file .ws-ai-att-t b { font-size: 14px; }
+.ws .rz-file .ws-ai-att-t small { font-size: 12px; line-height: 1.4; color: var(--mute); }
+.ws .rz-part { margin: 0 4px; font-size: 12px; line-height: 1.4; color: var(--mute); }
+.ws .rz-x { position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; transform: translateY(-50%); border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--mute); box-shadow: 0 1px 2px rgba(0,0,0,.06); cursor: pointer; }
+.ws .rz-x::after { content: ""; position: absolute; inset: -8px; }
 .ws .rz-x svg { width: 12px; height: 12px; }
-.ws .rz-x:hover { background: #000; }
-@media (pointer: coarse) { .ws .rz-x { width: 30px; height: 30px; } }
+.ws .rz-x:hover { border-color: var(--line2); color: var(--ink); }
 .ws .rz-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; display: grid; min-width: 280px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 16px 40px -12px rgba(0,0,0,.3); }
 .ws .rz-menu[hidden] { display: none; }
 .ws .rz-menu button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

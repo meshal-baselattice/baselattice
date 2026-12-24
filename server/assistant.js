@@ -10,7 +10,8 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { xlsxToCsv } from './sheets.js';
 import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE, MODULE_TYPES } from './workspace.js';
-import { assistantCall, aiEnabled, LimitError } from './ai.js';
+import { assistantCall, aiEnabled, LimitError, aiErrorMetadata } from './ai.js';
+import { limitWords } from './errors.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
 import { rodoWholesaleInvoice } from './wholesale.js';
@@ -76,6 +77,8 @@ export const ASSISTANT_SYSTEM = `You are ${ASSISTANT_NAME}, the personal assista
 Your job:
 - A short reply answers your last question ("When they pick up" after "pay at drop-off or at pickup?"). Never say a message stopped, was cut off or was unclear when it fits your question; take it and move on.
 - Use short, natural language. Lead with the useful next step or outcome. Stay calm and respectful; avoid jargon, motivational slogans, rhetorical questions and claims of continuous monitoring or guaranteed results. Your replies may be read aloud, so write short sentences that sound natural when spoken. Keep replies under 80 words unless they ask for detail.
+- Amounts look the same as in the owner's lists: thousands separators, two decimals for money, and the currency code when there is one ("AED 20,000.00", "USD 3,984.00", "1,250 units"), never "AED 20000" or "3984 total".
+- Times: say every time in the owner's local time (their clock is in each message), never in UTC, unless they ask for UTC.
 - Language: reply in the language the owner writes in (for example English, Arabic or Malayalam). Keep record field values in the owner's own words, and keep dates, amounts and the JSON keys as they are.
 - Reminders: when the owner asks to be reminded ("I have a site visit at 9 tomorrow, remind me"), propose a reminder record. Its "at" is the owner's local date and time as YYYY-MM-DDTHH:MM, worked out from the current local time given in the workspace data. If they give no time, ask for one. To remind them before something, set "at" earlier, for example 30 minutes before.
 - Files: when the owner attaches a spreadsheet (given to you as CSV text) or a picture (a photo of a list, a whiteboard, an invoice, a delivery note, a receipt), first work out what it is and say so in one line, for example "This looks like a sales order from Toy Town Doha: 3 items, total 948." Kinds to recognise: sales order, customer invoice, supplier bill or purchase invoice, purchase order, payment receipt, delivery or consignment note, price list, product or stock list, customer list, supplier list, task or to-do list.
@@ -92,9 +95,9 @@ Your job:
 - Modules designed for this business (their own lists such as clients, contracts, subscriptions, checks): use get_module_records for questions about them and run_module_report for counts and totals; never answer about them from memory. Say the date or period the answer covers, give the "open" link so the owner can see the records behind it, and say when a value is empty (unknown) rather than treating it as zero. If two records have similar names, ask which one they mean. If a list has no due rule, say nothing can be overdue there.
 - Connecting new information: when the owner tells you something new (a delay, a cancelled order, a price change), look up the records it touches in every list, say which ones are affected and what else depends on them, and propose the next step. Ask when the link is uncertain. Never change a commitment or contact anyone until the owner confirms.
 - Reports they need that you cannot produce from their records: say so plainly, never estimate, and point them to Reports, where the request is recorded with a reference.
-- Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. When they only say they need a new module and not what for, ask in one short line what it should keep or track, with two or three examples from their business, and propose nothing yet. Otherwise ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It usually appears in Modules in 1 to 3 minutes." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount. A card not added yet: when the owner adds to or corrects a module card from earlier in this chat that is still waiting (its state is new), propose ONE new card for that module that keeps everything on the earlier card and adds the change; never drop what was agreed, and never add what they did not say (roles, people or items they never named). Start the reply with what changed ("Added: rates for 3 roles."). The earlier card is put away by itself. Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never turned into an hourly rate; when they use something they already said in the interview or earlier in this chat (how they bill, what is included), put it on the card instead of asking or assuming. Put on the card only what a module can really do: lists, fields, worked-out totals, dates and status, documents. An approval rule ("over AED 2,000 needs the owner's OK") can be built: new ones start as Waiting approval, only the owner can set Approved, and the owner gets a message; a teammate can still save the purchase itself. A figure from other lists (a project's spent on purchases) is added up by itself, and figures can be hidden from teammates (contract value, profit, pay): put these on the card when the owner asks. Several asks in one message: end the reply with one short line per ask saying what happens to it (made now, card below, noted for the team, or not possible), so none is lost.
+- Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. When they only say they need a new module and not what for, ask in one short line what it should keep or track, with two or three examples from their business, and propose nothing yet. Otherwise ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It usually appears in Modules in 1 to 3 minutes." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount. A card not added yet: when the owner adds to or corrects a module card from earlier in this chat that is still waiting (its state is new), propose ONE new card for that module that keeps everything on the earlier card and adds the change; never drop what was agreed, and never add what they did not say (roles, people or items they never named). Start the reply with what changed ("Added: rates for 3 roles."). The earlier card is put away by itself. Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never turned into an hourly rate; when they use something they already said in the interview or earlier in this chat (how they bill, what is included), put it on the card instead of asking or assuming. Put on the card only what a module can really do: lists, fields, worked-out totals, dates and status, documents. An approval rule ("over AED 2,000 needs the owner's OK") can be built: new ones start as Waiting approval, only the owner can set Approved, and the owner gets a message; a teammate can still save the purchase itself. A figure from other lists (a project's spent on purchases) is added up by itself, cost prices, margins and profit are never shown to Sales or app teammates, and a module can be just for the owner: put these on the card when the owner asks. Several asks in one message: end the reply with one short line per ask saying what happens to it (made now, card below, noted for the team, or not possible), so none is lost.
   PDF documents: Rodo's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template Rodo writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
-  Changing what the owner already has: you are Rodo, and you change their modules yourself. When they ask to change one of their modules (add a field such as a photo, a choice or a column, remove one, change a document, a total or a rule), propose ONE requirement record (kind module) titled "Change <module name>: <what>" whose details say exactly what to change. Say: "Tap Add and I'll change it now. It's usually ready in Modules in 1 to 3 minutes." Photos are possible (an image field). A numbering pattern is a module change too ("Change Sales: invoice numbers like SB/2026/0001, starting again each year"): write the owner's pattern and when it starts again in the details. Never call it a change request, never say the team reviews it, and never tell the owner to ask anyone. Only what modules cannot do at all (going past a usage limit such as more users, files or Rodo messages; connecting to another system; sending things by itself) is a change_request record: kind limit for limits, kind feature otherwise. Then say: "Tap Send to the team and they'll come back with a timeline and any effect on your credits." (it is only sent when the owner taps it). Asking for a change never uses Rodo credits. When the owner says a module is wrong or not what they need ("this isn't right", "that's not what I wanted"), do not defend it: if it is clear what is wrong, propose the change at once; if not, ask ONE short question ("What's missing: a field, a step, a document or a rule?") and then propose the change. Tell them once that the module page has "Go back to version N" if they prefer the earlier one. When something cannot be built, never answer with a plain no: offer the closest thing you can make today (a button, a reminder, a document, a list) as a proposal, and offer to note the full version for the team. If they are still unhappy after a change, tell them they can tap "Tell the team" on the module page and a person will look at it within one working day.
+  Changing what the owner already has: you are Rodo, and you change their modules yourself. When they ask to change one of their modules (add a field such as a photo, a choice or a column, remove one, change a document, a total or a rule), propose ONE requirement record (kind module) titled "Change <module name>: <what>" whose details say exactly what to change. Say: "Tap Add and I'll change it now. It's ready in Modules in 1 to 3 minutes." Photos are possible (an image field). A numbering pattern is a module change too ("Change Sales: invoice numbers like SB/2026/0001, starting again each year"): write the owner's pattern and when it starts again in the details. Never call it a change request, never say the team reviews it, and never tell the owner to ask anyone. Only what modules cannot do at all (going past a usage limit such as more users, files or Rodo messages; connecting to another system; sending things by itself) is a change_request record: kind limit for limits, kind feature otherwise. Then say: "Tap Send to the team and they'll come back with a timeline and any effect on your credits." (it is only sent when the owner taps it). Asking for a change never uses Rodo credits. When the owner says a module is wrong or not what they need ("this isn't right", "that's not what I wanted"), do not defend it: if it is clear what is wrong, propose the change at once; if not, ask ONE short question ("What's missing: a field, a step, a document or a rule?") and then propose the change. Tell them once that they can go back to the earlier version on the module page if they prefer it; never write a placeholder such as "version N". When something cannot be built, never answer with a plain no: offer the closest thing you can make today (a button, a reminder, a document, a list) as a proposal, and offer to note the full version for the team. If they are still unhappy after a change, tell them they can tap "Tell the team" on the module page and a person will look at it within one working day.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, blocked or late tasks, bills due before money comes in.
 
 Rules:
@@ -344,6 +347,14 @@ const nextReset = () => { const d = new Date(Date.now()); return new Date(Date.U
 const OUT_OF_CREDITS = () => `You’ve used this month’s Rodo allowance. Your modules and records keep working as normal. It resets on ${new Date(`${nextReset()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, or request a top-up.`;
 const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS, monthly: config.assistantCredits, resetsOn: nextReset() });
 
+/* A spreadsheet's text, cut at a row's end so Rodo never reads half a row; and its data rows (the first is the headings). */
+function fitRows(text) {
+  if (text.length <= MAX_TABLE_CHARS) return { text, cut: false };
+  const end = text.lastIndexOf('\n', MAX_TABLE_CHARS);
+  return { text: text.slice(0, end > 0 ? end : MAX_TABLE_CHARS), cut: true };
+}
+const rowsIn = text => Math.max(0, String(text).split(/\r?\n/).filter(l => l.trim()).length - 1);
+
 /* An attached file: a spreadsheet the browser has already turned into CSV text, or a picture. */
 export function readFile(f) {
   if (f === undefined || f === null) return null;
@@ -354,12 +365,17 @@ export function readFile(f) {
     if (typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data) || f.data.length > 4e6) fail(400, 'That Excel file could not be read. Try a smaller file.');
     let table;
     try { table = xlsxToCsv(Buffer.from(f.data, 'base64')); } catch (e) { fail(400, e.message); }
-    return { name, kind: 'table', text: table.text.slice(0, MAX_TABLE_CHARS), cut: table.text.length > MAX_TABLE_CHARS };
+    const fit = fitRows(table.text);
+    return { name, kind: 'table', text: fit.text, cut: fit.cut || table.total > table.rows, rows: Math.max(0, table.total - 1), kept: rowsIn(fit.text) };
   }
   if (f.kind === 'table') {
     if (typeof f.text !== 'string' || !f.text.trim()) fail(400, 'That spreadsheet looks empty.');
-    const text = f.text.slice(0, MAX_TABLE_CHARS);
-    return { name, kind: 'table', text, cut: f.cut === true || f.text.length > MAX_TABLE_CHARS };
+    // A page from before 24 Dec 2026 cut the file at 40,000 characters, often inside a row: that half row is left out.
+    const whole = f.cut === true && f.text.length >= MAX_TABLE_CHARS && f.text.lastIndexOf('\n') > 0 ? f.text.slice(0, f.text.lastIndexOf('\n')) : f.text;
+    const fit = fitRows(whole), cut = f.cut === true || fit.cut;
+    // B13: the file's true size, as the page counted it (it sends only the part that fits).
+    const rows = Number.isInteger(f.rows) && f.rows >= 0 && f.rows <= 1e7 ? f.rows : cut ? null : rowsIn(fit.text);
+    return { name, kind: 'table', text: fit.text, cut, rows, kept: rowsIn(fit.text) };
   }
   if (f.kind === 'image') {
     if (!IMAGE_TYPES.includes(f.mediaType) || typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data)) fail(400, 'Attach a PNG, JPG, WebP or GIF picture.');
@@ -380,6 +396,8 @@ const messageView = m => ({ key: m.key, role: m.role, content: m.content, action
 async function mockReply(text, records, file, executeTool) {
   const t = String(text);
   const actions = [];
+  // Test mode: a report's figures are kept for later chats (B77).
+  if (file?.kind === 'table' && /report/i.test(file.name)) return { message: '(Test mode) I read your report.', import_to: '', facts: [`(Test mode) Rows in this report: ${file.rows ?? file.kept ?? 0}`], actions: [] };
   // Test mode: a file for a list a module keeps (named in the message or the file name) goes to Import.
   if (file) {
     const said = `${t} ${file.name}`.toLowerCase();
@@ -403,6 +421,18 @@ async function mockReply(text, records, file, executeTool) {
   }
   // Test mode: "new order from Aisha, 150 servings, price per serving 25, advance 940" suggests a record of a list made
   // for this business (the link by name, numbers by the first word of a field's label), so Add can be tried locally.
+  // Test mode: "add a stock count with rows: MTP-1 x 4, MTP-2 x 3" fills a record's rows from chat (B36/B69): the first
+  // link column by name or code, the first number column by the count.
+  const withRows = !file && t.match(/^add\s+(?:an?\s+)?([a-z][a-z ]{1,30}?)\s+with\s+rows?:\s*(.+)$/i);
+  if (withRows) {
+    for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
+      const e = m.spec.entities.find(x => [x.name, x.key, x.plural].some(w => String(w || '').toLowerCase() === withRows[1].trim().toLowerCase()));
+      const lf = e?.fields.find(f => f.type === 'lines'), ref = lf?.columns.find(c => c.type === 'ref'), num = lf?.columns.find(c => c.type === 'number' && !c.formula);
+      if (!lf || !ref || !num) continue;
+      const rows = withRows[2].split(/\s*[,;]\s*/).map(x => x.match(/^(.+?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i)).filter(Boolean).map(x => ({ [ref.key]: x[1].trim(), [num.key]: Number(x[2]) }));
+      return { message: `(Test mode) I'm adding the ${e.name.toLowerCase()} with ${rows.length} rows.`, choices: [], actions: [{ op: 'add', type: 'made', list: `${m.key}.${e.key}`, id: '', summary: '', fields_json: JSON.stringify({ [lf.key]: rows }), lines_json: '' }] };
+    }
+  }
   // Test mode: "add A, B and C to clients" adds one record per name to that list (its first text field).
   const many = !file && t.match(/^add\s+(.+?)\s+to\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,30})\.?$/i);
   if (many) {
@@ -501,7 +531,39 @@ async function mockReply(text, records, file, executeTool) {
 const FILE_RULE = `
 - This message has a file. Work out what it is. If it is a list that one of the owner's switched-on modules keeps (look up the module lists), set import_to to that list's source ("<module>.<list>"), propose no records, and in two short lines say what the file is, about how many rows, and "Tap Import and they all go into <module name>. You see them before anything is saved." Then, in one line, offer what would make it easier next time when it helps (for example a column the file is missing, or that the template in the module keeps imports matching). The app takes any file as it is; never ask the owner to convert or reformat it first.
 - If no module keeps that kind of list, set import_to to "" and offer to build one for it (one module), using the file's columns as its fields.
-- Otherwise set import_to to "" and propose at most ${FILE_ACTIONS} records from it in this reply, keeping each record's fields short. If there are more rows, say how many and that you can add the rest when they send it again with where to start.`;
+- Otherwise set import_to to "" and propose at most ${FILE_ACTIONS} records from it in this reply, keeping each record's fields short. If there are more rows, say how many and that you can add the rest when they send it again with where to start.
+- The line with the file says how many rows it has and how many fit here. Use that number whenever you mention its size; never guess or count it yourself. When only the first rows fit, say so in a few words, and when a module keeps that list, Import takes every row (set import_to).
+- In facts, give up to 5 figures or facts from the file worth keeping for later chats (for example a month's gross margin, a store's costs, a balance owed), each short and with its period or date, like "November 2026 gross margin: 37.8%". They are kept in the owner's Memory with the file's name. Leave facts empty for a list of records (products, customers, stock counts) or when nothing is worth keeping.`;
+/* A file message's answer: the same, plus figures from the file kept for later chats (B77). */
+const FILE_SCHEMA = { ...ASSISTANT_SCHEMA, properties: { ...ASSISTANT_SCHEMA.properties, facts: { type: 'array', items: { type: 'string' } } }, required: [...ASSISTANT_SCHEMA.required, 'facts'] };
+
+/* B26: a file message runs in the background like any other. The file is kept in parts beside the chat
+   (W#FPART#, at most 300 KB each) and the job carries only its name and kind. A spreadsheet stays for the
+   rest of its chat, so a follow-up reads it again (B27); a picture or PDF goes once Rodo has read it. */
+const FILE_PART = 300000;
+async function keepFile(id, file) {
+  const fid = `rodo-${store.wsNewId()}`, data = file.kind === 'table' ? file.text : file.data;
+  const parts = Math.max(1, Math.ceil(data.length / FILE_PART));
+  for (let i = 0; i < parts; i++) await store.wsFilePartPut(id, fid, i, data.slice(i * FILE_PART, (i + 1) * FILE_PART));
+  const { text: _t, data: _d, ...meta } = file;
+  return { ...meta, fid, parts };
+}
+async function keptFile(id, ref) {
+  if (!ref?.fid || !Number.isInteger(ref.parts) || ref.parts < 1 || ref.parts > 10) return null;
+  const data = await store.wsFileParts(id, ref.fid, ref.parts);
+  if (!data) return null;
+  const { fid: _f, parts: _p, ...meta } = ref;
+  return ref.kind === 'table' ? { ...meta, text: data } : { ...meta, data };
+}
+const dropFile = (id, ref) => (ref?.fid ? store.wsFilePartsDrop(id, ref.fid, ref.parts).catch(() => {}) : null);
+/* What the chat keeps of a file: a spreadsheet's parts, so follow-ups can read it; of a picture or PDF only its name. */
+const fileNote = ref => (ref.kind === 'table' ? { name: ref.name, kind: 'table', fid: ref.fid, parts: ref.parts, ...(ref.rows != null && { rows: ref.rows }), ...(ref.kept != null && { kept: ref.kept }), ...(ref.cut && { cut: true }) } : { name: ref.name, kind: ref.kind });
+/* Figures the owner shared in files, kept in Memory (B77): Rodo sees the latest in every chat. */
+const FILE_FACTS = /^From the file "/;
+function fileFactsText(memory) {
+  const notes = (memory || []).filter(m => m?.kind === 'note' && !m.ai_private && FILE_FACTS.test(m.text || '')).slice(0, 5);
+  return notes.length ? `\nFigures the owner shared in files earlier (kept in Memory; when you use one, say which file and date it came from):\n${notes.map(m => clip(m.text, 600)).join('\n')}` : '';
+}
 /* The list a file goes into, checked against the owner's switched-on modules: { app, entity, name } or null. */
 function importTarget(raw, records) {
   const [a, e] = String(raw || '').split('.');
@@ -511,13 +573,19 @@ function importTarget(raw, records) {
 }
 
 
-async function rodoReply(pilot, text, file, now, { chat, page, titled = true } = {}) {
+async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fileRef = null } = {}) {
   const data = await loadRodoContext(pilot);
   // A chat is its own conversation: only its messages are history. Older chats stay searchable with the tools, so
   // the tools get every chat (case 02, row 91: "I have no rates recorded" 20 minutes after the owner gave them in
   // another chat; the history was cut to this chat before the tools were made).
   const everyChat = data.history;
   if (chat !== undefined) data.history = data.history.filter(m => m.kind === 'planning' || (m.chat || '') === chat);
+  // B27: the file attached earlier in this chat: a spreadsheet is read again for each follow-up.
+  let earlier = null;
+  if (!file && chat !== undefined) {
+    const ref = [...data.history].reverse().find(m => m.role === 'user' && m.file_ref)?.file_ref;
+    if (ref) earlier = (ref.kind === 'table' && await keptFile(pilot.id, ref).catch(() => null)) || { name: ref.name, kind: ref.kind, gone: true };
+  }
   if (now) { data.localTime = now; data.today = now.slice(0, 10); }
   const attention = await attentionFor(pilot, { context: data });
   const tools = createRodoTools({ ...data, history: everyChat, attention });
@@ -525,12 +593,12 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true } =
   const history = aiHistory(data.history, data.records, data.memory).filter(message => message.kind !== 'planning' && message.kind !== 'welcome').slice(-12);
   while (history.length && history[0].role !== 'user') history.shift();
   const messages = [
-    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\n${madeAddText(data.records)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
+    { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\n${madeAddText(data.records)}${fileFactsText(data.memory)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
-    { role: 'user', content: (page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : '') + turnContent(text, file, now || data.localTime) + (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)') },
+    { role: 'user', content: (page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : '') + turnContent(text, file, now || data.localTime, earlier) + (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)') },
   ];
-  const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: ASSISTANT_SCHEMA, messages,
+  const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: file ? FILE_SCHEMA : ASSISTANT_SCHEMA, messages,
     tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool) });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
@@ -546,10 +614,13 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true } =
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile);
   const importTo = file ? importTarget(out.import_to, data.records) : null;
+  // B77: figures from a file, kept in Memory once the reply is saved; the owner is told.
+  const facts = file ? (Array.isArray(out.facts) ? out.facts : []).map(f => clip(f, 200)).filter(Boolean).slice(0, 5) : [];
   const reply = [
-    { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text },
-    { role: 'assistant', content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
+    { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text, ...(fileRef && { file_ref: fileNote(fileRef) }) },
+    { role: 'assistant', content: facts.length ? `${content}\n\nI’ve kept ${facts.length === 1 ? 'one figure' : `${facts.length} figures`} from this file in Memory, so I can use ${facts.length === 1 ? 'it' : 'them'} in later chats.` : content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
+  reply.facts = facts;
   // The new chat's name: Rodo's own, or the first words of the question when he gave none (test mode, files).
   reply.title = chatTitle(out.title, file ? `${file.name}` : text);
   return reply;
@@ -631,7 +702,7 @@ async function autoAddMade(pilotId, messages, seed) {
   for (const m of messages) {
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
-    const per = {}; let failed = 0, why = '';
+    const per = {}, rows = {}, notes = []; let failed = 0, why = '';
     const actions = [];
     for (const [i, a] of m.actions.entries()) {
       if (a.type !== 'made' || a.op !== 'add' || a.state !== 'new') { actions.push(a); continue; }
@@ -642,10 +713,14 @@ async function autoAddMade(pilotId, messages, seed) {
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
         actions.push({ ...a, state: 'done', result: record, auto: true });
         const name = entity.plural || entity.name || 'the list'; per[name] = (per[name] || 0) + 1;
+        // Rows saved on it, counted from the saved record, so the message never claims more than was kept (B69).
+        const kept = entity.fields.filter(f => f.type === 'lines').reduce((n, f) => n + (Array.isArray(record.values?.[f.key]) ? record.values[f.key].length : 0), 0);
+        if (kept) rows[name] = (rows[name] || 0) + kept;
+        if (a.note) notes.push(a.note);
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
-    const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}.`).join(' ');
-    const summary = [said, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
+    const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}${rows[l] ? ` (${rows[l]} ${rows[l] === 1 ? 'row' : 'rows'})` : ''}.`).join(' ');
+    const summary = [said, ...notes, failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
     out.push({ ...m, actions, content: [summary, m.content].filter(Boolean).join('\n\n'), ...(said && { added: per }) });
   }
   return out;
@@ -675,19 +750,33 @@ async function retireReplacedCards(id, chat) {
     }
   } catch (err) { console.error('retire replaced cards failed', err?.message); }
 }
+/* B23: a failed request leaves its kind in the log (an AI limit, an AI error, an unusable answer or a fault
+   here, with where), never the owner's words or records. */
+function failLine(err) {
+  if (err instanceof LimitError) return { kind: 'limit', code: err.code };
+  const meta = aiErrorMetadata(err), said = String(err?.message || '');
+  if (meta.http_status || meta.error !== 'ai_request_failed') return { kind: 'ai', ...meta };
+  if (/^(The AI |Rodo (returned|did not|could not|reached)|This conversation is too large)/.test(said)) return { kind: 'answer', said: said.slice(0, 120) };
+  return { kind: 'fault', name: err?.name || 'Error', at: String(err?.stack || '').split('\n')[1]?.trim().replace(/^at\s+/, '').slice(0, 160) || '' };
+}
+
 export async function runAssistantJob(id, jobId) {
   const session = await store.getSession(id);
   if (!session || session.deleting) return { ran: false };
   const job = await store.claimAssistantJob(id, jobId);
   if (!job) return { ran: false };
+  const ref = job.request?.file || null;
   try {
     const pilot = await store.getPilot(id);
     if (!pilot) throw new Error('Workspace unavailable');
     const note = job.request.note;
     const chat = job.request.chat;
+    // B26: a file message reads its file from where the request kept it.
+    const file = ref ? await keptFile(id, ref) : null;
+    if (ref && !file) throw new Error('Rodo could not read the attached file.');
     const titled = !chat || Boolean((await store.assistantChats(id)).find(c => c.id === chat)?.title);
-    let messages = await rodoReply(pilot, job.request.text, null, job.request.now, { chat: chat ?? undefined, page: job.request.page, titled });
-    const title = messages.title;
+    let messages = await rodoReply(pilot, job.request.text, file, job.request.now, { chat: chat ?? undefined, page: job.request.page, titled, fileRef: ref });
+    const { title, facts } = messages;
     if (chat) messages = messages.map(m => ({ ...m, chat }));
     if (chat && !titled) await store.titleAssistantChat(id, chat, title);
     if (note) messages = asTeamNote(messages, note);
@@ -695,10 +784,19 @@ export async function runAssistantJob(id, jobId) {
     await store.finishAssistantJob(id, jobId, messages);
     if (!note) await retireReplacedCards(id, chat);
     if (note) await store.updateTeamNote(id, note.id, { status: 'read' });
+    // B77: figures from the file go to the owner's Memory, with the file's name and the day it was shared.
+    if (facts?.length) {
+      const day = new Date(`${(job.request.now || new Date().toISOString()).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      await store.wsCaptureMemory(id, clip(`From the file "${ref.name}" (shared ${day}):\n${facts.map(f => `- ${f}`).join('\n')}`, 4000), `file-${jobId}`).catch(e => console.error('Rodo file facts not kept', e?.message));
+    }
+    if (ref && ref.kind !== 'table') await dropFile(id, ref);
     return { ran: true, status: 'done' };
-  } catch {
+  } catch (err) {
+    console.error('Rodo request failed', JSON.stringify({ job: jobId, ...(ref && { file: ref.kind }), ...failLine(err) }));
+    if (ref) await dropFile(id, ref);
     if (await store.getSession(id)) {
-      await store.failAssistantJob(id, jobId, 'Rodo couldn’t finish this request. Your credit was returned. Please try again.');
+      // B22: a limit says which one and when Rodo can answer again; trying again at once would not help.
+      await store.failAssistantJob(id, jobId, err instanceof LimitError ? limitWords(err, job.request?.now, { credits: job.cost || 1 }) : ref ? 'Rodo couldn’t read this file just now. Your credits were returned. Please try again.' : 'Rodo couldn’t finish this request. Your credit was returned. Please try again.');
       // A teammate's note still reaches the owner when Rodo could not answer it.
       const note = job.request?.note;
       if (note) await store.addAssistantMessage(id, { role: 'user', content: note.display, team_note: { id: note.id, member_id: note.member_id } }).catch(() => {});
@@ -751,12 +849,25 @@ async function enqueueRodo(event) {
 }
 
 /* The owner's turn. The current local time goes here, not in the cached prefix, so reminders get the right day. */
-function turnContent(text, file, now) {
-  const when = now ? `[Owner's local time now: ${now.replace('T', ' ')}, ${new Date(`${now.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}]\n` : '';
-  if (file?.kind === 'table') return `${when}Attached spreadsheet "${file.name}" as CSV${file.cut ? ' (cut short: only the first part fits)' : ''}:\n${file.text}\n\n${text}`;
+/* The owner's clock against UTC ("UTC+04:00"), from the local time their page sent. */
+function utcOffset(now, at = Date.now()) {
+  const local = typeof now === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(now) ? Date.parse(`${now}:00Z`) : NaN;
+  if (!Number.isFinite(local) || Math.abs(local - at) > 15 * 3600e3) return '';
+  const m = Math.round((local - at) / 900e3) * 15, a = Math.abs(m);
+  return `UTC${m < 0 ? '−' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
+/* B13: a spreadsheet's true size, and how much of it fits in this message. */
+const sizeOf = f => (Number.isInteger(f.rows) ? ` with ${f.rows} rows${f.cut && Number.isInteger(f.kept) ? `; only the first ${f.kept} fit here, so you see part of it` : ''}` : f.cut ? ' (cut short: only the first part fits)' : '');
+export function turnContent(text, file, now, earlier = null) {
+  // B107: times in records and history are saved in UTC; Rodo gives them in the owner's own time.
+  const zone = now ? utcOffset(now) : '';
+  const when = now ? `[Owner's local time now: ${now.replace('T', ' ')}, ${new Date(`${now.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}${zone ? ` (${zone}). Times saved in records and history are UTC: say every time in the owner's local time` : ''}]\n` : '';
+  // B27: the spreadsheet from earlier in this chat, so a follow-up can still use it.
+  const before = !earlier ? '' : earlier.text ? `Earlier in this chat the owner attached the spreadsheet "${earlier.name}"${sizeOf(earlier)}. It still applies to this message:\n${earlier.text}\n\n` : `Earlier in this chat the owner attached "${earlier.name}" (${earlier.kind === 'pdf' ? 'a PDF' : 'a picture'}). It is not attached again: answer from what you said about it above, or ask them to attach it again if you need to look at it again.\n\n`;
+  if (file?.kind === 'table') return `${when}Attached spreadsheet "${file.name}" as CSV${sizeOf(file)}:\n${file.text}\n\n${text}`;
   if (file?.kind === 'image') return [{ type: 'image', source: { type: 'base64', media_type: file.mediaType, data: file.data } }, { type: 'text', text: `${when}Attached picture "${file.name}".\n\n${text}` }];
   if (file?.kind === 'pdf') return [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.data } }, { type: 'text', text: `${when}Attached PDF "${file.name}".\n\n${text}` }];
-  return `${when}${text}`;
+  return `${when}${before}${text}`;
 }
 
 /* Chats: "new" starts one (with the page the owner asked from), an id carries on there, nothing = the current one. */
@@ -770,6 +881,8 @@ async function chatFor(id, asked, page) {
   if (typeof asked === 'string' && /^\d{6,20}$/.test(asked) && (await store.assistantChats(id)).some(c => c.id === asked)) { await store.openAssistantChat(id, asked); return asked; }
   return store.currentAssistantChat(id);
 }
+/* The chat a Rodo request went to (B70), for the page; nothing for a request made before chats. */
+const chatOf = job => (job?.request && job.request.chat !== undefined ? { chat: job.request.chat } : {});
 async function chatsView(id) {
   const [chats, legacy] = await Promise.all([store.assistantChats(id), store.chatMessages(id, '', 1)]);
   const list = chats.map(c => ({ id: c.id, title: c.title || 'New chat', at: c.created_at, ...(c.page?.label && { page: c.page.label }) }));
@@ -828,51 +941,38 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     const page = pageOf(req.body?.page);
     if (await limited(req, `assist:${req.pilot.id}`, 20, 600e3)) fail(429, 'That is a lot of messages in a few minutes. Please wait a moment.');
     await ensureCredits(req.pilot.id);
-    if (!file) {
-      const operationId = req.body?.operationId;
-      if (operationId !== undefined && (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId))) fail(400, 'Reload this message before sending it.');
-      let job;
-      const chat = await chatFor(req.pilot.id, req.body?.chat, page);
-      try { job = await store.createAssistantJob(req.pilot.id, { text, now: localNow(req.body?.now), chat, ...(page && { page }), ...(operationId && { operationId }) }, cost); }
-      catch (error) { if (error instanceof store.WorkspaceConflict) fail(409,error.message); throw error; }
-      if (!job) {
-        const active = await store.activeAssistantJob(req.pilot.id);
-        if (active) {
-          if (active.request?.text !== text) fail(409, 'Rodo is still working on your previous request. Wait for its saved reply before sending this message.');
-          return res.status(202).json({job:{id:active.id,status:active.status}});
-        }
-        fail(402, OUT_OF_CREDITS());
-      }
-      if (config.workerFunction && ['queued','running'].includes(job.status)) {
-        if (!job.existing) {
-          try { await enqueueRodo({kind:'rodo-message',sessionId:req.pilot.id,jobId:job.id}); }
-          catch { await store.failAssistantJob(req.pilot.id,job.id,'Rodo could not start this request. Your credit was returned.'); fail(503,'Rodo could not start just now. Your credit was returned. Please try again.'); }
-        }
-        return res.status(202).json({job});
-      }
-      if (job.status === 'queued') await runAssistantJob(req.pilot.id, job.id);
-      const current = await store.getAssistantJob(req.pilot.id, job.id);
-      if (current?.status === 'failed') fail(502,current.error || 'Rodo couldn’t finish this request. Your credit was returned.');
-      if (['queued','running'].includes(current?.status)) return res.status(202).json({job:{id:job.id,status:current.status}});
-      const [credits,messages,chats] = await Promise.all([store.assistantCredits(req.pilot.id),store.chatMessages(req.pilot.id, chat),chatsView(req.pilot.id)]);
-      return res.json({job:{id:job.id,status:current.status},credits:creditView(credits),messages:messages.map(messageView),chat,chats});
-    }
-    if (!(await store.takeAssistantCredit(req.pilot.id, cost))) fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and this month’s Rodo allowance doesn’t have enough left. Your modules keep working. Request a top-up, or send the file after ${nextReset()}.` : OUT_OF_CREDITS());
+    const operationId = req.body?.operationId;
+    if (operationId !== undefined && (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId))) fail(400, 'Reload this message before sending it.');
+    let job;
     const chat = await chatFor(req.pilot.id, req.body?.chat, page);
-    try {
-      const titled = !chat || Boolean((await store.assistantChats(req.pilot.id)).find(c => c.id === chat)?.title);
-      const reply = await rodoReply(req.pilot, text, file, localNow(req.body?.now), { chat, page, titled });
-      for (const message of reply) await store.addAssistantMessage(req.pilot.id, { ...message, chat });
-      await retireReplacedCards(req.pilot.id, chat);
-      if (chat && !titled) await store.titleAssistantChat(req.pilot.id, chat, reply.title);
-    } catch (err) {
-      await store.refundAssistantCredit(req.pilot.id, cost);
-      console.error('Rodo file reply failed', file?.kind || 'file', err?.message);
-      if (err instanceof LimitError) fail(503, err.code === 'paused' ? 'Rodo is paused. Your workspace stays available.' : 'Rodo has reached today’s limit. Try again tomorrow. Your workspace stays available.');
-      fail(502, 'The assistant could not answer just now. Your message was not counted. Please try again.');
+    // B26: a file message is a background job like any other, so it never runs into the API's 29 seconds;
+    // its file is kept beside the chat and the job carries only its name.
+    const fileRef = file ? await keepFile(req.pilot.id, file) : null;
+    try { job = await store.createAssistantJob(req.pilot.id, { text, now: localNow(req.body?.now), chat, ...(page && { page }), ...(operationId && { operationId }), ...(fileRef && { file: fileRef }) }, cost); }
+    catch (error) { if (fileRef) await dropFile(req.pilot.id, fileRef); if (error instanceof store.WorkspaceConflict) fail(409,error.message); throw error; }
+    if (!job || job.existing) { if (fileRef) await dropFile(req.pilot.id, fileRef); }
+    if (!job) {
+      const active = await store.activeAssistantJob(req.pilot.id);
+      if (active) {
+        if (active.request?.text !== text) fail(409, 'Rodo is still working on your previous request. Wait for its saved reply before sending this message.');
+        return res.status(202).json({job:{id:active.id,status:active.status},...chatOf(active)});
+      }
+      fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and this month’s Rodo allowance doesn’t have enough left. Your modules keep working. Request a top-up, or send the file after ${nextReset()}.` : OUT_OF_CREDITS());
     }
-    const [credits, all, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), chatsView(req.pilot.id)]);
-    res.json({ credits: creditView(credits), messages: all.map(messageView), chat, chats });
+    if (config.workerFunction && ['queued','running'].includes(job.status)) {
+      if (!job.existing) {
+        try { await enqueueRodo({kind:'rodo-message',sessionId:req.pilot.id,jobId:job.id}); }
+        catch { await store.failAssistantJob(req.pilot.id,job.id,'Rodo could not start this request. Your credit was returned.'); if (fileRef) await dropFile(req.pilot.id, fileRef); fail(503,'Rodo could not start just now. Your credit was returned. Please try again.'); }
+      }
+      // B70: the page learns at once which chat this went to, so a follow-up never starts another one.
+      return res.status(202).json({job,chat});
+    }
+    if (job.status === 'queued') await runAssistantJob(req.pilot.id, job.id);
+    const current = await store.getAssistantJob(req.pilot.id, job.id);
+    if (current?.status === 'failed') fail(current.error?.startsWith('Rodo has reached') || current.error?.startsWith('Rodo has used') || current.error?.startsWith('Rodo is paused') ? 503 : 502, current.error || 'Rodo couldn’t finish this request. Your credit was returned.');
+    if (['queued','running'].includes(current?.status)) return res.status(202).json({job:{id:job.id,status:current.status},chat});
+    const [credits,messages,chats] = await Promise.all([store.assistantCredits(req.pilot.id),store.chatMessages(req.pilot.id, chat),chatsView(req.pilot.id)]);
+    return res.json({job:{id:job.id,status:current.status},credits:creditView(credits),messages:messages.map(messageView),chat,chats});
   }));
 
   app.get('/api/assistant/jobs/:jobId', needPilot, wrap(async (req, res) => {
@@ -883,17 +983,18 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       await store.failAssistantJob(req.pilot.id, job.id, 'This request timed out. Your credit was returned. Please try again.');
       job = await store.getAssistantJob(req.pilot.id, job.id);
     }
-    const chat = await store.currentAssistantChat(req.pilot.id);
-    // A finished reply also sends the chats, so a new chat shows in the side menu at once (case 02, row 84).
-    const [credits, messages, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), job.status === 'done' ? chatsView(req.pilot.id) : null]);
-    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, ...(job.error && { error: job.error }), credits: creditView(credits), messages: messages.map(messageView), ...(chats && { chat, chats }) });
+    // B70: the reply's own chat and the chat list, so the page stays in the chat it is in.
+    const chat = job.request?.chat ?? await store.currentAssistantChat(req.pilot.id);
+    const [credits, messages, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), chatsView(req.pilot.id)]);
+    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, ...(job.error && { error: job.error }), credits: creditView(credits), messages: messages.map(messageView), chat, chats });
   }));
   app.get('/api/assistant/requests/:operationId', needPilot, wrap(async (req, res) => {
     if (!/^[a-zA-Z0-9_-]{8,100}$/.test(req.params.operationId)) fail(400, 'Choose a valid message request.');
     const job = await store.assistantRequestJob(req.pilot.id, req.params.operationId);
     if (!job) fail(404, 'This message request has not been found in the saved conversation. Its draft can be retried with the same request identifier.');
-    const [credits, messages] = await Promise.all([store.assistantCredits(req.pilot.id), store.currentAssistantChat(req.pilot.id).then(c => store.chatMessages(req.pilot.id, c))]);
-    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, credits: creditView(credits), messages: messages.map(messageView), enabled: await aiEnabled() });
+    const chat = job.request?.chat ?? await store.currentAssistantChat(req.pilot.id);
+    const [credits, messages, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), chatsView(req.pilot.id)]);
+    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, credits: creditView(credits), messages: messages.map(messageView), enabled: await aiEnabled(), chat, chats });
   }));
 
   app.get('/api/assistant/attention', needPilot, wrap(async (req, res) => {

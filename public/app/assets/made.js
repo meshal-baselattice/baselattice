@@ -41,6 +41,8 @@
   const sig = () => JSON.stringify([V?.job?.id, V?.job?.status, (V?.modules || []).map(m => `${m.key}:${m.status}:${m.version}`), (V?.records || []).length]);
   const inChat = () => /^#rodo\b/.test(location.hash);
   const modOf = key => V?.modules.find(x => x.key === key) || null;
+  // B82: a list a teammate's modules link to but their role does not use comes as names only, for choosing; never listed.
+  const listed = ms => ms.filter(m => !m.linked);
   const usable = m => m && (m.status === 'ACTIVE' || PREVIEW.includes(m.status));
   /* Switched on and waiting only for its data choice (start fresh or import): a new, empty module. */
   const startsEmpty = m => m?.status === 'ACTIVE' && m.gate?.length === 1 && m.data?.status === 'needed';
@@ -88,8 +90,12 @@
 
   async function load({ quiet = false } = {}) {
     loading = true;
-    const was = quiet ? sig() : '';
-    try { V = await A.call('/api/ws/made'); err = ''; follow(); } catch (x) { if (!x.quiet) err = x.message; }
+    const was = quiet ? sig() : '', before = V?.job;
+    try {
+      V = await A.call('/api/ws/made'); err = ''; follow();
+      // B43: the module Rodo was making is ready (or could not be made): his message and the chat's name show at once.
+      if (before?.status === 'running' && V?.job?.id === before.id && V.job.status !== 'running') window.BLAssistant?.reloadChat?.();
+    } catch (x) { if (!x.quiet) err = x.message; }
     finally {
       loading = false;
       // In Rodo's chat only the module cards change, never the chat itself, so the owner's typing is not interrupted.
@@ -298,7 +304,13 @@
     if (!A || !summary || building) return;
     building = buildText(summary); buildErr = null; designStart = Date.now(); designAsk = building;
     fillChat(document);
-    try { V = await A.call('/api/ws/made/design', { change: building }); err = ''; follow(); }
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const now = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`, chat = window.BLAssistant?.chat?.();
+    try {
+      V = await A.call('/api/ws/made/design', { change: building, now, ...(typeof chat === 'string' && { chat }) }); err = ''; follow();
+      // Already made (no background worker): Rodo's "Done" is in the chat now.
+      if (V?.job && V.job.status !== 'running') window.BLAssistant?.reloadChat?.();
+    }
     catch (x) { buildErr = { ask: building, why: x.quiet ? '' : x.message }; }
     finally { building = ''; if (inChat()) fillChat(document); else A.draw(); }
   }
@@ -315,11 +327,16 @@
   }
   /* Fills the module cards and the import that Rodo's chat leaves room for. Only a card whose state changed is
      redrawn, so a painting tile keeps moving while the chat checks back. */
+  const SAID = { making: 'Rodo is making it', running: 'Rodo is making it', done: 'Ready in Modules', failed: 'Not made yet', error: 'Not made yet' };
   function fillChat(root = document) {
     if (!A) return;
     if (!V) { if (!loading) load({ quiet: true }); return; }
+    // B43: back in the chat while Rodo is still making a module: carry on checking, so the card moves on when he is done.
+    if (designing()) follow();
     root.querySelectorAll('[data-mf-card]').forEach(slot => {
       const [state, html] = chatCard(slot.dataset.mfCard);
+      const said = slot.previousElementSibling?.matches?.('.s') ? slot.previousElementSibling : null;
+      if (said) { const k = state.split(':')[0], t = SAID[k] || 'Agreed'; if (said.textContent !== t) said.textContent = t; said.dataset.mf = k; }
       if (slot.dataset.state === state && slot.childElementCount === (html ? slot.childElementCount : 0)) return;
       const was = slot.dataset.state || '';
       slot.dataset.state = state; slot.innerHTML = html ? `<div class="mf-tiles mf-chat-tiles">${html}</div>` : '';
@@ -340,7 +357,7 @@
     A = api;
     if (!V) { if (!loading) load(); return ''; }
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
-    const on = newestFirst(V.modules.filter(m => m.status === 'ACTIVE')).map(m => tileOf(m, true)).join('');
+    const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE')).map(m => tileOf(m, true)).join('');
     const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
     const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
@@ -362,7 +379,7 @@
     ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
 
   function overview() {
-    const mods = newestFirst(V.modules), cannot = V.cannot || [];
+    const mods = newestFirst(listed(V.modules)), cannot = V.cannot || [];
     if (!mods.length && !V.steps?.agreed && !designing()) return lockedView();
     const said = mods.length ? [V.intro, summaryLine()].filter(Boolean).join(' ') : 'I’m ready to design your modules from what we agreed in the interview.';
     // Kept minimal (22 Dec 2026): a title and one short line, the cards, one "Tell Rodo" bar, and what
@@ -383,6 +400,18 @@
   /* ---------- #made?d=…: one module, its checks and what it needs ---------- */
   const CHECK_WORD = { schema: 'Module design prepared', smoke: 'Tested with sample records', conflict: 'Fits with your other modules', isolation: 'Kept inside your workspace', permissions: 'Only you can use and change it', cost: 'No extra cost', capabilities: 'Everything it needs is available' };
   const capName = id => V.registry?.capabilities.find(c => c.id === id)?.name || 'Something the platform does not do yet';
+  const andWords = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+  /* B82 (24 Dec 2026): who in the team uses a module. The owner ticks the roles; inside it each role sees only what it
+     may (Sales no cost prices or profit, Store no prices or money). */
+  const ROLE_HINT = { sales: 'No cost prices or profit', store: 'No prices or money', accounts: 'Every figure', member: 'No cost prices or profit' };
+  function accessView(m) {
+    if (!m.access || m.status === 'RETIRED') return '';
+    const words = V.roleWords || { sales: 'Sales', store: 'Store', accounts: 'Accounts', member: 'App teammates' }, on = new Set(m.access.roles);
+    return `<form class="mf-sec mf-access" id="mf-access"><h3>Who in your team uses it</h3>
+      <p class="ws-small">You can always use and change it. A teammate sees only the modules their role is ticked for, and only what their role may see inside them.</p>
+      <div class="mf-roles">${Object.entries(words).map(([k, w]) => `<label class="mf-role"><input type="checkbox" name="role" value="${esc(k)}"${on.has(k) ? ' checked' : ''}><span><b>${esc(w)}</b><small>${esc(ROLE_HINT[k] || '')}</small></span></label>`).join('')}</div>
+      <div class="mf-acts"><button class="ws-btn" type="submit" ${busy ? 'disabled' : ''}>${busy === `access:${m.key}` ? 'Saving…' : 'Save'}</button></div></form>`;
+  }
   /* A new version of a live module: what changes, and the step its level needs (instant, preview, team review). */
   function nextView(m, btn) {
     const n = m.next, lvl = n.level, changes = n.changes || [];
@@ -393,8 +422,10 @@
       : lvl === 'instant' ? { word: 'Ready', tone: 'ok', line: 'Every check passed. You can use it now and go back if needed.', acts: [btn('apply-update', `Use version ${n.version}`, true)] }
       : lvl === 'test' ? { word: 'Preview needed', tone: 'test', line: 'Look at what changes below. Approve it to switch it on; until then the current version keeps working.', acts: [btn('approve-update', `Approve version ${n.version}`, true)] }
       : { word: 'Team review needed', tone: 'warn', line: `It needs something the platform does not do yet: ${esc((n.decision?.reasons || []).join(' '))}`, acts: [btn('request-update', 'Send to the team', true)] };
+    // B99: a change that is not what the card said waits here; the owner sees the difference first.
+    const differs = n.differs ? `<p class="mf-warn" role="note">Not what the card you agreed said: ${esc(n.differs)}. Look at the change before you switch it on, or discard it and ask Rodo again.</p>` : '';
     return `<section class="mf-sec mf-next" aria-label="Version ${n.version} waiting"><div class="mf-card-h"><h3>Version ${n.version}: your change</h3><span class="mf-state ${step.tone}">${esc(step.word)}</span></div>
-      <p class="ws-small">${step.line}</p>${what}
+      <p class="ws-small">${step.line}</p>${differs}${what}
       <div class="mf-acts">${step.acts.join('')}${n.status === 'AWAITING_INTERNAL_REVIEW' ? '' : btn('discard-update', 'Discard this change')}</div></section>`;
   }
   /* ---------- the daily Rodo run of a module (SPEC 10a): the team switches it on, the owner sets it ---------- */
@@ -443,7 +474,9 @@
   }
   function detail(m) {
     const s = state(m), d = m.decision || {}, live = m.status === 'ACTIVE';
-    const checks = (d.checks || []).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(CHECK_WORD[c.id] || c.id)}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
+    // B82: who uses it, as it really is (the owner picks the roles below).
+    const users = (m.access?.roles || []).map(r => V.roleWords?.[r] || r), word = id => (id === 'permissions' && users.length ? `You change it; ${andWords(users)} use it` : CHECK_WORD[id] || id);
+    const checks = (d.checks || []).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(word(c.id))}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
     const essential = (m.spec.needs || []).filter(n => n.essential);
     const costOk = (d.checks || []).find(c => c.id === 'cost')?.ok;
     const features = m.features.filter(f => !(m.run && f.capability === 'ai_recurring')).map(f => `<li class="${f.active ? 'ok' : 'wait'}"><span aria-hidden="true">${f.active ? '✓' : '◌'}</span><div><b>${esc(f.what || capName(f.capability))}</b><small>${f.active ? 'Works now.' : `${esc(f.why)}${f.requested ? ' The team has your request.' : ''}`}</small></div>
@@ -474,6 +507,7 @@
       ${features ? `<section class="mf-sec"><h3>Extra features</h3><p class="ws-small">These are separate. The module works without them.</p><ul class="mf-checks">${features}</ul></section>` : ''}
       ${runPanel(m)}
       ${m.next ? nextView(m, btn) : ''}
+      ${accessView(m)}
       ${live && !m.next ? `<form class="mf-sec mf-change" id="mf-mod-change"><h3>Change or add something</h3><label for="mf-mod-text" class="ws-small">Tell Rodo what to change in ${esc(m.name)}: a new field, a new list, a document, a reminder. The current version keeps working while he prepares it.</label>
         <textarea id="mf-mod-text" rows="2" maxlength="500" placeholder="For example: add a field for the passport expiry date"></textarea>
         <button class="ws-btn" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : 'Ask Rodo to change it'}</button>
@@ -487,14 +521,25 @@
   }
 
   /* ---------- #made?m=…: a module's records ---------- */
-  function input(f, v) {
+  /* A saved value that a later version no longer offers stays on the record and in its box (B98): never "Choose…". */
+  const oldChoice = (options, v) => (v != null && v !== '' && !options.includes(v) ? `<option value="${esc(v)}" selected>${esc(v)} (no longer a choice)</option>` : '');
+  function input(f, v, { fixed = false, only = null } = {}) {
     const id = `mf-f-${esc(f.key)}`, req = f.required ? ' required' : '';
     const help = f.help ? `<small id="${id}-h">${esc(f.help)}</small>` : '';
     const desc = f.help ? ` aria-describedby="${id}-h"` : '';
     let el;
+    // B93/B97: what this person may no longer change is shown, not sent (no name, so Save never sends it).
+    if (fixed) {
+      if (f.type === 'lines') {
+        const cols = f.columns || [], rows = Array.isArray(v) ? v : [];
+        const cell = (c, row) => { const cv = row?.[c.key]; if (c.type === 'ref') { const r = byId(cv); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, cv, null); };
+        el = rows.length ? `<div class="mf-lines mf-lines-fixed"><table><thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td data-label="${esc(c.label)}" data-type="${esc(c.type)}">${esc(cell(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="ws-small">No rows.</p>';
+      } else el = `<input id="${id}" type="text" value="${esc(v == null || v === '' ? '' : f.type === 'ref' ? titleOf(byId(v), findEntity(f.ref)) : show(f, v))}" readonly${desc}>`;
+      return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''} mf-fixed"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
+    }
     if (f.formula || f.book || f.rollup) el = `<input id="${id}" type="text" value="${esc(v == null ? '' : show(f, v))}" readonly placeholder="${f.book || f.rollup ? 'Worked out from the records' : 'Worked out for you'}"${desc}>`;
     else if (f.type === 'longtext') el = `<textarea id="${id}" name="${esc(f.key)}" rows="4"${req}${desc}>${esc(v ?? '')}</textarea>`;
-    else if (f.type === 'select') el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${f.options.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    else if (f.type === 'select') { const opts = only || f.options; el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}>${only ? '' : '<option value="">Choose…</option>'}${opts.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${oldChoice(opts, v)}</select>`; }
     else if (f.type === 'yesno') el = `<label class="mf-switch"><input id="${id}" type="checkbox" role="switch" name="${esc(f.key)}"${v ? ' checked' : ''}${desc}><i aria-hidden="true"></i><span class="mf-sw-y">Yes</span><span class="mf-sw-n">No</span></label>`;
     else if (f.type === 'image') el = `<div class="mf-img">${v ? `<img src="/api/ws/made/image/${esc(v)}" alt="">` : ''}<input id="${id}" type="file" accept="image/*" data-mf-img="${esc(f.key)}"${desc}><input type="hidden" name="${esc(f.key)}" value="${esc(v ?? '')}"></div>`;
     else if (f.type === 'lines') {
@@ -503,7 +548,7 @@
         const cv = row?.[c.key], name = `data-line="${esc(f.key)}" data-row="${i}" data-col="${esc(c.key)}"`;
         if (c.formula) { const t = cv == null ? '' : show(c, cv, null); return `<input type="text" readonly tabindex="-1" data-calc="${esc(c.key)}" value="${esc(t)}" style="min-width:${calcWidth(t)}" aria-label="${esc(c.label)}">`; }
         if (c.type === 'ref') { const t = findEntity(c.ref), [m, e] = c.ref.split('.'); return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === cv ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}</select>`; }
-        if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+        if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}${oldChoice(c.options, cv)}</select>`;
         const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
         return `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
       };
@@ -552,14 +597,34 @@
     const handed = rec.copied ? `<p class="mf-small">Added to ${copied ? `<a class="ws-link" href="#made?m=${esc(rec.copied.to.split('.')[0])}&e=${esc(rec.copied.to.split('.')[1])}&r=${esc(rec.copied.id)}">${esc(copied.plural)}</a>` : 'the other list'}${rec.copied.at ? ` on ${esc(A.date(String(rec.copied.at).slice(0, 10)))}` : ''}.</p>` : '';
     return (links.length ? `<div class="mf-acts mf-contact" role="group" aria-label="Reach ${esc(titleOf(rec, e))}">${links.join('')}</div>${written ? '<p class="mf-small">The message is written for you. Nothing is sent until you tap Send.</p>' : ''}` : '') + handed;
   }
+  /* B93/B97 (24 Dec 2026): a record in a final state (an issued invoice) is locked for teammates: they may change only
+     what the lock leaves open, and move it on to another final state. The number the list gave is theirs to read only. */
+  const stateNow = (e, rec) => { const v = rec?.values?.[e.lock?.field]; return typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''); };
+  const lockedNow = (e, rec) => !!(e.lock && rec && e.lock.values.includes(stateNow(e, rec)));
+  function fixedOf(e, rec) {
+    const out = new Set();
+    if (!teammate() || !rec) return out;
+    const num = e.fields.find(f => f.auto);
+    if (num && (rec.values?.[num.key] ?? '') !== '') out.add(num.key);
+    if (lockedNow(e, rec)) for (const f of e.fields) if (f.key !== e.lock.field && !(e.lock.open || []).includes(f.key) && !f.formula && !f.book && !f.rollup) out.add(f.key);
+    return out;
+  }
+  function lockNote(e, rec) {
+    if (!lockedNow(e, rec)) return '';
+    const lf = e.fields.find(f => f.key === e.lock.field), state = lf?.type === 'yesno' ? `marked ${lf.label}` : stateNow(e, rec);
+    const open = (e.lock.open || []).map(k => e.fields.find(f => f.key === k)?.label).filter(Boolean);
+    return `<p class="mf-lock" role="note">${teammate() ? `This ${esc(e.name.toLowerCase())} is ${esc(state)}, so only the owner can change it now.${open.length ? ` You can still change ${esc(open.join(', '))}.` : ''}` : `This ${esc(e.name.toLowerCase())} is ${esc(state)}: your teammates can no longer change it.`}</p>`;
+  }
   function form(m, e) {
     const rec = editing === 'new' ? null : byId(editing);
     // On a full page the figure that adds the rows up (a total) stays in view beside Save.
     const sumF = openAs(e) === 'page' ? e.fields.find(f => f.formula && /sum\(/.test(f.formula)) : null;
+    const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
     return `<form class="mf-form" id="mf-form"><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
-      ${rec && !rec.locked ? contactRow(rec, e) : ''}
-      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key])).join('')}</div>
+      ${rec && !rec.locked ? contactRow(rec, e) : ''}${lockNote(e, rec)}
+      <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null })).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
+      <p class="mf-short" data-mf-short role="status" hidden></p>
       ${errOnly()}
       <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'save' ? 'Saving…' : 'Save'}</button><button type="button" class="ws-btn ghost" data-mf="cancel">Cancel</button>
         ${rec && !teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
@@ -671,9 +736,10 @@
     const head = `<div class="mf-imp-h"><h3>Import ${esc(plural)}</h3><button type="button" class="ws-link" data-mf-imp="close">${imp.step === 'done' ? 'Close' : 'Cancel'}</button></div>`;
     const bad = imp.error ? `<p class="mf-err" role="alert">${esc(imp.error)}</p>` : '';
     if (imp.step === 'done') {
-      const n = imp.done?.import?.counts?.saved ?? 0;
+      const n = imp.done?.import?.counts?.saved ?? 0, next = nextPart(imp);
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}<p class="mf-imp-said"><b>${n} ${n === 1 ? esc(one) : esc(plural)} imported.</b>${imp.done?.say ? ` ${esc(imp.done.say)}` : ''}</p>${bad}
-        <div class="ws-row">${imp.chat ? `<a class="ws-btn primary" href="#made?m=${esc(m.key)}&e=${esc(e.key)}" data-mf-imp="open">Open ${esc(plural)}</a>` : '<button type="button" class="ws-btn primary" data-mf-imp="close">Done</button>'}<button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
+        ${next ? `<p class="mf-imp-said">${esc(next.said)}</p>` : ''}
+        <div class="ws-row">${next ? `<button type="button" class="ws-btn primary" data-mf-imp="next" ${imp.busy ? 'disabled' : ''}>${esc(next.label)}</button>` : imp.chat ? `<a class="ws-btn primary" href="#made?m=${esc(m.key)}&e=${esc(e.key)}" data-mf-imp="open">Open ${esc(plural)}</a>` : '<button type="button" class="ws-btn primary" data-mf-imp="close">Done</button>'}<button type="button" class="ws-btn ghost" data-mf-imp="undo" ${imp.busy ? 'disabled' : ''}>${imp.busy ? 'Undoing…' : 'Undo this import'}</button></div></section>`;
     }
     if (imp.step === 'preview' && imp.preview) {
       const p = imp.preview, c = p.counts || {}, go = (c.new || 0) + (c.update || 0);
@@ -686,6 +752,7 @@
         <p class="mf-imp-count"><b>${c.rows || 0} row${c.rows === 1 ? '' : 's'}</b> in ${esc(p.file?.name || 'your file')}${parts.length ? `: ${parts.join(' · ')}` : ''}.</p>
         <div class="ws-table-wrap"><table class="ws-table mf-imp-rows"><thead><tr>${cols.map(f => `<th>${esc(f.label)}</th>`).join('')}<th class="mf-imp-m"></th><th></th></tr></thead><tbody>${(p.sample || []).slice(0, 6).map(r => { const cells = cols.map(f => show(f, r.values?.[f.key], r)); return `<tr>${cells.map(c => `<td>${esc(c)}</td>`).join('')}<td class="mf-imp-m">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td>${chip(STATUS_WORD[r.status] || [r.status, ''])}</td></tr>`; }).join('')}</tbody></table></div>
         <details class="mf-imp-more"><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.map(f => `<label><span>${esc(f.label)}${f.required ? ' <small>needed</small>' : ''}</span>${pick(f)}</label>`).join('')}</div></details>
+        ${leftOut(p).length ? `<p class="mf-imp-left">Not kept from your file: ${esc(leftOut(p).join(', '))}. <button type="button" class="ws-link" data-mf-imp="ask">Ask Rodo to add ${leftOut(p).length === 1 ? 'a field for it' : 'fields for them'}</button></p>` : ''}
         ${p.problems?.length ? `<details class="mf-imp-more"><summary>${p.problems.length} row${p.problems.length === 1 ? '' : 's'} with a problem</summary><ul class="mf-imp-prob">${p.problems.slice(0, 30).map(x => `<li>Row ${esc(x.row)}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
         ${p.sameFile ? '<p class="mf-small">This exact file was imported here before. Import it again only if you mean to.</p>' : ''}${bad}
         <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="run" ${!go || imp.busy ? 'disabled' : ''}>${imp.busy ? 'Importing…' : go ? `Import ${go} ${go === 1 ? esc(one) : esc(plural)}` : 'Nothing new to import'}</button></div></section>`;
@@ -704,8 +771,9 @@
       let text = await f.text();
       if (/\.tsv$/i.test(name)) text = text.split(/\r?\n/).map(l => l.split('\t').map(c => /[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(',')).join('\n');
       if (!text.trim()) throw new Error('That file looks empty.');
-      if (text.length > 330000) throw new Error('That file is too large to import at once. Split it into smaller files.');
-      return { name, kind: 'table', text };
+      // A long file comes in parts, each with the heading row, cut between rows (B05).
+      const parts = text.length > 320000 ? csvParts(text) : [text];
+      return { name, kind: 'table', text: parts[0], parts: parts.slice(1), total: parts.length };
     }
     if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read here. Save it as .xlsx or CSV and choose that.');
     return window.BLAssistant.readAttachment(f, { pdf: true });
@@ -715,14 +783,50 @@
     it.busy = true; it.error = ''; drawImp();
     try {
       const f = src instanceof Blob ? await importSource(src) : src;
-      const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.name, kind: 'table', text: f.text })
-        : await A.call('/api/ws/data/convert', { app: it.app, entity: it.entity, name: f.name, kind: f.kind, data: f.data, mediaType: f.mediaType || '' });
+      const saved = f.kind === 'table' ? await A.call('/api/ws/data/files', { name: f.parts && f.total > 1 ? f.name.replace(/(\.\w+)?$/, ` (part ${f.total - f.parts.length} of ${f.total})$1`) : f.name, kind: 'table', text: f.text })
+        : await A.call('/api/ws/data/convert', { app: it.app, entity: it.entity, name: f.name, kind: f.kind, data: f.data, mediaType: f.mediaType || '', ...(f.from && { from: f.from }) });
       it.fileId = saved.file.id; it.said = saved.say || '';
+      // What is left of a long file: an Excel file by its next row, a CSV file by its next part.
+      it.src = f.kind === 'xlsx' ? f : f.kind === 'table' && f.parts?.length ? f : null;
+      it.part = saved.part || (f.kind === 'table' && f.total > 1 ? { n: f.total - f.parts.length, of: f.total } : null);
+      if (f.kind === 'table' && f.total > 1 && !it.said) it.said = `Your file is long, so it comes in ${f.total} parts. This is part ${it.part.n}; after you import it, you can bring in the next one.`;
       const p = await A.call('/api/ws/data/preview', { app: it.app, entity: it.entity, file: it.fileId });
       if (p.say && !p.counts) it.error = p.say; else { it.preview = p; it.step = 'preview'; }
     } catch (x) { if (!x.quiet) it.error = x.message || 'That file could not be read.'; }
     it.busy = false; if (imp === it) drawImp();
   }
+  /* The next part of a long file, if any: what the button says and what to send. */
+  function nextPart(it) {
+    const p = it?.part, f = it?.src;
+    if (!p || !f) return null;
+    if (f.kind === 'xlsx' && p.to < p.total) { const to = Math.min(p.total, p.to + 5000); return { said: `${(p.total - p.to).toLocaleString('en-GB')} more rows in ${f.name}.`, label: `Import rows ${(p.to + 1).toLocaleString('en-GB')} to ${to.toLocaleString('en-GB')}`, src: { ...f, from: p.to } }; }
+    if (f.kind === 'table' && f.parts?.length) return { said: `${f.parts.length} more ${f.parts.length === 1 ? 'part' : 'parts'} of ${f.name}.`, label: `Import part ${p.n + 1} of ${p.of}`, src: { ...f, text: f.parts[0], parts: f.parts.slice(1) } };
+    return null;
+  }
+  function importNext() {
+    const it = imp, next = nextPart(it);
+    if (!next) return;
+    it.step = 'pick'; it.preview = null; it.done = null; it.error = '';
+    importRead(next.src);
+  }
+  /* A long CSV in parts of at most 320,000 characters, each starting with the heading row; a cell with a line break
+     inside quotes is never cut. */
+  function csvParts(text, max = 320000) {
+    const ends = [];
+    let q = false;
+    for (let i = 0; i < text.length; i++) { const c = text[i]; if (c === '"') q = !q; else if (c === '\n' && !q) ends.push(i); }
+    if (ends.at(-1) !== text.length - 1) ends.push(text.length);
+    const head = text.slice(0, ends[0]), parts = [];
+    let start = ends[0] + 1, last = start;
+    for (const e of ends.slice(1)) {
+      if (e - start + head.length + 1 > max && last > start) { parts.push(`${head}\n${text.slice(start, last)}`); start = last; }
+      last = e + 1;
+    }
+    if (last > start) parts.push(`${head}\n${text.slice(start, last)}`);
+    return parts.length ? parts : [text];
+  }
+  /* Columns of the file that fill no field: the owner sees them before importing (B04). */
+  const leftOut = p => { const used = new Set(Object.values(p?.mapping || {})); return (p?.header || []).map((h, i) => [String(h || '').trim(), i]).filter(([h, i]) => h && !used.has(i)).map(([h]) => h).slice(0, 20); };
   async function importRemap(mapping) {
     const it = imp; if (!it?.fileId) return;
     it.busy = true; drawImp();
@@ -774,7 +878,11 @@
     root.querySelectorAll('[data-mf-imp]').forEach(b => b.addEventListener('click', () => {
       const what = b.dataset.mfImp;
       if (what === 'close' || what === 'open') { imp = null; if (what === 'close') drawImp(); }
-      else if (what === 'run') importRun(); else if (what === 'undo') importUndo();
+      else if (what === 'run') importRun(); else if (what === 'undo') importUndo(); else if (what === 'next') importNext();
+      else if (what === 'ask') {
+        const p = imp?.preview, e = modOf(imp?.app)?.spec.entities.find(x => x.key === imp?.entity);
+        if (p && e) window.BLAssistant?.ask(`Add fields to ${e.plural} for these columns of my file ${p.file?.name || ''}: ${leftOut(p).join(', ')}. Keep what is there.`);
+      }
     }));
     root.querySelector('#mf-imp-file')?.addEventListener('change', ev => { const f = ev.target.files?.[0]; if (f) importRead(f); });
     root.querySelectorAll('[data-mf-map]').forEach(sel => sel.addEventListener('change', () => {
@@ -830,7 +938,7 @@
     const out = [], have = f => [...new Set(all.map(r => r.values?.[f.key]).filter(v => v != null && v !== ''))];
     if (all.some(r => r.books?.length)) out.push({ key: '_avail', label: 'Availability', options: [['yes', 'Available'], ['no', 'Not available']], test: (r, v) => (availOf(r) > 0) === (v === 'yes') });
     for (const f of e.fields) {
-      if (f.book || f.formula || f.rollup || f.auto) continue;
+      if (f.book || f.rollup || f.formula || f.auto) continue;
       const vals = have(f);
       if (f.type === 'select') { const opts = (f.options || []).filter(o => vals.includes(o)); if (opts.length > 1) out.push({ key: f.key, label: f.label, options: opts.map(o => [o, o]), test: (r, v) => r.values?.[f.key] === v }); }
       else if (f.type === 'yesno') { if (all.some(r => r.values?.[f.key]) && all.some(r => !r.values?.[f.key])) out.push({ key: f.key, label: f.label, options: [['yes', 'Yes'], ['no', 'No']], test: (r, v) => !!r.values?.[f.key] === (v === 'yes') }); }
@@ -964,7 +1072,7 @@
   function page(api) {
     A = api;
     if (!V) { if (!loading && !err) load(); return err ? `<p class="mf-err">${esc(err)}</p>` : '<p class="ws-muted">Opening…</p>'; }
-    const p = query(), sum = modOf(p.get('m')), m = usable(sum) ? sum.spec : null;
+    const p = query(), sum = modOf(p.get('m')), m = usable(sum) && !sum.linked ? sum.spec : null;
     if (teammate() && !m) return `<div class="mf">${launcher(api) || '<p class="ws-muted">No modules yet. The owner asks Rodo to make them.</p>'}</div>`;
     // From the interview's "Build my modules": Rodo starts designing straight away, once.
     if (!m && p.get('design') === '1' && !V.modules.length && !designing() && !jobFailed() && !autoDesigned) {
@@ -1156,6 +1264,11 @@
     });
     const qEl = main.querySelector('#mf-q');
     qEl?.addEventListener('input', () => { q = qEl.value; pageAt = {}; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
+    main.querySelector('#mf-access')?.addEventListener('submit', ev => {
+      ev.preventDefault();
+      const roles = [...ev.currentTarget.querySelectorAll('input[name=role]:checked')].map(x => x.value);
+      post(key(), 'access', { roles }).then(() => { if (!err) A.toast(roles.length ? 'Saved. Those roles use it now.' : 'Saved. Only you use it now.'); });
+    });
     main.querySelector('#mf-mod-change')?.addEventListener('submit', ev => {
       ev.preventDefault();
       const text = main.querySelector('#mf-mod-text').value.trim(), m = modOf(key());
@@ -1260,10 +1373,15 @@
       ev.preventDefault();
       const { m, en } = formOf() || {};
       if (!en) return;
-      const { values } = formValues(formEl, en);
+      const all = formValues(formEl, en).values;
       const rec = editing === 'new' ? null : byId(editing);
+      // A saved record sends only what the person changed, so a value nobody touched is never emptied (B98).
+      const values = rec ? changedOnly(en, all, rec.values || {}) : all;
       act('save', async () => {
-        const out = rec ? await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision }) : await A.call('/api/ws/made/r', { app: m.key, entity: en.key, values });
+        const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, ...extra }));
+        let out;
+        // B92: taking stock below zero is asked first; the server says what is short.
+        try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
         upsert(out.record); if (out.copy) upsert(out.copy);
         dirtyFor = null;
         if (openAs(en) === 'page') {
@@ -1463,6 +1581,18 @@
   /* The first box to fill: a required one still empty, else the first one. */
   const focusFirst = root => { const all = [...root.querySelectorAll('#mf-form input:not([type=hidden]):not([readonly]):not([type=file]), #mf-form select, #mf-form textarea')]; (all.find(x => x.required && !x.value) || all[0])?.focus({ preventScroll: true }); };
 
+  /* What differs from the saved record. Rows and documents go whole whenever they differ; an empty box equals a value
+     that was never set. */
+  function changedOnly(en, values, saved) {
+    const same = (f, a, b) => {
+      if (f.type === 'yesno') return !!a === !!b;
+      if (f.type === 'lines') { const strip = rows => (Array.isArray(rows) ? rows : []).map(r => Object.fromEntries((f.columns || []).filter(c => !c.formula && r?.[c.key] != null && r[c.key] !== '').map(c => [c.key, r[c.key]]))).filter(r => Object.keys(r).length); return JSON.stringify(strip(a)) === JSON.stringify(strip(b)); }
+      if (f.type === 'file') return (a?.id || null) === (b?.id || null);
+      const blank = x => x == null || x === '';
+      return blank(a) ? blank(b) : String(a) === String(b);
+    };
+    return Object.fromEntries(Object.entries(values).filter(([k, v]) => { const f = en.fields.find(x => x.key === k); return f && !same(f, v, saved[k]); }));
+  }
   /* The form as values to send, and for each lines field the table rows those values came from (empty rows are
      left out). Worked-out columns are never sent: the server works them out. */
   function formValues(formEl, en) {
@@ -1492,7 +1622,8 @@
      shopping list. */
   function figures(formEl, m, en) {
     const lines = en.fields.filter(f => f.type === 'lines');
-    const calc = en.fields.some(f => f.fill_from || f.formula || f.rollup) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.formula));
+    const moves = (m.rules || []).some(r => r.entity === en.key);
+    const calc = moves || en.fields.some(f => f.fill_from || f.fill_by || f.formula || f.rollup) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula));
     const isNew = editing === 'new';
     if (!calc && !isNew) return;
     let timer = null, seq = 0;
@@ -1527,9 +1658,17 @@
     };
     const run = async (fresh = false) => {
       const n = ++seq, { values, trs } = formValues(formEl, en);
-      let out;
-      try { out = (await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(fresh && { fresh: true }), ...(!isNew && editing && { id: editing }) }))?.values || {}; } catch { return; }
+      let out, short = [];
+      try { const res = await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(editing && editing !== 'new' && { id: editing }), ...(fresh && { fresh: true }) }); out = res?.values || {}; short = res?.short || []; } catch { return; }
       if (n !== seq || !formEl.isConnected) return;
+      // B92: what this would take below zero, said before Save.
+      const slot = formEl.querySelector('[data-mf-short]');
+      if (slot) {
+        const q = x => Number(x).toLocaleString('en-GB');
+        const said = short.slice(0, 3).map(x => `${x.item_name} has ${q(x.available)}${x.place_name ? ` at ${x.place_name}` : ''}, so this leaves ${q(x.after)}`).join('; ');
+        slot.hidden = !short.length;
+        slot.textContent = !short.length ? '' : short.some(x => x.mode === 'block') ? `Not enough stock to save this: ${said}.` : `Not enough stock: ${said}. You’ll be asked before it saves.`;
+      }
       if (fresh) {
         // Only into a table the owner has not started on.
         for (const f of lines.filter(x => x.rows_from && Array.isArray(out[x.key]) && out[x.key].length)) {

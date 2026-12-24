@@ -134,8 +134,22 @@ test('a failed lookup keeps an answer without suggestions, and says so', async (
     if (!n++) return use('not_a_lookup', {});
     return answer('Cooking days are in the Cooking module.');
   } });
-  assert.match(out.message, /^Cooking days are in the Cooking module\./); assert.match(out.message, /couldn’t check everything/);
+  // B67: it says what could not be read, not a vague "couldn't check everything".
+  assert.match(out.message, /^Cooking days are in the Cooking module\./); assert.match(out.message, /I couldn’t read all of part of your workspace, so this may leave something out\./);
+  assert.doesNotMatch(out.message, /couldn’t check everything/);
   assert.deepEqual(out.actions, []);
+});
+
+test('a lookup too long to read says which and why, and Rodo is told to read it in smaller pages (B67)', async () => {
+  const t = tools(); let n = 0, told = '';
+  const big = async (name, input) => (name === 'get_sales_summary' ? { rows: 'x'.repeat(30000) } : t.execute(name, input));
+  const out = await runToolConversation({ tools: t.definitions, executeTool: big, messages: [], request: async ({ messages }) => {
+    if (!n++) return use('get_sales_summary', {});
+    told = messages.at(-1).content[0].content;
+    return answer('Sales are steady.');
+  } });
+  assert.match(told, /too long to read in one go: ask again with a smaller limit/);
+  assert.match(out.message, /I couldn’t read all of your sales figures: it was too long to read in one go, so this may leave something out\./);
 });
 
 test('a lookup that fails tells Rodo why, and a successful retry lets the answer through', async () => {
