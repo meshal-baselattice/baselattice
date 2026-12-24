@@ -560,7 +560,8 @@
     else if (f.type === 'ref') { const t = findEntity(f.ref), [m, e] = f.ref.split('.'); el = `<select id="${id}" name="${esc(f.key)}"${req}${desc}><option value="">Choose…</option>${records(m, e).map(r => `<option value="${esc(r.id)}"${r.id === v ? ' selected' : ''}>${esc(titleOf(r, t))}</option>`).join('')}${t ? `<option value="${NEW_REF}">+ New ${esc(t.name.toLowerCase())}…</option>` : ''}</select>`; }
     else { const type = { number: 'number', money: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' }[f.type] || 'text'; el = `<input id="${id}" name="${esc(f.key)}" type="${type}"${f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : ''} value="${esc(v ?? '')}"${req}${desc}>`; }
     if (f.type === 'date' && !f.formula && !f.fill_from) el = `<span class="mf-date"${v ? '' : ' data-empty'} data-ph="Choose a day">${el}</span>`;
-    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}</label>${el}${help}</div>`;
+    const need = f.required && !(f.formula || f.book || f.rollup) && f.type !== 'yesno' ? ' <small class="mf-req">needed</small>' : '';
+    return `<div class="mf-field${f.type === 'lines' ? ' mf-field-lines' : ''}${f.formula || f.book || f.rollup ? ' mf-figure' : ''}"><label for="${id}">${esc(f.label)}${need}</label>${el}${help}</div>`;
   }
   /* A book's account on its item (SPEC 5b): the figures by place and the latest movements, as the server works them out. */
   function bookView(b) {
@@ -620,7 +621,7 @@
     // On a full page the figure that adds the rows up (a total) stays in view beside Save.
     const sumF = openAs(e) === 'page' ? e.fields.find(f => f.formula && /sum\(/.test(f.formula)) : null;
     const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
-    return `<form class="mf-form" id="mf-form"><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
+    return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
       ${rec && !rec.locked ? contactRow(rec, e) : ''}${lockNote(e, rec)}
       <div class="mf-fields">${e.fields.filter(f => !f.book || (rec && !rec.books?.length)).map(f => input(f, rec?.values?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null })).join('')}</div>
       ${(rec?.books || []).map(bookView).join('')}
@@ -993,7 +994,10 @@
       // One fluid row of glass tiles: the period counts, then the module's own tiles, no label twice.
       const all = e.period ? records(m.key, e.key).map(r => status(r, e)?.[0] || '') : [];
       const pairs = [...(e.period ? [e.period.active, e.period.soon, e.period.ended].map(w => [w, all.filter(s => s.startsWith(w)).length.toLocaleString('en-GB')]) : []), ...tilesView(m, e)];
-      const seen = new Set(), list = pairs.filter(([l]) => { const k = String(l).trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      // "Active" and "Active contracts" with the same count are one tile: the record's own name doesn't make a new label.
+      const names = [...new Set([e.plural, e.name, e.singular].filter(Boolean).flatMap(x => { const w = String(x).toLowerCase(); return [w, w.split(/\s+/).pop()]; }))].sort((a, b) => b.length - a.length);
+      const bare = l => names.reduce((k, w) => k.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), ''), String(l).trim().toLowerCase()).replace(/\s+/g, ' ').trim();
+      const seen = new Set(), list = pairs.filter(([l, v]) => { const k = String(l).trim().toLowerCase(), b = `${bare(l)}|${v}`; if (seen.has(k) || seen.has(b)) return false; seen.add(k); seen.add(b); return true; });
       // A tile shows whole amounts: AED 3,500, not AED 3,500.00 (the record keeps the fils).
       return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(String(v).replace(/(\d)\.00\b/g, '$1'))}</strong></div>`).join('')}</div>` : '';
     })();
@@ -1018,7 +1022,7 @@
     // Import stays open while the data setup waits for a file, also after an import was undone.
     const canImport = !preview && (A.owner?.() ?? true) && (canAdd || ['needed', 'importing'].includes(sum?.data?.status ?? 'needed'));
     // One "⋯" menu for everything but search and Add (23 Dec 2026: "make it simple").
-    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
+    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     return `<div class="mf">${banner}${tabs}${lean ? '' : `<div class="mf-head">${e.intro ? `<p class="ws-lede">${esc(e.intro)}</p>` : '<span></span>'}${records(m.key, e.key).length ? '' : more(false)}</div>${counts}`}
@@ -1114,6 +1118,8 @@
     if (designing()) follow();
     if (main.querySelector('.mf-talk[aria-busy]')) { tickLoader(); if (!ticker) ticker = setInterval(tickLoader, 250); }
     const key = () => query().get('d');
+    // An earlier version, from the module's own page too (case 02, row 72): the change before it comes back.
+    on('[data-mf-back]', e => { const k = e.currentTarget.dataset.mfBack, v = modOf(k)?.previous?.version; post(k, 'rollback').then(() => { if (!err) A.toast(`Back to version ${v}.`); }); });
     on('[data-mf-act]', e => { const what = e.currentTarget.dataset.mfAct; confirmRetire = ''; post(key(), what).then(() => { if (!err && what === 'retire') location.hash = '#made'; }); });
     on('[data-mf-feature]', e => post(key(), 'request', { capability: e.currentTarget.dataset.mfFeature }));
     const runForm = main.querySelector('#mf-run');
@@ -1373,6 +1379,20 @@
       ev.preventDefault();
       const { m, en } = formOf() || {};
       if (!en) return;
+      // The app's own words for an empty needed box (row 65), not the browser's bubble.
+      formEl.querySelectorAll('.mf-need').forEach(x => x.remove());
+      const empty = [...formEl.querySelectorAll('[required]')].filter(x => !String(x.value || '').trim());
+      if (empty.length) {
+        empty.forEach(x => {
+          const f = en.fields.find(y => y.key === x.name), label = (f?.label || 'this').toLowerCase();
+          const word = x.tagName === 'SELECT' ? `Pick ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}.` : f?.type === 'date' ? `Choose a day for ${label}.` : `Fill in ${label}.`;
+          x.setAttribute('aria-invalid', 'true');
+          x.closest('.mf-field')?.insertAdjacentHTML('beforeend', `<small class="mf-need" role="alert">${esc(word)}</small>`);
+          x.addEventListener('input', () => { x.removeAttribute('aria-invalid'); x.closest('.mf-field')?.querySelector('.mf-need')?.remove(); }, { once: true });
+        });
+        empty[0].focus();
+        return;
+      }
       const all = formValues(formEl, en).values;
       const rec = editing === 'new' ? null : byId(editing);
       // A saved record sends only what the person changed, so a value nobody touched is never emptied (B98).

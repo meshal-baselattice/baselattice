@@ -8,7 +8,7 @@
   const today = () => iso(new Date());
   const addDays = (s, n) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
   const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / 864e5);
-  const fmtDate = v => { if (!v) return ''; const d = new Date(`${v}T12:00:00`); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d); };
+  const fmtDate = v => { if (!v) return ''; const d = new Date(`${v}T12:00:00`); return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(d); };
   const initials = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   /* A person the plan added for a role is stored with the role as the name ("Project manager").
      Show the role once and ask for a real name, instead of repeating the role. */
@@ -314,7 +314,7 @@
     if (profile && slug) try { if (profile.logo) localStorage.setItem(`bl-ws-logo:${slug}`, JSON.stringify({ src: profile.logo, name: profile.companyName || '' })); else localStorage.removeItem(`bl-ws-logo:${slug}`); } catch {}
   }
   function brandMark(p) {
-    return p?.logo ? `<img class="ws-logo" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
+    return p?.logo ? `<img class="ws-logo ws-logo-img" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
   }
   function shell() {
     const p = S.profile;
@@ -326,7 +326,7 @@
       </aside>
       <div class="ws-body">
         <header class="ws-top">
-          <a class="ws-top-brand" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
           ${staff() ? `<a href="#account" class="ws-account" aria-label="My account">${icon(iconOf('settings'), 20)}</a>` : ''}
@@ -1136,7 +1136,7 @@
       e.preventDefault(); if (busy) return;
       const body = readProfile(e.target);
       busy = true; const b = e.target.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Saving…';
-      try { S.profile = (await call('/api/ws/profile', body)).profile; setMoney(); ctx.toast('Saved.'); shell(); draw(); }
+      try { S.profile = (await call('/api/ws/profile', body)).profile; setMoney(); shell(); draw(); const row = root.querySelector('#ws-profile .ws-row'); if (row) row.insertAdjacentHTML('beforeend', '<span class="ws-saved" role="status">Saved.</span>'); else ctx.toast('Saved.'); }
       catch (err) { if (!err.quiet) ctx.toast(err.message); } finally { busy = false; if (b.isConnected) { b.disabled = false; b.textContent = 'Save changes'; } }
     });
     main.querySelector('#ws-import').addEventListener('submit', async e => {
@@ -1707,7 +1707,7 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
       try {
         const url = await shrinkImage(f);
         form.querySelector('[name=logo]').value = url;
-        form.querySelector('.ws-logo-prev').innerHTML = `<img class="ws-logo" src="${url}" alt="">`;
+        form.querySelector('.ws-logo-prev').innerHTML = `<img class="ws-logo ws-logo-img" src="${url}" alt="">`;
         form.querySelector('[data-logo-clear]').hidden = false;
       } catch (e) { ctx.toast(e.message); }
       file.value = '';
