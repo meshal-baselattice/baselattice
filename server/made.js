@@ -1375,8 +1375,9 @@ const tell = async (pilotId, notice) => { try { const { notifyOwner } = await im
 const chatOfJob = job => (typeof job?.chat === 'string' ? { chatId: job.chat } : {});
 /* B120 (24 Dec 2026, Time House recheck): a module removed and then made again keeps both records under one key, and
    the removed one is older, so it came first: the next change made a third module, and the owner's buttons acted on
-   the removed one. The one not removed is the module. */
-const moduleRec = (records, key) => { const all = modulesOf(records).filter(r => r.key === key); return all.find(r => r.status !== 'RETIRED') || all[0] || null; };
+   the removed one. The one not removed is the module. B121 (25 Dec 2026, QC): "start fresh", imports, the list
+   download, help and daily runs had the same lookup, so Add on a module made again never opened its form. */
+export const moduleRec = (records, key) => { const all = modulesOf(records).filter(r => r.key === key); return all.find(r => r.status !== 'RETIRED') || all[0] || null; };
 /* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
 const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
 /* A save's reply: for a teammate, the record (and a copy into a list they use) as their role may see it. */
@@ -1537,7 +1538,7 @@ export async function copyOver(pilotId, records, entity, record) {
   const v = record.values?.[c.when.field];
   if (!(c.when.value === 'yes' ? v === true : v === c.when.value)) return { record };
   const [app, ent] = c.to.split('.');
-  const named = modulesOf(records).find(r => r.key === app)?.spec?.entities?.find(e => e.key === ent);
+  const named = moduleRec(records, app)?.spec?.entities?.find(e => e.key === ent);
   const where = named?.plural || 'the other list';
   const target = entityOf(liveSpecs(records), app, ent);
   if (!target) return { record, note: `Not added to ${where}: that module is not on.` };

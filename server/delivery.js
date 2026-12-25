@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
-import { recordValues, deriveValues, gateOf, canUse, MAX_LINES } from './made.js';
+import { recordValues, deriveValues, gateOf, canUse, moduleRec, MAX_LINES } from './made.js';
 import { mailEnabled, sendOwnerNotice, notifyAdminOfIncident } from './mail.js';
 import { config } from './config.js';
 import { xlsxToCsv } from './sheets.js';
@@ -685,7 +685,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   /* How a module's existing data comes in (ROD-024/038). */
   app.post('/api/ws/data/setup/:key', needPilot, wrap(async (req, res) => {
     const records = await store.wsList(req.pilot.id);
-    const rec = records.find(r => r.type === 'made_module' && r.key === keyOf(req.params.key) && !r.deleting);
+    const rec = moduleRec(records, keyOf(req.params.key)); // the module in use, not a removed copy (B121)
     // A teammate reaches only the modules their role uses (B82).
     if (!rec || (req.staff && !canUse(rec, req.staff.role))) fail(404, 'That module was not found.');
     const mode = req.body?.mode;
@@ -817,7 +817,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     const diff = imp.totals.filter(t => Math.abs(t.source - t.imported) > 0.005);
     if (diff.length && req.body?.acceptDifferences !== true) fail(409, `Some totals differ from your file (${diff.map(t => t.label).join(', ')}). Check the rows that were not imported, or accept the difference.`);
     await store.wsUpdate(req.pilot.id, 'data_import', imp.id, { status: 'accepted', accepted_at: now(), ...(diff.length && { differences: diff }) }, imp.revision);
-    const mod = records.find(r => r.type === 'made_module' && r.key === imp.app && !r.deleting);
+    const mod = moduleRec(records, imp.app);
     if (mod && mod.data?.status === 'importing') await store.wsUpdate(req.pilot.id, 'made_module', mod.id, { data: { ...mod.data, status: 'done', importId: imp.id, at: now() } }, mod.revision);
     res.json({ ok: true });
   }));
@@ -842,7 +842,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
       await store.wsUpdate(req.pilot.id, 'made', u.id, { values: u.before }, cur.revision).then(() => restored++).catch(() => manual.push({ id: u.id, why: 'Could not be restored.' }));
     }
     await store.wsUpdate(req.pilot.id, 'data_import', imp.id, { status: 'reversed', reversed_at: now(), manual: manual.slice(0, 200) }, imp.revision);
-    const mod = records.find(r => r.type === 'made_module' && r.key === imp.app && !r.deleting);
+    const mod = moduleRec(records, imp.app);
     if (mod?.data?.importId === imp.id) await store.wsUpdate(req.pilot.id, 'made_module', mod.id, { data: { ...mod.data, status: 'importing', importId: null } }, mod.revision).catch(() => {});
     res.json({ removed, restored, manual });
   }));
@@ -858,10 +858,11 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
   app.get('/api/ws/data/export/:app/:entity', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
-    const mod = records.find(r => r.type === 'made_module' && r.key === keyOf(req.params.app) && !r.deleting);
+    const mod = moduleRec(records, keyOf(req.params.app));
     const e = mod?.spec.entities.find(x => x.key === keyOf(req.params.entity));
     if (!e) fail(404, 'That list was not found.');
-    const titleOf = new Map(records.filter(r => r.type === 'made').map(r => { const en = records.find(m => m.type === 'made_module' && m.key === r.app)?.spec.entities.find(x => x.key === r.entity); return [r.id, en ? r.values?.[en.title] : r.id]; }));
+    const specs = new Map(), specOf = app => { if (!specs.has(app)) specs.set(app, moduleRec(records, app)?.spec); return specs.get(app); };
+    const titleOf = new Map(records.filter(r => r.type === 'made').map(r => { const en = specOf(r.app)?.entities.find(x => x.key === r.entity); return [r.id, en ? r.values?.[en.title] : r.id]; }));
     const rows = records.filter(r => r.type === 'made' && r.app === mod.key && r.entity === e.key && !r.sandbox && !r.deleting);
     const csv = toCsv([e.fields.map(f => f.label), ...rows.map(r => e.fields.map(f => { const v = r.values?.[f.key]; return f.type === 'ref' ? titleOf.get(v) ?? '' : f.type === 'yesno' ? (v ? 'Yes' : 'No') : v ?? ''; }))]);
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${keyOf(e.plural || e.name)}-${now().slice(0, 10)}.csv"` });

@@ -326,6 +326,19 @@ test('B120: a module made again after being removed is the one found, never the 
   assert.equal((await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'shop').length, 2);
 });
 
+test('B121: Add on a module made again starts the module in use fresh, not the removed copy', async () => {
+  const { p, id } = await workspace();
+  const live = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'buying');
+  await store.wsUpdate(id, 'made_module', live.id, { data: { status: 'needed' } }, live.revision);
+  await store.wsCreate(id, { id: '0000removed', type: 'made_module', key: 'buying', version: 1, spec: live.spec, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', data: { status: 'needed' }, history: [] });
+  // Until its data is set up, the module's form cannot open.
+  assert.equal((await p('/api/ws/made/compute', { app: 'buying', entity: 'purchase', values: {}, fresh: true })).status, 404);
+  ok(await p('/api/ws/data/setup/buying', { mode: 'fresh' }));
+  const both = (await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'buying');
+  assert.deepEqual(both.map(r => [r.status, r.data?.status]), [['RETIRED', 'needed'], ['ACTIVE', 'fresh']]);
+  ok(await p('/api/ws/made/compute', { app: 'buying', entity: 'purchase', values: {}, fresh: true }));
+});
+
 test('B117: Done names a module made again once, and a list named like its module once', async () => {
   const { p, id } = await workspace();
   await store.wsCreate(id, { id: '0000shopping', type: 'made_module', key: 'shopping', version: 1, spec: { key: 'shopping', name: 'Shopping', entities: [] }, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', history: [] });

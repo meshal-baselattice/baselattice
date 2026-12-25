@@ -32,6 +32,9 @@ const requestOf = (records, rec) => records.find(r => r.type === 'change_request
 export const runGranted = (records, rec) => ['accepted', 'live'].includes(requestOf(records, rec)?.status);
 
 const modulesOf = records => records.filter(r => r.type === 'made_module' && !r.deleting);
+// The module in use, not a copy removed before it was made again, and one per key (B120, B121; made.js moduleRec).
+const moduleOf = (records, key) => { const all = modulesOf(records).filter(r => r.key === key); return all.find(r => r.status !== 'RETIRED') || all[0] || null; };
+const inUse = records => [...new Set(modulesOf(records).map(r => r.key))].map(key => moduleOf(records, key));
 // made.js imports this file and has a top-level await: a static import back would be a cycle that
 // deadlocks once bundled (esbuild), so made.js is loaded only when a run needs it.
 const made = () => import('./made.js');
@@ -169,7 +172,7 @@ export function worstUsd(chars, web) {
 }
 
 /* ---------- one run ---------- */
-const reread = async (pilotId, key) => modulesOf(await store.wsList(pilotId)).find(r => r.key === key) || null;
+const reread = async (pilotId, key) => moduleOf(await store.wsList(pilotId), key);
 async function finish(pilotId, key, jobId, entry) {
   for (let i = 0; i < 3; i++) {
     const rec = await reread(pilotId, key);
@@ -185,7 +188,7 @@ async function finish(pilotId, key, jobId, entry) {
 /* Claims the module's run (one at a time). Returns the job id, or null when it cannot run now. */
 export async function claimRun(pilotId, key, by) {
   const records = await store.wsList(pilotId);
-  const rec = modulesOf(records).find(r => r.key === key);
+  const rec = moduleOf(records, key);
   if (!rec || await gated(rec, records) || !runNeeded(rec.spec) || !runGranted(records, rec)) return null;
   if (runningJob(rec.run?.job)) return null;
   const job = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, status: 'running', by, started_at: new Date().toISOString() };
@@ -196,7 +199,7 @@ export async function claimRun(pilotId, key, by) {
 
 export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   const [records, profile, pilot] = await Promise.all([store.wsList(pilotId), store.wsProfile(pilotId), store.getPilot(pilotId)]);
-  const rec = modulesOf(records).find(r => r.key === key);
+  const rec = moduleOf(records, key);
   if (!rec || rec.run?.job?.id !== jobId) return { skipped: 'not claimed' };
   const s = settingsOf(rec), local = localNow(zoneOf(rec, profile));
   const entity = rec.spec.entities.find(e => e.key === s.entity);
@@ -264,7 +267,7 @@ export async function runDueModules(pilotId) {
   // Imported here, not at the top: reports.js reads made.js, which reads this file.
   const reports = await import('./reports.js').then(m => m.sendDueReports(pilotId)).catch(e => { console.error('sent reports failed', e?.message); return { sent: 0, scheduled: 1 }; });
   const [records, profile] = await Promise.all([store.wsList(pilotId), store.wsProfile(pilotId)]);
-  const mods = modulesOf(records).filter(r => settingsOf(r).on && runNeeded(r.spec));
+  const mods = inUse(records).filter(r => settingsOf(r).on && runNeeded(r.spec));
   if (!mods.length) { if (!reports.scheduled) await store.setMadeRunIndex(pilotId, false); return { ran: 0, reports: reports.sent }; }
   let ran = 0;
   for (const rec of mods) {
@@ -288,12 +291,12 @@ export function installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, vie
   app.post('/api/ws/made/m/:key/run', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
     const records = await store.wsList(req.pilot.id);
-    const rec = modulesOf(records).find(r => r.key === keyOf(req.params.key));
+    const rec = moduleOf(records, keyOf(req.params.key));
     if (!rec || !runNeeded(rec.spec)) fail(404, 'This module has no daily run.');
     const run = { ...(rec.run || {}), ...cleanSettings(rec, req.body, runGranted(records, rec)) };
     try { await store.wsUpdate(req.pilot.id, 'made_module', rec.id, { run }, rec.revision); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This module changed in another window. Reload to see the latest.'); throw err; }
-    const anyOn = modulesOf(await store.wsList(req.pilot.id)).some(r => settingsOf(r).on && runNeeded(r.spec));
+    const anyOn = inUse(await store.wsList(req.pilot.id)).some(r => settingsOf(r).on && runNeeded(r.spec));
     await store.setMadeRunIndex(req.pilot.id, anyOn);
     res.json(await view(req.pilot.id));
   }));
@@ -304,7 +307,7 @@ export function installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, vie
     if (await limited(req, `made-run:${req.pilot.id}`, 10, 864e5)) fail(429, 'That is a lot of runs today. Try again tomorrow.');
     const key = keyOf(req.params.key);
     const records = await store.wsList(req.pilot.id);
-    const rec = modulesOf(records).find(r => r.key === key);
+    const rec = moduleOf(records, key);
     if (!rec || !runNeeded(rec.spec)) fail(404, 'This module has no daily run.');
     if (!runGranted(records, rec)) fail(409, 'The team switches this on first. Ask the team from this page.');
     if (await gated(rec, records)) fail(409, 'Switch the module on and set up its data first.');

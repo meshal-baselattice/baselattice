@@ -15,6 +15,7 @@
 import * as store from './store.js';
 import { notifyChangeRequest, crRef } from './journey.js';
 import { fail } from './pilot.js';
+import { moduleRec } from './made.js';
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const block = (v, n) => String(v ?? '').replace(/\r/g, '').trim().slice(0, n);
@@ -27,7 +28,7 @@ const pageOf = p => p && typeof p === 'object' ? { route: clip(p.route, 60), lab
 
 async function moduleOf(pilotId, key) {
   if (!key) return null;
-  const m = (await store.wsList(pilotId)).find(r => r.type === 'made_module' && r.key === key && !r.deleting);
+  const m = moduleRec(await store.wsList(pilotId), key); // the module in use, not a removed copy (B121)
   return m ? { key: m.key, name: m.spec?.name || m.key, version: m.version || 1 } : null;
 }
 
