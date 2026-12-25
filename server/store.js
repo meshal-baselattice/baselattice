@@ -1031,3 +1031,32 @@ export async function putIncident(id, inc) {
 export const listIncidents = async (limit = 200) => (await kv.query('INCIDENT', { desc: true, limit })).map(strip);
 export async function updateIncident(key, set) { await kv.update('INCIDENT', key, { set: { ...set, updated_at: now() } }, [{ exists: true }]); return strip(await kv.get('INCIDENT', key, { consistent: true })); }
 export const getIncident = async key => { const it = await kv.get('INCIDENT', key, { consistent: true }); return it && strip(it); };
+
+/* ---------- connectors (SPEC 5h): Meta keys and customer messages, never in the workspace's records ----------
+   The keys (X#KEY#<kind>) are read by the server only. Customer messages (X#MSG#) stay out of GET /api/ws, which
+   teammates read too. CONNECTOR routes Meta's webhook (an account id) to its workspace. */
+export async function connectorSecret(id, kind) { const it = await kv.get(`S#${id}`, `X#KEY#${kind}`, { consistent: true }); return it && strip(it); }
+export const putConnectorSecret = (id, kind, data) => tenantTransact(id, [{ pk: `S#${id}`, sk: `X#KEY#${kind}`, set: { ...data, updated_at: now() } }]);
+export const dropConnectorSecret = (id, kind) => kv.del(`S#${id}`, `X#KEY#${kind}`);
+export const indexConnectorAccount = (kind, account, id) => kv.put({ pk: 'CONNECTOR', sk: `${kind}#${account}`, session_id: id, at: now() });
+export const dropConnectorAccount = (kind, account) => kv.del('CONNECTOR', `${kind}#${account}`);
+export const pilotForConnectorAccount = async (kind, account) => (await kv.get('CONNECTOR', `${kind}#${account}`, { consistent: true }))?.session_id || null;
+/* A sign-in started on the web (Instagram): its one-time state, for 15 minutes. */
+export const putConnectorState = (state, data) => kv.put({ pk: 'CONNECTOR_STATE', sk: state, ...data, expires: Date.now() + 15 * 60e3, ttl: ttlIn(15 * 60) });
+export async function takeConnectorState(state) {
+  const it = await kv.get('CONNECTOR_STATE', String(state), { consistent: true });
+  if (!it) return null;
+  await kv.del('CONNECTOR_STATE', String(state));
+  return it.expires > Date.now() ? strip(it) : null;
+}
+/* A customer message, once per Meta message id (Meta sends again when it is unsure). Null when seen before. */
+export async function addConnectorMessage(id, metaId, data) {
+  try { await kv.put({ pk: `S#${id}`, sk: `X#SEEN#${sha256(String(metaId)).slice(0, 32)}`, at: now(), ttl: ttlIn(7 * 86400) }, { ifNotExists: true }); }
+  catch (err) { if (err instanceof ConditionFailed) return null; throw err; }
+  const key = `X#MSG#${seq()}`;
+  await tenantTransact(id, [{ pk: `S#${id}`, sk: key, set: { ...data, key: key.slice(6), at: now() } }]);
+  return { ...data, key: key.slice(6) };
+}
+export async function connectorMessage(id, key) { const it = await kv.get(`S#${id}`, `X#MSG#${key}`, { consistent: true }); return it && strip(it); }
+export const updateConnectorMessage = (id, key, set) => kv.update(`S#${id}`, `X#MSG#${key}`, { set }, [{ exists: true }]);
+export async function connectorMessages(id, limit = 50) { return (await kv.query(`S#${id}`, { begins: 'X#MSG#', desc: true, limit, consistent: true })).map(strip); }

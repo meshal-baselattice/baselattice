@@ -30,7 +30,7 @@
 .cn-connect { display: flex; gap: 8px; flex-wrap: wrap; }
 .cn-connect label { flex: 1 1 200px; }
 .cn-connect input, .cn-field select, .cn-field input, .cn-hours input { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--t-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
-.cn-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cn-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .cn-step { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel); color: var(--ink); text-decoration: none; font-size: var(--t-sm); font-weight: 500; min-height: 44px; box-sizing: border-box; }
 .cn-step.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .cn-num { width: 24px; height: 24px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); color: var(--ink); font-size: var(--t-xs); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -74,3 +74,36 @@
 .cn-preview .cn-label { margin: 0; }
 .cn-bubble { margin: 0; align-self: flex-end; max-width: 88%; background: var(--good-soft); color: var(--ink); border-radius: 14px; padding: 9px 12px; font-size: var(--t-ui); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The side menu itself is in ws-shell.css. */
+
+/* Connect by themselves (25 Dec 2026): the guide, the connected account, Try a message and Messages. */
+.cn-guide { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.cn-choices { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.cn-choices legend { font-size: var(--t-body); font-weight: 600; color: var(--ink); margin-bottom: 8px; padding: 0; }
+.cn-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); cursor: pointer; min-height: 44px; box-sizing: border-box; }
+.cn-choice.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.cn-choice input { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; margin: 2px 0 0; accent-color: var(--ink); }
+.cn-choice span { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-sm); color: var(--ink); }
+.cn-choice small { color: var(--mute); font-size: var(--t-xs); }
+.cn-guide-box { background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.cn-guide-box h4 { margin: 0; font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+.cn-guide-box p { margin: 0; font-size: var(--t-sm); color: var(--ink); line-height: 1.5; }
+.cn-howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-sm); color: var(--ink); line-height: 1.5; }
+.cn-howto a { color: var(--ink); text-decoration: underline; }
+.cn-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--ink); min-height: 40px; cursor: pointer; }
+.cn-check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.cn-linked { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cn-linked p { margin: 0; }
+.cn-try { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line2); padding-top: 12px; margin-top: 4px; }
+.cn-try-row { display: flex; gap: 8px; }
+.cn-try-row input { flex: 1; min-width: 0; box-sizing: border-box; font: inherit; font-size: var(--t-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
+.cn-msgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.cn-msg { border: 1px solid var(--line2); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.cn-msg-top { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--ink); }
+.cn-msg-when { margin-left: auto; color: var(--mute); font-size: var(--t-xs); }
+.cn-bubble.in, .cn-bubble.out { margin: 0; padding: 8px 12px; border-radius: 14px; font-size: var(--t-sm); line-height: 1.45; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-bubble.in { background: var(--panel2); color: var(--ink); align-self: flex-start; }
+.cn-bubble.out { background: var(--good-soft); color: var(--ink); align-self: flex-end; display: flex; flex-direction: column; gap: 2px; }
+.cn-bubble.out small { color: var(--mute); font-size: var(--t-xs); align-self: flex-end; }
+.cn-msg-rodo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: var(--t-sm); color: var(--mute); }
+.cn-msg-rodo p { margin: 0; line-height: 1.45; }
+.cn-draft { display: flex; flex-direction: column; gap: 6px; }
