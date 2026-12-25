@@ -169,6 +169,10 @@
     return String(v);
   }
   /* period and due: the status words come from the design. */
+  // SPEC 5f (B165): a due date is also done while a choice holds a value that finishes the record (Paid, Cancelled).
+  const doneWhen = d => (d?.done_when?.field && Array.isArray(d.done_when.values) && d.done_when.values.length ? d.done_when : null);
+  const orWords = vs => (vs.length > 1 ? `${vs.slice(0, -1).join(', ')} or ${vs[vs.length - 1]}` : vs.join(''));
+  const dueDone = (d, v) => !!(d.done && v[d.done]) || !!(doneWhen(d) && d.done_when.values.includes(String(v[d.done_when.field] ?? '')));
   function status(rec, e) {
     const v = rec.values || {}, t = today();
     // An end date alone is enough: a vehicle's insurance has an expiry but often no start typed in (case 02, row 103).
@@ -178,7 +182,7 @@
       const left = days(t, v[e.period.end]);
       return left <= e.period.soon_days ? [`${e.period.soon} · ${left === 0 ? 'today' : `${left} day${left === 1 ? '' : 's'}`}`, 'warn'] : [e.period.active, 'ok'];
     }
-    if (e.due && v[e.due.field] && !(e.due.done && v[e.due.done]) && v[e.due.field] < t) return [`${e.due.label} · ${days(v[e.due.field], t)}d`, 'bad'];
+    if (e.due && v[e.due.field] && !dueDone(e.due, v) && v[e.due.field] < t) return [`${e.due.label} · ${days(v[e.due.field], t)}d`, 'bad'];
     return null;
   }
   const chip = s => s ? `<span class="ws-chip ${s[1]}">${esc(s[0])}</span>` : '';
@@ -522,7 +526,7 @@
       <a class="ws-btn ${m.status === 'ACTIVE' ? 'primary' : ''} mf-wide" href="${esc(s.href)}">${esc(s.action)}</a></article>`;
   }
   const shape = m => m.spec.entities.map(e => `<div class="mf-ent"><b>${esc(e.plural)}</b><ul>${e.fields.map(f => `<li>${esc(f.label)}</li>`).join('')}</ul>
-    ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
+    ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}${doneWhen(e.due) ? ` unless ${esc(orWords(e.due.done_when.values))}` : ''}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
 
   function overview() {
     const mods = newestFirst(listed(V.modules)), cannot = V.cannot || [];

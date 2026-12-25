@@ -16,7 +16,7 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
 import { crRef, notifyChangeRequest } from './journey.js';
-import { withRollups, linkCurrency, roleLens, canUse } from './made.js';
+import { withRollups, linkCurrency, roleLens, canUse, isOverdue } from './made.js';
 import { withBooks } from './books.js';
 import { notifyOwner, toCsv } from './delivery.js';
 
@@ -44,7 +44,7 @@ const ASK_SCHEMA = { type: 'object', properties: {
 }, required: ['reply', 'status', 'report', 'missing'], additionalProperties: false };
 
 const liveModules = records => records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE').map(r => r.spec);
-export const describeData = specs => specs.map(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.map(f => `${f.key} [${f.type}${f.options?.length ? `: ${f.options.join('/')}` : ''}${f.ref ? ` → ${f.ref}` : ''}${f.type === 'lines' && f.columns?.length ? `; rows: ${f.columns.map(c => `${f.key}.${c.key} [${c.type}]`).join(', ')}` : ''}] "${f.label}"`).join(', ')}${e.due ? `; overdue when ${e.due.field} is past${e.due.done ? ` and ${e.due.done} is no` : ''}` : ''}`).join('\n')).join('\n') || '(no modules are switched on yet)';
+export const describeData = specs => specs.map(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.map(f => `${f.key} [${f.type}${f.options?.length ? `: ${f.options.join('/')}` : ''}${f.ref ? ` → ${f.ref}` : ''}${f.type === 'lines' && f.columns?.length ? `; rows: ${f.columns.map(c => `${f.key}.${c.key} [${c.type}]`).join(', ')}` : ''}] "${f.label}"`).join(', ')}${e.due ? `; overdue when ${e.due.field} is past${e.due.done ? ` and ${e.due.done} is no` : ''}${e.due.done_when ? ` and ${e.due.done_when.field} is not ${e.due.done_when.values.join('/')}` : ''}` : ''}`).join('\n')).join('\n') || '(no modules are switched on yet)';
 
 const SYSTEM = specs => `You are Rodo, helping a small-business owner get a report from their own records. You may only use the data below. Before building, make sure you know: what the report is for, what to count or add up, any filters, the period, and the format (table or bar chart). Ask ONE short question at a time (status "ask") only about what is unclear; never ask more than three questions in all. When clear, set status "ready" and write the report definition:
 - source: module_key.entity_key from the list. rows: a lines field of it to count and add up its rows (sales by product from the items of every invoice), else "". measures: count (field ""), or sum / avg / min / max of a money or number field (a row column is lines_key.column_key). group_by: a field key to break it down by (choice, yes/no, link, date = by month, or text), or "". date_field: the date field the period applies to, or "". range: one of ${RANGES.join(', ')} (weeks run Monday to Sunday); with custom give from and to (YYYY-MM-DD), else leave them "". filters: field, op (${FILTER_OPS.join(', ')}) and value (a choice option, yes or no, the name of a linked record, a number, a date YYYY-MM-DD or a number of days). overdue_only: true to keep only overdue records (only for lists that have an overdue rule).
@@ -259,7 +259,7 @@ export function runReport(spec, records, specs, at = new Date(), { tz = null, cu
     : recs.map(r => ({ id: r.id, values: r.values || {} }));
   for (const c of spec.filters || []) items = items.filter(it => holds(c, fieldOf(c.field), it.values, titleOf, today));
   if (spec.date_field && from) items = items.filter(it => { const v = String(it.values[spec.date_field] ?? '').slice(0, 10); return v && v >= from && v <= to; });
-  if (spec.overdue_only && entity.due) items = items.filter(it => { const v = it.values[entity.due.field]; return v && String(v).slice(0, 10) < today && !(entity.due.done && it.values[entity.due.done] === true); });
+  if (spec.overdue_only && entity.due) items = items.filter(it => isOverdue(entity.due, it.values, today));
   // Each money value in its own currency: the field's code, else the record's currency choice, else the workspace's.
   const rowCurrency = entity.fields.find(f => f.type === 'select' && f.options?.length && f.options.every(o => CODE.test(o)));
   const money = spec.measures.map(m => m.kind !== 'count' && fieldOf(m.field)?.type === 'money');

@@ -338,6 +338,13 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   the same list already has is refused (409, "INV-0001 is already used by another invoice. Leave Invoice number
   empty to get the next one."). Once a record has its number, a teammate cannot change it; the owner can.
   Renderers show a saved record's number to a teammate as text, not a box.
+- **A due date and when it is done (`due`; `done_when` 25 Dec 2026).** `due` on a list is `{ field, done, label,
+  done_when }`: once the date `field` has passed, a record shows `label` (Overdue) with the days late, unless it is
+  done. It is done when its yes/no `done` field is ticked, or, with `done_when: { field: "<its select field>",
+  values: ["<the choices that finish it>"] }`, while that choice holds one of `values` (an invoice Paid or Cancelled,
+  a renewal Renewed). Rodo picks `done_when` when a state field says a record is finished, so a paid invoice is never
+  Overdue. The server works it out the same way for reports that show only overdue records and for Rodo's look-ups.
+  A renderer that does not know `done_when` keeps flagging every past date, as before, so nothing breaks.
 
 ## 5g. Steps and alerts on a list (24 Dec 2026, made modules)
 
