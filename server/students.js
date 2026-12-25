@@ -14,7 +14,8 @@
    learner (mode 'course'). They get one email with their link at once, choose a password and watch
    the course videos, with a test after each one (students-quizzes.js), and do the course's assignments,
    real work marked by Rodo (students-assignments.js). Learners invited from 24 Dec 2026 first have a
-   chat with Rodo about their work (students-interview.js); video 1 opens after it. No dates, internship letter,
+   chat with Rodo about their work (students-interview.js); video 1 opens after it. Every day they can tell
+   Rodo the tasks they got at work, and he helps with each one (Today at work, students-workday.js). No dates, internship letter,
    terms, tasks, log, suggestions, Ask Rodo, clock or stipend: those routes refuse them (COURSE_ONLY).
 
    Storage (one table, see store.js):
@@ -36,6 +37,8 @@
      ST#<id> / QUIZ#<video id>         a course learner's tests on a video (students-quizzes.js)
      ST#<id> / WORK#<assignment id>    a course learner's assignment, every version and its marks (students-assignments.js)
      ST#<id> / INTERVIEW               a course learner's first chat with Rodo and its summary for the team (students-interview.js)
+     ST#<id> / ATWORK#<yyyy-mm-dd>     a course learner's day at work told to Rodo: the chat, the tasks and the team's summary (students-workday.js)
+     ST#<id> / PLAN                    a course learner's plan: their work tasks across the days, and the team's plan and notes for Rodo (students-coach.js)
      ST#<id> / BIZ#<invite code>       a test business the student made (name, link, when)
      ST#<id> / PAY#<payment id>        a stipend payment and its receipt (cancelled, never deleted)
    Deleting a student (deleteStudent) removes all of these; AI cost records (CALLS#<month>) stay. */
@@ -55,6 +58,7 @@ import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docL
 import { hasQuiz, quizGates, quizRows, quizBrief, openQuiz, takeQuiz, remarkQuiz } from './students-quizzes.js';
 import { assignmentsFor, workRows, workList, openWork, sendWork, remarkWork } from './students-assignments.js';
 import { interviewPending, openInterview, interviewTurn, finishInterview, summarizeInterview } from './students-interview.js';
+import { workdayBrief, openWorkday, openPastDay, workdayTurn, finishWorkday, summarizeWorkday, saveWorkdaySettings, sendDueWorkdayReminders, zoneOf, zoneName, validZone } from './students-workday.js';
 
 const kv = store.studentsKV;
 export const STUDENT_COOKIE = 'bl_student';
@@ -73,7 +77,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = d => DATE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 
 /* Dates and times in a time zone: the student's own (tzOf), or the programme's (UAE) by default. */
-export const tzOf = s => PAY_COUNTRIES[s?.pay?.country]?.tz || DEFAULT_STUDENT_TZ;
+// A course learner's own zone comes from their browser (students-workday.js); everyone else's from their pay country.
+export const tzOf = s => zoneOf(s);
 const parts = (d = new Date(), tz = TIME_ZONE) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(d).map(p => [p.type, p.value]));
 export const localDate = (d = new Date(), tz) => { const p = parts(d, tz); return `${p.year}-${p.month}-${p.day}`; };
 export const localTime = (d = new Date(), tz) => { const p = parts(d, tz); return `${p.hour}:${p.minute}`; };
@@ -243,7 +248,7 @@ async function inviteCourse(req, { email, name, track }) {
 }
 /* When the welcome email goes: 9:55 on the first day, in the student's own time. */
 export const inviteDueAt = s => s.join_date ? localMs(s.join_date, INVITE_SEND_AT, tzOf(s)) : 0;
-export const zoneLabel = s => `${PAY_COUNTRIES[s?.pay?.country]?.name || 'India'} time`;
+export const zoneLabel = s => `${isCourse(s) && validZone(s.time_zone) ? zoneName(s.time_zone) : PAY_COUNTRIES[s?.pay?.country]?.name || 'India'} time`;
 /* Create the single-use link, and email it now (send) or keep it for the 9:55 email. */
 export async function newInviteLink(req, student, { send = true } = {}) {
   const token = store.randomToken(24), expires = Math.max(Date.now(), inviteDueAt(student)) + INVITE_DAYS * 864e5;
@@ -267,7 +272,8 @@ export async function newInviteLink(req, student, { send = true } = {}) {
    due. invite_claim stops two runs sending the same email. */
 export async function sendDueStudentMail(now = Date.now()) {
   let sent = 0;
-  for (const s of await listStudents()) {
+  const students = await listStudents();
+  for (const s of students) {
     if (s.status !== 'invited' || !s.invite_pending?.link || inviteDueAt(s) > now) continue;
     try { await kv.update('STUDENT', s.id, { set: { invite_claim: 1 } }, [{ attr: 'invite_claim', missingOrLte: 0 }]); }
     catch (e) { if (e instanceof ConditionFailed) continue; throw e; }
@@ -275,7 +281,10 @@ export async function sendDueStudentMail(now = Date.now()) {
     await updateStudent(s.id, { delivery: { sent: r.sent === true, ...(r.reason && { reason: String(r.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
     sent++;
   }
-  return { sent };
+  // and, for the free course, the evening reminder to tell Rodo about the day at work (students-workday.js).
+  const portal = config.studentsUrl || (config.publicUrl ? `${config.publicUrl.replace(/\/$/, '')}/students` : '');
+  const { sent: reminders } = await sendDueWorkdayReminders({ students, send: sendStudentMessage, portal, now });
+  return { sent, reminders };
 }
 /* Delete a student and everything stored for them. First the row gets a new session epoch and
    loses its invite link, so open portal sessions and unused invite links stop working at once even
@@ -997,14 +1006,14 @@ const courseNotes = s => [...(s.interview_first ? [COURSE.chatNote] : []), ...CO
    read them. */
 async function courseOverview(s) {
   const tz = tzOf(s), date = localDate(new Date(), tz);
-  const [progress, media, rows, works, interview] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id), workRows(s.id), openInterview(s)]);
+  const [progress, media, rows, works, interview, workday] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id), workRows(s.id), openInterview(s), workdayBrief(s)]);
   const gates = Object.fromEntries(Object.values(rows).filter(r => r.passed_at).map(r => [r.video, { done_at: r.passed_at }]));
   const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length, work = workList(s, works, rows);
   return {
     mode: 'course', student: publicStudent(s), track: TRACKS[s.track], tracks: { [s.track]: { key: s.track, label: TRACKS[s.track].label, name: TRACKS[s.track].name } },
     course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: courseNotes(s),
       assignments: work.length, assignments_done: work.filter(w => w.done_at).length, work: { pass: COURSE.work.pass, total: COURSE.work.total, tries_per_day: COURSE.work.triesPerDay } },
-    work, interview,
+    work, interview, workday,
     rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: false },
     programme: { day: 0, total_days: 0, week: 0, started: true, ended: false, open: false, off: null, all: [], dates: {} },
     today: { date }, days: [], openers: { standup: '', eod: '' }, tasks: [], logs: [], suggestions: [], suggest: SUGGESTIONS, terms: [],
@@ -1243,6 +1252,14 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/interview', needStudent, send(async req => ({ interview: await interviewTurn(req.student, req.body?.message, { updateStudent }) })));
   app.post('/api/student/interview/finish', needStudent, send(async req => ({ interview: await finishInterview(req.student, { updateStudent }) })));
   app.post('/api/student/interview/summary', needStudent, send(async req => { await summarizeInterview(await getStudent(req.student.id)); return { ok: true }; }));
+  // Today at work (students-workday.js): each day the learner tells Rodo the tasks they got at work and
+  // he helps with each one; the team reads it. When a day is done the portal asks for the summary.
+  app.get('/api/student/workday', needStudent, send(async req => openWorkday(req.student, Date.now(), { viewing: !!req.viewing })));
+  app.get('/api/student/workday/:date', needStudent, send(async req => ({ day: await openPastDay(req.student, req.params.date) })));
+  app.post('/api/student/workday', needStudent, send(async req => workdayTurn(req.student, req.body?.message, { updateStudent })));
+  app.post('/api/student/workday/finish', needStudent, send(async req => ({ workday: await finishWorkday(req.student, { updateStudent }) })));
+  app.post('/api/student/workday/summary', needStudent, send(async req => { await summarizeWorkday(await getStudent(req.student.id), String(req.body?.date || ''), { updateStudent }); return { ok: true }; }));
+  app.post('/api/student/workday/settings', needStudent, send(async req => ({ settings: await saveWorkdaySettings(req.student, req.body || {}, { updateStudent }) })));
 
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
     const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];

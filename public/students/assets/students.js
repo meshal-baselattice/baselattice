@@ -8,14 +8,15 @@
      history     attendance: clock times, hours, standups and notes
      profile     joining and end dates, daily hours, sign out
    The free course (D.mode 'course', 24 Dec 2026): only Course (the onboarding page: the course's
-   videos, with a test after each one), Assignments (work: real work marked by Rodo), Reading and Profile.
+   videos, with a test after each one), Today at work (workday: each day, the tasks from work told to Rodo,
+   who helps with each one), Assignments (work: real work marked by Rodo), Reading and Profile.
    Learners invited from 24 Dec 2026 start with a chat with Rodo on the Course page; video 1 opens after it.
    Server: /api/student/* in server/students.js. */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = s => esc(s).replace(/\n/g, '<br>');
-  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null, workOpen = null;
+  let D = null, TZ = 'Asia/Dubai', weekShown = null, busy = new Set(), readingOpen = null, askChat = null, workOpen = null, WD = null, wdAt = 0, wdShown = null, wdLoading = false;
 
   if (document.documentElement.dataset.doc) return; // students-doc.js draws the document
   const touch = matchMedia('(pointer: coarse)').matches; // on a phone Enter adds a line; tap Send
@@ -207,15 +208,17 @@
     suggestions: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
     history: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
     work: '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6v15h12V6h-2"/><path d="M9 11h6M9 15h4"/>',
+    workday: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => course() ? [['onboarding', 'Course'], ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => course() ? [['onboarding', 'Course'], ...(D.workday?.open ? [['workday', 'Today at work']] : []), ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : course() ? 'onboarding' : 'today'; };
 
   function nav() {
     const t = D.today, vids = D.videos.filter(vDone).length;
     const extra = {
       today: (!t.standup?.submitted_at && t.clock_in) || (!t.eod?.submitted_at && minsUntil(D.rhythm.eodDue) <= 60 && t.clock_in) ? '<i class="dot"></i>' : '',
+      workday: D.workday?.open && ((D.workday.working_day && !D.workday.answers) || planWaits()) ? '<i class="dot"></i>' : '',
       onboarding: `<span class="count">${vids}/${D.videos.length}</span>`, work: (D.work || []).length ? `<span class="count">${D.work.filter(w => w.done_at).length}/${D.work.length}</span>` : '', reading: (D.readings || []).some(r => r.own) ? `<span class="count">${D.readings.filter(r => r.own).length}</span>` : '', log: `<span class="count">${D.logs.length}</span>`, suggestions: `<span class="count">${(D.suggestions || []).length}</span>`,
     };
     $('nav').innerHTML = PAGES().map(([k, l]) => `<a href="#${k}" class="${page() === k ? 'on' : ''}">${icon(k === 'log' ? 'log' : k)}<span>${esc(l)}</span>${extra[k] || ''}</a>`).join('');
@@ -230,7 +233,22 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; await sendZone(); planFirst(); render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+  /* The team's plan waits for the learner: the portal opens on Today at work, where Rodo goes through it
+     with them (once a visit; Today at work, students-coach.js). */
+  function planFirst() {
+    if (!course() || D.viewing || !D.workday?.open || D.workday.plan?.review !== 'pending' || location.hash) return;
+    try { if (sessionStorage.getItem('bl-plan-first')) return; sessionStorage.setItem('bl-plan-first', '1'); } catch { /* private mode: open it anyway */ }
+    history.replaceState(null, '', '#workday');
+  }
+  /* A course learner's days follow their own clock: their browser's time zone is sent once (Today at work). */
+  async function sendZone() {
+    if (!course() || D.viewing || !D.workday || D.workday.zone_set) return;
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* an old browser */ }
+    if (!tz) return;
+    try { await api('/api/student/workday/settings', { time_zone: tz }); D = await api('/api/student/me'); TZ = D.time_zone; } catch { /* India time until the next visit */ }
+  }
   function viewBar() {
     document.body.classList.toggle('viewing', !!D?.viewing);
     if (!D?.viewing || $('view-bar')) return;
@@ -354,7 +372,7 @@
   addEventListener('hashchange', () => setTimeout(report, 300));
   // While a video plays, tell the team every 20 seconds where it is.
   setInterval(() => { const lv = liveVideo(); if (lv?.playing && !document.hidden) report(); }, 20e3);
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; workOpen = null; workForm = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; workOpen = null; workForm = null; wdShown = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -611,6 +629,7 @@
         ${own.length ? `<div class="readings">${own.map(card).join('')}</div>` : `<p class="sub">No reading for your area yet.${other.length ? ' The one below is written for another area: read it if you are curious.' : ''}</p>`}
         ${other.length ? `<div class="row-h" style="margin-top:24px"><h2>From other areas</h2><span class="sub">Optional</span></div><div class="readings">${other.map(card).join('')}</div>` : ''}`;
     },
+    workday() { return courseWorkday(); },
     /* The free course's assignments: real work for the job, each open once the test of its video is
        passed. The list, then one open at a time (workPage). Rodo's marks come from the server. */
     work() {
@@ -774,7 +793,7 @@
     const status = v => v.locked ? (chatFirst && v === D.videos[0] ? '🔒 After the chat' : '🔒 Locked') : v.quiz?.passed_at ? `✓ Passed · ${v.quiz.best} of ${C.total}`
       : v.progress?.done_at ? (v.quiz?.last?.status === 'pending' ? 'Test: waiting for marks' : v.quiz?.last ? `Test: ${v.quiz.last.total} of ${C.total} · try again` : 'Take the test')
         : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
-    return `${hero}
+    return `${planWaits() && !chatFirst ? `${workdayNudge(chatFirst)}${hero}` : `${hero}${workdayNudge(chatFirst)}`}
       <div class="row-h"><h2>All videos</h2><span class="sub">${chatFirst ? 'Video 1 opens after your chat with Rodo' : `${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})`}</span></div>
       <div class="rail-wrap">
         <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -790,6 +809,134 @@
           ${workLine()}
           ${(D.readings || []).length ? '<p class="sub" style="margin:10px 0 0"><a href="#reading">Reading</a>: a cheat sheet of every term, and example reports with how a business uses them.</p>' : ''}</section>
       </div>`;
+  }
+  /* ---------- Today at work (25 Dec 2026) ----------
+     Every day the learner tells Rodo the tasks they got at work; Rodo helps with each one (what it really
+     asks, the questions to ask back, the first steps, a message to send) and keeps their plan: one task list
+     across the days (now, this week, next week, the manager's questions), each task with "Help me understand".
+     When the team made a plan and asked, Rodo goes through it with them first. The team reads it. Earlier
+     days can be read again. Server: students-workday.js and students-coach.js. */
+  const WD_STATE = { new: 'New', doing: 'Doing', done: 'Done', stuck: 'Stuck' };
+  const wdFoot = T => T.status === 'done' ? 'Done for today. Write again any time today to add more.'
+    : T.can_finish ? `${T.answers} message${T.answers === 1 ? '' : 's'} today. <button class="linkbtn" type="button" id="wd-finish">Done for today</button>`
+      : 'Meshal and the BaseLattice team read this chat, to make the next videos from your real work.';
+  // A task: its number (the same in every chat), who asked and by when, and on today's plan "Help me understand".
+  const wdTask = (t, help) => `<li><span class="wd-n">${t.n ?? '·'}</span><div class="wd-t"><b>${esc(t.title)}</b>${t.from || t.due ? `<span class="sub">${[t.from && `from ${esc(t.from)}`, t.due && esc(t.due)].filter(Boolean).join(' · ')}</span>` : ''}${help && t.status !== 'done' ? `<button class="linkbtn wd-help" type="button" data-wd-help="${t.n}">${t.from ? 'Help me understand' : 'Help me with this'}</button>` : ''}</div><span class="chip${t.status === 'done' ? ' ok' : t.status === 'stuck' ? ' warn' : ''}">${esc(WD_STATE[t.status] || t.status)}</span></li>`;
+  const wdTasks = T => `<div class="card-h"><h2>That day’s tasks</h2><span class="sub">${T.tasks.length}</span></div>
+    ${T.tasks.length ? `<ul class="wd-tasks">${T.tasks.map(t => wdTask(t, false)).join('')}</ul>` : '<p class="sub">No tasks that day.</p>'}`;
+  /* Today: the plan, one list across the days: the tasks now, this week, next week, and the questions their
+     manager asks them (each one a task). The team may have made it; Rodo keeps it from the chat. */
+  const planWaits = () => ['pending', 'open'].includes(D.workday?.plan?.review);
+  const wdPlan = P => `<div class="card-h"><h2>${P.made ? 'Your plan' : 'Your tasks'}</h2><span class="sub">${P.open} open</span></div>
+    ${['pending', 'open'].includes(P.review) ? '<p class="sub wd-plan-note">Rodo is going through it with you in the chat. Tell him what is missing or wrong.</p>' : ''}
+    ${P.places.length ? P.places.map(g => `<p class="wd-place">${esc(g.label)}</p><ul class="wd-tasks">${g.tasks.map(t => wdTask(t, !D.viewing)).join('')}</ul>`).join('') : '<p class="sub">Rodo writes your tasks here as you tell him about them.</p>'}
+    ${P.done.length ? `<details class="wd-done"><summary>Done lately (${P.done.length})</summary><ul class="wd-tasks">${P.done.map(t => wdTask(t, false)).join('')}</ul></details>` : ''}`;
+  // On the Course page: today's day at work, under the video banner; above it while the team's plan waits.
+  function workdayNudge(chatFirst) {
+    const B = D.workday;
+    if (!B?.open || chatFirst) return '';
+    if (planWaits()) return `<section class="card wd-nudge wd-plan-first"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Rodo has a plan for you</h2>
+      <span class="sub">${B.plan.review === 'open' ? 'Let’s finish it together: a few more questions from Rodo.' : 'We looked at your situation at work and made a plan for you. To make it better, Rodo has a few questions.'}</span></div></div>
+      <a class="btn wine sm" href="#workday">Open my plan</a></section>`;
+    return `<section class="card wd-nudge"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Today at work · Day ${B.day} of ${B.of}</h2>
+      <span class="sub">${B.answers ? `You told Rodo about ${B.tasks} task${B.tasks === 1 ? '' : 's'} today. Add more, or tell him how one went.` : B.working_day ? 'Tell Rodo the tasks you got today: he helps you understand each one, plan it and write your reply.' : 'It’s your weekend. On your next working day, tell Rodo the tasks you get: he helps with each one.'}</span></div></div>
+      <a class="btn wine sm" href="#workday">${B.answers ? 'Open today' : 'Tell Rodo'}</a></section>`;
+  }
+  function courseWorkday() {
+    const W = WD, B = D.workday;
+    const head = header('Today at work', 'Every working day, tell Rodo the tasks you got at work: he helps you understand each one, plan it and write your reply.');
+    if (!W) return `${head}<section class="card"><p class="sub">Opening your day…</p></section>`;
+    const T = wdShown || W.workday, past = !T.today, S = W.settings, review = ['pending', 'open'].includes(W.plan?.review);
+    return `${head}
+      <div class="cols"><div class="stack"><section class="card now iv-card wd-card" id="wd-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${past ? `Day ${T.day} · ${esc(fmtDate(T.date))}` : `Today · Day ${T.day} of ${T.of}`}</h2><span class="sub">${past ? 'An earlier day, to read again' : review ? 'Your plan: a few questions from Rodo' : W.working_day ? 'Your tasks from work, one by one' : 'Your weekend: plan the week ahead, if you like'}</span></div></div>${past ? '<button class="btn ghost sm" type="button" id="wd-back">Back to today</button>' : ''}</div>
+        <div class="chat iv-chat" id="wd-chat">${T.messages.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')}</div>
+        ${past ? '' : `<form class="chat-form" id="wd-form"><textarea id="wd-m" name="m" rows="2" maxlength="2000" placeholder="${review ? 'Your answer…' : 'A task from today…'}" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('wd-m')}<p class="sub iv-foot" id="wd-foot">${wdFoot(T)}</p>`}</section></div>
+      <div class="stack"><section class="card" id="wd-tasks">${past ? wdTasks(T) : wdPlan(W.plan)}</section>
+        <section class="card"><div class="card-h"><h2>Your days</h2><span class="sub">${W.days.length}</span></div>
+          ${W.days.length ? `<div class="wd-days">${W.days.map(d => `<button type="button" data-wd-day="${esc(d.date)}"${wdShown?.date === d.date ? ' class="on"' : ''}><b>Day ${d.day} · ${esc(fmtDate(d.date))}</b><span class="sub">${d.tasks} task${d.tasks === 1 ? '' : 's'} · ${d.answers} message${d.answers === 1 ? '' : 's'}</span></button>`).join('')}</div>` : '<p class="sub">Your earlier days show here, to read again.</p>'}</section>
+        <section class="card"><div class="card-h"><h2>Reminder</h2></div>
+          <form class="wd-remind" id="wd-remind"><label class="terms-ok"><input type="checkbox" name="remind"${S.remind ? ' checked' : ''}> <span>Remind me by email at</span></label>
+          <select name="remind_at" aria-label="Reminder time">${S.times.map(t => `<option${t === S.remind_at ? ' selected' : ''}>${t}</option>`).join('')}</select></form>
+          <p class="sub" style="margin:8px 0 0">On working days, only when you haven’t told Rodo anything yet. Times are in ${esc(S.zone)} time.</p></section></div></div>`;
+  }
+  async function loadWorkday() {
+    if (wdLoading) return;
+    wdLoading = true;
+    try {
+      WD = await api('/api/student/workday'); wdAt = Date.now();
+      const T = WD.workday;
+      D.workday = { ...D.workday, date: T.date, day: T.day, answers: T.answers, tasks: T.tasks.length, working_day: WD.working_day, plan: { made: WD.plan.made, review: WD.plan.review, open: WD.plan.open } };
+      if (page() === 'workday') render();
+      // Earlier days left open: Rodo sums them up for the team (nobody waits for it).
+      if (!D.viewing) for (const date of WD.summarize || []) quiet(api('/api/student/workday/summary', { date }));
+    } catch (e) { if (e.status === 401) showLogin('Your session ended. Sign in again.'); else toast(e.message, true); }
+    finally { wdLoading = false; }
+  }
+  function mountWorkday() {
+    if (!WD || Date.now() - wdAt > 300e3) { loadWorkday(); if (!WD) return; }
+    $('wd-back')?.addEventListener('click', () => { wdShown = null; render(); });
+    document.querySelectorAll('[data-wd-day]').forEach(b => b.addEventListener('click', () => act(`wd-day-${b.dataset.wdDay}`, b, async () => {
+      wdShown = (await api(`/api/student/workday/${encodeURIComponent(b.dataset.wdDay)}`)).day; render(); $('wd-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }).catch(() => {})));
+    $('wd-remind')?.addEventListener('change', e => {
+      const f = e.currentTarget, body = { remind: f.remind.checked, remind_at: f.remind_at.value };
+      act('wd-remind', null, async () => { WD.settings = (await api('/api/student/workday/settings', body)).settings; }, body.remind ? `Reminder on: ${body.remind_at} on working days.` : 'Reminder off.').catch(() => {});
+    });
+    wireWorkdayChat();
+  }
+  function wireWorkdayChat() {
+    const card = $('wd-card'), form = $('wd-form'), box = $('wd-chat');
+    if (!box) return;
+    // Rodo's latest words from their start: a long message (the plan) would else open at its end.
+    const reveal = m => {
+      if (!m) { box.scrollTop = box.scrollHeight; return; }
+      const top = box.scrollTop + m.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+      box.scrollTop = box.scrollHeight - top > box.clientHeight ? top : box.scrollHeight;
+    };
+    reveal([...box.querySelectorAll('.msg.rodo')].at(-1));
+    if (!form) return;
+    const ta = form.elements.m, btn = form.querySelector('button');
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+    wireMic(card);
+    const foot = T => { $('wd-foot').innerHTML = wdFoot(T); $('wd-finish')?.addEventListener('click', e => act('wd-finish', e.currentTarget, async () => after((await api('/api/student/workday/finish', {})).workday)).catch(() => {})); };
+    foot(WD.workday);
+    // "Help me understand" on a task of the plan: the question goes to Rodo as the learner's message.
+    const helpButtons = () => $('wd-tasks').querySelectorAll('[data-wd-help]').forEach(b => b.addEventListener('click', () => {
+      const t = WD.plan.places.flatMap(g => g.tasks).find(x => String(x.n) === b.dataset.wdHelp);
+      if (!t || ta.disabled) return;
+      ta.value = t.from ? `Help me understand task ${t.n}: ${t.title}. What exactly is ${t.from} asking for?` : `Help me with task ${t.n}: ${t.title}. How do I do it?`;
+      card.scrollIntoView({ block: 'start', behavior: 'smooth' }); form.requestSubmit();
+    }));
+    helpButtons();
+    function after(T, P) {
+      const was = WD.workday.status;
+      WD.workday = T; if (P) WD.plan = P;
+      D.workday = { ...D.workday, answers: T.answers, tasks: T.tasks.length, ...(P && { plan: { made: P.made, review: P.review, open: P.open } }) };
+      if (T.status === 'done' && was !== 'done') {
+        quiet(api('/api/student/workday/summary', { date: T.date })); // Rodo sums up the day for the team; nobody waits for it
+        render(); return toast('Done for today. Thank you!');
+      }
+      box.querySelector('.typing')?.remove();
+      // Rodo's reply, and his next words when he goes on (the plan, when the team asked for it).
+      const mine = T.messages.map(m => m.role).lastIndexOf('user'), shown = box.querySelectorAll('.msg').length;
+      box.insertAdjacentHTML('beforeend', T.messages.slice(mine + 1).map(m => `<div class="msg rodo">${rich(m.content)}</div>`).join(''));
+      reveal(box.querySelectorAll('.msg')[shown]);
+      $('wd-tasks').innerHTML = wdPlan(WD.plan); helpButtons();
+      ta.placeholder = ['pending', 'open'].includes(WD.plan.review) ? 'Your answer…' : 'A task from today…';
+      foot(T); nav(); ta.disabled = false; ta.focus({ preventScroll: true });
+    }
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const message = ta.value.trim();
+      if (!message) return;
+      if (micRec) micRec.stop();
+      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); box.scrollTop = box.scrollHeight;
+      ta.value = ''; ta.disabled = true;
+      act('workday', btn, async () => {
+        try { const r = await api('/api/student/workday', { message }); after(r.workday, r.plan); }
+        catch (err) { box.querySelector('.typing')?.remove(); box.lastElementChild?.remove(); ta.disabled = false; ta.value = message; throw err; }
+      }).catch(() => {});
+    });
   }
   // The course page's line on the assignments: how many are done and the one to do now.
   function workLine() {
@@ -1544,6 +1691,7 @@
       ['reading-back', 'reading-back-2'].forEach(id => $(id)?.addEventListener('click', () => { readingOpen = null; render(); scrollTo(0, 0); }));
     },
     work() { wireWork(); },
+    workday() { mountWorkday(); },
     log() {
       const form = $('log-form');
       showPending();

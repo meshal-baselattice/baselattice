@@ -739,6 +739,17 @@ body.rodo-open{overflow:hidden}
 @media (max-width:640px){.cl-facts{grid-template-columns:1fr 1fr}}
 
 /* Students (space-students.js) */
+.st-plan .field{margin:0 0 10px}.st-plan textarea{width:100%}
+.st-plan-tasks{display:grid;gap:6px}
+/* A task on two lines: where and the task; then (under where) Rodo's note, who asks, when and the status. */
+.st-plan-row{display:grid;grid-template-columns:26px 130px minmax(0,1fr) minmax(0,1fr) 110px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.st-plan-row input,.st-plan-row select{width:100%;min-width:0;min-height:36px;padding:5px 8px;font-size:14px}
+.st-plan-row [name=title]{grid-column:3/6}
+.st-plan-row [name=from]{grid-column:3}.st-plan-row [name=due]{grid-column:4}.st-plan-row [name=status]{grid-column:5}
+.st-plan-row>.sub{grid-column:2;grid-row:2;font-size:12.5px}
+.st-plan-row.off input{text-decoration:line-through;color:var(--mute,#6f6669)}
+.st-plan-n{font-size:13px;font-weight:600;text-align:center;color:var(--mute,#6f6669)}
+@media (max-width:760px){.st-plan-row{grid-template-columns:26px 1fr 1fr}.st-plan-row [name=title]{grid-column:2/-1}.st-plan-row [name=from]{grid-column:2}.st-plan-row [name=due]{grid-column:3}.st-plan-row [name=status]{grid-column:2}.st-plan-row>.sub{grid-column:3;grid-row:auto}}
 .st-tasks{list-style:none;margin:0 0 8px;padding:0}
 .st-tasks li{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start;padding:7px 0;border-bottom:1px solid var(--line)}
 .st-tasks li:last-child{border-bottom:0}

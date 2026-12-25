@@ -10,7 +10,11 @@
    receipt by email and in the portal, and the list shows what is still to pay and by when.
    The free course (24 Dec 2026, Paid marketing): the admin invites a course learner by email only;
    here they see each test (the answers, the written text, Rodo's marks), the trainer's key, and can
-   mark a written answer themselves (one Rodo could not mark, or to change Rodo's mark). */
+   mark a written answer themselves (one Rodo could not mark, or to change Rodo's mark).
+   Today at work (25 Dec 2026): each day the learner tells Rodo the tasks they got at work; here the team
+   reads every day's chat, the tasks and Rodo's summary, with ideas for training videos (students-workday.js),
+   and makes the learner's plan with Rodo: their tasks, the people they work with and notes for Rodo, and
+   asks Rodo to go through it with them (students-coach.js). */
 import * as store from './store.js';
 import { wrap } from './http.js';
 import { ASK, SUGGESTIONS, TRACKS, TRACK_KEYS, DAY, TIME_ZONE, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS, COURSE } from './students-plan.js';
@@ -18,6 +22,7 @@ import { videosFor } from './students-videos.js';
 import { quizRows, quizzesForAdmin, quizKey, teamMarkQuiz } from './students-quizzes.js';
 import { assignmentsFor, workRows, workForAdmin, workKey, teamMarkWork } from './students-assignments.js';
 import { interviewForAdmin, summarizeInterview } from './students-interview.js';
+import { workdaysForAdmin, summarizeWorkday, savePlanForStudent } from './students-workday.js';
 import {
   fail, getStudent, listStudents, updateStudent, inviteStudent, newInviteLink, publicStudent, readProfile, localDate, programmeDay, readPay, hasPay, deleteStudent, normEmail,
   tzOf, viewLink, NOTICE_HOURS, addNotice, emailNotice, listNotices, endNotice, getShot, sendShot, askState, listAsks, getDay, listDays, dayHours, listTasks, putTask, getTask, editTask, deleteTask, listLogs, getLog, editLog, withTeamUpdate, newResetLink, videoProgress, videoChecks, mediaBase, dateOfDay,
@@ -29,7 +34,7 @@ const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u00
 
 /* Live now: online = a check-in in the last 2 minutes (the portal checks in every minute, every 20
    seconds while a video plays). Latest actions come from the student's own rows. */
-const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile', work: 'Assignments' };
+const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile', work: 'Assignments', workday: 'Today at work' };
 async function liveStudents() {
   const now = Date.now(), list = (await listStudents()).filter(s => s.status === 'active');
   const students = await Promise.all(list.map(async s => {
@@ -45,6 +50,8 @@ async function liveStudents() {
       ...Object.entries(checks).filter(([, c]) => c.done_at).map(([id, c]) => ({ at: c.done_at, text: `Rodo check-in on “${videos.find(x => x.id === id)?.title || id}”` })),
       ...asks.map(a => ({ at: a.updated_at, text: `Asked Rodo: ${a.title}` })),
       ...(s.interview_done_at ? [{ at: s.interview_done_at, text: 'Finished the first chat with Rodo' }] : []),
+      // The free course: the latest day at work told to Rodo.
+      ...(s.workday_last?.answers ? [{ at: s.workday_last.at, text: `Told Rodo about day ${s.workday_last.day} at work: ${s.workday_last.tasks} task${s.workday_last.tasks === 1 ? '' : 's'}` }] : []),
       // The free course: each test taken, with its mark.
       ...Object.values(tests).flatMap(r => r.attempts.map(a => ({ at: a.at, text: `Test on “${videos.find(x => x.id === r.video)?.title || r.video}”: ${a.total == null ? 'waiting for marks' : `${a.total}/10${a.passed ? ', passed' : ''}`}` }))),
       // and each assignment sent, with its mark.
@@ -186,6 +193,8 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
         assignments: await workForAdmin(s), assignment_key: workKey(s),
         // The first chat with Rodo: every message, and Rodo's summary for planning the training.
         interview: await interviewForAdmin(s),
+        // Today at work: every day's chat, its tasks and Rodo's summary, with ideas for training videos.
+        workdays: await workdaysForAdmin(s),
       };
     }
     const [allDays, tasks, logs, videos, checks, asks, payments] = await Promise.all([listDays(s.id, 400), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id), listAsks(s.id), listPayments(s.id)]);
@@ -297,6 +306,20 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if (!isCourse(s)) fail(400, 'Only a learner on the free course has the first chat.');
     await summarizeInterview(s, { again: true });
     return { interview: await interviewForAdmin(s) };
+  }));
+  // Rodo writes the summary of a day at work again (one AI call), for a day left open or one he could not sum up.
+  app.post('/api/admin/students/:id/workday/:date/summary', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course tells Rodo about their day at work.');
+    await summarizeWorkday(s, req.params.date, { again: true, updateStudent });
+    return { workdays: await workdaysForAdmin(await getStudent(s.id)) };
+  }));
+  // The learner's plan (students-coach.js): the people they work with, about their work, notes for Rodo
+  // (never shown to them) and the tasks; with review, Rodo goes through it with them when they next open the portal.
+  app.post('/api/admin/students/:id/plan', needAdmin, send(async req => {
+    const s = await student(req);
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course has a plan with Rodo.');
+    return { plan: await savePlanForStudent(s, req.body || {}) };
   }));
   // and an assignment (0 to 10): one Rodo could not mark, or to change Rodo's mark.
   app.post('/api/admin/students/:id/work/:aid/:n', needAdmin, send(async req => {
