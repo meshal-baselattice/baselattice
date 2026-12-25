@@ -103,6 +103,7 @@ Resources:
       Environment:
         Variables:
           WORKER_FUNCTION: !If [IsPilot, !Ref WorkerFunction, '']
+          PRIVATE_MEDIA_BUCKET: !If [IsStudents, !Ref PrivateMediaBucket, '']
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref TableName }
         - Statement:
@@ -234,6 +235,31 @@ Resources:
               Resource: '*'
     Metadata: *esbuild
 
+  # Students app only: the files of a private course (Under the hood). Nothing in it is public: the
+  # API signs links that work for one hour (server/students-media.js), and only it may read the files.
+  # Kept if the stack is ever deleted.
+  PrivateMediaBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsStudents
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+  PrivateMediaRead:
+    Type: AWS::IAM::Policy
+    Condition: IsStudents
+    Properties:
+      PolicyName: private-media-read
+      Roles: [!Ref ApiFunctionRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub '${PrivateMediaBucket.Arn}/*'
+
   ApiLogs:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${ApiFunction}', RetentionInDays: 30 }
@@ -286,3 +312,7 @@ Outputs:
     Value: !Sub '${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
   ApiFunctionName:
     Value: !Ref ApiFunction
+  PrivateMediaBucket:
+    Description: Students app only. The private course files (scripts/upload-student-videos.mjs).
+    Condition: IsStudents
+    Value: !Ref PrivateMediaBucket
