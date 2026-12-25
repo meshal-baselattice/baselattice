@@ -312,3 +312,32 @@ test('B116: a note the interview proposed is not a card the owner agreed', async
   ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
   assert.ok(!ok(await p('/api/ws/made')).modules.find(m => m.key === 'shop').next?.differs, 'no card to check against');
 });
+
+test('B120: a module made again after being removed is the one found, never the removed copy', async () => {
+  const { p, id } = await workspace();
+  const live = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'shop');
+  // The removed copy is older, so it comes first in the workspace's records.
+  await store.wsCreate(id, { id: '0000removed', type: 'made_module', key: 'shop', version: 1, spec: live.spec, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', history: [] });
+  ok(await p('/api/ws/made/m/shop/access', { roles: ['sales'] }));
+  const both = (await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'shop');
+  assert.deepEqual(both.map(r => [r.status, r.access?.roles || null]), [['RETIRED', null], ['ACTIVE', ['sales']]]);
+  // A change makes the module's next version, not a second module.
+  ok(await p('/api/ws/made/design', { change: 'add a PDF certificate to products' }));
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'shop').length, 2);
+});
+
+test('B117: Done names a module made again once, and a list named like its module once', async () => {
+  const { p, id } = await workspace();
+  await store.wsCreate(id, { id: '0000shopping', type: 'made_module', key: 'shopping', version: 1, spec: { key: 'shopping', name: 'Shopping', entities: [] }, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', history: [] });
+  ok(await p('/api/ws/made/design', { change: 'Make a shopping list module' }));
+  let said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.equal(said.split('Shopping is new and').length, 2, said);
+  assert.doesNotMatch(said, /being prepared/);
+  // The shop module named like its product list: "Products: new field …", never "Products: Products: …".
+  const shop = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'shop');
+  await store.wsUpdate(id, 'made_module', shop.id, { spec: { ...shop.spec, name: 'Products' } }, shop.revision);
+  ok(await p('/api/ws/made/design', { change: 'add a PDF certificate to products' }));
+  said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.match(said, /Products: [^\n]*new field “Certificate”/);
+  assert.doesNotMatch(said, /Products: Products:/);
+});

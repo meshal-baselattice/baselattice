@@ -1129,12 +1129,12 @@ Building blocks:
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
-- One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount.
+- One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount, worked out as amount * pick(currency, "<home currency>", 1, rate) so an amount already in the home currency needs no rate.
 - Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
-- Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words.
+- Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words. The owner reads "cannot" and why a card_check point is not done: say it about their work, never with the names of blocks, field types or keys.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
 - card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names; in a list of fields, each field is a point of its own), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
-- Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Change only what the card asks.
+- Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Field names, choices and stock rules stay exactly as they are unless the card changes them. Change only what the card asks.
 - title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
 - Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
 - A value that comes from a linked record (the client name and phone of the chosen project) is a fill_from from that link, never a field left to type again.
@@ -1373,7 +1373,10 @@ async function lockTrial(pilotId, records, key) {
 const tell = async (pilotId, notice) => { try { const { notifyOwner } = await import('./delivery.js'); await notifyOwner(pilotId, notice); } catch (e) { console.error('module notice failed', e?.message); } };
 /* B43: Rodo's "Done" goes into the chat the owner asked from, not whichever chat is open by then. */
 const chatOfJob = job => (typeof job?.chat === 'string' ? { chatId: job.chat } : {});
-const moduleRec = (records, key) => modulesOf(records).find(r => r.key === key) || null;
+/* B120 (24 Dec 2026, Time House recheck): a module removed and then made again keeps both records under one key, and
+   the removed one is older, so it came first: the next change made a third module, and the owner's buttons acted on
+   the removed one. The one not removed is the module. */
+const moduleRec = (records, key) => { const all = modulesOf(records).filter(r => r.key === key); return all.find(r => r.status !== 'RETIRED') || all[0] || null; };
 /* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
 const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
 /* A save's reply: for a teammate, the record (and a copy into a list they use) as their role may see it. */
@@ -1403,6 +1406,9 @@ export function specChanges(from, to, records = null, moves = []) {
     const n = left.reduce((a, o) => a + d.counts[o], 0);
     out.push(`${d.plural}: “${d.label}” no longer offers ${d.gone.join(', ')}${moved.length ? `; saved values move: ${moved.join(', ')}` : ''}${n ? `; ${n} saved ${n === 1 ? 'one keeps its' : 'keep their'} value until changed` : !records && !moved.length ? ' (values already saved are kept)' : ''}`);
   }
+  // B118: a stock rule taken away or added is said next, so stock never stops moving unnoticed.
+  for (const r of from.rules || []) if (!(to.rules || []).some(x => ruleKey(x) === ruleKey(r))) out.push(`“${r.label || 'Stock'}” no longer changes stock`);
+  for (const r of to.rules || []) if (!(from.rules || []).some(x => ruleKey(x) === ruleKey(r))) out.push(`“${r.label || 'Stock'}” now changes stock`);
   for (const e of to.entities || []) {
     const old = fe.get(e.key);
     if (!old) { out.push(`New list: ${e.plural}`); continue; }
@@ -1864,9 +1870,11 @@ export async function runMadeDesign(pilotId, jobId) {
     const left = leaveUnseen(design, shown.part, current);
     if (!design.modules.length) return failed(left.length ? `Rodo left ${left.join(', ')} as it is: ask for that change on its own, naming the module.` : 'Rodo could not design usable modules. Please try again.');
     keepSavedFields(design, current, records);
-    keepAsAsked(design, current, card ? `${card.title}. ${card.details || ''}` : change);
+    const kept = keepAsAsked(design, current, card ? `${card.title}. ${card.details || ''}` : change);
+    homeCurrencyRate(design, profile?.currency);
     // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
-    const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
+    // B118: a stock rule the change could not keep is named too, so that change waits for the owner.
+    const gaps = [...(card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : []), ...kept.lost.map(what => ({ kind: 'rule', what }))];
     const differs = gaps.length ? gapWords(gaps) : '';
     // What the card asked for and the design does not do, in the owner's words (case 02, rows 42, 52, 63, 70, 102).
     const missing = card ? jsonList(out?.card_check).filter(c => c && c.done === false && c.point).slice(0, 6).map(c => `${clip(c.point, 160)}${c.how ? ` (${clip(c.how, 160)})` : ''}`) : [];
@@ -1887,7 +1895,8 @@ export async function runMadeDesign(pilotId, jobId) {
     const builtIn = known ? (profile?.modules || []).filter(k => (MODULE_TYPES_SEEN[k] || []).some(t => fresh.some(r => r.type === t && !r.deleting))) : profile?.modules;
     await store.wsSaveProfile(pilotId, { ...(more.length && { madeQueue: more, madeQueueMade: design.modules.map(m => m.name) }), ...(job.chain && { madeQueueMade: [...(profile?.madeQueueMade || []), ...design.modules.map(m => m.name)].slice(-12) }), ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
     await finish({ status: 'done', placed });
-    const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key));
+    // B117: a module made again after being removed is said once, not also as the removed copy ("being prepared").
+    const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key) && r.status !== 'RETIRED');
     if (job.chain) {
       // One module of a whole-business design made in parts: one message when the last is made, not one each.
       const left = (await store.wsProfile(pilotId))?.madeQueue || [];
@@ -1898,10 +1907,12 @@ export async function runMadeDesign(pilotId, jobId) {
       // A change says what changed, where to find it, and what could not be done, in Rodo's chat.
       const said = after.map(r => {
         const before = current.find(c => c.key === r.key);
+        // B117: a list named like its module is said once ("Shipments: new field…", not "Shipments: Shipments: new field…").
+        const own = lines => lines.map(l => (l.startsWith(`${r.spec.name}: `) ? l.slice(r.spec.name.length + 2) : l));
         if (r.next?.differs) return `${r.spec.name}: version ${r.next.version} waits for you in Modules, because it is not what the card said: ${r.next.differs}.`;
-        if (r.next) { const nc = specChanges(r.spec, r.next.spec, fresh, r.next.moves); return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${nc.length ? ` (${nc.slice(0, 4).join('; ')})` : ''}.`; }
+        if (r.next) { const nc = own(specChanges(r.spec, r.next.spec, fresh, r.next.moves)); return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${nc.length ? ` (${nc.slice(0, 4).join('; ')})` : ''}.`; }
         if (!before) return `${r.spec.name} is new and ${stateWords(r.status)}.`;
-        const ch = specChanges(before, r.spec, records, movesOf.get(r.key));
+        const ch = own(specChanges(before, r.spec, records, movesOf.get(r.key)));
         return ch.length ? `${r.spec.name}: ${ch.slice(0, 4).join('; ')}.` : `${r.spec.name}: nothing needed changing.`;
       });
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
@@ -1975,7 +1986,18 @@ export function keepAsAsked(design, current, ask = '') {
   // Kept in another form: the same key or label, or a column of item lines (one Product became many items).
   const label = x => String(x?.label || '').trim().toLowerCase();
   const covered = (now, f) => now.fields.some(x => x.key === f.key || label(x) === label(f) || (x.type === 'lines' && (x.columns || []).some(c => c.key === f.key || label(c) === label(f))));
-  const back = [];
+  // Named in the request, word for word: a new field name or choice it asks for.
+  const words = x => String(x ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff%]+/g, ' ').trim();
+  const asked = ` ${words(ask)} `, said = x => { const w = words(x); return !!w && asked.includes(` ${w} `); };
+  // A choice list kept as it was: true when it was put back.
+  const keepChoices = (o, f) => {
+    if (o.type !== 'select' || f.type !== 'select' || !Array.isArray(o.options) || !Array.isArray(f.options)) return false;
+    const added = f.options.filter(x => !o.options.includes(x)), gone = o.options.filter(x => !f.options.includes(x));
+    if ((!added.length && !gone.length) || added.some(said) || gone.some(away)) return false;
+    f.options = [...o.options];
+    return true;
+  };
+  const back = [], lost = [];
   for (const mod of design.modules) {
     const before = current.find(c => c.key === mod.key);
     if (!before) continue;
@@ -1994,9 +2016,63 @@ export function keepAsAsked(design, current, ask = '') {
         now.fields.splice(prev === undefined ? 0 : prev + 1, 0, f.required ? { ...f, required: false } : f);
         back.push(f.label);
       });
+      // B118: a field keeps its name unless the request names the new one, and its choices unless the request names a
+      // new choice or takes an old one away; then no saved value is moved either.
+      for (const f of now.fields) {
+        const o = (old.fields || []).find(x => x.key === f.key);
+        if (!o) continue;
+        if (o.label !== f.label && !said(f.label)) { back.push(o.label); f.label = o.label; }
+        if (keepChoices(o, f)) { mod.moves = (mod.moves || []).filter(m => !(m.entity === now.key && m.field === f.key)); back.push(o.label); }
+        for (const c of f.columns || []) { const oc = (o.columns || []).find(x => x.key === c.key); if (oc && keepChoices(oc, c)) back.push(oc.label); }
+      }
+    }
+    // B118: a stock rule stays unless the request takes it away. One that cannot stay as it was (its choice or field is
+    // gone, as asked) is named in lost: the change then waits for the owner.
+    for (const r of before.rules || []) {
+      if ((mod.rules || []).some(x => ruleKey(x) === ruleKey(r)) || away(r.label) || STOCK_RULE_AWAY.test(text)) continue;
+      if (ruleFits(r, mod.entities.find(e => e.key === r.entity), [...design.modules, ...current])) { mod.rules = [...(mod.rules || []), r]; back.push(r.label || 'stock'); }
+      else lost.push(r.label || 'stock');
     }
   }
+  Object.defineProperty(back, 'lost', { value: lost });
   return back;
+}
+const STOCK_RULE_AWAY = /\b(?:remov\w*|delet\w*|drop\w*|take (?:out|away|off)|get rid of)\b[^.;:]{0,40}\bstock rules?\b/;
+const ruleKey = r => [r.entity, r.book, r.sign, r.kind || '', r.item || ''].join('|');
+/* A rule can stay when its list, the fields it reads (a field or a lines column) and its choices are all still there. */
+function ruleFits(r, e, modules) {
+  if (!e) return false;
+  const has = k => !k || (k.includes('.') ? e.fields.some(x => x.key === k.split('.')[0] && x.type === 'lines' && (x.columns || []).some(c => c.key === k.split('.')[1])) : e.fields.some(x => x.key === k));
+  if (![r.item, r.qty, r.place].every(has)) return false;
+  const w = r.when?.field ? e.fields.find(x => x.key === r.when.field) : null;
+  if (r.when?.field && (!w || (w.type === 'select' && !(r.when.values || []).every(v => w.options.includes(v))))) return false;
+  const [bm, bk] = String(r.book || '').includes('.') ? r.book.split('.') : ['', r.book];
+  return modules.some(m => (!bm || m.key === bm) && (m.books || []).some(b => b.key === bk));
+}
+
+/* B119 (24 Dec 2026, Time House recheck): Branch costs worked out Amount AED = amount × rate, so a cost already in AED
+   counted as nothing until someone typed a rate of 1, and the totals showed "—". Where a list has a currency choice that
+   offers the workspace's currency and an exchange rate (Rate to AED, Exchange rate, FX rate), a formula that uses the
+   rate takes it only for another currency: "amount * rate" becomes "amount * pick(currency, "AED", 1, rate)". A VAT or
+   commission rate is never touched. Mutates design. */
+const FX_RATE = /\b(?:rate to [a-z]{3}|rate in [a-z]{3}|exchange rate|fx(?: rate)?|conversion rate)\b/i;
+export function homeCurrencyRate(design, home = 'AED') {
+  const H = String(home || 'AED').trim().toUpperCase();
+  for (const m of design?.modules || []) for (const e of m.entities || []) {
+    const cur = e.fields.find(f => f.type === 'select' && /currenc/i.test(`${f.key} ${f.label}`) && (f.options || []).some(o => o.trim().toUpperCase() === H));
+    if (!cur) continue;
+    const opt = cur.options.find(o => o.trim().toUpperCase() === H);
+    const rates = e.fields.filter(f => numeric(f) && !f.formula && !f.rollup && (FX_RATE.test(f.label || '') || /^(?:fx|fx_rate|exchange_rate|rate_to_[a-z]{3}|rate_[a-z]{3})$/.test(f.key) || (f.key === 'rate' && !/vat|tax|commission|%/i.test(f.label || '')))).map(f => f.key);
+    if (!rates.length) continue;
+    const at = new RegExp(`(?<![\\w."])(${rates.join('|')})(?![\\w."(])`, 'g');
+    const fix = t => (t && !/\bpick\s*\(/.test(t) ? t.replace(at, k => `pick(${cur.key}, "${opt}", 1, ${k})`) : t);
+    for (const f of e.fields) {
+      if (f.formula) f.formula = fix(f.formula);
+      // A row's own column named like the rate is the row's, not the record's: left as it is.
+      for (const c of f.columns || []) if (c.formula && !(f.columns || []).some(x => rates.includes(x.key))) c.formula = fix(c.formula);
+    }
+  }
+  return design;
 }
 
 /* B64/B99/B42 (24 Dec 2026): what the card the owner agreed promises that the built modules lack. The choices it names
@@ -2045,8 +2121,9 @@ export function cardGaps(text, specs, moves = []) {
 }
 export function gapWords(gaps) {
   const of = k => gaps.filter(g => g.kind === k).map(g => g.what);
-  const ch = of('choice'), fi = of('field'), mv = of('move');
-  return [ch.length && `${listWords(ch)} ${ch.length === 1 ? 'is not a choice' : 'are not choices'}`, fi.length && `there is no ${listWords(fi.map(f => `“${f}”`))} field`, mv.length && `the saved values were not moved to ${listWords(mv)}`].filter(Boolean).join('; ');
+  const ch = of('choice'), fi = of('field'), mv = of('move'), ru = of('rule');
+  return [ch.length && `${listWords(ch)} ${ch.length === 1 ? 'is not a choice' : 'are not choices'}`, fi.length && `there is no ${listWords(fi.map(f => `“${f}”`))} field`, mv.length && `the saved values were not moved to ${listWords(mv)}`,
+    ru.length && `${listWords(ru.map(r => `“${r}”`))} would no longer change stock`].filter(Boolean).join('; ');
 }
 
 /* "Build what I just agreed: <card>" comes from the owner's Add on Rodo's module card in chat (web and iPhone send
