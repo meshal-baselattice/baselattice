@@ -153,6 +153,23 @@ export const TRACKS = {
     outcome: 'Watch the 13 videos and pass the test after each one (8 out of 10). Pass all 13 to get your course certificate.',
     log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
   },
+  /* Under the hood (25 Dec 2026): a private course that is only watched (watch: true). No tests,
+     assignments, chat with Rodo, Today at work, reminders or certificate, and every video is open
+     from the start, in any order. Its files are private (students-videos.js, private: true): the
+     portal and the iPhone app get links that work for one hour (students-media.js). notes: what the
+     learner reads on how it works, in place of COURSE.notes. */
+  hood: {
+    key: 'hood', label: 'Under the hood', name: 'Under the hood · how BaseLattice works inside', course: true, watch: true,
+    role: 'Private course', day_rate_inr: 0, skills: [],
+    purpose: 'How BaseLattice works inside, in videos: the whole system, one request, the database and how Rodo uses Claude. Watch at your own pace, in any order.',
+    outcome: 'Watch the videos. There are no tests.',
+    notes: [
+      'This course is only for watching. There are no tests, tasks or certificate.',
+      'Every video is open. Watch them in any order, as often as you like.',
+      'The videos are private. Each link works for one hour, and only after you sign in.',
+    ],
+    log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
+  },
 };
 export const TRACK_KEYS = Object.keys(TRACKS);
 
@@ -291,6 +308,7 @@ export const WEEK_ONE = {
     { day: 5, title: 'Write up the week and your questions', detail: 'Your tech notes, what you would fix next, and questions for week two, in your end-of-day note.' },
   ],
   marketing: [], // the free course: no tasks
+  hood: [], // a course to watch: no tasks
 };
 
 /* After week one: Rodo hands these out one at a time, in order, when a student has ticked every task
@@ -324,6 +342,7 @@ export const NEXT_TASKS = {
     { key: 'tc-small', title: 'Make one small improvement from the QA list', detail: 'A Low bug or a wording fix. Branch, test, note.' },
   ],
   marketing: [],
+  hood: [],
 };
 
 /* Onboarding video files. Default: the students media folder in the pages bucket
