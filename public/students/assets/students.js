@@ -235,9 +235,11 @@
   }
   async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; await sendZone(); planFirst(); render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
   /* The team's plan waits for the learner: the portal opens on Today at work, where Rodo goes through it
-     with them (once a visit; Today at work, students-coach.js). */
+     with them (once a visit; Today at work, students-coach.js). Whenever it would open on the Course page:
+     also with #onboarding in the address, as an old tab has it when it reloads (25 Dec 2026: the plan
+     stayed shut in such a tab); another page asked for by name stays. */
   function planFirst() {
-    if (!course() || D.viewing || !D.workday?.open || D.workday.plan?.review !== 'pending' || location.hash) return;
+    if (!course() || D.viewing || !D.workday?.open || D.workday.plan?.review !== 'pending' || page() !== 'onboarding') return;
     try { if (sessionStorage.getItem('bl-plan-first')) return; sessionStorage.setItem('bl-plan-first', '1'); } catch { /* private mode: open it anyway */ }
     history.replaceState(null, '', '#workday');
   }

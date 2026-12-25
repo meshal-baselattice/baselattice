@@ -826,6 +826,10 @@ test('admin: Live now shows what each student is doing, from the portal\'s check
   await s('/api/student/pulse', { page: 'start' });
   me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
   assert.equal(me.doing, 'On Start here');
+  // The free course's pages have their names too.
+  await s('/api/student/pulse', { page: 'workday' });
+  me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.doing, 'On Today at work');
   // On the bug page; then a bug shows in the latest actions.
   await s('/api/student/pulse', { page: 'log' });
   await s('/api/student/logs', { title: 'Save does nothing', steps: '1. Press Save', actual: 'Nothing', severity: 'high' });
