@@ -22,11 +22,40 @@ function factDetails(record, today) {
   };
 }
 const norm = x => String(x ?? '').normalize('NFKC').toLocaleLowerCase();
+// B132 (QC 25 Dec 2026): owner words, never keys. A module is called by its name and a module's record by its title;
+// kinds read "module", "request" (not "made_module", "change_request"); a saved change reads "Changed module" with
+// the module's name, not "Updated made module" with "made_module" (the stored title and label stay as they are).
+const KIND_WORDS = { made_module: 'module', made: 'record', change_request: 'request', requirement: 'request', notice: 'message from Rodo', member: 'person', entry: 'income or cost', fact: 'fact' };
+const STATE_WORDS = { ACTIVE: 'in use', RETIRED: 'replaced by a newer version', DISABLED: 'turned off', DRAFT: 'being made', PROPOSED: 'proposed' };
+const kindWord = type => KIND_WORDS[type] || String(type || 'record').replaceAll('_', ' ');
+const VERBS = { Added: 'Added', Updated: 'Changed', Removed: 'Removed' };
+function namer(records) {
+  const mods = records.filter(r => r.type === 'made_module' && !r.deleting);
+  const modOf = key => mods.filter(m => m.key === key).sort((a, b) => (b.status === 'ACTIVE') - (a.status === 'ACTIVE') || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))[0];
+  const byId = new Map(records.map(r => [r.id, r]));
+  const nameOf = r => {
+    if (!r) return '';
+    if (r.type === 'made_module') return r.spec?.name || '';
+    if (r.type === 'made') {
+      const spec = modOf(r.app)?.spec, e = spec?.entities?.find(x => x.key === r.entity), v = e && r.values?.[e.title];
+      return String(v ?? '').trim() || (e ? `${e.name || 'A record'}${spec?.name ? ` in ${spec.name}` : ''}` : '');
+    }
+    return '';
+  };
+  return { nameOf, byId };
+}
 export function businessMemory({ events = [], records = [], messages = [], query = '', cursor = 0, limit = 30, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const notes = events.map(({ fingerprint, ...item }) => ({ ...item, ...(item.recordType && (ROUTES[item.recordType] || ['fact', 'decision'].includes(item.recordType)) && { href: recordHref(item.recordType, item.recordId) }) }));
+  const { nameOf, byId } = namer(records);
+  const notes = events.map(({ fingerprint, ...item }) => {
+    const plain = item.kind === 'record_change' && item.recordType ? (() => {
+      const verb = VERBS[String(item.title || '').split(' ')[0]], name = nameOf(byId.get(item.recordId));
+      return { ...(verb && { title: `${verb} ${kindWord(item.recordType)}` }), ...((name || item.text === item.recordType) && { text: name || kindWord(item.recordType) }) };
+    })() : {};
+    return { ...item, ...plain, ...(item.recordType && (ROUTES[item.recordType] || ['fact', 'decision'].includes(item.recordType)) && { href: recordHref(item.recordType, item.recordId) }) };
+  });
   const facts = records.filter(r => !r.deleting).map(r => ({
-    id: `record-${r.type}-${r.id}`, kind: 'record', title: String(title(r)),
-    text: [r.type.replaceAll('_', ' '), r.status, r.amount !== undefined && r.amount !== null ? `${r.currency || ''} ${r.amount}`.trim() : null, r.due ? `Due ${r.due}` : null, r.notes || r.note].filter(Boolean).join(' · ').slice(0, 2400),
+    id: `record-${r.type}-${r.id}`, kind: 'record', title: String(nameOf(r) || title(r)),
+    text: [kindWord(r.type), STATE_WORDS[r.status] || r.status, r.amount !== undefined && r.amount !== null ? `${r.currency || ''} ${r.amount}`.trim() : null, r.due ? `Due ${r.due}` : null, r.notes || r.note].filter(Boolean).join(' · ').slice(0, 2400),
     capturedAt: r.updated_at || r.created_at || null, occurredAt: null, source: 'workspace', truthStatus: r.source === 'plan' ? 'planned' : 'owner_reported',
     href: recordHref(r.type, r.id), recordType: r.type, recordId: r.id, revision: r.revision || 0,
     ...(r.type === 'fact' && factDetails(r, today)),

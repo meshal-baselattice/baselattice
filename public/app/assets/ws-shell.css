@@ -8,7 +8,7 @@
 .ws { --side-hover: color-mix(in srgb, var(--ink) 6%, transparent); --side-on: color-mix(in srgb, var(--ink) 9%, transparent); }
 
 /* ---------- the side menu (computers) ---------- */
-.ws .ws-side-btn { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--mute); cursor: pointer; }
+.ws .ws-side-btn { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--mute); cursor: pointer; }
 .ws .ws-side-btn:hover { background: var(--side-hover); color: var(--ink); }
 .ws .ws-top-side { display: none; }
 @media (min-width: 900px) {
@@ -16,50 +16,51 @@
   .ws .ws-app.side-closed { grid-template-columns: minmax(0, 1fr); }
   .ws .ws-app.side-closed .ws-side { display: none; }
   .ws .ws-app.side-closed .ws-top-side { display: inline-flex; gap: 2px; margin-left: -8px; }
+}
+/* The side menu's contents: beside the page on a computer, in the ≡ drawer on a phone (25 Dec 2026). */
+.ws .ws-side { padding: 8px 8px 10px; background: color-mix(in srgb, var(--panel2) 55%, transparent); border-right: 1px solid var(--lg-line); }
+.ws .ws-side-head { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-bottom: 8px; }
+.ws .ws-side-head .ws-brand { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.ws .ws-side-head .ws-brand:hover { background: var(--side-hover); }
+.ws .ws-side-head .ws-brand strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 500; }
+.ws .ws-side-head .ws-brand .ws-initials { width: 28px; height: 28px; flex: none; border-radius: 8px; font-size: var(--t-xs); }
+/* A logo is the business's name: it keeps its own shape, and the written name is left for screen readers. */
+.ws .ws-side-head .ws-brand img.ws-logo-img { height: 28px; max-width: 150px; }
+.ws .ws-side-head .ws-brand:has(img.ws-logo-img) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  .ws .ws-side { padding: 8px 8px 10px; background: color-mix(in srgb, var(--panel2) 55%, transparent); border-right: 1px solid var(--lg-line); }
-  .ws .ws-side-head { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-bottom: 8px; }
-  .ws .ws-side-head .ws-brand { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 10px; color: var(--ink); text-decoration: none; }
-  .ws .ws-side-head .ws-brand:hover { background: var(--side-hover); }
-  .ws .ws-side-head .ws-brand strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 600; }
-  .ws .ws-side-head .ws-brand .ws-initials { width: 28px; height: 28px; flex: none; border-radius: 8px; font-size: var(--t-xs); }
-  /* A logo is the business's name: it keeps its own shape, and the written name is left for screen readers. */
-  .ws .ws-side-head .ws-brand img.ws-logo-img { height: 28px; max-width: 150px; }
-  .ws .ws-side-head .ws-brand:has(img.ws-logo-img) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ws .ws-side .ws-nav { flex: none; gap: 1px; overflow: visible; }
+.ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-size: var(--t-ui); font-weight: 400; text-align: left; text-decoration: none; cursor: pointer; }
+.ws .ws-side .ws-nav > a svg, .ws .ws-side .ws-nav-item > svg { width: 18px; height: 18px; flex: none; color: var(--ink); opacity: .8; }
+.ws .ws-side .ws-nav > a:hover, .ws .ws-side .ws-nav-item:hover { background: var(--side-hover); color: var(--ink); }
+.ws .ws-side .ws-nav > a.on, .ws .ws-side .ws-nav > a[aria-current="page"], .ws .ws-side .ws-nav-item.on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 500; }
+.ws .ws-side .ws-nav > a.on svg { color: var(--ink); }
+.ws .ws-side .ws-nav .rodo { margin: -2px 0; flex: none; }
+.ws .ws-side-rodo .ws-bell-n { position: static; margin-left: auto; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 500; line-height: 1; background: #a3245a; color: #fff; }
+.ws .ws-side-rodo .ws-bell-n[hidden] { display: none; }
 
-  .ws .ws-side .ws-nav { flex: none; gap: 1px; overflow: visible; }
-  .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-size: var(--t-ui); font-weight: 400; text-align: left; text-decoration: none; cursor: pointer; }
-  .ws .ws-side .ws-nav > a svg, .ws .ws-side .ws-nav-item > svg { width: 18px; height: 18px; flex: none; color: var(--ink); opacity: .8; }
-  .ws .ws-side .ws-nav > a:hover, .ws .ws-side .ws-nav-item:hover { background: var(--side-hover); color: var(--ink); }
-  .ws .ws-side .ws-nav > a.on, .ws .ws-side .ws-nav > a[aria-current="page"], .ws .ws-side .ws-nav-item.on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 500; }
-  .ws .ws-side .ws-nav > a.on svg { color: var(--ink); }
-  .ws .ws-side .ws-nav .rodo { margin: -2px 0; flex: none; }
-  .ws .ws-side-rodo .ws-bell-n { position: static; margin-left: auto; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 600; line-height: 1; background: #a3245a; color: #fff; }
-  .ws .ws-side-rodo .ws-bell-n[hidden] { display: none; }
+/* Recents: the chats, the one part of the menu that scrolls. */
+.ws .ws-side-sec { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 20px; }
+.ws .ws-side-h { margin: 0; padding: 0 10px 6px; font-size: var(--t-sm); font-weight: 500; color: var(--faint); }
+.ws .ws-side-sec:has(.ws-side-chats:empty) { visibility: hidden; }
+.ws .ws-side-chats { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+.ws .ws-side-chats button { flex: none; min-height: 36px; padding: 7px 10px; border-radius: 12px; color: var(--ink); font-size: var(--t-ui); }
+.ws .ws-side-chats button:hover { background: var(--side-hover); color: var(--ink); }
+.ws .ws-side-chats .on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 400; }
 
-  /* Recents: the chats, the one part of the menu that scrolls. */
-  .ws .ws-side-sec { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 20px; }
-  .ws .ws-side-h { margin: 0; padding: 0 10px 6px; font-size: var(--t-sm); font-weight: 500; color: var(--faint); }
-  .ws .ws-side-sec:has(.ws-side-chats:empty) { visibility: hidden; }
-  .ws .ws-side-chats { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; }
-  .ws .ws-side-chats button { flex: none; min-height: 36px; padding: 7px 10px; border-radius: 10px; color: var(--ink); font-size: var(--t-ui); }
-  .ws .ws-side-chats button:hover { background: var(--side-hover); color: var(--ink); }
-  .ws .ws-side-chats .on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 400; }
-
-  /* Who is signed in, with Settings and Sign out above it. */
-  .ws .ws-side-foot { position: relative; margin-top: auto; padding: 8px 0 0; border-top: 0; gap: 0; }
-  .ws .ws-me { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-  .ws .ws-me:hover, .ws .ws-me[aria-expanded="true"], .ws .ws-side-foot:has(.ws-me-menu a.on) .ws-me { background: var(--side-hover); }
-  .ws .ws-me-av { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: var(--t-xs); font-weight: 600; letter-spacing: .02em; }
-  .ws .ws-me-t { display: grid; min-width: 0; line-height: 1.25; }
-  .ws .ws-me-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 500; }
-  .ws .ws-me-t small { font-size: var(--t-xs); color: var(--faint); }
-  .ws .ws-me-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; display: grid; gap: 2px; padding: 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px rgba(0,0,0,.28), 0 2px 6px -2px rgba(0,0,0,.08); }
-  .ws .ws-me-menu[hidden] { display: none; }
-  .ws .ws-me-menu > a, .ws .ws-me-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; text-decoration: none; cursor: pointer; }
-  .ws .ws-me-menu > a:hover, .ws .ws-me-menu > button:hover { background: var(--side-hover); }
-  .ws .ws-me-menu svg { width: 18px; height: 18px; flex: none; opacity: .8; }
-
+/* Who is signed in, with Settings and Sign out above it. */
+.ws .ws-side-foot { position: relative; margin-top: auto; padding: 8px 0 0; border-top: 0; gap: 0; }
+.ws .ws-me { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ws .ws-me:hover, .ws .ws-me[aria-expanded="true"], .ws .ws-side-foot:has(.ws-me-menu a.on) .ws-me { background: var(--side-hover); }
+.ws .ws-me-av { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: var(--t-xs); font-weight: 500; letter-spacing: .02em; }
+.ws .ws-me-t { display: grid; min-width: 0; line-height: 1.25; }
+.ws .ws-me-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); font-weight: 500; }
+.ws .ws-me-t small { font-size: var(--t-xs); color: var(--faint); }
+.ws .ws-me-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; display: grid; gap: 2px; padding: 6px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px rgba(0,0,0,.28), 0 2px 6px -2px rgba(0,0,0,.08); }
+.ws .ws-me-menu[hidden] { display: none; }
+.ws .ws-me-menu > a, .ws .ws-me-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; text-decoration: none; cursor: pointer; }
+.ws .ws-me-menu > a:hover, .ws .ws-me-menu > button:hover { background: var(--side-hover); }
+.ws .ws-me-menu svg { width: 18px; height: 18px; flex: none; opacity: .8; }
+@media (min-width: 900px) {
   /* The message bar along the bottom (and the teammate's update box) starts where the side menu ends. */
   .ws .ws-chatbar, .ws .nw-dock { left: 260px; }
   .ws .ws-app.side-closed .ws-chatbar, .ws .ws-app.side-closed .nw-dock { left: 0; }
@@ -72,14 +73,13 @@
 
 /* ---------- Rodo's home: a greeting, the message box, rows to start from ---------- */
 .ws .rodo-dock .rd-start .rd-hello { text-align: center; }
-.ws .rodo-dock .rd-start .rd-greet { margin: 0; font-size: var(--t-display); line-height: 1.2; font-weight: 500; letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.ws .rodo-dock .rd-start .rd-greet { margin: 0; font-size: var(--t-display); line-height: 1.2; font-weight: 400; letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
 .ws .rodo-dock .rd-start .rd-greet-sub { display: grid; gap: 4px; max-width: 560px; margin: 10px auto 0; }
 .ws .rodo-dock .rd-start .rd-greet-sub p { margin: 0; font-size: var(--t-ui); line-height: 1.5; color: var(--mute); }
 .ws .rodo-dock .rd-start .rd-suggest { display: grid; margin: 0; padding: 0; list-style: none; }
-.ws .rodo-dock .rd-start .rd-suggest li + li .rd-sg { border-top: 1px solid var(--line); }
-.ws .rodo-dock .rd-start .rd-sg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: left; cursor: pointer; }
+/* Modern look (25 Dec 2026): the rows have no lines between them and start where the message box's text starts. */
+.ws .rodo-dock .rd-start .rd-sg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; }
 .ws .rodo-dock .rd-start .rd-sg:hover:not(:disabled) { background: var(--side-hover); border-radius: 12px; }
-.ws .rodo-dock .rd-start .rd-suggest li:hover + li .rd-sg, .ws .rodo-dock .rd-start .rd-suggest li:has(+ li:hover) .rd-sg { border-color: transparent; }
 .ws .rodo-dock .rd-start .rd-sg svg { flex: none; color: var(--mute); }
 .ws .rodo-dock .rd-start .rd-sg:disabled { opacity: .5; cursor: default; }
 .ws .rodo-dock .rd-start .rd-privacy { margin: 0; }
@@ -104,3 +104,311 @@
 /* Search results: a record of one of Rodo's modules is a link, laid out as the other results. */
 .ws .ws-results a { width: 100%; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 2px; color: inherit; text-align: left; text-decoration: none; }
 .ws .ws-results a:hover .t { text-decoration: underline; }
+
+/* ---------- QC 25 Dec 2026: the phone's bottom area, top bar and search ----------
+   B125: the tab bar and the Ask Rodo bar are one solid bottom area with a clear edge: nothing shows through between
+   them, and it takes less room (the Ask Rodo bar slides away while the page scrolls down, back when it scrolls up).
+   B127: while a form is open only the form shows, with its Save and Cancel. B154: the tabs say their names.
+   B139: inner pages show back (the title is in the page since 25 Dec, see “The phone's menu”). B123: search on the phone. */
+.ws .ws-top-search, .ws .ws-search-x { display: none; }
+@media (max-width: 899px) {
+  .ws .ws-app::after { height: calc(80px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); border-top: 1px solid var(--line); }
+  .ws .ws-chatbar, .ws .nw-dock { bottom: calc(80px + env(safe-area-inset-bottom)); padding: 8px 14px; background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); border-top: 1px solid var(--line); transition: transform .22s ease, opacity .18s ease; }
+  .ws .ws-app:not([data-route="rodo"]):not([data-route="interview"]):not(:has(#mf-ask)):has(.ws-chatbar)::after { border-top-color: transparent; }
+  .ws .ws-app.bars-low .ws-chatbar:not(.has-text):not(:focus-within) { transform: translateY(calc(100% + 80px)); opacity: 0; pointer-events: none; }
+  .ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+  .ws .ws-app:has(#mf-form) .ws-chatbar, .ws .ws-app:has(#mf-form) .nw-dock, .ws .ws-app:has(#mf-form) .ws-tabs, .ws .ws-app:has(#mf-form)::after { display: none; }
+  .ws .ws-app:has(#mf-form) .ws-main, .ws .ws-app:has(.mf-recpage #mf-form) .ws-main { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+
+  .ws .ws-tabs { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .ws .ws-tabs a { flex-direction: column; width: 68px; min-height: 52px; gap: 2px; padding: 5px 0 4px; border-radius: 20px; }
+  .ws .ws-tabs a > span:not(.rodo) { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--t-xs); line-height: 1.2; font-weight: 400; letter-spacing: 0; }
+  .ws .ws-tabs a.on > span:not(.rodo) { font-weight: 500; }
+
+
+  .ws .ws-top-search { display: inline-grid; width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
+  .ws .ws-app.searching .ws-search, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) { display: flex !important; position: absolute; left: 10px; right: 10px; top: max(8px, env(safe-area-inset-top)); z-index: 5; width: auto; height: 46px; padding: 0 4px 0 14px; gap: 8px; align-items: center; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--faint); box-shadow: 0 8px 24px -12px rgba(0,0,0,.25); }
+  .ws .ws-app.searching .ws-search input, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; outline: none; }
+  .ws .ws-app.searching .ws-search-x, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) .ws-search-x { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mute); cursor: pointer; }
+}
+@media (prefers-reduced-motion: reduce) { .ws .ws-chatbar { transition: none; } }
+/* B147: the search box has one outline: the box's, never the input's own border inside it. */
+.ws .ws-search input, .ws #ws-search { border: 0 !important; box-shadow: none !important; outline: none; }
+/* QC 25 Dec (B122/B123): a search result shows its name first, whole (up to two lines), with where it is kept under it
+   in small text; the box has one ×, its own (the browser's blue clear button is hidden). */
+.ws .ws-results a, .ws .ws-results button { grid-template-columns: minmax(0, 1fr); row-gap: 2px; padding: 12px 2px; }
+.ws .ws-results .t { order: -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; }
+.ws .ws-results .ws-chip { justify-self: start; padding: 0; border: 0; background: none; font-weight: 400; color: var(--mute); white-space: normal; }
+.ws .ws-results small { grid-column: 1; }
+.ws #ws-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+@media (min-width: 900px) {
+  .ws .ws-app.searching .ws-search-x, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) .ws-search-x { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: -6px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mute); cursor: pointer; }
+}
+/* B152 (QC 25 Dec): Now has one card style (white, one hairline border, no shadow); a tip such as Welcome back is
+   quiet text, not a card. */
+.ws .nw .ws-card, .ws .nw .br-slot .ws-card, .ws .nw .ws-access-notice, .ws .nw a.nw-note { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ws .nw a.nw-note { padding: 14px 16px; }
+.ws .nw aside.nw-note { background: none; border: 0; border-radius: 0; padding: 0 2px; }
+.ws .nw aside.nw-note p { font-size: var(--t-sm); color: var(--mute); }
+.ws .nw aside.nw-note strong { color: var(--ink); font-weight: 500; }
+/* B153 (QC 25 Dec): two page widths on the computer, both centred: reading pages (Now, Modules, Connectors, Reports,
+   Memory, Settings, Facts, Decisions, the plan) have 720 px of content; lists, tasks and the team 1,100 px. Modules
+   and Reports joined the reading pages with the modern look (25 Dec 2026): one column, as ChatGPT's Plugins page, and
+   the side menu's pages keep one left edge, so the title does not jump from one to the next. */
+@media (min-width: 900px) {
+  .ws .ws-app:not([data-route="rodo"]):not([data-route="interview"]) .ws-main { max-width: 1156px; }
+  .ws .ws-app.ws-app:not([data-route="interview"]):is([data-route="now"], [data-route="modules"], [data-route="connectors"], [data-route="reports"], [data-route="memory"], [data-route="settings"], [data-route="facts"], [data-route="decisions"], [data-route="account"], [data-route="plan"]) .ws-main { max-width: 776px; }
+  .ws .nw, .ws .cn, .ws .mf { max-width: none; }
+}
+/* B155 (QC 25 Dec): Rodo's replies are plain text, as in ChatGPT; only your messages sit in a bubble. A reply's lines
+   that start with "- " are a short list. */
+.ws .ws-ai-say.ai > .rd-b, .ws .rodo-dock .rc-msg > .rd-b { width: auto; max-width: 680px; padding: 0; background: none; border-radius: 0; }
+.ws .rd-b.rd-rich p { margin: 0; }
+.ws .rd-b.rd-rich p + p, .ws .rd-b.rd-rich ul + p { margin-top: 8px; }
+.ws .rd-b.rd-rich ul { margin: 6px 0 0; padding-left: 20px; }
+.ws .rd-b.rd-rich li + li { margin-top: 4px; }
+/* B156 (QC 25 Dec): the chat menu shows each chat's day under its title; the AI credit count stays on one line and the
+   chat title gives way to it. */
+.ws .rd-chats-menu button small { color: var(--mute); font-size: var(--t-sm); }
+.ws .rd-bar .rd-credits { flex: none; white-space: nowrap; }
+.ws .rd-bar .rd-chats { min-width: 0; flex: 0 1 auto; }
+.ws .rd-bar .rd-chats-btn { max-width: 100%; }
+/* B159 (QC 25 Dec): task titles in regular weight; on the phone Add task (and Add person) is a + beside the search,
+   not a row of its own; the other filters go on the next line. */
+.ws .ws-task .t { font-weight: 400; }
+.ws .ws-add-btn svg { display: none; }
+@media (max-width: 899px) {
+  .ws .ws-tools:has(.ws-add-btn) > .ws-filter-q { flex: 1 1 calc(100% - 60px); order: 0; }
+  .ws .ws-tools > .ws-add-btn { order: 1; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; margin-left: 0; border-radius: 999px; display: inline-grid; place-items: center; }
+  .ws .ws-tools > .ws-add-btn svg { display: block; }
+  .ws .ws-tools > .ws-add-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ws .ws-tools:has(.ws-add-btn) > :not(.ws-filter-q):not(.ws-add-btn) { order: 2; }
+}
+/* B147 (QC 25 Dec): one input style, one label style and one search style everywhere (Settings and the other core
+   forms now match the module forms): inputs are filled grey with no border until hover or focus and 12 px corners;
+   labels are small and grey; every list search is the same 44 px pill (Tasks, People, Memory, the module lists and
+   the page head), and the filters beside it match it. */
+.ws .ws-f > label, .ws .ws-f .lab, .ws .ws-f legend { color: var(--mute); font-weight: 500; }
+.ws .ws-f input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=file]), .ws .ws-f select, .ws .ws-f textarea, .ws .ws-money { min-height: 46px; border-radius: 12px; border: 1px solid transparent; background: var(--panel2); transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.ws .ws-money input { background: none !important; border: 0 !important; }
+@media (hover: hover) { .ws .ws-f input:not([readonly]):not([type=radio]):not([type=checkbox]):hover, .ws .ws-f select:hover, .ws .ws-f textarea:hover, .ws .ws-money:hover { border-color: var(--line2); } }
+.ws .ws-f input:not([readonly]):not([type=radio]):not([type=checkbox]):focus, .ws .ws-f select:focus, .ws .ws-f textarea:focus, .ws .ws-money:focus-within { border-color: var(--ink); background: var(--panel); box-shadow: 0 0 0 4px var(--line); }
+.ws .ws-tools .ws-filter-q:not(.mf .ws-filter-q), .ws .ws-memory-search input[type=search] { box-sizing: border-box; height: 44px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); box-shadow: none; color: var(--ink); }
+/* The pill's edge is drawn inside it, so the field in it is the whole 44 px (B129). */
+.ws .ws-tools .ws-filter-q:not(.mf .ws-filter-q) { border: 0; box-shadow: inset 0 0 0 1px var(--line2); }
+.ws .ws-tools .ws-filter-q:not(.mf .ws-filter-q):focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
+.ws .ws-tools .ws-filter-q:not(.mf .ws-filter-q) svg { display: none; }
+.ws .ws-tools .ws-filter-q:not(.mf .ws-filter-q):focus-within, .ws .ws-memory-search input[type=search]:focus { border-color: var(--ink); outline: none; }
+.ws .ws-tools > select { height: 44px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line2); background-color: transparent; padding: 0 34px 0 16px; }
+.ws .ws-tools .ws-seg { min-height: 44px; }
+/* B129 (QC 25 Dec): every tap target on the phone is at least 44 × 44 px: Yes / Not yet and × on “Does … work the way
+   you need?”, Close ×, Remove row, the Messages filters, More details and Show empty fields, the task status, Add
+   beside story notes, the report period, the logo link, Rodo's chat menu and file button, the privacy and “can't
+   build” links. */
+@media (max-width: 899px) {
+  .ws .ws-top .ws-top-brand { min-height: 44px; display: inline-flex; align-items: center; }
+  .ws .nw-links a, .ws .rd-chats-btn, .ws .hp-btn, .ws .mf-note .ws-btn, .ws .rp-period select, .ws .ws-qs select, .ws .ws-ai-filters .ws-btn, .ws .ws-seg button, .ws #ws-ai-text { min-height: 44px; }
+  .ws .nw-links a { display: inline-flex; align-items: center; }
+  .ws .ws-seg button { min-width: 44px; }
+  .ws .rz-btn { min-width: 44px; min-height: 44px; }
+  .ws .hp-v-x, .ws .mf-sheet-x, .ws .mf-line-del { width: 44px; height: 44px; }
+  .ws .mf-sheet-x { top: 12px; right: 12px; }
+  .ws .mf-line-del::before { content: none; }
+  .ws .mf-more-fields > summary { min-height: 44px; padding: 0; }
+  .ws .rd-privacy summary, .ws .mf-cannot summary { display: flex; align-items: center; min-height: 44px; }
+  .ws .ws-tools .ws-filter-q input { align-self: stretch; height: auto; }
+  .ws .hp-verdict .hp-btn { min-height: 44px; padding: 0 16px; }
+  .ws .hp-verdict .hp-btn::before { content: none; }
+  .ws .ws-task .m .ws-qs select { height: 44px; min-height: 44px; }
+}
+/* B146 (QC 25 Dec): a small type scale in the workspace: 12, 13, 14, 16 and 20 px, with 24 px (computer) or 28 px
+   (phone) for a page's title; corner radii 8, 12, 20 px and round. A <small> with no size of its own is 12 px (not the
+   browser's 10.8 or 13.3); tile figures are 20 px (16 px in a narrow tile), not a size worked out from the tile's width.
+   Modern look (25 Dec 2026): the device's own font with two weights, 400 and 500 (the 600s and 700s are 500; only a
+   phone's page title is 600), and 13 px for the grey line under a name, as ChatGPT. */
+.ws { --t-sm: 13px; --t-title: 20px; }
+.ws :where(small) { font-size: var(--t-xs); }
+.ws .mf-tiles .ws-tile strong { font-size: var(--t-title); }
+@container (max-width: 139px) { .ws .mf-tiles .ws-tile strong { font-size: var(--t-body); } }
+
+/* ---------- Modern look (25 Dec 2026): ChatGPT as the reference, not a copy ----------
+   "Make it modern, not an ugly admin page": the device's own font with two weights (app-brand.css and the weights in
+   every workspace stylesheet), the title inside the page with one grey line under it and the page's main actions
+   beside it (workspace.js pageHead), rows with a 40 px icon instead of boxed cards (Modules, Connectors), lists and
+   records on the page without white panels, quiet section names, one spacing rhythm. Our own parts stay: the white
+   glass buttons, the magic edge for what Rodo makes, the Ask Rodo bar and the phone's tab bar. */
+/* The page's column already puts 20 px between its parts, so the head adds 12 px: 32 px to the first section. */
+.ws .ws-page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin: 12px 0; }
+.ws .ws-page-t { min-width: 0; flex: 1 1 320px; }
+.ws .ws-page-title { margin: 0; font-size: 24px; line-height: 28px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.ws .ws-page-sub { margin: 8px 0 0; font-size: var(--t-body); line-height: 24px; color: var(--mute); max-width: 62ch; }
+.ws .ws-page-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; flex: none; }
+.ws .ws-page-acts .ws-filter-q { display: block; height: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.ws .ws-page-acts .ws-filter-q svg { display: none; }
+.ws .ws-page-acts .ws-filter-q input { box-sizing: border-box; width: 280px; height: 44px; min-height: 44px; padding: 0 16px 0 42px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 16px 50%; box-shadow: none; color: var(--ink); font-size: var(--t-body); }
+.ws .ws-page-acts .ws-filter-q input:focus { border-color: var(--ink); }
+.ws .ws-page-acts .ws-filter-q input::-webkit-search-cancel-button { cursor: pointer; }
+.ws .ws-page-create { min-height: 44px; font-size: var(--t-ui); font-weight: 500; }
+.ws .ws-page-create svg { flex: none; }
+.ws .ws-page-acts > .ws-btn { min-height: 44px; }
+/* The top bar keeps the title as the page's heading for screen readers; it shows on a phone only where the page has
+   no head (Rodo, a record, a module's About). */
+.ws .ws-app.has-head .ws-top .ws-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 900px) {
+  .ws .ws-top .ws-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ws .ws-top { min-height: 52px; padding-top: 6px; padding-bottom: 6px; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ws .ws-narrow-only { display: none !important; }
+}
+@media (max-width: 899px) {
+  .ws .ws-wide-only { display: none !important; }
+  .ws .ws-page-head { flex-direction: column; align-items: stretch; margin: 8px 0 8px; }
+  .ws .ws-page-t { flex: none; }
+  .ws .ws-page-title { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -.5px; }
+  .ws .ws-page-acts { flex-wrap: nowrap; }
+  .ws .ws-page-acts .ws-filter-q { flex: 1; min-width: 0; }
+  .ws .ws-page-acts .ws-filter-q input { width: 100%; }
+  .ws .ws-page-acts > :not(.ws-filter-q) { flex: none; }
+}
+
+/* Section names and the gap between sections. */
+.ws .ws-mod-group { margin: 0 0 36px; }
+.ws .mf-group-h { margin: 0 0 8px; }
+
+/* Modules: rows with a 40 px icon, two columns on a computer, one on a phone. A module Rodo is making keeps its
+   moving magic edge. */
+.ws .mf-group .mf-tiles, .ws .ws-mod-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 48px; margin: 0; }
+.ws .mf-group .mf-tile, .ws .ws-mod-tile { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; min-height: 0; margin: 0 -12px; padding: 12px; border-radius: 16px; box-shadow: none; transform: none; color: var(--ink); text-align: left; }
+.ws .mf-group .mf-tile:not(.mf-paint), .ws .ws-mod-tile, .ws .mf-group .mf-tile.mf-ai:not(.mf-paint) { border: 0; background: none; }
+.ws .mf-group .mf-tile:not(.mf-paint):hover, .ws .ws-mod-tile:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); border: 0; transform: none; box-shadow: none; }
+.ws .mf-group .mf-tile:focus-visible, .ws .ws-mod-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; transform: none; }
+.ws .mf-group .mf-tile .ws-mod-ic, .ws .ws-mod-tile .ws-mod-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); box-shadow: none; }
+.ws .mf-group .mf-tile .ws-mod-ic svg, .ws .ws-mod-tile .ws-mod-ic svg { width: 20px; height: 20px; }
+.ws .mf-group .mf-tile .mf-paint-ic { border: 0; color: #fff; }
+.ws .mf-group .mf-tile-txt, .ws .ws-mod-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 0; }
+.ws .mf-group .mf-tile-txt strong, .ws .ws-mod-txt strong { font-size: var(--t-ui); line-height: 18px; font-weight: 400; color: var(--ink); }
+.ws .mf-group .mf-tile-txt small, .ws .ws-mod-txt small { font-size: var(--t-sm); line-height: 18px; color: var(--mute); padding: 0; }
+.ws .mf-group .mf-tile-p { display: none; }
+.ws .mf-group .mf-tile:not(.mf-paint) .mf-new-tag { position: static; font-size: var(--t-xs); }
+.ws .mf-group .mf-new:not(.mf-paint) .mf-tile-txt { padding-right: 0; }
+.ws .mf-cannot { margin: 20px 0 0; padding: 0; border: 0; background: none; max-width: none; }
+.ws .mf-cannot summary { font-size: var(--t-ui); line-height: 20px; font-weight: 400; color: var(--mute); cursor: pointer; }
+.ws .ws-mod-reqs > .ws-small { margin: 0 0 8px; font-size: var(--t-ui); color: var(--mute); }
+.ws .ws-req-list { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.ws .ws-req-list > li { margin: 0; padding: 14px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+.ws .ws-req-list > li strong { font-size: var(--t-ui); font-weight: 400; }
+@media (max-width: 899px) {
+  .ws .mf-group .mf-tiles, .ws .ws-mod-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+
+/* Connectors: rows like ChatGPT's apps (25 Dec 2026). The logo, the name and one line; at the end a plain + that opens
+   the connect window, "Setting up" while it is set up, or a green tick once connected. Nothing else is said. */
+.ws .cn-home { gap: 0; }
+.ws .cn-list { list-style: none; margin: -4px 0 32px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.ws .cn-more .cn-list { margin-top: 0; }
+.ws .cn-item { position: relative; display: flex; align-items: center; gap: 4px; margin: 0 -12px; border-radius: 16px; }
+.ws .cn-item.tap:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.ws .cn-item-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 16px; color: var(--ink); text-decoration: none; }
+.ws a.cn-item-main:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
+.ws .cn-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ws .cn-item .cn-name { margin: 0; font-size: var(--t-ui); line-height: 18px; font-weight: 400; color: var(--ink); }
+.ws .cn-item .cn-about { margin: 0; font-size: var(--t-sm); line-height: 18px; color: var(--mute); }
+.ws .cn-plus, .ws .cn-done { flex: none; width: 36px; height: 36px; margin-right: 12px; padding: 0; border: 0; border-radius: 999px; background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
+.ws .cn-plus { cursor: pointer; }
+.ws .cn-plus:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ws .cn-plus:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
+/* A row of more connectors opens the window from anywhere on it. */
+.ws .cn-plus.cn-stretch::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.ws .cn-done { color: var(--good); }
+.ws .cn-side { flex: none; margin-right: 12px; font-size: var(--t-sm); line-height: 18px; color: var(--mute); white-space: nowrap; }
+.ws .cn-more { margin: 0; }
+.ws .cn-more h2 { margin: 0 0 4px; font-size: var(--t-ui); line-height: 20px; font-weight: 500; }
+.ws .cn-home .cn-note { margin: 0 0 8px; font-size: var(--t-ui); color: var(--mute); }
+@media (max-width: 899px) {
+  .ws .cn-plus, .ws .cn-done { width: 44px; height: 44px; margin-right: 8px; }
+}
+
+/* A module's list: tabs as quiet pills, figures as plain numbers, one search and outline filter pills (the table is
+   in workspace.css). */
+.ws .mf .ws-seg { display: inline-flex; gap: 4px; margin: 0 0 28px; padding: 0; border: 0; background: none; box-shadow: none; }
+.ws .mf .ws-seg a { display: inline-flex; align-items: center; min-height: 36px; padding: 8px 16px; border: 0; border-radius: 999px; background: none; box-shadow: none; color: var(--mute); font-size: var(--t-ui); line-height: 20px; font-weight: 400; }
+.ws .mf .ws-seg a:hover { color: var(--ink); }
+.ws .mf .ws-seg a.on { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font-weight: 500; box-shadow: none; }
+.ws .mf .mf-tabrow { margin: 0 0 28px; }
+.ws .mf .mf-tabrow > .ws-seg { margin: 0; }
+.ws .mf > .mf-tiles { display: grid; grid-template-columns: repeat(auto-fill, 176px); gap: 16px 32px; margin: 0 0 28px; }
+.ws .mf > .mf-tiles .ws-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; transform: none; -webkit-backdrop-filter: none; backdrop-filter: none; container-type: normal; }
+.ws .mf > .mf-tiles .ws-tile::before, .ws .mf > .mf-tiles .ws-tile::after { display: none; }
+.ws .mf > .mf-tiles .ws-tile span { font-size: var(--t-sm); line-height: 18px; color: var(--mute); }
+.ws .mf > .mf-tiles .ws-tile strong { font-size: 24px; line-height: 28px; font-weight: 500; letter-spacing: normal; overflow-wrap: anywhere; }
+.ws .mf .mf-neg-hint { margin: -12px 0 24px; font-size: var(--t-ui); }
+.ws .mf .ws-tools { margin: 0 0 12px; gap: 10px; }
+.ws .mf .ws-tools .ws-filter-q input { height: 44px; min-height: 44px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); box-shadow: none; }
+.ws .mf .mf-filters { gap: 8px; margin: 0 0 20px; }
+.ws .mf .mf-fchip { min-height: 36px; padding: 0 12px 0 14px; border: 1px solid var(--line2); border-radius: 999px; background: none; box-shadow: none; color: var(--ink); font-size: var(--t-ui); font-weight: 400; }
+.ws .mf .mf-fchip.on { border-color: var(--ink); font-weight: 500; }
+.ws .mf .mf-count { margin: 0 0 4px; font-size: var(--t-sm); color: var(--mute); }
+@media (max-width: 899px) {
+  .ws .mf .ws-seg { margin-bottom: 24px; }
+  .ws .mf .ws-seg a, .ws .mf .mf-fchip { min-height: 44px; }
+  .ws .mf > .mf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+}
+
+/* A record's own page: its figures as plain numbers, field names small and grey. */
+.ws .mf-recpage .ws-tile { padding: 0; border: 0; background: none; box-shadow: none; }
+.ws .mf-recpage .ws-tile strong { font-size: 24px; font-weight: 500; }
+.ws .mf-recpage .mf-back { font-size: var(--t-ui); color: var(--mute); }
+
+/* The side menu: one 36 px row each, as ChatGPT. */
+@media (min-width: 900px) {
+  .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item { min-height: 36px; padding: 7px 10px; }
+}
+/* Reports: the line and "Ask Rodo for a report" moved into the head; nothing is left above the first report. */
+.ws .rp-top:empty { display: none; }
+/* Two weights reach every corner: bold words with no weight of their own (b, strong, small headings, table headings;
+   pilot.css makes them 600 on its pages) and the voice language chip (voice.css, shared with onboarding) are medium
+   in the workspace. Zero specificity, so any weight a part sets for itself still wins. */
+:where(.ws) :where(b, strong, th, h4, h5, h6) { font-weight: 500; }
+.ws .v-lang { font-weight: 500; }
+
+/* ---------- The phone's menu (25 Dec 2026) ----------
+   No tab bar: ≡ in the top bar opens the side menu as a drawer, the same menu as on a computer (New chat, Rodo, the
+   pages, Recents, and who is signed in with Settings and Sign out). The logo sits in the middle of the top bar (the
+   business's name when it has no logo). The page's name is in the page, so the bar doesn't repeat it; screen
+   readers still hear it. Only below 900 px. */
+.ws .ws-burger, .ws .ws-scrim, .ws .ws-top-name { display: none; }
+@media (max-width: 899px) {
+  /* The top bar: ≡ (and back on an inner page) on the left, the logo in the middle, search and Rodo on the right. */
+  .ws .ws-top { min-height: 64px; }
+  .ws .ws-burger { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
+  .ws .ws-top .ws-top-back { margin-left: 0; }
+  .ws .ws-top .ws-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ws .ws-top .ws-top-business { display: none; }
+  .ws .ws-top .ws-top-brand, .ws .ws-top:has(#ws-top-back:not([hidden])) .ws-top-brand { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; min-height: 44px; max-width: calc(100% - 220px); color: var(--ink); }
+  .ws .ws-top .ws-top-brand img.ws-logo-img { height: 28px; width: auto; max-width: 100%; object-fit: contain; }
+  .ws .ws-top .ws-top-brand .ws-initials { width: 28px; height: 28px; flex: none; border-radius: 8px; font-size: var(--t-xs); }
+  .ws .ws-top .ws-top-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); font-weight: 500; }
+
+  /* No tab bar: the Ask Rodo bar (a teammate's update box) sits at the bottom edge; pages end just above it. */
+  .ws .ws-tabs, .ws .ws-app::after { display: none !important; }
+  .ws .ws-chatbar, .ws .nw-dock { bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ws .ws-app.bars-low .ws-chatbar:not(.has-text):not(:focus-within) { transform: translateY(100%); }
+  .ws .ws-app:not([data-route="rodo"]):not([data-route="now"]):not([data-route="memory"]) .ws-main:not(:has(> .rodo-dock)),
+  .ws .ws-app:not([data-route="rodo"]):has(.ws-chatbar) .ws-main { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  .ws .ws-app[data-route="rodo"] .ws-main, .ws .ws-main:has(#rodo-dock .rd-chat) { padding-bottom: 0; }
+  .ws .rodo-dock .ws-ai-foot { bottom: 0; }
+  .ws .mf-recpage .mf-acts { bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); box-shadow: none; }
+  .ws .tr-compose { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  body.ws-mode .pilot-toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+  /* The drawer: the side menu slides in from the left over a dimmed page; rows are 44 px for a finger. */
+  .ws .ws-side { display: flex; flex-direction: column; position: fixed; z-index: 95; top: 0; bottom: 0; left: 0; width: min(320px, 86vw); height: auto; padding: max(8px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)); background: var(--bg); border-right: 1px solid var(--line); box-shadow: 0 0 48px rgba(0, 0, 0, .2); -webkit-backdrop-filter: none; backdrop-filter: none; transform: translateX(-104%); visibility: hidden; transition: transform .24s ease, visibility 0s linear .24s; }
+  .ws .ws-app.drawer-open .ws-side { transform: none; visibility: visible; transition: transform .24s ease; }
+  .ws .ws-scrim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 94; background: rgba(0, 0, 0, .32); }
+  .ws .ws-side-head { min-height: 52px; }
+  .ws .ws-side-head .ws-side-btn { width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
+  .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item, .ws .ws-side-chats button, .ws .ws-me-menu > a, .ws .ws-me-menu > button { min-height: 44px; padding: 10px 12px; font-size: var(--t-body); }
+  .ws .ws-side .ws-nav > a svg, .ws .ws-side .ws-nav-item > svg { width: 20px; height: 20px; }
+  .ws .ws-side-h { padding: 0 12px 6px; }
+  .ws .ws-me { min-height: 52px; }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) { .ws .ws-side, .ws .ws-app.drawer-open .ws-side { transition: none; } }

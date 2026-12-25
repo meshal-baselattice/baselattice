@@ -306,7 +306,8 @@ export function runReport(spec, records, specs, at = new Date(), { tz = null, cu
   const byCurrency = new Map();
   if (mixed) for (const it of items) { const cs = codes(it), k = cs.join('|'); if (!byCurrency.has(k)) byCurrency.set(k, { cs, list: [] }); byCurrency.get(k).list.push(it); }
   return {
-    name: spec.name, columns: [g ? g.label : '', ...spec.measures.map(m => m.label)], money, rows: out, totals,
+    // B158 (QC 25 Dec): a count says what it counts ("Number of costs"), so it never reads like the sum beside it.
+    name: spec.name, columns: [g ? g.label : '', ...spec.measures.map(m => (m.kind === 'count' && !/^(number|count|how many)\b/i.test(String(m.label || '')) ? `Number of ${String(m.label && m.label !== 'Count' ? m.label : (lines ? lines.label : entity.plural) || 'records').toLowerCase()}` : m.label))], money, rows: out, totals,
     ...(anyMoney && { total_currencies: seen.map(s => (s && s.size === 1 ? [...s][0] : null)) }),
     ...(mixed && { totals_by_currency: [...byCurrency.values()].sort((a, b) => a.cs.join().localeCompare(b.cs.join())).map(x => ({ currencies: x.cs, values: spec.measures.map(m => measure(m, x.list)) })) }),
     count: items.length, ...(lines && { records: new Set(items.map(it => it.id)).size }),
