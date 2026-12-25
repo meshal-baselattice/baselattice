@@ -1075,7 +1075,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const a = client(MAC, '198.51.100.200');
   await adminLogin(a);
   const st = await import('../server/students.js'), store = await import('../server/store.js');
-  const { QUIZZES } = await import('../server/students-quiz-data.js');
+  const { QUIZZES } = await import('../server/students-quiz-data.js'), { HELP } = await import('../server/students-quizzes.js');
   const PM = (await import('../server/students-videos.js')).COURSES.marketing;
   assert.equal(PM.length, 10, 'the course has 10 videos');
   assert.ok(PM.every(v => QUIZZES[v.id]?.mcq.length === 5), 'each with its test');
@@ -1122,7 +1122,27 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const right = Q1.mcq.map(m => m.answer), wrong = right.map(x => (x + 1) % 4);
   const long = 'In the last 7 days the ad was shown 36,000 times to about 12,000 people, so the average frequency is 3. It got 540 link clicks, a CTR of 1.5 percent. We cannot add the Google reach to the Meta reach, because people overlap. These numbers do not show sales; next I will check the visits and orders.';
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: right, text: long })).status, 400, 'watch the video first');
+  const help = body => s(`/api/student/videos/${V1}/quiz/help`, body);
+  assert.equal((await help({ q: 1 })).status, 400, 'Rodo explains the questions once the test is open');
   await watched(id, V1, 388);
+
+  // "Explain this question": Rodo explains a question (in English and in Malayalam), made once for everyone and kept.
+  for (const bad of [{}, { q: 5 }, { q: 'x' }, { q: -1 }]) assert.equal((await help(bad)).status, 400, `no question: ${JSON.stringify(bad)}`);
+  let h = (await help({ q: 1 })).body.help;
+  assert.ok(h.text && /[\u0D00-\u0D7F]/.test(h.text_ml) && h.asks.length === 0, 'an explanation in English and in Malayalam');
+  const kept = await store.studentsKV.query('QUIZHELP', { begins: `${V1}#1#` });
+  assert.equal(kept.length, 1, 'kept for the next learner');
+  await store.studentsKV.put({ ...kept[0], text: 'The kept explanation.' });
+  assert.equal((await help({ q: '1' })).body.help.text, 'The kept explanation.', 'the kept one is shown: no new AI call');
+  assert.ok((await help({ q: 'w' })).body.help.text, 'the written task too');
+  // "Still not clear?": the learner's own questions about it, a few a day for a test.
+  h = (await help({ q: 1, ask: 'What does reach mean here?' })).body.help;
+  assert.deepEqual([h.asks.length, h.asks[0].ask, h.asks_left], [1, 'What does reach mean here?', HELP.asksPerDay - 1]);
+  assert.ok(h.asks[0].answer && h.text === 'The kept explanation.');
+  assert.equal((await help({ q: 2 })).body.help.asks.length, 0, 'each question has its own');
+  for (let i = 1; i < HELP.asksPerDay; i++) assert.equal((await help({ q: 2, ask: `Question number ${i}?` })).status, 200);
+  assert.equal((await help({ q: 3, ask: 'One more?' })).status, 429, 'enough for one day');
+  assert.equal((await help({ q: 3 })).status, 200, 'the explanation still opens');
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: [0, 1], text: long })).status, 400, 'every question answered');
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: right, text: 'Too short.' })).status, 400, 'a few sentences');
   // Fewer than 3 right cannot pass: Rodo does not mark the written answer (no AI cost).
@@ -1164,6 +1184,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.equal(detail.quizzes[0].attempts[1].written.text, short);
   assert.equal(detail.quiz_key[V1].mcq[0].answer, Q1.mcq[0].answer);
   assert.ok(detail.quiz_key[V1].trainer_answer && detail.quiz_key[V1].written.criteria.length === 5);
+  assert.deepEqual([detail.quizzes[0].help.opened, detail.quizzes[0].help.asks.length], [{ 1: 2, w: 1, 2: 1, 3: 1 }, HELP.asksPerDay], 'the team sees what they asked Rodo');
   assert.equal((await a(`/api/admin/students/${id}/quiz/${V1}/2`, { marks: 6 })).status, 400, '0 to 5');
   assert.equal((await a(`/api/admin/students/${id}/quiz/${V1}/1`, { marks: 4 })).status, 400, 'a skipped one was never marked');
   const marked = (await a(`/api/admin/students/${id}/quiz/${V1}/2`, { marks: 3, note: 'Clear enough' })).body;

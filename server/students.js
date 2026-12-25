@@ -35,6 +35,8 @@
      ST#<id> / VIDEO#<video id>        onboarding video progress
      ST#<id> / VCHECK#<video id>       Rodo's check-in after each video
      ST#<id> / QUIZ#<video id>         a course learner's tests on a video (students-quizzes.js)
+     ST#<id> / QUIZHELP#<video id>     what they asked Rodo about that test's questions ("Explain this question")
+     QUIZHELP / <video>#<question>#<hash>  Rodo's explanation of a test question, the same for every learner
      ST#<id> / WORK#<assignment id>    a course learner's assignment, every version and its marks (students-assignments.js)
      ST#<id> / INTERVIEW               a course learner's first chat with Rodo and its summary for the team (students-interview.js)
      ST#<id> / ATWORK#<yyyy-mm-dd>     a course learner's day at work told to Rodo: the chat, the tasks and the team's summary (students-workday.js)
@@ -55,7 +57,7 @@ import { videosFor } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById, readingFor } from './students-readings.js';
 import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
-import { hasQuiz, quizGates, quizRows, quizBrief, openQuiz, takeQuiz, remarkQuiz } from './students-quizzes.js';
+import { hasQuiz, quizGates, quizRows, quizBrief, openQuiz, takeQuiz, remarkQuiz, helpQuiz } from './students-quizzes.js';
 import { assignmentsFor, workRows, workList, openWork, sendWork, remarkWork } from './students-assignments.js';
 import { interviewPending, openInterview, interviewTurn, finishInterview, summarizeInterview } from './students-interview.js';
 import { workdayBrief, openWorkday, openPastDay, workdayTurn, finishWorkday, summarizeWorkday, saveWorkdaySettings, sendDueWorkdayReminders, zoneOf, zoneName, validZone } from './students-workday.js';
@@ -1240,6 +1242,8 @@ export function installStudentRoutes({ app }) {
   app.get('/api/student/videos/:vid/quiz', needStudent, send(async req => ({ quiz: await openQuiz(req.student, req.params.vid) })));
   app.post('/api/student/videos/:vid/quiz', needStudent, send(async req => { const quiz = await takeQuiz(req, req.student, req.params.vid, req.body || {}); return { quiz, course: await courseState(req) }; }));
   app.post('/api/student/videos/:vid/quiz/mark', needStudent, send(async req => { const quiz = await remarkQuiz(req, req.student, req.params.vid); return { quiz, course: await courseState(req) }; }));
+  // "Explain this question": Rodo explains a question or the written task, and answers the learner's follow-ups.
+  app.post('/api/student/videos/:vid/quiz/help', needStudent, send(async req => ({ help: await helpQuiz(req.student, req.params.vid, req.body || {}) })));
   // The free course's assignments (students-assignments.js): real work, marked by Rodo out of 10.
   // Each answer comes back with the list, so the portal can show what is done and what opens next.
   const workState = async req => { const [works, rows] = await Promise.all([workRows(req.student.id), quizRows(req.student.id)]); return workList(req.student, works, rows); };

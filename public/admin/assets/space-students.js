@@ -37,7 +37,7 @@
     const w = a.written, id = `${qz.id}-${a.n}`;
     const mcq = a.answers.map((ch, i) => {
       const m = k?.mcq?.[i], right = !!m && ch === m.answer;
-      return `<li>${right ? '✓' : '✗'} ${c.esc(m?.q || `Question ${i + 1}`)}<br><span class="sub">Chose: ${c.esc(m?.choices?.[ch] ?? ch)}${right || !m ? '' : ` · right: ${c.esc(m.choices[m.answer])}`}</span></li>`;
+      return `<li>${right ? '✓' : '✗'} ${c.esc(m?.q || `Question ${i + 1}`).replace(/\n/g, '<br>')}<br><span class="sub">Chose: ${c.esc(m?.choices?.[ch] ?? ch)}${right || !m ? '' : ` · right: ${c.esc(m.choices[m.answer])}`}</span></li>`;
     }).join('');
     const crit = (w.criteria || []).map((x, i) => `<li>${x.met ? '✓' : '✗'} ${c.esc(k?.written?.criteria?.[i] || `Point ${i + 1}`)}${x.note ? `<br><span class="sub">Rodo: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
     const marks = w.status === 'marked' ? `${w.marks}/5 by ${w.by === 'team' ? 'the team' : 'Rodo'}` : w.status === 'pending' ? 'waiting: Rodo could not mark it' : 'not marked (too few questions right to pass)';
@@ -51,9 +51,17 @@
   }
   // The trainer's key: the right answers, the 5 points of the written answer and a model answer.
   const keyHtml = (c, k) => `<details><summary class="sub">The trainer’s key</summary>
-    <ol>${k.mcq.map(m => `<li>${c.esc(m.q)}<br><span class="sub">Right: ${c.esc(m.choices[m.answer])}</span></li>`).join('')}</ol>
-    <p><b>Written task.</b> ${c.esc(k.written.q)}</p><p class="sub">One mark for each point:</p><ol>${k.written.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
+    <ol>${k.mcq.map(m => `<li>${c.esc(m.q).replace(/\n/g, '<br>')}<br><span class="sub">Right: ${c.esc(m.choices[m.answer])}</span></li>`).join('')}</ol>
+    <p><b>Written task.</b> ${c.esc(k.written.q).replace(/\n/g, '<br>')}</p><p class="sub">One mark for each point:</p><ol>${k.written.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
     ${k.trainer_answer ? `<p class="sub"><b>A model answer:</b> ${c.esc(k.trainer_answer)}</p>` : ''}</details>`;
+  // What they asked Rodo about a test's questions ("Explain this question" in the portal, students-quizzes.js helpQuiz).
+  function quizHelpHtml(c, H) {
+    const name = k => (k === 'w' ? 'The written task' : `Question ${Number(k) + 1}`);
+    const opened = Object.entries(H?.opened || {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${name(k)} ${n}×`);
+    if (!opened.length && !H?.asks?.length) return '';
+    return `<section class="cl-box"><p><b>Asked Rodo to explain</b></p><p class="sub">Opened: ${c.esc(opened.join(' · ') || 'none')}. Rodo explains a question, never its answer.</p>
+      ${H.asks.length ? `<ul>${H.asks.slice().reverse().map(a => `<li><b>${c.esc(name(a.q))}</b> <span class="sub">· ${c.esc(c.when(a.at))}</span><br>“${c.esc(a.ask)}”<br><span class="sub">Rodo: ${c.esc(a.answer).replace(/\n/g, '<br>')}</span></li>`).join('')}</ul>` : ''}</section>`;
+  }
   // One version of an assignment: the work, Rodo's marks on each part against the key, and the marking form (0 to 10).
   function workHtml(c, wk, a, k) {
     const id = `${wk.id}-${a.n}`;
@@ -162,6 +170,7 @@
       return `<details class="adm-detail"${pend ? ' open' : ''}><summary>${c.esc(qz.title)} · ${c.esc(state)}${pend ? ' · <b>to mark</b>' : ''}</summary>
         <p class="sub">${p?.done_at ? `Watched ${c.esc(c.when(p.done_at))}` : 'Not watched to the end yet'}${c.esc(how(p, v?.seconds || 0))}</p>
         ${qz.attempts.slice().reverse().map(a => attemptHtml(c, qz, a, K[qz.id])).join('') || '<p class="sub">No tries yet.</p>'}
+        ${quizHelpHtml(c, qz.help)}
         ${K[qz.id] ? keyHtml(c, K[qz.id]) : ''}</details>`;
     }).join('');
     // The assignments: each with every version, newest first.
