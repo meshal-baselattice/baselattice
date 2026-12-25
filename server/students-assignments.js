@@ -19,7 +19,7 @@ import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { LimitError } from './errors.js';
 import { COURSE, AI_PER_DAY } from './students-plan.js';
-import { videosFor } from './students-videos.js';
+import { videosFor, videoNo } from './students-videos.js';
 import { ASSIGNMENTS } from './students-assignment-data.js';
 import { quizRows } from './students-quizzes.js';
 
@@ -58,7 +58,7 @@ async function saveWork(id, cur, attempts) {
 /* ---------- what the learner sees ---------- */
 /* The list: each assignment, open once the test of its video is passed (quizRows from students-quizzes.js). */
 export function workList(s, rows, quizzes) {
-  const titles = Object.fromEntries(videosFor(s.track).map((v, i) => [v.id, { n: i + 1, title: v.title }]));
+  const titles = Object.fromEntries(videosFor(s.track).map((v, i) => [v.id, { n: videoNo(v, i), title: v.title }]));
   return assignmentsFor(s).map(A => {
     const r = rows[A.id], last = r?.attempts.at(-1);
     return {

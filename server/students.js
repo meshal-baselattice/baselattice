@@ -53,7 +53,7 @@ import { LimitError } from './errors.js';
 import { sendStudentInvite, sendStudentCourseInvite, sendStudentScheduled, sendStudentReset, sendStudentMessage } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { ISSUER, ASK, AI_PER_DAY, COURSE, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
-import { videosFor } from './students-videos.js';
+import { videosFor, videoNo } from './students-videos.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById, readingFor } from './students-readings.js';
 import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
@@ -555,8 +555,24 @@ export const mediaBase = async () => (await store.getSetting('students_media', n
 const CHECK_TRIES = 3;
 export const videoChecks = async id => Object.fromEntries((await kv.query(`ST#${id}`, { begins: 'VCHECK#', consistent: true })).map(strip).map(c => [c.video, c]));
 /* A video opens when Rodo's check-in on the one before it is done. One already talked through stays
-   open even if a video is put in before it later (a new area video), so nobody is locked out of their past. */
-export const videoLocked = (i, checks, list) => i > 0 && !checks[list[i - 1].id]?.done_at && !checks[list[i].id]?.done_at;
+   open even if a video is put in before it later (a new area video), so nobody is locked out of their past.
+   A course video can say what opens it instead (needs, 25 Dec 2026): passed, the tests of those videos
+   passed; watched, those videos watched to the end (or their tests passed). Paid marketing: 2A opens once
+   video 2 is watched, and video 3 needs the tests of video 2 and 2C. watched: videoProgress. */
+export const videoLocked = (i, checks, list, watched = {}) => {
+  const v = list[i];
+  if (checks[v.id]?.done_at) return false;
+  if (v.needs) return !(v.needs.passed || []).every(id => checks[id]?.done_at) || !(v.needs.watched || []).every(id => watched[id]?.done_at || checks[id]?.done_at);
+  return i > 0 && !checks[list[i - 1].id]?.done_at;
+};
+/* What a course learner does first to open a locked video, in their words. */
+export function lockedWhy(i, checks, list, watched = {}) {
+  const v = list[i], no = id => { const k = list.findIndex(x => x.id === id); return videoNo(list[k], k); };
+  const see = (v.needs?.watched || []).filter(id => !watched[id]?.done_at && !checks[id]?.done_at);
+  if (see.length) return `First watch video ${see.map(no).join(' and ')}.`;
+  const pass = v.needs ? (v.needs.passed || []).filter(id => !checks[id]?.done_at) : [list[i - 1].id], more = pass.length > 1 ? 's' : '';
+  return `First pass the test${more} on video${more} ${pass.map(no).join(' and ')}.`;
+}
 /* What opens the next video: Rodo's check-in, or on the free course the video's test passed. */
 export const videoGates = s => (isCourse(s) ? quizGates(s.id) : videoChecks(s.id));
 export const checkOpener = (s, v) => `Nice, you finished “${v.title}”. In your own words, what did you take from it? Two or three sentences is plenty.`;
@@ -1021,7 +1037,7 @@ async function courseOverview(s) {
     today: { date }, days: [], openers: { standup: '', eod: '' }, tasks: [], logs: [], suggestions: [], suggest: SUGGESTIONS, terms: [],
     ask: { open: false, budget_usd: 0, spent_usd: 0, left_usd: 0, chats: [], max_chats: 0 }, next_tasks_left: 0, businesses: [], business_limit: 0, modes: {},
     // Video 1 waits for the chat with Rodo, when they start with it.
-    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: interviewPending(s) || videoLocked(i, gates, list) })),
+    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: interviewPending(s) || videoLocked(i, gates, list, progress) })),
     readings: readingList(s.track).filter(r => r.tracks?.includes(s.track)), media,
   };
 }
@@ -1269,7 +1285,8 @@ export function installStudentRoutes({ app }) {
     const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];
     if (!v) fail(404, 'Unknown video.');
     if (interviewPending(req.student)) fail(400, 'First, the chat with Rodo on the Course page. Video 1 opens after it.');
-    if (videoLocked(i, await videoGates(req.student), list)) fail(400, isCourse(req.student) ? `First pass the test on “${list[i - 1].title}”.` : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
+    const gates = await videoGates(req.student), watched = isCourse(req.student) ? await videoProgress(req.student.id) : {};
+    if (videoLocked(i, gates, list, watched)) fail(400, isCourse(req.student) ? lockedWhy(i, gates, list, watched) : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const row = watchStep(v, cur, req.body || {});
     await kv.put({ pk: `ST#${req.student.id}`, sk: `VIDEO#${v.id}`, ...row });

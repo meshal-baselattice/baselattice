@@ -16,7 +16,7 @@ import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
 import { AI_PER_DAY, ISSUER } from './students-plan.js';
-import { videosFor } from './students-videos.js';
+import { videosFor, videoNo } from './students-videos.js';
 import { assignmentsFor } from './students-assignments.js';
 
 const kv = store.studentsKV;
@@ -165,7 +165,7 @@ const SUMMARY_SCHEMA = {
   additionalProperties: false,
 };
 function summarySystem(s) {
-  const vids = videosFor(s.track).map((v, i) => `${i + 1}. ${v.title}`).join('\n'), work = assignmentsFor(s).map(a => `- ${a.title}`).join('\n');
+  const vids = videosFor(s.track).map((v, i) => `${videoNo(v, i)}. ${v.title.replace(/^\d+[A-Z]?\.\s*/, '')}`).join('\n'), work = assignmentsFor(s).map(a => `- ${a.title}`).join('\n');
   return `You are Rodo, the AI teammate at BaseLattice. Below is your first chat with ${s.name || 'a learner'}, who is starting a free course on paid marketing for online shops. Write a short, honest summary of it for ${ISSUER.name}, who runs the course and will plan the training from it.
 
 Use only what the learner said in the chat: never guess or add facts. Translate Malayalam into plain English. Write in plain English, short sentences, kind and factual.

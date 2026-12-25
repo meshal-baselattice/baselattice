@@ -1,5 +1,5 @@
 /* STUDENTS module: the test after each course video (Paid marketing, baselattice-videos/video-05,
-   parts 1–10; the partN-quiz.json files, exported with video-05/tools/portal-export.mjs, 24 Dec 2026).
+   parts 1, 2, 2A–2C, 3–10; the partN-quiz.json files, exported with video-05/tools/portal-export.mjs).
    Each test: 5 questions (answer = the index of the right choice; why_ml = the explanation in
    Malayalam, every term in English) and one written task with 5 criteria of 1 mark each, plus the
    trainer’s model answer. Server only: the answers, criteria and model answer never go to a learner’s
@@ -13,7 +13,9 @@
    25 Dec 2026, later: every question, choice and written task in simple English, each term said in plain
    words, and a task's numbers on short lines (the portal keeps the line breaks). The numbers, the right
    answers and the order of the choices are the same, so earlier tries keep their marks. The explanations
-   that were only a formula say the idea in Malayalam too. */
+   that were only a formula say the idea in Malayalam too.
+   25 Dec 2026, evening: the tests of videos 2A, 2B and 2C (cross-selling and upselling, what sells
+   together, doing it in Shopify, Meta and GA4), in the same simple English. The other tests are unchanged. */
 export const QUIZZES = {
  "pm-01-reach-frequency": {
   "mcq": [
@@ -170,6 +172,240 @@ export const QUIZZES = {
    ]
   },
   "trainer_answer": "Model answer: \"Last week we had 800 link clicks, but only 680 landing page views, so 120 clicks did not show a loaded page. I will check page speed on mobile, whether the pixel fires on the page, redirects, and accidental clicks, and compare this gap with earlier weeks. GA4 shows 640 sessions and 16 purchases: that is 2% of link clicks (16 ÷ 800) or 2.5% of sessions (16 ÷ 640). This week the session conversion rate is 3.75%, which is 1.25 percentage points higher, a 50% relative increase.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
+ },
+ "pm-02a-cross-upsell": {
+  "mcq": [
+   {
+    "q": "A customer has Johnson's Baby Shampoo 200 ml (QAR 13) in the cart. Which suggestion is a cross-sell?",
+    "choices": [
+     "Johnson's Baby Shampoo 500 ml (QAR 26)",
+     "Johnson's Baby Bath 200 ml (QAR 16)",
+     "Sebamed Baby Shampoo 250 ml (QAR 32), a shampoo from another brand",
+     "The same 200 ml shampoo at a lower price"
+    ],
+    "answer": 1,
+    "why_ml": "Cross-sell = with it: shampoo-വിന്റെ കൂടെ use ചെയ്യുന്ന വേറെ ഒരു product, baby bath. 500 ml upsell ആണ് (same shampoo, bigger). Sebamed alternative ആണ് (same type, other brand)."
+   },
+   {
+    "q": "Same cart. Instead of the 200 ml bottle (QAR 13), the site suggests the 500 ml bottle of the same shampoo (QAR 26). Why is this a good upsell for the customer?",
+    "choices": [
+     "It is a different product to use with the shampoo",
+     "It costs less money in total",
+     "It is 2 times the price but 2.5 times the ml, so each ml costs less",
+     "It has fewer ml, so it is easier to carry"
+    ],
+    "answer": 2,
+    "why_ml": "Upsell = instead: same product-ന്റെ bigger or better version. Price: 26 ÷ 13 = 2 times. ml: 500 ÷ 200 = 2.5 times. അതുകൊണ്ട് ഓരോ ml-നും price കുറവ്. Customer-നും നല്ലത്."
+   },
+   {
+    "q": "Training example: in one week there were 200 orders and the revenue was QAR 18,000. In 50 of these orders, the customer also added a QAR 12 add-on. What is the new AOV (average order value)?",
+    "choices": [
+     "QAR 102",
+     "QAR 90",
+     "QAR 372",
+     "QAR 93"
+    ],
+    "answer": 3,
+    "why_ml": "AOV = revenue ÷ orders. Before: 18,000 ÷ 200 = QAR 90. Extra revenue = 50 × 12 = QAR 600. New revenue = 18,000 + 600 = QAR 18,600. New AOV = 18,600 ÷ 200 = QAR 93. Orders എണ്ണം 200 തന്നെ, മാറുന്നില്ല."
+   },
+   {
+    "q": "The main product is Johnson's Baby Shampoo 500 ml (QAR 26). Which add-on follows the 5 rules best (relevant, price, in stock, same age, few choices)?",
+    "choices": [
+     "Johnson's Baby Bath 200 ml · QAR 16 · 22 in stock",
+     "Playgro Bath Duckie · QAR 19 · only 6 in stock",
+     "A ride-on car for ages 3 and up · QAR 299 · 25 in stock",
+     "10 different bath products shown at once"
+    ],
+    "answer": 0,
+    "why_ml": "Baby bath: relevant (bath time), price cheaper (16 < 26), stock 22 (10-ഓ അതിൽ കൂടുതലോ), same age (baby). Bath duck: stock 6 മാത്രം, ആദ്യം restock. Ride-on car: relevant അല്ല, age വേറെ, price വളരെ കൂടുതൽ. 10 products: too many choices, customer confuse ആകും."
+   },
+   {
+    "q": "Halamama gives free delivery on orders above QAR 100 (the policy on 24 December 2026). A customer's cart has QAR 75. What should the cart suggest?",
+    "choices": [
+     "A QAR 300 stroller",
+     "Nothing: never suggest anything in the cart",
+     "Small, relevant add-ons that cost about QAR 25",
+     "Any product, even one that is out of stock"
+    ],
+    "answer": 2,
+    "why_ml": "100 − 75 = QAR 25 more വേണം free delivery-ക്ക്. QAR 25-നോട് അടുത്ത price ഉള്ള, relevant ആയ, in stock ആയ small add-ons കാണിക്കുക. Customer-ന് free delivery, business-ന് higher AOV."
+   }
+  ],
+  "written": {
+   "q": "Example: you work on Bath and Care. The main product is Johnson's Baby Shampoo 200 ml (QAR 13). These products are on the site:\n• Johnson's Baby Shampoo 500 ml · QAR 26 · 40 in stock\n• Johnson's Baby Bath 200 ml · QAR 16 · 22 in stock\n• Johnson's Cotton Buds 100 pcs · QAR 12 · 15 in stock\n• Playgro Bath Duckie · QAR 19 · 6 in stock\n• A ride-on car for ages 3 and up · QAR 299 · 25 in stock\nLast week, 100 orders had this shampoo, and the revenue of these orders was QAR 4,500. Imagine that 25 of these orders also add the baby bath (QAR 16).\nWrite a short plan for your manager (4 to 8 sentences, in English or Malayalam).",
+   "marks": 5,
+   "cover": [
+    "Which products you would show as cross-sell (with it), and why: 2 or 3 at most",
+    "Which product is the upsell (instead), and why it is good for the customer",
+    "Which products you would not show now, and the rule each one breaks",
+    "The AOV of these 100 orders before and after (AOV = revenue ÷ orders)",
+    "How you will check after one week if it worked"
+   ],
+   "criteria": [
+    "Chooses the baby bath and the cotton buds (no more than 3 products) as cross-sell, because they are used with the shampoo at bath time, cost about the same or less, and have 10 or more in stock.",
+    "Names the 500 ml shampoo as the upsell and explains why it is good for the customer: 2 times the price (26 ÷ 13) but 2.5 times the ml (500 ÷ 200), so each ml costs less.",
+    "Leaves out the bath duck because only 6 are in stock (restock first), and the ride-on car because it is not relevant to bath time, is for older children and costs much more.",
+    "Calculates the AOV correctly: before 4,500 ÷ 100 = QAR 45; extra revenue 25 × 16 = QAR 400; after 4,900 ÷ 100 = QAR 49, so QAR 4 more per order.",
+    "Says how it will be checked after one week: how many shampoo orders include the suggested products, compared with the week before."
+   ]
+  },
+  "trainer_answer": "Model answer: \"For Johnson's Baby Shampoo 200 ml, I will show 2 cross-sell products: Johnson's Baby Bath (QAR 16, 22 in stock) and the cotton buds (QAR 12, 15 in stock). Both are used at bath time, cost about the same as the shampoo or less, and have 10 or more in stock. The upsell is the 500 ml bottle: 2 times the price (QAR 26) but 2.5 times the ml, so each ml is cheaper for the customer. I will not show the bath duck now, because only 6 are in stock, so I will ask to restock it first. I will not show the ride-on car, because it is not for bath time and is for older children. Last week the 100 shampoo orders had an AOV of QAR 45 (4,500 ÷ 100). If 25 orders add the baby bath, revenue goes up by 25 × 16 = QAR 400, so the AOV becomes 4,900 ÷ 100 = QAR 49: QAR 4 more per order. After one week, I will check how many shampoo orders include the baby bath or the cotton buds, compared with the week before.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
+ },
+ "pm-02b-sells-together": {
+  "mcq": [
+   {
+    "q": "A customer buys baby shampoo on 3 December and baby bath on 18 December, in two different orders. What kind of \"together\" is this?",
+    "choices": [
+     "Bought together",
+     "Also bought",
+     "Viewed also viewed",
+     "Viewed also bought"
+    ],
+    "answer": 1,
+    "why_ml": "Same customer, പക്ഷേ വേറെ orders, വേറെ ദിവസം = also bought. Bought together = same order, same basket. Viewed… = viewing data, GA4-ൽ നിന്ന്."
+   },
+   {
+    "q": "Training example: 20 customers bought baby oil. 8 of them also bought cotton buds. What is the share?",
+    "choices": [
+     "0.4%",
+     "8%",
+     "40%",
+     "2.5%"
+    ],
+    "answer": 2,
+    "why_ml": "Share = 8 ÷ 20 = 0.4. Percent ആക്കാൻ × 100: 0.4 × 100 = 40%. 0.4% എന്ന് എഴുതരുത്: അത് 100 times ചെറുതാണ്."
+   },
+   {
+    "q": "Of the customers who bought baby oil, 40% also bought cotton buds. Of all customers, 20% bought cotton buds. How many times more often do baby oil customers buy cotton buds?",
+    "choices": [
+     "20 times",
+     "0.5 times",
+     "60 times",
+     "2 times"
+    ],
+    "answer": 3,
+    "why_ml": "× more often (lift) = share ÷ normal share = 40% ÷ 20% = 2. Baby oil വാങ്ങുന്നവർ cotton buds വാങ്ങുന്നത് normal-നേക്കാൾ 2 times more often. 40 − 20 = 20 percentage points ആണ്, 20 times അല്ല."
+   },
+   {
+    "q": "The rules: at least 5 customers with both, 2 times or more, and 10 or more in stock. Which product can we suggest now?",
+    "choices": [
+     "6 customers with both · 2.5 times · 6 in stock",
+     "9 customers with both · 1.0 times · 120 in stock",
+     "8 customers with both · 2.0 times · 22 in stock",
+     "3 customers with both · 3.0 times · 40 in stock"
+    ],
+    "answer": 2,
+    "why_ml": "3 rules-ഉം check ചെയ്യുക. 8 customers (5-ഓ കൂടുതലോ), 2.0 times (2-ഓ കൂടുതലോ), stock 22 (10-ഓ കൂടുതലോ): suggest ചെയ്യാം. 6 in stock: ആദ്യം restock. 1.0 times: normal, special connection ഇല്ല. 3 customers: വളരെ കുറവ്, decision എടുക്കരുത്."
+   },
+   {
+    "q": "A segment: customers who bought baby shampoo in the last 30 days but have not bought baby bath yet. Who should get an email about baby bath?",
+    "choices": [
+     "Every customer of the store",
+     "The people in this segment who said yes to marketing messages",
+     "Only the customers who already bought baby bath",
+     "Everyone in this segment, also those who said no to marketing"
+    ],
+    "answer": 1,
+    "why_ml": "Segment = similar purchases ഉള്ള customers-ന്റെ group. ഈ group-ന് ചേരുന്ന message: baby bath. പക്ഷേ marketing-ന് yes പറഞ്ഞവർക്ക് മാത്രം email അയക്കുക."
+   }
+  ],
+  "written": {
+   "q": "Example: Bath and Care, last 30 days. 40 customers bought 2 or more products.\n• 10 of them bought Johnson's Baby Bath (the main product).\n• Of these 10, 5 also bought Johnson's Cotton Buds, and 4 also bought the Playgro Bath Duckie.\n• Of all 40 customers, 8 bought cotton buds and 4 bought the bath duck.\n• Stock today: cotton buds 15, bath duck 6.\nThe rules: at least 5 customers with both, 2 times or more, and 10 or more in stock.\nWrite the weekly update for your manager (4 to 8 sentences, in English or Malayalam).",
+   "marks": 5,
+   "cover": [
+    "For the cotton buds: the share, the normal share and how many times more often (show the sums)",
+    "For the bath duck: the same three numbers",
+    "Which rules each product passes or fails",
+    "Your suggestion: what to show with the baby bath now, and what to do about the other product",
+    "The weekly update order: answer first, then the numbers, then the next step"
+   ],
+   "criteria": [
+    "Cotton buds correct: share 5 ÷ 10 = 50%, normal share 8 ÷ 40 = 20%, 50% ÷ 20% = 2.5 times more often.",
+    "Bath duck correct: share 4 ÷ 10 = 40%, normal share 4 ÷ 40 = 10%, 40% ÷ 10% = 4 times more often.",
+    "Applies the 3 rules correctly: the cotton buds pass all three (5 customers with both, 2.5 times, 15 in stock); the bath duck fails two (only 4 customers with both, only 6 in stock), even though 4 times looks strong.",
+    "Suggests showing the cotton buds with the baby bath now; for the bath duck: do not suggest it now, wait for more data and ask to restock.",
+    "Writes it as a weekly update (answer first, then the numbers, then the next step) and writes the percents correctly (50%, not 0.5%)."
+   ]
+  },
+  "trainer_answer": "Model answer: \"I suggest showing Johnson's Cotton Buds with Johnson's Baby Bath, on the baby bath page and in the cart. In the last 30 days, 5 of the 10 baby bath customers also bought cotton buds: 50%. Across all 40 customers it was 8 of 40, 20%, so baby bath customers buy cotton buds 2.5 times more often (50% ÷ 20%), and cotton buds have 15 in stock. The Playgro bath duck looks even stronger: 4 of 10 is 40% against 4 of 40, 10%, so 4 times more often. But only 4 customers bought both, which is too few to decide, and only 6 are in stock. Next week I will check the bath duck again with new data and ask the team to restock it.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
+ },
+ "pm-02c-shopify-meta-ga4": {
+  "mcq": [
+   {
+    "q": "You need to know which products were bought together in the same order in the last 30 days. Where do you get this data?",
+    "choices": [
+     "GA4: Explore, free form",
+     "Shopify admin: Orders, date last 30 days, Export as a CSV file",
+     "Meta Ads Manager: the reach column",
+     "Shopify's Search & Discovery app"
+    ],
+    "answer": 1,
+    "why_ml": "Bought together = same order. Orders data Shopify-യിലാണ്: Orders → last 30 days → Export → CSV. ഓരോ product-നും ഒരു row. Name column order number ആണ്."
+   },
+   {
+    "q": "In the Shopify orders CSV file, order #1002 has 3 rows. What does that mean?",
+    "choices": [
+     "The file has an error",
+     "The customer placed the order 3 times",
+     "The order has 3 different products: one row for each product",
+     "3 customers shared this order"
+    ],
+    "answer": 2,
+    "why_ml": "CSV-ൽ ഓരോ product-നും ഒരു row. Order #1002-ന് 3 rows = ആ order-ൽ 3 products. Lineitem name product, Lineitem sku product code, Lineitem quantity എണ്ണം."
+   },
+   {
+    "q": "In Shopify's free Search & Discovery app, which type of recommendation do you choose yourself, for add-ons like baby bath on the shampoo page?",
+    "choices": [
+     "Related products",
+     "Customer segments",
+     "The best sellers report",
+     "Complementary products"
+    ],
+    "answer": 3,
+    "why_ml": "Complementary products = add-ons, നമ്മൾ choose ചെയ്യുന്നു (shampoo → baby bath). Related products = alternatives, similar products: Shopify automatic ആയി ഉണ്ടാക്കും."
+   },
+   {
+    "q": "GA4, Ecommerce purchases. Shampoo A: 500 items viewed and 10 items purchased. Shampoo B: 200 items viewed and 20 items purchased. Which sentence is right?",
+    "choices": [
+     "A: 2% of views became purchases, B: 10%. Check A's page: price, photos, reviews",
+     "A sells better, because it has more views",
+     "A: 50%, B: 10%",
+     "Both are the same, because both have purchases"
+    ],
+    "answer": 0,
+    "why_ml": "View → buy = items purchased ÷ items viewed. A: 10 ÷ 500 = 0.02 = 2%. B: 20 ÷ 200 = 0.1 = 10%. A-യെ ഒരുപാട് പേർ കാണുന്നു, പക്ഷേ കുറച്ചേ വാങ്ങുന്നുള്ളൂ: A-യുടെ page, price, photos, reviews check ചെയ്യുക."
+   },
+   {
+    "q": "Meta Ads Manager shows 30 purchases from a catalog ad. Shopify shows 26 orders for the same products in the same week. What should your report do?",
+    "choices": [
+     "Use the bigger number, because it looks better",
+     "Add them: 56 purchases",
+     "Write the numbers and say which tool each one comes from",
+     "Stop the ad, because the numbers do not match"
+    ],
+    "answer": 2,
+    "why_ml": "Meta-യുടെ count Shopify-യുടെ count-ന് same ആകില്ല. Report-ൽ ഓരോ number-ഉം ഏത് tool-ന്റേത് എന്ന് എഴുതുക. 2 numbers add ചെയ്യരുത്."
+   }
+  ],
+  "written": {
+   "q": "Example: two weeks ago, you showed Johnson's Cotton Buds as a complementary product (\"Pairs well with\") on the Johnson's Baby Oil page, with Search & Discovery.\n• Before: 60 orders had baby oil; 12 of them also had cotton buds.\n• After 2 weeks: 80 orders had baby oil; 28 of them also had cotton buds.\n• Baby oil order AOV in Shopify: QAR 60 before, QAR 66 after.\n• Meta Ads Manager: the cross-sell catalog ad (cotton buds, shown to people who bought baby oil) shows 40 purchases.\nWrite the weekly cross-sell report for your manager (4 to 8 sentences, in English or Malayalam).",
+   "marks": 5,
+   "cover": [
+    "The cotton buds attach rate before and after, with the sums",
+    "The change in percentage points and in percent",
+    "Which tool each number comes from (Shopify or Meta)",
+    "Why this is not proof yet",
+    "One clear next step for next week"
+   ],
+   "criteria": [
+    "Attach rate correct: before 12 ÷ 60 = 20%, after 28 ÷ 80 = 35%.",
+    "Change correct: +15 percentage points; percent change 15 ÷ 20 = 75% more.",
+    "Labels the tools: orders, attach rate and AOV from Shopify, the 40 purchases from Meta Ads Manager; does not add Meta's count to Shopify's or treat them as the same.",
+    "Says that before and after is not proof: offers, season or ads may also have changed, and a proper test needs the team.",
+    "Gives one clear next step (for example: check the pairs again with new data, check that cotton buds still have 10 or more in stock, or ask the team about a proper test)."
+   ]
+  },
+  "trainer_answer": "Model answer: \"Baby oil and cotton buds, week 2: after we showed cotton buds on the baby oil page, the cotton buds attach rate rose from 20% (12 ÷ 60 baby oil orders) to 35% (28 ÷ 80): +15 percentage points, which is 75% more than before. Baby oil order AOV in Shopify rose from QAR 60 to QAR 66. The cross-sell catalog ad shows 40 purchases in Meta Ads Manager; that is Meta's count, so it will not match Shopify's orders. This is before and after, not a test: offers, season or ads may also have changed. Next week I will check the pairs again with new data and check that cotton buds still have 10 or more in stock.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
  },
  "pm-03-aov-economics": {
   "mcq": [

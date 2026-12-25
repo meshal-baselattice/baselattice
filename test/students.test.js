@@ -1077,7 +1077,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const st = await import('../server/students.js'), store = await import('../server/store.js');
   const { QUIZZES } = await import('../server/students-quiz-data.js'), { HELP } = await import('../server/students-quizzes.js');
   const PM = (await import('../server/students-videos.js')).COURSES.marketing;
-  assert.equal(PM.length, 10, 'the course has 10 videos');
+  assert.equal(PM.length, 13, 'the course has 13 videos: 1, 2, 2A, 2B, 2C, 3 to 10');
   assert.ok(PM.every(v => QUIZZES[v.id]?.mcq.length === 5), 'each with its test');
   const watched = (id, video, seconds) => store.studentsKV.put({ pk: `ST#${id}`, sk: `VIDEO#${video}`, video, seconds, furthest: seconds, watched: seconds, done_at: new Date().toISOString() });
 
@@ -1199,7 +1199,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.ok(!notes.includes(all.id) && notes.includes(one.id));
 
   // The last test passed: the course certificate, once, with a number anyone can check.
-  for (const v of ['pm-02-clicks-conversion', 'pm-04-business-terms', 'pm-05-wasted-spend', 'pm-06-toy-frameworks', 'pm-07-competitors', 'pm-08-weekly-report', 'pm-09-discovery'])
+  for (const v of ['pm-02-clicks-conversion', 'pm-02a-cross-upsell', 'pm-02b-sells-together', 'pm-02c-shopify-meta-ga4', 'pm-04-business-terms', 'pm-05-wasted-spend', 'pm-06-toy-frameworks', 'pm-07-competitors', 'pm-08-weekly-report', 'pm-09-discovery'])
     await store.studentsKV.put({ pk: `ST#${id}`, sk: `QUIZ#${v}`, video: v, rev: 9, best: 8, passed_at: new Date().toISOString(), attempts: [{ n: 1, at: '2026-12-01T10:00:00.000Z', answers: [0, 0, 0, 0, 0], mcq_marks: 4, written: { text: long, status: 'marked', marks: 4, by: 'rodo' }, total: 8, passed: true, passed_at: new Date().toISOString() }] });
   const before = (await s('/api/student/me')).body.course;
   assert.deepEqual([before.passed, before.done], [PM.length - 1, false], 'one test still to pass: no certificate yet');
@@ -1209,7 +1209,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   r = (await s(`/api/student/videos/${last.id}/quiz`, { answers: QUIZZES[last.id].mcq.map(m => m.answer), text: long })).body;
   assert.deepEqual([r.course.passed, r.course.done, r.course.documents.map(d => d.kind)], [PM.length, true, ['course']]);
   const cert = (await client(MAC, '198.51.100.202')(`/api/student/doc/${encodeURIComponent(new URL(r.course.documents[0].link).searchParams.get('doc'))}`)).body.document;
-  assert.deepEqual([cert.kind, cert.name, cert.course.videos, cert.course.average], ['course', 'Anil Kumar', PM.length, 8.3]);
+  assert.deepEqual([cert.kind, cert.name, cert.course.videos, cert.course.average], ['course', 'Anil Kumar', PM.length, 8.2]);
   assert.match(cert.course.certificate_no, /^BL-CRS-\d{4}-[A-Z0-9]{6}$/);
   assert.ok(!JSON.stringify(cert).includes('@'), 'never the email');
   const ok = (await client(MAC, '198.51.100.203')(`/api/student/verify/${cert.course.certificate_no}`)).body.certificate;
@@ -1279,6 +1279,51 @@ test('students: the free course starts with a chat with Rodo; the team reads it 
   me = (await s2('/api/student/me')).body;
   assert.deepEqual([me.interview.required, me.videos[0].locked], [false, false]);
   await assert.rejects(iv.openInterview({ id: 'x', track: 'qa' }), /Not found/, 'interns have no first chat');
+});
+
+test('students: the free course\'s videos 2A, 2B and 2C: 2A opens once video 2 is watched, then one by one; video 3 needs the tests of video 2 and 2C', async () => {
+  const a = client(MAC, '198.51.100.230');
+  await adminLogin(a);
+  const st = await import('../server/students.js'), store = await import('../server/store.js');
+  const PM = (await import('../server/students-videos.js')).COURSES.marketing;
+  const V2 = 'pm-02-clicks-conversion', A = 'pm-02a-cross-upsell', B = 'pm-02b-sells-together', C = 'pm-02c-shopify-meta-ga4', V3 = 'pm-03-aov-economics';
+  assert.deepEqual(PM.map(v => v.n), ['1', '2', '2A', '2B', '2C', '3', '4', '5', '6', '7', '8', '9', '10'], 'each with its label');
+  assert.deepEqual(PM.filter(v => v.first).map(v => v.id), [A, B, C], 'the new ones come first on the course page');
+  assert.deepEqual(PM.map(v => v.title.split('.')[0]), PM.map(v => v.n), 'the titles start with the label');
+  const watched = (id, video) => store.studentsKV.put({ pk: `ST#${id}`, sk: `VIDEO#${video}`, video, seconds: 300, furthest: 300, watched: 300, done_at: new Date().toISOString() });
+  const passTest = (id, video) => store.studentsKV.put({ pk: `ST#${id}`, sk: `QUIZ#${video}`, video, rev: 9, best: 9, passed_at: new Date().toISOString(), attempts: [{ n: 1, at: new Date().toISOString(), answers: [0, 0, 0, 0, 0], mcq_marks: 5, written: { text: 'x', status: 'marked', marks: 4, by: 'rodo' }, total: 9, passed: true, passed_at: new Date().toISOString() }] });
+  const inv = (await a('/api/admin/students/invite', { email: 'gates-2abc@example.com', name: 'Dev', track: 'marketing' })).body;
+  const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite'), s = client(IPHONE, '198.51.100.231');
+  assert.equal((await s('/api/student/setup', { token, name: 'Dev Raj', password: 'a-long-password' })).status, 200);
+  await st.updateStudent(id, { interview_done_at: new Date().toISOString() });
+  const locks = async () => Object.fromEntries((await s('/api/student/me')).body.videos.map(v => [v.id, v.locked]));
+  const play = video => s(`/api/student/videos/${video}`, { seconds: 10 });
+
+  // Test 1 passed: video 2 opens; 2A waits until video 2 is watched, not for test 2.
+  await watched(id, 'pm-01-reach-frequency'); await passTest(id, 'pm-01-reach-frequency');
+  let L = await locks();
+  assert.deepEqual([L[V2], L[A], L[B], L[C], L[V3]], [false, true, true, true, true]);
+  let r = await play(A);
+  assert.deepEqual([r.status, r.body.error], [400, 'First watch video 2.']);
+  await watched(id, V2);
+  L = await locks();
+  assert.deepEqual([L[A], L[B], L[C], L[V3]], [false, true, true, true], 'video 2 watched: 2A opens, test 2 not passed yet');
+  assert.equal((await play(A)).status, 200);
+  assert.deepEqual([(await play(B)).body.error, (await play(V3)).body.error], ['First pass the test on video 2A.', 'First pass the tests on videos 2 and 2C.']);
+  // Each test opens the next; 2C passed, video 3 still waits for test 2.
+  await passTest(id, A);
+  assert.deepEqual(Object.values(await locks()).slice(2, 6), [false, false, true, true]);
+  await passTest(id, B); await passTest(id, C);
+  L = await locks();
+  assert.deepEqual([L[C], L[V3]], [false, true]);
+  assert.equal((await play(V3)).body.error, 'First pass the test on video 2.');
+  await passTest(id, V2);
+  assert.equal((await locks())[V3], false, 'tests 2 and 2C passed: video 3 opens');
+  assert.equal((await play(V3)).status, 200);
+  // The assignments say the video's label, not its place in the list.
+  const me = (await s('/api/student/me')).body;
+  assert.deepEqual(me.work.map(w => w.after.n), ['4', '8', '9', '10', '10']);
+  assert.match(me.course.notes.join(' '), /Videos 2A, 2B and 2C are about cross-selling/);
 });
 
 test('students: the free course\'s assignments: real work, open after the test, marked by Rodo out of 10', async () => {

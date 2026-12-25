@@ -142,7 +142,7 @@ export const TRACKS = {
     },
   },
   /* Paid marketing (24 Dec 2026): a free course, not an internship (course: true). The learner gets
-     one email with their link, watches the 10 course videos (baselattice-videos/video-05) and takes a
+     one email with their link, watches the 13 course videos (baselattice-videos/video-05) and takes a
      test after each one (students-quizzes.js). No dates, letter, tasks, log or stipend: see COURSE.
      The log below is never shown; it is here so code that reads every area's log keeps working. */
   marketing: {
@@ -150,7 +150,7 @@ export const TRACKS = {
     role: 'Paid marketing course', day_rate_inr: 0,
     skills: ['Reading ad reports: impressions, reach, frequency, clicks and conversion', 'Order economics: AOV, contribution, ROAS and cost per order', 'Finding wasted spend and testing a change against a control', 'Writing and presenting a one-page weekly report', 'Comparing competitors fairly', 'Discovery with a business: access, reports and weak points', 'From request to report: the decision behind it, the right questions, a deadline kept'],
     purpose: 'Learn paid marketing for an online shop from zero: read every number in an ad report, turn it into the money the business keeps, find wasted spend, then report and present it so the business can decide. Explained in Malayalam, with every business and technical term in English.',
-    outcome: 'Watch the 10 videos and pass the test after each one (8 out of 10). Pass all 10 to get your course certificate.',
+    outcome: 'Watch the 13 videos and pass the test after each one (8 out of 10). Pass all 13 to get your course certificate.',
     log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
   },
 };
@@ -173,6 +173,7 @@ export const COURSE = {
   notes: [
     'This is a free course. It costs you nothing, and it is not an internship or a job, so there is no stipend.',
     'Watch the videos in order, as often as you like. After each one, take a short test: 5 questions and one written answer. 8 out of 10 passes and opens the next video.',
+    'Videos 2A, 2B and 2C are about cross-selling, with real work examples. 2A opens when you have watched video 2, and the next opens when you pass the test before it. Video 3 opens when you have passed the tests of video 2 and of 2A, 2B and 2C.',
     'Rodo, the AI teammate at BaseLattice, marks your written answer. Not passed yet? Watch the video again or let Rodo explain in Malayalam, then try again. You can take each test 3 times a day.',
     'Pass every test and you get a course certificate with a number anyone can check.',
     'There are also 5 assignments: real work for your job, such as the weekly report. Each opens after its video’s test. Rodo marks them out of 10 too, and 8 marks it done. They are practice: the certificate needs the tests only.',
