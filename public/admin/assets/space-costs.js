@@ -105,6 +105,44 @@
     });
   }
 
+  /* Case 02, row 17: which AI cap is full right now, and what each one refused today. */
+  const CAP_NAME = { daily: 'All AI today', monthly: 'All AI this month', onboarding_day: 'Onboarding chat today', workspace: 'Rodo per workspace, today', onboarding: 'One onboarding’s own budget' };
+  const CHEVRON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const stopHtml = (c, Lm) => { const full = (Lm?.caps || []).filter(k => k.full); return full.length ? `<a class="cs-stop" role="status" href="#costs" data-cost-limits>Stopping AI now: ${full.map(k => c.esc(CAP_NAME[k.key] || k.key)).join(', ')}. See AI limits below.</a>` : ''; };
+  function capsHtml(c, Lm) {
+    const caps = (Lm?.caps || []).filter(k => k.key !== 'onboarding' || k.refused);
+    if (!caps.length) return '';
+    const said = k => {
+      const out = [];
+      if (k.key === 'daily' || k.key === 'monthly') {
+        const until = k.key === 'daily' ? 'tomorrow (UTC)' : 'next month';
+        if (k.full) out.push(`AI calls stop until ${until}.`);
+        else if (k.reserved) out.push(`<b>Only interviews already going</b> can use the last ${money(k.reserve)}. Everything else stops until ${until}.`);
+        else if (k.reserve) out.push(`New work stops at ${money(k.cap - k.reserve)}. The last ${money(k.reserve)} is kept for interviews already going.`);
+      } else if (k.key === 'onboarding_day') {
+        out.push(k.full ? (k.stops_chats ? 'Onboarding chats stop until tomorrow (UTC).' : 'Start is closed to new customers until tomorrow (UTC). Chats already going can finish.') : 'Change it on Live.');
+      } else if (k.key === 'workspace') {
+        const full = (k.workspaces || []).filter(w => w.full), near = (k.workspaces || []).filter(w => !w.full);
+        out.push(full.length ? `Full for ${full.map(w => `${c.esc(w.name || 'a workspace')} (${money(w.usd)})`).join(', ')}. Their Rodo stops until tomorrow (UTC).` : 'No workspace has reached it today.');
+        if (near.length) out.push(`Close: ${near.map(w => `${c.esc(w.name || 'a workspace')} (${money(w.usd)})`).join(', ')}.`);
+      } else if (k.key === 'onboarding') out.push('An onboarding reached its own budget (Per onboarding, on AI cost).');
+      if (k.refused) out.push(`${c.int(k.refused)} AI ${k.refused === 1 ? 'call' : 'calls'} refused today, the last at ${c.esc(clock(k.refused_at))}.`);
+      return out.join(' ');
+    };
+    const figure = k => k.key === 'workspace' ? `${money(k.cap)} <small>each</small>` : k.key === 'onboarding' ? '' : `${money(k.usd)} <small>of ${money(k.cap)}</small>`;
+    const href = { daily: '#cost', monthly: '#cost', onboarding_day: '#live', onboarding: '#cost' };
+    const row = k => {
+      const inner = `<span><b>${c.esc(CAP_NAME[k.key] || k.key)}${k.full ? ' <em class="cs-full">Full</em>' : ''}</b><small>${said(k)}</small></span><span class="mono">${figure(k)}</span>`;
+      return `<li class="${k.full ? 'is-full' : ''}">${href[k.key] ? `<a href="${href[k.key]}">${inner}${CHEVRON}</a>` : `<div class="cs-row">${inner}<span></span></div>`}</li>`;
+    };
+    const full = caps.filter(k => k.full);
+    const lead = full.length
+      ? ''
+      : `<p class="cs-ok">No limit is stopping AI right now.${Lm.last_at ? ` The last refusal today was at ${c.esc(clock(Lm.last_at))} (${c.esc(CAP_NAME[Lm.last_code] || Lm.last_code)}).` : ''}</p>`;
+    return `<h2 class="cs-h" id="cs-limits">AI limits now</h2>${lead}<ul class="cs-list cs-caps">${caps.map(row).join('')}</ul>`;
+  }
+
   (window.ADMIN_SPACES ||= []).push({
     key: 'costs', label: 'Cost', order: 0,
     render(c) {
@@ -118,9 +156,12 @@
       if (!fresh) return `${head}<p class="sub">Loading…</p></div>`;
       const ob = R.onboarding;
       return `${head}
+        ${stopHtml(c, R.limits)}
         <div class="cs-total"><span>${c.esc(nice(R.from))} – ${c.esc(nice(R.to))}</span><b class="mono">${money(R.total_usd)}</b><small>of which AI ${money(R.ai_usd)}</small></div>
         <ul class="cs-list">${R.sources.map(s => `<li><button type="button" data-cost-src="${c.esc(s.key)}"><span><b>${c.esc(s.name)}</b><small>${s.auto ? 'Counted by itself' : s.entries ? `${s.entries} ${s.entries === 1 ? 'bill' : 'bills'} added` : 'No bill added yet'}</small></span><span class="mono">${money(s.usd)}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`).join('')}
-          <li><a href="#live"><span><b>Onboarding chat today</b><small>${ob.reached ? 'Daily cap reached' : 'Daily cap, change it on Live'}</small></span><span class="mono">${money(ob.usd)} <small>of ${money(ob.cap)}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></li></ul>
+${R.limits ? '' : `
+          <li><a href="#live"><span><b>Onboarding chat today</b><small>${ob.reached ? 'Daily cap reached' : 'Daily cap, change it on Live'}</small></span><span class="mono">${money(ob.usd)} <small>of ${money(ob.cap)}</small></span>${CHEVRON}</a></li>`}</ul>
+        ${capsHtml(c, R.limits)}
         <div class="cs-acts"><button class="btn" type="button" id="cs-bill">Add a bill</button><button class="btn ghost" type="button" id="cs-new">New service</button></div>
         <p class="cs-foot">Dates in UTC. <button class="linkbtn" type="button" data-cost-refresh>Refresh</button></p></div>`;
     },
@@ -129,6 +170,7 @@
       if ((!S.data || S.data.from !== from || S.data.to !== to) && S.loading !== `${from}|${to}` && !S.error) fetchCosts(c).catch(() => {});
       const page = document.querySelector('.adm-page');
       page.querySelectorAll('[data-cost-period]').forEach(b => b.addEventListener('click', () => { S.period = b.dataset.costPeriod; S.error = null; c.render(); }));
+      page.querySelector('[data-cost-limits]')?.addEventListener('click', e => { e.preventDefault(); document.getElementById('cs-limits')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
       page.querySelector('[data-cost-retry]')?.addEventListener('click', () => { S.error = null; c.render(); });
       page.querySelector('[data-cost-refresh]')?.addEventListener('click', e => c.action('cost-refresh', e.target, () => fetchCosts(c, true), 'Figures refreshed.', 'Refreshing…'));
       document.getElementById('cost-custom')?.addEventListener('submit', e => {

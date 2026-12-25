@@ -39,6 +39,9 @@ export const interviewReserve = L => {
   return Math.min(3, Math.max(0, (Number(L?.dailyUsd) || 0) * 0.25));
 };
 
+// The caps an AI call can be refused by (row 17 counts each one).
+export const CAP_CODES = ['daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace'];
+
 // Rough token estimate (about 3.5 characters per token) used only for the worst-case check.
 const estTokens = s => Math.ceil(String(s).length / 3.5);
 
@@ -82,11 +85,13 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   // A workspace's own calls (not the admin's, not a student's) also stop at its daily budget (B24).
   const workspaceId = !session && tag && tag !== 'admin' && !String(tag).startsWith('student:') ? String(tag) : null;
   const workspaceUsd = workspaceId && Number.isFinite(Number(L.workspaceDailyUsd)) ? Number(L.workspaceDailyUsd) : Infinity;
-  if (worst > Math.min(monthlyCap, dailyCap, session ? sessionUsd : Infinity, workspaceUsd)) throw new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > Math.min(monthlyCap, dailyCap) ? 'daily' : 'workspace', 'AI budget reached.');
+  // Row 17: every refusal by a cap is counted under that cap's code, for the admin's Cost page.
+  const refused = async err => { if (err instanceof LimitError && CAP_CODES.includes(err.code)) await store.noteRefusal(err.code).catch(() => {}); throw err; };
+  if (worst > Math.min(monthlyCap, dailyCap, session ? sessionUsd : Infinity, workspaceUsd)) await refused(new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > monthlyCap ? 'monthly' : worst > dailyCap ? 'daily' : 'workspace', 'AI budget reached.'));
 
   if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
   try {
-    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, workspaceId, limits: { monthlyUsd: monthlyCap, dailyUsd: dailyCap, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats, workspaceDailyUsd: workspaceUsd } }) : null;
+    const reservation = live ? await store.reserveSpend({ worst, sessionId: session?.id, onboarding: !!session, workspaceId, limits: { monthlyUsd: monthlyCap, dailyUsd: dailyCap, sessionUsd, onboardingDailyUsd: L.onboardingDailyUsd, onboardingCapStopsChats: !!L.onboardingCapStopsChats, workspaceDailyUsd: workspaceUsd } }).catch(refused) : null;
     const started = Date.now();
     let searches = 0;
     const row = { session_id: session?.id ?? tag, invite_code: session?.invite_code ?? null, onboarding: session ? 1 : 0, purpose, model, input_tokens: 0, output_tokens: 0, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0, stop_reason: null, ok: 1, error: null, ms: 0, mock: 0 };

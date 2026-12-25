@@ -185,3 +185,37 @@ test('clients: list, one screen per client, AI comment, contract; live onboardin
   assert.equal((await store.getSetting('client_admin', {}))[s.id], undefined);
   assert.equal((await a(`/api/admin/clients/${s.id}`)).status, 404);
 });
+
+test('case 02 row 17: the Cost page says which AI cap is full right now and what each refused today', async () => {
+  const a = client(); await adminLogin(a);
+  const limits = await store.getSetting('limits', {});
+  try {
+    await store.logCall({ session_id: null, invite_code: null, purpose: 'assistant', model: 'm', input_tokens: 1, output_tokens: 1, cache_write_tokens: 0, cache_read_tokens: 0, cost_usd: 0.5, ok: 1, mock: 0 }, null);
+    const spent = (await store.spend()).today.usd;
+    // A workspace's Rodo spent US$2 today: its own cap is US$2.
+    await store.reserveSpend({ worst: 2, workspaceId: 'ws-row17', limits: { monthlyUsd: 1e6, dailyUsd: 1e6, workspaceDailyUsd: 5 } });
+    await store.setSetting('limits', { ...limits, dailyUsd: 1e3, monthlyUsd: 1e4, workspaceDailyUsd: 2, interviewReserveUsd: 1 });
+    let caps = (await a('/api/admin/costs')).body.limits.caps;
+    const k = key => caps.find(c => c.key === key);
+    assert.deepEqual(caps.map(c => c.key), ['daily', 'monthly', 'onboarding_day', 'workspace', 'onboarding']);
+    assert.equal(k('daily').full, false);
+    assert.equal(k('daily').reserve, 1);
+    assert.equal(k('workspace').full, true, 'the workspace reached its own cap');
+    assert.deepEqual(k('workspace').workspaces.map(w => w.id), ['ws-row17']);
+
+    // The day is used up except the reserve: only interviews already going can go on.
+    await store.setSetting('limits', { ...limits, dailyUsd: spent + 2.5, monthlyUsd: 1e4, interviewReserveUsd: 1 });
+    caps = (await a('/api/admin/costs')).body.limits.caps;
+    assert.equal(k('daily').full, false);
+    assert.equal(k('daily').reserved, true);
+
+    // A refused call is counted under its cap and makes that cap full for a while.
+    await store.noteRefusal('daily'); await store.noteRefusal('daily');
+    const r = (await a('/api/admin/costs')).body.limits;
+    caps = r.caps;
+    assert.equal(k('daily').full, true);
+    assert.equal(k('daily').refused, 2);
+    assert.equal(r.last_code, 'daily');
+    assert.equal(k('monthly').refused, 0);
+  } finally { await store.setSetting('limits', limits); }
+});

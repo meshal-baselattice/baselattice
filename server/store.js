@@ -599,6 +599,13 @@ export async function workspaceSpend(id, d = day()) {
   return { day: d, usd: Math.max(0, it?.usd || 0), calls: it?.calls || 0 };
 }
 
+/* Case 02, row 17: an AI call a cap refused, counted per cap per day (UTC), so the admin's Cost page can say
+   which cap is stopping chats. Refused calls cost nothing and are not in the call log. */
+export const noteRefusal = code => { const t = now(); return kv.update('SPEND', `R#${day()}`, { add: { [code]: 1 }, set: { [`${code}_at`]: t, last_code: code, last_at: t, ttl: ttlIn(40 * 86400) } }); };
+export const refusalsToday = async () => { const it = await kv.get('SPEND', `R#${day()}`, { consistent: true }); if (!it) return null; const { pk, sk, ttl, ...r } = it; return r; };
+/* Every workspace's Rodo spend today (UTC), for the per-workspace cap. */
+export const workspacesSpendToday = () => { const d = `#${day()}`; return kv.query('SPEND', { begins: 'WD#' }).then(x => x.filter(i => i.sk.endsWith(d)).map(i => ({ id: i.sk.slice(3, -d.length), usd: Math.max(0, i.usd || 0) }))); };
+
 /* After a call: record it and swap the reserved worst case for the real cost. */
 export async function logCall(row, reservation) {
   const t = now();
