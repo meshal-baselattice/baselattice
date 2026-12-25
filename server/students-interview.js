@@ -15,7 +15,7 @@
 import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
-import { AI_PER_DAY, ISSUER } from './students-plan.js';
+import { AI_PER_DAY, ISSUER, TRACKS } from './students-plan.js';
 import { videosFor } from './students-videos.js';
 import { assignmentsFor } from './students-assignments.js';
 
@@ -42,7 +42,8 @@ const TOPICS = [
 const KEYS = TOPICS.map(t => t[0]);
 
 /* Only a course learner has it; interview_first makes video 1 wait for it. */
-export const hasInterview = s => s?.mode === 'course';
+// Not on a course that is only watched (Under the hood): it starts with video 1.
+export const hasInterview = s => s?.mode === 'course' && !TRACKS[s.track]?.watch;
 export const interviewPending = s => hasInterview(s) && !!s.interview_first && !s.interview_done_at;
 const getRow = async id => strip(await kv.get(`ST#${id}`, 'INTERVIEW', { consistent: true }));
 function opener(s) {
