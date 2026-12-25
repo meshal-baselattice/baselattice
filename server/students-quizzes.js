@@ -113,6 +113,7 @@ ${Q.trainer_answer}
 
 How to mark:
 - Give the mark when the answer meets the criterion in substance, in any wording or language. A small slip in wording is fine; a wrong number or a wrong claim is not.
+- A percentage 100 times too small or too big (a share such as 0.02 written as 0.02% instead of 2%) is a wrong number. When you see this slip, name it in feedback and feedback_ml and show how a share becomes a percent with a different example (15 ÷ 500 = 0.03, and 0.03 × 100 = 3%), never with this task's numbers.
 - criteria: exactly ${n} items, in the order above, each { met, note }. note: one short sentence in plain English on what was right or what is missing, without giving the answer away.
 - feedback: 2 or 3 short sentences in plain English: what they did well, and the one or two things to work on next. Warm and encouraging.
 - feedback_ml: the same advice in simple Malayalam, 3 to 5 sentences. Keep every business, technical and maths term in English (for example reach, CTR, ROAS, contribution, cost per order) and write every number in English digits. Explain the idea behind what was missing, so they understand it, without writing the answer for them.
