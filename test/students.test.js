@@ -826,6 +826,10 @@ test('admin: Live now shows what each student is doing, from the portal\'s check
   await s('/api/student/pulse', { page: 'start' });
   me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
   assert.equal(me.doing, 'On Start here');
+  // The free course's pages have their names too.
+  await s('/api/student/pulse', { page: 'workday' });
+  me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
+  assert.equal(me.doing, 'On Today at work');
   // On the bug page; then a bug shows in the latest actions.
   await s('/api/student/pulse', { page: 'log' });
   await s('/api/student/logs', { title: 'Save does nothing', steps: '1. Press Save', actual: 'Nothing', severity: 'high' });
@@ -1112,8 +1116,11 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const V1 = 'pm-01-reach-frequency', Q1 = QUIZZES[V1];
   const open = JSON.stringify((await s(`/api/student/videos/${V1}/quiz`)).body.quiz);
   assert.ok(open.includes(Q1.mcq[0].q) && !open.includes('"answer"') && !open.includes(Q1.written.criteria[0]) && !open.includes(Q1.trainer_answer.slice(0, 40)), 'answers, criteria and model answer stay on the server');
+  assert.ok(PM.every(v => QUIZZES[v.id].written.cover?.length === QUIZZES[v.id].written.criteria.length), 'each written task names the points it is marked on, one for each criterion');
+  assert.deepEqual(JSON.parse(open).written.cover, Q1.written.cover, 'the learner sees them with the task');
+  assert.ok(PM.every(v => QUIZZES[v.id].mcq.filter(m => /[\u0D00-\u0D7F]/.test(m.why_ml)).length >= 3), 'the explanations are in Malayalam (a formula alone may stay as it is)');
   const right = Q1.mcq.map(m => m.answer), wrong = right.map(x => (x + 1) % 4);
-  const long = 'In the last 7 days the ad was shown 30,000 times to about 12,000 people, so the average frequency is 2.5. It got 600 link clicks, a CTR of 2 percent. We cannot add the Google reach to the Meta reach, because people overlap. These numbers do not show sales; next I will check the visits and orders.';
+  const long = 'In the last 7 days the ad was shown 36,000 times to about 12,000 people, so the average frequency is 3. It got 540 link clicks, a CTR of 1.5 percent. We cannot add the Google reach to the Meta reach, because people overlap. These numbers do not show sales; next I will check the visits and orders.';
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: right, text: long })).status, 400, 'watch the video first');
   await watched(id, V1, 388);
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: [0, 1], text: long })).status, 400, 'every question answered');

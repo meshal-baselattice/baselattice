@@ -3,7 +3,13 @@
    Each test: 5 questions (answer = the index of the right choice; why_ml = the explanation in
    Malayalam, every term in English) and one written task with 5 criteria of 1 mark each, plus the
    trainer’s model answer. Server only: the answers, criteria and model answer never go to a learner’s
-   browser before they answer (students-quizzes.js). */
+   browser before they answer (students-quizzes.js). The written task’s cover is what the learner sees
+   with the task: the 5 points it is marked on, one for each criterion and in the same order, without
+   the answers (24 Dec 2026: a task that only said "write a note" was marked on points it never named).
+   25 Dec 2026: the explanations of tests 5–9 in Malayalam like the others; test 1's numbers repeat
+   nothing from video 1 (its report: frequency 2.00, CTR 2.50%); test 5's point 4 names the 7 fields;
+   test 9's point 3 asks an owner and a date for the top two weak points, as its model answer does;
+   QAR everywhere; test 6 question 5 and test 7's ad (Shop C's) said plainly. */
 export const QUIZZES = {
  "pm-01-reach-frequency": {
   "mcq": [
@@ -64,17 +70,24 @@ export const QUIZZES = {
    }
   ],
   "written": {
-   "q": "Training example. A toy campaign ran on Meta for the last 7 days: 30,000 impressions, 12,000 reach and 600 link clicks. In the same 7 days, Google Ads showed reach 9,000. Write a short note to your manager (English or Malayalam, 4 to 8 sentences): what happened, in plain words, and what you will check next.",
+   "q": "Training example. A toy campaign ran on Meta for the last 7 days: 36,000 impressions, 12,000 reach and 540 link clicks. In the same 7 days, Google Ads showed reach 9,000. Write a short note to your manager (English or Malayalam, 4 to 8 sentences): what happened, in plain words, and what you will check next.",
    "marks": 5,
+   "cover": [
+    "How many times each person saw the Meta ad, on average, worked out from the numbers",
+    "How many people saw the Meta ad, and how many times it was shown",
+    "Whether the Meta and Google reach can be added together",
+    "What the 540 link clicks tell you (how many people clicked, or the CTR)",
+    "The period, what these numbers cannot show yet, and what you will check next"
+   ],
    "criteria": [
-    "Gives the Meta average frequency correctly: 30,000 ÷ 12,000 = 2.5 times per person on average.",
+    "Gives the Meta average frequency correctly: 36,000 ÷ 12,000 = 3 times per person on average.",
     "Uses reach as people and impressions as times shown (about 12,000 people saw the Meta ad).",
-    "Does not add Meta and Google reach into 21,000 different people, and says why (the same person may have seen both).",
-    "Reads the clicks correctly: at most 600 different people clicked, or CTR = 600 ÷ 30,000 = 2%, with no wrong claim such as 600 buyers.",
+    "Keeps the Meta and Google reach as two separate numbers and does not add them into 21,000 different people. Saying why (the same person may have seen both) is good, but not needed for this mark.",
+    "Reads the clicks correctly: at most 540 different people clicked, or CTR = 540 ÷ 36,000 = 1.5%, with no wrong claim such as 540 buyers.",
     "Says these numbers do not show sales, names the 7-day period, and says the next check (website visits and orders)."
    ]
   },
-  "trainer_answer": "Model answer: \"In the last 7 days our toy ad on Meta was shown 30,000 times to about 12,000 people, so each person saw it about 2.5 times on average. It got 600 link clicks, which is a CTR of 2% (600 ÷ 30,000); at most 600 different people clicked, since one person can click twice. Google Ads reached 9,000 people in the same week, but we cannot add this to Meta's 12,000, because some mothers saw both. So the real number of different people is between 12,000 and 21,000. These figures only show that the ad was seen and clicked, not that it sold anything. Next I will check website visits and orders for these 7 days.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
+  "trainer_answer": "Model answer: \"In the last 7 days our toy ad on Meta was shown 36,000 times to about 12,000 people, so each person saw it about 3 times on average. It got 540 link clicks, which is a CTR of 1.5% (540 ÷ 36,000 = 0.015, and 0.015 × 100 = 1.5%); at most 540 different people clicked, since one person can click twice. Google Ads reached 9,000 people in the same week, but we cannot add this to Meta's 12,000, because some mothers saw both. So the real number of different people is between 12,000 and 21,000. These figures only show that the ad was seen and clicked, not that it sold anything. Next I will check website visits and orders for these 7 days.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
  },
  "pm-02-clicks-conversion": {
   "mcq": [
@@ -137,6 +150,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Last week a Halamama toy campaign had 800 link clicks and 680 landing page views. GA4 shows 640 sessions from the campaign, and there were 16 purchases. This week the session conversion rate rose to 3.75%. Write a short note to your manager (English or Malayalam, 4 to 8 sentences).",
    "marks": 5,
+   "cover": [
+    "What happened between the 800 link clicks and the 680 landing page views, and at least two possible causes to check",
+    "The purchase rate out of the link clicks",
+    "Last week’s session conversion rate",
+    "How much the session conversion rate changed this week, in percentage points and in percent",
+    "For every rate, what it is out of (link clicks, landing page views or sessions), keeping the three apart"
+   ],
    "criteria": [
     "Says that 120 link clicks did not become landing page views (800 − 680) and lists at least two causes to check, without claiming one certain cause.",
     "Gives the click-based purchase rate correctly: 16 ÷ 800 = 2% of link clicks.",
@@ -208,6 +228,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. Halamama tests a craft bundle. Without the bundle: 300 orders, product revenue QAR 54,000, variable costs QAR 36,000. With the bundle: 300 orders, product revenue QAR 66,000, variable costs QAR 51,000. Product revenue is after discounts, with no tax and no delivery fee. Write a short note to your manager (English or Malayalam, 4 to 8 sentences): should the bundle stay?",
    "marks": 5,
+   "cover": [
+    "The AOV without the bundle and with it",
+    "The contribution before advertising without the bundle and with it, in total and per order",
+    "Whether the bundle should stay as it is, and why",
+    "One likely reason for the result, as something to check",
+    "Which revenue you used for your sums, and a next step"
+   ],
    "criteria": [
     "Calculates both AOVs correctly on the stated basis: QAR 180 without and QAR 220 with the bundle.",
     "Calculates contribution before advertising correctly: QAR 18,000 (QAR 60 per order) without and QAR 15,000 (QAR 50 per order) with the bundle.",
@@ -279,6 +306,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. One week: ad spend QAR 6,000, 75 orders from ads, 50 of them new customers. Net sales credited to ads QAR 18,000. COGS QAR 10,800. Delivery, payment and packing QAR 900. Write a short note to a non-technical manager (English or Malayalam, 4 to 8 sentences) explaining these numbers.",
    "marks": 5,
+   "cover": [
+    "The cost per order and the CAC for new customers, and how the two differ",
+    "The ROAS",
+    "The contribution before advertising and after advertising",
+    "What ROAS and contribution do not tell you about profit",
+    "Whether all the sales credited to ads really came from the ads, in plain words a manager can follow"
+   ],
    "criteria": [
     "Gives cost per order (QAR 80) and new-customer CAC (QAR 120) correctly and says they are not the same thing.",
     "Gives ROAS correctly: 18,000 ÷ 6,000 = 3.",
@@ -300,7 +334,7 @@ export const QUIZZES = {
      "Change the targeting and the creative"
     ],
     "answer": 0,
-    "why_ml": "Ads alone cannot bring more purchases than the store's total orders, so something is counted wrongly, often the purchase event firing twice (for example on a thank-you page refresh). Every decision after that would rest on wrong numbers, so measurement is step 1."
+    "why_ml": "Store-ലെ total orders-നേക്കാൾ കൂടുതൽ purchases ads-ൽ നിന്ന് മാത്രം വരില്ല. അതുകൊണ്ട് എവിടെയോ count തെറ്റിയിട്ടുണ്ട്, മിക്കവാറും purchase event 2 തവണ fire ആകുന്നതാണ് (ഉദാഹരണം: thank-you page refresh ചെയ്യുമ്പോൾ). തെറ്റായ numbers വെച്ച് എടുക്കുന്ന ഓരോ decision-ഉം തെറ്റും, അതുകൊണ്ട് measurement ആണ് step 1."
    },
    {
     "q": "Training example: in the Google Ads search terms report, “ride on car repair”, “free toys giveaway” and “toy shop jobs doha” used QAR 210 with 0 orders. What is the best action?",
@@ -311,7 +345,7 @@ export const QUIZZES = {
      "Add them as negative keywords so the ads stop showing for these searches"
     ],
     "answer": 3,
-    "why_ml": "These people are not looking to buy a toy (repair, free items, jobs). Negative keywords stop the ads from showing for those searches, and the relevant search “ride on car qatar” keeps running."
+    "why_ml": "ഈ searches ചെയ്യുന്നവർ toy വാങ്ങാൻ നോക്കുന്നവരല്ല (repair, free items, jobs). Negative keywords add ചെയ്താൽ ഈ searches-ന് ads show ആകില്ല. “ride on car qatar” പോലുള്ള relevant search തുടർന്നും run ചെയ്യും."
    },
    {
     "q": "Training example: Campaign A has CPC QAR 2 and a conversion rate of 2%. Campaign B has CPC QAR 1 and a conversion rate of 0.5%. What is the cost per order of each?",
@@ -322,7 +356,7 @@ export const QUIZZES = {
      "A: QAR 4, B: QAR 2. B is better"
     ],
     "answer": 2,
-    "why_ml": "Cost per order = CPC ÷ conversion rate. A: 2 ÷ 0.02 = QAR 100. B: 1 ÷ 0.005 = QAR 200. B's clicks are cheaper, but each order costs double."
+    "why_ml": "Cost per order = CPC ÷ conversion rate (2% = 0.02, 0.5% = 0.005). A: 2 ÷ 0.02 = QAR 100. B: 1 ÷ 0.005 = QAR 200. B-യുടെ clicks cheap ആണ്, പക്ഷേ ഓരോ order-നും double cost ആകുന്നു."
    },
    {
     "q": "Training example: before, 5,000 clicks at a 2% conversion rate. After narrowing the targeting, 2,000 clicks at a 4% conversion rate. What happened to orders?",
@@ -333,7 +367,7 @@ export const QUIZZES = {
      "Orders rose from 80 to 100"
     ],
     "answer": 0,
-    "why_ml": "Before: 5,000 × 2% = 100 orders. After: 2,000 × 4% = 80 orders. A higher conversion rate does not always mean more orders. Judge by orders and contribution after advertising, not by the rate alone."
+    "why_ml": "Before: 5,000 × 2% = 100 orders. After: 2,000 × 4% = 80 orders. Conversion rate കൂടിയാൽ എപ്പോഴും orders കൂടണമെന്നില്ല. Rate മാത്രം നോക്കാതെ orders-ഉം contribution after advertising-ഉം നോക്കി decide ചെയ്യുക."
    },
    {
     "q": "Training example: a new ad creative went live on 1 December, and December sales were 30% higher than November. What can you correctly tell the manager?",
@@ -344,17 +378,24 @@ export const QUIZZES = {
      "Sales increased after the change, but that does not prove the creative caused it; a control group test is needed"
     ],
     "answer": 3,
-    "why_ml": "December has gifting, Qatar National Day (18 December) and website offers, and any of these can lift sales. A before-and-after comparison cannot separate them. A control group at the same time (old creative vs new creative) can."
+    "why_ml": "December-ൽ gifting season, Qatar National Day (18 December), website offers എല്ലാം ഉണ്ട്; ഇതിൽ ഏതും sales കൂട്ടാം. Before-and-after comparison കൊണ്ട് ഇവയെ വേർതിരിക്കാൻ പറ്റില്ല. Same time-ൽ ഒരു control group (old creative vs new creative) ഉണ്ടെങ്കിൽ പറ്റും."
    }
   ],
   "written": {
    "q": "Training example. This week Ads Manager shows 90 purchases, but the store recorded 60 orders in total. The ride-on car you advertise has 40 units in stock, sells 5 a day, and new stock takes 20 days to arrive. In the search terms report, “ride on toy repair” and “used ride on car” used QAR 300 with 0 orders. Write your plan in order (4 to 8 sentences, English or Malayalam): what you check or do first, second and so on, and one controlled test you would run.",
    "marks": 5,
+   "cover": [
+    "First: what 90 purchases against 60 store orders tells you, and what you check before any budget change",
+    "The ride-on car’s stock cover, and what it means for its ads",
+    "What you do about the two search terms that used QAR 300 with 0 orders",
+    "One controlled test, with a control group and at least 5 of these 7 fields: hypothesis, main change, success metric, guardrails, spending boundary, owner, review condition",
+    "How you will decide after the test, and which number you judge it by"
+   ],
    "criteria": [
     "Starts with measurement: 90 purchases cannot be more than 60 total orders, so checks for duplicate purchase events (or another tracking cause) before any budget decision.",
     "Works out stock cover: 40 ÷ 5 = 8 days, less than the 20 days new stock needs, so does not push more ad spend on the ride-on car (or lowers it) until stock is safe.",
     "Adds the irrelevant searches (repair, used) as negative keywords, because they used QAR 300 with 0 orders.",
-    "Describes one controlled test with at least 5 of the 7 record fields (hypothesis, one main change, success metric, guardrails, spending boundary, owner, review condition) and a control group.",
+    "Describes one controlled test with at least 5 of the 7 record fields (hypothesis, main change (one change only), success metric, guardrails, spending boundary, owner, review condition) and a control group.",
     "Says the decision after the test (continue, change, stop or increase allocation) will be judged by contribution after advertising, not by cheaper clicks or a before-and-after comparison."
    ]
   },
@@ -371,18 +412,18 @@ export const QUIZZES = {
      "Anyone who has ever visited the website"
     ],
     "answer": 2,
-    "why_ml": "The child plays, but an adult usually buys. Segment by adult purchaser, buying occasion, budget, play category and verified product benefit."
+    "why_ml": "Toy കൊണ്ട് കളിക്കുന്നത് child ആണ്, പക്ഷേ മിക്കവാറും വാങ്ങുന്നത് ഒരു adult ആണ്. അതുകൊണ്ട് adult purchaser, buying occasion, budget, play category, verified product benefit എന്നിവ വെച്ച് segment ചെയ്യുക."
    },
    {
     "q": "Which ad message for the 4M Tea Set Painting Kit follows the rule on verified product information?",
     "choices": [
      "Makes your child smarter in two weeks",
-     "Paint your own mini tea set · ages 8+ · QR 75 (price on 24 Dec 2026)",
+     "Paint your own mini tea set · ages 8+ · QAR 75 (price on 24 Dec 2026)",
      "Perfect for ages 3 and up",
      "The best toy in Qatar"
     ],
     "answer": 1,
-    "why_ml": "Use only what the maker's box or the product page says. The product page gives “Recommended Age: 8 years and above”, so “ages 3 and up” is wrong, and “smarter” or “best in Qatar” cannot be proved."
+    "why_ml": "Maker-ന്റെ box-ലോ product page-ലോ ഉള്ളത് മാത്രം ad-ൽ പറയുക. Product page-ൽ “Recommended Age: 8 years and above” എന്നാണ്, അതുകൊണ്ട് “ages 3 and up” തെറ്റാണ്. “Smarter”, “best in Qatar” എന്നിവ prove ചെയ്യാൻ പറ്റില്ല."
    },
    {
     "q": "Training example: creative kits make QAR 45 contribution per order with 60 days of stock cover. A popular ride-on toy makes QAR 90, but has 6 days of stock cover and 30 days replenishment. Discounted toys make QAR 8. Cost per order from ads is about QAR 30 for all three. Which category should you investigate first?",
@@ -393,7 +434,7 @@ export const QUIZZES = {
      "Creative kits: positive contribution after ads (QAR 15) and enough stock to deliver extra orders"
     ],
     "answer": 3,
-    "why_ml": "After ads: creative kits 45 − 30 = QAR 15; ride-on 90 − 30 = QAR 60, but only 6 days of stock against 30 days replenishment; discounted toys 8 − 30 = −QAR 22. Creative kits can take extra orders profitably."
+    "why_ml": "After ads: creative kits 45 − 30 = QAR 15. Ride-on 90 − 30 = QAR 60, പക്ഷേ stock 6 days-ന് മാത്രം, replenishment-ന് 30 days വേണം. Discounted toys 8 − 30 = −QAR 22, ഓരോ ad order-ലും loss. Extra orders എടുത്താലും profit കിട്ടുന്നതും deliver ചെയ്യാൻ stock ഉള്ളതും creative kits-ന് മാത്രമാണ്."
    },
    {
     "q": "Training example: impressions are the same, frequency rose from 2 to 5, CTR fell from 1.5% to 0.8%, and every later step (landing-page views, cart, checkout, purchase) stayed about the same. Where is the problem, and what is a sensible fix?",
@@ -404,10 +445,10 @@ export const QUIZZES = {
      "Nowhere: raise the budget"
     ],
     "answer": 0,
-    "why_ml": "Go down the funnel and find the first step that changed. Here it is clicks: the same people see the same ad again and again. The later steps did not change, so leave the product page and checkout as they are."
+    "why_ml": "Funnel-ൽ മുകളിൽ നിന്ന് താഴേക്ക് പോയി ആദ്യം change ആയ step കണ്ടെത്തുക. ഇവിടെ അത് clicks ആണ്: ഒരേ ആളുകൾ ഒരേ ad വീണ്ടും വീണ്ടും കാണുന്നു (frequency 2 → 5), അതുകൊണ്ട് CTR കുറഞ്ഞു. Later steps change ആയിട്ടില്ല, അതുകൊണ്ട് product page-ഉം checkout-ഉം മാറ്റേണ്ട."
    },
    {
-    "q": "Training example: two kits normally bring QAR 40 contribution. You sell the pair as a bundle with a QAR 25 discount. What happens?",
+    "q": "Training example: bought separately, the two kits together normally bring QAR 40 contribution. You sell the pair as a bundle with a QAR 25 discount. What happens?",
     "choices": [
      "Contribution rises to QAR 65, because the basket is bigger",
      "Contribution falls to QAR 15: the basket is bigger, but each bundle earns less",
@@ -415,12 +456,19 @@ export const QUIZZES = {
      "Contribution falls to QAR 0"
     ],
     "answer": 1,
-    "why_ml": "The discount comes straight out of contribution: 40 − 25 = QAR 15. A bigger basket is good only when contribution after advertising goes up."
+    "why_ml": "Discount നേരെ contribution-ൽ നിന്നാണ് പോകുന്നത്: 40 − 25 = QAR 15. Contribution after advertising കൂടുമ്പോൾ മാത്രമാണ് bigger basket നല്ലത്."
    }
   ],
   "written": {
    "q": "Training example. Three categories, with cost per order from ads about QAR 25 for each. Learning toys: contribution per order QAR 35 before ads, stock cover 45 days, replenishment 10 days, returns low. Trampolines: contribution per order QAR 120, stock cover 5 days, replenishment 40 days, delivered and installed. Clearance plush toys: contribution per order QAR 6, stock cover 120 days. This week the learning-toys campaign had the same impressions, frequency went from 2 to 6, CTR fell from 1.4% to 0.7%, and all later steps did not change. Write a short plan for your manager (4 to 8 sentences, English or Malayalam): which category you investigate first and why, what you do with the other two, what the funnel shows, and one test with a spending boundary and a decision rule.",
    "marks": 5,
+   "cover": [
+    "The contribution after ads for each of the three categories",
+    "Which category you investigate first, and why",
+    "What you do with the other two categories, and why",
+    "What the funnel shows: the first step that changed, the likely cause and the fix",
+    "One test with a spending boundary and a decision rule agreed before it starts"
+   ],
    "criteria": [
     "Works out contribution after ads correctly: learning toys 35 − 25 = QAR 10, trampolines 120 − 25 = QAR 95, clearance plush toys 6 − 25 = −QAR 19.",
     "Chooses learning toys first, because contribution after ads is positive and stock cover (45 days) is longer than replenishment (10 days).",
@@ -442,7 +490,7 @@ export const QUIZZES = {
      "The exact same product, variant and pack, its real price, and the date you saw it"
     ],
     "answer": 3,
-    "why_ml": "“From QAR 59” is usually the cheapest item. A fair comparison uses the exact same product, variant and pack, with the source and observation date."
+    "why_ml": "“From QAR 59” സാധാരണ ഏറ്റവും cheap ആയ item-ന്റെ price ആണ്. Fair comparison-ന് exact same product, variant, pack വേണം, കൂടെ source-ഉം observation date-ഉം (എവിടെ, എന്ന് കണ്ടു)."
    },
    {
     "q": "Training example: Shop A sells a kit for QAR 80, with free delivery from QAR 100. Shop B sells the same kit for QAR 72, with QAR 25 delivery below QAR 200. The customer buys 2 kits. Which basket is cheaper?",
@@ -453,7 +501,7 @@ export const QUIZZES = {
      "Shop B, because its headline price is lower"
     ],
     "answer": 0,
-    "why_ml": "Shop A: 2 × 80 = QAR 160, free delivery. Shop B: 2 × 72 = 144 + 25 delivery = QAR 169. Compare the total basket cost, not the headline price."
+    "why_ml": "Shop A: 2 × 80 = QAR 160, free delivery. Shop B: 2 × 72 = 144 + 25 delivery = QAR 169. Headline price അല്ല, total basket cost ആണ് compare ചെയ്യേണ്ടത്."
    },
    {
     "q": "A banner says “Up to 70% off”. What does it mean?",
@@ -464,7 +512,7 @@ export const QUIZZES = {
      "Prices will go up by 70% after the sale"
     ],
     "answer": 2,
-    "why_ml": "“Up to” means the maximum, and only some items have it. Record the conditions and the end date before you compare promotions."
+    "why_ml": "“Up to” എന്നാൽ maximum discount ആണ്, അത് ചില items-ന് മാത്രം. Promotions compare ചെയ്യുന്നതിന് മുമ്പ് conditions-ഉം end date-ഉം note ചെയ്യുക."
    },
    {
     "q": "You see a competitor's ad every day, and a public ad library shows it started three months ago. What can you conclude?",
@@ -475,7 +523,7 @@ export const QUIZZES = {
      "They spend more on ads than we do"
     ],
     "answer": 1,
-    "why_ml": "An ad shows the message, offer, creative and landing page, and ad libraries show when it started. Spend, CTR, conversion rate, ROAS and profit stay hidden. Running for months is not proof of profit."
+    "why_ml": "ഒരു ad-ൽ നിന്ന് message, offer, creative, landing page എന്നിവ കാണാം; ad library-ൽ അത് എന്ന് start ചെയ്തു എന്നും കാണാം. Spend, CTR, conversion rate, ROAS, profit ഒന്നും കാണില്ല. മാസങ്ങളായി run ചെയ്യുന്നു എന്നത് profit-ന്റെ proof അല്ല."
    },
    {
     "q": "Training example: a marketplace has a GMV of QAR 800,000 in a month. Its commissions and seller fees total QAR 96,000. What are the take rate and the platform's own revenue?",
@@ -486,21 +534,28 @@ export const QUIZZES = {
      "Take rate 12%; platform revenue QAR 96,000"
     ],
     "answer": 3,
-    "why_ml": "Take rate = platform revenue ÷ GMV = 96,000 ÷ 800,000 = 12%. GMV is the value of all goods sold through the platform; the platform's own revenue is only QAR 96,000."
+    "why_ml": "Take rate = platform revenue ÷ GMV = 96,000 ÷ 800,000 = 0.12 = 12%. GMV എന്നാൽ platform വഴി വിറ്റ എല്ലാ goods-ന്റെയും value ആണ്; platform-ന്റെ സ്വന്തം revenue QAR 96,000 മാത്രം."
    }
   ],
   "written": {
-   "q": "Training example. Your manager forwards a competitor ad: “Creative kits from QAR 49!”. You check on 24 December. The same 4M Tea Set Painting Kit costs QR 75 at Halamama (free delivery from QR 100, delivery today, returns within 14 days) and QAR 70 at Shop C (delivery QAR 15 below QAR 120, delivery in 3 days, returns within 7 days). The customer buys the tea set and a mini plate painting kit: QR 35 at Halamama, QAR 32 at Shop C. Write a short note to your manager (4 to 8 sentences, English or Malayalam).",
+   "q": "Training example. Your manager forwards an ad from Shop C: “Creative kits from QAR 49!”. You check on 24 December. The same 4M Tea Set Painting Kit costs QAR 75 at Halamama (free delivery from QAR 100, delivery today, returns within 14 days) and QAR 70 at Shop C (delivery QAR 15 below QAR 120, delivery in 3 days, returns within 7 days). The customer buys the tea set and a mini plate painting kit: QAR 35 at Halamama, QAR 32 at Shop C. Write a short note to your manager (4 to 8 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "Whether the “from QAR 49” ad is a fair comparison, and what you compare instead",
+    "The total cost of the same basket at Halamama and at Shop C, with delivery",
+    "At least two other points from the competitor checklist, besides price",
+    "What the competitor’s ad cannot tell you, and whether to copy their discount",
+    "Where and when you checked, and your recommendation or next step"
+   ],
    "criteria": [
     "Compares the exact same product and basket, not the “from QAR 49” headline, which is a different, cheaper kit.",
-    "Works out the basket totals correctly: Halamama 75 + 35 = QR 110 with free delivery; Shop C 70 + 32 + 15 = QAR 117.",
+    "Works out the basket totals correctly: Halamama 75 + 35 = QAR 110 with free delivery; Shop C 70 + 32 + 15 = QAR 117.",
     "Mentions at least two other checklist rows, such as delivery promise (today against 3 days), returns (14 against 7 days), product information or stock.",
     "Says the ad does not show the competitor's spend, conversion rate, ROAS or profit, so their discount should not be copied because of the ad alone.",
     "Gives the source and observation date, and a clear recommendation or next step (for example, repeat the check every week)."
    ]
   },
-  "trainer_answer": "Model answer: \"On 24 December I compared the 4M Tea Set Painting Kit. Shop C's ad says 'from QAR 49', but that is a cheaper kit; the same tea set is QAR 70 there and QR 75 with us. For the same basket, the tea set plus the mini plate painting kit, Shop C costs 70 + 32 + 15 delivery = QAR 117, and we cost 75 + 35 = QR 110 with free delivery. We also deliver today against their 3 days, and our returns window is 14 days against their 7. Their ad does not show their spend, conversion rate or profit, so I do not recommend copying their discount. Sources: halamama.com and Shop C's website, both checked on 24 December; I will repeat the check every Monday.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
+  "trainer_answer": "Model answer: \"On 24 December I compared the 4M Tea Set Painting Kit. Shop C's ad says 'from QAR 49', but that is a cheaper kit; the same tea set is QAR 70 there and QAR 75 with us. For the same basket, the tea set plus the mini plate painting kit, Shop C costs 70 + 32 + 15 delivery = QAR 117, and we cost 75 + 35 = QAR 110 with free delivery. We also deliver today against their 3 days, and our returns window is 14 days against their 7. Their ad does not show their spend, conversion rate or profit, so I do not recommend copying their discount. Sources: halamama.com and Shop C's website, both checked on 24 December; I will repeat the check every Monday.\" One mark per criterion; half marks are not given. Answers in Malayalam are marked the same way."
  },
  "pm-08-weekly-report": {
   "mcq": [
@@ -524,7 +579,7 @@ export const QUIZZES = {
      "Up 50 percentage points"
     ],
     "answer": 2,
-    "why_ml": "3% − 2% = 1 percentage point. Relative change = 1 ÷ 2 = 50%. Write both, so nobody confuses them."
+    "why_ml": "3% − 2% = 1 percentage point. Relative change = 1 ÷ 2 = 0.5 = 50%. ആരും confuse ആകാതിരിക്കാൻ report-ൽ 2-ഉം എഴുതുക."
    },
    {
     "q": "Training example: contribution after advertising is QAR 1,240 this week. What does this number mean?",
@@ -535,7 +590,7 @@ export const QUIZZES = {
      "It is the fee the ad platform keeps"
     ],
     "answer": 0,
-    "why_ml": "Contribution after advertising = contribution before advertising − spend. Fixed overheads (salaries, rent and similar) are not included, so it is not final profit. Say this limit in the report."
+    "why_ml": "Contribution after advertising = contribution before advertising − spend. Salaries, rent പോലുള്ള fixed overheads ഇതിൽ കുറച്ചിട്ടില്ല, അതുകൊണ്ട് ഇത് final profit അല്ല. ഈ limit report-ൽ പറയുക."
    },
    {
     "q": "Which of these belongs in the report's “Remaining uncertainty” section?",
@@ -546,7 +601,7 @@ export const QUIZZES = {
      "Qatar National Day fell in this week, so part of the lift may be seasonal"
     ],
     "answer": 3,
-    "why_ml": "Uncertainty is what could make the result look better or worse than it really is: a holiday or season, attributed orders that are not proven extra sales, one week of data, assumptions, and returns that are not final yet."
+    "why_ml": "Result യഥാർത്ഥത്തിൽ ഉള്ളതിനേക്കാൾ നല്ലതോ മോശമോ ആയി തോന്നിക്കാൻ കാരണമാകുന്നതാണ് uncertainty: holiday അല്ലെങ്കിൽ season, extra sales ആണെന്ന് prove ചെയ്യാത്ത attributed orders, 1 week-ന്റെ data മാത്രം, assumptions, ഇനിയും final ആകാത്ത returns."
    },
    {
     "q": "What is the best way to end a one-minute presentation to management?",
@@ -557,12 +612,19 @@ export const QUIZZES = {
      "Show every chart from the ad platform"
     ],
     "answer": 1,
-    "why_ml": "End with a clear decision request: what to approve, how much, for how long. “What do you think?” leaves management without a decision to make."
+    "why_ml": "ഒരു clear decision request-ൽ അവസാനിപ്പിക്കുക: എന്ത് approve ചെയ്യണം, എത്ര, എത്ര കാലത്തേക്ക്. “What do you think?” എന്ന് ചോദിച്ചാൽ management-ന് എടുക്കാൻ ഒരു decision ഇല്ല."
    }
   ],
   "written": {
    "q": "Training example. This week: spend QAR 6,000, attributed orders 80, attributed product revenue QAR 19,200. Contribution before advertising = 35% of product revenue. Creative kits: contribution before ads QAR 45 per order, stock cover 50 days, replenishment 14 days. Ride-on toys: contribution before ads QAR 90 per order, stock cover 5 days, replenishment 30 days. Write the results, next action and decision part of this week's report (6 to 10 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "The cost per order and the ROAS",
+    "The contribution before and after advertising, what it leaves out, and which number is an assumption",
+    "Which category comes first, which you hold back, and why",
+    "One measurable next action, with a spending boundary and a stop rule",
+    "An owner, a review date, at least one uncertainty, and a clear decision you ask for"
+   ],
    "criteria": [
     "Works out cost per order = 6,000 ÷ 80 = QAR 75 and ROAS = 19,200 ÷ 6,000 = 3.2.",
     "Works out contribution before advertising = 35% × 19,200 = QAR 6,720 and after advertising = 6,720 − 6,000 = QAR 720, and says it is before fixed overheads (not final profit) and that 35% is an assumption.",
@@ -584,7 +646,7 @@ export const QUIZZES = {
      "Create a new ad account of your own"
     ],
     "answer": 2,
-    "why_ml": "Use your own named login and least privilege: only the access you need. Never share passwords, and write down who gave you which access and when."
+    "why_ml": "നിങ്ങളുടെ സ്വന്തം named login ഉപയോഗിക്കുക, least privilege: ആവശ്യമുള്ള access മാത്രം. Password ഒരിക്കലും share ചെയ്യരുത്. ആര്, ഏത് access, എന്ന് തന്നു എന്ന് note ചെയ്യുക."
    },
    {
     "q": "What should you do most in a discovery meeting?",
@@ -595,7 +657,7 @@ export const QUIZZES = {
      "Explain what the current team is doing wrong"
     ],
     "answer": 1,
-    "why_ml": "Discovery is for understanding the problem first: listen more than you talk, write their words, and summarize at the end (“This is what I heard. Is that correct?”). Do not promise or blame in the meeting."
+    "why_ml": "Discovery-യുടെ ലക്ഷ്യം ആദ്യം problem മനസ്സിലാക്കുക എന്നതാണ്: സംസാരിക്കുന്നതിനേക്കാൾ കൂടുതൽ കേൾക്കുക, അവരുടെ words അതുപോലെ എഴുതുക, അവസാനം summarize ചെയ്യുക (“This is what I heard. Is that correct?”). Meeting-ൽ promise ചെയ്യുകയോ ആരെയും blame ചെയ്യുകയോ അരുത്."
    },
    {
     "q": "Training example: the business wants contribution after advertising every week, but finance has not given you a contribution percentage yet. What do you write in your gap map?",
@@ -606,7 +668,7 @@ export const QUIZZES = {
      "Leave contribution out of the report for good"
     ],
     "answer": 0,
-    "why_ml": "Never invent an assumption. Write the gap and who can fill it, and tell the business what you can give until then. 35% was a training example."
+    "why_ml": "ഒരിക്കലും assumption സ്വയം ഉണ്ടാക്കരുത്. Gap-ഉം അത് ആര് fill ചെയ്യും എന്നും gap map-ൽ എഴുതുക, അതുവരെ എന്ത് തരാൻ പറ്റും എന്ന് business-നോട് പറയുക. 35% ഒരു training example മാത്രമായിരുന്നു."
    },
    {
     "q": "The ad platform counts 90 purchases, but the store has 60 orders. How should you raise it with the web team?",
@@ -617,7 +679,7 @@ export const QUIZZES = {
      "Tell the manager that the web team made a mistake"
     ],
     "answer": 2,
-    "why_ml": "A weak point is a process problem, not a person. Bring the facts, suggest a check, ask for help, and share the credit when it is fixed."
+    "why_ml": "Weak point ഒരു process problem ആണ്, ഒരു person-ന്റെ കുറ്റമല്ല. Facts കൊണ്ടുവരിക, ഒരു check suggest ചെയ്യുക, help ചോദിക്കുക, fix ആയാൽ credit share ചെയ്യുക."
    },
    {
     "q": "Which of these is a quick win (high impact, low effort)?",
@@ -628,16 +690,23 @@ export const QUIZZES = {
      "Review the search terms every week and add irrelevant ones as negative keywords"
     ],
     "answer": 3,
-    "why_ml": "A weekly search terms review takes little time and stops wasted spend. Rebuilding the website and a month of developer work are big projects; report colours have low impact."
+    "why_ml": "Weekly search terms review-ന് കുറച്ച് time മതി, wasted spend നിർത്തുകയും ചെയ്യും. Website rebuild ചെയ്യലും 1 month developer work-ഉം വലിയ projects ആണ്; report colours മാറ്റുന്നതിന് impact കുറവാണ്."
    }
   ],
   "written": {
    "q": "Training example. You have finished your first week at a toy shop. You found: (a) the ad platform counts 90 purchases, but the store has 60 orders; (b) the manager wants a weekly report with contribution after advertising, but finance has not given you a contribution percentage; (c) ride-on toy ads are running with only 4 days of stock cover, and replenishment takes 30 days; (d) nobody reviews the search terms. Write a follow-up note to your manager (6 to 10 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "What you heard, what you can give now, and what has to wait for data",
+    "The data or access you need and from whom, with your own login and only the access you need",
+    "The weak points in order of impact and effort, and for the top two: a solution, an owner and a date",
+    "A team tone: facts, not blame, an offer to help, and a request to correct you if you misunderstood",
+    "A clear next step"
+   ],
    "criteria": [
     "Says what you heard, what you can give now (for example a weekly report with spend, orders, cost per order and ROAS) and what stays pending until the data arrives (contribution after advertising).",
     "Asks for specific data or access from the right people: the contribution % from finance, a weekly stock list from operations, a purchase event check with the web team; with your own login and only the access you need.",
-    "Puts the weak points in order of impact and effort, for example pausing ride-on ads first (a quick win) and the purchase count mismatch (high impact), each with a solution, an owner and a date.",
+    "Puts the weak points in order of impact and effort, for example pausing ride-on ads first (a quick win) and the purchase count mismatch (high impact), and gives the top two a solution, an owner and a date.",
     "Uses a team tone: facts, not blame; offers help; asks to be corrected if something was misunderstood.",
     "Ends with a clear next step, such as a short meeting to agree the priorities or a decision to confirm."
    ]
@@ -705,6 +774,13 @@ export const QUIZZES = {
   "written": {
    "q": "Training example. On Thursday at 17:00 your manager writes: “How did the toys offer do? I need it for the meeting with the owner.” You cannot open the store reports yet. Write your reply to the manager, sent the same day (5 to 8 sentences, English or Malayalam).",
    "marks": 5,
+   "cover": [
+    "The request in your own words, and the decision behind it (or a question about it)",
+    "The period and the numbers you will use, and where they come from",
+    "The format, and when you will send it so it is ready for the meeting",
+    "Your blocker: what you need and from whom, and what you can give meanwhile",
+    "At least one useful question, in a calm team tone, with no guessed numbers"
+   ],
    "criteria": [
     "Restates the request and names the decision behind it, or asks for it (for example: whether to extend the offer or stop it).",
     "Agrees the period and the numbers, with where they come from: for example net sales and orders of the toys in the offer, during the offer against the weeks before, from the store’s orders report, and the ad spend from the ad platforms.",

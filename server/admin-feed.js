@@ -50,6 +50,9 @@ export async function feedCards({ days = DAYS, now = Date.now() } = {}) {
     if (s.setup_at) add({ id: `student-up-${s.id}`, kind: 'student', at: s.setup_at, title: `Student joined: ${short(s.name || s.email, 80)}`, text: s.mode === 'course' ? 'They set up their account and started the free course.' : 'They set up their account. The offer letter went out.', href: '#students' });
     // A course learner finished the first chat with Rodo (students-interview.js): time to read it.
     if (s.interview_done_at) add({ id: `student-chat-${s.id}`, kind: 'student', at: s.interview_done_at, title: `First chat with Rodo done: ${short(s.name || s.email, 80)}`, text: 'Read what they said and Rodo’s summary, to plan their training.', href: '#students' });
+    // and, each day, told Rodo the tasks they got at work (students-workday.js): ideas for the next videos.
+    const w = s.workday_last;
+    if (w?.answers) add({ id: `student-day-${s.id}-${w.date}`, kind: 'student', at: w.at, title: `Today at work, day ${w.day}: ${short(s.name || s.email, 80)}`, text: `Told Rodo about ${w.tasks} task${w.tasks === 1 ? '' : 's'}. Read the chat and Rodo’s summary, with ideas for training videos.`, href: '#students' });
   }
 
   // Each workspace: what the client asked for, what Rodo cannot build, and AI credit requests.

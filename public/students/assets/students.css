@@ -631,6 +631,8 @@ body.viewing #logout{display:none}
 .quiz-c input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--wine)}
 .quiz-w label{font-weight:600;font-size:15px;line-height:1.45}
 .quiz-w textarea{min-height:150px}
+.quiz-cover{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.quiz-cover ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:14.5px;line-height:1.45}
 .quiz-old{margin-top:10px;font-size:13.5px;color:var(--mute)}
 .quiz-old summary{cursor:pointer}
 .quiz-old ul{margin:6px 0 0;padding-left:18px}
@@ -651,3 +653,29 @@ body.viewing #logout{display:none}
 .iv-card .chat.iv-chat{max-height:min(560px,62vh)}
 .iv-card .mic-row{margin-top:8px}
 .iv-foot{margin:10px 0 0}
+
+/* Today at work (25 Dec 2026): each day the tasks from work, told to Rodo */
+.wd-nudge{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;margin:16px 0 4px}
+.wd-nudge h2{margin:0}
+.wd-card .iv-foot{margin:10px 0 0}
+.wd-tasks{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.wd-tasks li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:2px 10px;align-items:start}
+.wd-n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--wine-soft);color:var(--wine);font-size:13px;font-weight:600}
+.wd-t{display:grid;gap:2px;min-width:0}
+.wd-t b{font-weight:600;overflow-wrap:anywhere}
+.wd-t .sub{font-size:13.5px}
+.wd-help{justify-self:start;font-size:13.5px;margin-top:2px}
+.wd-place{margin:16px 0 8px;font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.wd-place:first-of-type{margin-top:4px}
+.wd-plan-note{margin:0 0 6px}
+.wd-done{margin-top:16px}
+.wd-done summary{cursor:pointer;font-size:14px;color:var(--mute)}
+.wd-done .wd-tasks{margin-top:10px}
+.wd-plan-first{border-color:var(--wine);box-shadow:0 0 0 3px var(--wine-soft);margin:0 0 16px}
+.wd-days{display:grid;gap:8px}
+.wd-days button{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+.wd-days button.on{border-color:var(--ink)}
+.wd-days button b{font-weight:600}
+.wd-remind{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.wd-remind .terms-ok{margin:0}
+.wd-remind select{width:auto;min-height:40px;padding:6px 10px;font-size:15px}

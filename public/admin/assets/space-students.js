@@ -70,7 +70,7 @@
     <p class="sub">Two marks for each part:</p><ol>${k.criteria.map(x => `<li>${c.esc(x)}</li>`).join('')}</ol>
     ${k.model ? `<p class="sub"><b>${c.esc(k.model)}</b></p>` : ''}</details>`;
   // The first chat with Rodo (24 Dec 2026): Rodo's summary for planning the training, then every message.
-  const AREA = { terms: 'Business terms', requests: 'Understanding requests', questions: 'Asking the right questions', access: 'Access to tools', data: 'Data', reports: 'Making reports', presenting: 'Explaining the numbers', time: 'Time and deadlines', communication: 'Communication', confidence: 'Confidence', english: 'English', other: 'Other' };
+  const AREA = { terms: 'Business terms', requests: 'Understanding requests', questions: 'Asking the right questions', access: 'Access to tools', data: 'Data', maths: 'Maths and percentages', reports: 'Making reports', tools: 'Using the tools', presenting: 'Explaining the numbers', time: 'Time and deadlines', communication: 'Communication', confidence: 'Confidence', english: 'English', other: 'Other' };
   function interviewHtml(c, I, s) {
     if (!I) return '';
     const S = I.summary, list = xs => (xs.length ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="sub">—</p>');
@@ -88,6 +88,69 @@
       <p class="sub">${c.esc(state)}. Before video 1, Rodo asks about their work, tools, requests, a hard task, feedback, weak points, strengths, time and goal. They were told that you read it.</p>
       ${sum}${I.status === 'done' ? `<p class="adm-actions"><button class="btn sm" type="button" id="st-iv-sum">${S ? 'Write the summary again' : 'Write the summary'}</button> <span class="sub">One AI call.</span></p>` : ''}
       ${I.messages.length ? `<details class="adm-detail"${S ? '' : ' open'}><summary>The whole chat (${I.messages.length} messages)</summary>${msgs}</details>` : ''}`;
+  }
+  // Today at work (25 Dec 2026): each day the learner tells Rodo the tasks they got at work. First every
+  // idea for a training video, then each day: Rodo's summary (tasks, where it was hard), then the chat.
+  const KIND = { report: 'Report', analysis: 'Analysis', campaign: 'Campaign', content: 'Content', data: 'Data', meeting: 'Meeting', access: 'Access', other: 'Other' };
+  const TSTATE = { new: 'new', doing: 'doing', done: 'done', stuck: 'stuck' };
+  function workdaysHtml(c, W, s) {
+    if (!W) return '';
+    const who = c.esc(s.name || 'Learner'), list = xs => (xs.length ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="sub">—</p>');
+    const task = t => `<b>${c.esc(t.title)}</b> · ${c.esc(KIND[t.kind] || t.kind)} · ${c.esc(TSTATE[t.status] || t.status)}${t.from ? ` · from ${c.esc(t.from)}` : ''}${t.due ? ` · due ${c.esc(t.due)}` : ''}${t.hard ? `<br><span class="sub">Hard: ${c.esc(t.hard)}</span>` : ''}${t.help ? `<br><span class="sub">Rodo: ${c.esc(t.help)}${t.videos?.length ? ` (video${t.videos.length > 1 ? 's' : ''} ${t.videos.join(', ')})` : ''}</span>` : ''}`;
+    const day = d => {
+      const S = d.summary, state = `${d.status === 'done' ? 'done' : d.date === W.today ? 'going on' : 'left open'} · ${d.answers} message${d.answers === 1 ? '' : 's'} · ${d.tasks.length} task${d.tasks.length === 1 ? '' : 's'}`;
+      const sum = S ? `<section class="cl-box"><p><b>${c.esc(S.headline)}</b></p>
+          <p class="sub" style="margin:10px 0 2px">Tasks</p>${list(S.tasks.map(task))}
+          ${S.struggles.length ? `<p class="sub" style="margin:10px 0 2px">Where it was hard</p>${list(S.struggles.map(x => `<b>${c.esc(AREA[x.area] || x.area)}:</b> ${c.esc(x.what)}${x.quote ? `<br><span class="sub">“${c.esc(x.quote)}”</span>` : ''}`))}` : ''}
+          ${S.feedback?.length ? `<p class="sub" style="margin:10px 0 2px">Feedback they got</p>${list(S.feedback.map(x => `<b>${c.esc(x.from || 'Someone')}:</b> ${c.esc(x.said)}${x.expected ? `<br><span class="sub">Expected: ${c.esc(x.expected)}</span>` : ''}${x.change ? `<br><span class="sub">To change: ${c.esc(x.change)}</span>` : ''}${x.next ? `<br><span class="sub">Next: ${c.esc(x.next)}</span>` : ''}`))}` : ''}
+          ${S.progress?.length ? `<p class="sub" style="margin:10px 0 2px">Progress</p>${list(S.progress.map(x => c.esc(x)))}` : ''}
+          ${S.video_ideas.length ? `<p class="sub" style="margin:10px 0 2px">Ideas for training videos</p>${list(S.video_ideas.map(x => `<b>${c.esc(x.title)}</b><br><span class="sub">${c.esc(x.why)}${x.task ? ` · from “${c.esc(x.task)}”` : ''}</span>`))}` : ''}
+          ${S.mood ? `<p class="sub" style="margin:10px 0 2px">How they seemed</p><p style="margin:0">${c.esc(S.mood)}</p>` : ''}${S.care ? `<p class="sub" style="margin:10px 0 2px">Handle with care</p><p style="margin:0">${c.esc(S.care)}</p>` : ''}
+          <p class="sub" style="margin-top:10px">Written by Rodo from the chat ${c.esc(c.when(S.written_at))}${d.summary_stale ? ', before their last messages' : ''}. Check it against the chat.</p></section>`
+        : `${d.tasks.length ? `<p class="sub" style="margin:10px 0 2px">Tasks so far</p>${list(d.tasks.map(task))}` : ''}<p class="sub">${d.summary_status === 'failed' ? 'Rodo could not write the summary (the AI was not available).' : 'No summary yet: it is written when the day is done.'}</p>`;
+      const msgs = d.messages.map(m => `<p><b>${m.role === 'user' ? who : 'Rodo'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set reply: Rodo’s AI was not answering)</span>' : ''}</p>`).join('');
+      return `<details class="adm-detail"${d === W.days[0] ? ' open' : ''}><summary>Day ${d.day} · ${c.esc(dateOf(d.date))} · ${c.esc(state)}</summary>${sum}
+        <p class="adm-actions"><button class="btn sm" type="button" data-st-wd-sum="${c.esc(d.date)}">${S ? 'Write the summary again' : 'Write the summary'}</button> <span class="sub">One AI call.</span></p>
+        <details class="adm-detail"><summary>The whole chat (${d.messages.length} messages)</summary>${msgs}</details></details>`;
+    };
+    const ideas = W.ideas.length ? `<section class="cl-box"><p><b>Ideas for training videos, from their real tasks</b></p>${list(W.ideas.map(x => `<b>${c.esc(x.title)}</b> <span class="sub">· day ${x.day}</span><br><span class="sub">${c.esc(x.why)}${x.task ? ` · from “${c.esc(x.task)}”` : ''}</span>`))}</section>` : '';
+    return `<h3 class="pil-sh" style="margin-top:18px">Today at work</h3>
+      <p class="sub">Day ${W.day} of ${W.of} (from ${c.esc(dateOf(W.month_from))}, ${c.esc(W.zone)} time${W.zone_set ? '' : ': not sent by their browser yet'}). Each day they tell Rodo the tasks they got at work and Rodo helps with each one; they were told that you read it. ${W.days.length} day${W.days.length === 1 ? '' : 's'} so far. Reminder email ${W.remind ? `on, at ${c.esc(W.remind_at)} on working days` : 'off (they turned it off)'}${W.reminded ? `, last sent for ${c.esc(dateOf(W.reminded))}` : ''}.</p>
+      ${ideas}${W.days.map(day).join('') || '<p class="sub">Nothing yet.</p>'}`;
+  }
+  /* The learner's plan with Rodo (students-coach.js): one list of their work tasks across the days (now,
+     this week, next week, the manager's questions), kept by Rodo from the chat by task number. A plan the team
+     makes turns Rodo into their workplace coach; "Save, and ask them…" has Rodo go through it with them first
+     (the tasks now, the week's tasks, the manager's questions, what they want help with) when they next open
+     the portal. People, about their work and the notes are for Rodo only: the learner never sees them. */
+  const PLACE = { now: 'Now', this_week: 'This week', next_week: 'Next week', asked: 'Question asked' };
+  const PSTATE = { new: 'New', doing: 'Doing', done: 'Done', stuck: 'Stuck', dropped: 'Dropped' };
+  function planHtml(c, W) {
+    const P = W?.plan;
+    if (!P) return '';
+    const state = P.review === 'pending' ? `Waiting: Rodo goes through it with them the next time they open the portal (asked ${c.when(P.review_asked_at)}).`
+      : P.review === 'open' ? `Rodo is going through it with them (since ${dateOf(P.review_date)}).`
+        : P.review === 'done' ? `Gone through with them ${c.when(P.reviewed_at)}.` : P.made_at ? `Made ${c.when(P.made_at)}; not gone through with them.` : 'Not made yet: Rodo keeps their tasks from the chat.';
+    const opt = (map, v) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('');
+    const row = (t = {}) => `<div class="st-plan-row${t.status === 'dropped' ? ' off' : ''}" data-plan-task="${t.n || 0}" data-kind="${c.esc(t.kind || 'other')}">
+        <span class="st-plan-n">${t.n || '+'}</span>
+        <select name="place" aria-label="Where">${opt(PLACE, t.place || 'now')}</select>
+        <input name="title" maxlength="160" placeholder="Task" aria-label="Task" value="${c.esc(t.title || '')}">
+        <input name="from" maxlength="80" placeholder="From (who asks)" aria-label="From" value="${c.esc(t.from || '')}">
+        <input name="due" maxlength="60" placeholder="When" aria-label="When" value="${c.esc(t.due || '')}">
+        <select name="status" aria-label="Status">${opt(PSTATE, t.status || 'new')}</select>
+        <span class="sub">${t.help === 'yes' ? 'wants help' : t.help === 'no' ? 'clear' : ''}${t.by === 'rodo' ? `${t.help ? ' · ' : ''}by Rodo` : ''}</span></div>`;
+    const people = (P.people || []).map(p => `${p.name}${p.role ? `: ${p.role}` : ''}`).join('\n');
+    return `<h3 class="pil-sh" style="margin-top:18px">Plan with Rodo</h3>
+      <p class="sub">${c.esc(state)} One list of their work tasks across the days: the tasks now, this week, next week, and the questions their manager asks (each one a task). Rodo keeps it from the chat, by task number; they see it on Today at work, each task with “Help me understand”. A plan you make turns Rodo into their workplace coach.</p>
+      <form id="st-plan" class="st-plan">
+        <div class="field"><label for="st-p-people">The people they work with (one per line, “Name: role”; Rodo finds the team lead and the manager by their role)</label><textarea id="st-p-people" name="people" rows="3" maxlength="2000">${c.esc(people)}</textarea></div>
+        <div class="field"><label for="st-p-about">About their work (for Rodo; they don’t see it)</label><textarea id="st-p-about" name="about" rows="4" maxlength="3000">${c.esc(P.about)}</textarea></div>
+        <div class="field"><label for="st-p-notes">Notes for Rodo only (never shown to them; Rodo never quotes them)</label><textarea id="st-p-notes" name="notes" rows="3" maxlength="3000">${c.esc(P.notes)}</textarea></div>
+        <p class="sub" style="margin:12px 0 6px">Tasks (this week starts ${c.esc(dateOf(P.this_week))}, next week ${c.esc(dateOf(P.next_week))}; a task left empty is removed)</p>
+        <div class="st-plan-tasks">${P.tasks.map(row).join('')}${[0, 1, 2].map(() => row()).join('')}</div>
+        <p class="adm-actions"><button class="btn sm ghost" type="submit" value="save">Save the plan</button> <button class="btn sm" type="submit" value="review">Save, and ask them to go through it with Rodo</button></p>
+      </form>`;
   }
   function courseDetailHtml(c, r) {
     const s = r.student, tr = r.tracks[s.track], K = r.quiz_key || {}, WK = r.assignment_key || {}, done = s.course_completion;
@@ -116,6 +179,8 @@
       <div class="stats">${c.stat('Tests passed', `${s.tests_passed}/${s.videos_total}`, s.tests_pending ? `${s.tests_pending} to mark` : '')}${c.stat('Videos watched', `${s.videos_done}/${s.videos_total}`)}${s.interview_first ? c.stat('First chat', s.interview_done_at ? 'Done' : 'Not yet', s.interview_done_at ? '' : 'video 1 waits') : ''}${s.assignments_total ? c.stat('Assignments done', `${s.assignments_done}/${s.assignments_total}`, s.assignments_pending ? `${s.assignments_pending} to mark` : '') : ''}${c.stat('Certificate', done ? 'Issued' : 'Not yet', done ? `average ${done.average}/10` : '')}</div>
       ${r.documents?.course ? `<p class="adm-actions"><a class="btn sm" href="${c.esc(r.documents.course)}" target="_blank" rel="noopener">Open the certificate</a> <span class="sub">${done ? `${c.esc(done.certificate_no)} · issued ${c.esc(c.when(done.issued_at))}${done.delivery ? ` · email ${done.delivery.sent ? 'sent' : 'not sent'}` : ''}` : ''}</span></p>` : ''}
       ${interviewHtml(c, r.interview, s)}
+      ${planHtml(c, r.workdays)}
+      ${workdaysHtml(c, r.workdays, s)}
       <h3 class="pil-sh" style="margin-top:18px">Tests</h3>
       <p class="sub">Rodo marks each written answer out of 5. You can mark one he could not, or change his mark; the learner sees your mark and note. The certificate goes by itself when every test is passed.</p>
       ${tests}
@@ -347,6 +412,16 @@
     }));
     // The free course: Rodo writes the summary of the first chat (again).
     document.getElementById('st-iv-sum')?.addEventListener('click', e => c.action(`st-iv-${id}`, e.target, async () => { await c.api(`${url}/interview/summary`, {}); await again(); }, 'Summary written.', 'Writing…'));
+    // The plan with Rodo: saved as the form shows it; with review, Rodo goes through it with them first.
+    document.getElementById('st-plan')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target, review = e.submitter?.value === 'review', v = (r, k) => r.querySelector(`[name=${k}]`).value;
+      const people = f.people.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.indexOf(':'); return i < 0 ? { name: l, role: '' } : { name: l.slice(0, i).trim(), role: l.slice(i + 1).trim() }; });
+      const tasks = [...f.querySelectorAll('[data-plan-task]')].map(r => ({ n: Number(r.dataset.planTask) || 0, kind: r.dataset.kind, place: v(r, 'place'), title: v(r, 'title').trim(), from: v(r, 'from'), due: v(r, 'due'), status: v(r, 'status') })).filter(t => t.title);
+      c.action(`st-plan-${id}`, e.submitter || f, async () => { await c.api(`${url}/plan`, { people, about: f.about.value, notes: f.notes.value, tasks, review }); await again(); }, review ? 'Saved. Rodo goes through it with them the next time they open the portal.' : 'Plan saved.');
+    });
+    // Today at work: Rodo sums up a day (again).
+    document.querySelectorAll('[data-st-wd-sum]').forEach(b => b.addEventListener('click', () => c.action(`st-wd-${id}-${b.dataset.stWdSum}`, b, async () => { await c.api(`${url}/workday/${encodeURIComponent(b.dataset.stWdSum)}/summary`, {}); await again(); }, 'Summary written.', 'Writing…')));
     // The free course: mark an assignment, or change Rodo's mark (0 to 10).
     document.querySelectorAll('[data-st-work]').forEach(f => f.addEventListener('submit', e => {
       e.preventDefault();
@@ -417,7 +492,7 @@
   const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
   const card = (c, x) => c.entityCard({
     kind: 'student', id: x.id, title: x.name || x.email,
-    text: [x.track_label, STATUS[x.status] || x.status, x.course && x.status !== 'invited' ? `${x.interview_first && !x.interview_done_at ? 'first chat not done · ' : ''}${x.tests_passed} of ${x.videos_total} tests passed${x.assignments_total ? ` · ${x.assignments_done} of ${x.assignments_total} assignments done` : ''}${x.tests_pending + (x.assignments_pending || 0) ? ` · ${x.tests_pending + (x.assignments_pending || 0)} to mark` : ''}` : x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
+    text: [x.track_label, STATUS[x.status] || x.status, x.course && x.status !== 'invited' ? `${x.interview_first && !x.interview_done_at ? 'first chat not done · ' : ''}${x.workday_last?.answers ? `day ${x.workday_last.day} at work: ${x.workday_last.tasks} task${x.workday_last.tasks === 1 ? '' : 's'} · ` : ''}${x.tests_passed} of ${x.videos_total} tests passed${x.assignments_total ? ` · ${x.assignments_done} of ${x.assignments_total} assignments done` : ''}${x.tests_pending + (x.assignments_pending || 0) ? ` · ${x.tests_pending + (x.assignments_pending || 0)} to mark` : ''}` : x.programme_day ? `day ${x.programme_day}` : x.status === 'invited' ? (x.delivery?.sent ? 'email sent' : 'link not emailed') : '',
       x.stipend?.ended && x.stipend.due > 0 ? `${x.stipend.due_label} stipend to pay by ${dateOf(x.stipend.pay_by)}` : ''].filter(Boolean).join(' · '),
     cost: x.course ? 'Free course' : x.offer ? fmt(x.offer.estimated_total, x.offer.currency) : x.pay ? `${fmt(x.pay.hourly_rate, x.pay.currency).replace(/\.00$/, '')} an hour` : 'No offer yet',
     note: x.offer ? 'offer' : '',
