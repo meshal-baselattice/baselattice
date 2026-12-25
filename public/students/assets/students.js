@@ -1213,6 +1213,7 @@
   const UP_NEXT = 10;
   let stopVideo = null;
   const quizDrafts = {}; // the free course: a test's answers while typing, kept if the player is closed
+  const quizHelps = {}; // and Rodo's explanations of its questions ("<video>:<question>"), kept the same way
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function openVideo(id, mode) {
     $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow" id="v-eyebrow"></p><h2 id="dialog-title"></h2></div><button class="x-btn" type="button" id="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -1363,7 +1364,7 @@
       const title = a.passed ? 'Passed' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${q.pass}`;
       const marks = w.status === 'marked' ? `${w.marks} of ${q.written.marks}` : skip ? 'not marked' : 'waiting';
       const qs = a.mcq.map((m, i) => {
-        const Q = q.questions[i], head = `<b>${i + 1}.</b> ${esc(Q.q)}`;
+        const Q = q.questions[i], head = `<b>${i + 1}.</b> <span class="quiz-qt">${esc(Q.q)}</span>`;
         return m.right ? `<li class="ok-i">${head}</li>` : `<li class="no-i">${head}<span class="ans">Your answer: ${esc(Q.choices[m.chosen])}</span><span class="ans"><b>The right answer:</b> ${esc(Q.choices[m.answer])}</span>${m.why_ml ? `<span class="quiz-ml" lang="ml">${esc(m.why_ml)}</span>` : ''}</li>`;
       }).join('');
       const written = w.status === 'marked' ? `${w.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${w.marks} of ${q.written.marks}.</b>${w.team_note ? ` ${esc(w.team_note)}` : ''}</p>` : ''}
@@ -1378,13 +1379,32 @@
           <h3 class="quiz-h">Your written answer</h3><p class="quiz-text">${nl(w.text)}</p>${written}`,
       };
     };
+    /* "Explain this question": under each question and the written task, Rodo explains what it asks, in
+       simple English and in Malayalam, never the answer (students-quizzes.js helpQuiz); "Still not clear?"
+       asks Rodo more about it. */
+    const helpBody = h => {
+      if (!h.text) return h.err ? `<p class="err">${esc(h.err)}</p><button class="btn ghost sm qh-retry" type="button">Try again</button>` : '<p class="sub">Rodo is reading the question…</p>';
+      return `<p class="qh-who"><img src="/students/assets/rodo-round-small.svg" alt="" width="22" height="22"><b>Rodo</b></p>
+        <p class="qh-t">${esc(h.text)}</p>${h.text_ml ? `<p class="qh-ml" lang="ml">${esc(h.text_ml)}</p>` : ''}
+        ${h.asks.map(a => `<p class="qh-you">${esc(a.ask)}</p><p class="qh-t">${esc(a.answer)}</p>`).join('')}
+        ${h.err ? `<p class="err">${esc(h.err)}</p>` : ''}
+        <div class="qh-ask"><input type="text" class="qh-in" maxlength="500" placeholder="Still not clear? Ask Rodo" aria-label="Ask Rodo about this question" value="${esc(h.draft || '')}"${h.busy ? ' disabled' : ''}><button class="btn ghost qh-send" type="button"${h.busy ? ' disabled' : ''}>${h.busy ? 'Asking…' : 'Ask'}</button></div>
+        <p class="sub">Rodo explains the question, not the answer. Ask in English or Malayalam.</p>`;
+    };
+    const helpSlot = (key, label) => {
+      const h = quizHelps[`${v.id}:${key}`];
+      return `<button class="quiz-help" type="button" data-help="${key}" aria-expanded="${h?.open ? 'true' : 'false'}" aria-controls="qh-${key}"><img src="/students/assets/rodo-round-small.svg" alt="" width="22" height="22">${label}</button>
+          <div class="quiz-exp" id="qh-${key}" data-help-box="${key}"${h?.open ? '' : ' hidden'}>${h?.open ? helpBody(h) : ''}</div>`;
+    };
     const quizFormHtml = q => {
       const d = drafts[v.id] || {}, cover = q.written.cover || [];
       return `<form class="quiz-form" id="quiz-form" novalidate>
         ${q.questions.map((x, i) => `<fieldset class="quiz-q"><legend><span class="quiz-n">${i + 1}</span>${esc(x.q)}</legend>
+          ${helpSlot(String(i), 'Explain this question')}
           ${x.choices.map((c, k) => `<label class="quiz-c"><input type="radio" name="q${i}" value="${k}"${d.answers?.[i] === k ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')}</fieldset>`).join('')}
         <div class="field quiz-w"><label for="quiz-text"><span class="quiz-n">${q.questions.length + 1}</span>${esc(q.written.q)} <span class="sub">(${q.written.marks} marks)</span></label>
           ${cover.length ? `<div class="quiz-cover" id="quiz-cover"><span class="sub">Cover these points, 1 mark each:</span><ol>${cover.map(c => `<li>${esc(c)}</li>`).join('')}</ol></div>` : ''}
+          ${helpSlot('w', 'Explain this task')}
           <textarea id="quiz-text" name="text" rows="6" maxlength="4000"${cover.length ? ' aria-describedby="quiz-cover"' : ''} placeholder="Write in English, Malayalam or both. Use the English terms from the video.">${esc(d.text || '')}</textarea>
           ${micRow('quiz-text')}<span class="sub" id="quiz-count"></span></div>
         <p class="sub">${q.tries_left} of ${q.tries_per_day} tries left today. Rodo marks the written answer; it takes a few seconds.</p>
@@ -1431,6 +1451,40 @@
       };
       f.addEventListener('input', keep); f.addEventListener('change', keep); keep();
       wireMic(f);
+      // "Explain this question": paint one help box (into the form shown now: an answer may come after a repaint).
+      const helpOf = key => quizHelps[`${cur.id}:${key}`] ||= { open: false, asks: [] };
+      const paintHelp = key => {
+        const form = cur === v && $('quiz-form'), box = form?.querySelector(`[data-help-box="${key}"]`), h = helpOf(key);
+        if (!box) return;
+        box.hidden = !h.open; form.querySelector(`.quiz-help[data-help="${key}"]`).setAttribute('aria-expanded', String(h.open)); box.innerHTML = h.open ? helpBody(h) : '';
+      };
+      const askHelp = async (key, ask) => {
+        const h = helpOf(key);
+        if (h.busy) return;
+        Object.assign(h, { busy: true, err: '' }, ask && { draft: ask }); paintHelp(key);
+        try {
+          const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/quiz/help`, ask ? { q: key, ask } : { q: key });
+          Object.assign(h, { text: r.help.text, text_ml: r.help.text_ml, asks: r.help.asks }, ask && { draft: '' });
+        } catch (x) {
+          if (x.status === 401) { h.busy = false; return showLogin('Your session ended. Sign in again.'); }
+          h.err = x.message;
+        }
+        h.busy = false; paintHelp(key);
+        if (ask) $('quiz-form')?.querySelector(`[data-help-box="${key}"] .qh-in`)?.focus({ preventScroll: true });
+      };
+      f.addEventListener('click', e => {
+        const b = e.target.closest('.quiz-help'), box = e.target.closest('[data-help-box]');
+        if (b) { const h = helpOf(b.dataset.help); h.open = !h.open; paintHelp(b.dataset.help); if (h.open && !h.text) askHelp(b.dataset.help); return; }
+        if (!box) return;
+        if (e.target.closest('.qh-retry')) askHelp(box.dataset.helpBox);
+        if (e.target.closest('.qh-send')) { const inp = box.querySelector('.qh-in'), ask = inp.value.trim(); if (ask) askHelp(box.dataset.helpBox, ask); else inp.focus(); }
+      });
+      f.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing || !e.target.matches('.qh-in')) return;
+        e.preventDefault(); // Enter asks Rodo; it does not send the test
+        e.target.closest('[data-help-box]').querySelector('.qh-send').click();
+      });
+      f.addEventListener('input', e => { if (e.target.matches('.qh-in')) helpOf(e.target.closest('[data-help-box]').dataset.helpBox).draft = e.target.value; });
       f.addEventListener('submit', async e => {
         e.preventDefault(); keep();
         const d = drafts[cur.id], err = m => { $('quiz-err').textContent = m; $('quiz-err').hidden = false; };

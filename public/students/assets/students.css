@@ -633,6 +633,23 @@ body.viewing #logout{display:none}
 .quiz-w textarea{min-height:150px}
 .quiz-cover{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--soft)}
 .quiz-cover ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:14.5px;line-height:1.45}
+/* A question or task with its numbers on short lines; "Explain this question" under it (Rodo, never the answer) */
+.quiz-q legend,.quiz-w>label,.quiz-qt{white-space:pre-line}
+.quiz-help{justify-self:start;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:4px 14px 4px 5px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--wine);font-size:13.5px;font-weight:600;line-height:1.2;cursor:pointer}
+.quiz-help:hover{border-color:#cfc6c8}
+.quiz-help[aria-expanded="true"]{background:var(--wine-soft);border-color:var(--wine-soft)}
+.quiz-help img{width:26px;height:26px;border-radius:50%;flex:none}
+.quiz-exp{display:grid;gap:8px;padding:12px;border-radius:12px;background:var(--soft);font-size:14.5px;line-height:1.55}
+.quiz-exp[hidden]{display:none}
+.quiz-exp p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.quiz-exp .err{margin:0}
+.qh-who{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.qh-who img{border-radius:50%}
+.quiz-exp .qh-ml{padding:10px 12px;border-radius:10px;background:var(--wine-soft);font-size:15px;line-height:1.75}
+.quiz-exp .qh-you{justify-self:end;max-width:85%;padding:8px 12px;border-radius:12px 12px 4px 12px;background:#fff;border:1px solid var(--line)}
+.qh-ask{display:flex;gap:8px}
+.qh-ask input{flex:1;min-width:0}
+.qh-ask .btn{flex:none}
 .quiz-old{margin-top:10px;font-size:13.5px;color:var(--mute)}
 .quiz-old summary{cursor:pointer}
 .quiz-old ul{margin:6px 0 0;padding-left:18px}
