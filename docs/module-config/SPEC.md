@@ -375,8 +375,20 @@ On the web it is a place in the menu, after Rodo and before Modules (`#connector
 
 - **Kinds:** `whatsapp`, `instagram`. More (email, website form, Messenger, online shop) are asked for as a request for
   the team (`connector_request`, once per kind) until they are built.
-- **Connect** records a change request for the team, once (`status: requested`): the team connects the number or the
-  account with Meta (the WhatsApp Business Platform, Instagram messaging). Until `connected`, nothing is read or sent.
+- **Connect (25 Dec 2026): the owner does it alone**, in Meta's own windows, after a short guide on the page:
+  - WhatsApp: "Which WhatsApp do you use?" A normal WhatsApp is moved to the free WhatsApp Business app step by step
+    (same number, chats kept). Then Meta's **Embedded Signup** with coexistence: the owner keeps using WhatsApp
+    Business on the phone. The page sends Meta's one-time code to `POST /api/ws/connectors/whatsapp/signup`
+    (`code`, `waba_id`, `phone_number_id`, `coexist`); the server swaps it for the business's key.
+  - Instagram: "What type is your account?" A personal account is switched to Business step by step, then "Allow
+    access to messages". Then **Instagram Login** (no Facebook Page needed): `GET /api/ws/connectors/instagram/start`
+    gives Instagram's address; Instagram comes back to `/api/pilot/meta/instagram/callback`.
+  - The key is kept by the server only, apart from the records; one number or account belongs to one workspace.
+    `POST /api/ws/connectors/<kind>/disconnect` removes it. A connected connector shows `account` (the number or
+    @name).
+  - Without BaseLattice's Meta app keys (docs/connectors-meta-setup.md), Connect falls back to a request for the
+    BaseLattice team (`POST /api/ws/connectors/<kind>/connect`, `status: requested`). The page reads
+    `meta.whatsapp.ready` and `meta.instagram.ready` from `GET /api/ws/connectors`.
 - **Linked modules:** live modules only. A flow belongs to a linked module. Rodo's first flow for a module: make a
   record in its first list, then the order reply (`on: false` until the owner switches it on).
 - **Steps** (closed list, at most 8): `add` (a record in a list of that module), `reply` (one of the auto replies),
@@ -390,9 +402,19 @@ On the web it is a place in the menu, after Rodo and before Modules (`#connector
 - **Routes:** `GET /api/ws/connectors`; `POST /api/ws/connectors/<kind>` with `modules`, `flow` (`module` and the flow)
   or `replies`; `POST /api/ws/connectors/<kind>/connect`; `POST /api/ws/connectors-more/<kind>`. Owner only (403 for a
   teammate).
-- **Still to build:** reading messages and sending replies once a connector is connected (the paid Meta services
-  of 13a), notifications to teammates and roles, and the iPhone app's Connectors screens (it links to the web until
-  then). The same blocks then cover any business: a kitchen's orders, a boutique's sales, a repair shop's questions.
+- **Messages (25 Dec 2026):** Meta's webhook (`/api/pilot/meta/webhook`, signed) brings each customer message, kept
+  once per Meta id, apart from the records (teammates never receive them). Rodo checks it (one AI call, in the
+  workspace's daily limit): which linked module with its flow on, order or question, the values for the list.
+  Then the flow runs: `add` makes the record (as Rodo's own records are added), `reply` sends the reply (`auto`) or
+  keeps it as a draft for the owner, `notify` makes a **task** for that person or role ("Tell someone" until teammate
+  notifications exist), `when` waits for the new record's choice. After hours sends its reply once per customer in
+  12 hours. A customer who writes STOP gets no more replies. `GET /api/ws/connectors/messages` lists them with what
+  Rodo did; `POST …/messages/<key>/send` (a draft, changed or not) and `…/discard`.
+- **Try a message:** `POST /api/ws/connectors/<kind>/try` with `text` says what Rodo would do, saving and sending
+  nothing. Locally (practice mode, no Meta keys) `real: true` takes it as a real customer message.
+- **Still to build:** teammate notifications (tasks stand in), Meta's template messages (after 24 hours), the
+  iPhone app's connect guide and Messages. The same blocks cover any business: a kitchen's orders, a boutique's
+  sales, a repair shop's questions.
 
 ## 6. Views and report blocks (closed list)
 
