@@ -538,8 +538,9 @@ ${signoff}` });
 export const sendStudentReset = ({ to, ...rest }) => send({ to, ...renderStudentReset(rest) });
 
 /* A message from the team (admin → Message students, "Also email it"): the same title and text the
-   portal pops up, by email, with a button to the portal. */
-export function renderStudentMessage({ name, title, body, link, site = SITE() }) {
+   portal pops up, by email, with a button to the portal. Also the free course's evening reminder
+   (students-workday.js), with its own eyebrow. */
+export function renderStudentMessage({ name, title, body, link, eyebrow = 'Student internship programme', site = SITE() }) {
   const first = firstName(name), hi = first ? `Hi ${first},` : 'Hi there,';
   const paras = String(body || '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
   const text = `${hi}
@@ -549,7 +550,7 @@ ${title}
 ${paras.length ? `${paras.join('\n\n')}\n\n` : ''}Open the students portal: ${link}
 
 The BaseLattice team${textFooter(site)}`;
-  const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: (paras[0] || title).slice(0, 120), body: `
+  const html = wrap({ site, title, eyebrow, preheader: (paras[0] || title).slice(0, 120), body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 ${paras.map(p => `<p class="tx" style="${P}">${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
 ${btn(link, 'Open the students portal', '8px 0 24px')}
