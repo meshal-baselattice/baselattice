@@ -1,13 +1,15 @@
-/* QC of 25 Dec 2026 (bug sheet B122–B163): the server side of the fixes. Pure functions, no store. */
+/* QC of 25 Dec 2026 (bug sheet B122–B165): the server side of the fixes. Pure functions, no store. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 Object.assign(process.env, {
   AWS_LAMBDA_FUNCTION_NAME: 'baselattice-qc-1225-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
   ADMIN_PASSWORD: 'qc-1225-test-admin-password', SESSION_SECRET: 'q'.repeat(40), PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
 });
-const { storyOf, excerpt, withRollups, distinctLabels, linkCurrency } = await import('../server/made.js');
+const { storyOf, excerpt, withRollups, distinctLabels, linkCurrency, designSpec, isOverdue, keepAsAsked, specChanges } = await import('../server/made.js');
 const { businessMemory } = await import('../server/business-memory.js');
+const { checkSpec, runReport, describeData } = await import('../server/reports.js');
 
 const F = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: false, options: [], ref: '', help: '', ...extra });
 
@@ -75,4 +77,58 @@ test('B137: two fields of a list never share a name; the currency in the key say
   assert.equal(e.fields.find(f => f.key === 'price_qar').currency_code, 'QAR', 'and the amount is in that currency');
   const plain = [F('a', 'Cost', 'money'), F('b', 'Price', 'money')];
   assert.equal(distinctLabels(plain), plain, 'a list with different names is left as it is');
+});
+
+test('B164: the role under the name in the side menu uses the readable grey, also on the row\'s grey', async () => {
+  const css = await readFile(new URL('../public/app/assets/ws-shell.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ws \.ws-me-t small \{[^}]*color: var\(--mute\)/, '--faint read 4.31:1 on the selected row');
+});
+
+/* B165: a Paid or Cancelled invoice past its due date showed Overdue: due.done could only name a yes/no field. */
+const STATES = ['Draft', 'Issued', 'Paid', 'Cancelled'];
+const invoiceFields = () => [F('number', 'Invoice number', 'text', { required: true, list: true }), F('due_date', 'Due date', 'date', { list: true }), F('status', 'Status', 'select', { options: STATES, list: true }), F('note', 'Note', 'text')];
+const DUE = { field: 'due_date', done: '', done_when: { field: 'status', values: ['Paid', 'Cancelled'] }, label: 'Overdue' };
+const wholesale = due => ({ key: 'wholesale', name: 'Wholesale', entities: [{ key: 'invoice', name: 'Invoice', plural: 'Invoices', title: 'number', fields: invoiceFields(), due }] });
+
+test('B165: Rodo can say which choices finish a record, and the server keeps only real ones (SPEC 5f, due.done_when)', () => {
+  const one = done_when => designSpec({ intro: '', modules: [{ key: 'wholesale', name: 'Wholesale', purpose: 'x', icon: 'box', why: '', level_hint: 1, needs: [], books: '[]', rules: '[]', moves: '[]', roles: [], reports: '[]',
+    entities: [{ key: 'invoice', base: 'record', role: 'main', name: 'Invoice', plural: 'Invoices', intro: '', empty: '', add: '', title: 'number', fields: JSON.stringify(invoiceFields()),
+      period: '', due: JSON.stringify({ on: true, field: 'due_date', done: '', ...(done_when !== undefined && { done_when }), label: 'Overdue' }), document: '', tiles: '[]', contact: '[]', copy_to: '', open: '', lock: '', steps: '', alerts: '' }] }] }).modules[0].entities[0].due;
+  assert.deepEqual(one({ field: 'status', values: ['paid', 'Cancelled', 'Lost'] }), DUE, 'the choices as the field spells them; one it does not offer is left out');
+  assert.deepEqual(one(undefined), { field: 'due_date', done: '', label: 'Overdue' }, 'without it, the rule is as before');
+  assert.equal(one({ field: 'note', values: ['Paid'] }).done_when, undefined, 'only a choice field can finish a record');
+  assert.equal(one({ field: 'status', values: STATES }).done_when, undefined, 'every choice finishing it would never flag anything');
+  assert.equal(one({ field: 'status', values: [] }).done_when, undefined);
+  assert.equal(one('not json').done_when, undefined);
+});
+
+test('B165: a Paid or Cancelled record is never overdue, in reports and in what Rodo reads', () => {
+  const late = status => isOverdue(DUE, { due_date: '2026-12-01', status }, '2026-12-25');
+  assert.deepEqual([...STATES, ''].map(late), [true, true, false, false, true]);
+  assert.equal(isOverdue(DUE, { due_date: '2026-12-31', status: 'Issued' }, '2026-12-25'), false, 'not due yet');
+  assert.equal(isOverdue(DUE, { status: 'Issued' }, '2026-12-25'), false, 'no due date');
+  assert.equal(isOverdue({ field: 'due_date', done: 'paid', label: 'Overdue' }, { due_date: '2026-12-01', paid: true }, '2026-12-25'), false, 'a ticked done field still finishes it');
+  assert.equal(isOverdue({ field: 'due_date', done: '', label: 'Overdue' }, { due_date: '2026-12-01', status: 'Paid' }, '2026-12-25'), true, 'a list without done_when flags as before');
+  const specs = [wholesale(DUE)];
+  const inv = (id, status, due_date) => ({ type: 'made', id, app: 'wholesale', entity: 'invoice', values: { number: id, status, due_date } });
+  const records = [inv('INV-1', 'Issued', '2026-12-01'), inv('INV-2', 'Paid', '2026-12-01'), inv('INV-3', 'Cancelled', '2026-12-02'), inv('INV-4', 'Issued', '2026-12-31')];
+  const report = checkSpec({ name: 'Overdue invoices', source: 'wholesale.invoice', measures: [{ kind: 'count', field: '' }], overdue_only: true }, specs);
+  assert.equal(report.overdue_only, true);
+  assert.equal(runReport(report, records, specs, new Date('2026-12-25T08:00:00Z')).count, 1, 'only the unpaid invoice that is late');
+  assert.match(describeData(specs), /overdue when due_date is past and status is not Paid\/Cancelled/, 'the report designer is told');
+});
+
+test('B165: a change keeps the finishing choices, and the owner is told when they change', () => {
+  const plain = { field: 'due_date', done: '', label: 'Overdue' };
+  const design = { modules: [wholesale({ ...plain })] };
+  keepAsAsked(design, [wholesale(DUE)], 'Add a note to invoices');
+  assert.deepEqual(design.modules[0].entities[0].due, DUE, 'Rodo left it out of the new design: it stays');
+  const gone = { modules: [{ ...wholesale({ ...plain }), entities: [{ ...wholesale().entities[0], fields: invoiceFields().filter(f => f.key !== 'status'), due: { ...plain } }] }] };
+  keepAsAsked(gone, [wholesale(DUE)], 'Remove Status from invoices');
+  assert.equal(gone.modules[0].entities[0].due.done_when, undefined, 'not when its choice field is gone');
+  assert.ok(specChanges(wholesale(plain), wholesale(DUE)).includes('Invoices: one that is Paid or Cancelled no longer shows Overdue'));
+  assert.ok(specChanges(wholesale(DUE), wholesale(plain)).includes('Invoices: shows Overdue even when Paid or Cancelled'));
+  assert.ok(specChanges(wholesale(null), wholesale(DUE)).includes('Invoices: flags overdue (not when Paid or Cancelled)'));
+  const three = { ...DUE, done_when: { field: 'status', values: ['Draft', 'Paid', 'Cancelled'] } };
+  assert.ok(specChanges(wholesale(plain), wholesale(three)).includes('Invoices: one that is Draft, Paid or Cancelled no longer shows Overdue'));
 });

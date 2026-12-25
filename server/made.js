@@ -3,7 +3,8 @@
    code: each module has entities (Client, Contract, Subscription, Note…), each entity has fields from a fixed
    set of safe types, and may use three building blocks:
      period    a start and an end date → active / ending soon / ended (subscriptions, memberships);
-     due       a date that turns a record overdue unless a yes/no field says it is done (payments, renewals);
+     due       a date that turns a record overdue unless a yes/no field, or a choice (done_when: Paid, Cancelled),
+               says it is done (payments, renewals);
      document  a template filled from the record → a printable page with the workspace logo, saved as PDF.
    All wording the owner sees (names, intros, empty states, button text, help, labels) comes from the spec.
    The server checks every spec strictly (designSpec) and every record against its spec (recordValues).
@@ -71,7 +72,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   // compiles once modules gained reports (400 "The compiled grammar is too large"), and no module could be made.
   // designSpec reads text or objects (older designs and the mock).
   period: str(400, { description: 'JSON text {"on","start","end","soon_days","active","soon","ended"} as the building blocks say; else ""' }),
-  due: str(200, { description: 'JSON text {"on","field","done","label"} as the building blocks say; else ""' }),
+  due: str(200, { description: 'JSON text {"on","field","done","done_when","label"} as the building blocks say; else ""' }),
   document: str(LIMITS.template + 400, { description: 'JSON text {"on","name","template","color"} as the building blocks say; else ""' }),
   tiles: str(1200, { description: 'JSON text, an array of up to 4 {"label","kind","field","where_field","where_op","where_value"} as the building blocks say; else "[]"' }),
   // SPEC 5c, as JSON text like fields (the grammar stays small).
@@ -247,6 +248,19 @@ export function cleanLock(raw, fields) {
 }
 const stateOf = (lock, values) => { const v = values?.[lock.field]; return typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''); };
 export const lockedNow = (entity, values) => !!entity?.lock && entity.lock.values.includes(stateOf(entity.lock, values));
+/* SPEC 5f, due (B165, 25 Dec 2026): a record is done when its yes/no done field is ticked, or while the choice named in
+   done_when holds one of its values (an invoice Paid or Cancelled); then it is never overdue. The renderers do the same. */
+export const dueDone = (due, values) => !!due && ((!!due.done && values?.[due.done] === true)
+  || (!!due.done_when?.field && (due.done_when.values || []).includes(String(values?.[due.done_when.field] ?? ''))));
+const orWords = vs => (vs.length > 1 ? `${vs.slice(0, -1).join(', ')} or ${vs[vs.length - 1]}` : vs.join(''));
+export const isOverdue = (due, values, today) => { const d = due && values?.[due.field]; return !!d && String(d).slice(0, 10) < today && !dueDone(due, values); };
+/* done_when as Rodo writes it: a select field of the list and the choices that finish a record, as the field spells them. */
+function cleanDoneWhen(raw, fields) {
+  const w = jsonObj(raw), f = fields.find(x => x.key === keyOf(w.field) && x.type === 'select');
+  if (!f) return null;
+  const values = [...new Set((Array.isArray(w.values) ? w.values : [w.values]).map(v => f.options.find(o => o.toLowerCase() === String(v ?? '').trim().toLowerCase())).filter(Boolean))];
+  return values.length && values.length < f.options.length ? { field: f.key, values } : null;
+}
 /* What a teammate's change to a locked record (or to its number) would alter, besides what the lock leaves open; null when
    nothing. Compared on the values as they would be saved, so an app that sends every field unchanged is fine. */
 function lockedChange(entity, before, after) {
@@ -590,7 +604,8 @@ export function designSpec(raw, others = []) {
       const p = jsonObj(e.period), d = jsonObj(e.due), doc = jsonObj(e.document);
       const period = isOn(p.on) && has(keyOf(p.start), ['date']) && has(keyOf(p.end), ['date']) && keyOf(p.start) !== keyOf(p.end)
         ? { start: keyOf(p.start), end: keyOf(p.end), soon_days: Math.min(90, Math.max(1, Math.round(Number(p.soon_days) || 14))), active: clip(p.active, 24) || 'Active', soon: clip(p.soon, 24) || 'Ending soon', ended: clip(p.ended, 24) || 'Ended' } : null;
-      const due = isOn(d.on) && has(keyOf(d.field), ['date']) ? { field: keyOf(d.field), done: has(keyOf(d.done), ['yesno']) ? keyOf(d.done) : '', label: clip(d.label, 24) || 'Overdue' } : null;
+      const doneWhen = cleanDoneWhen(d.done_when, fields);
+      const due = isOn(d.on) && has(keyOf(d.field), ['date']) ? { field: keyOf(d.field), done: has(keyOf(d.done), ['yesno']) ? keyOf(d.done) : '', ...(doneWhen && { done_when: doneWhen }), label: clip(d.label, 24) || 'Overdue' } : null;
       const template = typeof doc.template === 'string' ? doc.template.replace(/\r/g, '').slice(0, LIMITS.template).trim() : '';
       const color = /^#[0-9a-f]{6}$/i.test(doc.color || '') ? doc.color.toLowerCase() : '';
       const document = isOn(doc.on) && template ? { name: clip(doc.name, 40) || clip(e.name, 30), template, ...(color && { color }) } : null;
@@ -1141,7 +1156,7 @@ Building blocks:
 - alerts: JSON text, up to 4 messages the owner gets when a record needs them: [{"title":"<short, such as Over budget, Waiting for your OK, Papers expire soon>","level":"warn" | "bad","when":[{"field":"<a field>","op":"is" | "is_not" | ">" | ">=" | "<" | "<=" | "empty" | "not_empty" | "before_today" | "within_days","value":"<a value, a number, or the days for within_days>"}]}] (one or two conditions, all must hold). For example a project whose budget left is below 0, a purchase whose status is Waiting approval, a payment whose due date is before today and paid is no, a vehicle whose insurance expiry is within 30 days. Add the ones the owner asked to be told about or plainly needs. Else "[]".
 - A job, project or contract with a budget or a contract value must show where it is heading, not only what is spent so far (cost 63,700 of a 65,000 budget looks safe at 65% done). Give it: % complete (number, help "How much of the work is done"); forecast cost = actual cost * 100 / percent complete (a formula; it stays empty until % complete is filled); forecast profit = contract value - forecast cost when there is a contract value; and alerts "Heading for a loss" (bad: forecast profit < 0) and "Over the budget by the end" (warn: forecast cost > budget, as a formula field forecast_over = forecast cost - budget with the alert when > 0). Name a remaining figure for what its sign means: "Budget left" = budget - actual cost (below 0 means over), never "Over budget" for budget - cost.
 - period (JSON text {"on","start","end","soon_days","active","soon","ended"}, or "" when off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
-- due (JSON text {"on","field","done","label"}, or "" when off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
+- due (JSON text {"on","field","done","done_when","label"}, or "" when off): a date field that turns a record overdue unless it is done: a yes/no "done" field is ticked (for example paid), or, when a status choice says a record is finished, "done_when": {"field":"<that select field>","values":["<the choices that finish it, such as Paid and Cancelled>"]}, so a paid invoice is never overdue. Use it for payments and renewals.
 - tiles (JSON text, an array of {"label","kind","field","where_field","where_op","where_value"}; "[]" for none): up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. A tile's label must say exactly what it counts: "Spent" or "Paid" only sums what is paid or received (where status is Paid or Received); a total that also holds approved or ordered purchases is "Committed". "Still to collect" or "Owed" only sums instalments that are due and unpaid (a payment record per instalment, paid no), never a contract's whole remaining value; call that "Left on contracts". Don't repeat a count the list already shows (Active, Renew soon, Ended come from period), and don't put the currency in a label when the value shows it ("Total", not "Total AED"). Leave empty when not useful.
 - money: when amounts can be in more than one currency, add a choice field "currency" whose options are the 3-letter codes (AED, USD, QAR); amounts then show in each record's own currency. A money field that is always in one currency names the code in its label ("Monthly cost AED"). In a document write just {{amount}}, not {{currency}} {{amount}}: the amount already shows its code.
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
@@ -1458,7 +1473,9 @@ export function specChanges(from, to, records = null, moves = []) {
     if (e.open && (old.open || '') !== e.open) out.push(`${e.plural}: ${e.open === 'page' ? 'opens as a full page' : 'opens in a panel beside the list'}`);
     for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
     if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
-    if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}` : `${e.plural}: no longer flags overdue`);
+    if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}${e.due.done_when ? ` (not when ${orWords(e.due.done_when.values)})` : ''}` : `${e.plural}: no longer flags overdue`);
+    // B165: when a record counts as done (SPEC 5f, due.done_when).
+    else if (e.due && JSON.stringify(old.due.done_when || null) !== JSON.stringify(e.due.done_when || null)) out.push(e.due.done_when ? `${e.plural}: one that is ${orWords(e.due.done_when.values)} no longer shows ${e.due.label}` : `${e.plural}: shows ${e.due.label} even when ${orWords(old.due.done_when.values)}`);
     const kinds = x => (x.contact || []).map(c => c.kind).join(',');
     if (kinds(old) !== kinds(e)) out.push(e.contact?.length ? `${e.plural}: ${e.contact.map(c => CONTACT_WORD[c.kind]).join(', ')} from a record` : `${e.plural}: no contact buttons`);
     if (JSON.stringify(old.copy_to || null) !== JSON.stringify(e.copy_to || null)) out.push(e.copy_to ? `${e.plural}: added to another list at “${e.copy_to.when.value}”` : `${e.plural}: no longer added to another list`);
@@ -2079,6 +2096,12 @@ export function keepAsAsked(design, current, ask = '') {
         if (o.label !== f.label && !said(f.label)) { back.push(o.label); f.label = o.label; }
         if (keepChoices(o, f)) { mod.moves = (mod.moves || []).filter(m => !(m.entity === now.key && m.field === f.key)); back.push(o.label); }
         for (const c of f.columns || []) { const oc = (o.columns || []).find(x => x.key === c.key); if (oc && keepChoices(oc, c)) back.push(oc.label); }
+      }
+      // B165: a due date keeps the choices that finish a record (Paid, Cancelled) while its date and that choice stay.
+      if (old.due?.done_when && now.due && now.due.field === old.due.field && !now.due.done && !now.due.done_when) {
+        const f = now.fields.find(x => x.key === old.due.done_when.field && x.type === 'select');
+        const values = f ? old.due.done_when.values.filter(v => f.options.includes(v)) : [];
+        if (values.length) now.due = { ...now.due, done_when: { field: f.key, values } };
       }
     }
     // B118: a stock rule stays unless the request takes it away. One that cannot stay as it was (its choice or field is
