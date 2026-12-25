@@ -32,7 +32,22 @@
   const ICON_WORDS = [[/ship|deliver|freight|courier|transport|logistic/i, 'truck'], [/product|item|catalog|stock|inventor/i, 'tag'], [/purchas|supplier|buying|procure/i, 'cart'],
     [/wholesale|shop|store|retail|branch/i, 'store'], [/repair|service|maintenance|warrant|job|project/i, 'tools'], [/plant|garden|landscap|nursery|farm/i, 'leaf'], [/propert|villa|apartment|building/i, 'home'], [/subscri|renew|recurr/i, 'repeat'], [/invoice|bill|payment|expense|cash|money|budget/i, 'money'],
     [/contract|document|agreement|policy/i, 'doc'], [/customer|client|people|staff|member|contact|partner/i, 'people'], [/booking|appointment|schedule|calendar/i, 'calendar']];
-  const iconOf = m => (m?.icon && m.icon !== 'box' && ICON[m.icon] ? m.icon : ICON_WORDS.find(([re]) => re.test(m?.name || ''))?.[1] || ICON_WORDS.find(([re]) => re.test(m?.purpose || ''))?.[1] || 'box');
+  const iconPref = m => (m?.icon && m.icon !== 'box' && ICON[m.icon] ? m.icon : ICON_WORDS.find(([re]) => re.test(m?.name || ''))?.[1] || ICON_WORDS.find(([re]) => re.test(m?.purpose || ''))?.[1] || 'box');
+  // B150 (QC 25 Dec): each module has its own icon (Branch costs and Wholesale both showed a shop). The oldest module
+  // keeps its first choice; a later one takes its next match by name or purpose, else the first icon not used yet.
+  let iconsFor = null, iconMap = new Map();
+  const iconOf = m => {
+    if (iconsFor !== V && V?.modules) {
+      iconsFor = V; iconMap = new Map(); const used = new Set();
+      const order = [...V.modules].filter(x => x.status !== 'RETIRED').sort((a, b) => String(a.history?.[0]?.at || '').localeCompare(String(b.history?.[0]?.at || '')));
+      for (const x of order) {
+        const text = `${x.name || ''} ${x.purpose || ''}`;
+        const pick = [iconPref(x), ...ICON_WORDS.filter(([re]) => re.test(text)).map(w => w[1]), ...Object.keys(ICON).filter(k => k !== 'box')].find(k => !used.has(k)) || iconPref(x);
+        used.add(pick); iconMap.set(x.key, pick);
+      }
+    }
+    return iconMap.get(m?.key) || iconPref(m);
+  };
   const svg = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name] || ICON.box}"/></svg>`;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const days = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
@@ -86,7 +101,15 @@
   const byId = id => (V?.records || []).find(r => r.id === id);
   const findEntity = ref => { const [m, e] = String(ref).split('.'); return modOf(m)?.spec.entities.find(x => x.key === e) || null; };
   // A record named by a date or a figure reads as one (29 Dec 2026, not 2026-12-29).
-  const titleOf = (rec, entity) => { const v = rec?.values?.[entity?.title]; if (v == null || v === '') return '(no name)'; const f = entity?.fields?.find(x => x.key === entity.title); return f?.type === 'date' ? A.date(v, true) : ['money', 'number'].includes(f?.type) ? show(f, v, rec) : String(v); };
+  // B142: a record whose name is empty is named by its number, else its first date ("WC-2611001", not "(no name)").
+  const filledIn = (rec, f) => f && rec?.values?.[f.key] != null && rec.values[f.key] !== '';
+  const titleOf = (rec, entity) => {
+    let f = entity?.fields?.find(x => x.key === entity.title);
+    if (!filledIn(rec, f) && entity?.fields) f = [codeOf(entity), entity.fields.find(x => x.type === 'date')].find(x => filledIn(rec, x)) || f;
+    const v = f ? rec?.values?.[f.key] : rec?.values?.[entity?.title];
+    if (v == null || v === '') return '(no name)';
+    return f?.type === 'date' ? A.date(v, true) : ['money', 'number'].includes(f?.type) ? show(f, v, rec) : String(v);
+  };
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
   const NEW_REF = '__new__'; // the "+ New …" choice in a link field
   let dirtyFor = null; // the record whose form has typed work not saved yet
@@ -130,12 +153,14 @@
   const numWrap = (el, kind, code, v) => `<span class="mf-num" data-kind="${kind}"${code ? ` data-cur="${esc(code)}"` : ''} data-show="${esc(numShow(kind, code, v))}">${el}</span>`;
   // A worked-out figure in a row is as wide as its value, so AED 1,100.00 is never cut.
   const calcWidth = t => `${Math.max(5, String(t).length + 1)}ch`;
+  const dateY = v => { const d = new Date(`${String(v).slice(0, 10)}T12:00:00`); return Number.isNaN(d.getTime()) ? String(v) : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d); };
   function show(f, v, rec) {
     if (v == null || v === '') return '';
     if (f.type === 'money') return A.money(v, curOf(f, rec));
     // A small amount keeps its digits (0.0003 kg per person, not 0).
     if (f.type === 'number') { const n = Number(v); return n !== 0 && Math.abs(n) < 1 ? n.toLocaleString('en-GB', { maximumSignificantDigits: 4 }) : n.toLocaleString('en-GB'); }
-    if (f.type === 'date') return A.date(v);
+    // B149 (QC 25 Dec): a date always says its year (23 Dec 2026), so dates of this year and the next read alike.
+    if (f.type === 'date') return dateY(v);
     if (f.type === 'yesno') return v ? 'Yes' : 'No';
     if (f.type === 'image') return 'Photo';
     if (f.type === 'file') return v?.name || 'Document';
@@ -315,6 +340,8 @@
   const isNew = m => {
     const at = Date.parse(madeAt(m) || '');
     if (openedSeen().includes(m.key)) return false;
+    // B150: a module with records is in use already (opened on another device too): never "New".
+    if (m.spec?.entities?.some(e => records(m.key, e.key).length)) return false;
     if (teammate()) { const before = lastVisit(); return !!before && !!at && at > before; }
     return !at || Date.now() - at < 7 * 864e5;
   };
@@ -440,8 +467,8 @@
   // deleting records, imports, data setup and Rodo's chat stay with the owner, and are not shown to them.
   const teammate = () => A?.owner?.() === false;
   // B45: new workspaces (and teammates) have one modules page, the Modules home; older ones keep Made for you.
-  const homeHash = () => (teammate() || A?.profile?.()?.coreOnly ? '#modules' : '#made');
-  function launcher(api, find = '') {
+  const homeHash = () => '#modules'; // B150: one modules page
+  function launcher(api, find = '', { create: withCreate = true } = {}) {
     A = api;
     // B104: while Rodo's modules load (a second or more after a reload), their place shows waiting tiles, so nothing
     // looks gone.
@@ -449,21 +476,23 @@
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
     const f = String(find || '').trim().toLowerCase();
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
-    const create = A.owner?.() === false ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
-    const waiting = V.modules.filter(m => m.status !== 'ACTIVE' && m.status !== 'DISABLED').length;
+    const create = A.owner?.() === false || !withCreate ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
+    // B150 (QC 25 Dec): one modules page. A module not on yet is a tile too, saying where it is (Test mode, With the
+    // team, Off); its tile opens its page. "Made for you" (#made) has no second set of cards.
+    const notOn = teammate() || f ? '' : listed(V.modules).filter(m => m.status !== 'ACTIVE' && m.status !== 'RETIRED').map(m => { const st = state(m); return `<a class="mf-tile mf-off" href="${esc(st.href)}" title="${esc(st.line)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong><span class="mf-state ${esc(st.tone)}">${esc(st.word)}</span></span></span></a>`; }).join('');
+    const cannot = !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
     // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
     // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
     const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
     const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
-    const note = waiting && !teammate() ? `<a class="mf-banner" href="#made">${A.avatar(30)}<span><b>${waiting} module${waiting === 1 ? '' : 's'} ${waiting === 1 ? 'is' : 'are'} not on yet.</b> See what ${waiting === 1 ? 'it needs' : 'they need'}.</span></a>` : '';
     if (f && !on) return '';
     // Hanan (24 Dec 2026): a teammate saw only Tasks and the owner was never told. Teammates whose role uses no
     // module are named here, with one tap to let that role use every module (each role still sees only what it may).
     const blind = !teammate() && !f && V.modules.some(m => m.status === 'ACTIVE') ? teamGaps() : '';
-    if (!on && !note && !making && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
+    if (!on && !notOn && !making && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
     setTimeout(typeIn, 0);
-    // Create a module is always the first tile (23 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p>${teammate() || A.profile?.()?.coreOnly ? '' : '<a class="ws-link" href="#made">Manage modules</a>'}</div>${blind}${note}${failed}<div class="mf-tiles">${create}${making}${on}</div></section>`;
+    // Create a module is the first tile (23 Dec 2026); on Modules it is a button in the page head instead (25 Dec 2026).
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div>${blind}${failed}<div class="mf-tiles">${create}${making}${on}${notOn}</div>${cannot}</section>`;
   }
 
   /* The teammates whose role uses no module yet, by role: "Staff member can’t see any module yet." */
@@ -492,13 +521,14 @@
       <p>${esc(s.line)}</p>${m.status === 'ACTIVE' && m.features.some(f => !f.active) ? `<p class="mf-small">${m.features.filter(f => !f.active).length === 1 ? 'One extra waits' : 'Some extras wait'} for the team. The rest works now.</p>` : ''}${m.next ? `<p class="mf-small">A new version is ready to look at.</p>` : ''}
       <a class="ws-btn ${m.status === 'ACTIVE' ? 'primary' : ''} mf-wide" href="${esc(s.href)}">${esc(s.action)}</a></article>`;
   }
-  const TYPE_WORD = { text: 'text', longtext: 'long text', number: 'number', money: 'amount', date: 'date', email: 'email', phone: 'phone', url: 'link', select: 'choice', yesno: 'yes or no', ref: 'link' };
-  const shape = m => m.spec.entities.map(e => `<div class="mf-ent"><b>${esc(e.plural)}</b><ul>${e.fields.map(f => `<li>${esc(f.label)}<small>${esc(TYPE_WORD[f.type] || f.type)}${f.type === 'ref' ? ` → ${esc(findEntity(f.ref)?.name || '')}` : ''}${f.type === 'select' ? `: ${esc(f.options.join(', '))}` : ''}</small></li>`).join('')}</ul>
+  const shape = m => m.spec.entities.map(e => `<div class="mf-ent"><b>${esc(e.plural)}</b><ul>${e.fields.map(f => `<li>${esc(f.label)}</li>`).join('')}</ul>
     ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
 
   function overview() {
     const mods = newestFirst(listed(V.modules)), cannot = V.cannot || [];
     if (!mods.length && !V.steps?.agreed && !designing()) return lockedView();
+    // B150: Modules is the one modules page; #made (an old link, Back) goes there, unless Rodo is making the first ones.
+    if (mods.length && !designing()) { setTimeout(() => { if (/^#made(\?|$)/.test(location.hash) && !query().get('m') && !query().get('d') && !query().get('ask')) location.replace('#modules'); }, 0); return '<p class="ws-muted">Opening…</p>'; }
     const said = mods.length ? [V.intro, summaryLine()].filter(Boolean).join(' ') : 'I’m ready to design your modules from what we agreed in the interview.';
     // Kept minimal (22 Dec 2026): a title and one short line, the cards, one "Tell Rodo" bar, and what
     // Rodo cannot build folded away.
@@ -596,7 +626,8 @@
     const s = state(m), d = m.decision || {}, live = m.status === 'ACTIVE';
     // B82: who uses it, as it really is (the owner picks the roles below).
     const users = (m.access?.roles || []).map(r => V.roleWords?.[r] || r), word = id => (id === 'permissions' && users.length ? `You change it; ${andWords(users)} use it` : CHECK_WORD[id] || id);
-    const checks = (d.checks || []).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(word(c.id))}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
+    // B131 (QC 25 Dec): the owner reads what is still open, in plain words; checks that passed are the team's list.
+    const checks = (d.checks || []).filter(c => !c.ok).map(c => `<li class="${c.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${c.ok ? '✓' : '◌'}</span><div><b>${esc(word(c.id))}</b>${c.ok ? '' : `<small>${esc(c.why)}</small>`}</div></li>`).join('');
     const essential = (m.spec.needs || []).filter(n => n.essential);
     const costOk = (d.checks || []).find(c => c.id === 'cost')?.ok;
     const features = m.features.filter(f => !(m.run && f.capability === 'ai_recurring')).map(f => `<li class="${f.active ? 'ok' : 'wait'}"><span aria-hidden="true">${f.active ? '✓' : '◌'}</span><div><b>${esc(f.what || capName(f.capability))}</b><small>${f.active ? 'Works now.' : `${esc(f.why)}${f.requested ? ' The team has your request.' : ''}`}</small></div>
@@ -617,8 +648,8 @@
     return `<div class="mf mf-detail">
       <p><a class="ws-link" href="${homeHash()}">← All modules</a></p>
       <div class="mf-card mf-card-big"><div class="mf-card-h"><span class="ws-mod-ic">${svg(iconOf(m))}</span><h3>${esc(m.name)}</h3><span class="mf-state ${s.tone}">${esc(s.word)}</span></div>
-        <p>${esc(m.purpose)}</p>${m.why ? `<p class="mf-why">${A.avatar(22)}<span>${esc(m.why)}</span></p>` : ''}
-        <ul class="mf-checks">${checks}${essential.map(n => { const c = V.registry?.capabilities.find(x => x.id === n.capability); const ok = c?.availability === 'approved'; return `<li class="${ok ? 'ok' : 'wait'}"><span aria-hidden="true">${ok ? '✓' : '◌'}</span><div><b>${esc(n.what || capName(n.capability))}</b><small>${esc(c ? `${c.name}: ${c.availability === 'approved' ? 'available' : c.availability === 'setup' ? 'a provider exists; connecting it and approving its use come first' : c.availability === 'discoverable' ? 'possible providers exist, none approved yet' : 'not available yet'}` : 'Not something the platform knows yet.')}</small></div></li>`; }).join('')}</ul>
+        <p>${esc(m.purpose)}</p>
+        <ul class="mf-checks">${checks}${essential.filter(n => V.registry?.capabilities.find(x => x.id === n.capability)?.availability !== 'approved').map(n => { const c = V.registry?.capabilities.find(x => x.id === n.capability); const ok = c?.availability === 'approved'; return `<li class="${ok ? 'ok' : 'wait'}"><span aria-hidden="true">${ok ? '✓' : '◌'}</span><div><b>${esc(n.what || capName(n.capability))}</b><small>${esc(c ? `${c.name}: ${c.availability === 'approved' ? 'available' : c.availability === 'setup' ? 'a provider exists; connecting it and approving its use come first' : c.availability === 'discoverable' ? 'possible providers exist, none approved yet' : 'not available yet'}` : 'Not something the platform knows yet.')}</small></div></li>`; }).join('')}</ul>
         <div class="mf-cost"><b>Cost</b><span>${costOk ? 'Included. It uses only what your workspace already has.' : 'To be confirmed by the team before anything is switched on. Nothing is charged meanwhile.'}</span></div>
         ${live ? '' : `<p class="mf-note">${m.status === 'APPROVED' ? 'The team approved it. It switches on once what it needs is ready.' : 'The module is not active yet.'}</p>`}
         ${m.request ? `<p class="mf-small">Sent to the team on ${esc(A.date(String(m.request.at || '').slice(0, 10)))}.</p>` : ''}
@@ -646,9 +677,11 @@
   // A record's rows as text: what a person may not change, and the read view (B61).
   function linesTable(f, v) {
     const cols = f.columns || [], rows = Array.isArray(v) ? v : [];
-    // As in the form: a typed amount in a row shows no currency (a row's can differ from the workspace's, B62), and a
-    // worked-out one does, so only its heading drops the code (B48).
-    const cell = (c, row) => { const cv = row?.[c.key]; if (c.type === 'ref') { const r = byId(cv); return r ? titleOf(r, findEntity(c.ref)) : ''; } return c.type === 'money' && !c.formula ? numShow('amount', '', cv) : show(c, cv, null); };
+    // B149 (QC 25 Dec): reading a record, a row's amount says its currency as the totals do: the column's own, the row's
+    // currency choice, else the record's (its first money field outside the rows). Only a worked-out heading drops the code (B48).
+    const rec = editing && editing !== 'new' ? byId(editing) : null, ent = rec && entityOfRec(rec), main = ent?.fields?.find(x => x.type === 'money');
+    const recCur = main ? curOf(main, rec) : undefined;
+    const cell = (c, row) => { const cv = row?.[c.key]; if (c.type === 'ref') { const r = byId(cv); return r ? titleOf(r, findEntity(c.ref)) : ''; } if (c.type === 'money') { if (cv == null || cv === '' || !Number.isFinite(Number(cv))) return ''; const code = c.currency_code || (c.currency_field && /^[A-Z]{3}$/.test(row?.[c.currency_field] || '') ? row[c.currency_field] : recCur); return A.money(Number(cv), code || undefined); } return show(c, cv, null); };
     const head = c => (c.formula ? moneyLabel(c, null) : c.label);
     return rows.length ? `<div class="mf-lines mf-lines-fixed"><table><thead><tr>${cols.map(c => `<th>${esc(head(c))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td data-label="${esc(head(c))}" data-type="${esc(c.type)}">${esc(cell(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="ws-small">No rows.</p>';
   }
@@ -678,6 +711,8 @@
         if (c.type === 'select') return `<select ${name} aria-label="${esc(c.label)}"><option value="">Choose…</option>${c.options.map(o => `<option${o === cv ? ' selected' : ''}>${esc(o)}</option>`).join('')}${oldChoice(c.options, cv)}</select>`;
         const type = { number: 'number', money: 'number', date: 'date' }[c.type] || 'text';
         const cin = `<input ${name} type="${type}"${c.type === 'money' ? ' step="0.01"' : c.type === 'number' ? ' step="any"' : ''} value="${esc(cv ?? '')}" aria-label="${esc(c.label)}">`;
+        // B148 (QC 25 Dec): a date in a row looks like every other date field ("Choose a day", not dd/mm/yyyy).
+        if (c.type === 'date') return `<span class="mf-date"${cv ? '' : ' data-empty'} data-ph="Choose a day">${cin}</span>`;
         return c.type === 'money' || c.type === 'number' ? numWrap(cin, c.type === 'money' ? 'amount' : 'number', '', cv) : cin;
       };
       // A new record that started with every item of a list (rows_from) says so once.
@@ -783,8 +818,11 @@
     // On a full page the figure that adds the rows up (a total) stays in view beside Save.
     const sumF = openAs(e) === 'page' ? e.fields.find(f => f.formula && /sum\(/.test(f.formula)) : null;
     const fixed = fixedOf(e, rec), only = teammate() && lockedNow(e, rec) ? e.lock.values : null;
-    return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>` : ''}</div>
-      ${rec && !rec.locked ? contactRow(rec, e) : ''}${lockNote(e, rec)}
+    // B145 (QC 25 Dec): Edit has the same head as reading a record: the title, then the contact buttons and Share in
+    // one row, in the same place; no separate block of contact buttons under it.
+    const c = rec && !rec.locked ? contactRow(rec, e, true) : { links: '', handed: '' };
+    return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<div class="mf-read-tools">${c.links}<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button></div>` : ''}</div>
+      ${c.handed}${lockNote(e, rec)}
       ${fieldsBlock(e, rec, fixed, only)}
       ${(rec?.books || []).map(bookView).join('')}
       <p class="mf-short" data-mf-short role="status" hidden></p>
@@ -806,9 +844,14 @@
       const t = show(f, v, rec); return t ? esc(t) : '';
     };
     const fields = e.fields.filter(f => (!f.book || !rec.books?.length) && !(f.key === e.title && f.type !== 'date')).map(f => [f, val(f)]);
+    // B163 (QC 25 Dec): what is filled in shows; three or more empty fields fold under "Show empty fields" (Edit has them all).
+    const row = ([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(moneyLabel(f, rec))}</dt><dd${v ? ` data-type="${esc(f.type)}"${['email', 'url'].includes(f.type) ? ` title="${esc(rec.values?.[f.key])}"` : ''}` : ' class="none"'}>${v || '–'}</dd></div>`;
+    const empty = fields.filter(([, v]) => !v), fold = empty.length > 2;
+    const filledRows = fold ? fields.filter(([, v]) => v) : fields;
     return `<div class="mf-form mf-read" id="mf-form-read"><div class="mf-form-head"><h3 id="mf-form-h">${esc(titleOf(rec, e))}</h3><div class="mf-read-tools">${c.links}${rec.locked ? '' : `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>`}</div></div>
       ${c.handed}${lockNote(e, rec)}
-      <dl class="mf-read-list">${fields.map(([f, v]) => `<div class="mf-read-row${f.type === 'lines' || f.type === 'longtext' ? ' wide' : ''}"><dt>${esc(moneyLabel(f, rec))}</dt><dd${v ? '' : ' class="none"'}>${v || '–'}</dd></div>`).join('')}</dl>
+      <dl class="mf-read-list">${filledRows.map(row).join('')}</dl>
+      ${fold ? `<details class="mf-more-fields mf-empty-fields"><summary>Show empty fields <span>${empty.length}</span></summary><dl class="mf-read-list">${empty.map(row).join('')}</dl></details>` : ''}
       ${(rec.books || []).map(bookView).join('')}
       ${errOnly()}
       <div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-editrec="${esc(rec.id)}">Edit</button><button type="button" class="ws-btn ghost" data-mf-copy="${esc(rec.id)}" title="A new ${esc(low(e.name))} with the same details, dated today">Make a copy</button>
@@ -828,10 +871,11 @@
       const f = e.fields.find(x => x.key === t.field);
       // A sum never adds different currencies together: one total per currency.
       const sums = new Map();
-      // An empty value is not known yet: it adds nothing, and when no record has one the tile says so (—), never 0.
+      // An empty value adds nothing. B138 (QC 25 Dec): when nothing counts yet the tile says 0 (AED 0), as every tile
+      // does; a dash read as broken.
       for (const r of rows) { const raw = r.values?.[t.field]; if (raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) continue; const c = f?.type === 'money' ? curOf(f, r) || '' : ''; sums.set(c, (sums.get(c) || 0) + Number(raw)); }
       const money = t.kind === 'sum' && f?.type === 'money';
-      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (money ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (rows.length ? '—' : money ? A.money(0, curOf(f, null) || undefined) : '0')) : rows.length.toLocaleString('en-GB');
+      const value = t.kind === 'sum' ? ([...sums].map(([c, n]) => (money ? A.money(n, c || undefined) : show(f, n))).join(' + ') || (money ? A.money(0, curOf(f, null) || undefined) : '0')) : rows.length.toLocaleString('en-GB');
       // The figure says the currency, so the label doesn't too: "Charges" over "AED 5,333", not "Charges AED" (B48).
       return [money ? String(t.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || t.label : t.label, value]; });
   }
@@ -860,6 +904,9 @@
      the address (&r=new or &r=<id>), so Back returns to the list. */
   const openAs = e => (e?.open === 'page' || e?.open === 'sheet' ? e.open : (e?.fields || []).some(f => f.type === 'lines') || (e?.fields || []).length > 8 ? 'page' : 'sheet');
   let pagePushed = false, leaving = '', focusForm = false;
+  // B124 (QC 25 Dec): a record panel is a step in the address too (&r=<id>, added without drawing the page again),
+  // so Back closes the panel and stays on the list, where it was. keepScroll tells the router not to go to the top.
+  let sheetAddr = null, sheetPushed = false, keepScroll = false;
   const BACK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
   const toRecord = id => { const p = query(); p.set('r', id); pagePushed = true; focusForm = id === 'new'; location.hash = `${location.hash.split('?')[0]}?${p}`; };
   const STORY_IC = { link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z', note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', event: 'M12 8v4l2.5 1.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' };
@@ -892,7 +939,7 @@
     const name = titleOf(rec, e);
     return `<section class="mf-story" aria-labelledby="mf-story-h">
       <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked || teammate() ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask Rodo about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
-      ${rec.locked ? '' : `<form class="mf-note" id="mf-note"><label class="vh" for="mf-note-t">Add a note or a link about ${esc(name)}</label><input id="mf-note-t" name="text" maxlength="2000" autocomplete="off" placeholder="Add a note or paste a link…"><button class="ws-btn small" type="submit">Add</button></form>`}
+      ${rec.locked ? '' : `<form class="mf-note" id="mf-note"><label class="vh" for="mf-note-t">Add a note or a link about ${esc(name)}</label><input id="mf-note-t" name="text" maxlength="2000" autocomplete="off" placeholder="Add a note…"><button class="ws-btn small" type="submit">Add</button></form>`}
       <div id="mf-story-box" aria-live="polite">${storyList(rec, e)}</div>
     </section>`;
   }
@@ -903,7 +950,8 @@
     editing = null; editFor = null; copyFrom = null; story = null;
     const p = query();
     if (!p.has('r')) return;
-    if (pagePushed && document.querySelector('.mf-recpage')) { pagePushed = false; leaving = location.hash; history.back(); return; }
+    if ((pagePushed && document.querySelector('.mf-recpage')) || (sheetPushed && sheetAddr === p.get('r') && document.querySelector('.mf-sheet'))) { pagePushed = false; sheetPushed = false; leaving = location.hash; history.back(); return; }
+    sheetAddr = null; sheetPushed = false;
     p.delete('r'); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${p}`);
   };
   // A note changes only the record's notes and revision; what the list worked out for it (its books) stays.
@@ -1217,7 +1265,15 @@
      photo further down (a receipt, the client's WhatsApp OK) is not what the record looks like: such lists keep
      their rows, figures and status (case 02, rows 79 and 105: they showed a letter box and the title only). */
   // In a list the amount already shows its currency: "Day pay · AED 140", not "Day pay AED · AED 140" (case 02, row 67).
-  const listLabel = f => (f.type === 'money' ? String(f.label).replace(/\s+\(?[A-Z]{3}\)?$/, '') || f.label : f.label);
+  // B137 (QC 25 Dec): a money field's currency leaves its name (the amount shows it) only when no other field of its
+  // list would then have the same name: "Wholesale price AED" and "Wholesale price QAR" keep their codes.
+  const bareLabel = f => String(f.label).replace(/\s+\(?[A-Z]{3}\)?$/, '');
+  const twinNamed = new WeakMap();
+  const hasTwin = f => {
+    if (!twinNamed.has(f)) { const e = (V?.modules || []).flatMap(m => m.spec?.entities || []).find(x => x.fields?.includes(f)); twinNamed.set(f, !!e && e.fields.some(x => x !== f && bareLabel(x).trim().toLowerCase() === bareLabel(f).trim().toLowerCase())); }
+    return twinNamed.get(f);
+  };
+  const listLabel = f => (f.type === 'money' && !hasTwin(f) ? bareLabel(f) || f.label : f.label);
   const photoOf = e => e.fields.find((f, i) => f.type === 'image' && (f.list || i < 3));
   // A catalogue: an item list (products and the like), or one of no set kind that has no date. Only a catalogue shows
   // as photo tiles without intro and figures; costs, jobs or returns with a photo keep their rows and figures (B75).
@@ -1225,9 +1281,10 @@
   const codeOf = e => e.fields.find(f => f.auto && f.key !== e.title)
     || e.fields.find(f => f.key !== e.title && f.type === 'text' && /sku|code|number|\bno\b|\bref|barcode|\bid\b/i.test(`${f.key} ${f.label}`))
     || e.fields.find(f => f.key !== e.title && f.list && f.type === 'text');
-  // Page sizes: how many fit on one screen, measured once a list is drawn (fitPage); a guess until then.
-  let pageAt = {}, fit = {}, fitFor = '';
-  const perPage = (kind, key) => fit[`${kind}|${key}`] || (innerWidth >= 1100 ? 3 : innerWidth >= 700 ? 2 : 1) * Math.max(4, Math.floor((innerHeight - 330) / (kind === 'tiles' ? 86 : 120)));
+  // B126 (QC 25 Dec): a page is enough to scroll, the same on every screen: 25 rows, or 24 photo tiles (whole rows of
+  // one, two or three), with the page buttons after the last one. No longer one screen at a time: a phone showed 3.
+  let pageAt = {};
+  const perPage = kind => (kind === 'tiles' ? 24 : 25);
   function pager(key, at, pages) {
     if (pages <= 1) return '';
     // The first and last pages and the ones either side of this one: ‹ 1 … 4 5 6 … 9 ›
@@ -1275,29 +1332,14 @@
       return `<li class="mf-ptile"><div class="mf-ptile-go" role="button" tabindex="0" data-mf-edit="${esc(r.id)}" title="${esc(t)}"><span class="mf-pimg">${img ? `<img src="/api/ws/made/image/${esc(img)}" alt="" loading="lazy">` : `<span aria-hidden="true">${esc(t.trim().charAt(0).toUpperCase())}</span>`}</span><span class="mf-ptxt"><b>${esc(t)}</b>${c ? `<small>${esc(c)}</small>` : ''}</span></div>${av == null ? '' : `<span class="mf-avail${av > 0 ? ' on' : ''}" role="img" aria-label="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}" title="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}"></span>`}<details class="mf-more mf-pmore"><summary class="mf-icon" aria-label="${esc(`More for ${t}`)}" title="More">${DOTS_V}</summary><div class="mf-pills mf-more-menu">${menu}</div></details></li>`;
     }).join('')}</ul>`;
   }
-  /* As many as fit on one screen, on a phone or a computer: measured from the drawn list, between its top and the
-     message bar (and the tab bar on a phone), with room for the page buttons. Measured again when the window changes.
-     At least three. B50: no longer five on a phone, which pushed the page buttons under the Ask Rodo bar. */
-  function fitPage(main) {
-    const list = main.querySelector('.mf-ptiles, .mf-rows tbody'), item = list?.querySelector('.mf-ptile, tr[data-mf-edit]');
-    const key = list?.closest('[data-mf-list]')?.dataset.mfList;
-    if (!item || !key || (document.scrollingElement?.scrollTop || 0) > 4) return;
-    const kind = list.classList.contains('mf-ptiles') ? 'tiles' : 'rows', size = `${innerWidth}x${innerHeight}`, k = `${kind}|${key}`;
-    if (fitFor !== size) { fit = {}; fitFor = size; }
-    if (fit[k]) return;
-    const st = getComputedStyle(list), cols = Math.max(1, st.gridTemplateColumns.split(' ').filter(Boolean).length);
-    const h = item.getBoundingClientRect().height + (parseFloat(st.rowGap) || 0);
-    const bars = [...document.querySelectorAll('.ws-chatbar, .ws-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top);
-    const pg = main.querySelector('.mf-pager'), room = Math.min(innerHeight, ...bars) - list.getBoundingClientRect().top - (pg ? pg.getBoundingClientRect().height + 20 : 84);
-    const per = cols * Math.max(3, Math.floor(room / h));
-    const was = perPage(kind, key); fit[k] = per;
-    if (per !== was) A.draw();
-  }
   let sized = false;
   function modulePage(m, e) {
     const list = records(m.key, e.key).filter(r => !q || Object.values(r.values || {}).some(v => String(v).toLowerCase().includes(q.toLowerCase())));
     const cols = e.fields.filter(f => f.list).slice(0, 5);
-    const shown = cols.length ? cols : e.fields.slice(0, 3);
+    // B141: a row is named as its record is: the title first (its number, when the name is empty), the rest after it.
+    const tf = e.fields.find(f => f.key === e.title), firstCols = cols.length ? cols : e.fields.slice(0, 3);
+    const shown = tf ? [tf, ...firstCols.filter(f => f.key !== tf.key)].slice(0, 5) : firstCols;
+    const cellOf = (f, r) => (f === tf ? titleOf(r, e) : show(f, r.values?.[f.key], r));
     const counts = (() => {
       // One fluid row of glass tiles: the period counts, then the module's own tiles, no label twice.
       const all = e.period ? records(m.key, e.key).map(r => status(r, e)?.[0] || '') : [];
@@ -1307,7 +1349,12 @@
       const bare = l => names.reduce((k, w) => k.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), ''), String(l).trim().toLowerCase()).replace(/\s+/g, ' ').trim();
       const seen = new Set(), list = pairs.filter(([l, v]) => { const k = String(l).trim().toLowerCase(), b = `${bare(l)}|${v}`; if (seen.has(k) || seen.has(b)) return false; seen.add(k); seen.add(b); return true; });
       // A tile shows whole amounts: AED 3,500, not AED 3,500.00 (the record keeps the fils).
-      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile"><span>${esc(l)}</span><strong>${esc(String(v).replace(/(\d)\.00\b/g, '$1'))}</strong></div>`).join('')}</div>` : '';
+      // B160 (QC 25 Dec): a figure below zero is a warning (more went out than came in), with a way to add the stock.
+      const below = v => /^[-−]\s*[A-Z]{0,3}\s*\d/.test(String(v).trim()) || /^[A-Z]{3}\s*[-−]\d/.test(String(v).trim());
+      const moves = (m.rules || []).map(r => r.entity).find(k => k !== e.key && m.entities.some(x => x.key === k));
+      const neg = list.some(([, v]) => below(v));
+      const hint = neg ? `<p class="mf-neg-hint" role="note">Below zero: more went out than came in. ${moves && !teammate() ? `<a class="ws-link" href="#made?m=${esc(m.key)}&e=${esc(moves)}">Add the opening stock</a>` : 'Add the opening stock to put it right.'}</p>` : '';
+      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile${below(v) ? ' neg' : ''}"><span>${esc(l)}</span><strong>${esc(String(v).replace(/(\d)\.00\b/g, '$1'))}</strong></div>`).join('')}</div>${hint}` : '';
     })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const sorted = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -1330,18 +1377,19 @@
     // Import stays open while the data setup waits for a file, also after an import was undone.
     const canImport = !preview && (A.owner?.() ?? true) && (canAdd || ['needed', 'importing'].includes(sum?.data?.status ?? 'needed'));
     // One "⋯" menu for everything but search and Add (23 Dec 2026: "make it simple").
-    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
+    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made?d=${esc(m.key)}">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     // An empty list's "⋯" goes beside the tabs, or into the empty card, never alone on its own row (B89).
-    const none = !records(m.key, e.key).length, moreBy = none && !e.intro ? (tabs ? 'tabs' : 'card') : '';
+    // B161: also when the list has an intro, which a phone does not show: the "⋯" is never alone above the tiles.
+    const none = !records(m.key, e.key).length, moreBy = none ? (tabs ? 'tabs' : 'card') : '';
     const tabRow = moreBy === 'tabs' ? `<div class="mf-tabrow">${tabs}${more(false)}</div>` : tabs;
-    return `<div class="mf">${banner}${tabRow}${lean ? '' : `${e.intro ? `<div class="mf-head"><p class="ws-lede">${esc(e.intro)}</p>${none ? more(false) : ''}</div>` : ''}${counts}`}
+    return `<div class="mf">${banner}${tabRow}${lean ? '' : `${e.intro ? `<p class="ws-lede" data-head-sub>${esc(e.intro)}</p>` : ''}${counts}`}
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
-      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search ${esc(low(e.plural))}"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
+      ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search ${esc(low(e.plural))}</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
-        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => show(f, r.values?.[f.key], r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}">${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
+        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
@@ -1415,7 +1463,8 @@
       if (editing) return recordPage(m, e);
       return modulePage(m, e);
     }
-    if (open && byId(open) && editing !== open && !busy) editing = open;
+    if (sheetAddr && open !== sheetAddr) { if (editing === sheetAddr && !busy) { editing = null; editFor = null; story = null; } sheetAddr = null; sheetPushed = false; keepScroll = true; }
+    if (open && byId(open) && editing !== open && !busy) { editing = open; sheetAddr = open; }
     return modulePage(m, e);
   }
   const title = () => { const p = query(), m = modOf(p.get('m')) || modOf(p.get('d')); return m ? m.name : p.get('ask') ? `Ask for ${(p.get('l') || 'a feature').slice(0, 40)}` : 'Made for you'; };
@@ -1507,7 +1556,9 @@
       const id = e.currentTarget.dataset.mfEdit, en = entityOfRec(byId(id));
       err = '';
       if (openAs(en) === 'page') return toRecord(id);
-      editing = id; A.draw(); (main.querySelector('.mf-sheet') || main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea'))?.focus({ preventScroll: true }); // reading a record: no keyboard until a field is tapped
+      editing = id; sheetAddr = id; sheetPushed = true;
+      { const p = query(); p.set('r', id); history.pushState(history.state, '', `${location.hash.split('?')[0]}?${p}`); }
+      A.draw(); (main.querySelector('.mf-sheet') || main.querySelector('#mf-form input:not([type=hidden]), #mf-form select, #mf-form textarea'))?.focus({ preventScroll: true }); // reading a record: no keyboard until a field is tapped
     });
     // Page buttons under a list, and the ⋮ menu on a photo tile: open, ask Rodo, delete (after a yes).
     on('[data-mf-page]', ev => {
@@ -1544,7 +1595,7 @@
       // Leaving the list closes its record panel, so it is not still open over the chat bar on the way back.
       const listNow = () => { const q_ = query(), k = q_.get('m') || ''; return `${location.hash.split('?')[0]}|${k}|${k ? q_.get('e') || modOf(k)?.spec?.entities?.[0]?.key || '' : q_.get('d') || ''}`; };
       let lastList = listNow();
-      addEventListener('hashchange', () => { if (holdNav()) return; const now = listNow(); if (now !== lastList && editing && !busy) { editing = null; editFor = null; story = null; } lastList = now; });
+      addEventListener('hashchange', () => { if (holdNav()) return; const now = listNow(); if (now !== lastList) { sheetAddr = null; sheetPushed = false; if (editing && !busy) { editing = null; editFor = null; story = null; } } lastList = now; });
       // B101: a link out of a form with typed work asks first; closing or reloading the tab gets the browser's question.
       document.addEventListener('click', ev => {
         if (!unsaved() || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -1556,7 +1607,6 @@
         ev.preventDefault(); ev.stopPropagation();
       }, true);
       addEventListener('beforeunload', ev => { if (unsaved()) { ev.preventDefault(); ev.returnValue = ''; } });
-      let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.mf-plist, .mf-rows')) A?.draw(); }, 250); });
       // A photo the server was too busy to send (many asked for at once) is asked for again, twice at most.
       document.addEventListener('error', ev => {
         const img = ev.target;
@@ -1566,12 +1616,6 @@
         img.dataset.tries = n + 1;
         setTimeout(() => { img.src = `${img.src.split('?')[0]}?try=${n + 1}`; }, 700 * (n + 1));
       }, true);
-    }
-    requestAnimationFrame(() => fitPage(main));
-    // B50: the page buttons stay in view just above the Ask Rodo bar (and the tab bar on a phone) while the list scrolls.
-    if (main.querySelector('.mf-pager')) {
-      const tops = [...document.querySelectorAll('.ws-chatbar, .ws-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top);
-      main.style.setProperty('--mf-bar-room', `${Math.round(Math.max(0, innerHeight - Math.min(innerHeight, ...tops)))}px`);
     }
     on('[data-mf-share]', ev => {
       const id = ev.currentTarget.dataset.mfShare, f = main.querySelector('#mf-form');
@@ -1658,11 +1702,12 @@
         if (body.rows.length >= 100) return A.toast('One record holds up to 100 rows.');
         const row = body.rows[body.rows.length - 1].cloneNode(true), i = body.rows.length;
         row.querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.placeholder) x.placeholder = ''; if (x.dataset.row) x.dataset.row = i; });
+        row.querySelectorAll('.mf-date').forEach(d => d.setAttribute('data-empty', ''));
         row.querySelector('[data-mf-line-del]').dataset.mfLineDel = i;
         body.appendChild(row);
         row.querySelector('select, input:not([readonly])')?.focus();
       } else if (body.rows.length > 1) del.closest('tr').remove();
-      else del.closest('tr').querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.placeholder) x.placeholder = ''; });
+      else { del.closest('tr').querySelectorAll('input, select').forEach(x => { x.value = ''; if (x.placeholder) x.placeholder = ''; }); del.closest('tr').querySelectorAll('.mf-date').forEach(d => d.setAttribute('data-empty', '')); }
       if (del) formEl.dispatchEvent(new Event('input', { bubbles: true }));
     });
     // A document goes up as it is (any kind, up to 3 MB); the field keeps its id and name.
@@ -2098,5 +2143,5 @@
     }
     return out;
   }
-  window.BLMade = { page, after, launcher, title, find, holdNav, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, find, holdNav, keepScroll: () => { const k = keepScroll; keepScroll = false; return k; }, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

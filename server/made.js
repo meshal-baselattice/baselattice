@@ -365,8 +365,10 @@ function cleanRollup(raw, field, self, resolve, entityAt) {
 export function withRollups(records, specs, profile = null, now = new Date()) {
   const ups = specs.flatMap(m => (m.entities || []).flatMap(e => e.fields.filter(f => f.rollup).map(f => ({ m, e, f }))));
   // SPEC 7a: a formula that uses a book's figure (Stock value = on hand × cost) is worked out again here, after the
-  // book (withBooks), since nothing of a book is stored.
-  const booked = new Map(specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.book) && e.fields.some(f => f.formula)).map(e => [`${m.key}.${e.key}`, e])));
+  // book (withBooks), since nothing of a book is stored. B135 (QC 25 Dec): so is every other formula, so a record
+  // saved before its module had the formula (or changed it) reads as its form works it out: "Credit left" was "—" in
+  // the record and AED 0.00 in Edit.
+  const booked = new Map(specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.formula)).map(e => [`${m.key}.${e.key}`, e])));
   if (!ups.length && !booked.size) return records;
   let tz = profile?.watchTimeZone || 'UTC';
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
@@ -650,7 +652,29 @@ export function designSpec(raw, others = []) {
    Neither: the workspace currency, as before. Documents that write "{{currency}} {{fee}}" drop the extra
    {{currency}}, since the amount now carries its code. Pure and idempotent: run on new designs and on every view. */
 const CODE = /^[A-Z]{3}$/;
+/* B137 (QC 25 Dec 2026): no two fields in a list share a name. When the keys say the difference (a currency code at
+   the end, "wholesale_price_qar"), the names say it too ("Wholesale price (QAR)"); otherwise a later one is numbered
+   ("Amount 2"). Pure and idempotent like the currency below, so lists made before this read clearly too. */
+const CURRENCIES = new Set(['AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'USD', 'EUR', 'GBP', 'INR', 'PKR', 'EGP', 'JOD', 'CNY', 'JPY', 'CHF', 'AUD', 'CAD', 'SGD', 'HKD', 'TRY', 'LKR', 'BDT', 'PHP', 'NPR', 'KES', 'NGN', 'ZAR', 'MYR', 'THB', 'IDR']);
+export function distinctLabels(fields) {
+  const groups = new Map();
+  fields.forEach((f, i) => { const k = String(f.label || '').trim().toLowerCase(); if (k) groups.set(k, [...(groups.get(k) || []), i]); });
+  if ([...groups.values()].every(g => g.length < 2)) return fields;
+  const out = fields.slice();
+  const codeOf = f => { const c = String(f.key || '').match(/(?:^|_)([a-z]{3})$/)?.[1]?.toUpperCase(); return c && CURRENCIES.has(c) ? c : f.currency_code && CURRENCIES.has(f.currency_code) ? f.currency_code : ''; };
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    let n = 1;
+    g.forEach((i, j) => {
+      const f = out[i], code = codeOf(f);
+      if (code) { if (!new RegExp(`\\b${code}\\b`).test(f.label)) out[i] = { ...f, label: `${f.label} (${code})` }; }
+      else if (j > 0) out[i] = { ...f, label: `${f.label} ${++n}` };
+    });
+  }
+  return out;
+}
 export function linkCurrency(entity) {
+  if (entity.fields.length > 1) { const named = distinctLabels(entity.fields); if (named !== entity.fields) entity = { ...entity, fields: named }; }
   const cur = entity.fields.find(f => f.type === 'select' && f.options.length > 0 && f.options.every(o => CODE.test(o)) && /currenc/i.test(`${f.key} ${f.label}`))
     || entity.fields.find(f => f.type === 'select' && f.options.length > 1 && f.options.every(o => CODE.test(o)));
   const fields = entity.fields.map(f => {
@@ -1129,6 +1153,7 @@ Building blocks:
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
+- Every field in a list has a name of its own: never two fields with the same label; the name says the difference ("Wholesale price (QAR)", "Amount in AED"). Every tile counts something different: never two tiles for the same thing ("Waiting approval" and "Needs approval").
 - One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount, worked out as amount * pick(currency, "<home currency>", 1, rate) so an amount already in the home currency needs no rate.
 - Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
 - Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words. The owner reads "cannot" and why a card_check point is not done: say it about their work, never with the names of blocks, field types or keys.
@@ -1482,9 +1507,28 @@ export function changeText(entity, what, see = () => true) {
   if (names.length) parts.push(names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : listWords(names));
   return parts.join(' · ');
 }
+/* B143: a chat line starts at a sentence near the name (else at a word) and ends at a word, never mid-word. */
+export function excerpt(text, at = 0, size = 220) {
+  let from = 0;
+  if (at > 60) {
+    const head = text.slice(0, at), dot = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    from = dot >= 0 && at - dot <= 160 ? dot + 2 : head.lastIndexOf(' ', at - 60) + 1;
+  }
+  let end = Math.min(text.length, from + size);
+  if (end < text.length) { const sp = text.lastIndexOf(' ', end); if (sp > from + 60) end = sp; }
+  return `${from ? '…' : ''}${text.slice(from, end).trim()}${end < text.length ? '…' : ''}`;
+}
 export function storyOf(record, { records = [], specs = [], messages = [], see = () => true } = {}) {
   const entityAt = (app, key) => specs.find(m => m.key === app)?.entities.find(x => x.key === key) || null;
-  const nameOf = r => { const e = entityAt(r.app, r.entity); return clip(e && r.values?.[e.title], 120) || clip(e?.name, 60) || 'Record'; };
+  // B144 (QC 25 Dec): a record is named as its page names it: a date as "24 December 2026", not 2026-12-24; and B142, an
+  // empty name falls back to its number, then its first date.
+  const shown = (f, v) => (f?.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${String(v).slice(0, 10)}T12:00:00Z`)) : ['number', 'money'].includes(f?.type) && Number.isFinite(Number(v)) ? Number(v).toLocaleString('en-GB') : String(v));
+  const filled = (r, f) => f && r.values?.[f.key] != null && r.values[f.key] !== '';
+  const nameOf = r => {
+    const e = entityAt(r.app, r.entity); if (!e) return 'Record';
+    const f = [e.fields.find(x => x.key === e.title), e.fields.find(x => x.auto && x.key !== e.title), e.fields.find(x => x.type === 'date')].find(x => filled(r, x));
+    return (f && clip(shown(f, r.values[f.key]), 120)) || clip(e.name, 60) || 'Record';
+  };
   const mine = record.id, title = nameOf(record), items = [];
   for (const r of records) {
     if (r.type !== 'made' || r.id === mine || r.deleting || r.locked || !!r.sandbox !== !!record.sandbox) continue;
@@ -1495,22 +1539,30 @@ export function storyOf(record, { records = [], specs = [], messages = [], see =
     const copyOf = !via && (r.from?.id === mine || record.from?.id === r.id);
     if (via || copyOf) items.push({ kind: 'link', at: (copyOf && record.from?.id === r.id ? record.created_at : r.created_at) || null, title: nameOf(r), list: clip(e?.name, 60) || 'Record', field: via ? clip(via.label, 40) : record.from?.id === r.id ? 'Made from' : 'Copied to', open: { app: r.app, entity: r.entity, id: r.id } });
   }
-  // A chat belongs here when Rodo used the record (its sources) or either side named it, as a whole word. A chat from
+  // A chat belongs here when either side named the record as a whole word (B143 below for Rodo's sources). A chat from
   // before the record was added is not about it, even when it names it (B95: "Number invoices TH-INV-2612-0001 and
   // start again each month" set the numbering before that invoice existed).
   const since = String(record.created_at || '');
   const named = title.length >= 3 && /\p{L}/u.test(title) && title !== 'Record' ? new RegExp(`(^|[^\\p{L}\\p{N}])${reEscape(folded(title))}($|[^\\p{L}\\p{N}])`, 'u') : null;
   let chats = 0;
+  const askOf = new Map(); let lastAsk = null;
+  for (const m of messages) { if (m.role === 'user') lastAsk = m; else if (m.role === 'assistant') askOf.set(m, lastAsk); }
+  const flat = m => String(m?.content || '').replace(/\s+/g, ' ').trim();
   for (const m of [...messages].reverse()) {
     if (chats >= STORY_CHATS) break;
     if (!['user', 'assistant'].includes(m.role)) continue;
     if (since && m.created_at && String(m.created_at) < since) continue;
-    const text = String(m.content || '').replace(/\s+/g, ' ').trim();
-    const used = (m.sources || []).some(s => s?.type === 'made' && s.id === mine);
+    const text = flat(m);
+    // B143 (QC 25 Dec): a reply where Rodo only looked the record up (its sources) for something else is not about it
+    // (an invoice showed "Karama has no sales or costs recorded", the answer to "Is Karama losing money?"). A chat
+    // belongs here when Rodo added the record in it, either side named it, or Rodo used it to answer a question that
+    // named it ("How is Noor doing?" "All paid up.").
+    const acted = (m.actions || []).some(a => a?.type === 'made' && a.state === 'done' && a.result?.id === mine);
     const hit = named?.exec(folded(text));
-    if (!used && !hit) continue;
-    const from = hit ? Math.max(0, hit.index - 60) : 0;
-    items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: `${from ? '…' : ''}${text.slice(from, from + 220).trim()}${text.length > from + 220 ? '…' : ''}` });
+    const used = m.role === 'assistant' && (Array.isArray(m.sources) ? m.sources : []).some(x => x?.id === mine);
+    const asked = used && askOf.get(m) && named?.test(folded(flat(askOf.get(m))));
+    if (!acted && !hit && !asked) continue;
+    items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: excerpt(text, hit ? hit.index : 0) });
     chats++;
   }
   for (const n of Array.isArray(record.story_notes) ? record.story_notes : []) items.push({ kind: 'note', at: n.at || null, id: n.id, text: String(n.text ?? '').slice(0, 2000), ...(n.by?.name && { who: clip(n.by.name, 60), by_id: n.by.id }) });
@@ -1910,16 +1962,18 @@ export async function runMadeDesign(pilotId, jobId) {
         const before = current.find(c => c.key === r.key);
         // B117: a list named like its module is said once ("Shipments: new field…", not "Shipments: Shipments: new field…").
         const own = lines => lines.map(l => (l.startsWith(`${r.spec.name}: `) ? l.slice(r.spec.name.length + 2) : l));
+        // B155 (QC 25 Dec): two or more changes are a short list, one change a line; at most 4, then how many more.
+        const listed = (lead, ch) => (ch.length > 1 ? `${lead}:\n${ch.slice(0, 4).map(c => `- ${c}`).join('\n')}${ch.length > 4 ? `\n- and ${ch.length - 4} more` : ''}` : `${lead}: ${ch[0]}.`);
         if (r.next?.differs) return `${r.spec.name}: version ${r.next.version} waits for you in Modules, because it is not what the card said: ${r.next.differs}.`;
-        if (r.next) { const nc = own(specChanges(r.spec, r.next.spec, fresh, r.next.moves)); return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${nc.length ? ` (${nc.slice(0, 4).join('; ')})` : ''}.`; }
+        if (r.next) { const nc = own(specChanges(r.spec, r.next.spec, fresh, r.next.moves)); return nc.length ? listed(`${r.spec.name}: the new version is ${stateWords(r.next.status)}`, nc) : `${r.spec.name}: the new version is ${stateWords(r.next.status)}.`; }
         if (!before) return `${r.spec.name} is new and ${stateWords(r.status)}.`;
         const ch = own(specChanges(before, r.spec, records, movesOf.get(r.key)));
-        return ch.length ? `${r.spec.name}: ${ch.slice(0, 4).join('; ')}.` : `${r.spec.name}: nothing needed changing.`;
+        return ch.length ? listed(r.spec.name, ch) : `${r.spec.name}: nothing needed changing.`;
       });
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
       // A new module that differs from its card is built (nothing saved is at risk), and the difference is said.
       const fresh2 = differs && after.some(r => !current.some(c => c.key === r.key)) ? `Not as the card said: ${differs}.` : '';
-      await tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, missing.length && `Not in it yet, from the card: ${missing.join('; ')}. Tell me if you want me to try another way.`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      await tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [...(said.length === 1 && !said[0].includes('\n') ? [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said[0]}`] : [after.some(r => r.next?.differs) ? '' : 'Done.', ...said]), fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, missing.length && `Not in it yet, from the card: ${missing.join('; ')}. Tell me if you want me to try another way.`, 'Open Modules to see it.'].filter(Boolean).join('\n'), link: '#made' });
       return nextInQueue(pilotId); // a change asked for while a whole design was being made in parts
     }
     if (job.onboarding) {

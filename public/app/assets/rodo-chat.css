@@ -36,10 +36,10 @@
 .ws .ws-ai-choice { min-height: 44px; max-width: min(520px, 86%); text-align: left; }
 
 /* Message box: a 48px rounded field. */
-.ws #sy-text, .ws .dl-composer input { min-height: 48px; padding: 13px 18px; border: 1px solid var(--rc-line); border-radius: 24px; background: var(--rc-field); color: var(--ink); font-size: var(--t-body); line-height: 22px; box-sizing: border-box; }
+.ws #sy-text, .ws .dl-composer input { min-height: 48px; padding: 13px 18px; border: 1px solid var(--rc-line); border-radius: 20px; background: var(--rc-field); color: var(--ink); font-size: var(--t-body); line-height: 22px; box-sizing: border-box; }
 .ws #sy-text:focus, .ws .dl-composer input:focus { border-color: var(--faint, #4a4a4a); outline: 0; }
 .ws .sy-row, .ws .dl-composer { align-items: flex-end; gap: 8px; }
-.ws .sy-row button[type=submit], .ws .dl-composer button { flex: 0 0 auto; min-height: 48px; min-width: 48px; border-radius: 24px; }
+.ws .sy-row button[type=submit], .ws .dl-composer button { flex: 0 0 auto; min-height: 48px; min-width: 48px; border-radius: 20px; }
 
 /* Pictures for Rodo: a small preview before sending, and the picture itself in the sent message while the page is open. */
 .rz-file .rz-thumb { width: 36px; height: 36px; flex: none; object-fit: cover; border-radius: 8px; }
@@ -58,10 +58,10 @@
 .rz-over { position: fixed; inset: 0; z-index: 80; }
 .rz-over-scrim { position: absolute; inset: 0; background: rgba(0,0,0,.28); }
 .rz-over-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 82vh; overflow: auto; padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--panel, #fff); color: var(--ink); box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
-@media (min-width: 900px) { .rz-over-sheet { left: auto; top: 12px; right: 12px; bottom: 12px; width: 480px; max-height: none; border-radius: 22px; } }
+@media (min-width: 900px) { .rz-over-sheet { left: auto; top: 12px; right: 12px; bottom: 12px; width: 480px; max-height: none; border-radius: 20px; } }
 .rz-over-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--ink); cursor: pointer; }
-.rz-over-h { margin: 2px 44px 16px 0; font-size: var(--t-body); font-weight: 600; }
-.rz-over-q { width: fit-content; max-width: 85%; margin: 0 0 14px auto; padding: 10px 14px; border-radius: 16px; background: var(--panel2); font-size: var(--t-body); overflow-wrap: anywhere; }
+.rz-over-h { margin: 2px 44px 16px 0; font-size: var(--t-body); font-weight: 500; }
+.rz-over-q { width: fit-content; max-width: 85%; margin: 0 0 14px auto; padding: 10px 14px; border-radius: 20px; background: var(--panel2); font-size: var(--t-body); overflow-wrap: anywhere; }
 .rz-over-a { font-size: var(--t-body); line-height: 1.55; }
 .rz-over-a p { margin: 0; }
 .rz-over-wait { display: flex; align-items: center; gap: 10px; color: var(--mute); }
