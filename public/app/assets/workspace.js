@@ -549,6 +549,9 @@
   const recordTitle = r => r.title || r.name || r.text || r.customer || r.supplier || r.party || r.category || 'Saved record';
   // The watch's task headings that do not name the task (server/rodo-watch.js); Now names it after these words.
   const GENERIC_TITLE = { 'Set a due date for this task': 'Set a due date for', 'Agree who owns this task': 'Agree who owns', 'Agree an owner and due date': 'Agree an owner and due date for' };
+  // How the watch words those tasks' detail: “<task>” needs a due date[ in <project>]. (task-details in server/rodo-watch.js,
+  // the name cut at 200 characters). test/ux-review-2026-12-26.test.js checks it against the server's own words.
+  const TASK_DETAIL = /^“([\s\S]+)” needs (?:an owner and a due date|an owner|a due date)(?: in ([\s\S]+?))?\.$/;
   const recordHref = r => r.type === 'fact' ? `#facts?fact=${encodeURIComponent(r.id)}` : r.type === 'decision' ? `#decisions?id=${encodeURIComponent(r.id)}` : `#${Object.entries(RECORD_ROUTE_TYPES).find(([, type]) => type === r.type)?.[0] || 'workspace'}?record=${encodeURIComponent(r.id)}`;
   function coverageText() {
     const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
@@ -612,10 +615,21 @@
     const toConfirm = window.BLFacts?.count?.(decisionApi()) || 0;
     const help = window.BLHelp?.state?.() || null;
     const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
+    const nameOf = a => a.record ? String(recordTitle(a.record)).trim().replace(/[.!]+$/, '') : '';
     const head = a => {
-      const name = a.record ? String(recordTitle(a.record)).trim().replace(/[.!]+$/, '') : '';
+      const name = nameOf(a);
       if (!a.title) return name && a.label ? `${a.label}: ${name}` : name || a.label || '';
       return GENERIC_TITLE[a.title] && name ? `${GENERIC_TITLE[a.title]} “${name}”` : a.title;
+    };
+    // B167: once the heading names the task, the grey line under it does not name it again: only the project is
+    // left to say, if there is one. Any other wording keeps its line.
+    const whyOf = a => {
+      const why = a.why ?? a.detail ?? '', name = nameOf(a);
+      const m = GENERIC_TITLE[a.title] && name ? TASK_DETAIL.exec(why) : null;
+      const said = m ? m[1].trim().replace(/[.!]+$/, '') : '';
+      if (!said || !name.startsWith(said)) return why;
+      const project = (m[2] || '').trim().replace(/[.!]+$/, '');
+      return project ? `In ${project}.` : '';
     };
     const btn = (label, attrs, tone = '') => `<button type="button" class="ws-btn small${tone ? ` ${tone}` : ''}" ${attrs}>${esc(label)}</button>`;
     const card = (title, sub, acts, { cls = '', attrs = '' } = {}) => `<li class="rd-tc${cls ? ` ${cls}` : ''}"${attrs}><div class="rd-tc-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${acts ? `<div class="rd-tc-a">${acts}</div>` : ''}</li>`;
@@ -627,7 +641,7 @@
         + (a.reminder?.id ? btn('Done', `data-ai="reminder-done" data-k="${esc(a.reminder.id)}"`, href ? 'ghost' : 'primary') + (a.reminder.repeat ? btn('Stop repeating', `data-ai="reminder-stop" data-k="${esc(a.reminder.id)}"`, 'ghost') : '') : '')
         + (a.proposal && a.id ? btn('Prepare next step', `data-ai="attention-prepare" data-k="${esc(a.id)}"`, 'ghost') : '')
         + (a.id ? btn('Later', `data-ai="attention-snooze" data-k="${esc(a.id)}" title="Hide it until tomorrow"`, 'ghost') : '');
-      const why = a.why ?? a.detail ?? '';
+      const why = whyOf(a);
       cards.push(card(esc(head(a)), esc(why), acts, { cls: `rd-tc-due${a.priority === 0 ? ' bad' : ''}`, attrs: a.detail && a.detail !== why ? ` title="${esc(a.detail)}"` : '' }));
     }
     // See all sits under the cards it opens.
