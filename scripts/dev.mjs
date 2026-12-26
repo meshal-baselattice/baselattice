@@ -31,6 +31,13 @@ const students = await import('../server/students.js');
 const path = await import('node:path'), fs = await import('node:fs'), express = (await import('express')).default;
 const VIDEO_DIR = process.env.STUDENT_VIDEO_DIR || decodeURIComponent(new URL('../../points/doc/core-videos', import.meta.url).pathname);
 if (fs.existsSync(VIDEO_DIR)) app.use('/students-media/core-videos', express.static(VIDEO_DIR, { dotfiles: 'ignore' }));
+// A private course's files (Under the hood), from the folder COURSE_SRC names, if it is here; live they
+// come from the students app's private bucket with one-hour links (server/students-media.js).
+const { COURSES, COURSE_SRC } = await import('../server/students-videos.js');
+for (const [track, list] of Object.entries(COURSES)) {
+  const dir = COURSE_SRC[track] && path.resolve(decodeURIComponent(new URL('..', import.meta.url).pathname), COURSE_SRC[track]);
+  if (list.some(v => v.private) && dir && fs.existsSync(dir)) { app.use(`/students-private/${track}`, express.static(dir, { dotfiles: 'ignore' })); process.env.PRIVATE_MEDIA_DEV = `${site}/students-private/`; }
+}
 
 /* ---------- sample data ---------- */
 const days = n => new Date(Date.now() + n * 864e5).toISOString();
@@ -57,6 +64,8 @@ const STUDENT_PASSWORD = 'local-student-pass';
 const sam = await students.inviteStudent(fakeReq, { email: 'sam@example.com', name: 'Sam Student', track: 'qa' });
 const samToken = new URL(sam.link).searchParams.get('invite');
 const noor = await students.inviteStudent(fakeReq, { email: 'noor@example.com', name: 'Noor', track: 'content' });
+// A learner on the private course to watch (Under the hood), set up with the same local password.
+const lee = await students.inviteStudent(fakeReq, { email: 'lee@example.com', name: 'Lee Learner', track: 'hood' });
 
 // Welcome emails due at 9:55 on a first Monday (production runs this every 5 minutes).
 setInterval(() => students.sendDueStudentMail().catch(e => console.error('student mail', e.message)), 60e3);
@@ -66,6 +75,8 @@ const server = app.listen(port, async () => {
   // The sample student's week runs from today (in their time), so every page has something to show.
   { const today = students.localDate(new Date(), students.tzOf(sam.student)); const friday = new Date(Date.parse(`${today}T12:00:00Z`) + ((5 - new Date(`${today}T12:00:00Z`).getUTCDay() + 7) % 7) * 864e5).toISOString().slice(0, 10); await students.updateStudent(sam.student.id, { join_date: today, end_date: friday }); }
   if (!setup.ok) console.error('Sample student setup failed:', await setup.text());
+  const leeSetup = await fetch(`http://localhost:${port}/api/student/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: new URL(lee.link).searchParams.get('invite'), name: 'Lee Learner', password: STUDENT_PASSWORD }) });
+  if (!leeSetup.ok) console.error('Sample course learner setup failed:', await leeSetup.text());
   // The owner checks every assumption before confirming; the sample owner says each one is right.
   const checks = Object.fromEntries(SAMPLE_PLAN.assumptions.map((_, i) => [i, 'right']));
   await fetch(`http://localhost:${port}/api/session/review`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `bl_s=${doneToken}` }, body: JSON.stringify({ version: 1, checks }) });
@@ -78,7 +89,7 @@ const server = app.listen(port, async () => {
   const lines = {
     website: [`Home page          ${site}/`, `Request page       ${site}/start`, `Pilot request      ${site}/start?offer=pilot`],
     admin: [`Admin              ${site}/admin`, `Admin password     ${ADMIN_PASSWORD}   (local only)`],
-    students: [`Students portal    ${site}/students`, `  email / password  sam@example.com / ${STUDENT_PASSWORD}   (local only)`, `Invite (not set up) ${noor.link}`, `Admin → Students   ${site}/admin#students`, `Videos             ${fs.existsSync(VIDEO_DIR) ? VIDEO_DIR : 'not found (set STUDENT_VIDEO_DIR)'}`],
+    students: [`Students portal    ${site}/students`, `  email / password  sam@example.com / ${STUDENT_PASSWORD}   (local only)`, `  course to watch   lee@example.com / ${STUDENT_PASSWORD}   (Under the hood${process.env.PRIVATE_MEDIA_DEV ? ', videos from ../baselattice-videos' : ', no video files here'})`, `Invite (not set up) ${noor.link}`, `Admin → Students   ${site}/admin#students`, `Videos             ${fs.existsSync(VIDEO_DIR) ? VIDEO_DIR : 'not found (set STUDENT_VIDEO_DIR)'}`],
     pilot: [`New interview      ${site}/start?code=${fresh.code}`, `Mid interview      ${site}/resume/${midToken}`, `Pilot sign-in      ${login.login?.url || '(could not create)'}`, `  email / password  ${login.login?.email} / ${PILOT_PASSWORD}   (local only)`, `First-time link    admin → Pilots → Get a sign-in link`],
   };
   const order = [module, ...Object.keys(lines).filter(k => k !== module)];

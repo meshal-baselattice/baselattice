@@ -46,7 +46,28 @@
   const quiet = p => p.catch(() => {});
   /* A course learner (only an email, no internship): a video is done when its test is passed. */
   const course = () => D?.mode === 'course';
-  const vDone = v => course() ? !!v.quiz?.passed_at : !!(v.progress?.done_at && v.check?.done_at);
+  /* A course that is only watched (Under the hood, 25 Dec 2026): every video open, no tests, private links. */
+  const watch = () => course() && !!D?.course?.watch;
+  const vDone = v => course() ? (watch() ? !!v.progress?.done_at : !!v.quiz?.passed_at) : !!(v.progress?.done_at && v.check?.done_at);
+  // A video's number as the learner sees it: its label (n, 25 Dec 2026: 2A, 2B and 2C) or its place.
+  const vn = v => v?.n || String(D.videos.indexOf(v) + 1);
+  /* The free course: what opens a locked video, as the server works it out (videoLocked, lockedWhy). A
+     video can say what opens it (needs: tests passed, videos watched); otherwise the test before it. */
+  const vById = id => D.videos.find(x => x.id === id), vPassed = id => !!vById(id)?.quiz?.passed_at;
+  function lockNeed(v, i) {
+    const see = (v.needs?.watched || []).filter(id => !vById(id)?.progress?.done_at && !vPassed(id));
+    if (see.length) return `watch video ${see.map(id => vn(vById(id))).join(' and ')}`;
+    const pass = v.needs ? (v.needs.passed || []).filter(id => !vPassed(id)) : i > 0 ? [D.videos[i - 1].id] : [], more = pass.length > 1 ? 's' : '';
+    return pass.length ? `pass the test${more} on video${more} ${pass.map(id => vn(vById(id))).join(' and ')}` : 'wait a moment and reload';
+  }
+  // After a test is passed or a video watched: open what that opens.
+  function unlockCourse() {
+    D.videos.forEach((v, k) => {
+      if (!v.locked) return;
+      const open = vPassed(v.id) || (v.needs ? (v.needs.passed || []).every(vPassed) && (v.needs.watched || []).every(id => vById(id)?.progress?.done_at || vPassed(id)) : k > 0 && vPassed(D.videos[k - 1].id));
+      if (open) v.locked = false;
+    });
+  }
 
   /* ---------- time ---------- */
   const fmtTime = iso => iso ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '—';
@@ -211,7 +232,7 @@
     workday: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => course() ? [['onboarding', 'Course'], ...(D.workday?.open ? [['workday', 'Today at work']] : []), ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => watch() ? [['onboarding', 'Course'], ['profile', 'Profile']] : course() ? [['onboarding', 'Course'], ...(D.workday?.open ? [['workday', 'Today at work']] : []), ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : course() ? 'onboarding' : 'today'; };
 
   function nav() {
@@ -233,7 +254,7 @@
     MOUNT[p]?.();
     document.title = `${PAGES().find(x => x[0] === p)[1]} | BaseLattice students`;
   }
-  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; await sendZone(); planFirst(); render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews()) wrapUp(); setTimeout(pulse, 1500); }
+  async function reload() { D = await api('/api/student/me'); TZ = D.time_zone; await sendZone(); planFirst(); render(); viewBar(); if (!D.viewing && !askTerms() && !teamNews() && !courseNews()) wrapUp(); setTimeout(pulse, 1500); }
   /* The team's plan waits for the learner: the portal opens on Today at work, where Rodo goes through it
      with them (once a visit; Today at work, students-coach.js). Whenever it would open on the Course page:
      also with #onboarding in the address, as an old tab has it when it reloads (25 Dec 2026: the plan
@@ -295,6 +316,25 @@
     quiet(api('/api/student/team-seen', { items: items.map(x => ({ kind: x.kind, id: x.e.id })) }));
     $('news-close').addEventListener('click', closeDialog);
     $('news-go').addEventListener('click', () => { closeDialog(); location.hash = items[0].page; });
+    return true;
+  }
+
+  /* New videos to watch first (25 Dec 2026: 2A, 2B and 2C, on cross-selling, after video 2): once a visit,
+     while the first of them is open and none of them is started yet, a pop-up says so. */
+  function courseNews() {
+    if (!course() || D.viewing || !$('overlay').hidden || page() !== 'onboarding') return false;
+    const news = D.videos.filter(v => v.first), go = news.find(v => !v.locked && !vDone(v));
+    if (!go || news.some(v => (v.progress?.seconds || 0) > 5 || v.progress?.done_at || v.quiz?.tries)) return false;
+    try { if (sessionStorage.getItem('bl-course-news')) return false; sessionStorage.setItem('bl-course-news', '1'); } catch { /* private mode: show it */ }
+    const list = news.map(v => `<li><b>${esc(vn(v))}</b> · ${esc(v.title.replace(/^\d+[A-Z]?\.\s*/, ''))}<span class="sub"> · ${Math.ceil(v.seconds / 60)} min</span></li>`).join('');
+    $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow">New videos</p><h2 id="dialog-title">${news.length} new videos on cross-selling</h2></div></div>
+      <p class="sub">Cross-selling and upselling, finding what sells together, and doing it in Shopify, Meta and GA4, with real products. Please watch these ${news.length} first, before you go on to the next videos.</p>
+      <ol class="course-notes">${list}</ol>
+      <p class="sub" style="margin-top:14px">Each one has a test, like the others: 5 questions and 1 written answer, ${D.course.pass} of ${D.course.total} passes. Video 3 opens when you have passed these tests and the test on video 2.</p>
+      <div class="wrap-acts"><button class="btn wine" type="button" id="cnews-go">Start video ${esc(vn(go))}</button><button class="btn ghost" type="button" id="cnews-later">Later</button></div>`;
+    $('overlay').hidden = false; $('dialog').focus();
+    $('cnews-later').addEventListener('click', closeDialog);
+    $('cnews-go').addEventListener('click', () => { closeDialog(); openVideo(go.id, 'play'); });
     return true;
   }
 
@@ -374,7 +414,7 @@
   addEventListener('hashchange', () => setTimeout(report, 300));
   // While a video plays, tell the team every 20 seconds where it is.
   setInterval(() => { const lv = liveVideo(); if (lv?.playing && !document.hidden) report(); }, 20e3);
-  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; workOpen = null; workForm = null; wdShown = null; if (!$('overlay').hidden) closeDialog(); else render(); scrollTo(0, 0); } });
+  addEventListener('hashchange', () => { if (D) { readingOpen = null; askChat = null; workOpen = null; workForm = null; wdShown = null; if (!$('overlay').hidden) closeDialog(); else { render(); if (!D.viewing) courseNews(); } scrollTo(0, 0); } });
   // Keep the clock, lunch timer and end-of-day countdown fresh without reloading data.
   setInterval(() => { if (D && page() === 'today' && !document.querySelector('.chat-form textarea:focus, .summary textarea:focus, .summary input:focus') && $('overlay').hidden) render(); }, 60e3);
 
@@ -573,7 +613,7 @@
         }).join('')}</div>`;
     },
     onboarding() {
-      if (course()) return courseHome();
+      if (course()) return watch() ? watchHome() : courseHome();
       // Netflix-style: the video to watch now as a banner, then every video in a row.
       const isDone = v => v.progress?.done_at && v.check?.done_at;
       const done = D.videos.filter(isDone).length, total = D.videos.length;
@@ -763,7 +803,9 @@
   function courseHome() {
     const C = D.course, total = D.videos.length, done = D.videos.filter(vDone).length, first = firstName(D.student.name);
     const chatFirst = !!D.interview?.required && D.interview.status !== 'done';
-    const cur = D.videos.find(v => !v.locked && !vDone(v)), i = cur ? D.videos.indexOf(cur) : -1;
+    // Videos marked first (2A, 2B, 2C) come before an earlier test that is still to pass.
+    const open = v => !v.locked && !vDone(v), cur = D.videos.find(v => v.first && open(v)) || D.videos.find(open), i = cur ? D.videos.indexOf(cur) : -1;
+    const mains = D.videos.filter(v => /^\d+$/.test(vn(v))).length, no = cur ? vn(cur) : '';
     const due = !!cur?.progress?.done_at, last = cur?.quiz?.last || null, waiting = last?.status === 'pending';
     const started = cur && !due && (cur.progress?.seconds || 0) > 5;
     const left = cur ? Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60)) : 0;
@@ -777,7 +819,7 @@
         <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${esc(cap)}: ${esc(cur.title)}">${due ? TEST_ICON : PLAY_ICON}</button>
         <span class="hero-cap">${esc(cap)}</span>
         <div class="hero-in">
-          <p class="hero-k">${due ? 'Your test' : started ? 'Continue watching' : i === 0 ? 'Start here' : 'Up next'} · Video ${i + 1} of ${total} · ${esc(cur.short || '')}</p>
+          <p class="hero-k">${due ? 'Your test' : started ? 'Continue watching' : i === 0 ? 'Start here' : 'Up next'} · Video ${esc(no)}${/^\d+$/.test(no) ? ` of ${mains}` : ''} · ${esc(cur.short || '')}</p>
           <h2 class="hero-t">${esc(cur.title)}</h2>
           <p class="hero-s">${esc(sub)}</p>
           ${due ? `<button class="linkbtn hero-again" type="button" data-open="${esc(cur.id)}" data-mode="play">Watch it again</button>` : ''}
@@ -810,6 +852,38 @@
           <p class="sub" style="margin:12px 0 0">${C.done ? 'You passed every test. <a href="#profile">Your certificate</a> is on your Profile.' : `Pass all ${total} tests and your course certificate appears on your Profile, with a number anyone can check.`}</p>
           ${workLine()}
           ${(D.readings || []).length ? '<p class="sub" style="margin:10px 0 0"><a href="#reading">Reading</a>: a cheat sheet of every term, and example reports with how a business uses them.</p>' : ''}</section>
+      </div>`;
+  }
+  /* A course that is only watched: the video to watch now, then every video, all open, in any order. */
+  function watchHome() {
+    const C = D.course, total = D.videos.length, done = D.videos.filter(vDone).length;
+    const cur = D.videos.find(v => !vDone(v) && (v.progress?.seconds || 0) > 5) || D.videos.find(v => !vDone(v)) || D.videos[0], i = D.videos.indexOf(cur);
+    const started = !vDone(cur) && (cur.progress?.seconds || 0) > 5, left = Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60));
+    const cap = started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`;
+    const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
+    const status = v => vDone(v) ? '✓ Watched' : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
+    return `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="play">${art}
+        <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="play" aria-label="${esc(cap)}: ${esc(cur.title)}">${PLAY_ICON}</button>
+        <span class="hero-cap">${esc(cap)}</span>
+        <div class="hero-in">
+          <p class="hero-k">${started ? 'Continue watching' : done === total ? 'Watch again' : i === 0 ? 'Start here' : 'Up next'} · Video ${i + 1} of ${total} · ${esc(cur.short || '')}</p>
+          <h2 class="hero-t">${esc(cur.title)}</h2>
+          <p class="hero-s">${esc(cur.summary)}</p>
+        </div>
+        ${started ? `<div class="hero-bar"><i style="width:${Math.round(cur.progress.seconds / cur.seconds * 100)}%"></i></div>` : ''}
+      </section>
+      <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} watched · in any order</span></div>
+      <div class="rail-wrap">
+        <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
+          ${thumb(v)}<span class="vt-t">${esc(v.title)}</span><span class="vt-s${vDone(v) ? ' ok' : ''}">${esc(status(v))}</span></button>`).join('')}</div>
+        <button class="rail-btn next" type="button" aria-label="More videos"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="cols course-info">
+        <section class="card"><div class="card-h"><h2>How it works</h2></div><ol class="course-notes">${(C.notes || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol></section>
+        <section class="card"><div class="card-h"><h2>Your progress</h2><span class="sub">${done} of ${total} watched</span></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Videos watched"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>
+          <p class="sub" style="margin:12px 0 0">A video counts as watched when you reach its end.</p></section>
       </div>`;
   }
   /* ---------- Today at work (25 Dec 2026) ----------
@@ -952,15 +1026,15 @@
     const s = D.student, C = D.course, cert = (D.documents || []).find(d => d.kind === 'course');
     return `${header('Profile', esc(s.email))}
       <div class="cols"><section class="card"><div class="card-h"><h2>You</h2></div>
-        <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required><span class="hint">Your certificate shows this name. Write it as you want it printed.</span></div>
+        <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required><span class="hint">${watch() ? 'The name the BaseLattice team sees.' : 'Your certificate shows this name. Write it as you want it printed.'}</span></div>
         <button class="btn sm" type="submit">Save name</button></form></section>
-        <section class="card"><div class="card-h"><h2>Your course</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">Free · ${C.videos} videos · ${C.passed} of ${C.videos} tests passed</p>
-        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. They also see your chat with Rodo, your test answers, your assignments and their marks. Nothing else: no screen recording, and nothing you type until you send it.</p>
+        <section class="card"><div class="card-h"><h2>Your course</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${watch() ? `Private · ${C.videos} videos · ${C.watched || 0} of ${C.videos} watched` : `Free · ${C.videos} videos · ${C.passed} of ${C.videos} tests passed`}</p>
+        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. ${watch() ? 'They also see which videos you watched. Nothing else: no screen recording.' : 'They also see your chat with Rodo, your test answers, your assignments and their marks. Nothing else: no screen recording, and nothing you type until you send it.'}</p>
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
-      <section class="card" style="margin-top:18px"><div class="card-h"><h2>Your certificate</h2></div>
+      ${watch() ? '' : `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your certificate</h2></div>
         ${cert ? `<p class="sub">You passed every test. Open, print or save it as a PDF.</p><div class="doc-links"><a class="btn wine" href="${esc(cert.link)}" target="_blank" rel="noopener">${esc(cert.label)}</a></div>`
           : `<p class="sub">Pass all ${C.videos} tests and your course certificate appears here, with a number anyone can check. ${C.passed} of ${C.videos} passed so far.</p>
-            <div class="meter"><i style="width:${C.videos ? Math.round(C.passed / C.videos * 100) : 0}%"></i></div>`}</section>`;
+            <div class="meter"><i style="width:${C.videos ? Math.round(C.passed / C.videos * 100) : 0}%"></i></div>`}</section>`}`;
   }
 
   /* One assignment, open: the brief, the practice numbers, what to hand in, then Rodo's marks on the
@@ -1196,9 +1270,9 @@
 
   // A video's card picture: the BaseLattice logo, its number and what it is about (no frame from the video).
   function thumb(v, small, lock = v.locked) {
-    const i = D.videos.indexOf(v), pct = v.progress?.done_at ? 100 : Math.round(((v.progress?.seconds || 0) / v.seconds) * 100);
+    const pct = v.progress?.done_at ? 100 : Math.round(((v.progress?.seconds || 0) / v.seconds) * 100);
     return `<span class="vth${small ? ' sm' : ''}"><img class="vth-logo" src="/students/assets/bl-wordmark.webp" alt="">
-      <span class="vth-n">${String(i + 1).padStart(2, '0')}</span><span class="vth-k">${esc(v.short || '')}</span>
+      <span class="vth-n">${esc(vn(v).padStart(2, '0'))}</span><span class="vth-k">${esc(v.short || '')}</span>
       ${small ? '' : `<span class="vth-d">${clock(v.seconds)}</span>`}${lock ? '<span class="vth-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>' : ''}
       ${vDone(v) ? '<span class="vth-ok">✓</span>' : ''}${pct && !small ? `<span class="vth-bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
   }
@@ -1232,15 +1306,17 @@
        tab was left, skips stopped, and one "Still with us?" at a random point. */
     let furthest = 0, watchedAdd = 0, awayAdd = 0, skipsAdd = 0, lastT = null, lastSaveAt = 0, askAt = null, askedFlag = false, askedAt = 0, answeredMs = null;
     const isDone = () => !!v?.progress?.done_at;
-    const nextOf = cur => D.videos[D.videos.indexOf(cur) + 1] || null;
-    const checked = x => !!x && (course() ? !!x.quiz?.passed_at : !!x.check?.done_at);
+    // The course: the next video if it is open, else the first open video still to pass (2C passed
+    // while video 2's test is still to pass: video 2).
+    const nextOf = cur => { const n = D.videos[D.videos.indexOf(cur) + 1] || null; return !course() || !n || !n.locked ? n : D.videos.find(x => x !== cur && !x.locked && !vDone(x)) || null; };
+    const checked = x => !!x && (course() ? watch() || !!x.quiz?.passed_at : !!x.check?.done_at);
 
     const save = (force = false) => {
       if (!v || (!force && Date.now() - lastSaveAt < 10e3)) return Promise.resolve();
       lastSaveAt = Date.now();
       const cur = v, body = { seconds: Math.floor(el.currentTime || 0), furthest: Math.floor(furthest), watched: Math.round(watchedAdd), away: awayAdd, skips: skipsAdd, ...(askedFlag && { asked: true }), ...(answeredMs != null && { answered_ms: answeredMs }) };
       watchedAdd = 0; awayAdd = 0; skipsAdd = 0;
-      return quiet(api(`/api/student/videos/${encodeURIComponent(cur.id)}`, body).then(r => { cur.progress = r.progress; }));
+      return quiet(api(`/api/student/videos/${encodeURIComponent(cur.id)}`, body).then(r => { cur.progress = r.progress; if (course() && r.progress?.done_at) unlockCourse(); }));
     };
     const askStill = () => {
       el.pause(); askedFlag = true; askedAt = Date.now();
@@ -1279,7 +1355,7 @@
       }
       left = UP_NEXT;
       card.innerHTML = `<span class="un-thumb">${thumb(n, true)}</span>
-        <div class="un-b"><span class="un-k">Up next · ${D.videos.indexOf(n) + 1} of ${D.videos.length}</span><b>${esc(n.title)}</b>
+        <div class="un-b"><span class="un-k">Up next · ${course() ? `video ${esc(vn(n))}` : `${D.videos.indexOf(n) + 1} of ${D.videos.length}`}</span><b>${esc(n.title)}</b>
           <div class="un-acts"><button class="btn sm un-play" type="button" id="un-play"><i id="un-fill"></i><span>▶ Play next in <b id="un-n">${left}</b></span></button><button class="btn sm un-ghost" type="button" id="un-x">Cancel</button></div></div>`;
       card.hidden = false;
       requestAnimationFrame(() => { const f = $('un-fill'); if (f) f.style.width = `${100 / UP_NEXT}%`; });
@@ -1425,7 +1501,7 @@
       const res = !form && last ? quizResult(last, q) : null;
       const limit = !passed && !waiting && q.tries_left <= 0 ? `<p class="note">You have taken this test ${q.tries_per_day} times today. Watch the video again, read the explanations, and try again tomorrow.</p>` : '';
       const old = q.attempts.length > (form ? 0 : 1) ? `<details class="quiz-old"><summary>Earlier tries (${q.attempts.length - (form ? 0 : 1)})</summary><ul>${q.attempts.slice(0, form ? undefined : -1).reverse().map(a => `<li>Try ${a.n} · ${esc(fmtDate(a.at.slice(0, 10)))} · ${a.total ?? '…'} of ${q.total}${a.passed ? ' · passed' : ''}</li>`).join('')}</ul></details>` : '';
-      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="" width="48" height="48"><div><b>The test · video ${D.videos.indexOf(cur) + 1}</b><span class="sub">${q.questions.length} questions and 1 written answer · ${q.pass} of ${q.total} passes</span></div>${passed ? '<span class="chip ok">✓ Passed</span>' : ''}</div>
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="" width="48" height="48"><div><b>The test · video ${esc(vn(cur))}</b><span class="sub">${q.questions.length} questions and 1 written answer · ${q.pass} of ${q.total} passes</span></div>${passed ? '<span class="chip ok">✓ Passed</span>' : ''}</div>
         <div class="quiz" id="quiz">${form ? (last ? `<p class="sub">Try ${q.attempts.length + 1}. Your last try: ${last.total ?? '…'} of ${q.total}.</p>` : '') : res ? res.head : ''}${limit}
           ${acts.length ? `<div class="quiz-acts">${acts.join('')}</div>` : ''}${res ? res.body : ''}${form ? quizFormHtml(q) : ''}${old}</div>`;
       $('qz-next')?.addEventListener('click', () => go(n, false));
@@ -1509,18 +1585,19 @@
       });
     }
     function afterQuiz(cur, r) {
-      const q = r.quiz, a = q.attempts.at(-1), wasDone = D.course.done, n = nextOf(cur);
+      const q = r.quiz, a = q.attempts.at(-1), wasDone = D.course.done;
       quizzes[cur.id] = q;
       cur.quiz = { passed_at: q.passed_at, best: q.best, tries: q.attempts.length, tries_today: q.tries_per_day - q.tries_left, last: a ? { total: a.total, passed: a.passed, status: a.written.status } : null };
       if (r.course) { Object.assign(D.course, { passed: r.course.passed, done: r.course.done }); D.documents = r.course.documents; }
-      if (q.passed_at && n) n.locked = false;
+      if (q.passed_at) unlockCourse();
+      const k = D.videos.indexOf(cur), after = D.videos[k + 1], n = nextOf(cur);
       // A passed test opens the assignments that follow its video.
       const opened = q.passed_at ? (D.work || []).filter(w => w.after.id === cur.id && w.locked) : [];
       opened.forEach(w => { w.locked = false; });
       if (cur === v) { paintQuiz(); nextLabel(); $('vcheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       const first = firstName(D.student.name), more = opened.length ? ` New ${opened.length === 1 ? 'assignment' : 'assignments'} on the Assignments page: ${opened.map(w => `“${w.title}”`).join(' and ')}.` : '';
       if (D.course.done && !wasDone) toast(`You passed every test${first ? `, ${first}` : ''}! Your course certificate is on your Profile.${more}`);
-      else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${n ? ' The next video is open.' : ''}${more}`);
+      else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${after?.locked ? ` To open video ${vn(after)}, ${lockNeed(after, k + 1)}.` : n ? ' The next video is open.' : ''}${more}`);
       else if (a?.written.status === 'pending') toast('Rodo could not mark your written answer yet. Press “Mark it again”.');
       else if (a) toast(`${a.total} of ${q.total}. You need ${q.pass}. Read the explanations, then try again.`);
     }
@@ -1544,9 +1621,9 @@
       const src = D.media + v.id, i = D.videos.indexOf(v), n = nextOf(v);
       furthest = v.progress?.furthest ?? v.progress?.seconds ?? 0; watchedAdd = 0; awayAdd = 0; skipsAdd = 0; lastT = null; lastSaveAt = Date.now();
       askedFlag = !!v.progress?.asked; answeredMs = null;
-      askAt = !isDone() && !askedFlag && v.seconds > 60 ? Math.max(furthest + 20, v.seconds * (0.35 + Math.random() * 0.4)) : null;
+      askAt = !watch() && !isDone() && !askedFlag && v.seconds > 60 ? Math.max(furthest + 20, v.seconds * (0.35 + Math.random() * 0.4)) : null;
       const resume = Math.min(v.progress?.seconds || 0, furthest);
-      $('v-eyebrow').textContent = `${course() ? 'Course' : v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length} · ${Math.ceil(v.seconds / 60)} min`;
+      $('v-eyebrow').textContent = `${course() ? `Course · video ${vn(v)}` : `${v.track ? 'Your area' : 'Onboarding'} · ${i + 1} of ${D.videos.length}`} · ${Math.ceil(v.seconds / 60)} min`;
       $('dialog-title').textContent = v.title;
       $('v-summary').textContent = v.summary;
       $('v-chapters').innerHTML = (v.chapters || []).map(c => `<li><button type="button" data-at="${c.start}">${clock(c.start)} ${esc(c.title)}</button></li>`).join('');
@@ -1556,7 +1633,10 @@
       drawCheck();
       el.querySelectorAll('track').forEach(t => t.remove());
       el.removeAttribute('poster');
-      el.src = `${src}/${v.id}.mp4`;
+      // A private video plays from its one-hour link (a new one comes with the page when it runs out).
+      if (v.private && !v.src) el.removeAttribute('src'); // not on this computer (no private bucket here)
+      else el.src = v.src || `${src}/${v.id}.mp4`;
+      if (v.poster) el.poster = v.poster;
       // The course's captions are in the picture already (burned in): no second set on top.
       if (v.captions !== 'burned') el.appendChild(Object.assign(document.createElement('track'), { kind: 'captions', src: `${src}/captions.vtt`, srclang: 'en', label: 'English', default: true }));
       el.addEventListener('loadedmetadata', () => {
@@ -1568,7 +1648,20 @@
       if (!isBig()) $('dialog').scrollTop = 0;
     }
 
-    el.addEventListener('error', () => { $('vid-msg').textContent = 'The video could not load. Tell the BaseLattice team.'; }, true);
+    el.addEventListener('error', () => {
+      // A private video's link works for an hour: get new links once, and carry on where it was.
+      if (v?.src && !(Date.now() - (v.relinkAt || 0) < 300e3)) {
+        const cur = v, at = el.currentTime || cur.progress?.seconds || 0;
+        cur.relinkAt = Date.now();
+        return quiet(api('/api/student/me').then(r => {
+          const fresh = (r.videos || []).find(x => x.id === cur.id);
+          if (!fresh?.src || v !== cur) throw new Error('no link');
+          Object.assign(cur, { src: fresh.src, poster: fresh.poster });
+          el.src = fresh.src; el.addEventListener('loadedmetadata', () => { el.currentTime = at; }, { once: true }); el.load(); el.play().catch(() => {});
+        }).catch(() => { $('vid-msg').textContent = 'The video could not load. Tell the BaseLattice team.'; }));
+      }
+      $('vid-msg').textContent = v?.private && !v.src ? 'This video is private and is not on this computer.' : 'The video could not load. Tell the BaseLattice team.';
+    }, true);
     el.addEventListener('timeupdate', () => {
       const t = el.currentTime;
       if (lastT != null && !el.paused && !el.seeking && !document.hidden) {
@@ -1587,7 +1680,7 @@
     // No skipping ahead until the video is watched; going back is always fine.
     el.addEventListener('seeking', () => {
       lastT = null;
-      if (!isDone() && el.currentTime > furthest + 2) { el.currentTime = furthest; skipsAdd++; const m = $('vid-msg'); m.textContent = 'You can skip ahead once you have watched this video. Going back is fine.'; clearTimeout(m.t); m.t = setTimeout(() => { if (m.textContent.startsWith('You can skip ahead')) m.textContent = ''; }, 6000); }
+      if (!watch() && !isDone() && el.currentTime > furthest + 2) { el.currentTime = furthest; skipsAdd++; const m = $('vid-msg'); m.textContent = 'You can skip ahead once you have watched this video. Going back is fine.'; clearTimeout(m.t); m.t = setTimeout(() => { if (m.textContent.startsWith('You can skip ahead')) m.textContent = ''; }, 6000); }
     });
     el.addEventListener('seeked', () => { lastT = el.currentTime; });
     el.addEventListener('ratechange', () => { if (el.playbackRate > 2) el.playbackRate = 2; });
@@ -1724,7 +1817,7 @@
     onboarding() {
       document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => {
         const i = Number(b.dataset.i), v = D.videos[i];
-        if (v.locked) return toast(course() ? (i === 0 ? 'First, the chat with Rodo above. Video 1 opens after it.' : `First pass the test on video ${i}.`) : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
+        if (v.locked) return toast(course() ? (i === 0 ? 'First, the chat with Rodo above. Video 1 opens after it.' : `First ${lockNeed(v, i)}.`) : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
         openVideo(b.dataset.video, 'play');
       }));
       document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openVideo(b.dataset.open, b.dataset.mode); }));

@@ -25,8 +25,8 @@
 import * as store from './store.js';
 import { ConditionFailed } from './kv.js';
 import { assistantCall } from './ai.js';
-import { AI_PER_DAY, ISSUER, PAY_COUNTRIES, DEFAULT_STUDENT_TZ } from './students-plan.js';
-import { videosFor } from './students-videos.js';
+import { AI_PER_DAY, ISSUER, PAY_COUNTRIES, DEFAULT_STUDENT_TZ, TRACKS } from './students-plan.js';
+import { videosFor, videoNo } from './students-videos.js';
 import { interviewPending } from './students-interview.js';
 import { getPlan, changePlan, applyChanges, byPlace, planView, planForAdmin, planLines, planRules, madeByTeam, reviewing, reviewOpener, reviewNext, reviewLines,
   coachIntro, coachContext, coachMethod, people, savePlanByTeam as savePlanByTeamIn, PLACES, PLAN, REVIEW_STEPS } from './students-coach.js';
@@ -83,7 +83,8 @@ export const monthFrom = (s, tz) => validDate(s.month_from) ? s.month_from : dat
 export const dayOf = (s, date, tz) => Math.max(1, daysBetween(monthFrom(s, tz), date) + 1);
 
 /* Every course learner has it, once the first chat with Rodo is done (or when they did not start with one). */
-export const hasWorkday = s => s?.mode === 'course';
+// Not on a course that is only watched (Under the hood): no Today at work and no reminders.
+export const hasWorkday = s => s?.mode === 'course' && !TRACKS[s.track]?.watch;
 const answers = row => row.messages.filter(m => m.role === 'user').length;
 const getDayRow = async (id, date) => strip(await kv.get(`ST#${id}`, `ATWORK#${date}`, { consistent: true }));
 const listDayRows = async id => (await kv.query(`ST#${id}`, { begins: 'ATWORK#', consistent: true })).map(strip).sort((a, b) => b.date.localeCompare(a.date));
@@ -216,7 +217,7 @@ const TURN_SCHEMA = {
   required: ['message', 'changes', 'review_step', 'review_done', 'done'],
   additionalProperties: false,
 };
-const videoList = s => videosFor(s.track).map((v, i) => `${i + 1}. ${v.title.replace(/^\d+\.\s*/, '')}: ${v.summary}`).join('\n');
+const videoList = s => videosFor(s.track).map((v, i) => `${videoNo(v, i)}. ${v.title.replace(/^\d+[A-Z]?\.\s*/, '')}: ${v.summary}`).join('\n');
 function aboutLines(about) {
   const S = about?.summary;
   if (!S) return 'Not known yet: learn it from what they say.';
@@ -285,7 +286,7 @@ async function rodoTurn(s, row, ctx) {
 /* What Rodo is told besides the chat: the first chat's summary, the tests passed, the plan and the week's end. */
 async function context(s, tz, date, plan) {
   const [about, quizzes] = await Promise.all([kv.get(`ST#${s.id}`, 'INTERVIEW'), kv.query(`ST#${s.id}`, { begins: 'QUIZ#' })]);
-  const list = videosFor(s.track), passed = quizzes.filter(q => q.passed_at).map(q => list.findIndex(v => v.id === q.video) + 1).filter(n => n > 0).sort((a, b) => a - b);
+  const list = videosFor(s.track), done = new Set(quizzes.filter(q => q.passed_at).map(q => q.video)), passed = list.map((v, i) => done.has(v.id) ? videoNo(v, i) : null).filter(Boolean);
   return { tz, about: about?.summary_status === 'ready' ? about : null, passed, plan, W: weeksOf(date, tz), reviewing: false, lastWorkday: workingDay(date, tz) && !workingDay(addDays(date, 1), tz) };
 }
 /* The review: going on, or shown in this chat and starting now. Asked for but not shown yet (the page was

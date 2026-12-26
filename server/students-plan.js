@@ -142,7 +142,7 @@ export const TRACKS = {
     },
   },
   /* Paid marketing (24 Dec 2026): a free course, not an internship (course: true). The learner gets
-     one email with their link, watches the 10 course videos (baselattice-videos/video-05) and takes a
+     one email with their link, watches the 13 course videos (baselattice-videos/video-05) and takes a
      test after each one (students-quizzes.js). No dates, letter, tasks, log or stipend: see COURSE.
      The log below is never shown; it is here so code that reads every area's log keeps working. */
   marketing: {
@@ -150,7 +150,24 @@ export const TRACKS = {
     role: 'Paid marketing course', day_rate_inr: 0,
     skills: ['Reading ad reports: impressions, reach, frequency, clicks and conversion', 'Order economics: AOV, contribution, ROAS and cost per order', 'Finding wasted spend and testing a change against a control', 'Writing and presenting a one-page weekly report', 'Comparing competitors fairly', 'Discovery with a business: access, reports and weak points', 'From request to report: the decision behind it, the right questions, a deadline kept'],
     purpose: 'Learn paid marketing for an online shop from zero: read every number in an ad report, turn it into the money the business keeps, find wasted spend, then report and present it so the business can decide. Explained in Malayalam, with every business and technical term in English.',
-    outcome: 'Watch the 10 videos and pass the test after each one (8 out of 10). Pass all 10 to get your course certificate.',
+    outcome: 'Watch the 13 videos and pass the test after each one (8 out of 10). Pass all 13 to get your course certificate.',
+    log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
+  },
+  /* Under the hood (25 Dec 2026): a private course that is only watched (watch: true). No tests,
+     assignments, chat with Rodo, Today at work, reminders or certificate, and every video is open
+     from the start, in any order. Its files are private (students-videos.js, private: true): the
+     portal and the iPhone app get links that work for one hour (students-media.js). notes: what the
+     learner reads on how it works, in place of COURSE.notes. */
+  hood: {
+    key: 'hood', label: 'Under the hood', name: 'Under the hood · how BaseLattice works inside', course: true, watch: true,
+    role: 'Private course', day_rate_inr: 0, skills: [],
+    purpose: 'How BaseLattice works inside, in videos: the whole system, one request, the database and how Rodo uses Claude. Watch at your own pace, in any order.',
+    outcome: 'Watch the videos. There are no tests.',
+    notes: [
+      'This course is only for watching. There are no tests, tasks or certificate.',
+      'Every video is open. Watch them in any order, as often as you like.',
+      'The videos are private. Each link works for one hour, and only after you sign in.',
+    ],
     log: { kind: 'note', label: 'Notes', one: 'note', add: 'Add a note', fields: [f('title', 'Title', 'text', { required: true, max: 160 }), f('details', 'Note', 'long', { required: true, max: 5000 })], statuses: { new: 'New', reviewed: 'Reviewed' } },
   },
 };
@@ -173,6 +190,7 @@ export const COURSE = {
   notes: [
     'This is a free course. It costs you nothing, and it is not an internship or a job, so there is no stipend.',
     'Watch the videos in order, as often as you like. After each one, take a short test: 5 questions and one written answer. 8 out of 10 passes and opens the next video.',
+    'Videos 2A, 2B and 2C are about cross-selling, with real work examples. 2A opens when you have watched video 2, and the next opens when you pass the test before it. Video 3 opens when you have passed the tests of video 2 and of 2A, 2B and 2C.',
     'Rodo, the AI teammate at BaseLattice, marks your written answer. Not passed yet? Watch the video again or let Rodo explain in Malayalam, then try again. You can take each test 3 times a day.',
     'Pass every test and you get a course certificate with a number anyone can check.',
     'There are also 5 assignments: real work for your job, such as the weekly report. Each opens after its video’s test. Rodo marks them out of 10 too, and 8 marks it done. They are practice: the certificate needs the tests only.',
@@ -290,6 +308,7 @@ export const WEEK_ONE = {
     { day: 5, title: 'Write up the week and your questions', detail: 'Your tech notes, what you would fix next, and questions for week two, in your end-of-day note.' },
   ],
   marketing: [], // the free course: no tasks
+  hood: [], // a course to watch: no tasks
 };
 
 /* After week one: Rodo hands these out one at a time, in order, when a student has ticked every task
@@ -323,6 +342,7 @@ export const NEXT_TASKS = {
     { key: 'tc-small', title: 'Make one small improvement from the QA list', detail: 'A Low bug or a wording fix. Branch, test, note.' },
   ],
   marketing: [],
+  hood: [],
 };
 
 /* Onboarding video files. Default: the students media folder in the pages bucket

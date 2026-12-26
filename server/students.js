@@ -53,7 +53,8 @@ import { LimitError } from './errors.js';
 import { sendStudentInvite, sendStudentCourseInvite, sendStudentScheduled, sendStudentReset, sendStudentMessage } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts } from './http.js';
 import { ISSUER, ASK, AI_PER_DAY, COURSE, SUGGESTIONS, TERMS_VERSION, termsFor, TRACKS, TRACK_KEYS, DAY, WEEK_ONE, NEXT_TASKS, TIME_ZONE, DEFAULT_STUDENT_TZ, INVITE_SEND_AT, STUDENT_MEDIA, PAY_COUNTRIES, PAY_METHODS } from './students-plan.js';
-import { videosFor } from './students-videos.js';
+import { videosFor, videoNo } from './students-videos.js';
+import { privateLinks } from './students-media.js';
 import { VIDEO_SCRIPTS } from './students-video-scripts.js';
 import { readingList, readingById, readingFor } from './students-readings.js';
 import { issueOffer, sendDayThanks, sendReceipt, readDocToken, documentFor, docLink, offerFor, money } from './students-docs.js';
@@ -191,6 +192,8 @@ const studentsUrl = req => (config.studentsUrl || `${baseUrl(req)}/students`).re
 export const publicStudent = s => s && (({ pass, epoch, reset_hash, ...rest }) => ({ ...rest, has_password: !!pass }))(s);
 /* A learner on the free course (no internship): see the note at the top. */
 export const isCourse = s => s?.mode === 'course';
+/* A course that is only watched (TRACKS[track].watch, Under the hood): every video open, no tests. */
+export const isWatch = s => isCourse(s) && !!TRACKS[s.track]?.watch;
 
 /* Create (or re-invite) a student and make a fresh single-use link. Returns { student, link, email }. */
 export async function inviteStudent(req, { email, name, track, join_date, pay }) {
@@ -238,13 +241,13 @@ async function inviteCourse(req, { email, name, track }) {
   if (student && !isCourse(student)) fail(409, `${email} is an intern. Use another email for the free course, or delete that student first.`);
   const at = nowIso();
   if (!student) {
-    student = { id: newId(), email, name: text(name, 80), track, mode: 'course', status: 'invited', invited_at: at, updated_at: at, intentions: {}, epoch: store.randomToken(9), interview_first: true };
+    student = { id: newId(), email, name: text(name, 80), track, mode: 'course', status: 'invited', invited_at: at, updated_at: at, intentions: {}, epoch: store.randomToken(9), interview_first: !TRACKS[track].watch };
     try { await kv.put({ pk: 'STUDENT_EMAIL', sk: store.sha256(email), id: student.id }, { ifNotExists: true }); }
     catch (e) { if (e instanceof ConditionFailed) fail(409, 'This email was just invited. Reload the list.'); throw e; }
     await kv.put({ pk: 'STUDENT', sk: student.id, ...student });
   } else {
     // Not set up yet: they start with the chat with Rodo too.
-    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(!student.setup_at && { interview_first: true }) });
+    student = await updateStudent(student.id, { name: text(name, 80) || student.name, track, status: 'invited', invited_at: at, ...(!student.setup_at && { interview_first: !TRACKS[track].watch }) });
   }
   return { student, ...(await newInviteLink(req, student)) };
 }
@@ -265,7 +268,7 @@ export async function newInviteLink(req, student, { send = true } = {}) {
     return { link, email: { sent: false, scheduled: true }, expires_at: new Date(expires).toISOString() };
   }
   const email = isCourse(student)
-    ? await sendStudentCourseInvite({ to: student.email, name: student.name, link, expiresAt: expires, course: TRACKS[student.track]?.name, videos: videosFor(student.track).length, assignments: assignmentsFor(student).length, chatFirst: !!student.interview_first, site })
+    ? await sendStudentCourseInvite({ to: student.email, name: student.name, link, expiresAt: expires, course: TRACKS[student.track]?.name, videos: videosFor(student.track).length, assignments: assignmentsFor(student).length, chatFirst: !!student.interview_first, watch: !!TRACKS[student.track]?.watch, site })
     : await sendStudentInvite({ to: student.email, name: student.name, link, expiresAt: expires, track: TRACKS[student.track]?.name, site, firstDay: dayLabel(student.join_date || localDate()) });
   await updateStudent(student.id, { delivery: { sent: email.sent === true, ...(email.reason && { reason: String(email.reason).slice(0, 300) }), at: nowIso() } }, ['invite_pending']);
   return { link, email, expires_at: new Date(expires).toISOString() };
@@ -555,8 +558,24 @@ export const mediaBase = async () => (await store.getSetting('students_media', n
 const CHECK_TRIES = 3;
 export const videoChecks = async id => Object.fromEntries((await kv.query(`ST#${id}`, { begins: 'VCHECK#', consistent: true })).map(strip).map(c => [c.video, c]));
 /* A video opens when Rodo's check-in on the one before it is done. One already talked through stays
-   open even if a video is put in before it later (a new area video), so nobody is locked out of their past. */
-export const videoLocked = (i, checks, list) => i > 0 && !checks[list[i - 1].id]?.done_at && !checks[list[i].id]?.done_at;
+   open even if a video is put in before it later (a new area video), so nobody is locked out of their past.
+   A course video can say what opens it instead (needs, 25 Dec 2026): passed, the tests of those videos
+   passed; watched, those videos watched to the end (or their tests passed). Paid marketing: 2A opens once
+   video 2 is watched, and video 3 needs the tests of video 2 and 2C. watched: videoProgress. */
+export const videoLocked = (i, checks, list, watched = {}) => {
+  const v = list[i];
+  if (checks[v.id]?.done_at) return false;
+  if (v.needs) return !(v.needs.passed || []).every(id => checks[id]?.done_at) || !(v.needs.watched || []).every(id => watched[id]?.done_at || checks[id]?.done_at);
+  return i > 0 && !checks[list[i - 1].id]?.done_at;
+};
+/* What a course learner does first to open a locked video, in their words. */
+export function lockedWhy(i, checks, list, watched = {}) {
+  const v = list[i], no = id => { const k = list.findIndex(x => x.id === id); return videoNo(list[k], k); };
+  const see = (v.needs?.watched || []).filter(id => !watched[id]?.done_at && !checks[id]?.done_at);
+  if (see.length) return `First watch video ${see.map(no).join(' and ')}.`;
+  const pass = v.needs ? (v.needs.passed || []).filter(id => !checks[id]?.done_at) : [list[i - 1].id], more = pass.length > 1 ? 's' : '';
+  return `First pass the test${more} on video${more} ${pass.map(no).join(' and ')}.`;
+}
 /* What opens the next video: Rodo's check-in, or on the free course the video's test passed. */
 export const videoGates = s => (isCourse(s) ? quizGates(s.id) : videoChecks(s.id));
 export const checkOpener = (s, v) => `Nice, you finished “${v.title}”. In your own words, what did you take from it? Two or three sentences is plenty.`;
@@ -1002,18 +1021,19 @@ export async function studentOverview(s) {
 }
 
 /* What a course learner reads on how the course works: the chat with Rodo first, if they start with it. */
-const courseNotes = s => [...(s.interview_first ? [COURSE.chatNote] : []), ...COURSE.notes];
+const courseNotes = s => TRACKS[s.track]?.notes || [...(s.interview_first ? [COURSE.chatNote] : []), ...COURSE.notes];
 /* A course learner's portal: the course videos with their tests, the assignments, the area's own
    readings and the profile. The internship fields are there, empty, so the portal's shared code can
    read them. */
 async function courseOverview(s) {
   const tz = tzOf(s), date = localDate(new Date(), tz);
-  const [progress, media, rows, works, interview, workday] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id), workRows(s.id), openInterview(s), workdayBrief(s)]);
+  // A course to watch has no chat with Rodo (openInterview refuses it) and no Today at work.
+  const [progress, media, rows, works, interview, workday] = await Promise.all([videoProgress(s.id), mediaBase(), quizRows(s.id), workRows(s.id), isWatch(s) ? null : openInterview(s), workdayBrief(s)]);
   const gates = Object.fromEntries(Object.values(rows).filter(r => r.passed_at).map(r => [r.video, { done_at: r.passed_at }]));
-  const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length, work = workList(s, works, rows);
+  const list = videosFor(s.track), passed = list.filter(v => rows[v.id]?.passed_at).length, work = workList(s, works, rows), watch = isWatch(s);
   return {
     mode: 'course', student: publicStudent(s), track: TRACKS[s.track], tracks: { [s.track]: { key: s.track, label: TRACKS[s.track].label, name: TRACKS[s.track].name } },
-    course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: courseNotes(s),
+    course: { pass: COURSE.pass, total: COURSE.total, tries_per_day: COURSE.triesPerDay, videos: list.length, passed, done: !!s.course_completion, notes: courseNotes(s), ...(watch && { watch: true, watched: list.filter(v => progress[v.id]?.done_at).length }),
       assignments: work.length, assignments_done: work.filter(w => w.done_at).length, work: { pass: COURSE.work.pass, total: COURSE.work.total, tries_per_day: COURSE.work.triesPerDay } },
     work, interview, workday,
     rhythm: DAY, time_zone: tz, zone: zoneLabel(s), now: { date, time: localTime(new Date(), tz), workday: false },
@@ -1021,7 +1041,8 @@ async function courseOverview(s) {
     today: { date }, days: [], openers: { standup: '', eod: '' }, tasks: [], logs: [], suggestions: [], suggest: SUGGESTIONS, terms: [],
     ask: { open: false, budget_usd: 0, spent_usd: 0, left_usd: 0, chats: [], max_chats: 0 }, next_tasks_left: 0, businesses: [], business_limit: 0, modes: {},
     // Video 1 waits for the chat with Rodo, when they start with it.
-    videos: list.map((v, i) => ({ ...v, progress: progress[v.id] || null, check: null, quiz: quizBrief(rows[v.id]) || null, locked: interviewPending(s) || videoLocked(i, gates, list) })),
+    // A course to watch: every video open, and a private video comes with its links for the next hour.
+    videos: list.map((v, i) => ({ ...v, ...(v.private && privateLinks(s.track, v)), progress: progress[v.id] || null, check: null, quiz: watch ? null : quizBrief(rows[v.id]) || null, locked: !watch && (interviewPending(s) || videoLocked(i, gates, list, progress)) })),
     readings: readingList(s.track).filter(r => r.tracks?.includes(s.track)), media,
   };
 }
@@ -1268,8 +1289,12 @@ export function installStudentRoutes({ app }) {
   app.post('/api/student/videos/:vid', needStudent, send(async req => {
     const list = videosFor(req.student.track), i = list.findIndex(x => x.id === req.params.vid), v = list[i];
     if (!v) fail(404, 'Unknown video.');
-    if (interviewPending(req.student)) fail(400, 'First, the chat with Rodo on the Course page. Video 1 opens after it.');
-    if (videoLocked(i, await videoGates(req.student), list)) fail(400, isCourse(req.student) ? `First pass the test on “${list[i - 1].title}”.` : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
+    // A course to watch: every video open, in any order.
+    if (!isWatch(req.student)) {
+      if (interviewPending(req.student)) fail(400, 'First, the chat with Rodo on the Course page. Video 1 opens after it.');
+      const gates = await videoGates(req.student), watched = isCourse(req.student) ? await videoProgress(req.student.id) : {};
+      if (videoLocked(i, gates, list, watched)) fail(400, isCourse(req.student) ? lockedWhy(i, gates, list, watched) : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
+    }
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const row = watchStep(v, cur, req.body || {});
     await kv.put({ pk: `ST#${req.student.id}`, sk: `VIDEO#${v.id}`, ...row });
