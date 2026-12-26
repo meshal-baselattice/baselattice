@@ -9,7 +9,7 @@
 .ws-ai-review dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .ws-ai-review del{color:var(--mute)}
 .ws-ai-receipt{font-size:var(--t-sm);line-height:1.6;color:var(--mute);margin-block:8px}
-.ws-ai-recovery{display:grid;gap:10px;margin-block:14px;padding:14px;border:1px solid var(--line2);border-radius:10px}
+.ws-ai-recovery{display:grid;gap:10px;margin-block:14px;padding:14px;border:1px solid var(--line2);border-radius: 12px}
 .ws-ai-recovery p{font-size:var(--t-ui);line-height:1.6}
 .ws-ai-new-status{min-height:24px;margin-block:8px;color:var(--mute);font-size:var(--t-sm)}
 .ws-ai-review :focus-visible,.ws-ai-recovery :focus-visible{outline:2px solid var(--ink);outline-offset:3px}

@@ -60,7 +60,8 @@ export function createApp(names = APP_NAMES, { pages = false } = {}) {
   const jsonSmall = express.json({ limit: '64kb' }), jsonLogo = express.json({ limit: '300kb' }), jsonFile = express.json({ limit: '1600kb' });
   // An Excel file for import goes up whole as base64 (up to 3 MB, about 4 MB as text): B33, 24 Dec 2026.
   const jsonSheet = express.json({ limit: '4200kb' });
-  app.use((req, res, next) => (req.path === '/api/ws/data/convert' ? jsonSheet : /^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' || req.path === '/api/ws/made/image' ? jsonFile : jsonSmall)(req, res, next));
+  // Meta's webhook (connectors.js) reads its body raw, to check Meta's signature.
+  app.use((req, res, next) => (req.path === '/api/pilot/meta/webhook' ? next() : (req.path === '/api/ws/data/convert' ? jsonSheet : /^\/api\/ws\/(setup|profile)$/.test(req.path) || /^\/api\/student\/logs\/[a-z0-9]{8,40}\/shots$/.test(req.path) || req.path === '/api/admin/text/draft' ? jsonLogo : req.path === '/api/assistant' || req.path === '/api/ws/interview/answer' || req.path === '/api/pilot/member/notes' || req.path === '/api/admin/rodo/chat' || req.path === '/api/ws/made/image' ? jsonFile : jsonSmall)(req, res, next)));
   app.use(cookieParser());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });

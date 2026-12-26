@@ -7,8 +7,8 @@
 /* The one view: chosen action, next action and Plan B together */
 .dc-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; margin-bottom: 14px; }
 .dc-now > div { background: var(--panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.dc-now .k { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
-.dc-now b { font-weight: 600; overflow-wrap: anywhere; }
+.dc-now .k { font-size: var(--t-xs); text-transform: none; letter-spacing: normal; color: var(--faint); }
+.dc-now b { font-weight: 500; overflow-wrap: anywhere; }
 .dc-now small { color: var(--mute); font-size: var(--t-sm); overflow-wrap: anywhere; }
 .dc-open { grid-column: 1 / -1; margin: 0; padding: 10px 16px; background: var(--panel2); color: var(--mute); font-size: var(--t-sm); }
 @media (max-width: 719px) { .dc-now { grid-template-columns: 1fr; } }
@@ -21,7 +21,7 @@
 .dc-form > .ws-f.wide, .dc-form > .ws-row, .dc-form > .ws-err, .dc-form > .dc-items, .dc-form > .dc-suggest, .dc-form > .dc-choose, .dc-form > .dc-kinds, .dc-form > .dc-wide, .dc-form > .dc-seg, .dc-form > p { grid-column: 1 / -1; }
 @media (max-width: 719px) { .dc-form { grid-template-columns: 1fr; } }
 .dc-form .ws-row { gap: 10px; align-items: center; flex-wrap: wrap; }
-.dc-label { font-size: var(--t-sm); font-weight: 600; color: var(--mute); }
+.dc-label { font-size: var(--t-sm); font-weight: 500; color: var(--mute); }
 
 .dc-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .dc-seg label, .dc-kinds label { position: relative; cursor: pointer; }
@@ -38,8 +38,8 @@
 .dc-items li > span, .dc-facts li > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .dc-items small, .dc-facts small { color: var(--mute); font-size: var(--t-sm); }
 .dc-facts li.chosen { border-color: var(--ink); }
-.dc-pick { flex: none; font-size: var(--t-xs); font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: var(--bg); }
-.dc-state { display: inline-block; font-size: var(--t-xs); font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); vertical-align: 1px; margin-right: 4px; }
+.dc-pick { flex: none; font-size: var(--t-xs); font-weight: 500; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: var(--bg); }
+.dc-state { display: inline-block; font-size: var(--t-xs); font-weight: 500; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); vertical-align: 1px; margin-right: 4px; }
 .dc-state.s-confirmed { color: var(--ink); border-color: var(--ink); }
 .dc-state.s-unknown { border-style: dashed; }
 .dc-suggest { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--line2); border-radius: 12px; }
@@ -54,14 +54,14 @@
 
 /* Everything in this decision */
 .dc-all { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); margin-bottom: 14px; }
-.dc-all > summary { cursor: pointer; padding: 14px 16px; font-weight: 600; list-style-position: inside; }
+.dc-all > summary { cursor: pointer; padding: 14px 16px; font-weight: 500; list-style-position: inside; }
 .dc-all[open] > summary { border-bottom: 1px solid var(--line); }
 .dc-all > .dc-list { padding: 14px 16px; }
 .dc-sec { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .dc-sec:last-child { border-bottom: 0; }
 .dc-sec p { margin: 0; overflow-wrap: anywhere; }
 .dc-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.dc-sec h4 { margin: 0; font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; }
+.dc-sec h4 { margin: 0; font-size: var(--t-sm); text-transform: none; letter-spacing: normal; color: var(--faint); font-weight: 500; }
 .dc-foot { margin-bottom: 24px; }
 
 /* List and Today */
@@ -69,7 +69,7 @@
 .dc-card { text-decoration: none; }
 .dc-card h3 { margin: 0; font-size: var(--t-body); }
 .dc-card p { margin: 0; }
-.dc-line { font-weight: 600; }
+.dc-line { font-weight: 500; }
 .dc-card:hover, .dc-card:focus-visible { border-color: var(--line2); }
 .dc-today.empty { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .dc-today.empty h3 { margin: 0 0 2px; font-size: var(--t-body); }

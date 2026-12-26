@@ -31,6 +31,8 @@
     "setup:secrets:test": "node scripts/setup-secrets.mjs test",
     "setup:push": "node scripts/setup-push.mjs",
     "setup:push:test": "node scripts/setup-push.mjs test",
+    "setup:meta": "node scripts/setup-meta.mjs",
+    "setup:meta:test": "node scripts/setup-meta.mjs test",
     "setup:voice": "node scripts/setup-voice.mjs",
     "setup:voice:test": "node scripts/setup-voice.mjs test",
     "setup:admin-key": "node scripts/setup-admin-key.mjs",

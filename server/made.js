@@ -3,7 +3,8 @@
    code: each module has entities (Client, Contract, Subscription, Note…), each entity has fields from a fixed
    set of safe types, and may use three building blocks:
      period    a start and an end date → active / ending soon / ended (subscriptions, memberships);
-     due       a date that turns a record overdue unless a yes/no field says it is done (payments, renewals);
+     due       a date that turns a record overdue unless a yes/no field, or a choice (done_when: Paid, Cancelled),
+               says it is done (payments, renewals);
      document  a template filled from the record → a printable page with the workspace logo, saved as PDF.
    All wording the owner sees (names, intros, empty states, button text, help, labels) comes from the spec.
    The server checks every spec strictly (designSpec) and every record against its spec (recordValues).
@@ -71,7 +72,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   // compiles once modules gained reports (400 "The compiled grammar is too large"), and no module could be made.
   // designSpec reads text or objects (older designs and the mock).
   period: str(400, { description: 'JSON text {"on","start","end","soon_days","active","soon","ended"} as the building blocks say; else ""' }),
-  due: str(200, { description: 'JSON text {"on","field","done","label"} as the building blocks say; else ""' }),
+  due: str(200, { description: 'JSON text {"on","field","done","done_when","label"} as the building blocks say; else ""' }),
   document: str(LIMITS.template + 400, { description: 'JSON text {"on","name","template","color"} as the building blocks say; else ""' }),
   tiles: str(1200, { description: 'JSON text, an array of up to 4 {"label","kind","field","where_field","where_op","where_value"} as the building blocks say; else "[]"' }),
   // SPEC 5c, as JSON text like fields (the grammar stays small).
@@ -247,6 +248,19 @@ export function cleanLock(raw, fields) {
 }
 const stateOf = (lock, values) => { const v = values?.[lock.field]; return typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''); };
 export const lockedNow = (entity, values) => !!entity?.lock && entity.lock.values.includes(stateOf(entity.lock, values));
+/* SPEC 5f, due (B165, 25 Dec 2026): a record is done when its yes/no done field is ticked, or while the choice named in
+   done_when holds one of its values (an invoice Paid or Cancelled); then it is never overdue. The renderers do the same. */
+export const dueDone = (due, values) => !!due && ((!!due.done && values?.[due.done] === true)
+  || (!!due.done_when?.field && (due.done_when.values || []).includes(String(values?.[due.done_when.field] ?? ''))));
+const orWords = vs => (vs.length > 1 ? `${vs.slice(0, -1).join(', ')} or ${vs[vs.length - 1]}` : vs.join(''));
+export const isOverdue = (due, values, today) => { const d = due && values?.[due.field]; return !!d && String(d).slice(0, 10) < today && !dueDone(due, values); };
+/* done_when as Rodo writes it: a select field of the list and the choices that finish a record, as the field spells them. */
+function cleanDoneWhen(raw, fields) {
+  const w = jsonObj(raw), f = fields.find(x => x.key === keyOf(w.field) && x.type === 'select');
+  if (!f) return null;
+  const values = [...new Set((Array.isArray(w.values) ? w.values : [w.values]).map(v => f.options.find(o => o.toLowerCase() === String(v ?? '').trim().toLowerCase())).filter(Boolean))];
+  return values.length && values.length < f.options.length ? { field: f.key, values } : null;
+}
 /* What a teammate's change to a locked record (or to its number) would alter, besides what the lock leaves open; null when
    nothing. Compared on the values as they would be saved, so an app that sends every field unchanged is fine. */
 function lockedChange(entity, before, after) {
@@ -365,8 +379,10 @@ function cleanRollup(raw, field, self, resolve, entityAt) {
 export function withRollups(records, specs, profile = null, now = new Date()) {
   const ups = specs.flatMap(m => (m.entities || []).flatMap(e => e.fields.filter(f => f.rollup).map(f => ({ m, e, f }))));
   // SPEC 7a: a formula that uses a book's figure (Stock value = on hand × cost) is worked out again here, after the
-  // book (withBooks), since nothing of a book is stored.
-  const booked = new Map(specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.book) && e.fields.some(f => f.formula)).map(e => [`${m.key}.${e.key}`, e])));
+  // book (withBooks), since nothing of a book is stored. B135 (QC 25 Dec): so is every other formula, so a record
+  // saved before its module had the formula (or changed it) reads as its form works it out: "Credit left" was "—" in
+  // the record and AED 0.00 in Edit.
+  const booked = new Map(specs.flatMap(m => (m.entities || []).filter(e => e.fields.some(f => f.formula)).map(e => [`${m.key}.${e.key}`, e])));
   if (!ups.length && !booked.size) return records;
   let tz = profile?.watchTimeZone || 'UTC';
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
@@ -588,7 +604,8 @@ export function designSpec(raw, others = []) {
       const p = jsonObj(e.period), d = jsonObj(e.due), doc = jsonObj(e.document);
       const period = isOn(p.on) && has(keyOf(p.start), ['date']) && has(keyOf(p.end), ['date']) && keyOf(p.start) !== keyOf(p.end)
         ? { start: keyOf(p.start), end: keyOf(p.end), soon_days: Math.min(90, Math.max(1, Math.round(Number(p.soon_days) || 14))), active: clip(p.active, 24) || 'Active', soon: clip(p.soon, 24) || 'Ending soon', ended: clip(p.ended, 24) || 'Ended' } : null;
-      const due = isOn(d.on) && has(keyOf(d.field), ['date']) ? { field: keyOf(d.field), done: has(keyOf(d.done), ['yesno']) ? keyOf(d.done) : '', label: clip(d.label, 24) || 'Overdue' } : null;
+      const doneWhen = cleanDoneWhen(d.done_when, fields);
+      const due = isOn(d.on) && has(keyOf(d.field), ['date']) ? { field: keyOf(d.field), done: has(keyOf(d.done), ['yesno']) ? keyOf(d.done) : '', ...(doneWhen && { done_when: doneWhen }), label: clip(d.label, 24) || 'Overdue' } : null;
       const template = typeof doc.template === 'string' ? doc.template.replace(/\r/g, '').slice(0, LIMITS.template).trim() : '';
       const color = /^#[0-9a-f]{6}$/i.test(doc.color || '') ? doc.color.toLowerCase() : '';
       const document = isOn(doc.on) && template ? { name: clip(doc.name, 40) || clip(e.name, 30), template, ...(color && { color }) } : null;
@@ -650,7 +667,29 @@ export function designSpec(raw, others = []) {
    Neither: the workspace currency, as before. Documents that write "{{currency}} {{fee}}" drop the extra
    {{currency}}, since the amount now carries its code. Pure and idempotent: run on new designs and on every view. */
 const CODE = /^[A-Z]{3}$/;
+/* B137 (QC 25 Dec 2026): no two fields in a list share a name. When the keys say the difference (a currency code at
+   the end, "wholesale_price_qar"), the names say it too ("Wholesale price (QAR)"); otherwise a later one is numbered
+   ("Amount 2"). Pure and idempotent like the currency below, so lists made before this read clearly too. */
+const CURRENCIES = new Set(['AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'USD', 'EUR', 'GBP', 'INR', 'PKR', 'EGP', 'JOD', 'CNY', 'JPY', 'CHF', 'AUD', 'CAD', 'SGD', 'HKD', 'TRY', 'LKR', 'BDT', 'PHP', 'NPR', 'KES', 'NGN', 'ZAR', 'MYR', 'THB', 'IDR']);
+export function distinctLabels(fields) {
+  const groups = new Map();
+  fields.forEach((f, i) => { const k = String(f.label || '').trim().toLowerCase(); if (k) groups.set(k, [...(groups.get(k) || []), i]); });
+  if ([...groups.values()].every(g => g.length < 2)) return fields;
+  const out = fields.slice();
+  const codeOf = f => { const c = String(f.key || '').match(/(?:^|_)([a-z]{3})$/)?.[1]?.toUpperCase(); return c && CURRENCIES.has(c) ? c : f.currency_code && CURRENCIES.has(f.currency_code) ? f.currency_code : ''; };
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    let n = 1;
+    g.forEach((i, j) => {
+      const f = out[i], code = codeOf(f);
+      if (code) { if (!new RegExp(`\\b${code}\\b`).test(f.label)) out[i] = { ...f, label: `${f.label} (${code})` }; }
+      else if (j > 0) out[i] = { ...f, label: `${f.label} ${++n}` };
+    });
+  }
+  return out;
+}
 export function linkCurrency(entity) {
+  if (entity.fields.length > 1) { const named = distinctLabels(entity.fields); if (named !== entity.fields) entity = { ...entity, fields: named }; }
   const cur = entity.fields.find(f => f.type === 'select' && f.options.length > 0 && f.options.every(o => CODE.test(o)) && /currenc/i.test(`${f.key} ${f.label}`))
     || entity.fields.find(f => f.type === 'select' && f.options.length > 1 && f.options.every(o => CODE.test(o)));
   const fields = entity.fields.map(f => {
@@ -1117,7 +1156,7 @@ Building blocks:
 - alerts: JSON text, up to 4 messages the owner gets when a record needs them: [{"title":"<short, such as Over budget, Waiting for your OK, Papers expire soon>","level":"warn" | "bad","when":[{"field":"<a field>","op":"is" | "is_not" | ">" | ">=" | "<" | "<=" | "empty" | "not_empty" | "before_today" | "within_days","value":"<a value, a number, or the days for within_days>"}]}] (one or two conditions, all must hold). For example a project whose budget left is below 0, a purchase whose status is Waiting approval, a payment whose due date is before today and paid is no, a vehicle whose insurance expiry is within 30 days. Add the ones the owner asked to be told about or plainly needs. Else "[]".
 - A job, project or contract with a budget or a contract value must show where it is heading, not only what is spent so far (cost 63,700 of a 65,000 budget looks safe at 65% done). Give it: % complete (number, help "How much of the work is done"); forecast cost = actual cost * 100 / percent complete (a formula; it stays empty until % complete is filled); forecast profit = contract value - forecast cost when there is a contract value; and alerts "Heading for a loss" (bad: forecast profit < 0) and "Over the budget by the end" (warn: forecast cost > budget, as a formula field forecast_over = forecast cost - budget with the alert when > 0). Name a remaining figure for what its sign means: "Budget left" = budget - actual cost (below 0 means over), never "Over budget" for budget - cost.
 - period (JSON text {"on","start","end","soon_days","active","soon","ended"}, or "" when off): a start and an end date field → shows active, ending soon (soon_days before the end) and ended, with your own labels. Use it for subscriptions, memberships, free trial months.
-- due (JSON text {"on","field","done","label"}, or "" when off): a date field that turns a record overdue unless a yes/no "done" field is ticked (for example paid). Use it for payments and renewals.
+- due (JSON text {"on","field","done","done_when","label"}, or "" when off): a date field that turns a record overdue unless it is done: a yes/no "done" field is ticked (for example paid), or, when a status choice says a record is finished, "done_when": {"field":"<that select field>","values":["<the choices that finish it, such as Paid and Cancelled>"]}, so a paid invoice is never overdue. Use it for payments and renewals.
 - tiles (JSON text, an array of {"label","kind","field","where_field","where_op","where_value"}; "[]" for none): up to 4 totals shown above a list: kind count (records) or sum (of a money or number field), optionally only where a choice or yes/no field has a value (where_op "is"; for example "Unpaid": sum of amount where paid is no) or does not have it (where_op "is_not"). A running cost or run-rate counts everything still being charged: exclude the stopped statuses with "is_not" (for example status is_not Cancelled), never include just one status such as Active, or a trial that turned paid is missed. A tile's label must say exactly what it counts: "Spent" or "Paid" only sums what is paid or received (where status is Paid or Received); a total that also holds approved or ordered purchases is "Committed". "Still to collect" or "Owed" only sums instalments that are due and unpaid (a payment record per instalment, paid no), never a contract's whole remaining value; call that "Left on contracts". Don't repeat a count the list already shows (Active, Renew soon, Ended come from period), and don't put the currency in a label when the value shows it ("Total", not "Total AED"). Leave empty when not useful.
 - money: when amounts can be in more than one currency, add a choice field "currency" whose options are the 3-letter codes (AED, USD, QAR); amounts then show in each record's own currency. A money field that is always in one currency names the code in its label ("Monthly cost AED"). In a document write just {{amount}}, not {{currency}} {{amount}}: the amount already shows its code.
 - document color: a heading colour (#rrggbb) when the owner asks for one, else empty.
@@ -1129,12 +1168,13 @@ Building blocks:
 Rules:
 - Cover every agreed requirement that these blocks can serve; group sensibly; no duplicates; at most ${LIMITS.modules} modules and ${LIMITS.entities} entities each, ${LIMITS.fields} fields each.
 - Only what they need: do not add modules for things they did not ask for.
-- One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount.
+- Every field in a list has a name of its own: never two fields with the same label; the name says the difference ("Wholesale price (QAR)", "Amount in AED"). Every tile counts something different: never two tiles for the same thing ("Waiting approval" and "Needs approval").
+- One general list, with the example in a field: costs for every branch with a Branch choice (Karama, Deira, Doha…), not a "Doha costs" list. Amounts in different currencies are never added together without a rate: give such a list a currency choice and a rate to the home currency, and add up the converted amount, worked out as amount * pick(currency, "<home currency>", 1, rate) so an amount already in the home currency needs no rate.
 - Rates the owner names (commission 1.5% for salespeople, VAT 5% in the UAE) are kept once, where they belong (on the salesperson, by country with pick), and applied by formulas; never a box to type on every record.
-- Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words.
+- Say only what the blocks can do. When something the owner asked for cannot be built with them (a total per person when people are not a list, a figure from another system), build the rest and put that part in "cannot", in plain words. The owner reads "cannot" and why a card_check point is not done: say it about their work, never with the names of blocks, field types or keys.
 - When the owner agreed a card ("The card the owner just agreed"), build exactly that: its name, what each record holds, and every figure, rule and document it describes, in their words. Never replace it with a different idea of what they need, and add nothing they did not agree.
 - card_check (JSON text): when there is a card the owner agreed, list every point on it (each field, figure, status, rule, link and document it names; in a list of fields, each field is a point of its own), and for each say done true with how the design does it (the field key, formula, tile or document), or done false with why not. A point is done only when a field, formula, tile, period, due date or document really does it: a yes/no or a choice the owner ticks is not a worked-out flag, and a date the owner types is not a worked-out date. An approval only the owner may give is steps; a figure from linked records is a rollup; a message to the owner is an alert. When a point cannot be built with these blocks (a date worked out from another date), say so with done false; never fake it with a field to tick. With no card: card_check "[]".
-- Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Change only what the card asks.
+- Changing a module the owner already has: keep every field, column and list that is there unless the card says to remove it, with the same keys, so no saved value is lost. Field names, choices and stock rules stay exactly as they are unless the card changes them. Change only what the card asks.
 - title: the field a person names a record by (the job or project name, the client, the vehicle), never the record's own number.
 - Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never an hourly rate; a figure the owner gives per day, per visit or per month stays per day, per visit or per month.
 - A value that comes from a linked record (the client name and phone of the chosen project) is a fill_from from that link, never a field left to type again.
@@ -1373,7 +1413,11 @@ async function lockTrial(pilotId, records, key) {
 const tell = async (pilotId, notice) => { try { const { notifyOwner } = await import('./delivery.js'); await notifyOwner(pilotId, notice); } catch (e) { console.error('module notice failed', e?.message); } };
 /* B43: Rodo's "Done" goes into the chat the owner asked from, not whichever chat is open by then. */
 const chatOfJob = job => (typeof job?.chat === 'string' ? { chatId: job.chat } : {});
-const moduleRec = (records, key) => modulesOf(records).find(r => r.key === key) || null;
+/* B120 (24 Dec 2026, Time House recheck): a module removed and then made again keeps both records under one key, and
+   the removed one is older, so it came first: the next change made a third module, and the owner's buttons acted on
+   the removed one. The one not removed is the module. B121 (25 Dec 2026, QC): "start fresh", imports, the list
+   download, help and daily runs had the same lookup, so Add on a module made again never opened its form. */
+export const moduleRec = (records, key) => { const all = modulesOf(records).filter(r => r.key === key); return all.find(r => r.status !== 'RETIRED') || all[0] || null; };
 /* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
 const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
 /* A save's reply: for a teammate, the record (and a copy into a list they use) as their role may see it. */
@@ -1403,6 +1447,9 @@ export function specChanges(from, to, records = null, moves = []) {
     const n = left.reduce((a, o) => a + d.counts[o], 0);
     out.push(`${d.plural}: “${d.label}” no longer offers ${d.gone.join(', ')}${moved.length ? `; saved values move: ${moved.join(', ')}` : ''}${n ? `; ${n} saved ${n === 1 ? 'one keeps its' : 'keep their'} value until changed` : !records && !moved.length ? ' (values already saved are kept)' : ''}`);
   }
+  // B118: a stock rule taken away or added is said next, so stock never stops moving unnoticed.
+  for (const r of from.rules || []) if (!(to.rules || []).some(x => ruleKey(x) === ruleKey(r))) out.push(`“${r.label || 'Stock'}” no longer changes stock`);
+  for (const r of to.rules || []) if (!(from.rules || []).some(x => ruleKey(x) === ruleKey(r))) out.push(`“${r.label || 'Stock'}” now changes stock`);
   for (const e of to.entities || []) {
     const old = fe.get(e.key);
     if (!old) { out.push(`New list: ${e.plural}`); continue; }
@@ -1426,7 +1473,9 @@ export function specChanges(from, to, records = null, moves = []) {
     if (e.open && (old.open || '') !== e.open) out.push(`${e.plural}: ${e.open === 'page' ? 'opens as a full page' : 'opens in a panel beside the list'}`);
     for (const f of old.fields) if (!e.fields.some(x => x.key === f.key)) out.push(`${e.plural}: field “${f.label}” removed (values already saved are kept)`);
     if (!!old.document !== !!e.document) out.push(e.document ? `${e.plural}: prints a ${e.document.name}` : `${e.plural}: no longer prints a document`);
-    if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}` : `${e.plural}: no longer flags overdue`);
+    if (!!old.due !== !!e.due) out.push(e.due ? `${e.plural}: flags ${e.due.label.toLowerCase()}${e.due.done_when ? ` (not when ${orWords(e.due.done_when.values)})` : ''}` : `${e.plural}: no longer flags overdue`);
+    // B165: when a record counts as done (SPEC 5f, due.done_when).
+    else if (e.due && JSON.stringify(old.due.done_when || null) !== JSON.stringify(e.due.done_when || null)) out.push(e.due.done_when ? `${e.plural}: one that is ${orWords(e.due.done_when.values)} no longer shows ${e.due.label}` : `${e.plural}: shows ${e.due.label} even when ${orWords(old.due.done_when.values)}`);
     const kinds = x => (x.contact || []).map(c => c.kind).join(',');
     if (kinds(old) !== kinds(e)) out.push(e.contact?.length ? `${e.plural}: ${e.contact.map(c => CONTACT_WORD[c.kind]).join(', ')} from a record` : `${e.plural}: no contact buttons`);
     if (JSON.stringify(old.copy_to || null) !== JSON.stringify(e.copy_to || null)) out.push(e.copy_to ? `${e.plural}: added to another list at “${e.copy_to.when.value}”` : `${e.plural}: no longer added to another list`);
@@ -1475,9 +1524,28 @@ export function changeText(entity, what, see = () => true) {
   if (names.length) parts.push(names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : listWords(names));
   return parts.join(' · ');
 }
+/* B143: a chat line starts at a sentence near the name (else at a word) and ends at a word, never mid-word. */
+export function excerpt(text, at = 0, size = 220) {
+  let from = 0;
+  if (at > 60) {
+    const head = text.slice(0, at), dot = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    from = dot >= 0 && at - dot <= 160 ? dot + 2 : head.lastIndexOf(' ', at - 60) + 1;
+  }
+  let end = Math.min(text.length, from + size);
+  if (end < text.length) { const sp = text.lastIndexOf(' ', end); if (sp > from + 60) end = sp; }
+  return `${from ? '…' : ''}${text.slice(from, end).trim()}${end < text.length ? '…' : ''}`;
+}
 export function storyOf(record, { records = [], specs = [], messages = [], see = () => true } = {}) {
   const entityAt = (app, key) => specs.find(m => m.key === app)?.entities.find(x => x.key === key) || null;
-  const nameOf = r => { const e = entityAt(r.app, r.entity); return clip(e && r.values?.[e.title], 120) || clip(e?.name, 60) || 'Record'; };
+  // B144 (QC 25 Dec): a record is named as its page names it: a date as "24 December 2026", not 2026-12-24; and B142, an
+  // empty name falls back to its number, then its first date.
+  const shown = (f, v) => (f?.type === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${String(v).slice(0, 10)}T12:00:00Z`)) : ['number', 'money'].includes(f?.type) && Number.isFinite(Number(v)) ? Number(v).toLocaleString('en-GB') : String(v));
+  const filled = (r, f) => f && r.values?.[f.key] != null && r.values[f.key] !== '';
+  const nameOf = r => {
+    const e = entityAt(r.app, r.entity); if (!e) return 'Record';
+    const f = [e.fields.find(x => x.key === e.title), e.fields.find(x => x.auto && x.key !== e.title), e.fields.find(x => x.type === 'date')].find(x => filled(r, x));
+    return (f && clip(shown(f, r.values[f.key]), 120)) || clip(e.name, 60) || 'Record';
+  };
   const mine = record.id, title = nameOf(record), items = [];
   for (const r of records) {
     if (r.type !== 'made' || r.id === mine || r.deleting || r.locked || !!r.sandbox !== !!record.sandbox) continue;
@@ -1488,22 +1556,30 @@ export function storyOf(record, { records = [], specs = [], messages = [], see =
     const copyOf = !via && (r.from?.id === mine || record.from?.id === r.id);
     if (via || copyOf) items.push({ kind: 'link', at: (copyOf && record.from?.id === r.id ? record.created_at : r.created_at) || null, title: nameOf(r), list: clip(e?.name, 60) || 'Record', field: via ? clip(via.label, 40) : record.from?.id === r.id ? 'Made from' : 'Copied to', open: { app: r.app, entity: r.entity, id: r.id } });
   }
-  // A chat belongs here when Rodo used the record (its sources) or either side named it, as a whole word. A chat from
+  // A chat belongs here when either side named the record as a whole word (B143 below for Rodo's sources). A chat from
   // before the record was added is not about it, even when it names it (B95: "Number invoices TH-INV-2612-0001 and
   // start again each month" set the numbering before that invoice existed).
   const since = String(record.created_at || '');
   const named = title.length >= 3 && /\p{L}/u.test(title) && title !== 'Record' ? new RegExp(`(^|[^\\p{L}\\p{N}])${reEscape(folded(title))}($|[^\\p{L}\\p{N}])`, 'u') : null;
   let chats = 0;
+  const askOf = new Map(); let lastAsk = null;
+  for (const m of messages) { if (m.role === 'user') lastAsk = m; else if (m.role === 'assistant') askOf.set(m, lastAsk); }
+  const flat = m => String(m?.content || '').replace(/\s+/g, ' ').trim();
   for (const m of [...messages].reverse()) {
     if (chats >= STORY_CHATS) break;
     if (!['user', 'assistant'].includes(m.role)) continue;
     if (since && m.created_at && String(m.created_at) < since) continue;
-    const text = String(m.content || '').replace(/\s+/g, ' ').trim();
-    const used = (m.sources || []).some(s => s?.type === 'made' && s.id === mine);
+    const text = flat(m);
+    // B143 (QC 25 Dec): a reply where Rodo only looked the record up (its sources) for something else is not about it
+    // (an invoice showed "Karama has no sales or costs recorded", the answer to "Is Karama losing money?"). A chat
+    // belongs here when Rodo added the record in it, either side named it, or Rodo used it to answer a question that
+    // named it ("How is Noor doing?" "All paid up.").
+    const acted = (m.actions || []).some(a => a?.type === 'made' && a.state === 'done' && a.result?.id === mine);
     const hit = named?.exec(folded(text));
-    if (!used && !hit) continue;
-    const from = hit ? Math.max(0, hit.index - 60) : 0;
-    items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: `${from ? '…' : ''}${text.slice(from, from + 220).trim()}${text.length > from + 220 ? '…' : ''}` });
+    const used = m.role === 'assistant' && (Array.isArray(m.sources) ? m.sources : []).some(x => x?.id === mine);
+    const asked = used && askOf.get(m) && named?.test(folded(flat(askOf.get(m))));
+    if (!acted && !hit && !asked) continue;
+    items.push({ kind: 'chat', at: m.created_at || null, who: m.role === 'user' ? 'You' : 'Rodo', text: excerpt(text, hit ? hit.index : 0) });
     chats++;
   }
   for (const n of Array.isArray(record.story_notes) ? record.story_notes : []) items.push({ kind: 'note', at: n.at || null, id: n.id, text: String(n.text ?? '').slice(0, 2000), ...(n.by?.name && { who: clip(n.by.name, 60), by_id: n.by.id }) });
@@ -1531,7 +1607,7 @@ export async function copyOver(pilotId, records, entity, record) {
   const v = record.values?.[c.when.field];
   if (!(c.when.value === 'yes' ? v === true : v === c.when.value)) return { record };
   const [app, ent] = c.to.split('.');
-  const named = modulesOf(records).find(r => r.key === app)?.spec?.entities?.find(e => e.key === ent);
+  const named = moduleRec(records, app)?.spec?.entities?.find(e => e.key === ent);
   const where = named?.plural || 'the other list';
   const target = entityOf(liveSpecs(records), app, ent);
   if (!target) return { record, note: `Not added to ${where}: that module is not on.` };
@@ -1828,7 +1904,9 @@ export async function runMadeDesign(pilotId, jobId) {
     const records = await store.wsList(pilotId);
     const agreed = records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting);
     const change = job.change || '';
-    const card = justAgreed(agreed, change);
+    // B116: cards added in chat before 25 Dec were saved as "proposed" (Rodo's word), so only their name reached
+    // the design. They were agreed all the same: the owner tapped Add. Notes from the interview or QA stay out.
+    const card = justAgreed(records.filter(r => r.type === 'requirement' && !r.deleting && ((r.status || 'agreed') === 'agreed' || (r.status === 'proposed' && !['interview', 'qa'].includes(r.source)))), change);
     const direct = profile?.coreOnly === true;
     const current = modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => r.spec);
     const shown = modulesForDesign(current, [change, card && `${card.title}. ${card.details || ''}`].filter(Boolean).join(' '));
@@ -1862,9 +1940,11 @@ export async function runMadeDesign(pilotId, jobId) {
     const left = leaveUnseen(design, shown.part, current);
     if (!design.modules.length) return failed(left.length ? `Rodo left ${left.join(', ')} as it is: ask for that change on its own, naming the module.` : 'Rodo could not design usable modules. Please try again.');
     keepSavedFields(design, current, records);
-    keepAsAsked(design, current, card ? `${card.title}. ${card.details || ''}` : change);
+    const kept = keepAsAsked(design, current, card ? `${card.title}. ${card.details || ''}` : change);
+    homeCurrencyRate(design, profile?.currency);
     // B64/B99/B42: what the agreed card promised and the build lacks is said, and a changed module waits for the owner.
-    const gaps = card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : [];
+    // B118: a stock rule the change could not keep is named too, so that change waits for the owner.
+    const gaps = [...(card ? cardGaps(`${card.title}. ${card.details || ''}`, [...design.modules, ...current.filter(c => !design.modules.some(d => d.key === c.key))], design.modules.flatMap(m => m.moves || [])) : []), ...kept.lost.map(what => ({ kind: 'rule', what }))];
     const differs = gaps.length ? gapWords(gaps) : '';
     // What the card asked for and the design does not do, in the owner's words (case 02, rows 42, 52, 63, 70, 102).
     const missing = card ? jsonList(out?.card_check).filter(c => c && c.done === false && c.point).slice(0, 6).map(c => `${clip(c.point, 160)}${c.how ? ` (${clip(c.how, 160)})` : ''}`) : [];
@@ -1885,7 +1965,8 @@ export async function runMadeDesign(pilotId, jobId) {
     const builtIn = known ? (profile?.modules || []).filter(k => (MODULE_TYPES_SEEN[k] || []).some(t => fresh.some(r => r.type === t && !r.deleting))) : profile?.modules;
     await store.wsSaveProfile(pilotId, { ...(more.length && { madeQueue: more, madeQueueMade: design.modules.map(m => m.name) }), ...(job.chain && { madeQueueMade: [...(profile?.madeQueueMade || []), ...design.modules.map(m => m.name)].slice(-12) }), ...(!change && { madeIntro: design.intro }), madeCannot: change ? [...(profile?.madeCannot || []), ...design.cannot].slice(-12) : design.cannot, madeDesignedAt: new Date().toISOString(), ...(builtIn && { modules: builtIn }) });
     await finish({ status: 'done', placed });
-    const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key));
+    // B117: a module made again after being removed is said once, not also as the removed copy ("being prepared").
+    const after = modulesOf(await store.wsList(pilotId)).filter(r => placed.includes(r.key) && r.status !== 'RETIRED');
     if (job.chain) {
       // One module of a whole-business design made in parts: one message when the last is made, not one each.
       const left = (await store.wsProfile(pilotId))?.madeQueue || [];
@@ -1896,16 +1977,20 @@ export async function runMadeDesign(pilotId, jobId) {
       // A change says what changed, where to find it, and what could not be done, in Rodo's chat.
       const said = after.map(r => {
         const before = current.find(c => c.key === r.key);
+        // B117: a list named like its module is said once ("Shipments: new field…", not "Shipments: Shipments: new field…").
+        const own = lines => lines.map(l => (l.startsWith(`${r.spec.name}: `) ? l.slice(r.spec.name.length + 2) : l));
+        // B155 (QC 25 Dec): two or more changes are a short list, one change a line; at most 4, then how many more.
+        const listed = (lead, ch) => (ch.length > 1 ? `${lead}:\n${ch.slice(0, 4).map(c => `- ${c}`).join('\n')}${ch.length > 4 ? `\n- and ${ch.length - 4} more` : ''}` : `${lead}: ${ch[0]}.`);
         if (r.next?.differs) return `${r.spec.name}: version ${r.next.version} waits for you in Modules, because it is not what the card said: ${r.next.differs}.`;
-        if (r.next) { const nc = specChanges(r.spec, r.next.spec, fresh, r.next.moves); return `${r.spec.name}: the new version is ${stateWords(r.next.status)}${nc.length ? ` (${nc.slice(0, 4).join('; ')})` : ''}.`; }
+        if (r.next) { const nc = own(specChanges(r.spec, r.next.spec, fresh, r.next.moves)); return nc.length ? listed(`${r.spec.name}: the new version is ${stateWords(r.next.status)}`, nc) : `${r.spec.name}: the new version is ${stateWords(r.next.status)}.`; }
         if (!before) return `${r.spec.name} is new and ${stateWords(r.status)}.`;
-        const ch = specChanges(before, r.spec, records, movesOf.get(r.key));
-        return ch.length ? `${r.spec.name}: ${ch.slice(0, 4).join('; ')}.` : `${r.spec.name}: nothing needed changing.`;
+        const ch = own(specChanges(before, r.spec, records, movesOf.get(r.key)));
+        return ch.length ? listed(r.spec.name, ch) : `${r.spec.name}: nothing needed changing.`;
       });
       const no = design.cannot.map(c => `${c.need}: ${c.why}`);
       // A new module that differs from its card is built (nothing saved is at risk), and the difference is said.
       const fresh2 = differs && after.some(r => !current.some(c => c.key === r.key)) ? `Not as the card said: ${differs}.` : '';
-      await tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said.join(' ')}`, fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, missing.length && `Not in it yet, from the card: ${missing.join('; ')}. Tell me if you want me to try another way.`, 'Open Modules to see it.'].filter(Boolean).join(' '), link: '#made' });
+      await tell(pilotId, { ...chatOfJob(job), title: after.some(r => r.next?.differs) ? 'Your change waits for you' : 'Your module is updated', text: [...(said.length === 1 && !said[0].includes('\n') ? [`${after.some(r => r.next?.differs) ? '' : 'Done. '}${said[0]}`] : [after.some(r => r.next?.differs) ? '' : 'Done.', ...said]), fresh2, no.length && `I couldn’t do this part: ${no.join(' ')}`, missing.length && `Not in it yet, from the card: ${missing.join('; ')}. Tell me if you want me to try another way.`, 'Open Modules to see it.'].filter(Boolean).join('\n'), link: '#made' });
       return nextInQueue(pilotId); // a change asked for while a whole design was being made in parts
     }
     if (job.onboarding) {
@@ -1973,7 +2058,18 @@ export function keepAsAsked(design, current, ask = '') {
   // Kept in another form: the same key or label, or a column of item lines (one Product became many items).
   const label = x => String(x?.label || '').trim().toLowerCase();
   const covered = (now, f) => now.fields.some(x => x.key === f.key || label(x) === label(f) || (x.type === 'lines' && (x.columns || []).some(c => c.key === f.key || label(c) === label(f))));
-  const back = [];
+  // Named in the request, word for word: a new field name or choice it asks for.
+  const words = x => String(x ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff%]+/g, ' ').trim();
+  const asked = ` ${words(ask)} `, said = x => { const w = words(x); return !!w && asked.includes(` ${w} `); };
+  // A choice list kept as it was: true when it was put back.
+  const keepChoices = (o, f) => {
+    if (o.type !== 'select' || f.type !== 'select' || !Array.isArray(o.options) || !Array.isArray(f.options)) return false;
+    const added = f.options.filter(x => !o.options.includes(x)), gone = o.options.filter(x => !f.options.includes(x));
+    if ((!added.length && !gone.length) || added.some(said) || gone.some(away)) return false;
+    f.options = [...o.options];
+    return true;
+  };
+  const back = [], lost = [];
   for (const mod of design.modules) {
     const before = current.find(c => c.key === mod.key);
     if (!before) continue;
@@ -1992,9 +2088,69 @@ export function keepAsAsked(design, current, ask = '') {
         now.fields.splice(prev === undefined ? 0 : prev + 1, 0, f.required ? { ...f, required: false } : f);
         back.push(f.label);
       });
+      // B118: a field keeps its name unless the request names the new one, and its choices unless the request names a
+      // new choice or takes an old one away; then no saved value is moved either.
+      for (const f of now.fields) {
+        const o = (old.fields || []).find(x => x.key === f.key);
+        if (!o) continue;
+        if (o.label !== f.label && !said(f.label)) { back.push(o.label); f.label = o.label; }
+        if (keepChoices(o, f)) { mod.moves = (mod.moves || []).filter(m => !(m.entity === now.key && m.field === f.key)); back.push(o.label); }
+        for (const c of f.columns || []) { const oc = (o.columns || []).find(x => x.key === c.key); if (oc && keepChoices(oc, c)) back.push(oc.label); }
+      }
+      // B165: a due date keeps the choices that finish a record (Paid, Cancelled) while its date and that choice stay.
+      if (old.due?.done_when && now.due && now.due.field === old.due.field && !now.due.done && !now.due.done_when) {
+        const f = now.fields.find(x => x.key === old.due.done_when.field && x.type === 'select');
+        const values = f ? old.due.done_when.values.filter(v => f.options.includes(v)) : [];
+        if (values.length) now.due = { ...now.due, done_when: { field: f.key, values } };
+      }
+    }
+    // B118: a stock rule stays unless the request takes it away. One that cannot stay as it was (its choice or field is
+    // gone, as asked) is named in lost: the change then waits for the owner.
+    for (const r of before.rules || []) {
+      if ((mod.rules || []).some(x => ruleKey(x) === ruleKey(r)) || away(r.label) || STOCK_RULE_AWAY.test(text)) continue;
+      if (ruleFits(r, mod.entities.find(e => e.key === r.entity), [...design.modules, ...current])) { mod.rules = [...(mod.rules || []), r]; back.push(r.label || 'stock'); }
+      else lost.push(r.label || 'stock');
     }
   }
+  Object.defineProperty(back, 'lost', { value: lost });
   return back;
+}
+const STOCK_RULE_AWAY = /\b(?:remov\w*|delet\w*|drop\w*|take (?:out|away|off)|get rid of)\b[^.;:]{0,40}\bstock rules?\b/;
+const ruleKey = r => [r.entity, r.book, r.sign, r.kind || '', r.item || ''].join('|');
+/* A rule can stay when its list, the fields it reads (a field or a lines column) and its choices are all still there. */
+function ruleFits(r, e, modules) {
+  if (!e) return false;
+  const has = k => !k || (k.includes('.') ? e.fields.some(x => x.key === k.split('.')[0] && x.type === 'lines' && (x.columns || []).some(c => c.key === k.split('.')[1])) : e.fields.some(x => x.key === k));
+  if (![r.item, r.qty, r.place].every(has)) return false;
+  const w = r.when?.field ? e.fields.find(x => x.key === r.when.field) : null;
+  if (r.when?.field && (!w || (w.type === 'select' && !(r.when.values || []).every(v => w.options.includes(v))))) return false;
+  const [bm, bk] = String(r.book || '').includes('.') ? r.book.split('.') : ['', r.book];
+  return modules.some(m => (!bm || m.key === bm) && (m.books || []).some(b => b.key === bk));
+}
+
+/* B119 (24 Dec 2026, Time House recheck): Branch costs worked out Amount AED = amount × rate, so a cost already in AED
+   counted as nothing until someone typed a rate of 1, and the totals showed "—". Where a list has a currency choice that
+   offers the workspace's currency and an exchange rate (Rate to AED, Exchange rate, FX rate), a formula that uses the
+   rate takes it only for another currency: "amount * rate" becomes "amount * pick(currency, "AED", 1, rate)". A VAT or
+   commission rate is never touched. Mutates design. */
+const FX_RATE = /\b(?:rate to [a-z]{3}|rate in [a-z]{3}|exchange rate|fx(?: rate)?|conversion rate)\b/i;
+export function homeCurrencyRate(design, home = 'AED') {
+  const H = String(home || 'AED').trim().toUpperCase();
+  for (const m of design?.modules || []) for (const e of m.entities || []) {
+    const cur = e.fields.find(f => f.type === 'select' && /currenc/i.test(`${f.key} ${f.label}`) && (f.options || []).some(o => o.trim().toUpperCase() === H));
+    if (!cur) continue;
+    const opt = cur.options.find(o => o.trim().toUpperCase() === H);
+    const rates = e.fields.filter(f => numeric(f) && !f.formula && !f.rollup && (FX_RATE.test(f.label || '') || /^(?:fx|fx_rate|exchange_rate|rate_to_[a-z]{3}|rate_[a-z]{3})$/.test(f.key) || (f.key === 'rate' && !/vat|tax|commission|%/i.test(f.label || '')))).map(f => f.key);
+    if (!rates.length) continue;
+    const at = new RegExp(`(?<![\\w."])(${rates.join('|')})(?![\\w."(])`, 'g');
+    const fix = t => (t && !/\bpick\s*\(/.test(t) ? t.replace(at, k => `pick(${cur.key}, "${opt}", 1, ${k})`) : t);
+    for (const f of e.fields) {
+      if (f.formula) f.formula = fix(f.formula);
+      // A row's own column named like the rate is the row's, not the record's: left as it is.
+      for (const c of f.columns || []) if (c.formula && !(f.columns || []).some(x => rates.includes(x.key))) c.formula = fix(c.formula);
+    }
+  }
+  return design;
 }
 
 /* B64/B99/B42 (24 Dec 2026): what the card the owner agreed promises that the built modules lack. The choices it names
@@ -2043,8 +2199,9 @@ export function cardGaps(text, specs, moves = []) {
 }
 export function gapWords(gaps) {
   const of = k => gaps.filter(g => g.kind === k).map(g => g.what);
-  const ch = of('choice'), fi = of('field'), mv = of('move');
-  return [ch.length && `${listWords(ch)} ${ch.length === 1 ? 'is not a choice' : 'are not choices'}`, fi.length && `there is no ${listWords(fi.map(f => `“${f}”`))} field`, mv.length && `the saved values were not moved to ${listWords(mv)}`].filter(Boolean).join('; ');
+  const ch = of('choice'), fi = of('field'), mv = of('move'), ru = of('rule');
+  return [ch.length && `${listWords(ch)} ${ch.length === 1 ? 'is not a choice' : 'are not choices'}`, fi.length && `there is no ${listWords(fi.map(f => `“${f}”`))} field`, mv.length && `the saved values were not moved to ${listWords(mv)}`,
+    ru.length && `${listWords(ru.map(r => `“${r}”`))} would no longer change stock`].filter(Boolean).join('; ');
 }
 
 /* "Build what I just agreed: <card>" comes from the owner's Add on Rodo's module card in chat (web and iPhone send

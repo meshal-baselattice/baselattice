@@ -5,7 +5,7 @@ import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
 import { runReport, checkSpec, RANGES, MEASURES, FILTER_OPS } from './reports.js';
-import { withRollups, linkCurrency } from './made.js';
+import { withRollups, linkCurrency, isOverdue } from './made.js';
 import { withBooks } from './books.js';
 
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
@@ -385,7 +385,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     }
     if (v.overdue === true) {
       if (!entity.due) return { records: [], total: 0, message: `${entity.plural} have no due date rule, so nothing can be overdue.`, asOf: localTime || today };
-      rows = rows.filter(r => { const d = r.values?.[entity.due.field]; return d && d < today && !(entity.due.done && r.values?.[entity.due.done] === true); });
+      rows = rows.filter(r => isOverdue(entity.due, r.values, today));
     }
     // B100: a long list read by name in one go (102 products in 3 lookups at most), so Rodo counts by every name, not by
     // the words he thought to search for (he found no "bag", so the luggage and backpacks went uncounted).

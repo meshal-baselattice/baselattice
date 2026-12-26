@@ -183,7 +183,7 @@ test('another period without saving it, the period in words, and a CSV that open
   assert.ok(csv.text.startsWith('\ufeffSales by store\n'), 'a byte-order mark, so Excel reads it as UTF-8');
   const lines = csv.text.slice(1).split('\n');
   assert.equal(lines[1].split(',')[0], 'All dates');
-  assert.equal(lines[3], 'Store,Sales,Invoices,Currency');
+  assert.equal(lines[3], 'Store,Sales,Number of invoices,Currency', 'a count says what it counts (B158)');
   assert.deepEqual(lines.slice(4), ['Dubai Mall,200,1,AED', 'Mall of the Emirates,150,1,AED', 'Dubai Mall,100,1,USD', 'Total,350,2,AED', 'Total,100,1,USD']);
   assert.equal((await p('/api/ws/reports/rp-nothing/export', undefined, { raw: true })).status, 404);
 });
@@ -206,7 +206,7 @@ test('a report sent by itself: every Monday at 9:00 in Dubai, once, with last we
   const notice = (await store.wsList(id)).filter(x => x.type === 'notice').at(-1);
   assert.equal(notice.title, 'Sales by store');
   assert.equal(notice.link, `#reports?r=${encodeURIComponent(sales.id)}`);
-  assert.match(notice.text, /^Sales by store, Monday 21 to Sunday 27 December\. Dubai Mall: Sales AED 200\.00, Invoices 1\. Mall of the Emirates: Sales AED 150\.00, Invoices 1\. Dubai Mall: Sales USD 100\.00, Invoices 1\. Total: Sales AED 350\.00, Invoices 2; Sales USD 100\.00, Invoices 1\.$/);
+  assert.match(notice.text, /^Sales by store, Monday 21 to Sunday 27 December\. Dubai Mall: Sales AED 200\.00, Number of invoices 1\. Mall of the Emirates: Sales AED 150\.00, Number of invoices 1\. Dubai Mall: Sales USD 100\.00, Number of invoices 1\. Total: Sales AED 350\.00, Number of invoices 2; Sales USD 100\.00, Number of invoices 1\.$/);
   assert.equal((await reports.sendDueReports(id, { at: new Date('2027-01-04T05:30:00Z') })).sent, 1, 'and the next Monday');
   // Stopping takes it off the sweep once nothing else is planned.
   ok(await p(`/api/ws/reports/${sales.id}/send`, { send: null }));

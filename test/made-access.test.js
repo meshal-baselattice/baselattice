@@ -288,3 +288,69 @@ test('a change that is not what the agreed card said waits for the owner, and Ro
   const after = ok(await p(`/api/ws/made/m/shop/${shop.next.level === 'test' ? 'approve-update' : 'apply-update'}`, {}));
   assert.ok(after.modules.find(m => m.key === 'shop').spec.entities.find(e => e.key === 'product').fields.some(f => f.key === 'certificate'), 'the owner can still use it');
 });
+
+test('B116: tapping Add agrees a card Rodo marked "proposed", and the build reads that card, not only its name', async () => {
+  const { cleanActions } = await import('../server/assistant.js');
+  const card = (title, details, status) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind: 'module', title, details, status }) });
+  assert.equal(cleanActions([card('Make Consignment stock', 'Fields: Model, Serial number.', 'proposed')], [])[0].fields.status, 'agreed', 'a new card is agreed once added');
+  assert.equal(cleanActions([card('Make Consignment stock', 'Later.', 'deferred')], [])[0].fields.status, 'deferred', 'a card for later stays for later');
+  // A card that waited in chat from before the fix still says "proposed"; Add saves it agreed.
+  const { p, id } = await workspace();
+  const waiting = cleanActions([card('Product certificates', 'Add a PDF certificate to products. New options: Watches, Sunglasses.', 'agreed')], [])[0];
+  const key = await store.addAssistantMessage(id, { role: 'assistant', content: 'Here is the card.', actions: [{ ...waiting, fields: { ...waiting.fields, status: 'proposed' } }] });
+  assert.equal(ok(await p('/api/assistant/action', { key, index: 0, action: 'apply' })).record.status, 'agreed');
+  // One already saved as "proposed" (Time House, 24 Dec) is still the card the build reads: its choices are checked.
+  const old = (await store.wsList(id)).find(r => r.type === 'requirement');
+  await store.wsUpdate(id, 'requirement', old.id, { status: 'proposed' }, old.revision);
+  ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
+  assert.equal(ok(await p('/api/ws/made')).modules.find(m => m.key === 'shop').next?.differs, 'Watches and Sunglasses are not choices', 'the card was read');
+});
+
+test('B116: a note the interview proposed is not a card the owner agreed', async () => {
+  const { p, id } = await workspace();
+  await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Product certificates', details: 'New options: Watches, Sunglasses.', module: '', status: 'proposed', source: 'interview' });
+  ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
+  assert.ok(!ok(await p('/api/ws/made')).modules.find(m => m.key === 'shop').next?.differs, 'no card to check against');
+});
+
+test('B120: a module made again after being removed is the one found, never the removed copy', async () => {
+  const { p, id } = await workspace();
+  const live = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'shop');
+  // The removed copy is older, so it comes first in the workspace's records.
+  await store.wsCreate(id, { id: '0000removed', type: 'made_module', key: 'shop', version: 1, spec: live.spec, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', history: [] });
+  ok(await p('/api/ws/made/m/shop/access', { roles: ['sales'] }));
+  const both = (await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'shop');
+  assert.deepEqual(both.map(r => [r.status, r.access?.roles || null]), [['RETIRED', null], ['ACTIVE', ['sales']]]);
+  // A change makes the module's next version, not a second module.
+  ok(await p('/api/ws/made/design', { change: 'add a PDF certificate to products' }));
+  assert.equal((await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'shop').length, 2);
+});
+
+test('B121: Add on a module made again starts the module in use fresh, not the removed copy', async () => {
+  const { p, id } = await workspace();
+  const live = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'buying');
+  await store.wsUpdate(id, 'made_module', live.id, { data: { status: 'needed' } }, live.revision);
+  await store.wsCreate(id, { id: '0000removed', type: 'made_module', key: 'buying', version: 1, spec: live.spec, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', data: { status: 'needed' }, history: [] });
+  // Until its data is set up, the module's form cannot open.
+  assert.equal((await p('/api/ws/made/compute', { app: 'buying', entity: 'purchase', values: {}, fresh: true })).status, 404);
+  ok(await p('/api/ws/data/setup/buying', { mode: 'fresh' }));
+  const both = (await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'buying');
+  assert.deepEqual(both.map(r => [r.status, r.data?.status]), [['RETIRED', 'needed'], ['ACTIVE', 'fresh']]);
+  ok(await p('/api/ws/made/compute', { app: 'buying', entity: 'purchase', values: {}, fresh: true }));
+});
+
+test('B117: Done names a module made again once, and a list named like its module once', async () => {
+  const { p, id } = await workspace();
+  await store.wsCreate(id, { id: '0000shopping', type: 'made_module', key: 'shopping', version: 1, spec: { key: 'shopping', name: 'Shopping', entities: [] }, decision: { level: 'instant', reasons: [] }, status: 'RETIRED', history: [] });
+  ok(await p('/api/ws/made/design', { change: 'Make a shopping list module' }));
+  let said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.equal(said.split('Shopping is new and').length, 2, said);
+  assert.doesNotMatch(said, /being prepared/);
+  // The shop module named like its product list: "Products: new field …", never "Products: Products: …".
+  const shop = (await store.wsList(id)).find(r => r.type === 'made_module' && r.key === 'shop');
+  await store.wsUpdate(id, 'made_module', shop.id, { spec: { ...shop.spec, name: 'Products' } }, shop.revision);
+  ok(await p('/api/ws/made/design', { change: 'add a PDF certificate to products' }));
+  said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
+  assert.match(said, /Products: [^\n]*new field “Certificate”/);
+  assert.doesNotMatch(said, /Products: Products:/);
+});

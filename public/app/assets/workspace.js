@@ -363,13 +363,16 @@
   function shell() {
     const p = S.profile;
     root.innerHTML = `<div class="ws-app"><a href="#ws-main" class="ws-skip">Skip to business workspace</a>
-      <aside class="ws-side" aria-label="Workspace menu">${sideMenu(p)}</aside>
+      <aside class="ws-side" id="ws-side" aria-label="Workspace menu">${sideMenu(p)}</aside>
+      <div class="ws-scrim" hidden></div>
       <div class="ws-body">
         <header class="ws-top">
-          <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}</a>
+          <button type="button" class="ws-side-btn ws-burger" data-act="drawer" aria-label="Open the menu" aria-expanded="false" aria-controls="ws-side">${icon('M4 9h16M4 15h16', 22)}</button>
+          <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}${p?.logo ? '' : `<span class="ws-top-name" aria-hidden="true">${esc(p.companyName)}</span>`}</a>
           <span class="ws-top-side"><button type="button" class="ws-side-btn" data-act="side-open" aria-label="Open the side menu" title="Open the side menu">${icon(SIDE_ICON.panel, 20)}</button>${staff() ? '' : `<button type="button" class="ws-side-btn" data-ai="chat-new" aria-label="New chat" title="New chat">${icon(SIDE_ICON.new, 20)}</button>`}</span>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
-          <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"></label>
+          <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"><button type="button" class="ws-search-x" data-act="search-close" aria-label="Close search">${icon('M6 6l12 12M18 6 6 18', 18)}</button></label>
+          <button type="button" class="ws-side-btn ws-top-search" data-act="side-search" aria-label="Search your workspace" title="Search">${icon(SIDE_ICON.search, 20)}</button>
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
@@ -411,7 +414,40 @@
     const group = g;
     root.querySelectorAll('[data-tab]').forEach(a => { const on = a.dataset.tab === group; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     main.innerHTML = (PAGES[r] || PAGES.now)();
+    pageHead(main, r);
     after[r]?.(main);
+  }
+  /* Modern look (25 Dec 2026, ChatGPT as the reference): a page's title sits in the page, with one grey line under it
+     and the page's main actions beside it (Create a module, the search, Add task on a computer). The top bar keeps the
+     title as the page's heading for screen readers. Rodo, Now, search results, a record's own page, a module's About
+     and a connector's page have their own heading and no head. A page marks its grey line with data-head-sub (or
+     starts with a .ws-lede) and its actions with data-head-act; they move into the head, so their listeners keep
+     working. data-head-act="wide" copies the action there for computers only: a phone keeps it where it was (the +
+     beside the search, B159). */
+  const HEAD_SUB = { modules: () => (staff() ? '' : 'What Rodo made for your business. Ask him for a new one any time.') };
+  function pageHead(main, r) {
+    const app = root.querySelector('.ws-app'), hash = location.hash;
+    const own = ['rodo', 'now', 'home', 'interview', 'search'].includes(r) || (r === 'made' && (/[?&](d|ask|doc)=/.test(hash) || !!main.querySelector('.mf-recpage')))
+      || (r === 'connectors' && /[?&]c=/.test(hash));
+    app.classList.toggle('has-head', !own);
+    if (own) return;
+    const head = document.createElement('header'), text = document.createElement('div'), title = document.createElement('p');
+    head.className = 'ws-page-head'; text.className = 'ws-page-t'; title.className = 'ws-page-title';
+    title.setAttribute('aria-hidden', 'true');
+    title.textContent = root.querySelector('#ws-title').textContent;
+    text.append(title);
+    const line = main.querySelector('[data-head-sub]') || [...main.children].slice(0, 3).find(el => el.matches('p.ws-lede')), words = HEAD_SUB[r]?.();
+    if (line) { line.className = 'ws-page-sub'; line.removeAttribute('data-head-sub'); text.append(line); }
+    else if (words) { const p = document.createElement('p'); p.className = 'ws-page-sub'; p.textContent = words; text.append(p); }
+    head.append(text);
+    const acts = [...main.querySelectorAll('[data-head-act]')].map(el => {
+      if (el.dataset.headAct !== 'wide') return el;
+      const copy = el.cloneNode(true);
+      el.classList.add('ws-narrow-only'); copy.classList.add('ws-wide-only'); copy.removeAttribute('data-head-act'); el.removeAttribute('data-head-act');
+      return copy;
+    });
+    if (acts.length) { const box = document.createElement('div'); box.className = 'ws-page-acts'; box.append(...acts); head.append(box); }
+    main.prepend(head);
   }
   function go() {
     const hash = (location.hash || '#rodo').slice(1), queryAt = hash.indexOf('?');
@@ -433,8 +469,8 @@
     draw();
     // Setup changes from Rodo's Add cards and from the team, so pages that show it fetch the latest.
     if (!staff() && ['now', 'modules', 'setup'].includes(route)) { const at = route; call('/api/ws/journey').then(j => { S.journey = j; if (route === at) draw(); }).catch(() => {}); }
-    root.querySelector('#ws-main')?.scrollTo?.(0, 0);
-    window.scrollTo(0, 0);
+    // B124: closing a record panel with Back keeps the list where it was; any other move starts at the top.
+    if (!window.BLMade?.keepScroll?.()) { root.querySelector('#ws-main')?.scrollTo?.(0, 0); window.scrollTo(0, 0); }
     if (query.has('record')) {
       const id = query.get('record'), type = RECORD_ROUTE_TYPES[route];
       const record = typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && type ? S.records.find(r => r.type === type && r.id === id) : null;
@@ -454,7 +490,7 @@
   const empty = (text, type, extra = '') => `<div class="ws-empty"><p>${text}</p><div class="ws-row">${type ? `<button type="button" class="ws-btn primary" data-new="${type}">Add ${NAMES[type]}</button>` : ''}${extra}</div></div>`;
   const importHint = '<a class="ws-btn ghost" href="#settings" data-import-link>Bring your records with you</a>';
   const moneyTabs = () => `<div class="ws-seg" role="tablist">${[['money-in', 'Customer invoices'], ['money-out', 'Supplier bills'], ['pnl', 'Revenue & costs']].map(([k, l]) => `<a href="#${k}" class="${route === k ? 'on' : ''}" role="tab" aria-selected="${route === k}">${l}</a>`).join('')}</div>`;
-  const listSearch = (key, ph) => `<label class="ws-filter-q"><span class="vh">${ph}</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 16)}<input type="search" data-q="${key}" value="${esc(ui.listQ[key] || '')}" placeholder="${ph}"></label>`;
+  const listSearch = (key, ph, attrs = '') => `<label class="ws-filter-q"${attrs}><span class="vh">${ph}</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 16)}<input type="search" data-q="${key}" value="${esc(ui.listQ[key] || '')}" placeholder="Search"></label>`;
   const matchQ = (r, q) => !q || Object.values(r).some(v => typeof v === 'string' && v.toLowerCase().includes(q.toLowerCase())) || (r.project && projName(r.project).toLowerCase().includes(q.toLowerCase()));
   const tile = (label, value, sub = '', tone = '', href = '') => {
     const currency = fmtMoney.formatToParts(0).find(p => p.type === 'currency')?.value;
@@ -584,13 +620,13 @@
   }
   PAGES.memory = () => {
     const list = memoryState.items || [];
-    return `<section class="ws-now-intro"><p class="ws-eyebrow">Evidence, notes and changes</p><h2>Your business memory</h2><p class="ws-lede">Find what was shared, inspect saved records and see the actions that changed them.</p></section>
-      <div class="ws-memory-tools"><form id="ws-memory-search" class="ws-memory-search"><label for="ws-memory-q" class="vh">Search business memory</label><input type="search" id="ws-memory-q" maxlength="200" placeholder="Find a note, customer or decision…" value="${esc(memoryState.query)}"><button class="ws-btn" type="submit">Search</button></form><button type="button" class="ws-btn primary" data-act="capture">Save an update</button></div>
+    return `<p class="ws-lede" data-head-sub>What you shared, what Rodo said and what changed in your records.</p>
+      <div class="ws-memory-tools"><form id="ws-memory-search" class="ws-memory-search"><label for="ws-memory-q" class="vh">Search business memory</label><input type="search" id="ws-memory-q" maxlength="200" placeholder="Search" value="${esc(memoryState.query)}"><button class="ws-btn" type="submit">Search</button></form><button type="button" class="ws-btn primary" data-act="capture">Save an update</button></div>
       <nav class="ws-memory-links" aria-label="Business detail">${coreOnly() ? '' : '<a href="#decisions">Decisions &amp; Plan B</a>'}<a href="#facts">Facts &amp; sources</a><a href="#workspace">All records</a><button type="button" class="ws-btn small ghost" data-act="new-menu">Add a record</button>${coreOnly() ? '' : '<a href="#plan">Your plan</a><a href="#pnl">Recorded figures</a>'}<a href="#settings">Data &amp; privacy</a><a href="/api/ws/export" download>Export business memory</a></nav>
-      <p class="ws-coverage">Notes are owner-reported. Rodo’s replies are AI-generated guidance. A saved action records what changed here; it does not independently verify a real-world event.</p>
+      <p class="ws-coverage">Rodo’s replies are AI guidance. A saved change shows what changed here.</p>
       ${memoryState.error ? `<div class="ws-context-notice" role="alert"><p>${esc(memoryState.error)}</p><button class="ws-btn" type="button" data-act="memory-retry">Try again</button></div>` : ''}
       ${memoryState.loading && !memoryState.items ? '<p role="status" class="ws-muted">Loading saved business memory…</p>' : ''}
-      ${list.length ? `<p class="ws-small">Showing ${list.length} of ${memoryState.total} matching entries</p><ol class="ws-memory-list">${list.map(item => { const href = safeMemoryHref(item.href); const source = item.source === 'rodo' ? 'Rodo conversation' : item.source === 'workspace' ? 'Workspace record or action' : 'Owner update'; return `<li class="ws-card"><div class="ws-card-head"><span class="ws-eyebrow">${source}</span>${chip(({ recorded_action: 'Saved action', planned: 'Plan intention', ai_generated: 'AI-generated', owner_reported: 'Owner-reported', source_reported: 'Source-reported', confirmed: 'Owner checked', candidate: 'Not checked', disputed: 'Conflicting', superseded: 'Replaced', rejected: 'Rejected' }[item.truthStatus] || 'Saved context'))}</div><h3>${esc(item.title || (item.kind === 'note' ? 'Business update' : 'Saved context'))}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small"><time datetime="${esc(item.capturedAt || '')}">${esc(fmtStamp(item.capturedAt))}</time>${item.occurredAt ? ` · event date ${esc(fmtStamp(item.occurredAt))}` : ' · event date not independently confirmed'}</p>${['note', 'record_change'].includes(item.kind) ? `<a href="#memory?event=${encodeURIComponent(item.id)}" class="ws-btn small">Inspect original ${item.kind === 'note' ? 'update' : 'saved change'}</a>` : href ? `<a href="${href}" class="ws-btn small">Inspect source record</a>` : ''}</li>`; }).join('')}</ol>` : !memoryState.loading && !memoryState.error ? '<section class="ws-empty"><p>No matching entries yet. Save a business update or change the search.</p><button type="button" class="ws-btn primary" data-act="capture">Save a first update</button></section>' : ''}
+      ${list.length ? `<p class="ws-small">Showing ${list.length} of ${memoryState.total} matching entries</p><ol class="ws-memory-list">${list.map(item => { const href = safeMemoryHref(item.href); const source = item.source === 'rodo' ? 'Rodo chat' : item.kind === 'record_change' ? 'Saved change' : item.source === 'workspace' ? 'Record' : 'Your note'; const tag = { planned: 'Plan', ai_generated: 'AI', source_reported: 'From a source', confirmed: 'You checked it', candidate: 'Not checked', disputed: 'Conflicting', superseded: 'Replaced', rejected: 'Rejected' }[item.truthStatus]; return `<li class="ws-card"><div class="ws-card-head"><span class="ws-eyebrow">${source}</span>${tag ? chip(tag) : ''}</div><h3>${esc(item.title || (item.kind === 'note' ? 'Business update' : 'Saved context'))}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small"><time datetime="${esc(item.capturedAt || '')}">${esc(fmtStamp(item.capturedAt))}</time>${item.occurredAt ? ` · happened ${esc(fmtStamp(item.occurredAt))}` : ''}</p>${['note', 'record_change'].includes(item.kind) ? `<a href="#memory?event=${encodeURIComponent(item.id)}" class="ws-btn small">${item.kind === 'note' ? 'Open the note' : 'See what changed'}</a>` : href ? `<a href="${href}" class="ws-btn small">Open the record</a>` : ''}</li>`; }).join('')}</ol>` : !memoryState.loading && !memoryState.error ? '<section class="ws-empty"><p>No matching entries yet. Save a business update or change the search.</p><button type="button" class="ws-btn primary" data-act="capture">Save a first update</button></section>' : ''}
       ${memoryState.nextCursor ? `<button type="button" class="ws-btn" data-act="memory-more" ${memoryState.loading ? 'disabled' : ''}>${memoryState.loading ? 'Loading…' : 'Show more entries'}</button>` : ''}`;
   };
   after.memory = main => {
@@ -629,11 +665,11 @@
       const result = await call(`/api/ws/memory/event/${encodeURIComponent(id)}`);
       if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
       const item = result.item;
-      const value = v => v === null || v === undefined ? 'Not recorded' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      const value = v => v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? (Array.isArray(v) ? `${v.length} ${v.length === 1 ? 'item' : 'items'}` : 'Several values') : String(v);
       const changes = item.changes && typeof item.changes === 'object' ? Object.entries(item.changes) : [];
-      const title = item.kind === 'record_change' ? 'Original saved change' : 'Original owner update';
+      const title = item.kind === 'record_change' ? 'What changed' : 'Your note';
       sheet.querySelector('#ws-memory-source-title').textContent = title;
-      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-eyebrow">${item.truthStatus === 'recorded_action' ? 'Record-change receipt' : 'Owner-reported information'}</p><h3>${esc(item.title || 'Saved business context')}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small">Captured ${esc(fmtStamp(item.capturedAt))}. ${item.occurredAt ? `Reported event time ${esc(fmtStamp(item.occurredAt))}.` : 'The real-world event time is not independently confirmed.'}</p>${changes.length ? `<h3>Values saved in this change</h3><dl class="ws-source-diff">${changes.map(([key, change]) => `<div><dt>${esc(FIELDS[item.recordType]?.find(field => field[0] === key)?.[1] || key.replace(/_/g, ' '))}</dt><dd><span class="ws-small">Before</span><span>${esc(value(change.before))}</span><span class="ws-small">After</span><span>${esc(value(change.after))}</span></dd></div>`).join('')}</dl>` : ''}<p class="ws-coverage">${esc(result.basis || 'This is the saved source in your business memory. Capturing a note or a record change does not independently verify what happened outside this workspace.')}</p>`;
+      sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-eyebrow">${item.truthStatus === 'recorded_action' ? 'Saved change' : 'From you'}</p><h3>${esc(item.title || 'Saved business context')}</h3><p class="ws-memory-text">${esc(item.text || '')}</p><p class="ws-small">Saved ${esc(fmtStamp(item.capturedAt))}.${item.occurredAt ? ` Happened ${esc(fmtStamp(item.occurredAt))}.` : ''}</p>${changes.length ? `<h3>Values saved in this change</h3><dl class="ws-source-diff">${changes.map(([key, change]) => `<div><dt>${esc(FIELDS[item.recordType]?.find(field => field[0] === key)?.[1] || key.replace(/_/g, ' '))}</dt><dd><span class="ws-small">Before</span><span>${esc(value(change.before))}</span><span class="ws-small">After</span><span>${esc(value(change.after))}</span></dd></div>`).join('')}</dl>` : ''}<p class="ws-coverage">${esc(result.basis || 'This is the saved source in your business memory. Capturing a note or a record change does not independently verify what happened outside this workspace.')}</p>`;
     } catch (error) {
       if (closed || epoch !== memoryState.epoch || pilotId !== ctx.pilot.id || !sheet.querySelector('#ws-memory-source-body')) return;
       sheet.querySelector('#ws-memory-source-body').innerHTML = `<p class="ws-err" role="alert">${esc(error.status === 404 ? 'This source was not found in this business memory. Your other notes and records remain available.' : 'This saved source could not load. Close this view and open the source again when the connection is available.')}</p>`;
@@ -886,7 +922,7 @@
       <select data-tf="project" aria-label="Project"><option value="">All projects</option>${all('project').map(p => `<option value="${p.id}" ${f.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <select data-tf="who" aria-label="Person"><option value="">Everyone</option>${people.map(p => `<option ${f.who === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <div class="ws-seg small"><button type="button" data-view="board" class="${ui.taskView === 'board' ? 'on' : ''}">Board</button><button type="button" data-view="list" class="${ui.taskView === 'list' ? 'on' : ''}">List</button></div>
-      ${addTask ? '<button type="button" class="ws-btn primary" data-new="task">Add task</button>' : ''}</div>`;
+      ${addTask ? `<button type="button" class="ws-btn primary ws-add-btn" data-new="task" data-head-act="wide">${icon('M12 5v14M5 12h14', 20)}<span>Add task</span></button>` : ''}</div>`;
     if (!all('task').length) return staff() ? lede('Tasks the owner gives you show here.') + '<p class="ws-muted">No tasks for you yet.</p>' : lede('Give every next step an owner and a due date.') + empty('Add your first task to keep work moving.', 'task', importHint);
     const body = ui.taskView === 'board'
       ? `<div class="ws-board">${cols.map(([k, l]) => { const list = tasks.filter(t => t.status === k); return `<section class="ws-col s-${k}" data-col="${k}"><header><span class="ws-dot"></span>${l}<b>${list.length}</b></header><div class="ws-col-list">${list.map(card).join('') || '<p class="ws-col-empty">Drop a task here</p>'}</div>${addTask ? `<button type="button" class="ws-add-in" data-new="task" data-preset='{"status":"${k}"}'>+ Add</button>` : ''}</section>`; }).join('')}</div>`
@@ -930,7 +966,7 @@
     const q = ui.listQ.member || '';
     const list = all('member').filter(m => matchQ(m, q)), contact = list.some(m => m.email || m.phone);
     if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Adding a person does not give them a sign-in; you can invite them once they are added.') + empty('No one added yet.', 'member');
-    return lede(`${coreOnly() ? 'Rodo set up these roles from your interview.' : 'Your plan’s roles are ready.'} Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.`) + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary" data-new="member">Add person</button></div>
+    return lede(`${coreOnly() ? 'Rodo set up these roles from your interview.' : 'Your plan’s roles are ready.'} Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.`) + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary ws-add-btn" data-new="member" data-head-act="wide">${icon('M12 5v14M5 12h14', 20)}<span>Add person</span></button></div>
       <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th>${contact ? '<th class="hide-s">Contact</th>' : ''}</tr></thead><tbody>${list.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
         return `<tr data-edit="${m.id}" tabindex="0"><td><span class="ws-who-cell">${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span><span>${esc(m.name)}</span>`}</span></td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td>${contact ? `<td class="hide-s">${esc(m.email || m.phone || '')}</td>` : ''}</tr>`;
@@ -1412,10 +1448,12 @@
     const groups = mine.map(([g, items]) => [g, items.filter(([, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
     // B59: the search sits on top, and only once there are enough modules to need it (8 or more), or while it holds a word.
     const find = q || mine.reduce((n, [, items]) => n + items.length, 0) + (window.BLMade?.count?.() || 0) >= 8;
-    const made = window.BLMade ? BLMade.launcher(madeApi(), find ? q : '') : '';
+    const made = window.BLMade ? BLMade.launcher(madeApi(), find ? q : '', { create: false }) : '';
+    // Modern look (25 Dec 2026): Create a module and the search sit in the page head, beside the title.
+    const create = window.BLMade && !staff() ? `<button type="button" class="ws-magic ws-page-create" data-mf-create data-head-act title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes.">${icon('M12 5v14M5 12h14', 18)}<span>Create a module</span></button>` : '';
     const built = groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('');
     // No line of text on top (23 Dec 2026: "make it minimal"): the tiles say it.
-    return journeyBanner() + (find ? `<div class="ws-tools ws-mod-find">${listSearch('modules', 'Find a module')}</div>` : '') +
+    return journeyBanner() + create + (find ? listSearch('modules', 'Find a module', ' data-head-act') : '') +
       made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : '')) + (q ? '' : requestsHere());
   };
   /* Requests for the team (Hanan, 23 Dec 2026): what Rodo cannot make himself (a WhatsApp link, a connection to
@@ -1569,9 +1607,10 @@
 
   PAGES.search = (raw = searchQ) => {
     const q = raw.toLowerCase(), searchQ = raw;
-    const hits = S.records.filter(r => matchQ(r, q)).slice(0, 60);
     const title = r => r.title || r.name || r.customer || r.supplier || r.party || r.category;
     const where = { member: 'Person or role', project: 'Project', task: 'Task', invoice: 'Customer invoice', bill: 'Supplier bill', entry: 'Other income or cost', risk: 'Risk', customer: 'Customer', supplier: 'Supplier', sales_order: 'Sales order', purchase_order: 'Purchase order', receipt: 'Payment received', product: 'Product', contract: 'Contract', reminder: 'Reminder' };
+    // B122 (QC 25 Dec): only what says what it is and has a title; Rodo's cards and other kept items showed "undefined".
+    const hits = S.records.filter(r => where[r.type] && String(title(r) || '').trim() && matchQ(r, q)).slice(0, 60);
     // Also Rodo's chats (as ChatGPT's search) and, in any workspace, the records of Rodo's modules (24 Dec 2026).
     const chats = staff() ? [] : (window.BLAssistant?.chats?.() || []).filter(c => String(c.title || '').toLowerCase().includes(q)).slice(0, 8);
     const made = window.BLMade?.find?.(raw, madeApi());
@@ -1971,6 +2010,28 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     try { if (open) localStorage.removeItem('bl-ws-side'); else localStorage.setItem('bl-ws-side', 'closed'); } catch {}
     root.querySelector(open ? '[data-act="side-close"]' : '[data-act="side-open"]')?.focus();
   }
+  /* The phone's menu (25 Dec 2026): no tab bar; ≡ opens the side menu as a drawer over the page. A tap outside it,
+     Escape, its close button or choosing a page or chat closes it; behind it nothing can be reached while it is open. */
+  const phone = () => matchMedia('(max-width: 899px)').matches;
+  let drawerLock = null;
+  function drawer(open, refocus = true) {
+    const app = root.querySelector('.ws-app'); if (!app) return;
+    const side = app.querySelector('.ws-side'), scrim = app.querySelector('.ws-scrim'), btn = app.querySelector('.ws-burger');
+    open = Boolean(open) && phone();
+    if (open === app.classList.contains('drawer-open')) return;
+    app.classList.toggle('drawer-open', open);
+    btn?.setAttribute('aria-expanded', String(open));
+    if (scrim) scrim.hidden = !open;
+    if (open) drawerLock = modal(side, { initial: () => side.querySelector('.ws-nav a.on') || side.querySelector('.ws-nav a, .ws-nav button'), dismiss: () => drawer(false), fallback: () => btn });
+    else { const lock = drawerLock; drawerLock = null; lock?.release(false); if (refocus) btn?.focus({ preventScroll: true }); }
+  }
+  // B123 (QC 25 Dec): on a phone the search box opens over the top bar, with its own close button.
+  function searchClose() {
+    const app = root.querySelector('.ws-app'), input = root.querySelector('#ws-search');
+    if (input) input.value = '';
+    searchQ = ''; app?.classList.remove('searching'); draw();
+    root.querySelector('.ws-top-search')?.focus();
+  }
   // Search opens in the top bar; Escape, or leaving it empty, closes it again.
   function searchOpen() {
     const app = root.querySelector('.ws-app'), input = root.querySelector('#ws-search');
@@ -2012,6 +2073,22 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     shell();
     if (!wired) {
       wired = true;
+      // B125 (QC 25 Dec): on a phone the Ask Rodo bar slides away while the page scrolls down and comes back when it
+      // scrolls up (or at the top), so the bottom area takes less room. Its CSS does nothing on a computer.
+      { let lastY = window.scrollY, tick = false;
+        window.addEventListener('scroll', () => {
+          if (tick) return; tick = true;
+          requestAnimationFrame(() => {
+            tick = false;
+            const y = window.scrollY, app = root.querySelector('.ws-app');
+            if (app && Math.abs(y - lastY) > 6) { app.classList.toggle('bars-low', y > lastY && y > 120); lastY = y; }
+          });
+        }, { passive: true });
+        window.addEventListener('hashchange', () => { lastY = 0; root.querySelector('.ws-app')?.classList.remove('bars-low'); });
+      }
+      // The phone's menu closes on a new page, and when the screen becomes wide enough for the side menu.
+      window.addEventListener('hashchange', () => drawer(false, false));
+      matchMedia('(max-width: 899px)').addEventListener('change', () => drawer(false, false));
       // B101: a form with typed work is asked about first (made.js); kept, the page is not drawn again.
       window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; root.querySelector('.ws-app')?.classList.remove('searching'); meMenu(false); go(); } });
       root.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden) { meMenu(false); root.querySelector('[data-act="me"]')?.focus(); } });
@@ -2020,6 +2097,11 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
         if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
         // A chat chosen from search opens on the Rodo page: search closes.
         if (e.target.closest('.ws-results [data-ai="chat-open"]')) { const input = root.querySelector('#ws-search'); if (input) input.value = ''; searchQ = ''; root.querySelector('.ws-app')?.classList.remove('searching'); draw(); }
+        // The phone's menu closes once a page, a chat or Settings is chosen in it, and on a tap outside it.
+        if (root.querySelector('.ws-app.drawer-open')) {
+          const inSide = e.target.closest('.ws-side');
+          if (!inSide || e.target.closest('.ws-side a[href], .ws-side .ws-nav-item, .ws-side .ws-side-chats button, .ws-side [role="menuitem"]')) setTimeout(() => drawer(false, !inSide));
+        }
         // The account menu closes on any other click, and once one of its links is chosen.
         { const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden && (e.target.closest('#ws-me-menu a') || !e.target.closest('#ws-me-menu, [data-act="me"]'))) meMenu(false); }
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
@@ -2028,8 +2110,10 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
         else if (t.dataset.edit) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); }
         else if (t.dataset.act === 'signout') ctx.signOut();
         else if (t.dataset.act === 'me') meMenu(root.querySelector('#ws-me-menu')?.hidden);
-        else if (t.dataset.act === 'side-close' || t.dataset.act === 'side-open') sideOpen(t.dataset.act === 'side-open');
-        else if (t.dataset.act === 'side-search') searchOpen();
+        else if (t.dataset.act === 'drawer') drawer(!root.querySelector('.ws-app')?.classList.contains('drawer-open'));
+        else if (t.dataset.act === 'side-close' || t.dataset.act === 'side-open') { if (phone()) drawer(false); else sideOpen(t.dataset.act === 'side-open'); }
+        else if (t.dataset.act === 'side-search') { if (phone()) drawer(false, false); searchOpen(); }
+        else if (t.dataset.act === 'search-close') searchClose();
         else if (t.dataset.act === 'legacy') ctx.openLegacy();
         else if (t.dataset.act === 'new-menu') newMenu();
         else if (t.dataset.act === 'capture') captureUpdate();

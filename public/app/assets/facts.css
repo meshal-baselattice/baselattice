@@ -7,17 +7,17 @@
 .fx-card { gap: 8px; }
 .fx-card.review { border-color: var(--line2); }
 .fx-top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.fx-state { display: inline-block; font-size: var(--t-xs); font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); }
+.fx-state { display: inline-block; font-size: var(--t-xs); font-weight: 500; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); }
 .fx-state.s-confirmed { color: var(--ink); border-color: var(--ink); }
 .fx-state.s-candidate, .fx-state.s-source_reported { border-style: dashed; }
 .fx-state.s-disputed { color: var(--warn); border-color: var(--warn); }
 .fx-state.s-superseded, .fx-state.s-rejected { opacity: .7; text-decoration: line-through; }
 .fx-text { margin: 0; font-size: var(--t-body); line-height: 1.45; overflow-wrap: anywhere; }
 .fx-about { margin: 0; font-size: var(--t-ui); color: var(--mute); }
-.fx-about b { color: var(--ink); font-weight: 600; }
+.fx-about b { color: var(--ink); font-weight: 500; }
 .fx-quote { margin: 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--mute); font-size: var(--t-ui); overflow-wrap: anywhere; }
 .fx-src { margin: 0; }
-.fx-why { margin: 0; font-size: var(--t-ui); font-weight: 600; }
+.fx-why { margin: 0; font-size: var(--t-ui); font-weight: 500; }
 .fx-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .fx-acts .ws-link { padding: 6px 4px; }
 .fx-apply { display: flex; align-items: center; gap: 8px; font-size: var(--t-ui); color: var(--mute); cursor: pointer; }
@@ -37,4 +37,4 @@
 .fx-today .fx-text { font-size: var(--t-body); }
 .fx-today .ws-btn { align-self: flex-start; }
 .fx-fresh { margin: 2px 0 0; }
-.fx-fresh .fx-old { color: var(--warn, #c98a1b); font-weight: 500; }
+.fx-fresh .fx-old { color: var(--warn, #c98a1b); font-weight: 400; }

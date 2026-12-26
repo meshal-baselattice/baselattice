@@ -17,7 +17,7 @@ export const CAPABILITIES = [
   // Trusted building blocks: schema-driven records, drawn by the tested renderer (made.js).
   C('records', 'Records you can add, edit, search and link', { availability: 'approved', activation: 'instant', description: 'Lists and forms drawn from a checked design; one stable table per workspace.', limits: { records_per_list: 2000 } }),
   C('period', 'Start and end dates with active / ending soon / ended', { availability: 'approved', activation: 'instant', description: 'Status worked out in the page from two dates.' }),
-  C('due', 'Due dates that flag overdue items', { availability: 'approved', activation: 'instant', description: 'Status worked out in the page from a date and a done tick.' }),
+  C('due', 'Due dates that flag overdue items', { availability: 'approved', activation: 'instant', description: 'Status worked out in the page from a date and a done tick or a finishing choice (Paid, Cancelled).' }),
   C('document', 'Printable documents with your logo (save as PDF)', { availability: 'approved', activation: 'instant', description: 'A template filled from a record; the browser saves it as PDF. No server rendering.' }),
   C('counts', 'Simple counts and status tiles', { availability: 'approved', activation: 'instant', description: 'Counts worked out in the page.' }),
   // Exists in the platform, but anything that reaches people or runs on a timer is checked first.

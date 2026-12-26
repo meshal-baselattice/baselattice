@@ -128,3 +128,60 @@ test('a change keeps who uses the module and every field and list it did not ask
   made.keepAsAsked(fresh, before, 'Make Warranty claims');
   assert.deepEqual(fresh.modules[0].roles, ['store']);
 });
+
+test('a change keeps field names, choices and stock rules the request does not change; a rule it cannot keep is named (B118)', () => {
+  const change = (fields, extra = {}) => made.designSpec({ intro: '', cannot: [], modules: [M('repairs', [
+    E('product', 'item', 'Watch', 'Watches', 'name', [F('name', 'Name', 'text', { required: true }), F('stock', 'On hand', 'number', { book: 'stock:on_hand' })]),
+    E('ticket', 'other', 'Ticket', 'Tickets', 'number', fields),
+  ], { books: JSON.stringify([{ key: 'stock', label: 'Stock', item: 'product', place: '' }]), ...extra })] }, current);
+  const swapped = () => [F('number', 'Job number', 'text'), F('product', 'Watch', 'ref', { ref: 'product' }), F('qty', 'Quantity', 'number'),
+    F('status', 'Status', 'select', { options: ['Received', 'With supplier', 'Collected'] }), F('phone', 'Customer phone', 'phone')];
+  const moves = JSON.stringify([{ entity: 'ticket', field: 'status', from: 'Back in stock', to: 'Collected' }]);
+  const ticket = d => d.modules[0].entities.find(e => e.key === 'ticket');
+  // Time House, R3: asked for a phone, the change renamed Ticket number, swapped the statuses and dropped the stock rule.
+  const d1 = change(swapped(), { moves });
+  const back = made.keepAsAsked(d1, current, 'Change Returns and repairs: add a Customer phone field. Keep the Status choices and stock rules as they are.');
+  assert.equal(ticket(d1).fields.find(f => f.key === 'number').label, 'Ticket number');
+  assert.deepEqual(ticket(d1).fields.find(f => f.key === 'status').options, ['Received', 'Checking', 'Back in stock']);
+  assert.deepEqual(d1.modules[0].moves, [], 'no saved value moves');
+  assert.deepEqual(d1.modules[0].rules.map(r => r.label), ['Back in stock'], 'the stock rule is back');
+  assert.deepEqual([...back], ['Ticket number', 'Status', 'Back in stock']);
+  assert.deepEqual(back.lost, []);
+  // Asked for the new name and statuses: they stand; the rule's status is gone, so the rule is named.
+  const d2 = change(swapped(), { moves });
+  const b2 = made.keepAsAsked(d2, current, 'Rename Ticket number to Job number. The statuses become Received, With supplier, Collected.');
+  assert.equal(ticket(d2).fields.find(f => f.key === 'number').label, 'Job number');
+  assert.deepEqual(ticket(d2).fields.find(f => f.key === 'status').options, ['Received', 'With supplier', 'Collected']);
+  assert.equal(d2.modules[0].moves.length, 1);
+  assert.deepEqual(b2.lost, ['Back in stock']);
+  assert.equal(made.gapWords(b2.lost.map(what => ({ kind: 'rule', what }))), '“Back in stock” would no longer change stock');
+  // Asked to take the stock rule away: it stays away, and nothing is named.
+  const d3 = change(swapped());
+  const b3 = made.keepAsAsked(d3, current, 'Remove the stock rule; everything else stays.');
+  assert.equal(d3.modules[0].rules, undefined);
+  assert.deepEqual(b3.lost, []);
+  // Done says it either way.
+  assert.ok(made.specChanges(current[0], d2.modules[0]).includes('“Back in stock” no longer changes stock'));
+  assert.ok(made.specChanges(d3.modules[0], current[0]).includes('“Back in stock” now changes stock'));
+});
+
+test('an amount already in the home currency needs no rate; a VAT rate is never touched (B119)', () => {
+  const d = made.designSpec({ intro: '', cannot: [], modules: [{ ...M('costs', [E('cost', 'other', 'Cost', 'Costs', 'what', [
+    F('what', 'What for', 'text'), F('currency', 'Currency', 'select', { options: ['QAR', 'AED'] }), F('amount', 'Amount', 'money'), F('rate', 'Rate to AED', 'number'),
+    F('vat_rate', 'VAT rate', 'number'), F('amount_aed', 'Amount AED', 'money', { formula: 'amount * rate' }), F('vat', 'VAT', 'money', { formula: 'amount * vat_rate / 100' }),
+    F('items', 'Items', 'lines', { list: false, columns: [F('qty', 'Qty', 'number'), F('cost', 'Unit cost', 'money'), F('value', 'Value AED', 'money', { formula: 'qty * cost * rate' })] }),
+  ])]), name: 'Branch costs' }] });
+  made.homeCurrencyRate(d, 'AED');
+  const e = d.modules[0].entities[0], f = k => e.fields.find(x => x.key === k);
+  assert.equal(f('amount_aed').formula, 'amount * pick(currency, "AED", 1, rate)');
+  assert.equal(f('vat').formula, 'amount * vat_rate / 100');
+  assert.equal(f('items').columns[2].formula, 'qty * cost * pick(currency, "AED", 1, rate)');
+  const v = values => made.madeValues(e, 'costs', 'cost', values, [], { currency: 'AED' });
+  assert.equal(v({ what: 'Courier', currency: 'AED', amount: 500 }).amount_aed, 500, 'AED counts without a rate');
+  assert.equal(v({ what: 'Rent', currency: 'QAR', amount: 1000, rate: 1.01 }).amount_aed, 1010);
+  assert.equal(v({ what: 'Rent', currency: 'AED', amount: 100, items: [{ qty: 2, cost: 30 }] }).items[0].value, 60, 'a row too');
+  // No currency choice with the home currency: left as it is.
+  const q = made.designSpec({ intro: '', cannot: [], modules: [M('q', [E('cost', 'other', 'Cost', 'Costs', 'what', [F('what', 'What', 'text'), F('currency', 'Currency', 'select', { options: ['QAR', 'USD'] }), F('amount', 'Amount', 'money'), F('rate', 'Rate to AED', 'number'), F('aed', 'AED', 'money', { formula: 'amount * rate' })])])] });
+  made.homeCurrencyRate(q, 'AED');
+  assert.equal(q.modules[0].entities[0].fields.find(x => x.key === 'aed').formula, 'amount * rate');
+});

@@ -352,6 +352,8 @@
   }
 
   function alertsView() {
+    // B133 (QC 25 Dec): the same empty words as Now ("Nothing needs you right now."); the Open / Snoozed / Dismissed
+    // filters show only once something was snoozed or dismissed.
     const filter = st.alertFilter || 'open';
     const list = st.alerts.map((a, i) => [a, i]).filter(([a]) => (a.managed ? a.state || 'open' : 'open') === filter);
     const counts = name => Number(st.attention?.counts?.[name] ?? st.alerts.filter(a => a.managed && (a.state || 'open') === name).length) + st.alerts.filter(a => !a.managed && name === 'open').length;
@@ -367,7 +369,7 @@
         ${watch?.reviewUnavailable ? '<p class="ws-ai-error" role="status">The latest AI review couldn’t finish. Recorded-date and status checks remain available.</p>' : ''}
         ${st.attentionError ? `<p class="ws-ai-error" role="alert">The latest action checks couldn’t load.${st.attention ? ' Showing the last available checks.' : ''} <button type="button" class="ws-link" data-ai="refresh-alerts">Try again</button></p>` : ''}
         ${partialAttention() ? `<p class="ws-small">${esc(coverageText())}</p><button type="button" class="ws-btn" data-ai="load-more-alerts" ${st.loadingMoreAlerts ? 'disabled' : ''}>${st.loadingMoreAlerts ? 'Loading…' : 'Load more from the complete queue'}</button>` : ''}
-        <div class="ws-ai-filters" role="group" aria-label="Filter alerts">${[['open', 'Open'], ['snoozed', 'Snoozed'], ['dismissed', 'Dismissed']].map(([key, label]) => `<button type="button" class="ws-btn ghost small" data-ai="alert-filter" data-k="${key}" aria-pressed="${filter === key}" ${pending() ? 'disabled' : ''}>${label} (${counts(key)})</button>`).join('')}</div>
+        ${filter !== 'open' || counts('snoozed') + counts('dismissed') > 0 ? `<div class="ws-ai-filters" role="group" aria-label="Filter alerts">${[['open', 'Open'], ['snoozed', 'Snoozed'], ['dismissed', 'Dismissed']].map(([key, label]) => `<button type="button" class="ws-btn ghost small" data-ai="alert-filter" data-k="${key}" aria-pressed="${filter === key}" ${pending() ? 'disabled' : ''}>${label} (${counts(key)})</button>`).join('')}</div>` : ''}
         ${list.length ? `<ul class="ws-ai-alerts">${list.map(([a, i]) => `<li class="lvl-${a.level === 'bad' ? 'bad' : 'warn'}" data-alert-id="${esc(a.id)}"><span class="ws-chip ${a.level === 'bad' ? 'bad' : 'warn'}">${a.source === 'ai' ? 'AI review' : a.level === 'bad' ? 'Act now' : 'To review'}</span>
           <b>${esc(a.title)}</b>${a.detail ? `<p>${esc(a.detail)}</p>` : ''}${a.next_step ? `<p class="ns"><span>Next step:</span> ${esc(a.next_step)}</p>` : ''}
           ${a.owner ? `<p class="ws-small">Responsible: ${esc(a.owner)}</p>` : ''}${sourcesHtml(a.sources, { closePanel: true })}
@@ -375,7 +377,7 @@
           <div class="ws-ai-row">${safeHref(a.link) ? `<a class="ws-btn ghost small" href="${esc(safeHref(a.link))}" data-ai="go">Open records</a>` : ''}${a.managed && a.proposalAvailable && filter === 'open' ? `<button type="button" class="ws-btn primary small" data-ai="attention-prepare" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>${st.pendingAttention === `${a.id}:prepare` ? 'Preparing…' : 'Prepare next step'}</button>` : ''}<button type="button" class="ws-btn ghost small" data-ai="ask-about" data-i="${i}" ${pending() ? 'disabled' : ''}>Review with ${NAME}</button></div>
           ${a.managed ? `<div class="ws-ai-row">${filter === 'open' ? `<button type="button" class="ws-link" data-ai="attention-snooze" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Snooze for a day</button><button type="button" class="ws-link" data-ai="attention-dismiss" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Dismiss</button>` : `<button type="button" class="ws-link" data-ai="attention-reopen" data-k="${esc(a.id)}" ${pending() ? 'disabled' : ''}>Bring back</button>`}</div>` : ''}
           ${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}</li>`).join('')}</ul>`
-        : `<p class="ws-ai-empty">${st.loadingAlerts && !st.attention ? 'Checking your records…' : filter === 'snoozed' ? 'No snoozed alerts.' : filter === 'dismissed' ? 'No dismissed alerts.' : st.attentionError ? 'Your task and record pages remain available.' : 'No open items in the loaded checks. Events and changes not shared here remain unknown.'}</p>`}</div>
+        : `<p class="ws-ai-empty">${st.loadingAlerts && !st.attention ? 'Checking your records…' : filter === 'snoozed' ? 'Nothing snoozed.' : filter === 'dismissed' ? 'Nothing dismissed.' : st.attentionError ? 'Your task and record pages remain available.' : 'Nothing needs you right now.'}</p>`}</div>
     </div>`;
   }
 
@@ -454,6 +456,16 @@
   /* "Rodo ▾": new chat and earlier chats, as in ChatGPT (23 Dec 2026). */
   // B17: Rodo's welcome is a fresh start, so it says "New chat" and no chat in the list is marked; inside a chat, that chat.
   const freshChat = () => Boolean(st.nextChat) || !st.thread || !(st.messages || []).some(m => m.role === 'user');
+  // B156 (QC 25 Dec): each chat in the menu shows when it started, so two chats with one title can be told apart.
+  const chatDay = value => {
+    const d = new Date(value); if (!value || !Number.isFinite(d.getTime())) return '';
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), now = new Date(), diff = Math.round((day(now) - day(d)) / 864e5);
+    const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(d);
+    if (diff === 0) return `Today, ${time}`;
+    if (diff === 1) return `Yesterday, ${time}`;
+    if (d.getFullYear() !== now.getFullYear()) return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+    return `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d)}, ${time}`;
+  };
   function chatsMenu() {
     const fresh = freshChat();
     const cur = fresh ? null : (st.chats || []).find(c => c.id === (st.chat ?? ''));
@@ -463,7 +475,7 @@
       <button type="button" class="rd-chats-btn" data-ai="chats" aria-haspopup="menu" aria-expanded="${st.chatsOpen ? 'true' : 'false'}"><span>${esc(label)}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       ${st.chatsOpen ? `<div class="rd-chats-menu" role="menu">
         <button type="button" role="menuitem" class="rd-chats-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
-        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.page ? `<small>${esc(c.page)}</small>` : ''}</button>`).join('')}` : ''}
+        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.at || c.page ? `<small>${esc([chatDay(c.at), c.page].filter(Boolean).join(' · '))}</small>` : ''}</button>`).join('')}` : ''}
       </div>` : ''}</div>`;
   }
   /* The chats in the side menu, under Recents, as in ChatGPT (23 and 24 Dec 2026). New chat is the row at the top of
@@ -694,6 +706,18 @@
       </tbody></table></div>
       ${left.length ? `<div class="ws-row"><button type="button" class="ws-btn primary" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>${busy ? `Adding ${st.bulk.done + 1} of ${st.bulk.total}…` : `Add all ${left.length}`}</button></div>` : ''}</section>`;
   }
+  // B155 (QC 25 Dec): Rodo's lines that start with "- " or "• " show as a short list (a change Rodo made, each
+  // change a line); other lines as before. Everything is escaped.
+  function rdBody(t) {
+    const lines = String(t || '').split('\n');
+    if (!lines.some(l => /^\s*[-•]\s+\S/.test(l))) return `<p class="rd-b">${esc(t).replace(/\n/g, '<br>')}</p>`;
+    let html = '', list = [], text = [];
+    const flushText = () => { if (text.length) { html += `<p>${text.map(esc).join('<br>')}</p>`; text = []; } };
+    const flushList = () => { if (list.length) { html += `<ul>${list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`; list = []; } };
+    for (const l of lines) { const b = l.match(/^\s*[-•]\s+(.*)$/); if (b) { flushText(); list.push(b[1]); } else if (l.trim()) { flushList(); text.push(l); } else { flushText(); flushList(); } }
+    flushText(); flushList();
+    return `<div class="rd-b rd-rich">${html}</div>`;
+  }
   function msgHtml(m, mi) {
     if (m.role === 'user' && /^Attached: /.test(m.content)) {
       const name = m.content.split('\n')[0].slice(10), text = m.content.split('\n').slice(1).join('\n').trim(), pic = m.pic || seen.get(m.key), can = sentFiles.has(name);
@@ -703,7 +727,7 @@
     }
     const deck = m.role !== 'user' && isDeck(m), batch = m.role !== 'user' && !deck && isBatch(m), rest = deck ? (m.actions || []).filter(a => a.type !== 'requirement') : batch ? (m.actions || []).filter(a => a.type === 'requirement') : (m.actions || []).filter(a => !a.auto);
     const who = m.role === 'user' ? '' : `<div class="rd-who"><b>${NAME}</b></div>`;
-    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : `<p class="rd-b">${esc(m.content).replace(/\n/g, '<br>')}</p>`}
+    return `<div class="ws-ai-say ${m.role === 'user' ? 'me' : 'ai'}">${who}<span class="vh">${m.role === 'user' ? 'You' : NAME}:</span>${m.role === 'user' && /^Attached: /.test(m.content) ? `${m.pic || seen.get(m.key) ? `<img class="ws-ai-pic" src="${esc(m.pic || seen.get(m.key))}" alt="${esc(m.content.split('\n')[0].slice(10))}">` : `<span class="ws-ai-file">${esc(m.content.split('\n')[0].slice(10))}</span>`}${esc(m.content.split('\n').slice(1).join('\n')).replace(/\n/g, '<br>')}` : m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : rdBody(m.content)}
       ${m.role !== 'user' && R?.canSpeak ? (speakingIndex === mi ? `<button type="button" class="ws-ai-listen on" data-ai="speak-stop" data-i="${mi}">Stop speaking</button>` : `<button type="button" class="ws-ai-listen" data-ai="speak" data-i="${mi}" aria-label="Read this aloud">${SPEAKER}</button>`) : ''}
       ${m.role !== 'user' && m.insight ? insightHtml(m.insight) : ''}
       ${m.role !== 'user' && m.importTo ? (window.BLMade?.chatImportKey?.() === m.key ? '<div class="ws-ai-imp" data-mf-imp-slot></div>' : `<div class="ws-ai-import"><button type="button" class="ws-magic" data-ai="import" data-k="${esc(m.key)}" data-app="${esc(m.importTo.app)}" data-entity="${esc(m.importTo.entity)}"><span class="mg-ico" aria-hidden="true"></span>Import into ${esc(m.importTo.name || m.importTo.plural || 'the module')}</button></div>`) : ''}
@@ -736,7 +760,7 @@
     }
     return `<div class="rd-chat">
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
-      <div class="rd-bar">${chatsMenu()}<span class="sp"></span><span class="ws-small">${creditLine()}</span></div>
+      <div class="rd-bar">${chatsMenu()}<span class="sp"></span><span class="ws-small rd-credits">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}

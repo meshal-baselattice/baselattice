@@ -14,7 +14,10 @@ async function loadSecrets() {
   // The Anthropic Admin API key reads the organization's bill, and Apple's push key sends BL Admin's
   // alerts (server/admin-push.js): only the admin app gets them.
   const wanted = { ...SECRETS, ...(['admin', undefined, ''].includes(process.env.APP_NAME) && {
-    anthropic_admin_key: 'ANTHROPIC_ADMIN_KEY', apns_key: 'APNS_KEY', apns_key_id: 'APNS_KEY_ID', apns_team_id: 'APNS_TEAM_ID' }) };
+    anthropic_admin_key: 'ANTHROPIC_ADMIN_KEY', apns_key: 'APNS_KEY', apns_key_id: 'APNS_KEY_ID', apns_team_id: 'APNS_TEAM_ID' }),
+    // BaseLattice's Meta app, for the owner's own WhatsApp and Instagram connect (connectors.js, meta.js): the pilot app.
+    ...(['pilot', undefined, ''].includes(process.env.APP_NAME) && {
+      meta_app_id: 'META_APP_ID', meta_app_secret: 'META_APP_SECRET', meta_wa_config_id: 'META_WA_CONFIG_ID', meta_verify_token: 'META_VERIFY_TOKEN', ig_app_id: 'IG_APP_ID', ig_app_secret: 'IG_APP_SECRET' }) };
   const names = Object.keys(wanted).map(k => `${prefix}/${k}`);
   const r = await new SSMClient({}).send(new GetParametersCommand({ Names: names, WithDecryption: true }));
   for (const p of r.Parameters || []) process.env[wanted[p.Name.slice(prefix.length + 1)]] = p.Value;
@@ -70,6 +73,10 @@ export const worker = async (event, context) => {
   if (event.kind === 'made-design') {
     const { runMadeDesign } = await import('./made.js');
     return runMadeDesign(String(event.sessionId || ''), String(event.jobId || ''));
+  }
+  if (event.kind === 'connector-message') {
+    const { runConnectorMessage } = await import('./connectors.js');
+    return runConnectorMessage(String(event.sessionId || ''), String(event.key || ''));
   }
   if (event.kind === 'rodo-watch') {
     const { runRodoWatch } = await import('./rodo-agent.js');

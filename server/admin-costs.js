@@ -8,7 +8,7 @@
    A source marked "AI" counts towards AI cost; every source counts towards total cost.
    The onboarding cap: today's onboarding chat cost against limits.onboardingDailyUsd (default US$5). */
 import * as store from './store.js';
-import { effectiveLimits } from './ai.js';
+import { effectiveLimits, interviewReserve } from './ai.js';
 import { wrap } from './http.js';
 
 export const ONBOARDING_CAP_DEFAULT_USD = 5;
@@ -62,6 +62,33 @@ export async function onboardingToday() {
   return { day, usd: round(usd), cap, reached: usd >= cap, stopsChats: !!Number(L.onboardingCapStopsChats) };
 }
 
+/* Case 02, row 17: each AI cap as it stands right now, and how many AI calls it refused today (UTC), so the admin
+   sees which cap is stopping chats. A cap counts as full when today's spend has reached it, or it refused a call in
+   the last 15 minutes (a call is refused when its worst case would go over, so a cap can stop chats a little early). */
+const RECENT_MS = 15 * 60e3;
+export async function capsNow() {
+  const [L, sp, ob, refusals, wsToday] = await Promise.all([effectiveLimits(), store.spend(), onboardingToday(), store.refusalsToday(), store.workspacesSpendToday()]);
+  const R = refusals || {};
+  const recent = code => !!R[`${code}_at`] && Date.now() - Date.parse(R[`${code}_at`]) < RECENT_MS;
+  const num = v => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : null);
+  const reserve = round(interviewReserve(L)), daily = num(L.dailyUsd) ?? 0, monthly = num(L.monthlyUsd) ?? 0;
+  const cap = (key, extra) => ({ key, refused: Number(R[key]) || 0, refused_at: R[`${key}_at`] || null, ...extra });
+  const dayUsd = round(sp.today.usd), monthUsd = round(sp.month.usd);
+  const caps = [
+    cap('daily', { usd: dayUsd, cap: daily, reserve, full: dayUsd >= daily || recent('daily'), reserved: dayUsd < daily && dayUsd >= daily - reserve }),
+    cap('monthly', { usd: monthUsd, cap: monthly, reserve, full: monthUsd >= monthly || recent('monthly'), reserved: monthUsd < monthly && monthUsd >= monthly - reserve }),
+    cap('onboarding_day', { usd: ob.usd, cap: ob.cap, stops_chats: ob.stopsChats, full: ob.reached || recent('onboarding_day') }),
+  ];
+  const wsCap = num(L.workspaceDailyUsd);
+  if (wsCap != null) {
+    const full = wsToday.filter(w => w.usd >= wsCap * 0.9).sort((a, b) => b.usd - a.usd).slice(0, 10);
+    const named = await Promise.all(full.map(async w => ({ id: w.id, usd: round(w.usd), name: (await store.getPilot(w.id).catch(() => null))?.businessName || '', full: w.usd >= wsCap })));
+    caps.push(cap('workspace', { cap: wsCap, workspaces: named, full: named.some(w => w.full) || recent('workspace') }));
+  }
+  caps.push(cap('onboarding', { full: recent('onboarding') }));
+  return { day: today(), caps, last_code: R.last_code || null, last_at: R.last_at || null };
+}
+
 export async function costReport({ from, to, anthropicCost, fresh = false }) {
   const [sources, entries] = await Promise.all([costSources(), costEntries()]);
   const inRange = entries.filter(e => e.date >= from && e.date <= to);
@@ -85,6 +112,7 @@ export async function costReport({ from, to, anthropicCost, fresh = false }) {
     total_usd: round(rows.reduce((a, r) => a + r.usd, 0)),
     entries: inRange.sort((a, b) => (a.date < b.date ? 1 : -1)),
     onboarding: await onboardingToday(),
+    limits: await capsNow(),
   };
 }
 

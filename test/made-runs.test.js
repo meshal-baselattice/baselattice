@@ -148,6 +148,22 @@ test('the sweep runs a module once a day after its hour, and the daily limit is 
   assert.equal((await drafts(id)).length, 2);
 });
 
+test('B121: a module made again is the one set and run, never the removed copy with the same key', async () => {
+  const { p, id } = await pilotClient();
+  const spec = content();
+  // The removed copy is older, so it comes first, and it still says it runs.
+  await store.wsCreate(id, { id: '0000removed', type: 'made_module', key: 'content', version: 1, spec, decision: decide(spec, { smoke: smokeTest(spec) }), status: 'RETIRED', data: { status: 'fresh' }, run: { on: true, brief: 'Old hooks', count: 1, hour: 0, daily_usd: 1, tz: 'UTC' }, history: [] });
+  const rec = await liveContent(id);
+  await store.wsCreate(id, { id: runs.runRequestId('content'), type: 'change_request', title: 'x', status: 'live', kind: 'feature' });
+  assert.equal((await runs.runDueModules(id)).ran, 0, 'the removed copy\'s settings never run the module in use');
+  ok(await p('/api/ws/made/m/content/run', { on: true, brief: 'Hooks', count: 2, hour: 0, daily_usd: 1, tz: 'UTC' }));
+  const both = (await store.wsList(id)).filter(r => r.type === 'made_module' && r.key === 'content');
+  assert.deepEqual(both.map(r => [r.status, r.run?.brief]), [['RETIRED', 'Old hooks'], ['ACTIVE', 'Hooks']]);
+  assert.equal((await runs.runDueModules(id)).ran, 1);
+  assert.equal((await drafts(id)).length, 2);
+  assert.equal((await store.wsList(id)).find(r => r.id === rec.id).run.runs.at(-1).by, 'schedule');
+});
+
 test('a module that is off or whose data is not set up does not run', async () => {
   const { p, id } = await pilotClient();
   const rec = await liveContent(id);
