@@ -472,7 +472,7 @@
   const teammate = () => A?.owner?.() === false;
   // B45: new workspaces (and teammates) have one modules page, the Modules home; older ones keep Made for you.
   const homeHash = () => '#modules'; // B150: one modules page
-  function launcher(api, find = '', { create: withCreate = true } = {}) {
+  function launcher(api, find = '', { create: withCreate = true, cannot: withCannot = true } = {}) {
     A = api;
     // B104: while Rodo's modules load (a second or more after a reload), their place shows waiting tiles, so nothing
     // looks gone.
@@ -484,7 +484,8 @@
     // B150 (QC 25 Dec): one modules page. A module not on yet is a tile too, saying where it is (Test mode, With the
     // team, Off); its tile opens its page. "Made for you" (#made) has no second set of cards.
     const notOn = teammate() || f ? '' : listed(V.modules).filter(m => m.status !== 'ACTIVE' && m.status !== 'RETIRED').map(m => { const st = state(m); return `<a class="mf-tile mf-off" href="${esc(st.href)}" title="${esc(st.line)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong><span class="mf-state ${esc(st.tone)}">${esc(st.word)}</span></span></span></a>`; }).join('');
-    const cannot = !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
+    // S05 (25 Dec 2026): a new workspace shows these under Being set up at the end of Modules (workspace.js requestsHere).
+    const cannot = withCannot && !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
     // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
     // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
     const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
@@ -2147,5 +2148,7 @@
     }
     return out;
   }
-  window.BLMade = { page, after, launcher, title, find, holdNav, keepScroll: () => { const k = keepScroll; keepScroll = false; return k; }, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
+  window.BLMade = { page, after, launcher, title, find, holdNav, keepScroll: () => { const k = keepScroll; keepScroll = false; return k; }, count: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').length : 0),
+    // S03/S05 (25 Dec 2026): the modules in use with their record counts (Rodo's "Does … work?" card) and what Rodo can't build.
+    inUse: () => (V ? listed(V.modules).filter(m => m.status === 'ACTIVE').map(m => ({ key: m.key, name: m.name, n: m.spec.entities.reduce((s, e) => s + records(m.key, e.key).length, 0) })) : []), cannot: () => (V?.cannot || []), asked, importFile, use: api => { A = api; }, build, fillChat, chatImport, chatImportKey, refresh: () => (V ? load({ quiet: true }) : null), reset: () => { imp = null; building = ''; buildErr = null; clearInterval(paintTicker); paintTicker = null; story = null; clearTimeout(poll); poll = null; clearTimeout(runPoll); runPoll = null; ask = null; V = null; editing = null; q = ''; err = ''; confirmRetire = ''; } };
 })();

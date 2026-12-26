@@ -108,12 +108,10 @@
         <textarea id="ws-bar-text" rows="1" maxlength="2000" placeholder="Ask ${NAME} anything…" enterkeyhint="send"></textarea>
         <button type="submit" class="ws-chatbar-go rz-go" aria-label="Send to ${NAME}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div></form>`);
-    // A bell in the top bar, next to New.
-    const top = app.querySelector('.ws-top');
     const onRodo = () => app.classList.toggle('on-rodo', /^#rodo\b/.test(location.hash));
     onRodo(); if (!app.dataset.rodoHash) { app.dataset.rodoHash = '1'; window.addEventListener('hashchange', onRodo); }
-    // Not a bell (23 Dec 2026): what needs you comes as messages from Rodo, so the button is Rodo with a count.
-    if (top && !top.querySelector('.ws-bell')) top.insertAdjacentHTML('beforeend', `<button type="button" class="ws-bell ws-rodo-msgs" data-ai="alerts" aria-label="Messages from ${NAME}">${R ? R.avatar(26, 'idle') : ICON.bell}<span class="ws-msgs-t">Messages</span><span class="ws-bell-n" hidden></span></button>`);
+    /* S02 (UX review, 25 Dec 2026): no Messages button any more (the round Rodo button on a phone, the
+       Messages pill on a computer). Rodo is the chat: what he has to say is his first message there (homeView). */
     if (!app.dataset.aiWired) {
       app.dataset.aiWired = '1';
       app.addEventListener('click', onClick);
@@ -456,39 +454,52 @@
   /* "Rodo ▾": new chat and earlier chats, as in ChatGPT (23 Dec 2026). */
   // B17: Rodo's welcome is a fresh start, so it says "New chat" and no chat in the list is marked; inside a chat, that chat.
   const freshChat = () => Boolean(st.nextChat) || !st.thread || !(st.messages || []).some(m => m.role === 'user');
-  // B156 (QC 25 Dec): each chat in the menu shows when it started, so two chats with one title can be told apart.
-  const chatDay = value => {
+  // The open chat's name over the conversation. S01 (25 Dec 2026): no "New chat ⌄" switcher; chats live under Recents.
+  const chatTitle = () => (freshChat() ? 'New chat' : (st.chats || []).find(c => c.id === (st.chat ?? ''))?.title || NAME);
+  /* The chats in the side menu, under Recents, as in ChatGPT (23 and 24 Dec 2026). S04 (UX review, 25 Dec
+     2026): Recents is one row, "Recents · 46", closed until the owner opens it, and the browser remembers the choice.
+     Open, it shows the last 5 and "All chats", which lists them all with a search. Two chats with one name each show
+     their day (and the time, when the day is the same too). */
+  const RECENTS = 'bl-ws-recents';
+  const recentsOpen = () => { try { return localStorage.getItem(RECENTS) === 'open'; } catch { return false; } };
+  const dayOnly = value => {
     const d = new Date(value); if (!value || !Number.isFinite(d.getTime())) return '';
     const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), now = new Date(), diff = Math.round((day(now) - day(d)) / 864e5);
-    const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(d);
-    if (diff === 0) return `Today, ${time}`;
-    if (diff === 1) return `Yesterday, ${time}`;
-    if (d.getFullYear() !== now.getFullYear()) return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
-    return `${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d)}, ${time}`;
+    if (diff === 0) return 'Today';
+    if (diff === 1) return 'Yesterday';
+    return new Intl.DateTimeFormat('en-GB', d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
   };
-  function chatsMenu() {
-    const fresh = freshChat();
-    const cur = fresh ? null : (st.chats || []).find(c => c.id === (st.chat ?? ''));
-    const label = fresh ? 'New chat' : cur?.title || NAME;
-    const list = (st.chats || []).filter(c => c.id !== '' || (st.chats || []).length);
-    return `<div class="rd-chats">
-      <button type="button" class="rd-chats-btn" data-ai="chats" aria-haspopup="menu" aria-expanded="${st.chatsOpen ? 'true' : 'false'}"><span>${esc(label)}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      ${st.chatsOpen ? `<div class="rd-chats-menu" role="menu">
-        <button type="button" role="menuitem" class="rd-chats-new" data-ai="chat-new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
-        ${list.length ? `<p class="rd-chats-h">Chats</p>${list.map(c => `<button type="button" role="menuitem" class="rd-chats-item${!fresh && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}"><span>${esc(c.title)}</span>${c.at || c.page ? `<small>${esc([chatDay(c.at), c.page].filter(Boolean).join(' · '))}</small>` : ''}</button>`).join('')}` : ''}
-      </div>` : ''}</div>`;
-  }
-  /* The chats in the side menu, under Recents, as in ChatGPT (23 and 24 Dec 2026). New chat is the row at the top of
-     the menu, marked while the page is a new, empty chat (case 02, row 58). */
+  const timeOnly = value => { const d = new Date(value); return value && Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(d) : ''; };
   function sideChats() {
     const box = api?.app?.querySelector('#ws-side-chats');
     if (!box) return;
     if (st.chats == null && !st.loadingChat && st.messages == null) loadChat();
-    const onRodo = (/^#rodo\b/.test(location.hash) || !location.hash) && !api?.searching?.(), fresh = onRodo && freshChat();
-    const html = (st.chats || []).map(c => `<button type="button" class="ws-sc-item${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(c.title)}"${onRodo && !freshChat() && c.id === (st.chat ?? '') ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span></button>`).join('');
+    const onRodo = (/^#rodo\b/.test(location.hash) || !location.hash) && !api?.searching?.();
+    const chats = st.chats || [], open = recentsOpen(), all = open && st.allChats;
+    // Two chats with one name show their day, and the time too when that day is the same.
+    const times = new Map(), days = new Map();
+    for (const c of chats) times.set(c.title, (times.get(c.title) || 0) + 1);
+    for (const c of chats) if (times.get(c.title) > 1) { const k = `${c.title}\n${dayOnly(c.at)}`; days.set(k, (days.get(k) || 0) + 1); }
+    const when = c => { if (!(times.get(c.title) > 1)) return ''; const d = dayOnly(c.at); return d && days.get(`${c.title}\n${d}`) > 1 ? `${d} ${timeOnly(c.at)}`.trim() : d; };
+    const q = all ? String(st.chatsQ || '').trim().toLowerCase() : '';
+    const list = !open ? [] : all ? chats.filter(c => !q || String(c.title || '').toLowerCase().includes(q)) : chats.slice(0, 5);
+    const on = c => onRodo && !freshChat() && c.id === (st.chat ?? '');
+    const html = list.map(c => { const day = when(c); return `<button type="button" class="ws-sc-item${on(c) ? ' on' : ''}" data-ai="chat-open" data-id="${esc(c.id)}" title="${esc(day ? `${c.title} · ${day}` : c.title)}"${on(c) ? ' aria-current="page"' : ''}><span>${esc(c.title)}</span>${day ? `<small>${esc(day)}</small>` : ''}</button>`; }).join('')
+      + (all && q && !list.length ? '<p class="ws-sc-none">No chat matches.</p>' : '');
     if (box.innerHTML !== html) box.innerHTML = html;
-    const add = api.app.querySelector('.ws-nav-new');
-    if (add) { add.classList.toggle('on', fresh); if (fresh) add.setAttribute('aria-current', 'page'); else add.removeAttribute('aria-current'); }
+    const sec = box.closest('.ws-side-sec'), toggle = sec?.querySelector('.ws-recents-t'), n = sec?.querySelector('.ws-recents-n'), more = sec?.querySelector('#ws-side-more');
+    if (sec) { sec.dataset.n = String(chats.length); sec.classList.toggle('open', open); sec.classList.toggle('all', !!all); }
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
+    if (n) { const t = chats.length ? `· ${chats.length}` : ''; if (n.textContent !== t) n.textContent = t; }
+    // The search and "All chats" are drawn only when that state changes, so typing in the search keeps its place.
+    if (more) {
+      const want = !open || chats.length <= 5 ? '' : all ? 'all' : 'some';
+      if (more.dataset.state !== want) {
+        more.dataset.state = want;
+        more.innerHTML = want === 'all' ? `<label class="ws-sc-q"><span class="vh">Search chats</span><input type="search" id="ws-chats-q" placeholder="Search chats" autocomplete="off" value="${esc(st.chatsQ || '')}"></label><button type="button" class="ws-sc-more" data-ai="recents-all" aria-expanded="true">Show fewer</button>`
+          : want === 'some' ? `<button type="button" class="ws-sc-more" data-ai="recents-all" aria-expanded="false">All chats</button>` : '';
+      }
+    }
   }
   // What Rodo made for a new workspace, read once for the first welcome; names only, nothing worked out here.
   function firstWelcome() {
@@ -529,13 +540,15 @@
       ...(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => ['quick', k, l, d]),
       ...(setupStage || !coreOnly() ? [] : [...SUGGEST.map(([t, l, d]) => ['suggest', t, l, d]), ['setup-quick', 'file', 'Send a file you use today', 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5']]),
     ];
+    // S03 (UX review, 25 Dec 2026): Rodo's first message, what needs the owner today (workspace.js today).
+    const today = window.BLWorkspace?.today?.({ all: st.todayAll }) || '';
     return `<div class="rd-home rd-talk rd-start">
-      <div class="rd-bar">${chatsMenu()}</div>
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-hello"><p class="rd-greet">${esc(first ? `Good to see you, ${first}.` : 'Good to see you.')}</p>${sub.length ? `<div class="rd-greet-sub">${sub.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>
+      ${today}
       <div class="ws-ai-foot">${composer(true)}</div>
       <ul class="rd-suggest" aria-label="Things to start with">${rows.map(([a, k, l, d]) => `<li><button type="button" class="rd-sg" data-ai="${a}" ${a === 'suggest' ? `data-text="${esc(k)}"` : `data-k="${esc(k)}"`} ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${esc(l)}</span></button></li>`).join('')}</ul>
-      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">Use <a href="#now">Now</a> for recorded priorities and <a href="#memory">Memory</a> for original notes and saved changes. No bank, inbox or external business system is connected.</p>${NOTE()}</details>
+      <details class="rd-privacy"><summary>How ${NAME} uses your data</summary><p class="ws-ai-note">${window.BLWorkspace?.coverage?.() ? `${esc(window.BLWorkspace.coverage())} ` : 'No bank, inbox or external business system is connected. '}<a href="#memory">Memory</a> keeps your original notes and saved changes.</p>${NOTE()}</details>
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
     </div>`;
   }
@@ -760,7 +773,7 @@
     }
     return `<div class="rd-chat">
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
-      <div class="rd-bar">${chatsMenu()}<span class="sp"></span><span class="ws-small rd-credits">${creditLine()}</span></div>
+      <div class="rd-bar"><p class="rd-chat-t">${esc(chatTitle())}</p><span class="sp"></span><span class="ws-small rd-credits">${creditLine()}</span></div>
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
@@ -1114,6 +1127,9 @@
     else if (k === 'choice') send(t.dataset.text);
     else if (k === 'home') { st.thread = false; paint(); window.scrollTo(0, 0); }
     else if (k === 'chats') { st.chatsOpen = !st.chatsOpen; paint(); }
+    else if (k === 'recents') { const open = !recentsOpen(); try { if (open) localStorage.setItem(RECENTS, 'open'); else localStorage.removeItem(RECENTS); } catch { /* this visit only */ } if (!open) { st.allChats = false; st.chatsQ = ''; } sideChats(); }
+    else if (k === 'recents-all') { st.allChats = !st.allChats; st.chatsQ = ''; sideChats(); if (st.allChats) api.app.querySelector('#ws-chats-q')?.focus(); else api.app.querySelector('.ws-recents-t')?.focus(); }
+    else if (k === 'today-all') { st.todayAll = !st.todayAll; paint(); }
     else if (k === 'chat-new') { if (pending()) return; st.chatsOpen = false; st.nextChat = { page: null }; st.messages = []; st.local = []; st.thread = false; st.from = 0; st.draft = ''; if (!/^#rodo\b/.test(location.hash)) { st.focusDraft = true; location.hash = '#rodo'; } paint(); window.scrollTo(0, 0); host()?.querySelector('#ws-ai-text')?.focus(); }
     else if (k === 'chat-open') {
       if (pending()) return; st.chatsOpen = false;
@@ -1246,6 +1262,7 @@
     const ed = st.waEdits[e.target.dataset.k] ||= {}; ed[w] = e.target.value;
     if (w === 'phone') { const b = e.target.closest('.rd-wa')?.querySelector('.rd-wa-go'); if (b) b.disabled = !waDigits(e.target.value); }
   });
+  document.addEventListener('input', e => { if (e.target.id === 'ws-chats-q') { st.chatsQ = e.target.value; sideChats(); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-bar-text') { grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(e.target.value.trim())); } });
   document.addEventListener('input', e => { if (e.target.id === 'ws-ai-text') { st.draft = e.target.value; grow(e.target); e.target.closest('form')?.classList.toggle('has-text', Boolean(st.draft.trim() || file)); } });
   // A picture can also be pasted into the message box, or a file dropped on the form, as on the admin's Rodo.
@@ -1286,5 +1303,7 @@
   function reset() { sessionEpoch++; clearInterval(attentionTimer); attentionTimer = null; rodoTeamPreview?.destroy(); rodoTeamPreview = null; rodoCorner?.destroy(); rodoCorner = null; api?.app?.querySelector('[data-rodo-corner]')?.remove(); talk?.close(); talk = null; file = null; seen.clear(); dictating = false; R?.abort(); focusScope?.release(false); window.BLWorkspace?.releaseModal(); focusScope = null; st = initialState(); api = null; checkupAsked = false; dockEl = null; document.body.classList.remove('ws-locked'); }
   // A draft for the chat box, from elsewhere in the workspace (a record's story). Kept if one is already being written.
   const draft = text => { const t = String(text || '').slice(0, 2000); if (!t || pending()) return; st.draft = st.draft.trim() ? `${st.draft.trim()} ${t}` : t; st.focusDraft = true; };
-  window.BLAssistant = { sideChats, chats: () => st.chats || [], readAttachment, attach, open, close, reset, dock, draft, bar, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
+  // In the chat, words go into its own message box (the bar at the bottom is hidden there); elsewhere into the bar.
+  const compose = text => { if (!docked()) { bar(text); return; } const t = String(text || '').slice(0, 2000); if (t && !st.draft.trim()) st.draft = t; paint(); const ta = host()?.querySelector('#ws-ai-text'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } };
+  window.BLAssistant = { sideChats, chats: () => st.chats || [], readAttachment, attach, open, close, reset, dock, draft, bar, compose, ask: text => fromBar(text), repaint: () => paint(), reloadChat, chat: () => (st.nextChat ? null : st.chat ?? null), refresh: loadAlerts, refreshAttention: loadAlerts, attention: () => st.attention ? { ...st.attention, pendingReviews: (st.messages || []).reduce((n,m) => n + (m.actions || []).filter(a => a.state === 'new').length,0), pendingReviewScope: 'Recent 60 conversation messages', loading: st.loadingAlerts, error: st.attentionError } : null };
 })();

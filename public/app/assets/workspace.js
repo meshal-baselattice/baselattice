@@ -119,7 +119,7 @@
   const coreOnly = () => S?.profile?.coreOnly === true;
   const CORE_HIDDEN = new Set(['plan', 'decisions', 'projects', 'reminders', 'risks', 'money-in', 'money-out', 'receipts', 'pnl', 'expenses', 'reports', 'dashboard', 'customers', 'sales-orders', 'suppliers', 'purchase-orders', 'products', 'categories', 'wholesale', 'consignment', 'contracts', 'setup', 'delivery', 'interview']);
   /* The old plan's pages (the plan, its measures and responsibilities, Decisions & Plan B, Risks) are not part of a
-     new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to Now. */
+     new workspace: a tester read them as tasks from Rodo she could not complete (23 Dec 2026). Opening one goes to the chat. */
   const PLAN_PAGES = new Set(['plan', 'decisions', 'risks']);
   /* B108: the old built-in lists and money pages read only the old built-in records. Opened by their address in a new
      workspace, they go to Modules. Setup, Delivery & data and the interview stay reachable: links still lead there
@@ -328,9 +328,12 @@
   function brandMark(p) {
     return p?.logo ? `<img class="ws-logo ws-logo-img" src="${esc(p.logo)}" alt="">` : `<span class="ws-logo ws-initials" aria-hidden="true">${esc(initials(p?.companyName))}</span>`;
   }
-  /* The side menu on a computer, laid out like ChatGPT (24 Dec 2026): the business and search at the top; New
-     chat, Rodo (his messages, with their count), then the main pages (Connectors, Modules, Reports); the chats under Recents; and who is
-     signed in at the bottom, with Settings and Sign out. A teammate keeps Rodo, Modules and Reports. */
+  /* The side menu on a computer, laid out like ChatGPT (24 Dec 2026): the business and search at the top; the main
+     pages (Connectors, Modules, Reports); the chats under Recents; and who is signed in at the bottom, with Settings and
+     Sign out. A teammate keeps Rodo, Modules and Reports.
+     S01/S02 (UX review, 25 Dec 2026): the menu lists places, not actions. No New chat row (the logo starts a
+     fresh chat, and the top bar keeps one pencil) and no Rodo row: what Rodo has to say comes in his first message in
+     the chat (BLWorkspace.today). S04: Recents is one row that opens (assistant.js sideChats). */
   const SIDE_ICON = {
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3',
     panel: 'M4 4h16v16H4zM9.5 4v16',
@@ -342,16 +345,19 @@
     const pages = (owner ? SIDE.filter(([k]) => sideOn(k) && k !== 'now' && k !== 'rodo') : SIDE.filter(([k]) => k === 'modules' || (k === 'reports' && coreOnly())));
     const who = personName(), sub = owner ? 'Owner' : STAFF_LABEL[staff().role] || 'Teammate';
     return `<div class="ws-side-head">
-        <a class="ws-brand" href="#rodo">${brandMark(p)}<strong>${esc(p.companyName)}</strong></a>
+        <a class="ws-brand" href="#rodo"${owner ? ` data-ai="chat-new" aria-label="${esc(p.companyName)}: new chat with Rodo" title="New chat"` : ''}>${brandMark(p)}<strong>${esc(p.companyName)}</strong></a>
         <button type="button" class="ws-side-btn" data-act="side-search" aria-label="Search your workspace" title="Search">${icon(SIDE_ICON.search, 20)}</button>
         <button type="button" class="ws-side-btn" data-act="side-close" aria-label="Close the side menu" title="Close the side menu">${icon(SIDE_ICON.panel, 20)}</button>
       </div>
       <nav class="ws-nav ws-nav-main" aria-label="Main">
-        ${owner ? `<button type="button" class="ws-nav-item ws-nav-new" data-ai="chat-new">${icon(SIDE_ICON.new)}<span>New chat</span></button>
-        <button type="button" class="ws-nav-item ws-side-rodo" data-ai="alerts" aria-label="Messages from Rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span><span class="ws-bell-n" hidden></span></button>` : `<a href="#rodo" data-nav="rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span></a>`}
+        ${owner ? '' : `<a href="#rodo" data-nav="rodo">${window.Voice ? Voice.avatar(22, 'idle') : icon(SIDE[0][2])}<span>Rodo</span></a>`}
         ${pages.map(([k, label, d]) => `<a href="#${k}" data-nav="${k}">${icon(d)}<span>${label}</span></a>`).join('')}
       </nav>
-      ${owner ? '<section class="ws-side-sec" aria-label="Recent chats"><h2 class="ws-side-h">Recents</h2><div class="ws-side-chats" id="ws-side-chats"></div></section>' : ''}
+      ${owner ? `<section class="ws-side-sec" id="ws-side-recents" aria-label="Recent chats" data-n="0">
+        <button type="button" class="ws-side-h ws-recents-t" data-ai="recents" aria-expanded="false" aria-controls="ws-side-chats"><span class="ws-recents-l">Recents</span><span class="ws-recents-n"></span>${icon('m9 6 6 6-6 6', 16)}</button>
+        <div class="ws-side-chats" id="ws-side-chats"></div>
+        <div class="ws-side-more" id="ws-side-more"></div>
+      </section>` : ''}
       <div class="ws-side-foot">
         <button type="button" class="ws-me" data-act="me" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-me-menu"><span class="ws-me-av" aria-hidden="true">${esc(initials(who || p.companyName))}</span><span class="ws-me-t"><b>${esc(who || p.companyName)}</b><small>${esc(sub)}</small></span></button>
         <div class="ws-me-menu" id="ws-me-menu" role="menu" hidden>
@@ -368,11 +374,13 @@
       <div class="ws-body">
         <header class="ws-top">
           <button type="button" class="ws-side-btn ws-burger" data-act="drawer" aria-label="Open the menu" aria-expanded="false" aria-controls="ws-side">${icon('M4 9h16M4 15h16', 22)}</button>
-          <a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}${p?.logo ? '' : `<span class="ws-top-name" aria-hidden="true">${esc(p.companyName)}</span>`}</a>
-          <span class="ws-top-side"><button type="button" class="ws-side-btn" data-act="side-open" aria-label="Open the side menu" title="Open the side menu">${icon(SIDE_ICON.panel, 20)}</button>${staff() ? '' : `<button type="button" class="ws-side-btn" data-ai="chat-new" aria-label="New chat" title="New chat">${icon(SIDE_ICON.new, 20)}</button>`}</span>
+          ${staff() ? `<a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#now" aria-label="Now — your business workspace">${brandMark(p)}${p?.logo ? '' : `<span class="ws-top-name" aria-hidden="true">${esc(p.companyName)}</span>`}</a>`
+            : `<a class="ws-top-brand${p?.logo ? ' has-logo' : ''}" href="#rodo" data-ai="chat-new" aria-label="${esc(p.companyName)}: new chat with Rodo">${brandMark(p)}${p?.logo ? '' : `<span class="ws-top-name" aria-hidden="true">${esc(p.companyName)}</span>`}</a>`}
+          <span class="ws-top-side"><button type="button" class="ws-side-btn" data-act="side-open" aria-label="Open the side menu" title="Open the side menu">${icon(SIDE_ICON.panel, 20)}</button></span>
           <div class="ws-top-context"><a class="ws-top-back" id="ws-top-back" href="#modules" hidden aria-label="Back to modules">${icon('M15 18l-6-6 6-6', 20)}</a><h1 class="ws-title" id="ws-title">Now</h1><span class="ws-top-business">${esc(p.companyName)}</span></div>
           <label class="ws-search"><span class="vh">Search your workspace</span>${icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3', 18)}<input id="ws-search" type="search" placeholder="${coreOnly() ? 'Search your workspace…' : 'Search tasks, customers, bills…'}" autocomplete="off"><button type="button" class="ws-search-x" data-act="search-close" aria-label="Close search">${icon('M6 6l12 12M18 6 6 18', 18)}</button></label>
           <button type="button" class="ws-side-btn ws-top-search" data-act="side-search" aria-label="Search your workspace" title="Search">${icon(SIDE_ICON.search, 20)}</button>
+          ${staff() ? '' : `<button type="button" class="ws-side-btn ws-top-new" data-ai="chat-new" aria-label="New chat" title="New chat">${icon(SIDE_ICON.new, 20)}</button>`}
         </header>
         <main class="ws-main" id="ws-main" tabindex="-1"></main>
       </div>
@@ -462,6 +470,9 @@
     if (!staffMay(route)) route = 'now';
     if (coreOnly() && PLAN_PAGES.has(route)) route = 'now';
     if (coreOnly() && OLD_PAGES.has(route)) route = 'modules';
+    /* S03 (UX review, 25 Dec 2026): an owner's Now is Rodo's first message in the chat, so Now, and any
+       address that used to fall back to it, opens the chat. A teammate's home is unchanged. */
+    if (!staff() && route === 'now') { route = 'rodo'; if (h !== 'rodo') history.replaceState(history.state, '', `${location.pathname}${location.search}#rodo`); }
     ui.fullQueue = h === 'now' && query.get('all') === '1';
     // B94: the Team page reads who has joined each time it opens, not only the first time.
     if (route === 'team' && wasRoute !== 'team' && teamAccess && !staff()) call('/api/pilot/team').then(t => { const moved = JSON.stringify(t) !== JSON.stringify(teamAccess); teamAccess = t; if (moved && route === 'team') draw(); }).catch(() => {});
@@ -514,10 +525,10 @@
     if (Array.isArray(shared?.alerts)) {
       const items = shared.alerts.filter(alert => !alert.state || alert.state === 'open').map(alert => {
         const refs = alert.sources || [];
-        // A new workspace has no Reminders page: a due reminder opens Messages, where Done is (SPEC 7a).
+        // A new workspace has no Reminders page: a due reminder's card in the chat has Done itself (SPEC 7a, S03).
         const viaMessages = coreOnly() && !!alert.reminder;
         const record = viaMessages ? null : refs.map(ref => S.records.find(r => r.type === ref.type && r.id === ref.id)).find(Boolean) || null;
-        return { record, title: alert.title, label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: viaMessages ? '' : safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
+        return { id: alert.id, reminder: alert.reminder || null, proposal: alert.proposalAvailable === true, record, title: alert.title, why: alert.detail || '', label: alert.source === 'ai' ? 'Rodo’s suggestion' : 'From your records', detail: [alert.detail, alert.next_step].filter(Boolean).join(' '), priority: alert.level === 'bad' ? 0 : 1, href: viaMessages ? '' : safeMemoryHref(alert.link) || (record ? recordHref(record) : ''), ai: alert.source === 'ai', reviewedAt: alert.source === 'ai' ? shared.watch?.lastAiAt : null };
       });
       items.total = shared.counts?.open ?? items.length;
       items.shared = true;
@@ -542,6 +553,12 @@
   function coverageText() {
     const dates = S.records.map(r => r.updated_at || r.created_at).filter(Boolean).sort();
     return `${S.records.length} saved record${S.records.length === 1 ? '' : 's'}${dates.length ? ` · last change ${fmtStamp(dates.at(-1))}` : ''}. Rodo only sees what you add here. No bank or email is connected.`;
+  }
+  /* S02: the last scheduled review, which Messages from Rodo used to say, is told in Settings next to its switch. */
+  function lastReview() {
+    const w = window.BLAssistant?.attention?.()?.watch;
+    if (!w?.enabled) return '';
+    return `<p class="ws-small" id="rodo-watch-last">${w.lastRunAt ? `Last review ${esc(fmtStamp(w.lastRunAt))}.` : 'Your first scheduled review is pending.'}${w.reviewUnavailable ? ' The latest AI review couldn’t finish; date and status checks still run.' : ''}</p>`;
   }
   PAGES.staffHome = () => {
     const me = staff(), mine = all('task').filter(t => t.status !== 'done');
@@ -569,51 +586,85 @@
     btn.disabled = false;
   });
 
-  /* Owners who joined with an invitation code and never chose a password can only get back in from
-     this browser. Say so calmly on Now (no popup) until they save a password or add a passkey. */
-  function accessNotice() {
+  /* Owners who joined with an invitation code and never chose a password can only get back in from this browser.
+     Rodo's first message says so calmly (no popup) until they save a password or add a passkey. */
+  function accessWhy() {
     const L = S.login;
     if (staff() || !L || L.hasPassword || L.hasPasskey) return '';
     // A confirmed email already signs in anywhere by an emailed link: say so, not "only this browser".
-    const why = L.emailLocked || L.emailVerified ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
+    return L.emailLocked || L.emailVerified ? 'Save a password so you can sign in from any phone or computer without waiting for an email link.'
       : 'Right now only this browser can open your workspace. Save an email and password, or add a passkey, so you can sign in from any phone or computer.';
-    return `<aside class="ws-context-notice ws-access-notice"><strong>Keep your way back in</strong><p>${esc(why)}</p><div class="ws-row"><button type="button" class="ws-btn primary" data-act="password">Save a password</button><a class="ws-btn ghost" href="#settings">Add a passkey</a></div></aside>`;
   }
-  /* Now, kept simple (22 Dec 2026): a greeting, today's question, a short list of what needs the owner (one
-     heading each, opens the record), quiet links to the rest, and the bar to tell Rodo something, pinned to the
-     bottom of the screen like a chat box (it comes last, so it is also last for the keyboard). */
-  PAGES.now = () => {
-    if (staff()) return PAGES.staffHome();
-    const items = attentionItems(), total = items.total ?? items.length, shown = ui.fullQueue ? items : items.slice(0, 3);
-    const pending = Number(window.BLAssistant?.attention?.()?.pendingReviews) || 0;
+  /* S03 (UX review, 25 Dec 2026): what needs the owner today is Rodo's first message in a new chat, each
+     thing as a small card with its own buttons, instead of a Now page, a Messages panel and cards under lists. Built
+     here, where the records are; assistant.js puts it under the greeting. Nothing needs them: one calm line. Items keep
+     one heading each, which names its task (22 Dec 2026), and the full list opens in place (See all). */
+  const VERDICT_LATER = key => { try { return !!sessionStorage.getItem(`hp-v-${key}`); } catch { return false; } };
+  function todayMessage({ all: showAll = false } = {}) {
+    if (staff() || !S) return '';
+    const shared = window.BLAssistant?.attention?.();
+    if (!shared) return ''; // the first check is still on its way: say nothing rather than "nothing needs you"
+    // Today's question (brief.js) asks about one record with its own answers: that record has no second card here.
+    const asked = window.BLBrief?.question?.() || null;
+    const all = attentionItems(), items = all.filter(a => !(asked && a.record && a.record.type === asked.type && a.record.id === asked.id));
+    const total = (all.total ?? all.length) - (all.length - items.length), shown = showAll ? items : items.slice(0, 3);
+    const pending = Number(shared.pendingReviews) || 0;
     const toConfirm = window.BLFacts?.count?.(decisionApi()) || 0;
+    const help = window.BLHelp?.state?.() || null;
     const returnText = returnVisitDays >= 30 ? 'It has been over a month. Check that your plans and dates still hold.' : returnVisitDays >= 7 ? 'It has been over a week. Check any important dates.' : returnVisitDays >= 1 ? 'Tell Rodo anything that changed since your last visit.' : '';
-    const h = new Date().getHours(), hello = h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
-    const chev = icon('m9 6 6 6-6 6', 16);
-    /* One heading per item, no explanation under it (22 Dec 2026). A heading that only says "this task" names
-       the task instead, so three "Set a due date" items can be told apart. */
     const head = a => {
       const name = a.record ? String(recordTitle(a.record)).trim().replace(/[.!]+$/, '') : '';
       if (!a.title) return name && a.label ? `${a.label}: ${name}` : name || a.label || '';
       return GENERIC_TITLE[a.title] && name ? `${GENERIC_TITLE[a.title]} “${name}”` : a.title;
     };
-    const row = a => `<li><a class="nw-row" href="${a.href || (a.record ? recordHref(a.record) : '#now')}"${!a.href && !a.record ? ' data-ai="alerts"' : ''}${a.detail ? ` title="${esc(a.detail)}"` : ''}><span class="nw-dot${a.priority === 0 ? ' bad' : ''}" aria-hidden="true"></span><span class="nw-txt"><strong>${esc(head(a))}</strong></span>${chev}</a></li>`;
-    const links = [...(coreOnly() ? [] : [['#decisions', 'Decisions & Plan B']]), ['#facts', toConfirm ? `To confirm · ${toConfirm}` : 'Facts & sources'], ...(coreOnly() ? [] : [['#plan', 'Your plan']]), ['#workspace', 'All records'], ...(coreOnly() ? [] : [['#pnl', 'Money in and out']])];
-    return journeyBanner() + `<div class="nw">
-      <header class="nw-hi"><p class="nw-co">${esc(S.profile.companyName)}</p><h2>${hello}</h2><p class="nw-sub">${total ? `${total} thing${total === 1 ? '' : 's'} need${total === 1 ? 's' : ''} you. You decide what to do.` : 'Nothing needs you right now.'}</p></header>
-      ${returnText ? `<aside class="nw-note"><p><strong>Welcome back.</strong> ${esc(returnText)}</p></aside>` : ''}
-      ${accessNotice()}
-      ${pending ? `<a class="nw-note nw-ok" href="#rodo"><p><strong>${pending} suggestion${pending === 1 ? '' : 's'} from Rodo</strong> need your OK. Nothing has changed yet.</p>${chev}</a>` : ''}
-      ${window.BLBrief ? BLBrief.today(decisionApi()) : ''}
-      <section class="nw-sec"><div class="nw-head"><h3>${ui.fullQueue ? 'Everything to check' : 'Needs you'}</h3>${total > 3 && !ui.fullQueue ? `<a href="#now?all=1">See all ${total}</a>` : ui.fullQueue ? '<a href="#now">Show fewer</a>' : ''}</div>
-        ${shown.length ? `<ol class="nw-list">${shown.map(row).join('')}</ol>` : '<p class="nw-empty">All clear. Share an update when something changes.</p>'}
-      </section>
-      <nav class="nw-links" aria-label="More">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav>
-      <p class="nw-foot">${esc(coverageText())}</p>
-      ${staff() ? `<div class="nw-dock"><button type="button" class="nw-ask" data-act="capture"><span class="nw-ask-ic" aria-hidden="true">${icon('M12 5v14M5 12h14', 18)}</span><span class="nw-ask-t">Tell Rodo what changed…</span><span class="nw-ask-go" aria-hidden="true">${icon('M5 12h14M13 6l6 6-6 6', 18)}</span></button></div>` : ''}
-    </div>`;
-  };
-  after.now = () => {};
+    const btn = (label, attrs, tone = '') => `<button type="button" class="ws-btn small${tone ? ` ${tone}` : ''}" ${attrs}>${esc(label)}</button>`;
+    const card = (title, sub, acts, { cls = '', attrs = '' } = {}) => `<li class="rd-tc${cls ? ` ${cls}` : ''}"${attrs}><div class="rd-tc-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${acts ? `<div class="rd-tc-a">${acts}</div>` : ''}</li>`;
+    const cards = [];
+    if (pending) cards.push(card(`${pending} suggestion${pending === 1 ? '' : 's'} from Rodo need${pending === 1 ? 's' : ''} your OK`, 'Nothing has changed yet.', btn('Review', 'data-ai="thread"', 'primary')));
+    for (const a of shown) {
+      const href = a.href || (a.record ? recordHref(a.record) : '');
+      const acts = (href ? `<a class="ws-btn small primary" href="${esc(href)}">Open</a>` : '')
+        + (a.reminder?.id ? btn('Done', `data-ai="reminder-done" data-k="${esc(a.reminder.id)}"`, href ? 'ghost' : 'primary') + (a.reminder.repeat ? btn('Stop repeating', `data-ai="reminder-stop" data-k="${esc(a.reminder.id)}"`, 'ghost') : '') : '')
+        + (a.proposal && a.id ? btn('Prepare next step', `data-ai="attention-prepare" data-k="${esc(a.id)}"`, 'ghost') : '')
+        + (a.id ? btn('Later', `data-ai="attention-snooze" data-k="${esc(a.id)}" title="Hide it until tomorrow"`, 'ghost') : '');
+      const why = a.why ?? a.detail ?? '';
+      cards.push(card(esc(head(a)), esc(why), acts, { cls: `rd-tc-due${a.priority === 0 ? ' bad' : ''}`, attrs: a.detail && a.detail !== why ? ` title="${esc(a.detail)}"` : '' }));
+    }
+    // See all sits under the cards it opens.
+    const more = total > 3 ? `<li class="rd-today-more-li"><button type="button" class="ws-link rd-today-more" data-ai="today-all" aria-expanded="${showAll}">${showAll ? 'Show fewer' : `See all ${total}`}</button></li>` : '';
+    if (more) cards.push(more);
+    // A teammate's ask (help.js): one tap to sort it, as Messages had it.
+    const ASK = { access: 'can’t open a page', signin: 'can’t sign in', module: 'says a module isn’t right', error: 'hit a problem', other: 'asks for help' };
+    for (const q of help?.asks || []) {
+      cards.push(card(`${esc(q.name || 'A teammate')} ${ASK[q.about] || ASK.other}${q.page?.label ? ` on ${esc(q.page.label)}` : ''}`, q.text && q.about !== 'signin' ? `“${esc(q.text)}”` : '',
+        (q.about === 'signin' || q.about === 'access' ? `<a class="ws-btn small primary" href="#team" data-hp-go>${q.about === 'signin' ? 'Send a new invitation' : 'Change their role'}</a>` : '') + `<button type="button" class="ws-btn small ghost" data-hp-ask="${esc(q.id)}" data-do="done">Done</button>`));
+    }
+    // Today's question (and what passed while away): brief.js fills its slot and answers through the record's route.
+    const brief = window.BLBrief ? BLBrief.today(decisionApi()) : '';
+    const hasBrief = /<section/.test(brief);
+    if (brief) cards.push(`<li class="rd-tc rd-tc-brief">${brief}</li>`);
+    if (toConfirm) cards.push(card(`${toConfirm} fact${toConfirm === 1 ? '' : 's'} to confirm`, '', '<a class="ws-btn small primary" href="#facts">Check</a>'));
+    const why = accessWhy();
+    if (why) cards.push(card('Keep your way back in', esc(why), btn('Save a password', 'data-act="password"', 'primary') + '<a class="ws-btn small ghost" href="#settings">Add a passkey</a>'));
+    // "Does <module> work the way you need?" once a module has records: one module at a time, the most used first.
+    if (help && !help.failed) {
+      const v = help.verdicts || {}, open = k => { const d = v[k]; return !d || d.good === null || (d.good === false && d.no < 2); };
+      const m = (window.BLMade?.inUse?.() || []).filter(x => x.n > 0 && open(x.key) && !VERDICT_LATER(x.key)).sort((a, b) => b.n - a.n)[0];
+      if (m) cards.push(card(`Does ${esc(m.name)} work the way you need?`, '', btn('Yes', 'data-hp-verdict="yes"', 'primary') + btn('Not yet', 'data-hp-verdict="no"', 'ghost'), { cls: 'rd-tc-verdict', attrs: ` role="group" aria-label="Your verdict" data-key="${esc(m.key)}" data-name="${esc(m.name)}"` }));
+    }
+    const count = cards.length - (brief && !hasBrief ? 1 : 0) - (more ? 1 : 0);
+    const line = returnText ? `Welcome back. ${returnText}` : count ? 'Here’s what needs you today.' : 'Nothing needs you right now.';
+    // Older workspaces keep their plan pages: the links Now had stay at the end of the message.
+    const links = coreOnly() ? [] : [['#decisions', 'Decisions & Plan B'], ['#plan', 'Your plan'], ['#workspace', 'All records'], ['#pnl', 'Money in and out']];
+    return `<section class="rd-today" aria-label="What needs you today">
+      <p class="rd-today-h">${window.Voice ? Voice.avatar(24, 'idle') : ''}<span>${esc(line)}</span></p>
+      ${cards.length ? `<ul class="rd-today-list">${cards.join('')}</ul>` : ''}
+      ${links.length ? `<nav class="rd-today-links" aria-label="More">${links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav>` : ''}
+    </section>`;
+  }
+  // An owner's Now is the chat (go() sends them there); a teammate's home is unchanged.
+  PAGES.now = () => staff() ? PAGES.staffHome() : PAGES.rodo();
+  after.now = main => { if (!staff()) after.rodo(main); };
 
   function safeMemoryHref(href) {
     return typeof href === 'string' && /^#[a-z-]+(?:\?(?:record|event|id|fact)=[a-zA-Z0-9_%-]+)?$/.test(href) ? href : '';
@@ -1156,7 +1207,7 @@
     const business = `<section class="ws-card"><h3>Your business</h3><form id="ws-profile" class="ws-form">${profileFields(p, o)}<div class="ws-row"><button class="ws-btn primary" type="submit">Save changes</button></div></form></section>`;
     const ai = `<section class="ws-card"><h3>Optional AI review</h3><p class="ws-muted" id="ai-checkup-help">Enable an AI review of your ${coreOnly() ? 'business' : 'plan'} and workspace records, at most once a week when you open the app. Your messages to Rodo also use these records. Checks for overdue work and payments do not use AI.</p><form id="ws-ai-preference" class="ws-form"><label class="ws-row"><input type="checkbox" id="ai-checkup-enabled" aria-describedby="ai-checkup-help" ${p.aiCheckupEnabled === true ? 'checked' : ''}> Enable the optional AI review</label><button class="ws-btn" type="submit">Save AI preference</button><p class="ws-small" role="status" id="ai-preference-status"></p></form></section>`;
     const watchZone = p.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const watch = `<section class="ws-card" id="rodo-watch"><h3>Choose when Rodo reviews records</h3><p class="ws-muted" id="rodo-watch-help">Scheduled reviews are optional. When enabled, saved dates and statuses are checked hourly and your ${coreOnly() ? 'workspace' : 'plan and relevant'} records are sent to our AI provider at the cadence you choose. Findings stay inside this workspace; this setting does not send email or phone notifications. Suggested record changes still need your approval.</p><form id="ws-watch-preference" class="ws-form"><label class="ws-row ws-check"><input type="checkbox" id="rodo-watch-enabled" aria-describedby="rodo-watch-help rodo-watch-zone" ${p.rodoWatchEnabled === true ? 'checked' : ''}> Enable scheduled Rodo reviews</label><div class="ws-f"><label for="ws-watch-cadence">AI review cadence when enabled</label><select id="ws-watch-cadence"><option value="weekly" ${p.watchCadence === 'weekly' ? 'selected' : ''}>Weekly</option><option value="daily" ${p.watchCadence !== 'weekly' ? 'selected' : ''}>Daily</option></select></div><p class="ws-small" id="rodo-watch-zone">Review day follows ${esc(watchZone)}. Leave scheduled reviews off for on-demand use of your saved-record checks in Now.</p><div class="ws-row"><button class="ws-btn" type="submit">Save review preference</button><button class="ws-btn ghost" type="button" id="ws-watch-review">Review now</button></div><p class="ws-small" role="status" id="watch-preference-status"></p></form><p class="ws-small">Review now requests an AI review when scheduled reviews are enabled. You can turn scheduling off again at any time. <a href="/privacy">How your information is used</a>.</p></section>`;
+    const watch = `<section class="ws-card" id="rodo-watch"><h3>Choose when Rodo reviews records</h3><p class="ws-muted" id="rodo-watch-help">Scheduled reviews are optional. When enabled, saved dates and statuses are checked hourly and your ${coreOnly() ? 'workspace' : 'plan and relevant'} records are sent to our AI provider at the cadence you choose. Findings stay inside this workspace; this setting does not send email or phone notifications. Suggested record changes still need your approval.</p><form id="ws-watch-preference" class="ws-form"><label class="ws-row ws-check"><input type="checkbox" id="rodo-watch-enabled" aria-describedby="rodo-watch-help rodo-watch-zone" ${p.rodoWatchEnabled === true ? 'checked' : ''}> Enable scheduled Rodo reviews</label><div class="ws-f"><label for="ws-watch-cadence">AI review cadence when enabled</label><select id="ws-watch-cadence"><option value="weekly" ${p.watchCadence === 'weekly' ? 'selected' : ''}>Weekly</option><option value="daily" ${p.watchCadence !== 'weekly' ? 'selected' : ''}>Daily</option></select></div><p class="ws-small" id="rodo-watch-zone">Review day follows ${esc(watchZone)}. With scheduled reviews off, your saved dates and statuses are still checked each time you open the chat.</p>${lastReview()}<div class="ws-row"><button class="ws-btn" type="submit">Save review preference</button><button class="ws-btn ghost" type="button" id="ws-watch-review">Review now</button></div><p class="ws-small" role="status" id="watch-preference-status"></p></form><p class="ws-small">Review now requests an AI review when scheduled reviews are enabled. You can turn scheduling off again at any time. <a href="/privacy">How your information is used</a>.</p></section>`;
     const on = new Set(p.modules || []);
     // A new workspace (coreOnly) has no ready-made lists to switch on or off: its modules are the ones Rodo made (case 02, row 32).
     const modules = coreOnly() ? '' : `<section class="ws-card" id="modules"><h3>Keep your workspace focused</h3><p class="ws-muted">${window.Voice ? Voice.NAME : 'We'} suggested these from your plan. Tasks, projects, people, invoices, bills, revenue and costs, risks and reminders stay available. Hiding a module does not delete its records.</p>
@@ -1228,7 +1279,7 @@
       const watchTimeZone = S.profile.watchTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       try {
         S.profile = (await call('/api/ws/profile', { rodoWatchEnabled: enabled, watchTimeZone, watchCadence: main.querySelector('#ws-watch-cadence').value })).profile;
-        status.textContent = S.profile.rodoWatchEnabled ? 'Scheduled ' + (S.profile.watchCadence || 'daily') + ' AI reviews enabled. Findings appear in this app.' : 'Scheduled reviews are off. Your saved-record checks remain available on demand in Now.';
+        status.textContent = S.profile.rodoWatchEnabled ? 'Scheduled ' + (S.profile.watchCadence || 'daily') + ' AI reviews enabled. What Rodo finds comes in the chat.' : 'Scheduled reviews are off. Your saved dates and statuses are still checked each time you open the chat.';
         window.BLAssistant?.refresh();
       } catch (error) { if (!error.quiet) status.textContent = error.message; }
       finally { busy = false; button.disabled = false; }
@@ -1236,7 +1287,7 @@
     main.querySelector('#ws-watch-review').addEventListener('click', async e => {
       if (busy) return; busy = true;
       const button = e.currentTarget, status = main.querySelector('#watch-preference-status'); button.disabled = true; button.textContent = 'Reviewing…'; status.textContent = 'Reviewing your saved records…';
-      try { const result = await call('/api/assistant/watch/run', {}); status.textContent = result.queued ? 'Review started. Your next actions will update when it finishes.' : result.reason === 'disabled' ? 'Save your preference with scheduled reviews enabled to request this AI review.' : result.watch?.reviewUnavailable ? 'Date and status checks are updated. The AI review couldn’t finish; try again later.' : result.ran === false ? 'A recent review is available. Open the bell for your latest next actions.' : result.aiRan === false ? 'Date and status checks are updated. No new AI review was needed.' : 'Review complete. Open the bell for your next actions.'; window.BLAssistant?.refresh(); }
+      try { const result = await call('/api/assistant/watch/run', {}); status.textContent = result.queued ? 'Review started. Your next actions will update when it finishes.' : result.reason === 'disabled' ? 'Save your preference with scheduled reviews enabled to request this AI review.' : result.watch?.reviewUnavailable ? 'Date and status checks are updated. The AI review couldn’t finish; try again later.' : result.ran === false ? 'A recent review is available. What it found is in the chat.' : result.aiRan === false ? 'Date and status checks are updated. No new AI review was needed.' : 'Review complete. What Rodo found is in the chat.'; window.BLAssistant?.refresh(); }
       catch (error) { if (!error.quiet) status.textContent = error.message; }
       finally { busy = false; button.disabled = false; button.textContent = 'Review now'; }
     });
@@ -1448,7 +1499,7 @@
     const groups = mine.map(([g, items]) => [g, items.filter(([, l]) => !q || l.toLowerCase().includes(q) || g.toLowerCase().includes(q))]).filter(([, items]) => items.length);
     // B59: the search sits on top, and only once there are enough modules to need it (8 or more), or while it holds a word.
     const find = q || mine.reduce((n, [, items]) => n + items.length, 0) + (window.BLMade?.count?.() || 0) >= 8;
-    const made = window.BLMade ? BLMade.launcher(madeApi(), find ? q : '', { create: false }) : '';
+    const made = window.BLMade ? BLMade.launcher(madeApi(), find ? q : '', { create: false, cannot: !coreOnly() }) : '';
     // Modern look (25 Dec 2026): Create a module and the search sit in the page head, beside the title.
     const create = window.BLMade && !staff() ? `<button type="button" class="ws-magic ws-page-create" data-mf-create data-head-act title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes.">${icon('M12 5v14M5 12h14', 18)}<span>Create a module</span></button>` : '';
     const built = groups.map(([g, items]) => `<section class="ws-mod-group"><p class="ws-mod-h">${esc(g)}</p><div class="ws-mod-grid">${items.map(([k, l, t]) => { const n = count(t); return `<a class="ws-mod-tile" href="#${k}"><span class="ws-mod-ic">${icon(iconOf(k), 22)}</span><span class="ws-mod-txt"><strong>${esc(l)}</strong><small>${n == null ? 'Open' : n === 0 ? (staff() && k === 'tasks' ? 'No tasks for you' : 'Nothing yet') : k === 'tasks' ? `${n.toLocaleString('en-GB')} task${n === 1 ? '' : 's'}` : `${n.toLocaleString('en-GB')} record${n === 1 ? '' : 's'}`}</small></span></a>`; }).join('')}</div></section>`).join('');
@@ -1456,17 +1507,20 @@
     return journeyBanner() + create + (find ? listSearch('modules', 'Find a module', ' data-head-act') : '') +
       made + (built || (q && !made ? '<p class="ws-muted">No module matches your search.</p>' : '')) + (q ? '' : requestsHere());
   };
-  /* Requests for the team (Hanan, 23 Dec 2026): what Rodo cannot make himself (a WhatsApp link, a connection to
-     another system) he sends to the team as a change request. New workspaces have no Setup page, so the owner's
-     requests and the team's answers are listed at the bottom of Modules. Older workspaces keep Setup & requests. */
-  const REQ_KIND = { limit: 'Usage limit', help: 'Question for the team' };
+  /* Being set up (S05, UX review, 25 Dec 2026; first "Requests for the team", 23 Dec 2026): what
+     Rodo can't make himself (a WhatsApp link, a connection to another system) is set up behind the scenes. The owner
+     only ever deals with Rodo, so the list says Setting up, then Ready, and Rodo tells them in the chat. What Rodo
+     can't build from the interview is folded away here too, so the top of Modules stays the modules. New workspaces
+     have no Setup page; older ones keep Setup & requests. */
+  const SETUP_WORD = { recorded: ['Setting up', 'warn'], reviewing: ['Setting up', 'warn'], accepted: ['Setting up', 'warn'], live: ['Ready', 'good'], declined: ['Not planned', ''] };
   function requestsHere() {
     if (staff() || !coreOnly()) return '';
-    const crs = S.journey?.changeRequests || [];
-    if (!crs.length) return '';
-    return `<section class="ws-mod-group ws-mod-reqs" id="requests"><p class="ws-mod-h">Requests for the team</p>
-      <p class="ws-small">What Rodo can’t make himself goes to the team. Their answer shows here, and Rodo tells you in the chat.</p>
-      <ul class="ws-req-list">${crs.map(c => { const [l, tone] = CR_STATUS[c.status] || [c.status, '']; return `<li><div><strong>${esc(c.title)}</strong><small>${esc([REQ_KIND[c.kind] || 'Feature', c.created_at && `Sent ${fmtDate(String(c.created_at).slice(0, 10))}`, c.estimate && `Estimate: ${c.estimate}`, c.credit_impact && `Credits: ${c.credit_impact}`].filter(Boolean).join(' · '))}</small></div>${chip(l, tone)}</li>`; }).join('')}</ul></section>`;
+    const crs = S.journey?.changeRequests || [], cannot = window.BLMade?.cannot?.() || [];
+    if (!crs.length && !cannot.length) return '';
+    const list = crs.length ? `<ul class="ws-req-list">${crs.map(c => { const [l, tone] = SETUP_WORD[c.status] || ['Setting up', 'warn']; return `<li><div><strong>${esc(c.title)}</strong><small>${esc([c.kind === 'limit' && 'Usage limit', c.created_at && `Asked ${fmtDate(String(c.created_at).slice(0, 10))}`, c.estimate && `Estimate: ${c.estimate}`, c.credit_impact && `Credits: ${c.credit_impact}`].filter(Boolean).join(' · '))}</small></div>${chip(l, tone)}</li>`; }).join('')}</ul>` : '';
+    const later = cannot.length ? `<details class="mf-cannot"><summary>Not set up yet (${cannot.length})</summary><p class="ws-small">From your interview. Ask Rodo in the chat when you need one of these.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
+    return `<section class="ws-mod-group ws-mod-reqs" id="requests"><p class="ws-mod-h">Being set up</p>
+      ${crs.length ? '<p class="ws-small">Rodo tells you in the chat when it’s ready.</p>' : ''}${list}${later}</section>`;
   }
   // "See it in Modules" in Rodo's chat opens #modules?requests and lands on the list.
   after.modules = main => { if (/[?&]requests\b/.test(location.hash)) setTimeout(() => main.querySelector('#requests')?.scrollIntoView({ block: 'start' }), 0); };
@@ -2161,5 +2215,5 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     setInterval(check, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }
-  window.BLWorkspace = { start, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el) };
+  window.BLWorkspace = { start, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el), today: opts => (S ? todayMessage(opts) : ''), coverage: () => (S ? coverageText() : '') };
 })();

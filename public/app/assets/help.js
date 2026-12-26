@@ -2,9 +2,10 @@
    - "Tell the team": a sheet the owner opens from a module page ("Not right?"), an error or Settings.
      The page, the module and the last chat messages go with it. A teammate asks the owner instead.
    - Errors from the server show "Ask Rodo" and "Tell the team" (or "Ask <owner>" for a teammate).
-   - Messages from Rodo lists the owner's requests with their status, and teammates' asks with a
-     one-tap answer.
-   - After a module has records: "Does <module> work the way you need?" Yes / Not yet. */
+   - Rodo's first message in the chat (workspace.js today, S03 25 Dec 2026) has teammates' asks with a one-tap answer;
+     the owner's requests are under Being set up in Modules (S05). Messages from Rodo is gone (S02).
+   - After a module has records: "Does <module> work the way you need?" Yes / Not yet, on the module's page and, for
+     one module at a time, in Rodo's first message (its card names the module in data-key and data-name). */
 (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const st = { data: null, loading: null, lastError: null };
@@ -30,7 +31,7 @@
   }
   function load() {
     if (!ws()) return Promise.resolve(null);
-    st.loading ||= call('/api/ws/help').then(d => { st.data = d; return d; }).catch(() => (st.data ||= { failed: true })).finally(() => { st.loading = null; decorate(); });
+    st.loading ||= call('/api/ws/help').then(d => { st.data = d; return d; }).catch(() => (st.data ||= { failed: true })).finally(() => { st.loading = null; decorate(); window.BLAssistant?.repaint?.(); });
     return st.loading;
   }
 
@@ -46,7 +47,7 @@
       <form class="hp-sheet" role="dialog" aria-modal="true" aria-labelledby="hp-title" novalidate>
         <button type="button" class="hp-x" data-hp-close aria-label="Close">${ICON.close}</button>
         <h2 id="hp-title">${mine ? `Ask ${esc(owner())}` : 'Tell the team'}</h2>
-        <p class="hp-lede">${mine ? `${esc(Owner())} sees it in Messages.` : 'A person replies within one working day.'}</p>
+        <p class="hp-lede">${mine ? `${esc(Owner())} sees it in their chat with Rodo.` : 'A person replies within one working day.'}</p>
         <input type="hidden" name="about" value="${esc(about)}">
         <label class="vh" for="hp-text">What do you need?</label>
         <textarea id="hp-text" rows="4" maxlength="800" placeholder="What isn’t right?">${esc(opts.text || '')}</textarea>
@@ -63,7 +64,7 @@
         const res = await call('/api/ws/help', { about: form.about.value, text: form.querySelector('#hp-text').value, module: mod, page, error: opts.error || '', ref: opts.ref || '' });
         st.data = { ...st.data, ...res };
         form.innerHTML = `<div class="hp-done"><span class="hp-tick">${ICON.check}</span><h2 id="hp-title">${res.sent === 'owner' ? `${esc(Owner())} has it` : 'The team has it'}</h2>
-          <p>${res.sent === 'owner' ? `You’ll hear back here. If ${esc(owner())} can’t sort it within a day, the BaseLattice team takes over.` : `Someone looks at it within one working day. You’ll see each step in Messages from Rodo: Received, Looking at it, Fixed.`}</p>
+          <p>${res.sent === 'owner' ? `You’ll hear back here. If ${esc(owner())} can’t sort it within a day, the BaseLattice team takes over.` : `Someone looks at it within one working day. Rodo tells you in the chat when it’s fixed.`}</p>
           ${res.request?.ref ? `<p class="hp-ref">Reference ${esc(res.request.ref)}</p>` : ''}<button type="button" class="hp-send" data-hp-close>Done</button></div>`;
         window.BLAssistant?.refresh?.();
       } catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = mine ? `Send to ${owner()}` : 'Send to the team'; }
@@ -126,16 +127,16 @@
   }
 
   async function verdict(good, el) {
-    const key = moduleKey(), name = (document.getElementById('ws-title')?.textContent || 'This module').trim();
+    const key = el?.dataset.key || moduleKey(), name = el?.dataset.name || (document.getElementById('ws-title')?.textContent || 'This module').trim();
     if (good === 'later') { sessionStorage.setItem(`hp-v-${key}`, '1'); el.remove(); return; }
     el.innerHTML = '<p>Saving…</p>';
     try {
       const r = await call(`/api/ws/help/verdict/${encodeURIComponent(key)}`, { good: good === 'yes' });
       st.data.verdicts = { ...(st.data.verdicts || {}), [key]: { good: r.good, no: r.no } };
       if (r.good) { el.innerHTML = `<p>${ICON.check} Thank you. Rodo keeps it as it is.</p>`; setTimeout(() => el.remove(), 2500); return; }
-      if (r.toTeam) { el.innerHTML = `<p>Sorry it still isn’t right. The team has it (${esc(r.request?.ref || '')}) and replies within one working day. You’ll see it in Messages.</p>`; window.BLAssistant?.refresh?.(); return; }
+      if (r.toTeam) { el.innerHTML = `<p>Sorry it still isn’t right. It’s being set up (${esc(r.request?.ref || '')}), and Rodo tells you in the chat when it’s fixed.</p>`; window.BLAssistant?.refresh?.(); return; }
       el.remove();
-      window.BLAssistant?.bar?.(`${name} isn’t what I need yet: `);
+      (window.BLAssistant?.compose || window.BLAssistant?.bar)?.(`${name} isn’t what I need yet: `);
     } catch (e) { el.innerHTML = `<p>${esc(e.message)}</p>`; }
   }
 
@@ -146,7 +147,7 @@
     if (t.matches('[data-hp-err]')) { const e = st.lastError || {}; document.getElementById('pilot-toast')?.setAttribute('hidden', ''); return open({ about: staff() ? 'access' : 'error', error: e.message, ref: e.ref }); }
     if (t.matches('[data-hp-rodo]')) { const e = st.lastError || {}; document.getElementById('pilot-toast')?.setAttribute('hidden', ''); return window.BLAssistant?.bar?.(`This didn’t work: “${e.message || ''}”. What can I do?`); }
     if (t.matches('[data-hp-go]')) { window.BLAssistant?.close?.(); return; }
-    if (t.matches('[data-hp-verdict]')) return verdict(t.dataset.hpVerdict, t.closest('.hp-verdict'));
+    if (t.matches('[data-hp-verdict]')) return verdict(t.dataset.hpVerdict, t.closest('.hp-verdict, .rd-tc-verdict'));
     if (t.matches('[data-hp-ask]')) {
       t.disabled = true;
       try { st.data = { ...st.data, ...(await call(`/api/ws/help/ask/${encodeURIComponent(t.dataset.hpAsk)}`, { do: t.dataset.do })) }; } catch (e) { t.disabled = false; t.textContent = e.message; }

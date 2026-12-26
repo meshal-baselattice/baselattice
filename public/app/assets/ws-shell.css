@@ -1,6 +1,8 @@
 /* The workspace laid out like ChatGPT (24 Dec 2026, "make the workspace UI like this"). Loaded last on pilot.html.
-   On a computer, the side menu has the business, search and close at the top; New chat, Rodo (his messages, with
-   their count), Connectors (connectors.js), Modules and Reports; the chats under Recents; and who is signed in at the bottom.
+   On a computer, the side menu has the business (a tap starts a new chat), search and close at the top; Connectors
+   (connectors.js), Modules and Reports; the chats under Recents, a row that opens; and who is signed in at the bottom.
+   No New chat or Rodo row and no Messages button (S01, S02, 25 Dec 2026): one pencil at the top right starts a new
+   chat, and what Rodo has to say is his first message in the chat (S03).
    Rodo's home is a greeting by first name, the message box under it and a few rows to start from. Phones keep
    their tabs at the bottom; the greeting and the rows are the same there, with the message box at the bottom.
    Colours are the theme's own variables only, so the light and dark looks both work (and tools/make-light-css.mjs
@@ -35,14 +37,36 @@
 .ws .ws-side .ws-nav > a.on, .ws .ws-side .ws-nav > a[aria-current="page"], .ws .ws-side .ws-nav-item.on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 500; }
 .ws .ws-side .ws-nav > a.on svg { color: var(--ink); }
 .ws .ws-side .ws-nav .rodo { margin: -2px 0; flex: none; }
-.ws .ws-side-rodo .ws-bell-n { position: static; margin-left: auto; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 500; line-height: 1; background: #a3245a; color: #fff; }
-.ws .ws-side-rodo .ws-bell-n[hidden] { display: none; }
 
-/* Recents: the chats, the one part of the menu that scrolls. */
+/* Recents: the chats, the one part of the menu that scrolls. S04 (25 Dec 2026): one row, "Recents · 46", that opens
+   with a tap and stays as the owner left it; open, the last 5 and All chats (all of them, with a search on top). */
 .ws .ws-side-sec { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 20px; }
 .ws .ws-side-h { margin: 0; padding: 0 10px 6px; font-size: var(--t-sm); font-weight: 500; color: var(--faint); }
-.ws .ws-side-sec:has(.ws-side-chats:empty) { visibility: hidden; }
-.ws .ws-side-chats { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+.ws .ws-side-sec[data-n="0"] { visibility: hidden; }
+.ws .ws-recents-t { display: flex; align-items: center; gap: 6px; flex: none; width: 100%; min-height: 36px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--mute); font: inherit; font-size: var(--t-sm); font-weight: 500; text-align: left; cursor: pointer; }
+@media (hover: hover) { .ws .ws-recents-t:hover { background: var(--side-hover); color: var(--ink); } }
+.ws .ws-recents-t:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.ws .ws-recents-n { font-weight: 400; }
+.ws .ws-recents-t svg { margin-left: auto; flex: none; transition: transform .15s ease; }
+.ws .ws-side-sec.open .ws-recents-t svg { transform: rotate(90deg); }
+.ws .ws-side-sec:not(.open) .ws-side-chats { display: none; }
+.ws .ws-side-sec.open .ws-recents-t { margin-bottom: 2px; }
+.ws .ws-side-chats .ws-sc-item { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; }
+.ws .ws-side-chats .ws-sc-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws .ws-side-chats .ws-sc-item small { flex: none; margin-left: auto; font-size: var(--t-xs); color: var(--mute); }
+.ws .ws-sc-none { margin: 0; padding: 7px 10px; font-size: var(--t-sm); color: var(--mute); }
+.ws .ws-side-more { flex: none; display: grid; gap: 4px; }
+.ws .ws-side-more:empty { display: none; }
+.ws .ws-sc-more { width: 100%; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--mute); font: inherit; font-size: var(--t-ui); text-align: left; cursor: pointer; }
+@media (hover: hover) { .ws .ws-sc-more:hover { background: var(--side-hover); color: var(--ink); } }
+.ws .ws-sc-q { display: block; padding: 2px 2px 4px; }
+.ws .ws-sc-q input { box-sizing: border-box; width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: var(--t-ui); outline: none; }
+.ws .ws-sc-q input:focus { border-color: var(--ink); }
+.ws .ws-sc-q input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-left: 6px; cursor: pointer; opacity: .55; background: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E"); }
+/* All chats: the search and Show fewer sit above the list, which scrolls under them. */
+.ws .ws-side-sec.all .ws-recents-t { order: -2; }
+.ws .ws-side-sec.all .ws-side-more { order: -1; margin-bottom: 4px; }
+.ws .ws-side-chats { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; overflow-y: auto; }
 .ws .ws-side-chats button { flex: none; min-height: 36px; padding: 7px 10px; border-radius: 12px; color: var(--ink); font-size: var(--t-ui); }
 .ws .ws-side-chats button:hover { background: var(--side-hover); color: var(--ink); }
 .ws .ws-side-chats .on { background: var(--side-on); box-shadow: none; color: var(--ink); font-weight: 400; }
@@ -66,9 +90,7 @@
   .ws .ws-chatbar, .ws .nw-dock { left: 260px; }
   .ws .ws-app.side-closed .ws-chatbar, .ws .ws-app.side-closed .nw-dock { left: 0; }
 
-  /* The top bar: Rodo's messages are in the side menu, so the top bar's Messages button shows only while the menu
-     is closed; search opens from the side menu. */
-  .ws .ws-app:not(.side-closed) .ws-top .ws-rodo-msgs { display: none; }
+  /* The top bar: search opens from the side menu; the pencil for a new chat sits at the right (S01). */
   .ws .ws-app.searching .ws-search, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) { display: flex !important; }
 }
 
@@ -127,7 +149,7 @@
   .ws .ws-tabs a.on > span:not(.rodo) { font-weight: 500; }
 
 
-  .ws .ws-top-search { display: inline-grid; width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
+  .ws .ws-top-search, .ws .ws-top-new { display: inline-grid; width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
   .ws .ws-app.searching .ws-search, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) { display: flex !important; position: absolute; left: 10px; right: 10px; top: max(8px, env(safe-area-inset-top)); z-index: 5; width: auto; height: 46px; padding: 0 4px 0 14px; gap: 8px; align-items: center; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--faint); box-shadow: 0 8px 24px -12px rgba(0,0,0,.25); }
   .ws .ws-app.searching .ws-search input, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; outline: none; }
   .ws .ws-app.searching .ws-search-x, .ws .ws-app .ws-search:has(input:not(:placeholder-shown)) .ws-search-x { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mute); cursor: pointer; }
@@ -293,6 +315,13 @@
 .ws .mf-group .mf-new:not(.mf-paint) .mf-tile-txt { padding-right: 0; }
 .ws .mf-cannot { margin: 20px 0 0; padding: 0; border: 0; background: none; max-width: none; }
 .ws .mf-cannot summary { font-size: var(--t-ui); line-height: 20px; font-weight: 400; color: var(--mute); cursor: pointer; }
+/* S05: "Not set up yet (11)" under Being set up shows that it opens. */
+.ws #requests .mf-cannot summary { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 36px; list-style: none; }
+.ws #requests .mf-cannot summary::-webkit-details-marker { display: none; }
+.ws #requests .mf-cannot summary::after { content: ""; width: 7px; height: 7px; margin-bottom: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .2s; }
+.ws #requests .mf-cannot[open] summary::after { margin: 4px 0 0; transform: rotate(-135deg); }
+@media (hover: hover) { .ws #requests .mf-cannot summary:hover { color: var(--ink); } }
+.ws #requests .mf-cannot > .ws-small { margin: 4px 0 0; }
 .ws .ws-mod-reqs > .ws-small { margin: 0 0 8px; font-size: var(--t-ui); color: var(--mute); }
 .ws .ws-req-list { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .ws .ws-req-list > li { margin: 0; padding: 14px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
@@ -408,8 +437,51 @@
   .ws .ws-side-head { min-height: 52px; }
   .ws .ws-side-head .ws-side-btn { width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
   .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item, .ws .ws-side-chats button, .ws .ws-me-menu > a, .ws .ws-me-menu > button { min-height: 44px; padding: 10px 12px; font-size: var(--t-body); }
+  .ws .ws-recents-t, .ws .ws-sc-more { min-height: 44px; padding: 0 12px; }
+  .ws .ws-sc-more { font-size: var(--t-body); }
+  .ws .ws-sc-q input { height: 44px; font-size: 16px; }
   .ws .ws-side .ws-nav > a svg, .ws .ws-side .ws-nav-item > svg { width: 20px; height: 20px; }
   .ws .ws-side-h { padding: 0 12px 6px; }
   .ws .ws-me { min-height: 52px; }
 }
 @media (max-width: 899px) and (prefers-reduced-motion: reduce) { .ws .ws-side, .ws .ws-app.drawer-open .ws-side { transition: none; } }
+
+/* ---------- Rodo's first message (S03, UX review, 25 Dec 2026) ----------
+   A new chat opens with what needs the owner today, in Rodo's voice: one line, then a small card for each thing with
+   its own buttons (overdue, a due reminder, today's question, a teammate's ask, the sign-in tip, "Does … work the way
+   you need?"). Nothing to do: the line alone. It replaces the Now page and Messages from Rodo. */
+.ws .rodo-dock .rd-today { display: grid; gap: 10px; margin: 0 0 20px; }
+.ws .rd-today-h { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--t-body); line-height: 24px; color: var(--ink); }
+.ws .rd-today-h > :first-child:not(span:only-child) { flex: none; }
+.ws .rd-today-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ws .rd-tc { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 0; padding: 12px 12px 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.ws .rd-tc-t { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; }
+.ws .rd-tc-t b { font-size: var(--t-ui); line-height: 20px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.ws .rd-tc-t small { font-size: var(--t-sm); line-height: 18px; color: var(--mute); }
+.ws .rd-tc.bad .rd-tc-t b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--bad); }
+.ws .rd-tc-a { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.ws .rd-tc-a .ws-btn { min-height: 36px; margin: 0; }
+.ws .rd-tc-verdict > p { margin: 0; font-size: var(--t-ui); color: var(--ink); display: flex; gap: 8px; align-items: center; }
+/* Today's question keeps brief.js's own card, drawn like the others. */
+.ws .rd-tc.rd-tc-brief { display: block; padding: 0; border: 0; background: none; }
+.ws .rd-tc-brief:has(> .br-slot:empty) { display: none; }
+.ws .rd-tc-brief .br-slot { display: grid; gap: 8px; }
+.ws .rd-tc-brief .ws-card { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ws .rd-tc-brief .ws-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 4px; }
+.ws .rd-tc-brief .ws-card-head h3 { margin: 0; font-size: var(--t-ui); line-height: 20px; font-weight: 500; }
+.ws .rd-tc-brief .br-text { margin: 0 0 4px; font-size: var(--t-ui); line-height: 20px; color: var(--ink); }
+.ws .rd-tc-brief .ws-small { font-size: var(--t-sm); color: var(--mute); }
+.ws .rd-tc-brief .ws-row { gap: 8px; margin-top: 10px; }
+.ws .rd-today-more { justify-self: start; min-height: 32px; padding: 0 2px; font-size: var(--t-sm); color: var(--mute); }
+.ws .rd-today-more-li { display: flex; margin: -2px 0 2px; padding: 0 4px; }
+.ws .rd-tc-due .rd-tc-t small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ws .rd-today-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: var(--t-sm); }
+.ws .rd-today-links a { color: var(--mute); }
+@media (max-width: 899px) {
+  .ws .rodo-dock .rd-start .rd-today { order: 1; margin: 0 0 16px; }
+  .ws .rd-tc { padding: 12px; }
+  .ws .rd-tc-a { width: 100%; }
+  .ws .rd-tc-a .ws-btn, .ws .rd-tc-brief .ws-btn, .ws .rd-today-more { min-height: 44px; }
+}
+/* S01: the open chat's name over the conversation, in place of the "New chat ⌄" switcher. */
+.ws .rodo-dock .rd-chat-t { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-ui); line-height: 20px; font-weight: 500; color: var(--ink); }

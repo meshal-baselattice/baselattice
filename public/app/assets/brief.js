@@ -20,9 +20,11 @@
     if (loading || !A) return;
     loading = true;
     const activeApi = A, activeEpoch = epoch;
-    try { const result = await activeApi.call(`/api/ws/brief?today=${localDay()}`); if (epoch !== activeEpoch) return; data = result; failed = false; loadedAt = Date.now(); }
+    let fresh = false;
+    try { const result = await activeApi.call(`/api/ws/brief?today=${localDay()}`); if (epoch !== activeEpoch) return; data = result; failed = false; loadedAt = Date.now(); fresh = true; }
     catch { if (epoch === activeEpoch) failed = true; }
-    finally { if (epoch === activeEpoch) { loading = false; paint(); } }
+    // In Rodo's first message (S03, 25 Dec 2026) the line above the cards counts today's question too: draw it again.
+    finally { if (epoch === activeEpoch) { loading = false; paint(); if (fresh && slot()?.closest('.rd-today')) window.BLAssistant?.repaint?.(); } }
   }
   const slot = () => document.getElementById('bl-brief');
   function paint() { const el = slot(); if (el) el.innerHTML = html(); }
@@ -104,5 +106,7 @@
       if (!loading && Date.now() - loadedAt > 60000) setTimeout(load, 0);
       return `<div id="bl-brief" class="br-slot">${html()}</div>`;
     },
+    // The record today's question is about, so Rodo's first message doesn't list it twice (S03).
+    question: () => (data?.question?.rid ? { type: data.question.type, id: data.question.rid } : null),
   };
 })();
