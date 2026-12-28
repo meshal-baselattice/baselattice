@@ -156,3 +156,7 @@ html:has(.cn-dlg[open]) { overflow: hidden; }
 @keyframes cn-up { from { opacity: 0; transform: translateY(24px); } }
 @media (max-width: 899px) { .cn-dlg-x { top: 10px; right: 10px; width: 44px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cn-dlg[open] { animation: none; } .cn-sw i, .cn-sw i::after { transition: none; } }
+
+/* Connected: the number in black, one size up, so it is clear which one it is. */
+.cn-linked .cn-acct { margin: 0; font-size: var(--t-title); font-weight: 500; color: var(--ink); }
+.cn-linked .cn-acct span { font-size: var(--t-ui); font-weight: 400; color: var(--mute); }

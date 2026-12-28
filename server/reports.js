@@ -18,6 +18,8 @@ import { assistantCall, LimitError } from './ai.js';
 import { crRef, notifyChangeRequest } from './journey.js';
 import { withRollups, linkCurrency, roleLens, canUse, isOverdue } from './made.js';
 import { withBooks } from './books.js';
+import { followReport } from './balance.js';
+import { recordTitle } from './titles.js';
 import { notifyOwner, toCsv } from './delivery.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -242,13 +244,14 @@ export function runReport(spec, records, specs, at = new Date(), { tz = null, cu
   const [mk, ek] = String(spec?.source || '').split('.');
   const mod = specs.find(m => m.key === mk), base = mod?.entities.find(e => e.key === ek);
   if (!base) return { error: 'The list behind this report is not switched on.' };
+  spec = followReport(spec, base); // L18: "not paid" follows the balance once the list has one
   const gone = goneField(spec, specs);
   if (gone) return { error: `This report needs ${keyWords(gone.key)}, which ${gone.module} no longer has. Remove it, or ask Rodo to change it.` };
   const entity = linkCurrency(base);
   const lines = spec.rows ? entity.fields.find(f => f.type === 'lines' && f.key === spec.rows) : null;
   const fieldOf = k => fieldIn(entity, lines, k);
   const byId = new Map(records.filter(r => r.type === 'made').map(r => [r.id, r]));
-  const titleOf = id => { const r = byId.get(id); const e = r && specs.find(m => m.key === r.app)?.entities.find(x => x.key === r.entity); return e ? String(r.values?.[e.title] ?? '') : ''; };
+  const titleOf = id => { const r = byId.get(id); return r ? recordTitle(r, specs, byId) : ''; };
   const [from, to] = rangeDates(spec.range, spec.from, spec.to, at, tz);
   const today = localParts(at, tz).day;
   const recs = records.filter(r => r.type === 'made' && r.app === mk && r.entity === ek && !r.sandbox && !r.locked && !r.deleting);

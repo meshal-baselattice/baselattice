@@ -12,11 +12,12 @@
    These are the admin's permission on top of the owner's own choice, never instead of it. */
 import express from 'express';
 import * as store from './store.js';
-import { assistantCall } from './ai.js';
+import { assistantCall, effectiveLimits } from './ai.js';
 import { ensurePilotLogin, loginView, pilotView } from './pilot.js';
 import { journeyOf, requirementSummary, changeRequests, STAGE_LABELS } from './journey.js';
 import { wrap, baseUrl } from './http.js';
 import { onboardingToday } from './admin-costs.js';
+import { accessNow, accessSetting, MAX_PLACES } from './access.js';
 
 const FILE_MAX = 3e6, CHUNK = 300e3;
 const LIVE_MINUTES = 10;
@@ -229,6 +230,26 @@ export async function writeComment(id, req) {
 
 export function installClientRoutes({ app, needAdmin }) {
   app.get('/api/admin/clients', needAdmin, wrap(async (req, res) => res.json({ clients: await listClients(req), month: month() })));
+
+  /* Who can start (access.js): test or production, and how many clients production takes in before Start
+     becomes early access. Also today's AI use against the limits that hold back heavy use. */
+  const accessView = async () => {
+    const [access, L, sp, onboarding] = await Promise.all([accessNow(), effectiveLimits(), store.spend(), onboardingToday()]);
+    return { ...access, usage: { today_usd: sp.today.usd, daily_usd: L.dailyUsd, month_usd: sp.month.usd, monthly_usd: L.monthlyUsd, onboarding_today_usd: onboarding.usd, onboarding_daily_usd: onboarding.cap, client_daily_usd: L.workspaceDailyUsd } };
+  };
+  app.get('/api/admin/access', needAdmin, wrap(async (req, res) => res.json(await accessView())));
+  app.post('/api/admin/access', needAdmin, wrap(async (req, res) => {
+    const b = req.body || {}, next = await accessSetting();
+    if (b.mode !== undefined) { if (!['test', 'prod'].includes(b.mode)) return res.status(400).json({ error: 'Choose test or production.' }); next.mode = b.mode; }
+    if (b.max !== undefined) {
+      if (!Number.isInteger(b.max) || b.max < 1 || b.max > MAX_PLACES) return res.status(400).json({ error: `Choose from 1 to ${MAX_PLACES} clients.` });
+      next.max = b.max;
+    }
+    if (b.client_daily_usd !== undefined && !(typeof b.client_daily_usd === 'number' && b.client_daily_usd >= 0 && b.client_daily_usd <= 1000)) return res.status(400).json({ error: 'Give the daily amount per client in US dollars.' });
+    await store.setSetting('access', { ...next, updated_at: new Date().toISOString() });
+    if (b.client_daily_usd !== undefined) await store.setSetting('limits', { ...(await store.getSetting('limits', {})), workspaceDailyUsd: b.client_daily_usd });
+    res.json(await accessView());
+  }));
 
   // The owner's logo as an image, for the client cards (stored as a data URL in the workspace profile).
   app.get('/api/admin/clients/:id/logo', needAdmin, wrap(async (req, res) => {

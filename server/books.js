@@ -9,6 +9,7 @@
    changed status, an edited row or a deleted order corrects the stock by itself, and every movement names
    the record it came from. The app never works a figure out: it shows what the server returns.
    Rodo writes books and rules as JSON text in the design; cleanBooks checks them like any other part. */
+import { recordTitle } from './titles.js';
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const keyOf = (v, n = 30) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, n);
@@ -166,8 +167,7 @@ export function withBooks(records, liveSpecs, previewSpecs) {
   const titleOf = id => {
     const r = byId.get(id);
     if (!r) return '';
-    const e = [...liveSpecs, ...previewSpecs].find(m => m.key === r.app)?.entities.find(x => x.key === r.entity);
-    return String(r.values?.[e?.title] ?? '').slice(0, 60) || 'Record';
+    return recordTitle(r, [...liveSpecs, ...previewSpecs], byId).slice(0, 60) || 'Record';
   };
   const cache = {};
   const movesOf = sandbox => (cache[sandbox] ||= movements(records, specsOf(sandbox), { sandbox }));

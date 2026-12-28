@@ -61,7 +61,8 @@ export const config = {
     // Up to FILE_ACTIONS records from a spreadsheet or photo, each with its fields, plus the reply.
     assistant_file: num('AI_MAX_TOKENS_ASSISTANT_FILE', 6000),
     // Rodo designs a whole set of modules (with document templates) in one answer; it runs on the worker.
-    design: num('AI_MAX_TOKENS_DESIGN', 12000),
+    // L03 (28 Dec 2026): 12,000 cut off 5 of a new customer's first 6 answers; 20,000 take about 2½ of the worker's 5 minutes.
+    design: num('AI_MAX_TOKENS_DESIGN', 20000),
     made_run: num('AI_MAX_TOKENS_MADE_RUN', 8000),
   },
   // Messages each pilot owner can send the workspace assistant before asking for more.

@@ -2,7 +2,7 @@
    who is this, what do they have, what do they want, and what needs my attention?
    Server: server/admin-clients.js. */
 (() => {
-  const S = { list: null, loading: false, error: null, q: '' };
+  const S = { list: null, loading: false, error: null, q: '', access: null };
   const VERDICT = { good: ['Looks good', 'v-good'], watch: ['Keep an eye on it', 'v-watch'], act: ['Needs you', 'v-act'] };
   const ICON = { people: '👥', doc: '📄', money: '💵', calendar: '📅', note: '📝', shield: '🛡️', box: '📦', chart: '📈', clock: '⏱️', chat: '💬' };
   const MOD_STATUS = { ACTIVE: 'In use', READY: 'Ready', TEST_MODE: 'Trying out', TESTING: 'Testing', AWAITING_CUSTOMER: 'Waiting for client', REVIEW_REQUIRED: 'Needs review', AWAITING_INTERNAL_REVIEW: 'Needs your review', APPROVED: 'Approved', BLOCKED: 'Blocked', VALIDATION_FAILED: 'Failed checks', DISABLED: 'Turned off', RETIRED: 'Retired' };
@@ -11,7 +11,7 @@
 
   async function loadList(c) {
     S.loading = true; S.error = null;
-    try { S.list = (await c.api('/api/admin/clients')).clients; }
+    try { [S.list, S.access] = await Promise.all([c.api('/api/admin/clients').then(r => r.clients), c.api('/api/admin/access').catch(() => null)]); }
     catch (e) { S.error = e.status === 401 ? 'Your session ended. Refresh the page to sign in again.' : e.message; }
     finally { S.loading = false; }
     if (['clients', 'home'].includes(c.tab())) c.render();
@@ -48,9 +48,9 @@
       <p class="sub">${ow ? `The owner has ${ow.enabled ? `turned Rodo watch on (${ow.cadence})` : 'not turned Rodo watch on yet, so checks and reviews wait for them'}.` : d.workspace ? 'The owner has not finished setting up their workspace, so nothing runs yet.' : 'No workspace yet, so nothing runs yet.'}${b.updated_at ? ` Changed ${c.esc(c.when(b.updated_at))}.` : ''}</p></section>`;
   }
 
-  const challengeHtml = (c, d) => `<section class="cl-box"><h3>Challenge business</h3>
-      <label class="adm-check"><input type="checkbox" id="cl-challenge" ${d.challenge ? 'checked' : ''}><span>This is a made-up business QC uses to challenge Rodo, not a real client</span></label>
-      <p class="sub">Marked “Fake” everywhere in admin and left out of client counts and cost totals here. Its challenges are under <a href="#challengers">Challengers</a>.</p></section>`;
+  const challengeHtml = (c, d) => `<section class="cl-box"><h3>Test business</h3>
+      <label class="adm-check"><input type="checkbox" id="cl-challenge" ${d.challenge ? 'checked' : ''}><span>This is a test business, not a real client</span></label>
+      <p class="sub">Marked “Fake” in admin, left out of client counts and cost totals here, and takes no place. Its challenges are under <a href="#challengers">Challengers</a>.</p></section>`;
 
   function detailHtml(c, d) {
     const cm = d.comment, v = cm && VERDICT[cm.verdict];
@@ -118,7 +118,7 @@
           <button class="btn sm" type="submit">Save contract</button>
         </form></section>`)}
 
-      ${fold(d.challenge ? 'Challenge business · yes' : 'Challenge business', challengeHtml(c, d))}`;
+      ${fold(d.challenge ? 'Test business · yes' : 'Test business', challengeHtml(c, d))}`;
   }
 
   async function openClient(c, id, trigger) {
@@ -161,7 +161,7 @@
         try { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/challenge`, { challenge: on }); }
         catch (err) { e.target.checked = !on; throw err; }
         S.list = null;
-      }, on ? 'Marked as a challenge business.' : 'Marked as a real client.');
+      }, on ? 'Marked as a test business.' : 'Marked as a real client.');
     });
     document.getElementById('ct-remove')?.addEventListener('click', e => { if (confirm('Remove the contract record and its file?')) c.action(`ct-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/contract`, { remove: true }); S.list = null; await reopen(); }, 'Contract removed.'); });
     document.getElementById('ct-form').addEventListener('submit', e => {
@@ -178,6 +178,42 @@
         await c.api(`/api/admin/clients/${encodeURIComponent(id)}/contract`, body);
         S.list = null; await reopen();
       }, 'Contract saved.', 'Saving contract…');
+    });
+  }
+
+  /* Who can start: test or production, places taken, and what holds back heavy use (server/access.js). */
+  function accessHtml(c) {
+    const a = S.access;
+    if (!a) return '';
+    const prod = a.mode === 'prod', u = a.usage, usd = n => `$${Number(n || 0).toFixed(2)}`;
+    const state = !prod ? ['Test', 'Only people with an invitation code can start. Everyone else can ask for early access.']
+      : a.full ? ['Early access', `All ${a.max} places are taken. New visitors read that traffic is high and leave their details. Send a code to those you take.`]
+        : ['Open', `Anyone can start on the website. After ${a.max} clients it moves to early access by itself.`];
+    return `<section class="ac" aria-label="Who can start">
+      <div class="ac-top"><div><h2>New clients <span class="tag">${state[0]}</span></h2><p class="sub">${state[1]}</p></div>
+        <div class="ac-seg" role="group" aria-label="Test or production">${[['test', 'Test'], ['prod', 'Production']].map(([k, l]) => `<button type="button" data-ac-mode="${k}" aria-pressed="${a.mode === k}">${l}</button>`).join('')}</div></div>
+      <div class="ac-bar" role="img" aria-label="${a.used} of ${a.max} places taken"><i style="width:${Math.min(100, Math.round(a.used / a.max * 100))}%"></i></div>
+      <p class="ac-count"><b>${a.used} of ${a.max}</b> places taken · ${a.onboarded} onboarded · ${a.going} in the interview now</p>
+      <details class="ac-more"><summary>Places and heavy use</summary>
+        <form id="ac-form" class="ac-form">
+          <div class="field"><label for="ac-max">Clients before early access</label><input id="ac-max" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${a.max}" required></div>
+          <div class="field"><label for="ac-usd">AI per client per day (US$)</label><input id="ac-usd" type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${Number(u.client_daily_usd)}" required></div>
+          <button class="btn sm" type="submit">Save</button>
+        </form>
+        <p class="sub">A client who reaches the daily amount is told when Rodo can answer again. Their lists and records keep working.</p>
+        <p class="sub">AI today: ${usd(u.today_usd)} of ${usd(u.daily_usd)} for everyone, ${usd(u.onboarding_today_usd)} of ${usd(u.onboarding_daily_usd)} for onboarding. This month: ${usd(u.month_usd)} of ${usd(u.monthly_usd)}. When a limit is reached, new visitors see the high traffic page. Change these on <a href="#cost">AI cost</a>.</p>
+        <p class="sub">Counted from ${c.esc(c.when(a.since))} UTC. Businesses marked as test, in the client’s sheet, take no place.</p>
+      </details></section>`;
+  }
+  function mountAccess(c) {
+    const save = (el, body, done) => c.action('access', el, async () => { S.access = await c.api('/api/admin/access', body); c.render(); }, done);
+    document.querySelectorAll('[data-ac-mode]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.acMode === S.access.mode) return;
+      save(b, { mode: b.dataset.acMode }, b.dataset.acMode === 'prod' ? 'Production: anyone can start.' : 'Test: only people with a code can start.');
+    }));
+    document.getElementById('ac-form')?.addEventListener('submit', e => {
+      e.preventDefault();
+      save(e.target, { max: Number(document.getElementById('ac-max').value), client_daily_usd: Number(document.getElementById('ac-usd').value) }, 'Saved.');
     });
   }
 
@@ -219,13 +255,15 @@
       const real = bySpend(S.list.filter(x => !x.challenge && match(x))), fake = bySpend(S.list.filter(x => x.challenge && match(x)));
       const needs = x => x.comment?.verdict === 'act' || x.wanted > 0;
       return `${head}
+        ${accessHtml(c)}
         <input class="cl-search" id="cl-q" type="search" value="${c.esc(S.q)}" placeholder="Search business, email or code" aria-label="Search clients">
         <p class="cl-count">${real.length} client${real.length === 1 ? '' : 's'}${real.filter(needs).length ? ` · ${real.filter(needs).length} need you` : ''} · biggest AI cost first</p>
         ${real.length ? grid(c, real) : `<p class="sub">${q ? 'No clients match.' : 'No clients yet. Use + to invite one.'}</p>`}
-        ${fake.length ? `<details class="cl-fold cl-fakes"><summary>Challenge businesses · ${fake.length}</summary>${grid(c, fake)}</details>` : ''}</div>`;
+        ${fake.length ? `<details class="cl-fold cl-fakes"><summary>Test businesses · ${fake.length}</summary>${grid(c, fake)}</details>` : ''}</div>`;
     },
     mount(c) {
       if (!S.list && !S.loading && !S.error) loadList(c);
+      mountAccess(c);
       document.querySelector('[data-cl-retry]')?.addEventListener('click', () => { S.error = null; c.render(); });
       // Search as you type; the box keeps focus and the cursor stays where it was.
       document.getElementById('cl-q')?.addEventListener('input', e => { const at = e.target.selectionStart; S.q = e.target.value; c.render(); const box = document.getElementById('cl-q'); box.focus(); box.setSelectionRange(at, at); });

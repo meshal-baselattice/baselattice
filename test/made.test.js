@@ -14,6 +14,7 @@ const { app } = await import('../server/app.js');
 const store = await import('../server/store.js');
 const { setJourneyStage, journeyOf } = await import('../server/journey.js');
 const server = app.listen(0, '127.0.0.1');
+server.keepAliveTimeout = 60000; // a busy machine can take over 5 s to build a big file: the idle connection must not close meanwhile
 await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -374,6 +375,10 @@ test('the design runs as a job: the page can follow it, a second click joins it,
   await runMadeDesign(id, 'job1'); // a retried worker event does nothing twice
   assert.equal(ok(await p('/api/ws/made')).modules.length, v.modules.length);
   await store.wsSaveProfile(id, { madeJob: { id: 'job2', status: 'running', change: '', started_at: new Date(Date.now() - 7 * 60e3).toISOString() } });
+  v = ok(await p('/api/ws/made'));
+  assert.equal(v.job.status, 'done', 'the dead job started once more by itself (28 Dec 2026)');
+  // Dead a second time, or right after another restart: it has failed, and the owner can try again.
+  await store.wsSaveProfile(id, { madeJob: { id: 'job2', status: 'running', revived: true, change: '', started_at: new Date(Date.now() - 7 * 60e3).toISOString() } });
   v = ok(await p('/api/ws/made'));
   assert.equal(v.job.status, 'failed');
   assert.match(v.job.error, /too long/);

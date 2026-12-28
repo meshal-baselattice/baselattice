@@ -67,7 +67,8 @@
 
   function whatsappGuide(c) {
     const g = G.whatsapp, ready = V.meta?.whatsapp?.ready;
-    const ask = `<fieldset class="cn-choices"><legend>Which WhatsApp do you use for your business?</legend>
+    const ask = `<p class="cn-note">You don’t type your number here. You choose it in Meta’s window when you connect.</p>
+      <fieldset class="cn-choices"><legend>Which WhatsApp do you use for your business?</legend>
       ${choice('wa', 'business', 'WhatsApp Business', 'The icon has a “B”', g.app === 'business')}
       ${choice('wa', 'normal', 'Normal WhatsApp', 'The green app most people use', g.app === 'normal')}
       ${choice('wa', 'unsure', 'I’m not sure', '', g.app === 'unsure')}</fieldset>`;
@@ -82,8 +83,8 @@
     if (g.app === 'business') next = `<div class="cn-guide-box"><h4>Ready to connect</h4>
       ${ready ? `${steps(['Update WhatsApp Business to the latest version (App Store or Google Play › WhatsApp Business › Update).',
         'Keep your phone close: you approve the connection inside the app.',
-        'Tap <b>Connect WhatsApp</b>. In Meta’s window, sign in with Facebook (or make a free business account there), choose your business, then choose <b>Connect your existing WhatsApp Business app</b> and follow the steps on your phone.'])}
-        <button type="button" class="ws-btn primary" data-cn="wa-connect" ${busy ? 'disabled' : ''}>${busy === 'wa' ? 'Connecting…' : 'Connect WhatsApp'}</button>
+        'Tap <b>Connect WhatsApp</b>. In Meta’s window, sign in with Facebook (or make a free business account there), choose your business, then <b>Connect your existing WhatsApp Business app</b>. <b>Enter your WhatsApp Business number there</b> and approve it on your phone.'])}
+        <button type="button" class="ws-btn primary" data-cn="open" data-k="whatsapp">Connect WhatsApp</button>
         <p class="cn-note">You keep using WhatsApp Business on your phone as before. Rodo reads and replies beside you.</p>` : fallback(c)}</div>`;
     return `<div class="cn-guide">${ask}${next}</div>`;
   }
@@ -108,10 +109,14 @@
     return `<div class="cn-guide">${ask}${next}</div>`;
   }
 
+  /* Connected (28 Dec 2026): which number it is, said plainly, and how to use another one. A practice connection never
+     shows its made-up number as if it were the owner's. */
   function connected(c) {
-    return `<div class="cn-linked"><p><b>${esc(c.account || c.name)}</b>${c.account_name && c.account_name !== c.account ? ` · ${esc(c.account_name)}` : ''}</p>
-      ${c.practice ? '<p class="cn-note">Practice connection on this computer: nothing reaches Meta. Try a customer message under Messages.</p>' : `<p class="cn-note">To check it works, send a message to ${c.kind === 'whatsapp' ? 'your WhatsApp Business number from another phone' : 'your Instagram from another account'}. It shows under Messages.</p>`}
-      <button type="button" class="ws-link" data-cn="disconnect" ${busy ? 'disabled' : ''}>${busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</button></div>`;
+    const wa = c.kind === 'whatsapp', off = busy ? 'disabled' : '';
+    return `<div class="cn-linked"><p class="cn-label">${c.practice ? 'Practice only' : wa ? 'Your business number' : 'Your account'}</p>
+      <p class="cn-acct">${c.practice ? `No real ${wa ? 'number' : 'account'} is connected` : `${esc(c.account || c.name)}${c.account_name && c.account_name !== c.account ? ` <span>${esc(c.account_name)}</span>` : ''}`}</p>
+      <p class="cn-note">${c.practice ? `This is a test copy, so nothing reaches ${esc(c.name)}. You can try a customer message under Messages.` : `To check it works, send a message to ${wa ? 'this number from another phone' : 'your Instagram from another account'}. It shows under Messages.`}</p>
+      <div class="cn-actions">${c.practice ? '' : `<button type="button" class="ws-btn" data-cn="change" ${off}>${wa ? 'Use another number' : 'Use another account'}</button>`}<button type="button" class="ws-link" data-cn="disconnect" ${off}>${busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}</button></div></div>`;
   }
 
   /* Facebook's JS SDK, loaded only when the owner taps Connect WhatsApp. */
@@ -167,7 +172,7 @@
       <p class="cn-dlg-sub">Rodo tells you in the chat when it’s ready.${c ? ' Meanwhile you can set up how Rodo replies.' : ''}</p>
       <div class="cn-dlg-acts">${c ? `${later('Maybe later')}${setup}` : later('Done')}</div>`;
     const mods = c && V.modules.length ? `<ul class="cn-dlg-mods" aria-label="Modules that get ${name} messages">${V.modules.map(md => `<li><label class="cn-sw"><span>${esc(md.name)}</span><input type="checkbox" role="switch" data-dlg="mod:${esc(md.key)}" value="${esc(md.key)}" ${D.mods.has(md.key) ? 'checked' : ''}><i aria-hidden="true"></i></label></li>`).join('')}</ul>` : '';
-    const hint = k === 'whatsapp' ? 'Uses the free WhatsApp Business app on your business number. <a href="#connectors?c=whatsapp" data-dlg="guide">Using normal WhatsApp?</a>'
+    const hint = k === 'whatsapp' ? 'You choose your number in Meta’s window, not here. It must be on the free WhatsApp Business app. <a href="#connectors?c=whatsapp" data-dlg="guide">Using normal WhatsApp?</a>'
       : k === 'instagram' ? 'Needs an Instagram Business or Creator account. <a href="#connectors?c=instagram" data-dlg="guide">How to switch</a>' : '';
     return `${x}${logo(k, 'big')}<h2 id="cn-dlg-h">Connect ${name}</h2>
       <p class="cn-dlg-sub">${c ? (V.modules.length ? 'Rodo reads each customer message and puts it in the right module.' : 'Rodo reads each customer message and keeps it for you.') : esc(m.about)}</p>
@@ -392,6 +397,7 @@
     if (draft.kind !== c.kind) { resetDraft(c.kind); M.tried = null; M.tryText = ''; }
     if (q().get('connected') === '1') { setTimeout(() => openDlg(c.kind, 'ready')); history.replaceState(null, '', `#connectors?c=${c.kind}`); }
     const step = STEPS.some(([k]) => k === q().get('s')) ? q().get('s') : c.modules.length ? 'flow' : 'link';
+    if (!['connected', 'requested'].includes(c.status)) return `<div class="cn">${header(c)}<p class="cn-note">After connecting, you choose what Rodo does with each message and how he replies.</p></div>`;
     return `<div class="cn">${header(c)}${stepsNav(c, step)}${step === 'link' ? linkStep(c) : step === 'flow' ? flowStep(c) : step === 'messages' ? messagesStep(c) : replyStep(c)}
       ${c.status !== 'connected' ? `<p class="cn-note">Nothing is sent yet: the flow and the replies start once ${esc(c.name)} is connected.</p>` : ''}</div>`;
   }
@@ -422,9 +428,9 @@
     on('[data-cn=g-ig]', 'change', el => { G.instagram.type = el.value; A.draw(); });
     click('[data-cn=g-ig-done]', () => { G.instagram.type = 'business'; A.draw(); });
     on('[data-cn=g-ig-allowed]', 'change', el => { G.instagram.allowed = el.checked; A.draw(); });
-    click('[data-cn=wa-connect]', () => act('wa', async () => { await connectWhatsApp(); openDlg('whatsapp', 'ready'); }));
     click('[data-cn=ig-connect]', () => act('ig', async () => { const r = await A.call('/api/ws/connectors/instagram/start'); location.href = r.url; }));
     click('[data-cn=disconnect]', () => { if (confirm(`Disconnect ${c.name}? Rodo stops reading and replying until you connect it again.`)) act('disconnect', async () => { V = await A.call(`/api/ws/connectors/${c.kind}/disconnect`, {}); A.toast('Disconnected.'); }); });
+    click('[data-cn=change]', () => { if (confirm(`Use another ${c.kind === 'whatsapp' ? 'number' : 'account'}? ${c.account || c.name} is disconnected first. Your modules, flow and replies stay.`)) act('disconnect', async () => { V = await A.call(`/api/ws/connectors/${c.kind}/disconnect`, {}); if (c.kind === 'whatsapp') { G.whatsapp.app = 'business'; openDlg('whatsapp'); } }); });
     // Messages
     click('[data-cn=msgs-reload]', () => loadMessages());
     on('[data-cn=draft-text]', 'input', el => { M.edits[`${el.dataset.k}:${el.dataset.i}`] = el.value; });

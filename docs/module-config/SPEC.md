@@ -149,6 +149,16 @@ empty row as before.
   rows take the product's QAR price (`{ field: "currency", from: { "QAR": "product.price_qar" } }`), every other
   invoice the AED price. Like `fill_from`, it only fills an empty value.
 
+**Dates worked out from another date (28 Dec 2026, made modules).** A `date` field may have `formula` too:
+`add_days(<date field>, <figure>)`, `add_months(<date field>, <figure>)` or `add_years(<date field>, <figure>)`,
+where the figure is a plain number or a number formula of the same list (`warranty_months`, `years * 12`). A
+warranty end is `add_months(handover_date, warranty_months)`, a follow-up visit `add_days(visit_date, 30)`. The
+server works it out on every save as `YYYY-MM-DD`; a month added to the 31st ends on that month's last day. It stays
+empty while the date or the figure is empty. The date it starts from may be worked out itself only when it comes
+earlier in the list. A status from that date ("Under warranty", "Expired") is the entity's `period`, with the start
+date and the worked-out end. Renderers show the field read-only, like every worked-out figure; one that does not know
+date formulas shows a date box, and the server's value wins on save.
+
 **Figures across records: `rollup` (24 Dec 2026, made modules; piece 2 of 13a).** A `number` or `money` field may
 have `rollup: { from: "<module.entity>", via: "<its ref field to this list>", op: "sum" | "count" | "min" | "max",
 field: "<its number or money field>" (not for count), where_field, where_value, where_op ("is" | "is_not"),
@@ -345,6 +355,18 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   a renewal Renewed). Rodo picks `done_when` when a state field says a record is finished, so a paid invoice is never
   Overdue. The server works it out the same way for reports that show only overdue records and for Rodo's look-ups.
   A renderer that does not know `done_when` keeps flagging every past date, as before, so nothing breaks.
+- **Money still owed (28 Dec 2026).** `done_when`, `lock` and a tile's `where_field` may also name a number or money
+  field, with the one value `"0"`: it means nothing is left (0 or below). When a list has a balance (a money formula of
+  its total less what came in, such as Still owed), the server moves every tile, alert, due date, lock, report and sum on
+  other lists that asked "is it paid?" to that balance (`server/balance.js`). Sums of sums are worked out in rounds, at
+  most 4. A renderer that compares `"0"` as text shows such a record as not finished, as before.
+- **Names (28 Dec 2026).** A record whose `title` is a link is named by the linked record's own name, up to 3 links deep.
+  An invoice or order is named by its own number.
+- **What goes on a paper (28 Dec 2026).** A printed page, a shared PDF and a message leave out margin, profit and every
+  field or column marked `private`, and a cost unless the list is a purchase. A document never states a fact (a
+  certificate, a safety claim) that no field of the record holds: the server drops such a line from a design.
+- **Currency of a column (28 Dec 2026).** A money column of rows whose label names one currency ("Value AED") carries
+  `currency_code`, as a field does.
 
 ## 5g. Steps and alerts on a list (24 Dec 2026, made modules)
 
@@ -365,6 +387,11 @@ builds the owner's Messages (Rodo's attention list), with rollups and formulas w
 matching record becomes one message: the alert's title and the record's name, opening the record. A
 project over budget, a purchase waiting for the owner's OK, a payment overdue, papers expiring within
 30 days. Renderers need nothing new: Messages already draws attention items.
+
+**Attention (28 Dec 2026).** Each alert of a list carries `group: { key, title, list, name }` in
+`GET /api/assistant/attention`, and `counts.rows` says how many rows the open alerts make: one alert on 100 records is
+one row. The web shows them on Attention, in Modules beside Tasks and People, with that number (and the other things
+that wait for the owner) on a badge. A renderer that does not know `group` lists every alert, as before.
 
 ## 5h. Connectors: where customers reach the business (24 Dec 2026)
 

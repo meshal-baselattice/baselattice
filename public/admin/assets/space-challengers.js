@@ -99,8 +99,8 @@
         <div class="field"><label for="chf-priority">Priority</label>${sel('chf-priority', PRI, x.priority, 'Not set')}</div>
         <div class="field"><label for="chf-effort">Effort guess</label>${sel('chf-effort', { S: 'S (small)', M: 'M (medium)', L: 'L (large)' }, x.effort, 'Not set')}</div>
       </div>
-      <div class="field"><label for="chf-tenant">Challenge business in Clients</label><select id="chf-tenant"><option value="">None</option>${tenants.map(t => `<option value="${c.esc(t.id)}"${x.tenant_id === t.id ? ' selected' : ''}>${c.esc(t.business || t.code)}</option>`).join('')}</select>
-        <p class="sub">Only clients marked “Challenge business” on their Clients page are listed.</p></div>
+      <div class="field"><label for="chf-tenant">Test business in Clients</label><select id="chf-tenant"><option value="">None</option>${tenants.map(t => `<option value="${c.esc(t.id)}"${x.tenant_id === t.id ? ' selected' : ''}>${c.esc(t.business || t.code)}</option>`).join('')}</select>
+        <p class="sub">Only clients marked as a test business in their Clients sheet are listed.</p></div>
       <button class="btn" type="submit">${x.id ? 'Save changes' : 'Save challenge'}</button></form>`;
   }
   function formValues() {

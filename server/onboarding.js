@@ -10,6 +10,7 @@ import { ownerError, reopensAt } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION, firstNameOf } from './prompts.js';
 import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
+import { accessNow, CLOSED } from './access.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest, notifyAdminOfLimit } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
@@ -33,6 +34,18 @@ function ownerCookieId(value) {
   if (!m || Number(m[2]) < Date.now()) return null;
   const want = ownerMac(`${m[1]}.${m[2]}`);
   return crypto.timingSafeEqual(Buffer.from(m[3]), Buffer.from(want)) ? m[1] : null;
+}
+/* The private planning link opens the conversation on another device, for 30 days and only until the workspace opens;
+   from then on it leads to the sign-in page. It is signed for this one use and never holds the browser's own key
+   (28 Dec 2026: the old link was that key, so it opened the whole business for good). */
+const RESUME_MS = 30 * 864e5;
+const resumeMac = v => crypto.createHmac('sha256', config.sessionSecret).update(`resume:${v}`).digest('base64url');
+const resumeUrl = (req, id) => { const v = `${id}.${Date.now() + RESUME_MS}`; return `${baseUrl(req)}/resume/${v}.${resumeMac(v)}`; };
+function resumeId(value) {
+  const m = value.match(/^([a-f0-9]{32})\.(\d{10,16})\.([A-Za-z0-9_-]{43})$/);
+  if (!m) return value ? sessionIdFor(value) : null; // a link from before 28 Dec 2026
+  if (Number(m[2]) < Date.now()) return null;
+  return crypto.timingSafeEqual(Buffer.from(m[3]), Buffer.from(resumeMac(`${m[1]}.${m[2]}`))) ? m[1] : null;
 }
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // The email the owner gave when asking for access (or the one on the invitation): sign-in uses it.
@@ -105,8 +118,15 @@ async function finishSignIn(req, res, id) {
 /* ---------- Start with no invitation code ----------
    Anyone can start a conversation with Rodo. All onboarding conversations together may spend
    limits.onboardingDailyUsd a day (admin setting); once reached, Start shows a short contact form
-   instead. Whether chats already going may finish is limits.onboardingCapStopsChats. */
-async function startOpen() {
+   instead. Whether chats already going may finish is limits.onboardingCapStopsChats.
+   The admin also decides who may start, and how many clients are taken in, on Clients (access.js).
+   Returns null when a conversation can start, else why not: places | test | limit. */
+async function startClosed() {
+  const access = await accessNow();
+  if (!access.open) return access.mode === 'test' ? 'test' : 'places';
+  return (await budgetOpen()) ? null : 'limit';
+}
+async function budgetOpen() {
   if (!(await aiEnabled())) return false;
   const L = await effectiveLimits();
   const [{ usd }, all] = await Promise.all([store.onboardingSpend(), store.spend()]);
@@ -128,7 +148,12 @@ async function interviewStopped(s, err, localNow) {
     ? 'Rodo needs a break. Your answers are saved, and our team has been told: we’ll email you as soon as Rodo can go on, right where you left off.'
     : `Rodo needs a short break. Your answers are saved, and our team has been told. Rodo can go on ${when}, right where you left off.`;
 }
-const START_FULL = 'Rodo has met a lot of businesses today. Leave your details and we’ll get back to you, usually within a day.';
+// The Start page asks on every visit, so its answer is kept for a few seconds; starting a conversation always checks again.
+let startSeen = { at: 0, closed: null };
+async function startClosedSoon() {
+  if (Date.now() - startSeen.at > (config.tableName ? 10e3 : 0)) startSeen = { closed: await startClosed(), at: Date.now() };
+  return startSeen.closed;
+}
 
 /* ---------- 6-digit email codes ----------
    One code at a time per purpose, kept (as a MAC, never the code) on the onboarding record. 10 minutes,
@@ -336,28 +361,29 @@ export function installOnboardingRoutes({ app }) {
     // (New client) is named after the business ("TEST – " marks a student's practice business).
     const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120)
       : clean(String(inv.label || '').replace(/^TEST\s*[–-]\s*/, ''), 120).replace(/^Invite$/, '');
-    await store.createSession(token, code, known || null);
+    const s = await store.createSession(token, code, known || null);
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
-    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+    res.json({ ok: true, resumeUrl: resumeUrl(req, s.id) });
   }));
 
   /* Start: is there room for a new conversation today? started: this device already has one. */
   app.get('/api/session/start', wrap(async (req, res) => {
-    const s = await loadSession(req).catch(() => null);
-    res.set('cache-control', 'no-store').json({ open: await startOpen(), ...(s ? { started: { status: s.status } } : {}), message: START_FULL });
+    const [s, closed] = await Promise.all([loadSession(req).catch(() => null), startClosedSoon()]);
+    res.set('cache-control', 'no-store').json({ open: !closed, ...(s ? { started: { status: s.status } } : {}), ...(closed ? { reason: closed } : {}), ...CLOSED[closed || 'limit'] });
   }));
 
   /* Start a conversation with Rodo with no invitation code. A device that already has one carries on with it. */
   app.post('/api/session/start', wrap(async (req, res) => {
     const mine = await loadSession(req).catch(() => null);
-    if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` });
+    if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: resumeUrl(req, mine.id) });
     if (await limited(req, 'start', 6, 3600e3)) return res.status(429).json({ error: 'Too many new conversations from here. Please try again later.' });
-    if (!(await startOpen())) return res.json({ ok: false, full: true, message: START_FULL });
+    const closed = await startClosed();
+    if (closed) return res.json({ ok: false, full: true, reason: closed, ...CLOSED[closed] });
     const token = randomToken();
     const s = await store.createSession(token, null, null);
     await store.updateSession(s.id, { source: 'start' });
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
-    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+    res.json({ ok: true, resumeUrl: resumeUrl(req, s.id) });
   }));
 
   /* When today's conversations are full: name and contact details, saved as an access request. */
@@ -434,14 +460,17 @@ export function installOnboardingRoutes({ app }) {
   installAppleRoutes({ app, wrap, limited, finishSignIn });
 
   app.get('/resume/:token', wrap(async (req, res) => {
-    const token = clean(req.params.token, 64);
-    const s = token ? await store.getSession(sessionIdFor(token)) : null;
+    const id = resumeId(clean(req.params.token, 200));
+    const s = id ? await store.getSession(id) : null;
     if (!s) return res.redirect('/start?resume=invalid');
-    res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+    if (await store.getPilot(id)) return res.redirect('/pilot');
+    const exp = Date.now() + OWNER_MS;
+    res.clearCookie(SESSION_COOKIE, cookieOpts); // another conversation on this device must not win over the link's
+    res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
     res.redirect('/onboard');
   }));
 
-  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: req.cookies[SESSION_COOKIE] ? `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` : null })));
+  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: req.cookies[SESSION_COOKIE] && !(await store.getPilot(req.s.id)) ? resumeUrl(req, req.s.id) : null })));
 
   /* Set the email and password the owner signs in with (also their workspace sign-in later). */
   app.post('/api/session/login-setup', needSession, wrap(async (req, res) => {

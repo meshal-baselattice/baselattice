@@ -30,6 +30,11 @@ const atWords = (at, thisYear) => {
   const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(m[1] !== thisYear && { year: 'numeric' }), timeZone: 'UTC' }).replace(',', '');
   return `${day}, ${Number(m[4])}:${m[5]}`;
 };
+/* A day as people write it (B169, 27 Dec 2026): "24 Dec", with the year only when it is not this year's. */
+const dayWords = (day, today) => {
+  if (!day) return '';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(String(day).slice(0, 4) !== String(today || '').slice(0, 4) && { year: 'numeric' }), timeZone: 'UTC' });
+};
 const REPEAT_WORDS = { day: 'every day', week: 'every week', month: 'every month' };
 
 /**
@@ -91,15 +96,15 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     const project = projectLabel(task);
     if (task.status === 'stuck') {
       add({ condition: 'task-blocked', record: task, level: 'bad', rank: 10, due,
-        title: `Unblock ${title}`,
-        detail: `${project ? `${project}. ` : ''}This task is marked blocked${late ? ` and was due ${due}` : ''}.`,
+        title: `“${title}” is blocked`,
+        detail: `${project ? `${project}. ` : ''}Marked blocked${late ? `, due ${dayWords(due, localToday)}` : ''}.`,
         next_step: `${owner ? `Ask ${owner} to` : 'Review the task and'} confirm the blocker and the next step.`, owner,
         link: '#tasks', evidence: [task.title, task.project, task.status, due, task.assigneeId, task.assignee] });
     } else if (late) {
       const days = dayGap(due, localToday);
       add({ condition: 'task-overdue', record: task, level: days >= 7 ? 'bad' : 'warn', rank: 20, due,
-        title: `Review ${title}`,
-        detail: `${project ? `${project}. ` : ''}The task is ${days} day${days === 1 ? '' : 's'} past its due date (${due}).`,
+        title: `“${title}” is late`,
+        detail: `${project ? `${project}. ` : ''}${days} day${days === 1 ? '' : 's'} late. It was due ${dayWords(due, localToday)}.`,
         next_step: `${owner ? `Ask ${owner} to` : 'Review the task and'} confirm progress and agree a next step.`, owner,
         link: '#tasks', evidence: [task.title, task.project, task.status, due, task.assigneeId, task.assignee] });
     } else if ((!owner || !due) && !(date(task.created_at?.slice?.(0, 10)) && dayGap(date(task.created_at.slice(0, 10)), localToday) < 3)) {
@@ -151,7 +156,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     const name = text(bill.supplier || 'the supplier');
     add({ condition: 'bill-due', record: bill, level: past ? 'bad' : 'warn', rank: past ? 18 : 45, due,
       title: `Review the payment to ${name}`,
-      detail: `${money(balance(bill), bill.currency || currency)}${paidSoFar(bill) > 0 ? ` left of ${money(bill.amount, bill.currency || currency)}` : ''} is ${past ? 'past its recorded due date' : 'due'} ${due}. The bill is not marked paid.`,
+      detail: `${money(balance(bill), bill.currency || currency)}${paidSoFar(bill) > 0 ? ` left of ${money(bill.amount, bill.currency || currency)}` : ''} is ${past ? 'past its recorded due date' : 'due'}, ${dayWords(due, localToday)}. The bill is not marked paid.`,
       next_step: 'Confirm whether it has been paid and agree the next step with the supplier.', link: '#money-out',
       evidence: [bill.supplier, bill.number, bill.amount, balance(bill), due, bill.status],
       proposal: followup(`Review payment to ${name}`, `Check supplier bill ${bill.number || bill.id}, due ${due}. Confirm payment status and available cash before acting.`, past ? 'high' : 'medium') });
@@ -200,7 +205,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     if (!due || due >= localToday) continue;
     add({ condition: 'sales-order-late', record: order, level: 'warn', rank: 40, due,
       title: `Confirm delivery for ${text(order.customer || 'the customer')}`,
-      detail: `Sales order ${text(order.number || order.id, 60)} was due ${due} and is still marked confirmed.`,
+      detail: `Sales order ${text(order.number || order.id, 60)} was due ${dayWords(due, localToday)} and is still marked confirmed.`,
       next_step: 'Check delivery progress and agree an updated date with the customer.', link: '#sales-orders',
       evidence: [order.customer, order.number, due, order.status],
       proposal: followup(`Confirm delivery for ${text(order.customer || 'the customer')}`, `Check sales order ${order.number || order.id}, due ${due}, and agree an updated delivery date if needed.`) });
@@ -210,7 +215,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     if (!due || due >= localToday) continue;
     add({ condition: 'purchase-order-late', record: order, level: 'warn', rank: 42, due,
       title: `Follow up delivery from ${text(order.supplier || 'the supplier')}`,
-      detail: `Purchase order ${text(order.number || order.id, 60)} was expected ${due} and is still marked sent.`,
+      detail: `Purchase order ${text(order.number || order.id, 60)} was expected ${dayWords(due, localToday)} and is still marked sent.`,
       next_step: 'Confirm arrival with the supplier and review any work waiting on it.', link: '#purchase-orders',
       evidence: [order.supplier, order.number, due, order.status],
       proposal: followup(`Follow up delivery from ${text(order.supplier || 'the supplier')}`, `Check purchase order ${order.number || order.id}, expected ${due}, and confirm the arrival date.`) });
@@ -269,7 +274,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     if (!hit?.record?.id) continue;
     add({ condition: `made-alert-${hit.i}`, record: { ...hit.record, type: 'made', title: hit.title }, level: hit.alert.level === 'bad' ? 'bad' : 'warn', rank: hit.alert.level === 'bad' ? 12 : 26, due: localToday,
       title: `${hit.alert.title}: ${hit.title}`, detail: `${hit.list} in ${hit.module}.`, next_step: `Open ${hit.title} and decide what to do.`,
-      link: hit.href, evidence: [hit.record.id, hit.alert.title, hit.record.updated_at || hit.record.created_at || ''] });
+      link: hit.href, group: { key: `${hit.module}/${hit.list}/${hit.alert.title}`.slice(0, 240), title: hit.alert.title, list: hit.list, name: hit.title }, evidence: [hit.record.id, hit.alert.title, hit.record.updated_at || hit.record.created_at || ''] });
   }
   alerts.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1) || a._rank - b._rank || a._due.localeCompare(b._due) || a.id.localeCompare(b.id));
   // The authenticated service may need the complete queue for state counts and
