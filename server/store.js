@@ -353,6 +353,7 @@ export async function refreshMonthlyCredits(id, base, period) {
   }
   return assistantCredits(id);
 }
+export const clearCreditRequest = id => kv.update(`S#${id}`, 'A#CREDITS', { remove: ['requested_at'] }, [{ exists: true }]).catch(e => { if (!(e instanceof ConditionFailed)) throw e; });
 export const requestAssistantCredits = id => kv.update(`S#${id}`, 'A#CREDITS', { set: { requested_at: now() } }, [{ exists: true }]);
 /* Clear chat hides earlier messages from the chat and from Rodo; they stay stored (and in data
    exports, which pass includeCleared) and can be brought back by removing the marker. */

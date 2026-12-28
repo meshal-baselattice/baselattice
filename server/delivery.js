@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
+import { usedUp } from './errors.js';
 import { recordTitle } from './titles.js';
 import { recordValues, deriveValues, toCopyFrom, numberField, gateOf, canUse, moduleRec, MAX_LINES } from './made.js';
 import { mailEnabled, sendOwnerNotice, notifyAdminOfIncident } from './mail.js';
@@ -664,7 +665,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
       out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant_file', system: EXTRACT_SYSTEM, schema: EXTRACT_SCHEMA, messages: [{ role: 'user', content }],
         mock: () => ({ rows: [{ cells: entity.fields.map((f, i) => (i === 0 ? 'Sample from file' : '')) }], say: 'I read 1 row from the file.' }) });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, 'Rodo has reached today’s limit. Try again tomorrow, or send the list as a spreadsheet.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Try again tomorrow, or send the list as a spreadsheet.');
       console.error('data convert AI error', kind, err?.message);
       fail(502, 'Rodo could not read that file just now. Please try again, or send a clearer photo.');
     }

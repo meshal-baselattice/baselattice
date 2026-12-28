@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
+import { usedUp } from './errors.js';
 import { crRef, notifyChangeRequest } from './journey.js';
 import { withRollups, linkCurrency, roleLens, canUse, isOverdue } from './made.js';
 import { withBooks } from './books.js';
@@ -538,7 +539,7 @@ export function installReportRoutes({ app, wrap, needPilot, limited }) {
         messages: [{ role: 'user', content: `${msgs.map(m => `${m.role === 'me' ? 'Owner' : 'Rodo'}: ${m.text}`).join('\n')}${last ? '\n\nThis is the last answer: decide now (ready, needs_data or needs_development).' : ''}` }],
         mock: () => mockAsk(mine, specs) });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, 'Rodo has reached today’s limit. Please try again tomorrow.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Please try again tomorrow.');
       console.error('report ask AI error', err?.message);
       fail(502, 'Rodo could not reply just now. Please try again.');
     }

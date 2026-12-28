@@ -12,7 +12,7 @@
    These are the admin's permission on top of the owner's own choice, never instead of it. */
 import express from 'express';
 import * as store from './store.js';
-import { assistantCall, effectiveLimits } from './ai.js';
+import { assistantCall, effectiveLimits, aiAllowance } from './ai.js';
 import { ensurePilotLogin, loginView, pilotView } from './pilot.js';
 import { journeyOf, requirementSummary, changeRequests, STAGE_LABELS } from './journey.js';
 import { wrap, baseUrl } from './http.js';
@@ -139,6 +139,7 @@ export async function clientDetail(id, req) {
     contract: mine.contract ? { ...mine.contract, file: mine.contract.file ? { name: mine.contract.file.name, bytes: mine.contract.file.bytes } : null } : null,
     credits: credits ? { left: Math.max(0, credits.left), granted: credits.granted, used: credits.used, period: credits.period || null, requested_at: credits.requested_at || null } : null,
     cost: { month_usd: cost[id]?.usd || 0, rodo_month_usd: cost[id]?.rodo_usd || 0, rodo_month_calls: cost[id]?.rodo_calls || 0, total_usd: Math.max(0, s.spent_usd || 0) + Math.max(0, s.rodo_usd || 0) },
+    allowance: await aiAllowance(id),
     comment: mine.comment || null,
     background: { ...backgroundOf(mine.background), updated_at: mine.background?.updated_at || null },
     challenge: mine.challenge === true,
@@ -235,7 +236,7 @@ export function installClientRoutes({ app, needAdmin }) {
      becomes early access. Also today's AI use against the limits that hold back heavy use. */
   const accessView = async () => {
     const [access, L, sp, onboarding] = await Promise.all([accessNow(), effectiveLimits(), store.spend(), onboardingToday()]);
-    return { ...access, usage: { today_usd: sp.today.usd, daily_usd: L.dailyUsd, month_usd: sp.month.usd, monthly_usd: L.monthlyUsd, onboarding_today_usd: onboarding.usd, onboarding_daily_usd: onboarding.cap, client_daily_usd: L.workspaceDailyUsd } };
+    return { ...access, usage: { today_usd: sp.today.usd, daily_usd: L.dailyUsd, month_usd: sp.month.usd, monthly_usd: L.monthlyUsd, onboarding_today_usd: onboarding.usd, onboarding_daily_usd: onboarding.cap, client_daily_usd: L.workspaceDailyUsd, client_total_usd: L.clientTotalUsd } };
   };
   app.get('/api/admin/access', needAdmin, wrap(async (req, res) => res.json(await accessView())));
   app.post('/api/admin/access', needAdmin, wrap(async (req, res) => {
@@ -250,8 +251,10 @@ export function installClientRoutes({ app, needAdmin }) {
       next.per_day = b.per_day;
     }
     if (b.client_daily_usd !== undefined && !(typeof b.client_daily_usd === 'number' && b.client_daily_usd >= 0 && b.client_daily_usd <= 1000)) return res.status(400).json({ error: 'Give the daily amount per client in US dollars.' });
+    if (b.client_total_usd !== undefined && !(typeof b.client_total_usd === 'number' && b.client_total_usd >= 0 && b.client_total_usd <= 1000)) return res.status(400).json({ error: 'Give the total amount per client in US dollars, or 0 for no limit.' });
     await store.setSetting('access', { ...next, updated_at: new Date().toISOString() });
-    if (b.client_daily_usd !== undefined) await store.setSetting('limits', { ...(await store.getSetting('limits', {})), workspaceDailyUsd: b.client_daily_usd });
+    const caps = { ...(b.client_daily_usd !== undefined && { workspaceDailyUsd: b.client_daily_usd }), ...(b.client_total_usd !== undefined && { clientTotalUsd: b.client_total_usd }) };
+    if (Object.keys(caps).length) await store.setSetting('limits', { ...(await store.getSetting('limits', {})), ...caps });
     res.json(await accessView());
   }));
 
@@ -285,6 +288,16 @@ export function installClientRoutes({ app, needAdmin }) {
     const background = { ...backgroundOf((await adminData())[id]?.background), ...b, updated_at: new Date().toISOString() };
     await saveClient(id, { background });
     res.json({ background });
+  }));
+
+  /* More AI for one client who used all of theirs: { add_usd }. Their request to be contacted counts as answered. */
+  app.post('/api/admin/clients/:id/allowance', needAdmin, wrap(async (req, res) => {
+    const id = String(req.params.id).slice(0, 40), s = await store.getSession(id), add = req.body?.add_usd;
+    if (!s) return res.status(404).json({ error: 'That client no longer exists.' });
+    if (typeof add !== 'number' || !(add >= 1 && add <= 500)) return res.status(400).json({ error: 'Add between $1 and $500.' });
+    await store.updateSession(id, { ai_extra_usd: Math.max(0, Number(s.ai_extra_usd) || 0) + add });
+    await store.clearCreditRequest(id);
+    res.json({ allowance: await aiAllowance(id) });
   }));
 
   /* A fake business used by QC for the Challenging Module (CH-05, CH-17): marked, and left out of client figures. */

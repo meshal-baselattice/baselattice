@@ -552,3 +552,17 @@
 .ws .ws-tools > .ws-seg.small, .ws .ws-tools > .ws-seg.small > * { border-radius: 999px; }
 /* No bounce at the top or bottom of the page on a computer: the bounce moved the side menu too. */
 @media (min-width: 900px) { html:has(body.ws-mode) { overscroll-behavior-y: none; } }
+
+/* How much of the client's AI is used: a ring beside the name; its card opens where the account menu does. */
+.ws .ws-side-foot:has(.ws-use:not([hidden])) .ws-me { padding-right: 52px; }
+.ws .ws-use { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.ws .ws-use[hidden] { display: none; }
+.ws .ws-use:hover { background: var(--side-on); }
+.ws .ws-use.low { color: #b42318; }
+.ws .ws-use-card { gap: 10px; padding: 16px; }
+.ws .ws-use-card b { font-size: var(--t-ui); font-weight: 600; }
+.ws .ws-use-card p { margin: 0; font-size: var(--t-ui); line-height: 1.45; color: var(--ink); }
+.ws .ws-use-card .ws-meter i { background: var(--ink); }
+.ws .ws-me-menu.ws-use-card > button { justify-content: center; min-height: 44px; border-radius: 999px; }
+.ws .ws-ai-done { display: grid; grid-template-columns: 1fr; justify-items: start; gap: 12px; padding: 20px; border-radius: 24px; text-align: left; }
+.ws .ws-ai-done p { margin: 0; line-height: 1.5; }

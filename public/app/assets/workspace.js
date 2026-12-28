@@ -360,6 +360,7 @@
       </section>` : ''}
       <div class="ws-side-foot">
         <button type="button" class="ws-me" data-act="me" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-me-menu"><span class="ws-me-av" aria-hidden="true">${who ? esc(initials(who)) : icon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20a7 7 0 0 1 14 0', 18)}</span><span class="ws-me-t"><b>${esc(who || 'Your account')}</b><small>${esc(sub)}</small></span></button>
+        ${owner ? '<button type="button" class="ws-use" data-act="use" aria-haspopup="dialog" aria-expanded="false" aria-controls="ws-use-card" hidden></button><div class="ws-me-menu ws-use-card" id="ws-use-card" role="dialog" aria-label="Your AI use" hidden></div>' : ''}
         <div class="ws-me-menu" id="ws-me-menu" role="menu" hidden>
           <a role="menuitem" href="#${owner ? 'settings' : 'account'}" data-nav="${owner ? 'settings' : 'account'}">${icon(iconOf('settings'))}<span>${owner ? 'Settings' : 'My account'}</span></a>
           <button type="button" role="menuitem" data-act="signout">${icon('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}<span>Sign out</span></button>
@@ -389,6 +390,7 @@
       <div class="ws-tip" id="ws-tip" role="status" hidden></div>
     </div>`;
     applyTheme(root, p);
+    usage();
     root.querySelector('.ws-skip').addEventListener('click', e => { e.preventDefault(); const main = root.querySelector('#ws-main'); main?.focus(); main?.scrollIntoView({ block: 'start' }); });
     root.querySelector('#ws-search').addEventListener('input', e => { searchQ = e.target.value.trim(); draw(); });
     { const input = root.querySelector('#ws-search'), app = root.querySelector('.ws-app');
@@ -2117,6 +2119,28 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
 
   /* ---------- start ---------- */
   let wired = false;
+  /* How much of the client's AI is used: a small ring beside the name, and a card with the words. The server sends the
+     share of all the AI included (credits.ai) and this month's messages; the ring shows whichever is nearer its end. */
+  let used = null;
+  function usage(c) {
+    const btn = root?.querySelector('.ws-use'); if (c) used = c;
+    if (!btn || !used?.granted) return;
+    const month = Math.round(100 - Math.min(100, used.left / used.granted * 100)), out = used.ai?.out || used.left <= 0;
+    const p = out ? 100 : Math.max(used.ai?.pct || 0, month), key = `${p}|${used.left}|${used.requestedAt}|${out}`;
+    if (btn.dataset.key === key) return;
+    btn.dataset.key = key; btn.hidden = false; btn.classList.toggle('low', p >= 80);
+    btn.setAttribute('aria-label', `${p}% of your AI used`); btn.title = `${p}% of your AI used`;
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke="var(--line2)"/>${p ? `<circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 12 12)"/>` : ''}</svg>`;
+    const total = used.ai?.out, line = total ? 'Rodo has stopped. Contact us to keep using him. Your lists and records keep working.'
+      : (used.ai?.pct || 0) >= Math.max(1, month) ? 'Chats, files and new modules all use it. When it is used up, contact us to go on.'
+      : `${used.left} message${used.left === 1 ? '' : 's'} left this month${used.resetsOn ? `, new ones on ${fmtDate(used.resetsOn)}` : ''}.`;
+    root.querySelector('#ws-use-card').innerHTML = `<b>${p}% of your AI used</b><div class="ws-meter"><i style="width:${p}%"></i></div><p>${line}</p>
+      ${p >= 80 ? (used.requestedAt ? '<p>We have your message and will email you.</p>' : `<button type="button" class="ws-btn primary" data-ai="more">${used.ai ? 'Contact us' : 'Request more'}</button>`) : ''}`;
+  }
+  function useCard(open) {
+    const card = root.querySelector('#ws-use-card'), btn = root.querySelector('.ws-use'); if (!card || !btn) return;
+    card.hidden = !open; btn.setAttribute('aria-expanded', String(Boolean(open)));
+  }
   /* The account menu at the foot of the side menu: Settings (My account for a teammate) and Sign out. */
   function meMenu(open) {
     const menu = root.querySelector('#ws-me-menu'), btn = root.querySelector('[data-act="me"]');
@@ -2223,7 +2247,7 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
       matchMedia('(max-width: 899px)').addEventListener('change', () => drawer(false, false));
       // B101: a form with typed work is asked about first (made.js); kept, the page is not drawn again.
       window.addEventListener('hashchange', () => { if (window.BLMade?.holdNav?.()) return; if (root.isConnected && S?.profile?.setupDone && root.querySelector('.ws-app')) { searchQ = ''; const s = root.querySelector('#ws-search'); if (s) s.value = ''; root.querySelector('.ws-app')?.classList.remove('searching'); meMenu(false); go(); } });
-      root.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden) { meMenu(false); root.querySelector('[data-act="me"]')?.focus(); } });
+      root.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (root.querySelector('#ws-use-card')?.hidden === false) { useCard(false); root.querySelector('.ws-use')?.focus(); } const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden) { meMenu(false); root.querySelector('[data-act="me"]')?.focus(); } });
       root.addEventListener('click', e => {
         const done = e.target.closest('[data-rem-done]');
         if (done && root.contains(done)) { quickSave('reminder', done.dataset.remDone, { status: 'done' }, 'Done.'); return; }
@@ -2236,11 +2260,13 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
         }
         // The account menu closes on any other click, and once one of its links is chosen.
         { const menu = root.querySelector('#ws-me-menu'); if (menu && !menu.hidden && (e.target.closest('#ws-me-menu a') || !e.target.closest('#ws-me-menu, [data-act="me"]'))) meMenu(false); }
+        if (!e.target.closest('#ws-use-card, .ws-use')) useCard(false);
         const t = e.target.closest('[data-new],[data-edit],[data-act],[data-import-link]');
         if (!t || !root.contains(t)) return;
         if (t.dataset.new) { e.preventDefault(); openForm(t.dataset.new, null, t.dataset.preset ? JSON.parse(t.dataset.preset) : {}); }
         else if (t.dataset.edit) { const r = byId(t.dataset.edit); if (r) openForm(r.type, r); }
         else if (t.dataset.act === 'signout') ctx.signOut();
+        else if (t.dataset.act === 'use') { useCard(root.querySelector('#ws-use-card')?.hidden); meMenu(false); }
         else if (t.dataset.act === 'me') meMenu(root.querySelector('#ws-me-menu')?.hidden);
         else if (t.dataset.act === 'drawer') drawer(!root.querySelector('.ws-app')?.classList.contains('drawer-open'));
         else if (t.dataset.act === 'side-close' || t.dataset.act === 'side-open') { if (phone()) drawer(false); else sideOpen(t.dataset.act === 'side-open'); }
@@ -2295,5 +2321,5 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     setInterval(check, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }
-  window.BLWorkspace = { start, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el), coverage: () => (S ? coverageText() : '') };
+  window.BLWorkspace = { start, usage, journey: () => S?.journey?.journey || null, modal, releaseModal: () => activeModal?.release(false), insight: k => (S ? insight(k) : null), wireChart: el => wireChart(el), coverage: () => (S ? coverageText() : '') };
 })();

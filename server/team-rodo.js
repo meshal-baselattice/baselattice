@@ -9,6 +9,7 @@
    one of the owner's Rodo credits. What Rodo cannot do goes to the owner ("Ask <owner>", help.js). */
 import * as store from './store.js';
 import { assistantCall, aiEnabled, LimitError } from './ai.js';
+import { usedUp } from './errors.js';
 import { fail } from './pilot.js';
 import { config } from './config.js';
 import { addMadeRecords, forTeammate } from './made.js';
@@ -124,6 +125,7 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     } catch (e) {
       if (charged) await store.refundAssistantCredit(req.pilot.id, 1);
       if (e.status) throw e;
+      if (usedUp(e)) fail(402, `Rodo has stopped: all the AI in this workspace is used. Ask ${owner}. Your lists keep working.`);
       fail(e instanceof LimitError ? 503 : 502, `Rodo couldn’t answer just now. Try again, or ask ${owner}.`);
     }
     const recs = cleanRecords(out.records, ctx);

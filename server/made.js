@@ -16,7 +16,7 @@ import express from 'express';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
-import { limitWords, localClock } from './errors.js';
+import { limitWords, localClock, usedUp } from './errors.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
 import { cleanBooks, withBooks, shortages } from './books.js';
 import { balanceOf, followBalance } from './balance.js';
@@ -2693,7 +2693,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
         mock: () => mine.length < 2 ? { reply: 'Who would use it, and how often?', done: false, title: '', details: '' }
           : { reply: 'Thanks, I’ve noted this for the team.', done: true, title: `${label} for ${profile?.companyName || 'the business'}`, details: `The owner would like ${label}. In their words: ${mine.map(m => m.text).join(' / ')}` } });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, 'Rodo has reached today’s limit. Please try again tomorrow.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Please try again tomorrow.');
       console.error('feature ask AI error', err?.message);
       fail(502, 'Rodo could not reply just now. Please try again.');
     }
@@ -2955,7 +2955,7 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
           ? { values: [], say: 'I can add that to this list for you.', change: text.slice(0, 300) }
           : { values: entity.fields.filter(f => ['text', 'longtext'].includes(f.type)).slice(0, 1).map(f => ({ key: f.key, value: text.slice(0, 200) })), say: 'I filled in what you said. Check it, then tap Save.', change: '' } });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, 'Rodo has reached today’s limit. Please fill this one in by hand.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Please fill this one in by hand.');
       console.error('made fill AI error', err?.message);
       fail(502, 'Rodo could not fill this in just now. Please try again.');
     }

@@ -374,10 +374,12 @@ export function notifyAdminOfRequest(r, base = SITE()) {
 export function notifyAdminOfCredits(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Assistant messages used: ${r.used ?? '-'}`];
-  const text = `A workspace owner requested more AI credits.\n\n${lines.join('\n')}\n\nAdd credits: ${base}/admin#pilots`;
+  const what = r.out ? 'This client has used all the AI included for them, Rodo has stopped, and they asked us to contact them.' : 'A workspace owner requested more AI credits.', page = r.out ? 'clients' : 'pilots';
+  const text = `${what}\n\n${lines.join('\n')}\n\n${r.out ? 'Add AI in the client’s sheet' : 'Add credits'}: ${base}/admin#${page}`;
   const html = wrap({ site: base, title: `AI credit request: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: 'Credit request', body: `
+<p class="tx" style="${P}">${esc(what)}</p>
 <p class="tx" style="${P}">${lines.map(esc).join('<br>')}</p>
-<p style="margin:0">${adminLink(`${base}/admin#pilots`, 'Open workspaces in admin')}</p>` });
+<p style="margin:0">${adminLink(`${base}/admin#${page}`, r.out ? 'Open clients in admin' : 'Open workspaces in admin')}</p>` });
   return send({ to: m.adminTo, subject: `AI credit request: ${r.business || 'a workspace'}`, text, html });
 }
 

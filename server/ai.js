@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import * as store from './store.js';
 import { LimitError } from './errors.js';
+import { accessSetting } from './access.js';
 import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS, SKIP_TEXT } from './prompts.js';
 
 /* US$ per million tokens (Anthropic first-party API). Cache writes (5-minute TTL) bill at 1.25x input.
@@ -39,8 +40,24 @@ export const interviewReserve = L => {
   return Math.min(3, Math.max(0, (Number(L?.dailyUsd) || 0) * 0.25));
 };
 
+/* What one client has used of all the AI included for them: their interview and everything Rodo does in the
+   workspace, against limits.clientTotalUsd plus what the team added for them (session.ai_extra_usd). null = not held
+   to it. A call that starts below the limit may finish a little above it. Pages show pct and out, never dollars. */
+export function allowanceOf(session, L, since) {
+  const base = Number(L.clientTotalUsd);
+  if (!session || !(base > 0) || String(session.created_at) < since) return null;
+  const total = base + Math.max(0, Number(session.ai_extra_usd) || 0);
+  const used = Math.max(0, Number(session.spent_usd) || 0) + Math.max(0, Number(session.rodo_usd) || 0);
+  const out = used >= total;
+  return { used, total, out, pct: out ? 100 : Math.min(99, Math.floor(used / total * 100)) };
+}
+export async function aiAllowance(id) {
+  const [session, L, access] = await Promise.all([store.getSession(id), effectiveLimits(), accessSetting()]);
+  return allowanceOf(session, L, access.since);
+}
+
 // The caps an AI call can be refused by (row 17 counts each one).
-export const CAP_CODES = ['daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace'];
+export const CAP_CODES = ['daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace', 'client_total'];
 
 // Rough token estimate (about 3.5 characters per token) used only for the worst-case check.
 const estTokens = s => Math.ceil(String(s).length / 3.5);
@@ -50,7 +67,7 @@ const estTokens = s => Math.ceil(String(s).length / 3.5);
 export function aiErrorMetadata(err) {
   const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : null;
   let error = 'ai_request_failed';
-  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace'].includes(err.code)) error = `limit_${err.code}`;
+  if (err instanceof LimitError && ['paused', 'busy', 'daily', 'monthly', 'onboarding', 'onboarding_day', 'workspace', 'client_total'].includes(err.code)) error = `limit_${err.code}`;
   else if (err instanceof Anthropic.RateLimitError) error = 'provider_rate_limited';
   else if (err instanceof Anthropic.AuthenticationError) error = 'provider_authentication_failed';
   else if (err instanceof Anthropic.APIConnectionError) error = 'provider_connection_failed';
@@ -87,6 +104,7 @@ async function callClaude({ session, purpose, system, schema, messages, mock, ta
   const workspaceUsd = workspaceId && Number.isFinite(Number(L.workspaceDailyUsd)) ? Number(L.workspaceDailyUsd) : Infinity;
   // Row 17: every refusal by a cap is counted under that cap's code, for the admin's Cost page.
   const refused = async err => { if (err instanceof LimitError && CAP_CODES.includes(err.code)) await store.noteRefusal(err.code).catch(() => {}); throw err; };
+  if (workspaceId && (await aiAllowance(workspaceId))?.out) await refused(new LimitError('client_total', 'This client has used all their AI.'));
   if (worst > Math.min(monthlyCap, dailyCap, session ? sessionUsd : Infinity, workspaceUsd)) await refused(new LimitError(session && worst > sessionUsd ? 'onboarding' : worst > monthlyCap ? 'monthly' : worst > dailyCap ? 'daily' : 'workspace', 'AI budget reached.'));
 
   if (session && !(await store.lockSession(session.id, purpose === 'framework' ? 330e3 : 90e3))) throw new LimitError('busy', 'Still working on your last answer.');
