@@ -188,15 +188,17 @@
     const prod = a.mode === 'prod', u = a.usage, usd = n => `$${Number(n || 0).toFixed(2)}`;
     const state = !prod ? ['Test', 'Only people with an invitation code can start. Everyone else can ask for early access.']
       : a.full ? ['Early access', `All ${a.max} places are taken. New visitors read that traffic is high and leave their details. Send a code to those you take.`]
+        : a.day_full ? ['Full for today', `${a.today} new client${a.today === 1 ? '' : 's'} today, the most you allow. Visitors read that traffic is high and can leave their details or come back tomorrow. It opens again at 00:00 UTC.`]
         : ['Open', `Anyone can start on the website. After ${a.max} clients it moves to early access by itself.`];
     return `<section class="ac" aria-label="Who can start">
       <div class="ac-top"><div><h2>New clients <span class="tag">${state[0]}</span></h2><p class="sub">${state[1]}</p></div>
         <div class="ac-seg" role="group" aria-label="Test or production">${[['test', 'Test'], ['prod', 'Production']].map(([k, l]) => `<button type="button" data-ac-mode="${k}" aria-pressed="${a.mode === k}">${l}</button>`).join('')}</div></div>
       <div class="ac-bar" role="img" aria-label="${a.used} of ${a.max} places taken"><i style="width:${Math.min(100, Math.round(a.used / a.max * 100))}%"></i></div>
-      <p class="ac-count"><b>${a.used} of ${a.max}</b> places taken · ${a.onboarded} onboarded · ${a.going} in the interview now</p>
+      <p class="ac-count"><b>${a.used} of ${a.max}</b> places taken · ${a.onboarded} onboarded · ${a.going} in the interview now · ${a.today}${a.per_day ? ` of ${a.per_day}` : ''} new today</p>
       <details class="ac-more"><summary>Places and heavy use</summary>
         <form id="ac-form" class="ac-form">
           <div class="field"><label for="ac-max">Clients before early access</label><input id="ac-max" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${a.max}" required></div>
+          <div class="field"><label for="ac-day">New clients per day (0 = any)</label><input id="ac-day" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${a.per_day}" required></div>
           <div class="field"><label for="ac-usd">AI per client per day (US$)</label><input id="ac-usd" type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${Number(u.client_daily_usd)}" required></div>
           <button class="btn sm" type="submit">Save</button>
         </form>
@@ -213,7 +215,7 @@
     }));
     document.getElementById('ac-form')?.addEventListener('submit', e => {
       e.preventDefault();
-      save(e.target, { max: Number(document.getElementById('ac-max').value), client_daily_usd: Number(document.getElementById('ac-usd').value) }, 'Saved.');
+      save(e.target, { max: Number(document.getElementById('ac-max').value), per_day: Number(document.getElementById('ac-day').value), client_daily_usd: Number(document.getElementById('ac-usd').value) }, 'Saved.');
     });
   }
 

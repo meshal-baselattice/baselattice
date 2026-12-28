@@ -120,10 +120,10 @@ async function finishSignIn(req, res, id) {
    limits.onboardingDailyUsd a day (admin setting); once reached, Start shows a short contact form
    instead. Whether chats already going may finish is limits.onboardingCapStopsChats.
    The admin also decides who may start, and how many clients are taken in, on Clients (access.js).
-   Returns null when a conversation can start, else why not: places | test | limit. */
+   Returns null when a conversation can start, else why not: places | test | day | limit. */
 async function startClosed() {
   const access = await accessNow();
-  if (!access.open) return access.mode === 'test' ? 'test' : 'places';
+  if (!access.open) return access.mode === 'test' ? 'test' : access.full ? 'places' : 'day';
   return (await budgetOpen()) ? null : 'limit';
 }
 async function budgetOpen() {

@@ -68,6 +68,26 @@ test('left the page, test businesses and the team’s earlier trials take no pla
   assert.equal((await accessNow()).going, before.going + 1, 'an interview under way holds a place');
 });
 
+test('one new client a day: the next one comes tomorrow, codes still work, and stopping halfway frees the day', async () => {
+  const was = await store.getSetting('access');
+  await store.setSetting('access', { mode: 'prod', max: 500, per_day: 1, since: new Date().toISOString() });
+  try {
+    const first = client();
+    assert.equal((await first('/api/session/start', {})).body.ok, true);
+    assert.equal((await accessNow()).day_full, false, 'opening the page is not a client yet');
+    await first('/api/session/consent', { agree: true });
+    const r = (await client()('/api/session/start', {})).body;
+    assert.equal(r.reason, 'day');
+    assert.match(r.steps.join(' '), /tomorrow/);
+    const inv = await store.createInvite({ label: 'Invited Shop', max_sessions: 1, budget_usd: null, expires_at: null });
+    assert.equal((await client()('/api/invite/redeem', { code: inv.code })).body.ok, true);
+    assert.equal((await first('/api/session/start', {})).body.resumed, true);
+    const soon = Date.now();
+    if (new Date(soon + 3 * 3600e3).getUTCDate() === new Date(soon).getUTCDate()) assert.equal((await accessNow(soon + 3 * 3600e3)).day_full, false, 'two quiet hours give the place back');
+    assert.equal((await accessNow(soon + 864e5)).day_full, false, 'a new day opens again');
+  } finally { await store.setSetting('access', was); }
+});
+
 test('the admin turns production off and on, and sets the places and the daily AI per client', async () => {
   assert.equal((await client()('/api/admin/access')).status, 401);
   const a = client();
@@ -75,8 +95,9 @@ test('the admin turns production off and on, and sets the places and the daily A
   assert.equal((await a('/api/admin/access', { mode: 'on' })).status, 400);
   assert.equal((await a('/api/admin/access', { max: 0 })).status, 400);
   assert.equal((await a('/api/admin/access', { client_daily_usd: null })).status, 400);
+  assert.equal((await a('/api/admin/access', { per_day: -1 })).status, 400);
   const since = (await a('/api/admin/access')).body.since;
-  let v = (await a('/api/admin/access', { max: 50, client_daily_usd: 1.5 })).body;
+  let v = (await a('/api/admin/access', { max: 50, per_day: 0, client_daily_usd: 1.5 })).body;
   assert.equal(v.open, true);
   assert.equal(v.usage.client_daily_usd, 1.5);
   assert.equal((await client()('/api/session/start', {})).body.ok, true);

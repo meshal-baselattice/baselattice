@@ -1926,7 +1926,7 @@ function startFull({ title, message, steps, reason } = {}) {
     const name = $('ld-name').value.trim(), out = $('ld-err'); out.hidden = true; $('ld-go').disabled = true; $('ld-go').textContent = 'Sending…';
     try {
       await api('/api/session/start/lead', { name, email: $('ld-email').value.trim(), phone: $('ld-phone').value.trim(), business: $('ld-business').value.trim(), consent: true });
-      view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">${reason && reason !== 'limit' ? 'You’re on the early access list. We’ll email you an invitation code when a place opens.' : 'We have your details and will get back to you, usually within a day.'}</p><a class="btn block" href="/">Done</a></div>`;
+      view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">${reason === 'places' || reason === 'test' ? 'You’re on the early access list. We’ll email you an invitation code when a place opens.' : 'We have your details and will get back to you, usually within a day.'}</p><a class="btn block" href="/">Done</a></div>`;
     } catch (error) { out.textContent = error.message; out.hidden = false; $('ld-go').disabled = false; $('ld-go').textContent = 'Send my details'; }
   });
   $('ld-name').focus();
