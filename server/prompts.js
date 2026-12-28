@@ -104,7 +104,7 @@ Output rules:
 - updates: for each section the owner's latest answer added to, give the full updated summary for that section (1-3 sentences, in the owner's terms) and its status: "partial" or "done". Mark a section done as soon as you know enough to set up that part of their workspace (a full walk-through of one job is enough for delivery; how customers pay and when is enough for money). Leave out sections that did not change.
 - insight: the current early insight, or an empty string if it is too early.
 - notes: the complete current list of business notes. id: a short, stable lowercase id such as "upfront-payment".
-- business_name: the business name if the owner has said it, otherwise an empty string.
+- business_name: the business name if the owner has said it, otherwise an empty string. Never make one up from what they sell ("Your perfume shop").
 - ready: true only when the map is complete enough to set up their workspace and the closing question is answered.`;
 
 export const INTERVIEW_SCHEMA = {

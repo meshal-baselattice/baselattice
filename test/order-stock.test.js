@@ -294,3 +294,23 @@ test('an import refuses prices below zero or missing, and shows each price that 
   assert.deepEqual(plan.rows.map(r => r.why), ['', 'Price is below zero (-5.00).', 'Price is empty or not an amount.', '']);
   assert.deepEqual(plan.priceChanges, [{ label: 'Amber Night', text: 'Price 200.00 → 250.00' }]);
 });
+
+test('a new list of orders that go out has a delivery date that shows Late; other lists and lists made before do not change', async () => {
+  const { withDeliveryDay } = await import('../server/spec-tidy.js');
+  const f = (key, label, type, options = []) => ({ key, label, type, required: false, list: true, options });
+  const status = f('status', 'Status', 'select', ['New', 'Confirmed', 'Out for delivery', 'Done', 'Cancelled', 'Returned']);
+  const order = { key: 'order', name: 'Order', base: 'order', fields: [f('order_no', 'Order no', 'text'), f('order_date', 'Order date', 'date'), status, f('handover', 'Pickup or delivery', 'select', ['Pickup', 'Delivery'])], due: null };
+  const spec = { key: 'shop', entities: [order, { key: 'product', name: 'Product', base: 'item', fields: [f('name', 'Name', 'text')] }] };
+  const out = withDeliveryDay(spec), e = out.entities[0];
+  assert.deepEqual(e.fields.map(x => x.key), ['order_no', 'order_date', 'delivery_date', 'status', 'handover']);
+  assert.deepEqual(e.due, { field: 'delivery_date', done: '', done_when: { field: 'status', values: ['Done', 'Cancelled', 'Returned'] }, label: 'Late' });
+  assert.equal(made.isOverdue(e.due, { delivery_date: '2026-12-27', status: 'Confirmed' }, '2026-12-28'), true);
+  assert.equal(made.isOverdue(e.due, { delivery_date: '2026-12-27', status: 'Done' }, '2026-12-28'), false);
+  assert.equal(out.entities[1], spec.entities[1]);
+  assert.equal(withDeliveryDay(out), out, 'once');
+  assert.equal(withDeliveryDay(spec, spec), spec, 'a list the owner has is left alone');
+  const pays = { ...order, due: { field: 'pay_by', done: 'paid', label: 'Overdue' } };
+  assert.equal(withDeliveryDay({ entities: [pays] }).entities[0].due, pays.due, 'a due date it has stays');
+  const shop = { ...order, fields: [f('order_no', 'Order no', 'text'), f('status', 'Status', 'select', ['New', 'Done'])] };
+  assert.equal(withDeliveryDay({ entities: [shop] }).entities[0], shop, 'a sale over the counter needs none');
+});

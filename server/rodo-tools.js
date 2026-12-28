@@ -156,7 +156,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
     const v = input(value, ['section']);
     if (!SECTIONS.includes(v.section)) throw new RodoToolError('Choose an available plan section.');
     const sections = {
-      overview: { business: approved.business_name || pilot.businessName, story: approved.one_line || '', how_it_makes_money: approved.how_it_makes_money || '' },
+      overview: { business: pilot.businessName || approved.business_name, story: approved.one_line || '', how_it_makes_money: approved.how_it_makes_money || '' },
       strategy: approved.strategy || {}, workflow: approved.first_workflow || pilot.workflow || {},
       risks: { signals: approved.signals || pilot.signals || [], playbooks: approved.playbooks || [] },
       roles: approved.roles || pilot.roles || [],

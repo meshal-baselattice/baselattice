@@ -163,7 +163,8 @@ function bindGenLogin() {
    becomes the sign-in. The same step as the iPhone app (OwnerDetailsCard). Kept here while typing, so
    nothing is lost when the plan finishes and the page changes. */
 const needsDetails = () => !!S?.login && S.login.verified !== true && !S.login.emailLocked;
-const details = { email: '', name: '', phone: '', sentTo: null, code: '' };
+const details = { business: null, email: '', name: '', phone: '', sentTo: null, code: '' };
+const businessTyped = () => details.business ?? (S?.nameGiven ? S.businessName || '' : '');
 function detailsHtml() {
   if (details.sentTo) return `<form class="gw-login od-box" id="od-box" novalidate>
       <p class="gw-login-t"><b>Enter the code I sent to ${esc(details.sentTo)}</b></p>
@@ -174,6 +175,9 @@ function detailsHtml() {
       <p class="od-links"><button class="linkbtn" id="od-resend" type="button">Send a new code</button><button class="linkbtn" id="od-change" type="button">Change email</button></p>
     </form>`;
   return `<form class="gw-login od-box" id="od-box" novalidate>
+      <p class="gw-login-t"><b>What is your business called?</b> It goes on your workspace and your order numbers.</p>
+      <label class="vh" for="od-business">Business name</label>
+      <input id="od-business" autocomplete="organization" maxlength="120" placeholder="Business name" value="${esc(businessTyped())}" required>
       <p class="gw-login-t"><b>Where should I send your sign-in?</b> Your email is how you sign in.</p>
       <label class="vh" for="od-email">Email</label>
       <input id="od-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" value="${esc(details.email)}" required>
@@ -191,17 +195,18 @@ function bindDetails() {
   const err = m => { const o = $('od-err'); o.textContent = m; o.hidden = !m; };
   const redraw = () => { box.outerHTML = detailsHtml(); bindDetails(); ($('od-code') || $('od-email'))?.focus(); };
   const send = async () => {
-    const email = details.sentTo || $('od-email').value.trim(), name = details.sentTo ? details.name : $('od-name').value.trim();
+    const email = details.sentTo || $('od-email').value.trim(), name = details.sentTo ? details.name : $('od-name').value.trim(), business = details.sentTo ? businessTyped() : $('od-business').value.trim();
+    if (!business) { err('Add your business name'); $('od-business')?.focus(); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err('Enter your email, like name@company.com'); $('od-email')?.focus(); return; }
     if (!name) { err('Add your name, so I know who to send it to'); $('od-name')?.focus(); return; }
     err(''); $('od-go').disabled = true; $('od-go').textContent = 'Sending…';
     try {
-      const r = await api('/api/session/details', { email, name, phone: details.sentTo ? details.phone : $('od-phone').value.trim() });
-      Object.assign(details, { email, name, sentTo: email, code: r.devCode || '' }); redraw();
+      const r = await api('/api/session/details', { business, email, name, phone: details.sentTo ? details.phone : $('od-phone').value.trim() });
+      Object.assign(details, { business, email, name, sentTo: email, code: r.devCode || '' }); redraw();
     } catch (error) { err(error.message); $('od-go').disabled = false; $('od-go').textContent = details.sentTo ? 'Confirm my email' : 'Send me a code'; }
   };
   if (!details.sentTo) {
-    box.addEventListener('input', () => { details.email = $('od-email').value; details.name = $('od-name').value; details.phone = $('od-phone').value; });
+    box.addEventListener('input', () => { details.business = $('od-business').value; details.email = $('od-email').value; details.name = $('od-name').value; details.phone = $('od-phone').value; });
     box.addEventListener('submit', e => { e.preventDefault(); send(); });
     return;
   }

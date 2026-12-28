@@ -211,6 +211,21 @@ export const hideContacts = text => String(text ?? '')
 // Enough to make the workspace: Rodo says so (also when the owner asks for it early), or five answers of which at least
 // one told him something about the business. Random typing never counts.
 const canMake = (s, map, answers) => (!!s.ready && answers >= 1) || (answers >= 5 && Object.values(map).some(x => x?.summary));
+// Letters and numbers only, so "Noor Perfumes." is the same name as "noor perfumes".
+const plainName = v => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const nameGiven = (s, messages) => { const n = plainName(s.business_name); return !!n && (!!s.invite_code || s.name_confirmed === true || messages.some(m => m.role === 'user' && plainName(m.content).includes(n))); };
+/* The name the owner typed on the ready page (28 Dec 2026: asked to build at once, Rodo never heard it, and the
+   workspace was called "Your perfume shop"). The workspace takes it before its address and order numbers are made. */
+async function nameBusiness(s, name) {
+  if (s.business_name === name && s.name_confirmed) return;
+  await store.updateSession(s.id, { business_name: name, name_confirmed: true });
+  for (let i = 0; i < 3; i++) {
+    const pilot = await store.getPilot(s.id);
+    if (!pilot || pilot.businessName === name) break;
+    if (await store.updatePilot(s.id, { ...pilot, businessName: name, revision: pilot.revision + 1, updatedAt: new Date().toISOString() }, pilot.revision)) break;
+  }
+  if (await store.wsProfile(s.id)) await store.wsSaveProfile(s.id, { companyName: name });
+}
 // What the owner's page shows. Admin uses it too, to view an onboarding.
 export async function sessionState(s) {
   const map = getMap(s);
@@ -223,6 +238,8 @@ export async function sessionState(s) {
     id: s.id,
     status: s.status,
     businessName: s.business_name || null,
+    // Only a name the owner gave (typed, said in the chat, or on their invitation) is filled in for them at the end.
+    nameGiven: nameGiven(s, messages),
     sections: SECTIONS.map(x => ({ ...x, summary: map[x.id]?.summary || '', status: map[x.id]?.status || 'empty' })),
     messages: messages.map(({ role, content, section }) => ({ role, content, section })),
     insight: s.insight || '',
@@ -413,12 +430,15 @@ export function installOnboardingRoutes({ app }) {
     if (await limited(req, `details:${req.s.id}`, 8, 3600e3)) return res.status(429).json({ error: 'Too many codes. Please try again later.' });
     const name = clean(req.body?.name, 120), phone = clean(req.body?.phone, 40);
     const email = clean(req.body?.email, 200).toLowerCase();
+    // The iPhone app does not ask for the business name yet, so it is saved when given and never required here.
+    const business = clean(req.body?.business, 120);
     if (!name) return res.status(400).json({ error: 'Please add your name.' });
     if (!emailPattern.test(email)) return res.status(400).json({ error: 'Enter a valid email.' });
     if (phone && !/^\+?[0-9 ()-]{6,20}$/.test(phone)) return res.status(400).json({ error: 'Check the phone number.' });
     const other = await store.sessionIdForEmail(email).catch(() => null);
     if (other && other !== req.s.id) return res.status(409).json({ error: 'This email already signs in to another BaseLattice workspace. Sign in with it, or use a different email.' });
     const s = await store.updateSession(req.s.id, { owner_name: name, ...(phone ? { owner_phone: phone } : {}) }) || req.s;
+    if (business) await nameBusiness(s, business);
     const out = await sendCode(req, { s, purpose: 'email', email, name });
     res.status(out.status || 200).json(out.body);
   }));

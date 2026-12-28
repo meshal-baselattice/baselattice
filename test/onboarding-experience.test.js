@@ -143,3 +143,25 @@ test('Rodo says what BaseLattice does not do, in setup and in the workspace, as 
   assert.ok(INTERVIEW_SYSTEM.includes(NOT_DONE));
   assert.ok(FRAMEWORK_SCHEMA.required.includes('lists'));
 });
+
+test('the business name typed on the ready page names the workspace; a name nobody gave is never filled in', async () => {
+  const { call, session } = await owner('business-name');
+  await call('/api/session/consent', { agree: true });
+  await call('/api/session/answer', { text: 'I sell perfume. Build me orders and stock.' });
+  await store.updateSession(session.id, { ready: true, invite_code: null, business_name: 'Your perfume shop' });
+  assert.equal((await call('/api/session')).body.nameGiven, false, 'made up by Rodo');
+  await store.updateSession(session.id, { business_name: 'Perfume' });
+  assert.equal((await call('/api/session')).body.nameGiven, true, 'the owner said it');
+  assert.equal((await call('/api/session/generate', {})).status, 200);
+  for (let i = 0; i < 50 && (await store.getSession(session.id)).status === 'generating'; i++) await new Promise(r => setTimeout(r, 50));
+  await call('/api/session/confirm', {});
+  // This file keeps the older way of opening a workspace, so it is set up here as the page does today.
+  await (await import('../server/workspace.js')).setUpWorkspace(await store.getPilot(session.id));
+  const sent = await call('/api/session/details', { business: 'Noor Perfumes', name: 'Noor', email: `noor-${session.id.slice(0, 6)}@example.com` });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal((await store.getSession(session.id)).business_name, 'Noor Perfumes');
+  assert.equal((await store.getPilot(session.id)).businessName, 'Noor Perfumes');
+  assert.equal((await store.wsProfile(session.id)).companyName, 'Noor Perfumes');
+  const { ensurePilotLogin } = await import('../server/pilot.js');
+  assert.match((await ensurePilotLogin(await store.getPilot(session.id))).slug, /^noor-perfumes/);
+});

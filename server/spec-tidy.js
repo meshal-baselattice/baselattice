@@ -19,6 +19,29 @@ const tidyDate = f => {
 const BY_ITSELF = /\b(whats ?app|instagram|facebook|online shop|website)\b[^.!?]*\b(automatic\w*|by (?:itself|themselves)|arrives?|appears?|comes? in|(?:is|are) (?:added|saved|captured))\b|\b(automatic\w*|by (?:itself|themselves))\b[^.!?]*\b(whats ?app|instagram|facebook)\b/i;
 const honest = s => (typeof s === 'string' && BY_ITSELF.test(s) ? s.split(/(?<=[.!?])\s+/).filter(x => !BY_ITSELF.test(x)).join(' ') : s);
 const tidyWords = e => (honest(e.intro) === e.intro && honest(e.empty) === e.empty ? e : { ...e, intro: honest(e.intro), empty: honest(e.empty) });
+/* An order that goes out or is picked up always has the day it was promised, and shows Late when that day passes
+   (28 Dec 2026, live trial: "delivery tomorrow" went into the notes, so nothing could say it was late). Only for lists
+   made now (made.js), never when a saved module is read: an owner who takes the date away keeps it away. */
+const GOES_OUT = /\b(deliver\w*|pick-? ?up|shipped|shipping|dispatch\w*)\b/i, AN_ORDER = /\border/i;
+const PROMISED_DAY = /\b(deliver\w*|dispatch\w*|pick-? ?ups?|collect\w*|ship\w*|needed|wanted|ready|expected|promised|arriv\w*|due)\b/i;
+const OVER = /^(done|delivered|completed?|closed|cancell?ed|refused|returned|picked up|collected|received|sent back)\b/i;
+export function withDeliveryDay(spec, before = null) {
+  if (!Array.isArray(spec?.entities)) return spec;
+  let changed = false;
+  const entities = spec.entities.map(e => {
+    if (before?.entities?.some(x => x.key === e.key) || !Array.isArray(e.fields)) return e;
+    const picks = e.fields.filter(f => f.type === 'select');
+    if (!(e.base === 'order' || AN_ORDER.test(e.name)) || !picks.some(f => GOES_OUT.test(f.label) || (f.options || []).some(o => GOES_OUT.test(o)))) return e;
+    if (e.fields.some(f => f.key === 'delivery_date' || (f.type === 'date' && PROMISED_DAY.test(f.label) && !/\b(pay\w*|invoice)\b/i.test(f.label)))) return e;
+    changed = true;
+    const at = e.fields.findLastIndex ? e.fields.findLastIndex(f => f.type === 'date') : e.fields.map(f => f.type).lastIndexOf('date');
+    const field = { key: 'delivery_date', label: 'Delivery date', type: 'date', required: false, list: true, options: [], help: 'The day it was promised, for delivery or pickup.' };
+    const state = picks.map(f => ({ f, values: (f.options || []).filter(o => OVER.test(o)) })).find(x => x.values.length);
+    const due = e.due || (state && { field: field.key, done: '', done_when: { field: state.f.key, values: state.values }, label: 'Late' });
+    return { ...e, fields: [...e.fields.slice(0, at + 1), field, ...e.fields.slice(at + 1)], ...(due && { due }) };
+  });
+  return changed ? { ...spec, entities } : spec;
+}
 export function tidySpec(spec) {
   if (!Array.isArray(spec?.entities)) return spec;
   const entities = spec.entities.map(x => { const e = tidyWords(x); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
