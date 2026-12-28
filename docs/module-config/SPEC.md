@@ -372,6 +372,10 @@ POST /api/ws/made/r/:id/note/:nid/delete   → { record }
   a renewal Renewed). Rodo picks `done_when` when a state field says a record is finished, so a paid invoice is never
   Overdue. The server works it out the same way for reports that show only overdue records and for Rodo's look-ups.
   A renderer that does not know `done_when` keeps flagging every past date, as before, so nothing breaks.
+- **Open means not finished (28 Dec 2026).** A tile may carry `where_values`, a list of choices of its `where_field`;
+  with it, `where_op` compares with every choice in the list and `where_value` holds the first, for apps that read only
+  that. Rodo never writes it: the server gives it to a tile named Open, Unfinished or Not done yet (with
+  `where_op` `is_not` and all the choices that finish a record), for modules made before too.
 - **Money still owed (28 Dec 2026).** `done_when`, `lock` and a tile's `where_field` may also name a number or money
   field, with the one value `"0"`: it means nothing is left (0 or below). When a list has a balance (a money formula of
   its total less what came in, such as Still owed), the server moves every tile, alert, due date, lock, report and sum on

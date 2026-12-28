@@ -314,3 +314,19 @@ test('a new list of orders that go out has a delivery date that shows Late; othe
   const shop = { ...order, fields: [f('order_no', 'Order no', 'text'), f('status', 'Status', 'select', ['New', 'Done'])] };
   assert.equal(withDeliveryDay({ entities: [shop] }).entities[0], shop, 'a sale over the counter needs none');
 });
+
+test('a total called Open counts every record that is not finished, in lists made before too', async () => {
+  const { tidySpec } = await import('../server/spec-tidy.js');
+  const list = (options, tile, base = 'order') => ({ entities: [{ key: 'x', name: 'X', base, fields: [{ key: 'status', label: 'Status', type: 'select', options }], tiles: [{ label: 'Open orders', kind: 'count', where_field: 'status', where_value: options[0], ...tile }] }] });
+  const steps = ['New', 'Confirmed', 'Packed', 'Out for delivery', 'Delivered', 'Picked up', 'Cancelled', 'Returned'];
+  const fixed = tidySpec(list(steps)), t = fixed.entities[0].tiles[0];
+  assert.deepEqual(t, { label: 'Open orders', kind: 'count', where_field: 'status', where_op: 'is_not', where_value: 'Delivered', where_values: ['Delivered', 'Picked up', 'Cancelled', 'Returned'] });
+  assert.equal(tidySpec(fixed), fixed, 'the same when read again');
+  const values = (options, tile, base) => tidySpec(list(options, tile, base)).entities[0].tiles[0].where_values;
+  assert.deepEqual(values(['New', 'Done', 'Cancelled'], { label: 'Not done yet', where_op: 'is_not', where_value: 'Done' }), ['Done', 'Cancelled']);
+  assert.deepEqual(values(['Received', 'Paid', 'Packed', 'Delivered']), ['Delivered'], 'a first step or a payment is not the end');
+  assert.deepEqual(values(['New', 'Sent', 'Paid']), ['Paid']);
+  assert.equal(values(['Open', 'In progress', 'Closed'], { label: 'Open tickets' }), undefined, 'the choice it names');
+  assert.equal(values(steps, { label: 'Out for delivery', where_value: 'Out for delivery' }), undefined);
+  assert.equal(values(['Draft', 'Sent', 'Paid'], { label: 'Open invoices', where_value: 'Sent' }, 'invoice'), undefined);
+});

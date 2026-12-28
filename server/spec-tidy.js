@@ -25,6 +25,30 @@ const tidyWords = e => (honest(e.intro) === e.intro && honest(e.empty) === e.emp
 const GOES_OUT = /\b(deliver\w*|pick-? ?up|shipped|shipping|dispatch\w*)\b/i, AN_ORDER = /\border/i;
 const PROMISED_DAY = /\b(deliver\w*|dispatch\w*|pick-? ?ups?|collect\w*|ship\w*|needed|wanted|ready|expected|promised|arriv\w*|due)\b/i;
 const OVER = /^(done|delivered|completed?|closed|cancell?ed|refused|returned|picked up|collected|received|sent back)\b/i;
+/* The choices that finish a record, in their own order. The first choice is where a record starts, never its end
+   ("Received" on a new order); Paid ends it only where nothing else does (an order can be paid before it goes out). */
+const OVER_TOO = /^(resolved|fixed|rejected|declined|expired|lost|settled|picked-up)\b/i, WELL_ENDED = /^(done|delivered|completed?|closed|picked[ -]up|collected|received|resolved|fixed|settled)\b/i;
+const finished = f => {
+  const later = (f?.options || []).slice(1), over = later.filter(o => OVER.test(o) || OVER_TOO.test(o));
+  return over.some(o => WELL_ENDED.test(o)) ? over : later.filter(o => over.includes(o) || /^paid\b/i.test(o));
+};
+/* A total named Open (or Not done yet) counts every record that is not finished (28 Dec 2026, live trial: "Open orders"
+   counted only New and said 0 beside two Confirmed ones). where_values holds all the finished choices, where_value the
+   first of them, so an app that reads only where_value still counts nearly right. */
+const STILL_OPEN = /\b(open|unfinished|ongoing|not (?:yet )?(?:done|finished|completed?|delivered|closed|fulfilled))\b/i;
+const openTile = (t, e) => {
+  if (!STILL_OPEN.test(t?.label || '') || ['invoice', 'payment'].includes(e.base)) return t;
+  const state = e.fields.find(f => f.key === t.where_field && f.type === 'select'), over = state ? finished(state) : [];
+  // Its own choice by that name ("Open tickets" where the status is Open) is left as it is.
+  if (!over.length || (t.where_op !== 'is_not' && STILL_OPEN.test(t.where_value || ''))) return t;
+  if (t.where_op === 'is_not' && t.where_value === over[0] && JSON.stringify(t.where_values) === JSON.stringify(over)) return t;
+  return { ...t, where_op: 'is_not', where_value: over[0], where_values: over };
+};
+const tidyTiles = e => {
+  if (!Array.isArray(e.tiles) || !Array.isArray(e.fields)) return e;
+  const tiles = e.tiles.map(t => openTile(t, e));
+  return tiles.every((t, i) => t === e.tiles[i]) ? e : { ...e, tiles };
+};
 export function withDeliveryDay(spec, before = null) {
   if (!Array.isArray(spec?.entities)) return spec;
   let changed = false;
@@ -36,7 +60,7 @@ export function withDeliveryDay(spec, before = null) {
     changed = true;
     const at = e.fields.findLastIndex ? e.fields.findLastIndex(f => f.type === 'date') : e.fields.map(f => f.type).lastIndexOf('date');
     const field = { key: 'delivery_date', label: 'Delivery date', type: 'date', required: false, list: true, options: [], help: 'The day it was promised, for delivery or pickup.' };
-    const state = picks.map(f => ({ f, values: (f.options || []).filter(o => OVER.test(o)) })).find(x => x.values.length);
+    const state = picks.map(f => ({ f, values: finished(f) })).find(x => x.values.length);
     const due = e.due || (state && { field: field.key, done: '', done_when: { field: state.f.key, values: state.values }, label: 'Late' });
     return { ...e, fields: [...e.fields.slice(0, at + 1), field, ...e.fields.slice(at + 1)], ...(due && { due }) };
   });
@@ -44,7 +68,7 @@ export function withDeliveryDay(spec, before = null) {
 }
 export function tidySpec(spec) {
   if (!Array.isArray(spec?.entities)) return spec;
-  const entities = spec.entities.map(x => { const e = tidyWords(x); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
+  const entities = spec.entities.map(x => { const e = tidyTiles(tidyWords(x)); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
   const given = spec.rules || [];
   let rules = given;
   for (const out of spec.rules || []) {

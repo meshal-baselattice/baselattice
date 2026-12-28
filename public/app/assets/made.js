@@ -894,7 +894,7 @@
     const all = records(m.key, e.key);
     return e.tiles.map(t => {
       const wf = e.fields.find(x => x.key === t.where_field);
-      const hit = r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : isFigure(wf) ? stateWord(v) === t.where_value : v === t.where_value; };
+      const hit = r => { const v = r.values?.[t.where_field]; return t.where_values ? t.where_values.includes(v) : t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : isFigure(wf) ? stateWord(v) === t.where_value : v === t.where_value; };
       const rows = t.where_field ? all.filter(r => (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
       const f = e.fields.find(x => x.key === t.field);
       // A sum never adds different currencies together: one total per currency.
